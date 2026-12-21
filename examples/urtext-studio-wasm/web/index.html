@@ -10764,6 +10764,122 @@ V3:
 @f D4:2 G4:2 | D4:1 ||
 V4:
 @f G2:2 D3:2 | G2:1 ||`
+    },
+    {
+      id: 'w27_piccolo_15mb_duo',
+      label: 'W27 Piccolo treble8va & Contrabass 15mb Duo',
+      dsl: `title: Wave 27: Piccolo treble8va & Contrabass 15mb Duo
+subtitle: Octave-transposing outer clefs with double-octave 15mb bracket
+composer: Urtext Parity Suite
+instrument: winds
+tempo: 104
+time: 4/4
+key: C
+clefs: treble8va,alto,bass8vb
+parts: Picc.,Vla.,Cb.
+groups: 0-2:bracket
+V1:
+@mf C5:4 E5:4 G5:4 C6:4 | G5:4 E5:4 C5:2 ||
+V2:
+@mf G3:2 C4:2 | G3:1 ||
+V3:
+@15mb @mf C2:4 G2:4 C3:4 G2:4 @8end | C2:1 ||`
+    },
+    {
+      id: 'w27_baritone_4voice_fugue',
+      label: 'W27 Baritone 4-Voice Polyphonic Fugue',
+      dsl: `title: Wave 27: Baritone 4-Voice Polyphonic Fugue
+subtitle: Baritone clef paired with V2b 4-voice grand-staff polyphony
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: F
+clefs: treble,baritone,bass
+parts: Vln.,Bari.,Vc.
+groups: 0-2:bracket
+V1:
+@f C5:4 Bb4:4 A4:4 G4:4 | F4:2 C4:2 ||
+V1b:
+F4:4 G4:4 F4:4 E4:4 | C4:2 A3:2 ||
+V2:
+@mf A3:4 C4:4 C4:4 Bb3:4 | A3:2 F3:2 ||
+V2b:
+F3:2 C3:2 | F3:2 F2:2 ||
+V3:
+@mf F2:2 C3:2 | F2:1 ||`
+    },
+    {
+      id: 'w27_treble8va_mrep_etude',
+      label: 'W27 treble8va Percent Repeat & Diamond Harmonics',
+      dsl: `title: Wave 27: treble8va @mrep & Diamond Harmonics
+subtitle: Octave-up clef, one-bar percent repeat, and diamond noteheads
+composer: Urtext Parity Suite
+instrument: flute
+tempo: 112
+time: 4/4
+key: G
+clef: treble8va
+V1:
+@p G4:4!diamond B4:4!diamond D5:4!diamond G5:4!diamond | @mrep r:1 ||`
+    },
+    {
+      id: 'w27_bass8vb_mrep2_study',
+      label: 'W27 bass8vb Double-Bar Repeat & Square Heads',
+      dsl: `title: Wave 27: bass8vb @mrep2 & Square Noteheads
+subtitle: Contrabass clef, two-bar repeat, and square rhythmic noteheads
+composer: Urtext Parity Suite
+instrument: bass
+tempo: 96
+time: 4/4
+key: C
+clef: bass8vb
+V1:
+@f C3:4!sq E3:4!sq G3:4!sq C4:4!sq | @mrep2 r:1 ||`
+    },
+    {
+      id: 'w27_v2b_15mb_keyboard',
+      label: 'W27 Grand-Staff V2b with 15mb & Repeats',
+      dsl: `title: Wave 27: Grand-Staff V2b, 15mb & Repeats
+subtitle: 4-voice keyboard polyphony with 15mb, @mrep, and @mrep2
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: D
+clefs: treble,bass
+parts: RH,LH
+groups: 0-1:brace
+V1:
+@mf D5:4 F#5:4 A5:4 D6:4 | @mrep r:1 ||
+V1b:
+@mf A4:2 D5:2 | A4:1 ||
+V2:
+@15mb @mf D2:2 A2:2 @8end | @mrep2 r:1 ||
+V2b:
+@mf F#2:2 D2:2 | D2:1 ||`
+    },
+    {
+      id: 'w27_190_master_capstone',
+      label: 'W27 190-Score Sparse-Coverage Capstone',
+      dsl: `title: Wave 27: 190-Score Sparse-Coverage Capstone
+subtitle: treble8va, bass8vb, baritone, 15mb, V2b, @mrep, @mrep2, diamond & square heads
+composer: Urtext Parity Suite
+instrument: ensemble
+tempo: 96
+time: 4/4
+key: G
+clefs: treble8va,baritone,bass8vb
+parts: Picc.,Bari.,Cb.
+groups: 0-2:bracket
+V1:
+@reh:A @f G4:4!diamond B4:4!diamond D5:4!sq G5:4!sq | @mrep r:1 ||
+V2:
+G3:2 B3:2 | @mrep2 r:1 ||
+V2b:
+D3:2 G2:2 | G2:1 ||
+V3:
+@15mb G2:2 D2:2 @8end | G2:1 ||`
     }
   ];
 

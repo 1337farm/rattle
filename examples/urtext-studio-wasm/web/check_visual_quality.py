@@ -48,6 +48,12 @@ VISUAL_SCENARIOS = [
     ("w25_sostenuto_una_corda", {}),
     ("w25_full_c_clef_family", {"clef_s": "[data-clef='soprano']", "clef_m": "[data-clef='mezzo']", "clef_a": "[data-clef='alto']", "clef_t": "[data-clef='tenor']"}),
     ("w25_184_master_capstone", {"clef_m": "[data-clef='mezzo']", "clef_b": "[data-clef='baritone']", "mrep2": "[data-measure-repeat='2']", "diamond": "[data-notehead='diamond']", "square": "[data-notehead='square']", "ottava": "[data-ottava]", "gliss": "[data-gliss-style='wavy']"}),
+    ("w27_piccolo_15mb_duo", {"clef_8va": "[data-clef='treble8va']", "clef_8vb": "[data-clef='bass8vb']", "ottava": "[data-ottava]"}),
+    ("w27_baritone_4voice_fugue", {"clef_b": "[data-clef='baritone']"}),
+    ("w27_treble8va_mrep_etude", {"clef_8va": "[data-clef='treble8va']", "mrep": "[data-measure-repeat]", "diamond": "[data-notehead='diamond']"}),
+    ("w27_bass8vb_mrep2_study", {"clef_8vb": "[data-clef='bass8vb']", "mrep2": "[data-measure-repeat='2']", "square": "[data-notehead='square']"}),
+    ("w27_v2b_15mb_keyboard", {"ottava": "[data-ottava]", "mrep": "[data-measure-repeat]", "mrep2": "[data-measure-repeat='2']"}),
+    ("w27_190_master_capstone", {"clef_8va": "[data-clef='treble8va']", "clef_b": "[data-clef='baritone']", "clef_8vb": "[data-clef='bass8vb']", "ottava": "[data-ottava]", "mrep": "[data-measure-repeat]", "mrep2": "[data-measure-repeat='2']", "diamond": "[data-notehead='diamond']", "square": "[data-notehead='square']"}),
 ]
 
 

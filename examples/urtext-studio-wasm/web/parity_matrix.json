@@ -469,6 +469,20 @@
       ]
     },
     {
+      "domain": "Wave 27: Sparse-feature coverage reinforcement (treble8va, bass8vb, baritone, 15mb, V2b, @mrep, @mrep2, diamond/square heads)",
+      "lp_ref": "clef-treble-8.ly, clef-bass-8.ly, clef-baritone.ly, ottava-15mb.ly, percent-repeat.ly, note-head-style.ly",
+      "gould": "p.7, 30, 232, 323, 517",
+      "status": "covered",
+      "tests": [
+        "w27_piccolo_15mb_duo",
+        "w27_baritone_4voice_fugue",
+        "w27_treble8va_mrep_etude",
+        "w27_bass8vb_mrep2_study",
+        "w27_v2b_15mb_keyboard",
+        "w27_190_master_capstone"
+      ]
+    },
+    {
       "domain": "Explicitly out-of-scope LilyPond-only historical & Guile/Scheme internals",
       "lp_ref": "gregorian, mensural, kievan, guile-scheme-macros",
       "gould": "N/A",

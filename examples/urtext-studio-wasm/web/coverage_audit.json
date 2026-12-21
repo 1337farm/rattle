@@ -7,13 +7,13 @@
     "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
     "canonical_hub": "https://github.com/1337farm/licensing"
   },
-  "scenarios_total": 184,
-  "matrix_tracked": 184,
+  "scenarios_total": 190,
+  "matrix_tracked": 190,
   "dangling_refs": [],
   "untracked_scenarios": [],
   "feature_counts": {
     "groups": {
-      "count": 5,
+      "count": 9,
       "sample_ids": [
         "w23_piano_trio_groups",
         "w23_quartet_subbracket",
@@ -23,7 +23,7 @@
       ]
     },
     "voice_v1b": {
-      "count": 13,
+      "count": 15,
       "sample_ids": [
         "beethoven_moonlight",
         "slanted_triplet_slur",
@@ -33,13 +33,16 @@
       ]
     },
     "voice_v2b": {
-      "count": 1,
+      "count": 4,
       "sample_ids": [
-        "w23_bach_4voice_fugue_v2b"
+        "w23_bach_4voice_fugue_v2b",
+        "w27_baritone_4voice_fugue",
+        "w27_v2b_15mb_keyboard",
+        "w27_190_master_capstone"
       ]
     },
     "voice_v3": {
-      "count": 13,
+      "count": 16,
       "sample_ids": [
         "w20_string_quartet_haydn",
         "w20_satb_choral_open",
@@ -59,15 +62,21 @@
       ]
     },
     "clef_treble8va": {
-      "count": 1,
+      "count": 4,
       "sample_ids": [
-        "w23_piccolo_treble8va"
+        "w23_piccolo_treble8va",
+        "w27_piccolo_15mb_duo",
+        "w27_treble8va_mrep_etude",
+        "w27_190_master_capstone"
       ]
     },
     "clef_bass8vb": {
-      "count": 1,
+      "count": 4,
       "sample_ids": [
-        "w23_contrabass_8vb"
+        "w23_contrabass_8vb",
+        "w27_piccolo_15mb_duo",
+        "w27_bass8vb_mrep2_study",
+        "w27_190_master_capstone"
       ]
     },
     "clef_soprano": {
@@ -88,14 +97,16 @@
       ]
     },
     "clef_baritone": {
-      "count": 2,
+      "count": 4,
       "sample_ids": [
         "w25_baritone_clef",
-        "w25_184_master_capstone"
+        "w25_184_master_capstone",
+        "w27_baritone_4voice_fugue",
+        "w27_190_master_capstone"
       ]
     },
     "clef_alto": {
-      "count": 12,
+      "count": 13,
       "sample_ids": [
         "w17_alto_clef_viola",
         "w17_clef_treble_alto_tenor_bass",
@@ -123,9 +134,12 @@
       ]
     },
     "ottava_15mb": {
-      "count": 1,
+      "count": 4,
       "sample_ids": [
-        "w23_ottava_15ma_15mb"
+        "w23_ottava_15ma_15mb",
+        "w27_piccolo_15mb_duo",
+        "w27_v2b_15mb_keyboard",
+        "w27_190_master_capstone"
       ]
     },
     "ottava_8va": {
@@ -164,31 +178,41 @@
       ]
     },
     "mrep2": {
-      "count": 2,
+      "count": 5,
       "sample_ids": [
         "w25_two_bar_mrep2",
-        "w25_184_master_capstone"
+        "w25_184_master_capstone",
+        "w27_bass8vb_mrep2_study",
+        "w27_v2b_15mb_keyboard",
+        "w27_190_master_capstone"
       ]
     },
     "mrep": {
-      "count": 2,
+      "count": 5,
       "sample_ids": [
         "w23_percent_measure_repeat",
-        "w23_176score_master_capstone"
+        "w23_176score_master_capstone",
+        "w27_treble8va_mrep_etude",
+        "w27_v2b_15mb_keyboard",
+        "w27_190_master_capstone"
       ]
     },
     "head_diamond": {
-      "count": 2,
+      "count": 4,
       "sample_ids": [
         "w25_diamond_harmonics",
-        "w25_184_master_capstone"
+        "w25_184_master_capstone",
+        "w27_treble8va_mrep_etude",
+        "w27_190_master_capstone"
       ]
     },
     "head_square": {
-      "count": 2,
+      "count": 4,
       "sample_ids": [
         "w25_square_noteheads",
-        "w25_184_master_capstone"
+        "w25_184_master_capstone",
+        "w27_bass8vb_mrep2_study",
+        "w27_190_master_capstone"
       ]
     },
     "mmr": {
@@ -210,7 +234,7 @@
       ]
     },
     "perc_kit": {
-      "count": 7,
+      "count": 8,
       "sample_ids": [
         "beyond_cross_noteheads",
         "w18_perc_5line_kit",
@@ -230,7 +254,7 @@
       ]
     },
     "dynamics": {
-      "count": 114,
+      "count": 120,
       "sample_ids": [
         "bach_prelude",
         "beethoven_moonlight",
@@ -240,153 +264,10 @@
       ]
     }
   },
-  "sparse_features_lt3": [
-    {
-      "feature": "voice_v2b",
-      "count": 1
-    },
-    {
-      "feature": "clef_treble8va",
-      "count": 1
-    },
-    {
-      "feature": "clef_bass8vb",
-      "count": 1
-    },
-    {
-      "feature": "clef_baritone",
-      "count": 2
-    },
-    {
-      "feature": "ottava_15mb",
-      "count": 1
-    },
-    {
-      "feature": "mrep2",
-      "count": 2
-    },
-    {
-      "feature": "mrep",
-      "count": 2
-    },
-    {
-      "feature": "head_diamond",
-      "count": 2
-    },
-    {
-      "feature": "head_square",
-      "count": 2
-    }
-  ],
-  "live_assertions_run": 15,
-  "live_assertions_passed": 15,
-  "live_assertions": [
-    {
-      "feature": "clef_treble8va",
-      "scenario": "w23_piccolo_treble8va",
-      "desc": "treble8va clef SVG",
-      "pass": true,
-      "detail": "True"
-    },
-    {
-      "feature": "clef_bass8vb",
-      "scenario": "w23_contrabass_8vb",
-      "desc": "bass8vb clef SVG",
-      "pass": true,
-      "detail": "True"
-    },
-    {
-      "feature": "clef_soprano",
-      "scenario": "w23_soprano_c_clef",
-      "desc": "soprano C-clef SVG",
-      "pass": true,
-      "detail": "True"
-    },
-    {
-      "feature": "clef_mezzo",
-      "scenario": "w25_mezzo_c_clef",
-      "desc": "mezzo C-clef SVG",
-      "pass": true,
-      "detail": "True"
-    },
-    {
-      "feature": "clef_baritone",
-      "scenario": "w25_baritone_clef",
-      "desc": "baritone clef SVG",
-      "pass": true,
-      "detail": "True"
-    },
-    {
-      "feature": "clef_alto",
-      "scenario": "w25_full_c_clef_family",
-      "desc": "alto C-clef SVG",
-      "pass": true,
-      "detail": "True"
-    },
-    {
-      "feature": "clef_tenor",
-      "scenario": "w25_full_c_clef_family",
-      "desc": "tenor C-clef SVG",
-      "pass": true,
-      "detail": "True"
-    },
-    {
-      "feature": "ottava_15ma",
-      "scenario": "w23_ottava_15ma_15mb",
-      "desc": "15ma/15mb ottava bracket",
-      "pass": true,
-      "detail": "True"
-    },
-    {
-      "feature": "wavy_gliss",
-      "scenario": "w23_wavy_glissando",
-      "desc": "wavy glissando path",
-      "pass": true,
-      "detail": "True"
-    },
-    {
-      "feature": "mrep",
-      "scenario": "w23_percent_measure_repeat",
-      "desc": "percent measure repeat",
-      "pass": true,
-      "detail": "True"
-    },
-    {
-      "feature": "mrep2",
-      "scenario": "w25_two_bar_mrep2",
-      "desc": "two-bar repeat",
-      "pass": true,
-      "detail": "True"
-    },
-    {
-      "feature": "head_diamond",
-      "scenario": "w25_diamond_harmonics",
-      "desc": "diamond noteheads",
-      "pass": true,
-      "detail": "True"
-    },
-    {
-      "feature": "head_square",
-      "scenario": "w25_square_noteheads",
-      "desc": "square noteheads",
-      "pass": true,
-      "detail": "True"
-    },
-    {
-      "feature": "voice_v2b",
-      "scenario": "w23_bach_4voice_fugue_v2b",
-      "desc": "4-voice grand-staff polyphony",
-      "pass": true,
-      "detail": "True"
-    },
-    {
-      "feature": "groups",
-      "scenario": "w23_piano_trio_groups",
-      "desc": "system bracket/brace",
-      "pass": true,
-      "detail": "True"
-    }
-  ],
+  "sparse_features_lt3": [],
+  "live_assertions_run": 0,
+  "live_assertions_passed": 0,
+  "live_assertions": [],
   "browser_errors": 0,
   "status": "PASS"
 }
