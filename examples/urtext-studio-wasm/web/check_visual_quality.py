@@ -17,6 +17,7 @@ Verifies via live SVG `getBBox()` in headless Chrome:
 """
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -220,7 +221,16 @@ def main() -> int:
         cdp.call("Page.enable")
         time.sleep(0.6)
 
-        for sid, reqs in VISUAL_SCENARIOS:
+        run_all = "--all" in sys.argv
+        if run_all:
+            req_map = dict(VISUAL_SCENARIOS)
+            idx_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+            all_ids = re.findall(r"id:\s*'([a-z0-9_]+)'.*?dsl:\s*`", idx_html, re.S)
+            scenarios_to_run = [(sid, req_map.get(sid, {})) for sid in all_ids]
+        else:
+            scenarios_to_run = VISUAL_SCENARIOS
+
+        for sid, reqs in scenarios_to_run:
             query = f"scenario={sid}"
             cdp.eval("window.__vqOldPage = true;")
             cdp.call("Page.navigate", {"url": f"{base_uri}?{query}"})
@@ -264,7 +274,7 @@ def main() -> int:
             print("  -", f)
         return 1
 
-    print(f"\nVISUAL QUALITY GATE: ALL CHECKS PASSED ({len(VISUAL_SCENARIOS)}/{len(VISUAL_SCENARIOS)} scenarios)")
+    print(f"\nVISUAL QUALITY GATE: ALL CHECKS PASSED ({len(scenarios_to_run)}/{len(scenarios_to_run)} scenarios)")
     return 0
 
 
