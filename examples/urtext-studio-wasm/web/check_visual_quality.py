@@ -40,6 +40,14 @@ VISUAL_SCENARIOS = [
     ("w23_wavy_glissando", {"gliss": "[data-gliss-style='wavy']"}),
     ("w23_percent_measure_repeat", {"mrep": "[data-measure-repeat]"}),
     ("w23_176score_master_capstone", {"ottava": "[data-ottava]", "gliss": "[data-gliss-style='wavy']", "mrep": "[data-measure-repeat]"}),
+    ("w25_mezzo_c_clef", {"clef": "[data-clef='mezzo']"}),
+    ("w25_baritone_clef", {"clef": "[data-clef='baritone']"}),
+    ("w25_two_bar_mrep2", {"mrep2": "[data-measure-repeat='2']"}),
+    ("w25_diamond_harmonics", {"diamond": "[data-notehead='diamond']"}),
+    ("w25_square_noteheads", {"square": "[data-notehead='square']"}),
+    ("w25_sostenuto_una_corda", {}),
+    ("w25_full_c_clef_family", {"clef_s": "[data-clef='soprano']", "clef_m": "[data-clef='mezzo']", "clef_a": "[data-clef='alto']", "clef_t": "[data-clef='tenor']"}),
+    ("w25_184_master_capstone", {"clef_m": "[data-clef='mezzo']", "clef_b": "[data-clef='baritone']", "mrep2": "[data-measure-repeat='2']", "diamond": "[data-notehead='diamond']", "square": "[data-notehead='square']", "ottava": "[data-ottava]", "gliss": "[data-gliss-style='wavy']"}),
 ]
 
 

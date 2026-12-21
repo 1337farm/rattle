@@ -660,6 +660,24 @@ V1:
         else:
             print("[META] Percent measure-repeat (@mrep) sensitivity: PASS")
 
+        # M15: Mezzo-soprano C-clef sensitivity (renders [data-clef="mezzo"] while preserving exact note count)
+        mezzo_dsl = base_dsl.replace("clef: treble", "clef: mezzo")
+        r_mezzo = render_dsl_and_inspect(cdp, mezzo_dsl)
+        mezzo_cnt = cdp.eval('''document.querySelectorAll('#score-viewport svg [data-clef="mezzo"]').length''')
+        if not r_mezzo.get("ok") or r_mezzo["noteCount"] != r_base["noteCount"] or mezzo_cnt < 1:
+            failures.append(f"META[mezzo_clef]: mezzo_cnt={mezzo_cnt} noteCount={r_mezzo.get('noteCount')}")
+        else:
+            print("[META] Mezzo-soprano C-clef sensitivity (preserves note count): PASS")
+
+        # M16: Two-bar percent repeat (@mrep2) sensitivity (renders [data-measure-repeat="2"])
+        mrep2_dsl = "title: MetaMrep2\ntime: 4/4\nkey: C\nclef: treble\nV1:\nC4:4 E4:4 G4:4 C5:4 | G4:4 E4:4 D4:4 C4:4 | @mrep2 r:1 | C4:1 ||"
+        r_mrep2 = render_dsl_and_inspect(cdp, mrep2_dsl)
+        mrep2_cnt = cdp.eval('''document.querySelectorAll('#score-viewport svg [data-measure-repeat="2"]').length''')
+        if not r_mrep2.get("ok") or mrep2_cnt < 1:
+            failures.append(f"META[mrep2_double_percent]: mrep2_cnt={mrep2_cnt}")
+        else:
+            print("[META] Two-bar percent measure-repeat (@mrep2) sensitivity: PASS")
+
         # G4: Deterministic re-engrave idempotency (re-rendering exact same DSL produces identical SVG byte length & counts)
         r_idem1 = render_dsl_and_inspect(cdp, base_dsl)
         r_idem2 = render_dsl_and_inspect(cdp, base_dsl)

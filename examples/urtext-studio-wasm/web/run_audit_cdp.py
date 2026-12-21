@@ -153,6 +153,14 @@ DEFAULT_SHOTS = [
     ("w23_wavy_gliss", "scenario=w23_wavy_glissando&hitboxes=1"),
     ("w23_mrep_percent", "scenario=w23_percent_measure_repeat&hitboxes=1"),
     ("w23_176_capstone", "scenario=w23_176score_master_capstone&hitboxes=1"),
+    ("w25_mezzo_c_clef", "scenario=w25_mezzo_c_clef&hitboxes=1"),
+    ("w25_baritone_clef", "scenario=w25_baritone_clef&hitboxes=1"),
+    ("w25_two_bar_mrep2", "scenario=w25_two_bar_mrep2&hitboxes=1"),
+    ("w25_diamond_harmonics", "scenario=w25_diamond_harmonics&hitboxes=1"),
+    ("w25_square_noteheads", "scenario=w25_square_noteheads&hitboxes=1"),
+    ("w25_sostenuto_una_corda", "scenario=w25_sostenuto_una_corda&hitboxes=1"),
+    ("w25_full_c_clef_family", "scenario=w25_full_c_clef_family&hitboxes=1"),
+    ("w25_184_capstone", "scenario=w25_184_master_capstone&hitboxes=1"),
 ]
 
 STRUCTURAL_CHECKS = {

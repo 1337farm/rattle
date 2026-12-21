@@ -13,9 +13,9 @@
     "LilyPond v2.26 Input Regression Test Suite (collated-files.html)"
   ],
   "automated_cdp_status": {
-    "scores": 166,
+    "scores": 184,
     "presets": 5,
-    "lab_scenarios": 161,
+    "lab_scenarios": 179,
     "widths": [
       390,
       768,
@@ -26,11 +26,12 @@
       0,
       5
     ],
-    "total_matrix_runs": 1494,
+    "total_matrix_runs": 1656,
     "dom_assertions": 66,
     "internal_logic_tests": 36,
-    "anti_cheat_verifier": "check_anti_cheat.py (static + 150 fuzz across 16 families w/ getBBox overflow check + 12 metamorphic + deterministic idempotency)",
-    "master_runner": "run_all_done.py (5-layer certification gate emitting parity_report.json)"
+    "anti_cheat_verifier": "check_anti_cheat.py (static + 150 fuzz across 16 families w/ getBBox overflow check + 16 metamorphic + deterministic idempotency)",
+    "master_runner": "run_all_done.py (5-layer certification gate emitting parity_report.json)",
+    "visual_quality_gate": "check_visual_quality.py (18 live headless Chrome SVG getBBox scenarios)"
   },
   "categories": [
     {

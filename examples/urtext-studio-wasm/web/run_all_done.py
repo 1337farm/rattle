@@ -109,11 +109,11 @@ def main() -> int:
     cdp_cmd = [sys.executable, str(WEB_DIR / "run_audit_cdp.py")]
     if args.shots:
         cdp_cmd.extend(["--shots", args.shots])
-    gates.append(run_step("layer2_cdp_176score_matrix", cdp_cmd, WEB_DIR.parent.parent.parent))
+    gates.append(run_step("layer2_cdp_184score_matrix", cdp_cmd, WEB_DIR.parent.parent.parent))
 
     # Layer 3: Anti-Cheat Verification (static + 150 fuzz w/ getBBox + 14 metamorphic + idempotency)
     ac_cmd = [sys.executable, str(WEB_DIR / "check_anti_cheat.py"), "--fuzz-count", str(args.fuzz_count)]
-    gates.append(run_step("layer3_anti_cheat_150fuzz_14meta", ac_cmd, WEB_DIR.parent.parent.parent))
+    gates.append(run_step("layer3_anti_cheat_150fuzz_16meta", ac_cmd, WEB_DIR.parent.parent.parent))
 
     # Layer 4: Wave 21 Adapted Internal-Logic, Parser, Transposition, Geometry, WASM/MIDI & SVG-Backend Suite
     int_cmd = [sys.executable, str(WEB_DIR / "run_internal_tests.py")]

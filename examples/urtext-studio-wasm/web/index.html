@@ -1257,7 +1257,7 @@ import { urtextWasm } from './urtext_wasm_bridge.mjs?v=8';
   }
   function diatonicToStaffPos(diatonic, clef) {
     // 0 = bottom line, 4 = middle line, 8 = top line
-    const ref = clef === 'bass' ? 18 : clef === 'bass8vb' ? 11 : clef === 'tenor' ? 22 : clef === 'alto' ? 24 : clef === 'soprano' ? 28 : clef === 'treble8vb' ? 23 : clef === 'treble8va' ? 37 : 30;
+    const ref = clef === 'bass' ? 18 : clef === 'bass8vb' ? 11 : clef === 'baritone' ? 20 : clef === 'tenor' ? 22 : clef === 'alto' ? 24 : clef === 'mezzo' ? 26 : clef === 'soprano' ? 28 : clef === 'treble8vb' ? 23 : clef === 'treble8va' ? 37 : 30;
     if (clef === 'perc1') return 4;
     return diatonic - ref;
   }
@@ -1791,7 +1791,7 @@ V1:
             const tag = tok.slice(1).toLowerCase();
             if (tag.startsWith('clef:')) {
               const cName = tag.slice(5);
-              if (['treble','bass','tenor','alto','soprano','treble8va','treble8vb','bass8vb','perc','perc1'].includes(cName)) pendingClefChange = cName;
+              if (['treble','bass','tenor','alto','soprano','mezzo','baritone','treble8va','treble8vb','bass8vb','perc','perc1'].includes(cName)) pendingClefChange = cName;
             } else if (tag.startsWith('volta:')) {
               ensureMeta(measures.length).volta = tok.slice(7).replace(/_/g, ' ').trim();
             } else if (tag === 'tup:end') {
@@ -1821,7 +1821,9 @@ V1:
             } else if (tag === '8va' || tag === '8vb' || tag === '15ma' || tag === '15mb') {
               pendingOttava = tag;
             } else if (tag === 'mrep') {
-              pendingMrep = true;
+              pendingMrep = 1;
+            } else if (tag === 'mrep2') {
+              pendingMrep = 2;
             } else if (tag === '8end') {
               if (currentMeasure.length > 0) currentMeasure[currentMeasure.length - 1].ottavaEnd = true;
               else pendingOttava = tag;
@@ -1904,7 +1906,7 @@ V1:
             continue;
           }
 
-          const evMatch = /^(\[[^\]]+\]|[rs]|[A-Ga-g](?:##|bb|[#bnx])?-?\d):(\d+(?:\.\.|\.|t)?)(?:!(stac|port|acc|ten|marc|ferm|arp|tr|mord|turn|trem1|trem2|trem3|harm|up|down|open|plus|xhead|brk|tri|rslash|lv))?(?:\^([1-5]))?(~)?$/.exec(tok);
+          const evMatch = /^(\[[^\]]+\]|[rs]|[A-Ga-g](?:##|bb|[#bnx])?-?\d):(\d+(?:\.\.|\.|t)?)(?:!(stac|port|acc|ten|marc|ferm|arp|tr|mord|turn|trem1|trem2|trem3|harm|up|down|open|plus|xhead|brk|tri|rslash|lv|diamond|sq))?(?:\^([1-5]))?(~)?$/.exec(tok);
           if (!evMatch) {
             errors.push(`Line ${chunk.line}: Unrecognized token "${tok}"`);
             continue;
@@ -2338,6 +2340,38 @@ V1:
       }, cg);
     },
 
+    // 2c. Mezzo-Soprano C-Clef (centered on line 2 = y 3.0)
+    mezzoClef(g, xLeft, yStaffTop, ink) {
+      const grp = el('g', { transform: `translate(${f3(xLeft)}, ${f3(yStaffTop)})`, 'data-clef': 'mezzo' }, g);
+      el('rect', { x: 0.08, y: 1.0, width: 0.36, height: 3.6, fill: ink }, grp);
+      el('rect', { x: 0.62, y: 1.0, width: 0.14, height: 3.6, fill: ink }, grp);
+      const cg = el('g', { transform: 'translate(0, 2.0)' }, grp);
+      el('path', {
+        d: `M 0.90 1.00 C 1.12 0.72, 1.24 0.16, 1.66 0.16 C 2.08 0.16, 2.24 0.58, 2.20 1.02 C 2.16 1.42, 1.84 1.64, 1.52 1.56 C 1.74 1.44, 1.86 1.24, 1.84 0.98 C 1.82 0.66, 1.62 0.44, 1.42 0.48 C 1.18 0.52, 1.08 0.80, 1.04 1.00 Z`,
+        fill: ink, 'fill-rule': 'nonzero'
+      }, cg);
+      el('path', {
+        d: `M 0.90 1.00 C 1.12 1.28, 1.24 1.84, 1.66 1.84 C 2.08 1.84, 2.24 1.42, 2.20 0.98 C 2.16 0.58, 1.84 0.36, 1.52 0.44 C 1.74 0.56, 1.86 0.76, 1.84 1.02 C 1.82 1.34, 1.62 1.56, 1.42 1.52 C 1.18 1.48, 1.08 1.20, 1.04 1.00 Z`,
+        fill: ink, 'fill-rule': 'nonzero'
+      }, cg);
+    },
+
+    // 2d. Baritone C-Clef (centered on top line 5 = y 0.0)
+    baritoneClef(g, xLeft, yStaffTop, ink) {
+      const grp = el('g', { transform: `translate(${f3(xLeft)}, ${f3(yStaffTop)})`, 'data-clef': 'baritone' }, g);
+      el('rect', { x: 0.08, y: -1.0, width: 0.36, height: 3.6, fill: ink }, grp);
+      el('rect', { x: 0.62, y: -1.0, width: 0.14, height: 3.6, fill: ink }, grp);
+      const cg = el('g', { transform: 'translate(0, -1.0)' }, grp);
+      el('path', {
+        d: `M 0.90 1.00 C 1.12 0.72, 1.24 0.16, 1.66 0.16 C 2.08 0.16, 2.24 0.58, 2.20 1.02 C 2.16 1.42, 1.84 1.64, 1.52 1.56 C 1.74 1.44, 1.86 1.24, 1.84 0.98 C 1.82 0.66, 1.62 0.44, 1.42 0.48 C 1.18 0.52, 1.08 0.80, 1.04 1.00 Z`,
+        fill: ink, 'fill-rule': 'nonzero'
+      }, cg);
+      el('path', {
+        d: `M 0.90 1.00 C 1.12 1.28, 1.24 1.84, 1.66 1.84 C 2.08 1.84, 2.24 1.42, 2.20 0.98 C 2.16 0.58, 1.84 0.36, 1.52 0.44 C 1.74 0.56, 1.86 0.76, 1.84 1.02 C 1.82 1.34, 1.62 1.56, 1.42 1.52 C 1.18 1.48, 1.08 1.20, 1.04 1.00 Z`,
+        fill: ink, 'fill-rule': 'nonzero'
+      }, cg);
+    },
+
     // 3a. Refined Alto C-Clef (origin: xLeft, yStaffTop; centered on line 3, y = 2.0)
     altoClef(g, xLeft, yStaffTop, ink) {
       const grp = el('g', { transform: `translate(${f3(xLeft)}, ${f3(yStaffTop)})`, 'data-clef': 'alto' }, g);
@@ -2363,7 +2397,7 @@ V1:
 
     // 3. Refined Tenor C-Clef (origin: xLeft, yStaffTop; centered on line 4, y = 1.0)
     tenorClef(g, xLeft, yStaffTop, ink) {
-      const grp = el('g', { transform: `translate(${f3(xLeft)}, ${f3(yStaffTop)})` }, g);
+      const grp = el('g', { transform: `translate(${f3(xLeft)}, ${f3(yStaffTop)})`, 'data-clef': 'tenor' }, g);
       el('rect', { x: 0.08, y: 0.0, width: 0.36, height: 4.0, fill: ink }, grp);
       el('rect', { x: 0.62, y: 0.0, width: 0.14, height: 4.0, fill: ink }, grp);
       el('path', {
@@ -3988,6 +4022,10 @@ V1:
               pageGuard.addRect(pre.clefX, sy, pre.clefX + 2.0, sy + 4.0, 'clef');
             } else if (clef === 'soprano') {
               GLYPHS.sopranoClef(sysG, pre.clefX, sy, ink);
+            } else if (clef === 'mezzo') {
+              GLYPHS.mezzoClef(sysG, pre.clefX, sy, ink);
+            } else if (clef === 'baritone') {
+              GLYPHS.baritoneClef(sysG, pre.clefX, sy, ink);
               pageGuard.addRect(pre.clefX, sy + 0.8, pre.clefX + 2.0, sy + 4.8, 'clef');
             } else if (clef === 'perc' || clef === 'perc1') {
               GLYPHS.percClef(sysG, pre.clefX, sy, ink);
@@ -4392,7 +4430,25 @@ V1:
                     }
                     const isWholeMeasureRest = ev.baseDur === 1 && evs.filter(x => !x.ev.isSpacer).length === 1 && !(m.hasPolyV1 && (layerKey === 'v1' || layerKey === 'v1b'));
                     const restX = (ev.mmrCount >= 2 || ev.mrep || isWholeMeasureRest) ? ((mStartX + mEndX) * 0.5) : col.x;
-                    if (ev.mrep) {
+                    if (ev.mrep === 2) {
+                      const mg = el('g', { 'data-measure-repeat': '2' }, sysG);
+                      el('polygon', {
+                        points: `${f3(restX - 1.15)},${f3(sy + 3.15)} ${f3(restX + 0.22)},${f3(sy + 0.85)} ${f3(restX + 0.55)},${f3(sy + 0.85)} ${f3(restX - 0.82)},${f3(sy + 3.15)}`,
+                        fill: ink
+                      }, mg);
+                      el('polygon', {
+                        points: `${f3(restX - 0.55)},${f3(sy + 3.15)} ${f3(restX + 0.82)},${f3(sy + 0.85)} ${f3(restX + 1.15)},${f3(sy + 0.85)} ${f3(restX - 0.22)},${f3(sy + 3.15)}`,
+                        fill: ink
+                      }, mg);
+                      el('circle', { cx: f3(restX - 0.88), cy: f3(sy + 1.42), r: 0.26, fill: ink }, mg);
+                      el('circle', { cx: f3(restX + 0.88), cy: f3(sy + 2.58), r: 0.26, fill: ink }, mg);
+                      const m2Lbl = el('text', {
+                        x: f3(restX), y: f3(sy - 0.65), 'text-anchor': 'middle',
+                        'font-family': 'Georgia, serif', 'font-size': 1.45, 'font-weight': '700', fill: ink
+                      }, mg);
+                      m2Lbl.textContent = '2';
+                      pageGuard.addRect(restX - 1.3, sy - 1.9, restX + 1.3, sy + 3.25, 'note');
+                    } else if (ev.mrep) {
                       const mg = el('g', { 'data-measure-repeat': '1' }, sysG);
                       el('polygon', {
                         points: `${f3(restX - 0.85)},${f3(sy + 3.05)} ${f3(restX + 0.52)},${f3(sy + 0.95)} ${f3(restX + 0.88)},${f3(sy + 0.95)} ${f3(restX - 0.49)},${f3(sy + 3.05)}`,
@@ -4594,6 +4650,21 @@ V1:
                       el('polygon', {
                         points: `${f3(nx - 0.36)},${f3(ny + 0.52)} ${f3(nx + 0.12)},${f3(ny - 0.52)} ${f3(nx + 0.42)},${f3(ny - 0.52)} ${f3(nx - 0.06)},${f3(ny + 0.52)}`,
                         fill: ink, 'data-notehead': 'rslash'
+                      }, ng);
+                    } else if (ev.articulation === 'diamond') {
+                      const dx = 0.60, dy = 0.50;
+                      el('polygon', {
+                        points: `${f3(nx)},${f3(ny - dy)} ${f3(nx + dx)},${f3(ny)} ${f3(nx)},${f3(ny + dy)} ${f3(nx - dx)},${f3(ny)}`,
+                        fill: ev.baseDur <= 2 ? (pal.bg || '#fbf7ef') : ink,
+                        stroke: ink, 'stroke-width': 0.17, 'stroke-linejoin': 'miter',
+                        'data-notehead': 'diamond'
+                      }, ng);
+                    } else if (ev.articulation === 'sq') {
+                      el('rect', {
+                        x: f3(nx - 0.52), y: f3(ny - 0.40), width: 1.04, height: 0.80,
+                        fill: ev.baseDur <= 2 ? (pal.bg || '#fbf7ef') : ink,
+                        stroke: ink, 'stroke-width': 0.16,
+                        'data-notehead': 'square'
                       }, ng);
                     } else if (ev.isCue) {
                       const cg = el('g', { transform: `translate(${f3(nx)},${f3(ny)}) scale(0.68) translate(${f3(-nx)},${f3(-ny)})` }, ng);
@@ -4872,7 +4943,7 @@ V1:
                     pageGuard.addRect(bx - 0.55, sy - 1.0, bx + 0.55, sy + 1.05, 'artic');
                   }
                 }
-                if (ev.articulation && !['arp','xhead','harm','tri','rslash','lv','brk'].includes(ev.articulation) && !ev.articulation.startsWith('trem') && showStd) {
+                if (ev.articulation && !['arp','xhead','harm','tri','rslash','lv','brk','diamond','sq'].includes(ev.articulation) && !ev.articulation.startsWith('trem') && showStd) {
                   if (ev.articulation === 'ferm' || ev.articulation === 'tr' || ev.articulation === 'mord' || ev.articulation === 'turn') {
                     const fy = Math.min(sy - 1.35, fullMinY - 1.05);
                     GLYPHS.articulation(sysG, ev.articulation, evX, fy, ink, boost);
@@ -10550,6 +10621,135 @@ V3:
 [G4,B4,D5]:2 [F#4,A4,D5]:2 | [G4,B4,D5]:1 ||
 V4:
 G2:2 D2:2 | G2:1 ||`
+    },
+    // --- WAVE 25: Mezzo/Baritone C-Clefs, 2-Bar Repeat (@mrep2), Diamond & Square Noteheads, Sostenuto/Una Corda ---
+    {
+      id: 'w25_mezzo_c_clef',
+      label: 'W25 Mezzo-Soprano C-Clef',
+      dsl: `title: LP/Gould: Mezzo-Soprano C-Clef (C4 on Line 2)
+subtitle: Historical vocal & chamber clef completing the C-clef family (Gould p.16)
+composer: Urtext Parity Suite
+instrument: strings
+tempo: 88
+time: 4/4
+key: C
+clef: mezzo
+V1:
+@mp C4:4 D4:4 E4:4 F4:4 | G4:2 F4:2 | E4:4 D4:4 C4:2 ||`
+    },
+    {
+      id: 'w25_baritone_clef',
+      label: 'W25 Baritone C-Clef',
+      dsl: `title: LP/Gould: Baritone C-Clef (C4 on Line 5)
+subtitle: Baroque & early vocal baritone clef reading (Gould p.16)
+composer: Urtext Parity Suite
+instrument: strings
+tempo: 84
+time: 4/4
+key: F
+clef: baritone
+V1:
+@mf F3:4 G3:4 A3:4 Bb3:4 | C4:2 A3:2 | F3:1 ||`
+    },
+    {
+      id: 'w25_two_bar_mrep2',
+      label: 'W25 Two-Bar Percent Repeat (@mrep2)',
+      dsl: `title: LP/Gould: Two-Bar Ostinato Repeat (@mrep2)
+subtitle: Calligraphic double-slash measure-repeat symbol with numeral 2 (Gould p.230)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 112
+time: 4/4
+key: C
+V1:
+@mf C4:4 E4:4 G4:4 E4:4 | F4:4 A4:4 C5:4 A4:4 | @mrep2 r:1 | C4:1 ||
+V2:
+@mf C3:2 G2:2 | F2:2 C3:2 | @mrep2 r:1 | C3:1 ||`
+    },
+    {
+      id: 'w25_diamond_harmonics',
+      label: 'W25 Diamond Noteheads (!diamond)',
+      dsl: `title: LP/Gould: Artificial & Natural Diamond Noteheads
+subtitle: Filled and hollow diamond noteheads for string harmonics (Gould p.418)
+composer: Urtext Parity Suite
+instrument: strings
+tempo: 76
+time: 4/4
+key: G
+V1:
+@p G4:4!diamond A4:4!diamond B4:4!diamond D5:4!diamond | G5:2!diamond D5:2!diamond | G4:1!diamond ||`
+    },
+    {
+      id: 'w25_square_noteheads',
+      label: 'W25 Square Noteheads (!sq)',
+      dsl: `title: LP/Gould: Contemporary Square Noteheads (!sq)
+subtitle: Geometric square notehead variant for contemporary notation (Gould p.418)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: C
+V1:
+@mf C5:4!sq D5:4!sq E5:4!sq G5:4!sq | C5:2!sq G4:2!sq | C5:1!sq ||`
+    },
+    {
+      id: 'w25_sostenuto_una_corda',
+      label: 'W25 Sostenuto & Una Corda Pedals',
+      dsl: `title: LP/Gould: Sostenuto & Una Corda Piano Pedals
+subtitle: Combined Sost. Ped., una corda, and tre corde pedal markings (Gould p.319)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 66
+time: 4/4
+key: Db
+V1:
+@pp @uc Ab4:2 Db5:2 | F5:2 @tc Eb5:2 | Db5:1 ||
+V2:
+@pp @sost Db2:1 | Ab2:1 | Db2:1 ||`
+    },
+    {
+      id: 'w25_full_c_clef_family',
+      label: 'W25 Complete C-Clef Family Quartet',
+      dsl: `title: LP/Gould: Complete C-Clef Family (S/M/A/T)
+subtitle: Soprano, Mezzo-Soprano, Alto, and Tenor C-clefs aligned in score
+composer: Urtext Parity Suite
+instrument: strings
+tempo: 80
+time: 4/4
+key: C
+clefs: soprano,mezzo,alto,tenor
+parts: Sop.,Mez.,Alto,Ten.
+groups: 0-3:bracket
+V1:
+@mp C5:2 G4:2 | C5:1 ||
+V2:
+@mp G4:2 E4:2 | G4:1 ||
+V3:
+@mp E4:2 C4:2 | E4:1 ||
+V4:
+@mp C4:2 G3:2 | C4:1 ||`
+    },
+    {
+      id: 'w25_184_master_capstone',
+      label: 'W25 184-Score Master Capstone',
+      dsl: `title: LP/Gould: 184-Score Master Capstone
+subtitle: Mezzo/baritone clefs, @mrep2, diamond & square heads, 15ma & wavy gliss
+composer: Urtext Parity Suite
+instrument: strings
+tempo: 96
+time: 4/4
+key: G
+clefs: treble,mezzo,baritone,bass
+parts: Vln.,Vla.,Bari.,Vc.
+groups: 0-1:bracket,2-3:bracket
+V1:
+@reh:A @15ma @f G4:4!diamond B4:4!diamond D5:4!sq G5:4!sq @8end | G4:4 @wgliss G5:2. ||
+V2:
+@f G4:2 B4:2 | @mrep2 r:1 ||
+V3:
+@f D4:2 G4:2 | D4:1 ||
+V4:
+@f G2:2 D3:2 | G2:1 ||`
     }
   ];
 
