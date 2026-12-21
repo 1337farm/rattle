@@ -1,0 +1,187 @@
+// Copyright (c) 2026 Daniel White (1337farm) — All Rights Reserved
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// PUBLIC SOURCE CODE IS NOT OPEN SOURCE. Mandatory attribution to Daniel White
+// (1337farm) and prior written permission required for any human, AI, machine,
+// electronic, non-electronic, or algorithmic use/consumption. See LICENSE-ATTRIBUTION.md.
+
+//! Native Rattle `#[test]` self-test suite (`bazel test //compiler/backend/wasm:wasm_backend_unit_test`).
+//!
+//! Includes an in-Rattle WebAssembly binary structural validator verifying canonical
+//! section order (1, 2, 3, 4, 5, 6, 7, 9, 12, 10, 11), LEB128 framing, Section 2
+//! `dom.*` host imports, Table/Element indirect call tables, and passive DataCount segments.
+
+use crate::dom::register_standard_dom_imports;
+use crate::encode::{
+    encode_sleb128_i32, encode_sleb128_i64, encode_uleb128_u32, encode_uleb128_u64, CodeBuf,
+    ExportKind, FuncType, ModuleBuilder, ValType,
+};
+use crate::{compile_unit_to_wasm, StaticInit, WasmConfig, WasmTarget};
+
+fn check(cond: bool) {
+    if !cond {
+        abort();
+    }
+}
+
+fn validate_wasm_binary_structure(bytes: &[u8]) -> bool {
+    if bytes.len() < 8 {
+        return false;
+    }
+    if bytes[0] != 0x00 || bytes[1] != 0x61 || bytes[2] != 0x73 || bytes[3] != 0x6D {
+        return false;
+    }
+    if bytes[4] != 0x01 || bytes[5] != 0x00 || bytes[6] != 0x00 || bytes[7] != 0x00 {
+        return false;
+    }
+
+    let mut pos = 8usize;
+    let mut prev_order = 0u8;
+    while pos < bytes.len() {
+        let sec_id = bytes[pos];
+        pos += 1;
+
+        let order = match sec_id {
+            0 => 0,
+            1..=9 => sec_id,
+            12 => 10,
+            10 => 11,
+            11 => 12,
+            _ => return false,
+        };
+        if order != 0 && order <= prev_order {
+            return false;
+        }
+        if order != 0 {
+            prev_order = order;
+        }
+
+        let mut len = 0usize;
+        let mut shift = 0u32;
+        loop {
+            if pos >= bytes.len() || shift > 28 {
+                return false;
+            }
+            let b = bytes[pos];
+            pos += 1;
+            len |= ((b & 0x7F) as usize) << shift;
+            if (b & 0x80) == 0 {
+                break;
+            }
+            shift += 7;
+        }
+        if pos + len > bytes.len() {
+            return false;
+        }
+        pos += len;
+    }
+    pos == bytes.len()
+}
+
+#[test]
+fn test_leb128_encodings() {
+    let mut buf = Vec::new();
+    encode_uleb128_u32(0, &mut buf);
+    check(buf.len() == 1 && buf[0] == 0x00);
+
+    buf.clear();
+    encode_uleb128_u32(624485, &mut buf);
+    check(buf.len() == 3 && buf[0] == 0xE5 && buf[1] == 0x8E && buf[2] == 0x26);
+
+    buf.clear();
+    encode_sleb128_i32(-1, &mut buf);
+    check(buf.len() == 1 && buf[0] == 0x7F);
+
+    buf.clear();
+    encode_sleb128_i64(-123456, &mut buf);
+    check(buf.len() == 3 && buf[0] == 0xC0 && buf[1] == 0xBB && buf[2] == 0x78);
+
+    buf.clear();
+    encode_uleb128_u64(1024, &mut buf);
+    check(buf.len() == 2 && buf[0] == 0x80 && buf[1] == 0x08);
+}
+
+#[test]
+fn test_memory_limits_flags() {
+    check(WasmTarget::Wasm32.memory_limits_flags(false, false) == 0x00);
+    check(WasmTarget::Wasm32.memory_limits_flags(true, false) == 0x01);
+    check(WasmTarget::Wasm32.memory_limits_flags(true, true) == 0x03);
+    check(WasmTarget::Wasm64.memory_limits_flags(false, false) == 0x04);
+    check(WasmTarget::Wasm64.memory_limits_flags(true, false) == 0x05);
+    check(WasmTarget::Wasm64.memory_limits_flags(true, true) == 0x07);
+}
+
+#[test]
+fn test_self_validate_shared_wasm32_and_wasm64_modules() {
+    let canary = StaticInit {
+        offset: 0x2FC0,
+        bytes: vec![0xEF, 0xBE, 0xAD, 0xDE],
+    };
+
+    let w32 = compile_unit_to_wasm(&[], &[canary], WasmConfig::wasm32_shared()).unwrap();
+    check(validate_wasm_binary_structure(&w32));
+
+    let canary64 = StaticInit {
+        offset: 0x2FC0,
+        bytes: vec![0xEF, 0xBE, 0xAD, 0xDE],
+    };
+    let w64 = compile_unit_to_wasm(&[], &[canary64], WasmConfig::wasm64_shared()).unwrap();
+    check(validate_wasm_binary_structure(&w64));
+}
+
+#[test]
+fn test_self_validate_indirect_call_table_module() {
+    let mut m = ModuleBuilder::new(WasmConfig::wasm32_shared());
+    let mut f_add = CodeBuf::new();
+    f_add.local_get(0);
+    f_add.i32_const(10);
+    f_add.op(0x6A);
+    let fidx = m.add_function(
+        FuncType { params: vec![ValType::I32], results: vec![ValType::I32] },
+        vec![],
+        f_add,
+    );
+    let slot = m.intern_table_func(fidx);
+    check(slot == 1);
+
+    let mut dispatch = CodeBuf::new();
+    dispatch.local_get(0);
+    dispatch.local_get(1);
+    dispatch.call_indirect(0, 0);
+    let didx = m.add_function(
+        FuncType { params: vec![ValType::I32, ValType::I32], results: vec![ValType::I32] },
+        vec![],
+        dispatch,
+    );
+    m.add_export("dispatch", ExportKind::Func, didx);
+
+    let bytes = m.finish();
+    check(validate_wasm_binary_structure(&bytes));
+}
+
+#[test]
+fn test_self_validate_dom_host_imports_module() {
+    let mut m = ModuleBuilder::new(WasmConfig::wasm32_shared());
+    let dom = register_standard_dom_imports(&mut m, WasmTarget::Wasm32);
+    check(dom.create_element == 0);
+    check(dom.set_text_utf8 == 1);
+    check(dom.set_attr_utf8 == 2);
+    check(dom.append_child == 3);
+    check(dom.flush_ring == 4);
+
+    // Defined function index MUST start at 5 (after the 5 imported DOM functions).
+    let mut mount = CodeBuf::new();
+    mount.i32_const(0x2F00);
+    mount.i32_const(3);
+    mount.call(dom.create_element);
+    let mount_idx = m.add_function(
+        FuncType { params: vec![], results: vec![ValType::I32] },
+        vec![],
+        mount,
+    );
+    check(mount_idx == 5);
+    m.add_export("mount_root", ExportKind::Func, mount_idx);
+
+    let bytes = m.finish();
+    check(validate_wasm_binary_structure(&bytes));
+}

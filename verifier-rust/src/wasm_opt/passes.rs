@@ -1,0 +1,1286 @@
+// Copyright (c) 2026 Daniel White (1337farm)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+// machine, or automated reading, processing, transformation, laundering, or research
+// consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+// Theorem-backed intra-function bytecode optimization passes for `rattle_wasm_opt`.
+
+use std::collections::{HashMap, HashSet};
+use super::OptReport;
+use super::codec::*;
+use super::ir::*;
+
+pub(super) fn is_pure_plus_one_span(insns: &[Insn], start: usize, end: usize) -> bool {
+    if start >= end {
+        return false;
+    }
+    let mut depth: isize = 0;
+    for insn in &insns[start..end] {
+        let Some((pops, pushes)) = insn.pure_stack_io() else {
+            return false;
+        };
+        if depth < pops as isize {
+            return false;
+        }
+        depth = depth - pops as isize + pushes as isize;
+        if depth <= 0 {
+            return false;
+        }
+    }
+    depth == 1
+}
+
+/// Locate matching `else` (if any) and `end` for an `Insn::Block(0x04, _)` at `if_pos`.
+pub(super) fn find_if_bounds(insns: &[Insn], if_pos: usize) -> Option<(Option<usize>, usize)> {
+    let mut depth = 0usize;
+    let mut else_pos: Option<usize> = None;
+    for k in (if_pos + 1)..insns.len() {
+        match insns[k] {
+            Insn::Block(_, _) => depth += 1,
+            Insn::Simple(0x05) if depth == 0 => {
+                if else_pos.is_some() {
+                    return None;
+                }
+                else_pos = Some(k);
+            }
+            Insn::Simple(0x0B) => {
+                if depth == 0 {
+                    return Some((else_pos, k));
+                }
+                depth -= 1;
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Returns true if any branch inside `arm` targets the immediately enclosing `if` label (`depth == inner`).
+pub(super) fn arm_targets_enclosing_if(arm: &[Insn]) -> bool {
+    let mut inner = 0u32;
+    for insn in arm {
+        match insn {
+            Insn::Block(_, _) => inner += 1,
+            Insn::Simple(0x0B) => inner = inner.saturating_sub(1),
+            Insn::U32(0x0C | 0x0D, d) if *d == inner => return true,
+            Insn::BrTable(ts, def) if ts.contains(&inner) || *def == inner => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Emit `arm` with all escaping branch labels (`d > inner`) decremented by 1
+/// (BytecodeOpt.antt::unwrap_escape_depth_sound).
+pub(super) fn push_unwrapped_arm(arm: &[Insn], out: &mut Vec<Insn>) {
+    let mut inner = 0u32;
+    for insn in arm {
+        match insn {
+            Insn::Block(_, _) => {
+                inner += 1;
+                out.push(insn.clone());
+            }
+            Insn::Simple(0x0B) => {
+                inner = inner.saturating_sub(1);
+                out.push(insn.clone());
+            }
+            Insn::U32(op @ (0x0C | 0x0D), d) => {
+                let nd = if *d > inner { *d - 1 } else { *d };
+                out.push(Insn::U32(*op, nd));
+            }
+            Insn::BrTable(ts, def) => {
+                let nts: Vec<u32> = ts.iter().map(|&d| if d > inner { d - 1 } else { d }).collect();
+                let ndef = if *def > inner { *def - 1 } else { *def };
+                out.push(Insn::BrTable(nts, ndef));
+            }
+            _ => out.push(insn.clone()),
+        }
+    }
+}
+
+pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, report: &mut OptReport) -> bool {
+    let mut changed = false;
+    let mut out = Vec::with_capacity(insns.len());
+    let mut i = 0usize;
+    let n = insns.len();
+
+    while i < n {
+        // 0. Strip explicit `nop` (0x01)
+        if matches!(insns[i], Insn::Simple(0x01)) {
+            report.nops_removed += 1;
+            changed = true;
+            i += 1;
+            continue;
+        }
+
+        // 1. BytecodeOpt.antt::dead_push_drop_sound: `<pure push>; drop` -> nothing
+        if i + 1 < n && insns[i].is_pure_push() && matches!(insns[i + 1], Insn::Simple(0x1A)) {
+            report.dead_push_drops += 1;
+            changed = true;
+            i += 2;
+            continue;
+        }
+
+        // 2. BytecodeOpt.antt::self_copy_elim_sound: `local.get X; local.set X` -> nothing
+        if i + 1 < n {
+            if let (Insn::U32(0x20, x), Insn::U32(0x21, y)) = (&insns[i], &insns[i + 1]) {
+                if x == y {
+                    report.self_copies_removed += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+            }
+        }
+
+        // 3. BytecodeOpt.antt::tee_drop_to_set_sound: `local.tee X; drop` -> `local.set X`
+        if i + 1 < n {
+            if let (Insn::U32(0x22, x), Insn::Simple(0x1A)) = (&insns[i], &insns[i + 1]) {
+                out.push(Insn::U32(0x21, *x));
+                report.tee_drop_to_set += 1;
+                changed = true;
+                i += 2;
+                continue;
+            }
+        }
+
+        // 4. BytecodeOpt.antt::local_set_get_to_tee_sound: `local.set X; local.get X` -> `local.tee X`
+        if i + 1 < n {
+            if let (Insn::U32(0x21, x), Insn::U32(0x20, y)) = (&insns[i], &insns[i + 1]) {
+                if x == y {
+                    out.push(Insn::U32(0x22, *x));
+                    report.set_get_to_tee += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+            }
+        }
+
+        // 4b. BytecodeOpt.antt::get_tee_is_get_sound & tee_set_is_set_sound
+        if i + 1 < n {
+            match (&insns[i], &insns[i + 1]) {
+                (Insn::U32(0x20, x), Insn::U32(0x22, y)) if x == y => {
+                    out.push(Insn::U32(0x20, *x));
+                    report.self_copies_removed += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+                (Insn::U32(0x22, x), Insn::U32(0x21, y)) if x == y => {
+                    out.push(Insn::U32(0x21, *x));
+                    report.self_copies_removed += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+                _ => {}
+            }
+        }
+
+        // 4c. Empty control-flow stripping: `if (void) end` -> `drop`, `else; end` -> `end`
+        if i + 1 < n {
+            match (&insns[i], &insns[i + 1]) {
+                (Insn::Block(0x04, bt), Insn::Simple(0x0B)) if bt.as_slice() == [0x40] => {
+                    out.push(Insn::Simple(0x1A)); // drop condition
+                    report.empty_cf_elims += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+                (Insn::Simple(0x05), Insn::Simple(0x0B)) => {
+                    out.push(Insn::Simple(0x0B)); // drop empty else
+                    report.empty_cf_elims += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+                _ => {}
+            }
+        }
+
+        // 4c2. BytecodeOpt.antt::if_eqz_swap_zero / if_eqz_swap_nonzero:
+        //      `i32.eqz; if(bt) A else B end` -> `if(bt) B else A end`
+        if i + 1 < n {
+            if let (Insn::Simple(0x45), Insn::Block(0x04, bt)) = (&insns[i], &insns[i + 1]) {
+                if let Some((Some(else_pos), end_pos)) = find_if_bounds(insns, i + 1) {
+                    out.push(Insn::Block(0x04, bt.clone()));
+                    out.extend_from_slice(&insns[(else_pos + 1)..end_pos]);
+                    out.push(Insn::Simple(0x05));
+                    out.extend_from_slice(&insns[(i + 2)..else_pos]);
+                    out.push(Insn::Simple(0x0B));
+                    report.cf_folds += 1;
+                    changed = true;
+                    i = end_pos + 1;
+                    continue;
+                }
+            }
+        }
+
+        // 4c3. BytecodeOpt.antt::if_const_true_sound / if_const_false_sound / unwrap_escape_depth_sound:
+        //      `i32.const C; if(bt) A [else B] end` -> live arm (unwrapped if no self-branch, else `block(bt)`)
+        if i + 1 < n {
+            if let (Insn::I32Const(c), Insn::Block(0x04, bt)) = (&insns[i], &insns[i + 1]) {
+                if bt.len() == 1 && matches!(bt[0], 0x40 | 0x7B..=0x7F) {
+                    if let Some((else_pos, end_pos)) = find_if_bounds(insns, i + 1) {
+                        let arm: &[Insn] = if *c != 0 {
+                            match else_pos {
+                                Some(ep) => &insns[(i + 2)..ep],
+                                None => &insns[(i + 2)..end_pos],
+                            }
+                        } else {
+                            match else_pos {
+                                Some(ep) => &insns[(ep + 1)..end_pos],
+                                None => &[],
+                            }
+                        };
+                        if arm_targets_enclosing_if(arm) {
+                            out.push(Insn::Block(0x02, bt.clone()));
+                            out.extend_from_slice(arm);
+                            out.push(Insn::Simple(0x0B));
+                        } else {
+                            push_unwrapped_arm(arm, &mut out);
+                        }
+                        report.cf_folds += 1;
+                        changed = true;
+                        i = end_pos + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+
+        // 4c4. BytecodeOpt.antt::br_table_index_partition:
+        //      Constant-index `br_table` folding & uniform/empty `br_table` simplification
+        if i + 1 < n {
+            if let (Insn::I32Const(k), Insn::BrTable(targets, default)) = (&insns[i], &insns[i + 1]) {
+                let idx = (*k as u32) as usize;
+                let target = if idx < targets.len() { targets[idx] } else { *default };
+                out.push(Insn::U32(0x0C, target));
+                report.cf_folds += 1;
+                changed = true;
+                i += 2;
+                continue;
+            }
+        }
+        if let Insn::BrTable(targets, default) = &insns[i] {
+            if targets.iter().all(|t| *t == *default) {
+                out.push(Insn::Simple(0x1A)); // drop selector index
+                out.push(Insn::U32(0x0C, *default));
+                report.cf_folds += 1;
+                changed = true;
+                i += 1;
+                continue;
+            }
+        }
+
+        // 4d. BytecodeOpt.antt::eq_neg_is_ne / ne_neg_is_eq: integer comparison negation folding
+        // Strictly i32 (0x46..=0x4F) and i64 (0x51..=0x5A) only — never f32/f64 (IEEE-754 NaN safety).
+        if i + 1 < n {
+            if let (Insn::Simple(cmp_op), Insn::Simple(0x45)) = (&insns[i], &insns[i + 1]) {
+                let inv = match *cmp_op {
+                    0x46 => Some(0x47), 0x47 => Some(0x46),
+                    0x48 => Some(0x4E), 0x4E => Some(0x48),
+                    0x49 => Some(0x4F), 0x4F => Some(0x49),
+                    0x4A => Some(0x4C), 0x4C => Some(0x4A),
+                    0x4B => Some(0x4D), 0x4D => Some(0x4B),
+                    0x51 => Some(0x52), 0x52 => Some(0x51),
+                    0x53 => Some(0x59), 0x59 => Some(0x53),
+                    0x54 => Some(0x5A), 0x5A => Some(0x54),
+                    0x55 => Some(0x57), 0x57 => Some(0x55),
+                    0x56 => Some(0x58), 0x58 => Some(0x56),
+                    _ => None,
+                };
+                if let Some(inv_op) = inv {
+                    out.push(Insn::Simple(inv_op));
+                    report.cmp_neg_folds += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+            }
+        }
+
+        // 4e. BytecodeOpt.antt::select_const_zero_sound / select_const_nonzero_sound
+        if i + 3 < n
+            && insns[i].is_pure_push()
+            && insns[i + 1].is_pure_push()
+            && matches!(insns[i + 3], Insn::Simple(0x1B))
+        {
+            if let Insn::I32Const(c) = insns[i + 2] {
+                out.push(if c != 0 { insns[i].clone() } else { insns[i + 1].clone() });
+                report.select_folds += 1;
+                changed = true;
+                i += 4;
+                continue;
+            }
+        }
+
+        // 5a. BytecodeOpt.antt::double_eqz_branch_sound: `i32.eqz; i32.eqz; if/br_if` -> `if/br_if`
+        if i + 2 < n
+            && matches!(insns[i], Insn::Simple(0x45))
+            && matches!(insns[i + 1], Insn::Simple(0x45))
+            && matches!(insns[i + 2], Insn::Block(0x04, _) | Insn::U32(0x0D, _))
+        {
+            out.push(insns[i + 2].clone());
+            report.branch_cond_opts += 1;
+            changed = true;
+            i += 3;
+            continue;
+        }
+
+        // 5b. BytecodeOpt.antt::ne_zero_branch_sound: `i32.const 0; i32.ne; if/br_if` -> `if/br_if`
+        if i + 2 < n
+            && matches!(insns[i], Insn::I32Const(0))
+            && matches!(insns[i + 1], Insn::Simple(0x47))
+            && matches!(insns[i + 2], Insn::Block(0x04, _) | Insn::U32(0x0D, _))
+        {
+            out.push(insns[i + 2].clone());
+            report.branch_cond_opts += 1;
+            changed = true;
+            i += 3;
+            continue;
+        }
+
+        // 5c. BytecodeOpt.antt::const0_eq_to_eqz_sound: `i32.const 0; i32.eq` -> `i32.eqz`
+        if i + 1 < n {
+            if let (Insn::I32Const(0), Insn::Simple(0x46)) = (&insns[i], &insns[i + 1]) {
+                out.push(Insn::Simple(0x45));
+                report.eqz_rewrites += 1;
+                changed = true;
+                i += 2;
+                continue;
+            }
+        }
+
+        // 5d. BytecodeOpt.antt::mul_two_is_double / mul_four_is_shift2 / mul_eight_is_shift3
+        if i + 1 < n {
+            if let (Insn::I32Const(c), Insn::Simple(0x6C)) = (&insns[i], &insns[i + 1]) {
+                let shift = match *c {
+                    2 => Some(1),
+                    4 => Some(2),
+                    8 => Some(3),
+                    16 => Some(4),
+                    _ => None,
+                };
+                if let Some(sh) = shift {
+                    out.push(Insn::I32Const(sh));
+                    out.push(Insn::Simple(0x74)); // i32.shl
+                    report.mul_pow2_to_shl += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+            }
+        }
+
+        // 5e. BytecodeOpt.antt::br_if_const_zero_never_taken & br_if_const_nonzero_always_taken
+        if i + 1 < n {
+            if let (Insn::I32Const(c), Insn::U32(0x0D, label)) = (&insns[i], &insns[i + 1]) {
+                if *c == 0 {
+                    report.const_branch_folds += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                } else {
+                    out.push(Insn::U32(0x0C, *label)); // unconditional br
+                    report.const_branch_folds += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+            }
+        }
+
+        // 6. BytecodeOpt.antt::add_zero_elim_right, sub_zero_elim, mul_one_elim & unit div/and
+        if i + 1 < n {
+            match (&insns[i], &insns[i + 1]) {
+                (Insn::I32Const(0), Insn::Simple(0x6A | 0x6B | 0x72 | 0x73 | 0x74 | 0x75 | 0x76))
+                | (Insn::I32Const(1), Insn::Simple(0x6C | 0x6D | 0x6E))
+                | (Insn::I32Const(-1), Insn::Simple(0x71)) => {
+                    report.identity_elims += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+                _ => {}
+            }
+        }
+
+        // 6b. BytecodeOpt.antt::self_eq_const_one & self-operand algebraic rules (i32 & i64):
+        //     `local.get X; local.get X; sub/xor/ne` -> `const 0`
+        //     `local.get X; local.get X; and/or`     -> `local.get X`
+        //     `local.get X; local.get X; eq`         -> `i32.const 1`
+        if i + 2 < n {
+            if let (Insn::U32(0x20, x), Insn::U32(0x20, y), Insn::Simple(op)) =
+                (&insns[i], &insns[i + 1], &insns[i + 2])
+            {
+                if x == y {
+                    let repl = match *op {
+                        0x6B | 0x73 | 0x47 | 0x52 => Some(Insn::I32Const(0)),
+                        0x46 | 0x51 => Some(Insn::I32Const(1)),
+                        0x7D | 0x85 => Some(Insn::I64Const(0)),
+                        0x71 | 0x72 | 0x83 | 0x84 => Some(Insn::U32(0x20, *x)),
+                        _ => None,
+                    };
+                    if let Some(r) = repl {
+                        out.push(r);
+                        report.self_op_elims += 1;
+                        changed = true;
+                        i += 3;
+                        continue;
+                    }
+                }
+            }
+        }
+
+        // 6c. BytecodeOpt.antt::mul_zero_absorb_right / absorbing-element rules (i32 & i64):
+        //     `<pure_push>; const 0; mul/and` -> `const 0`
+        //     `<pure_push>; const -1; or`     -> `const -1`
+        if i + 2 < n && insns[i].is_pure_push() {
+            let absorb = match (&insns[i + 1], &insns[i + 2]) {
+                (Insn::I32Const(0), Insn::Simple(0x6C | 0x71)) => Some(Insn::I32Const(0)),
+                (Insn::I32Const(-1), Insn::Simple(0x72)) => Some(Insn::I32Const(-1)),
+                (Insn::I64Const(0), Insn::Simple(0x7E | 0x83)) => Some(Insn::I64Const(0)),
+                (Insn::I64Const(-1), Insn::Simple(0x84)) => Some(Insn::I64Const(-1)),
+                _ => None,
+            };
+            if let Some(r) = absorb {
+                out.push(r);
+                report.self_op_elims += 1;
+                changed = true;
+                i += 3;
+                continue;
+            }
+        }
+
+        // 7. BytecodeOpt.antt::const_fold_add_comm / const_fold_mul_comm: constant arithmetic folding
+        if i + 2 < n {
+            if let (Insn::I32Const(a), Insn::I32Const(b), Insn::Simple(op)) =
+                (&insns[i], &insns[i + 1], &insns[i + 2])
+            {
+                let folded = match *op {
+                    0x6A => Some(a.wrapping_add(*b)),
+                    0x6B => Some(a.wrapping_sub(*b)),
+                    0x6C => Some(a.wrapping_mul(*b)),
+                    0x71 => Some(*a & *b),
+                    0x72 => Some(*a | *b),
+                    0x73 => Some(*a ^ *b),
+                    0x74 => Some(a.wrapping_shl((*b & 31) as u32)),
+                    0x76 => Some(((*a as u32).wrapping_shr((*b & 31) as u32)) as i32),
+                    _ => None,
+                };
+                if let Some(res) = folded {
+                    out.push(Insn::I32Const(res));
+                    report.const_folds += 1;
+                    changed = true;
+                    i += 3;
+                    continue;
+                }
+            }
+        }
+
+        // 7b. WASM64 / i64 generic identities, eqz, pow2 mul->shl & constant folding
+        if i + 1 < n {
+            match (&insns[i], &insns[i + 1]) {
+                (Insn::I64Const(0), Insn::Simple(0x51)) => {
+                    out.push(Insn::Simple(0x50)); // i64.eqz
+                    report.eqz_rewrites += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+                (Insn::I64Const(0), Insn::Simple(0x7C | 0x7D | 0x84 | 0x85 | 0x86 | 0x87 | 0x88))
+                | (Insn::I64Const(1), Insn::Simple(0x7E | 0x7F | 0x80))
+                | (Insn::I64Const(-1), Insn::Simple(0x83)) => {
+                    report.identity_elims += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+                (Insn::I64Const(c), Insn::Simple(0x7E)) if matches!(*c, 2 | 4 | 8 | 16) => {
+                    let sh = match *c { 2 => 1, 4 => 2, 8 => 3, _ => 4 };
+                    out.push(Insn::I64Const(sh));
+                    out.push(Insn::Simple(0x86)); // i64.shl
+                    report.mul_pow2_to_shl += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        if i + 2 < n {
+            if let (Insn::I64Const(a), Insn::I64Const(b), Insn::Simple(op)) =
+                (&insns[i], &insns[i + 1], &insns[i + 2])
+            {
+                let folded = match *op {
+                    0x7C => Some(a.wrapping_add(*b)),
+                    0x7D => Some(a.wrapping_sub(*b)),
+                    0x7E => Some(a.wrapping_mul(*b)),
+                    0x83 => Some(*a & *b),
+                    0x84 => Some(*a | *b),
+                    0x85 => Some(*a ^ *b),
+                    0x86 => Some(a.wrapping_shl((*b & 63) as u32)),
+                    0x88 => Some(((*a as u64).wrapping_shr((*b & 63) as u32)) as i64),
+                    _ => None,
+                };
+                if let Some(res) = folded {
+                    out.push(Insn::I64Const(res));
+                    report.const_folds += 1;
+                    changed = true;
+                    i += 3;
+                    continue;
+                }
+            }
+        }
+
+        // 7b2. BytecodeOpt.antt::add_const_assoc_sound / mul_const_assoc_sound / shift_combine_bound_32/64:
+        //      Associative constant reassociation & shift combining for i32 and i64.
+        if i + 3 < n {
+            match (&insns[i], &insns[i + 1], &insns[i + 2], &insns[i + 3]) {
+                (Insn::I32Const(c1), Insn::Simple(op1), Insn::I32Const(c2), Insn::Simple(op2)) => {
+                    let comb: Option<(i32, u8)> = match (*op1, *op2) {
+                        (0x6A, 0x6A) => Some((c1.wrapping_add(*c2), 0x6A)),
+                        (0x6A, 0x6B) => Some((c1.wrapping_sub(*c2), 0x6A)),
+                        (0x6B, 0x6B) => Some((c1.wrapping_add(*c2), 0x6B)),
+                        (0x6B, 0x6A) => Some((c2.wrapping_sub(*c1), 0x6A)),
+                        (0x6C, 0x6C) => Some((c1.wrapping_mul(*c2), 0x6C)),
+                        (0x71, 0x71) => Some((*c1 & *c2, 0x71)),
+                        (0x72, 0x72) => Some((*c1 | *c2, 0x72)),
+                        (0x73, 0x73) => Some((*c1 ^ *c2, 0x73)),
+                        (0x74, 0x74) | (0x76, 0x76) => {
+                            let s1 = *c1 & 31;
+                            let s2 = *c2 & 31;
+                            if s1 + s2 < 32 { Some((s1 + s2, *op1)) } else { None }
+                        }
+                        _ => None,
+                    };
+                    if let Some((nc, nop)) = comb {
+                        out.push(Insn::I32Const(nc));
+                        out.push(Insn::Simple(nop));
+                        report.assoc_folds += 1;
+                        changed = true;
+                        i += 4;
+                        continue;
+                    }
+                }
+                (Insn::I64Const(c1), Insn::Simple(op1), Insn::I64Const(c2), Insn::Simple(op2)) => {
+                    let comb: Option<(i64, u8)> = match (*op1, *op2) {
+                        (0x7C, 0x7C) => Some((c1.wrapping_add(*c2), 0x7C)),
+                        (0x7C, 0x7D) => Some((c1.wrapping_sub(*c2), 0x7C)),
+                        (0x7D, 0x7D) => Some((c1.wrapping_add(*c2), 0x7D)),
+                        (0x7D, 0x7C) => Some((c2.wrapping_sub(*c1), 0x7C)),
+                        (0x7E, 0x7E) => Some((c1.wrapping_mul(*c2), 0x7E)),
+                        (0x83, 0x83) => Some((*c1 & *c2, 0x83)),
+                        (0x84, 0x84) => Some((*c1 | *c2, 0x84)),
+                        (0x85, 0x85) => Some((*c1 ^ *c2, 0x85)),
+                        (0x86, 0x86) | (0x88, 0x88) => {
+                            let s1 = *c1 & 63;
+                            let s2 = *c2 & 63;
+                            if s1 + s2 < 64 { Some((s1 + s2, *op1)) } else { None }
+                        }
+                        _ => None,
+                    };
+                    if let Some((nc, nop)) = comb {
+                        out.push(Insn::I64Const(nc));
+                        out.push(Insn::Simple(nop));
+                        report.assoc_folds += 1;
+                        changed = true;
+                        i += 4;
+                        continue;
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        // 7c. BytecodeOpt.antt::neg_neg_involution / abs_abs_idempotent / neg_abs_is_abs
+        // & finite IEEE-754 f32/f64 unary/binary constant folding
+        if i + 1 < n {
+            match (&insns[i], &insns[i + 1]) {
+                (Insn::Simple(0x8C), Insn::Simple(0x8C)) | (Insn::Simple(0x9A), Insn::Simple(0x9A)) => {
+                    report.float_sign_opts += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+                (Insn::Simple(0x8B | 0x8C), Insn::Simple(0x8B)) => {
+                    out.push(Insn::Simple(0x8B));
+                    report.float_sign_opts += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+                (Insn::Simple(0x99 | 0x9A), Insn::Simple(0x99)) => {
+                    out.push(Insn::Simple(0x99));
+                    report.float_sign_opts += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+                (Insn::F32Const(bits), Insn::Simple(op)) => {
+                    let v = f32::from_le_bytes(*bits);
+                    if v.is_finite() {
+                        let res = match *op {
+                            0x8B => Some(v.abs()),
+                            0x8C => Some(-v),
+                            0x91 if v >= 0.0 => Some(v.sqrt()),
+                            _ => None,
+                        };
+                        if let Some(r) = res {
+                            if r.is_finite() {
+                                out.push(Insn::F32Const(r.to_le_bytes()));
+                                report.const_folds += 1;
+                                changed = true;
+                                i += 2;
+                                continue;
+                            }
+                        }
+                    }
+                }
+                (Insn::F64Const(bits), Insn::Simple(op)) => {
+                    let v = f64::from_le_bytes(*bits);
+                    if v.is_finite() {
+                        let res = match *op {
+                            0x99 => Some(v.abs()),
+                            0x9A => Some(-v),
+                            0x9F if v >= 0.0 => Some(v.sqrt()),
+                            _ => None,
+                        };
+                        if let Some(r) = res {
+                            if r.is_finite() {
+                                out.push(Insn::F64Const(r.to_le_bytes()));
+                                report.const_folds += 1;
+                                changed = true;
+                                i += 2;
+                                continue;
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        if i + 2 < n {
+            match (&insns[i], &insns[i + 1], &insns[i + 2]) {
+                (Insn::F32Const(ab), Insn::F32Const(bb), Insn::Simple(op)) => {
+                    let (a, b) = (f32::from_le_bytes(*ab), f32::from_le_bytes(*bb));
+                    if a.is_finite() && b.is_finite() {
+                        let res = match *op {
+                            0x92 => Some(a + b),
+                            0x93 => Some(a - b),
+                            0x94 => Some(a * b),
+                            0x95 if b != 0.0 => Some(a / b),
+                            _ => None,
+                        };
+                        if let Some(r) = res {
+                            if r.is_finite() {
+                                out.push(Insn::F32Const(r.to_le_bytes()));
+                                report.const_folds += 1;
+                                changed = true;
+                                i += 3;
+                                continue;
+                            }
+                        }
+                    }
+                }
+                (Insn::F64Const(ab), Insn::F64Const(bb), Insn::Simple(op)) => {
+                    let (a, b) = (f64::from_le_bytes(*ab), f64::from_le_bytes(*bb));
+                    if a.is_finite() && b.is_finite() {
+                        let res = match *op {
+                            0xA0 => Some(a + b),
+                            0xA1 => Some(a - b),
+                            0xA2 => Some(a * b),
+                            0xA3 if b != 0.0 => Some(a / b),
+                            _ => None,
+                        };
+                        if let Some(r) = res {
+                            if r.is_finite() {
+                                out.push(Insn::F64Const(r.to_le_bytes()));
+                                report.const_folds += 1;
+                                changed = true;
+                                i += 3;
+                                continue;
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        // 8. BytecodeOpt.antt::memarg_fold_right_sound (Loads & Atomic Loads):
+        if i + 2 < n {
+            if let (Insn::I32Const(c), Insn::Simple(0x6A)) = (&insns[i], &insns[i + 1]) {
+                if *c >= 0 {
+                    match insns[i + 2] {
+                        Insn::Mem(op, align, off) if (0x28..=0x35).contains(&op) => {
+                            if let Some(new_off) = off.checked_add(*c as u64) {
+                                if new_off <= u32::MAX as u64 {
+                                    out.push(Insn::Mem(op, align, new_off));
+                                    report.memarg_folds += 1;
+                                    changed = true;
+                                    i += 3;
+                                    continue;
+                                }
+                            }
+                        }
+                        Insn::AtomicMem(sub, align, off) if (0x10..=0x16).contains(&sub) => {
+                            if let Some(new_off) = off.checked_add(*c as u64) {
+                                if new_off <= u32::MAX as u64 {
+                                    out.push(Insn::AtomicMem(sub, align, new_off));
+                                    report.memarg_folds += 1;
+                                    changed = true;
+                                    i += 3;
+                                    continue;
+                                }
+                            }
+                        }
+                        Insn::SimdMem(sub, align, off) if sub != 11 => {
+                            if let Some(new_off) = off.checked_add(*c as u64) {
+                                if new_off <= u32::MAX as u64 {
+                                    out.push(Insn::SimdMem(sub, align, new_off));
+                                    report.memarg_folds += 1;
+                                    report.simd_memarg_folds += 1;
+                                    changed = true;
+                                    i += 3;
+                                    continue;
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+
+        // 9. BytecodeOpt.antt::memarg_fold_left_sound (Loads & Stores):
+        //    `i32.const BASE; <pure +1 idx expr>; i32.add; load(off)`
+        //    `i32.const BASE; <pure +1 idx expr>; i32.add; <pure +1 val expr>; store(off)`
+        if let Insn::I32Const(base) = insns[i] {
+            if base > 0 {
+                let mut folded = false;
+                for add_pos in (i + 2)..n.min(i + 12) {
+                    if matches!(insns[add_pos], Insn::Simple(0x6A)) && add_pos + 1 < n {
+                        if !is_pure_plus_one_span(insns, i + 1, add_pos) {
+                            continue;
+                        }
+                        if let Insn::Mem(op, align, off) = insns[add_pos + 1] {
+                            if (0x28..=0x35).contains(&op) {
+                                if let Some(new_off) = off.checked_add(base as u64) {
+                                    if new_off <= u32::MAX as u64 {
+                                        out.extend_from_slice(&insns[i + 1..add_pos]);
+                                        out.push(Insn::Mem(op, align, new_off));
+                                        report.memarg_folds += 1;
+                                        changed = true;
+                                        i = add_pos + 2;
+                                        folded = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        } else if let Insn::SimdMem(sub, align, off) = insns[add_pos + 1] {
+                            if sub != 11 {
+                                if let Some(new_off) = off.checked_add(base as u64) {
+                                    if new_off <= u32::MAX as u64 {
+                                        out.extend_from_slice(&insns[i + 1..add_pos]);
+                                        out.push(Insn::SimdMem(sub, align, new_off));
+                                        report.memarg_folds += 1;
+                                        report.simd_memarg_folds += 1;
+                                        changed = true;
+                                        i = add_pos + 2;
+                                        folded = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if !folded {
+                            for st_pos in (add_pos + 2)..n.min(add_pos + 16) {
+                                if let Insn::Mem(op, align, off) = insns[st_pos] {
+                                    if (0x36..=0x3E).contains(&op)
+                                        && is_pure_plus_one_span(insns, add_pos + 1, st_pos)
+                                    {
+                                        if let Some(new_off) = off.checked_add(base as u64) {
+                                            if new_off <= u32::MAX as u64 {
+                                                out.extend_from_slice(&insns[i + 1..add_pos]);
+                                                out.extend_from_slice(&insns[add_pos + 1..st_pos]);
+                                                out.push(Insn::Mem(op, align, new_off));
+                                                report.memarg_folds += 1;
+                                                changed = true;
+                                                i = st_pos + 1;
+                                                folded = true;
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if folded {
+                            break;
+                        }
+                    }
+                }
+                if folded {
+                    continue;
+                }
+            }
+        }
+
+        // 10. BytecodeOpt.antt::memarg_fold_right_sound (Stores):
+        //    `i32.const C; i32.add; <pure +1 val expr>; store(align, off)`
+        if i + 2 < n {
+            if let (Insn::I32Const(c), Insn::Simple(0x6A)) = (&insns[i], &insns[i + 1]) {
+                if *c > 0 {
+                    let mut folded = false;
+                    for st_pos in (i + 3)..n.min(i + 16) {
+                        if let Insn::Mem(op, align, off) = insns[st_pos] {
+                            if (0x36..=0x3E).contains(&op)
+                                && is_pure_plus_one_span(insns, i + 2, st_pos)
+                            {
+                                if let Some(new_off) = off.checked_add(*c as u64) {
+                                    if new_off <= u32::MAX as u64 {
+                                        out.extend_from_slice(&insns[i + 2..st_pos]);
+                                        out.push(Insn::Mem(op, align, new_off));
+                                        report.memarg_folds += 1;
+                                        changed = true;
+                                        i = st_pos + 1;
+                                        folded = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if folded {
+                        continue;
+                    }
+                }
+            }
+        }
+
+        // 11. BytecodeOpt.antt::dead_tail_strip_non_increasing:
+        // Strip unreachable instructions immediately after `unreachable`, `br`, `br_table`, or `return`
+        // up to the matching `else` (0x05) or `end` (0x0B) at the current block depth.
+        if matches!(
+            insns[i],
+            Insn::Simple(0x00 | 0x0F) | Insn::U32(0x0C, _) | Insn::BrTable(_, _)
+        ) {
+            out.push(insns[i].clone());
+            i += 1;
+            let mut depth = 0usize;
+            while i < n {
+                match insns[i] {
+                    Insn::Block(_, _) => {
+                        depth += 1;
+                        report.dead_tail_insns_removed += 1;
+                        changed = true;
+                        i += 1;
+                    }
+                    Insn::Simple(0x05) if depth == 0 => break, // matching else
+                    Insn::Simple(0x0B) => {
+                        if depth == 0 {
+                            break; // matching end
+                        }
+                        depth -= 1;
+                        report.dead_tail_insns_removed += 1;
+                        changed = true;
+                        i += 1;
+                    }
+                    _ => {
+                        report.dead_tail_insns_removed += 1;
+                        changed = true;
+                        i += 1;
+                    }
+                }
+            }
+            continue;
+        }
+
+        out.push(insns[i].clone());
+        i += 1;
+    }
+
+    *insns = out;
+    changed
+}
+
+/// BytecodeOpt.antt::dead_store_overwrite_sound:
+/// Intra-block dead local store elimination. Within any straight-line basic block
+/// (bounded by control-flow or call instructions), if `local.set X` is overwritten
+/// by a later `local.set X` or `local.tee X` with no intervening `local.get X`,
+/// rewrite the dead `local.set X` to `drop` (which cascades with `dead_push_drop`
+/// and `compact_dead_locals` on subsequent fixpoint iterations).
+pub(super) fn is_cf_or_call_barrier(insn: &Insn) -> bool {
+    matches!(
+        insn,
+        Insn::Block(_, _)
+            | Insn::Simple(0x00 | 0x05 | 0x0B | 0x0F)
+            | Insn::U32(0x0C | 0x0D | 0x10, _)
+            | Insn::BrTable(_, _)
+            | Insn::CallIndirect(_, _)
+    )
+}
+
+pub(super) fn dead_store_elim_pass(insns: &mut [Insn], report: &mut OptReport) -> bool {
+    let n = insns.len();
+    let mut changed = false;
+    let mut i = 0usize;
+    while i < n {
+        if let Insn::U32(0x21, x) = insns[i] {
+            let mut j = i + 1;
+            let mut overwritten = false;
+            while j < n {
+                if is_cf_or_call_barrier(&insns[j]) {
+                    break;
+                }
+                match insns[j] {
+                    Insn::U32(0x20, y) if y == x => break, // live read of x
+                    Insn::U32(0x21 | 0x22, y) if y == x => {
+                        overwritten = true;
+                        break;
+                    }
+                    _ => {}
+                }
+                j += 1;
+            }
+            if overwritten {
+                insns[i] = Insn::Simple(0x1A); // drop
+                report.dead_stores_removed += 1;
+                changed = true;
+            }
+        }
+        i += 1;
+    }
+    changed
+}
+
+/// BytecodeOpt.antt::local_copy_chain_sound & local_const_prop_fold_non_increasing:
+/// Intra-block local copy & constant propagation. Resets all tracked bindings at
+/// control-flow/call barriers and invalidates dependent copies on any local mutation.
+pub(super) fn const_insn_len(insn: &Insn) -> Option<usize> {
+    match insn {
+        Insn::I32Const(v) => Some(1 + sleb32_len(*v)),
+        Insn::I64Const(v) => Some(1 + sleb64_len(*v)),
+        Insn::F32Const(_) => Some(5),
+        Insn::F64Const(_) => Some(9),
+        _ => None,
+    }
+}
+
+pub(super) fn local_value_prop_pass(insns: &mut [Insn], report: &mut OptReport) -> bool {
+    let n = insns.len();
+    let mut known_const: HashMap<u32, Insn> = HashMap::new();
+    let mut known_copy: HashMap<u32, u32> = HashMap::new();
+    let mut changed = false;
+
+    for i in 0..n {
+        if is_cf_or_call_barrier(&insns[i]) {
+            known_const.clear();
+            known_copy.clear();
+            continue;
+        }
+        match insns[i] {
+            Insn::U32(0x20, x) => {
+                // 1. Try constant propagation when non-size-increasing or directly foldable
+                if let Some(c) = known_const.get(&x).cloned() {
+                    let c_len = const_insn_len(&c).unwrap_or(usize::MAX);
+                    let get_len = 1 + uleb32_len(x);
+                    let next_foldable = i + 1 < n
+                        && matches!(
+                            insns[i + 1],
+                            Insn::Simple(0x45 | 0x50 | 0x8B | 0x8C | 0x91 | 0x99 | 0x9A | 0x9F | 0x1B)
+                                | Insn::U32(0x0D, _)
+                        );
+                    let bin_const_foldable = i > 0
+                        && i + 1 < n
+                        && const_insn_len(&insns[i - 1]).is_some()
+                        && matches!(
+                            insns[i + 1],
+                            Insn::Simple(
+                                0x6A..=0x6C | 0x71..=0x74 | 0x76
+                                | 0x7C..=0x7E | 0x83..=0x86 | 0x88
+                                | 0x92..=0x95 | 0xA0..=0xA3
+                            )
+                        );
+                    if c_len <= get_len || next_foldable || bin_const_foldable {
+                        insns[i] = c;
+                        report.local_props += 1;
+                        changed = true;
+                        continue;
+                    }
+                }
+                // 2. Try copy propagation when encoded length does not increase
+                if let Some(&root) = known_copy.get(&x) {
+                    if root != x && uleb32_len(root) <= uleb32_len(x) {
+                        insns[i] = Insn::U32(0x20, root);
+                        report.local_props += 1;
+                        changed = true;
+                    }
+                }
+            }
+            Insn::U32(0x21 | 0x22, x) => {
+                // Determine incoming value from immediately preceding pure producer (if any)
+                let mut new_const: Option<Insn> = None;
+                let mut new_copy: Option<u32> = None;
+                let mut keep_existing = false;
+                if i > 0 && !is_cf_or_call_barrier(&insns[i - 1]) {
+                    if const_insn_len(&insns[i - 1]).is_some() {
+                        new_const = Some(insns[i - 1].clone());
+                    } else if let Insn::U32(0x20, y) = insns[i - 1] {
+                        if y == x {
+                            keep_existing = true;
+                        } else if let Some(c) = known_const.get(&y).cloned() {
+                            new_const = Some(c);
+                        } else {
+                            let root = known_copy.get(&y).copied().unwrap_or(y);
+                            if root != x {
+                                new_copy = Some(root);
+                            }
+                        }
+                    }
+                }
+                if !keep_existing {
+                    // Invalidate any local z whose copy target was x
+                    known_copy.retain(|_, v| *v != x);
+                    known_const.remove(&x);
+                    known_copy.remove(&x);
+                    if let Some(c) = new_const {
+                        known_const.insert(x, c);
+                    } else if let Some(r) = new_copy {
+                        known_copy.insert(x, r);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    changed
+}
+
+/// Whole-function write-only local elimination:
+/// If a local `x` is never read (`local.get x`) anywhere in the function body,
+/// every `local.set x` is rewritten to `drop` and every `local.tee x` is erased
+/// (since the value remains on the stack), cascading into `dead_push_drop` and
+/// `compact_dead_locals`.
+pub(super) fn write_only_local_elim_pass(insns: &mut Vec<Insn>, report: &mut OptReport) -> bool {
+    let mut read_locals: HashSet<u32> = HashSet::new();
+    let mut has_write = false;
+    for insn in insns.iter() {
+        match *insn {
+            Insn::U32(0x20, x) => { read_locals.insert(x); }
+            Insn::U32(0x21 | 0x22, _) => { has_write = true; }
+            _ => {}
+        }
+    }
+    if !has_write {
+        return false;
+    }
+    let mut changed = false;
+    let mut out = Vec::with_capacity(insns.len());
+    for insn in insns.iter() {
+        match *insn {
+            Insn::U32(0x21, x) if !read_locals.contains(&x) => {
+                out.push(Insn::Simple(0x1A)); // drop
+                report.dead_stores_removed += 1;
+                changed = true;
+            }
+            Insn::U32(0x22, x) if !read_locals.contains(&x) => {
+                // tee without any reader leaves the value on the stack as a no-op
+                report.dead_stores_removed += 1;
+                changed = true;
+            }
+            _ => out.push(insn.clone()),
+        }
+    }
+    if changed {
+        *insns = out;
+    }
+    changed
+}
+
+/// BytecodeOpt.antt::const_pool_readonly_sound & const_pool_zero_init_sound:
+/// Pools repeated constants into read-only locals (zero-initialized for free for exact +0.0)
+/// whenever the exact encoded byte count strictly decreases.
+pub(super) fn pool_constants(
+    param_count: u32,
+    locals: &mut Vec<(u32, u8)>,
+    insns: &mut Vec<Insn>,
+    report: &mut OptReport,
+) {
+    let mut counts: HashMap<ConstKey, usize> = HashMap::new();
+    for insn in insns.iter() {
+        if let Some(k) = insn.as_const_key() {
+            *counts.entry(k).or_insert(0) += 1;
+        }
+    }
+
+    // Track total declared locals to compute exact new local indices
+    let mut next_local: u32 = param_count + locals.iter().map(|(c, _)| *c).sum::<u32>();
+
+    // Collect potentially profitable constants, ordered by (valtype, estimated savings desc)
+    // Grouping by valtype ensures newly added locals coalesce into minimal local-run headers!
+    let mut candidates: Vec<(ConstKey, usize)> = counts
+        .into_iter()
+        .filter(|(k, cnt)| {
+            let c_len = k.encoded_len();
+            if c_len <= 2 {
+                return false;
+            }
+            let get_len = 1 + uleb32_len(next_local);
+            if k.is_exact_zero() {
+                *cnt * c_len > *cnt * get_len + 2
+            } else {
+                *cnt * c_len > c_len + get_len + *cnt * get_len + 2
+            }
+        })
+        .collect();
+
+    if candidates.is_empty() {
+        return;
+    }
+
+    // Sort by valtype first so same-type locals merge into a single (count, vt) run,
+    // then by highest byte savings first.
+    candidates.sort_by(|a, b| {
+        a.0.valtype()
+            .cmp(&b.0.valtype())
+            .then_with(|| (b.1 * b.0.encoded_len()).cmp(&(a.1 * a.0.encoded_len())))
+    });
+
+    let mut pooled_map: HashMap<ConstKey, u32> = HashMap::new();
+    let mut prologue: Vec<Insn> = Vec::new();
+
+    for (key, cnt) in candidates {
+        let vt = key.valtype();
+        let c_len = key.encoded_len();
+        let get_len = 1 + uleb32_len(next_local);
+        let run_header_extra = match locals.last() {
+            Some((_, last_vt)) if *last_vt == vt => 0,
+            _ => 2,
+        };
+        let prologue_cost = if key.is_exact_zero() {
+            0
+        } else {
+            c_len + get_len
+        };
+        let old_cost = cnt * c_len;
+        let new_cost = run_header_extra + prologue_cost + cnt * get_len;
+        if new_cost >= old_cost {
+            continue;
+        }
+
+        let local_idx = next_local;
+        next_local += 1;
+        if let Some((last_cnt, last_vt)) = locals.last_mut() {
+            if *last_vt == vt {
+                *last_cnt += 1;
+            } else {
+                locals.push((1, vt));
+            }
+        } else {
+            locals.push((1, vt));
+        }
+
+        if key.is_exact_zero() {
+            report.zero_init_pooled += 1;
+        } else {
+            prologue.push(key.to_insn());
+            prologue.push(Insn::U32(0x21, local_idx)); // local.set
+        }
+        report.consts_pooled += 1;
+        pooled_map.insert(key, local_idx);
+    }
+
+    if pooled_map.is_empty() {
+        return;
+    }
+
+    let mut new_insns = Vec::with_capacity(prologue.len() + insns.len());
+    new_insns.extend(prologue);
+    for insn in insns.iter() {
+        if let Some(k) = insn.as_const_key() {
+            if let Some(&lidx) = pooled_map.get(&k) {
+                new_insns.push(Insn::U32(0x20, lidx)); // local.get
+                continue;
+            }
+        }
+        new_insns.push(insn.clone());
+    }
+    *insns = new_insns;
+}
+
+/// Removes unreferenced non-parameter locals and compacts higher local indices downward.
+pub(super) fn compact_dead_locals(
+    param_count: u32,
+    locals: &mut Vec<(u32, u8)>,
+    insns: &mut [Insn],
+    report: &mut OptReport,
+) {
+    let mut expanded: Vec<u8> = Vec::new();
+    for (cnt, vt) in locals.iter() {
+        for _ in 0..*cnt {
+            expanded.push(*vt);
+        }
+    }
+    if expanded.is_empty() {
+        return;
+    }
+
+    let mut used: HashSet<u32> = HashSet::new();
+    for insn in insns.iter() {
+        if let Insn::U32(0x20 | 0x21 | 0x22, idx) = insn {
+            used.insert(*idx);
+        }
+    }
+
+    let mut remap: HashMap<u32, u32> = HashMap::new();
+    for p in 0..param_count {
+        remap.insert(p, p);
+    }
+    let mut kept_types: Vec<u8> = Vec::with_capacity(expanded.len());
+    let mut next_idx = param_count;
+    let mut removed = 0usize;
+
+    for (offset, vt) in expanded.into_iter().enumerate() {
+        let old_idx = param_count + offset as u32;
+        if used.contains(&old_idx) {
+            remap.insert(old_idx, next_idx);
+            kept_types.push(vt);
+            next_idx += 1;
+        } else {
+            removed += 1;
+        }
+    }
+
+    if removed == 0 {
+        return;
+    }
+
+    report.dead_locals_removed += removed;
+    for insn in insns.iter_mut() {
+        if let Insn::U32(0x20 | 0x21 | 0x22, idx) = insn {
+            if let Some(&mapped) = remap.get(idx) {
+                *idx = mapped;
+            }
+        }
+    }
+
+    // Re-encode coalesced local runs
+    let mut new_runs: Vec<(u32, u8)> = Vec::new();
+    for vt in kept_types {
+        if let Some((cnt, last_vt)) = new_runs.last_mut() {
+            if *last_vt == vt {
+                *cnt += 1;
+                continue;
+            }
+        }
+        new_runs.push((1, vt));
+    }
+    *locals = new_runs;
+}
+

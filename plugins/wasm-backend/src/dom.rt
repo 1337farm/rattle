@@ -1,0 +1,125 @@
+// Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+// machine, or automated reading, processing, transformation, laundering, or research
+// consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+//! Generic Zero-Copy DOM Host Binding ABI for Rattle WebAssembly targets.
+//!
+//! Provides a dual-path browser DOM architecture with zero external dependencies
+//! and zero hardcoded application memory addresses:
+//!
+//! 1. **Direct Host Imports (Section 2 `dom.*`)**:
+//!    Rattle functions call `dom.create_element`, `dom.set_text_utf8`, `dom.set_attr_utf8`,
+//!    `dom.append_child`, and `dom.flush_ring` directly via WebAssembly `call <import_idx>`.
+//!    Strings are passed as `(ptr, len)` UTF-8 slices directly into SharedArrayBuffer linear
+//!    memory (pointer width adapts automatically: `i32` on `wasm32`, `i64` on `wasm64`).
+//!
+//! 2. **Parameterized SharedArrayBuffer Ring Layout + Edge-Triggered Atomic SAB Signal**:
+//!    Callers supply a `SabRingLayout` specifying the control-block, 2-level dirty bitmap,
+//!    and ring buffer base offsets. Worker threads append packed binary DOM commands into
+//!    shared linear memory, set the dirty bitmap via `i32.atomic.rmw.or`, bump the global
+//!    version, and pulse `off_signal_state` (`CAS 0 -> 1` + `memory.atomic.notify`).
+
+use crate::encode::{FuncType, ModuleBuilder, ValType};
+use crate::WasmTarget;
+
+/// Application-supplied SharedArrayBuffer control-block, dirty-bitmap, and ring offsets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SabRingLayout {
+    pub ctrl_base: u64,
+    pub off_global_version: u64,
+    pub off_dirty_l0_summary: u64,
+    pub off_ring_write_idx: u64,
+    pub off_ring_read_idx: u64,
+    pub off_signal_state: u64,
+    pub dirty_l1_base: u64,
+    pub dom_ring_base: u64,
+    pub dom_ring_entry_bytes: u32,
+}
+
+/// Dense `0..=3` DOM ring command opcodes (lowered via O(1) `br_table`).
+/// Each 16-byte ring entry is `[op: u32, handle: u32, arg2: u32, arg3: u32]`:
+/// - `DOM_OP_SET_TEXT (0)`:      `arg2 = utf8_ptr`, `arg3 = utf8_len`
+/// - `DOM_OP_SET_ATTR (1)`:      `arg2 = kv_ptr`,   `arg3 = (key_len << 16) | val_len`
+/// - `DOM_OP_SET_STYLE_F64 (2)`: `arg2 = prop_ptr`, `arg3 = (prop_len << 16) | f64_ptr`
+/// - `DOM_OP_APPEND_CHILD (3)`:  `arg2 = child_handle`, `arg3 = 0`
+pub const DOM_OP_SET_TEXT: u32 = 0;
+pub const DOM_OP_SET_ATTR: u32 = 1;
+pub const DOM_OP_SET_STYLE_F64: u32 = 2;
+pub const DOM_OP_APPEND_CHILD: u32 = 3;
+
+/// Resolved WebAssembly function indices for the standard `dom.*` Section 2 imports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DomImportIndices {
+    /// `dom.create_element(tag_ptr, tag_len) -> handle: i32`
+    pub create_element: u32,
+    /// `dom.set_text_utf8(handle: i32, ptr, len) -> ()`
+    pub set_text_utf8: u32,
+    /// `dom.set_attr_utf8(handle: i32, k_ptr, k_len, v_ptr, v_len) -> ()`
+    pub set_attr_utf8: u32,
+    /// `dom.append_child(parent: i32, child: i32) -> ()`
+    pub append_child: u32,
+    /// `dom.flush_ring(ring_ptr, count: i32) -> i32`
+    pub flush_ring: u32,
+}
+
+/// Registers the canonical zero-copy `dom.*` host imports into Section 2 of `module`.
+/// Must be called BEFORE adding any defined functions so import indices `0..5` precede
+/// defined function indices per the WebAssembly specification.
+pub fn register_standard_dom_imports(
+    module: &mut ModuleBuilder,
+    target: WasmTarget,
+) -> DomImportIndices {
+    let pt = target.ptr_val_type();
+
+    let create_element = module.add_func_import(
+        "dom",
+        "create_element",
+        FuncType {
+            params: vec![pt, ValType::I32],
+            results: vec![ValType::I32],
+        },
+    );
+    let set_text_utf8 = module.add_func_import(
+        "dom",
+        "set_text_utf8",
+        FuncType {
+            params: vec![ValType::I32, pt, ValType::I32],
+            results: vec![],
+        },
+    );
+    let set_attr_utf8 = module.add_func_import(
+        "dom",
+        "set_attr_utf8",
+        FuncType {
+            params: vec![ValType::I32, pt, ValType::I32, pt, ValType::I32],
+            results: vec![],
+        },
+    );
+    let append_child = module.add_func_import(
+        "dom",
+        "append_child",
+        FuncType {
+            params: vec![ValType::I32, ValType::I32],
+            results: vec![],
+        },
+    );
+    let flush_ring = module.add_func_import(
+        "dom",
+        "flush_ring",
+        FuncType {
+            params: vec![pt, ValType::I32],
+            results: vec![ValType::I32],
+        },
+    );
+
+    DomImportIndices {
+        create_element,
+        set_text_utf8,
+        set_attr_utf8,
+        append_child,
+        flush_ring,
+    }
+}

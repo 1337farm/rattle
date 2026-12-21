@@ -1,0 +1,88 @@
+-- Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+-- SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+-- Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+-- Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+-- machine, or automated reading, processing, transformation, laundering, or research
+-- consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+--
+-- Machine-checked Physics, Magnet, Spark Pool, Page-Curl & Timestep Bounds.
+-- Proves that WASM-side clamping of boid count, magnet count, spark count, and
+-- timestep `dt` guarantees zero out-of-bounds SAB writes across every buffer.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+from rattle_examples_specs.SabMemory use reg_boids_a, reg_boids_b, reg_magnets, reg_stack_main, reg_spark_gpu, reg_spark_vel, reg_page_curl_r, reg_page_curl_l
+
+unfoldable pub max_boids : ℕ
+max_boids = 600
+
+unfoldable pub boid_stride : ℕ
+boid_stride = 16
+
+unfoldable pub max_magnets : ℕ
+max_magnets = 128
+
+unfoldable pub magnet_stride : ℕ
+magnet_stride = 16
+
+unfoldable pub max_sparks : ℕ
+max_sparks = 96
+
+unfoldable pub spark_gpu_stride : ℕ
+spark_gpu_stride = 16
+
+unfoldable pub spark_vel_stride : ℕ
+spark_vel_stride = 8
+
+unfoldable pub page_curl_f32s : ℕ
+page_curl_f32s = 16
+
+-- Fixed-point microsecond caps matching WASM dt clamps:
+--   step_boids_flock: dt <= 0.050s (50,000 us)
+--   step_page_curl:   dt <= 0.033s (33,000 us)
+unfoldable pub max_boids_dt_us : ℕ
+max_boids_dt_us = 50000
+
+unfoldable pub max_curl_dt_us : ℕ
+max_curl_dt_us = 33000
+
+-- Theorem 1: Clamped boid writes never exceed reg_boids_a or reg_boids_b.
+pub boids_write_safe :
+  (n : ℕ) → n ≤ max_boids →
+  (reg_boids_a.lo + n * boid_stride ≤ reg_boids_a.hi) ×
+  (reg_boids_b.lo + n * boid_stride ≤ reg_boids_b.hi)
+unfolding max_boids boid_stride reg_boids_a reg_boids_b
+boids_write_safe n h = (omega, omega)
+
+-- Theorem 2: Clamped magnet writes never exceed reg_magnets or reach reg_stack_main.
+pub magnets_write_safe :
+  (m : ℕ) → m ≤ max_magnets →
+  (reg_magnets.lo + m * magnet_stride ≤ reg_magnets.hi) ×
+  (reg_magnets.lo + m * magnet_stride ≤ reg_stack_main.lo)
+unfolding max_magnets magnet_stride reg_magnets reg_stack_main
+magnets_write_safe m h = (omega, omega)
+
+-- Theorem 3: Bumper Cars course magnet count (9 inner '-' + 18 outer '+' = 27) fits in max_magnets.
+pub bumper_course_in_bounds : 9 + 18 ≤ max_magnets
+unfolding max_magnets
+bumper_course_in_bounds = omega
+
+-- Theorem 4: Clamped GPU spark pool writes (<= 96) stay strictly inside reg_spark_gpu & reg_spark_vel.
+pub sparks_write_safe :
+  (s : ℕ) → s ≤ max_sparks →
+  (reg_spark_gpu.lo + s * spark_gpu_stride ≤ reg_spark_gpu.hi) ×
+  (reg_spark_vel.lo + s * spark_vel_stride ≤ reg_spark_vel.hi)
+unfolding max_sparks spark_gpu_stride spark_vel_stride reg_spark_gpu reg_spark_vel
+sparks_write_safe s h = (omega, omega)
+
+-- Theorem 5: Dual page-curl states (16 x f32 = 64 bytes each) fit cleanly in their disjoint slots.
+pub page_curl_slots_safe :
+  (reg_page_curl_r.lo + page_curl_f32s * 4 ≤ reg_page_curl_r.hi) ×
+  (reg_page_curl_l.lo + page_curl_f32s * 4 ≤ reg_page_curl_l.hi)
+unfolding page_curl_f32s reg_page_curl_r reg_page_curl_l
+page_curl_slots_safe = (omega, omega)
+
+-- Theorem 6: Clamped page-curl dt cap is strictly tighter than boids dt cap (33ms < 50ms).
+pub curl_dt_tighter_than_boids : max_curl_dt_us < max_boids_dt_us
+unfolding max_curl_dt_us max_boids_dt_us
+curl_dt_tighter_than_boids = omega

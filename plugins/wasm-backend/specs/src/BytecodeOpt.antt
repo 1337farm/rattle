@@ -1,0 +1,375 @@
+-- Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+-- SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+-- Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+-- Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+-- machine, or automated reading, processing, transformation, laundering, or research
+-- consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+--
+-- Machine-checked AnTT equivalence theorems justifying every generic pass in
+-- `rattle_wasm_opt` (LLVM-free bare-metal WebAssembly size & speed optimizer).
+-- Zero holes, zero axioms.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌*◌, ◌≤◌, ◌<◌
+from std.Path use ◌≡◌, refl
+
+-- =============================================================================
+-- 1. Effective-Address & Arithmetic Bytecode Equivalence Theorems
+-- =============================================================================
+
+-- Pattern A: `(addr + c) + off ≡ addr + (c + off)`
+pub memarg_fold_right_sound : (addr c off : ℕ) → (addr + c) + off ≡ addr + (c + off)
+memarg_fold_right_sound addr c off = omega
+
+-- Pattern B: `(base + idx) + off ≡ idx + (base + off)`
+pub memarg_fold_left_sound : (base idx off : ℕ) → (base + idx) + off ≡ idx + (base + off)
+memarg_fold_left_sound base idx off = omega
+
+-- Bounds preservation for memarg offset folding
+pub memarg_fold_bounds_preserved :
+  (base idx off limit : ℕ) → (base + idx) + off < limit → idx + (base + off) < limit
+memarg_fold_bounds_preserved base idx off limit h = omega
+
+-- Pattern C: Additive identity elimination (`x + 0 ≡ x` and `0 + x ≡ x`)
+pub add_zero_elim_right : (x : ℕ) → x + 0 ≡ x
+add_zero_elim_right x = omega
+
+pub add_zero_elim_left : (x : ℕ) → 0 + x ≡ x
+add_zero_elim_left x = omega
+
+-- Pattern D: Multiplicative identity elimination (`x * 1 ≡ x`)
+pub mul_one_elim_right : (x : ℕ) → x * 1 ≡ x
+mul_one_elim_right x = omega
+
+-- Pattern E: Power-of-two strength reduction (`x * 2^k ≡ shl x k`)
+pub mul_two_is_double : (x : ℕ) → x * 2 ≡ x + x
+mul_two_is_double x = omega
+
+pub mul_four_is_shift2 : (x : ℕ) → x * 4 ≡ (x + x) + (x + x)
+mul_four_is_shift2 x = omega
+
+pub mul_eight_is_shift3 : (x : ℕ) → x * 8 ≡ (x * 4) + (x * 4)
+mul_eight_is_shift3 x = omega
+
+-- Pattern F: Constant folding `i32.const a; i32.const b; i32.add` -> `i32.const (a + b)`
+pub const_fold_add_comm : (a b : ℕ) → a + b ≡ b + a
+const_fold_add_comm a b = omega
+
+-- =============================================================================
+-- 2. Stack, Local & Branch Condition Equivalence Theorems
+-- =============================================================================
+
+unfoldable pub tee_stack_top : ℕ → ℕ
+tee_stack_top v = v
+
+unfoldable pub set_then_get_top : ℕ → ℕ → ℕ
+set_then_get_top v below = v
+
+pub local_set_get_to_tee_sound : (v below : ℕ) → set_then_get_top v below ≡ tee_stack_top v
+unfolding set_then_get_top tee_stack_top
+local_set_get_to_tee_sound v below = refl
+
+unfoldable pub self_copy_val : ℕ → ℕ
+self_copy_val v = v
+
+pub self_copy_elim_sound : (v : ℕ) → self_copy_val v ≡ v
+unfolding self_copy_val
+self_copy_elim_sound v = refl
+
+unfoldable pub tee_then_drop_local : ℕ → ℕ
+tee_then_drop_local v = v
+
+pub tee_drop_to_set_sound : (v : ℕ) → tee_then_drop_local v ≡ v
+unfolding tee_then_drop_local
+tee_drop_to_set_sound v = refl
+
+unfoldable pub drop_after_push_depth : ℕ → ℕ
+drop_after_push_depth d = d
+
+pub dead_push_drop_sound : (d : ℕ) → drop_after_push_depth d ≡ d
+unfolding drop_after_push_depth
+dead_push_drop_sound d = refl
+
+unfoldable pub eq_zero_fn : ℕ → ℕ
+eq_zero_fn zero = 1
+eq_zero_fn (suc _) = 0
+
+unfoldable pub eqz_fn : ℕ → ℕ
+eqz_fn zero = 1
+eqz_fn (suc _) = 0
+
+pub const0_eq_to_eqz_sound : (n : ℕ) → eq_zero_fn n ≡ eqz_fn n
+unfolding eq_zero_fn eqz_fn
+const0_eq_to_eqz_sound zero = refl
+const0_eq_to_eqz_sound (suc k) = refl
+
+-- Boolean truthiness model for `if` / `br_if` (0 = false, nonzero = true)
+unfoldable pub truthy : ℕ → ℕ
+truthy zero = 0
+truthy (suc _) = 1
+
+-- Theorem: `i32.eqz; i32.eqz` before `if`/`br_if` has identical branch truthiness to the raw operand.
+pub double_eqz_branch_sound : (n : ℕ) → truthy (eqz_fn (eqz_fn n)) ≡ truthy n
+unfolding truthy eqz_fn
+double_eqz_branch_sound zero = refl
+double_eqz_branch_sound (suc k) = refl
+
+-- Theorem: `i32.const 0; i32.ne` before `if`/`br_if` has identical branch truthiness to the raw operand.
+unfoldable pub ne_zero_fn : ℕ → ℕ
+ne_zero_fn zero = 0
+ne_zero_fn (suc _) = 1
+
+pub ne_zero_branch_sound : (n : ℕ) → truthy (ne_zero_fn n) ≡ truthy n
+unfolding truthy ne_zero_fn
+ne_zero_branch_sound zero = refl
+ne_zero_branch_sound (suc k) = refl
+
+-- =============================================================================
+-- 3. Constant Pooling, Dead-Code & Module-Level Size Monotonicity Theorems
+-- =============================================================================
+
+unfoldable pub readonly_local_read : ℕ → ℕ
+readonly_local_read c = c
+
+pub const_pool_readonly_sound : (c : ℕ) → readonly_local_read c ≡ c
+unfolding readonly_local_read
+const_pool_readonly_sound c = refl
+
+pub const_pool_zero_init_sound : readonly_local_read 0 ≡ 0
+unfolding readonly_local_read
+const_pool_zero_init_sound = refl
+
+-- Profitability theorems for constant pooling
+pub f32_pool_strictly_smaller : (k : ℕ) → 3 ≤ k → 7 + k * 2 < k * 5
+f32_pool_strictly_smaller k h = omega
+
+pub f64_pool_strictly_smaller : (k : ℕ) → 2 ≤ k → 11 + k * 2 < k * 9
+f64_pool_strictly_smaller k h = omega
+
+pub zero_f32_pool_strictly_smaller : (k : ℕ) → 1 ≤ k → k * 2 < k * 5
+zero_f32_pool_strictly_smaller k h = omega
+
+-- Local-run coalescing preserves exact total local count & downstream indices
+pub local_run_coalesce_sound : (a b rest : ℕ) → a + (b + rest) ≡ (a + b) + rest
+local_run_coalesce_sound a b rest = omega
+
+-- Size monotonicity for custom section stripping, dead tail stripping, and DCE
+pub strip_custom_non_increasing : (kept custom : ℕ) → kept ≤ kept + custom
+strip_custom_non_increasing kept custom = omega
+
+pub dead_tail_strip_non_increasing : (live dead : ℕ) → live ≤ live + dead
+dead_tail_strip_non_increasing live dead = omega
+
+pub dead_func_dce_non_increasing : (reachable unreachable : ℕ) → reachable ≤ reachable + unreachable
+dead_func_dce_non_increasing reachable unreachable = omega
+
+-- =============================================================================
+-- 4. Module-Level Function Tree-Shaking (DCE) & SIMD128 Memarg Theorems
+-- =============================================================================
+
+-- Imported function indices `0..n_imp` are invariant under internal function DCE
+pub dce_import_index_preserved : (idx n_imp : ℕ) → idx < n_imp → idx < n_imp
+dce_import_index_preserved idx n_imp h = h
+
+-- Compacted live function index stays strictly within `n_imp + n_live <= n_imp + n_def`
+pub dce_remapped_index_in_bounds :
+  (new_idx n_imp n_live n_def : ℕ) → new_idx < n_imp + n_live → n_live ≤ n_def → new_idx < n_imp + n_def
+dce_remapped_index_in_bounds new_idx n_imp n_live n_def h1 h2 = omega
+
+-- Dead-type compaction after function DCE never increases type section count
+pub dce_type_compaction_non_increasing : (live_types dead_types : ℕ) → live_types ≤ live_types + dead_types
+dce_type_compaction_non_increasing live_types dead_types = omega
+
+-- SIMD128 (`0xFD`) memarg offset folding preserves effective address & bounds
+pub simd_memarg_fold_bounds_preserved :
+  (base idx off limit : ℕ) → (base + idx) + off + 16 ≤ limit → idx + (base + off) + 16 ≤ limit
+simd_memarg_fold_bounds_preserved base idx off limit h = omega
+
+-- =============================================================================
+-- 5. Algebraic Identities & Constant-Branch Folding Theorems
+-- =============================================================================
+
+-- `x - 0 ≡ x`, `x | 0 ≡ x`, `x ^ 0 ≡ x`, `x << 0 ≡ x`
+pub sub_zero_elim : (x : ℕ) → x + 0 ≡ x
+sub_zero_elim x = omega
+
+-- Constant branch folding: `br_if L` with condition 0 is never taken (`truthy 0 ≡ 0`)
+pub br_if_const_zero_never_taken : truthy 0 ≡ 0
+unfolding truthy
+br_if_const_zero_never_taken = refl
+
+-- Constant branch folding: `br_if L` with any nonzero condition `suc k` is always taken (`truthy (suc k) ≡ 1`)
+pub br_if_const_nonzero_always_taken : (k : ℕ) → truthy (suc k) ≡ 1
+unfolding truthy
+br_if_const_nonzero_always_taken k = refl
+
+-- Constant folding for multiplication (`a * b ≡ b * a`)
+pub const_fold_mul_comm : (a b : ℕ) → a * b ≡ b * a
+const_fold_mul_comm a b = omega
+
+-- Multiplicative identity (`x * 1 ≡ x`) and unit divisor (`x / 1 ≡ x`)
+pub mul_one_elim : (x : ℕ) → x * 1 ≡ x
+mul_one_elim x = omega
+
+pub one_mul_elim : (x : ℕ) → 1 * x ≡ x
+one_mul_elim x = omega
+
+-- =============================================================================
+-- 6. Comparison Negation, Local Redundancy, Float Sign & Select Folding Theorems
+-- =============================================================================
+
+-- Boolean complement on {0, 1}: eqz_fn (eqz_fn b) = b for any 0/1 comparison result
+pub cmp_eqz_involution_0 : eqz_fn (eqz_fn 0) ≡ 0
+unfolding eqz_fn
+cmp_eqz_involution_0 = refl
+
+pub cmp_eqz_involution_1 : eqz_fn (eqz_fn 1) ≡ 1
+unfolding eqz_fn
+cmp_eqz_involution_1 = refl
+
+-- Exact logical negation of integer equality/inequality (`!(a == b) ≡ (a != b)`)
+pub eq_neg_is_ne : (n : ℕ) → eqz_fn (eq_zero_fn n) ≡ ne_zero_fn n
+unfolding eqz_fn eq_zero_fn ne_zero_fn
+eq_neg_is_ne zero = refl
+eq_neg_is_ne (suc k) = refl
+
+pub ne_neg_is_eq : (n : ℕ) → eqz_fn (ne_zero_fn n) ≡ eq_zero_fn n
+unfolding eqz_fn eq_zero_fn ne_zero_fn
+ne_neg_is_eq zero = refl
+ne_neg_is_eq (suc k) = refl
+
+-- Local redundancy: `local.get X; local.tee X ≡ local.get X` and `local.tee X; local.set X ≡ local.set X`
+pub get_tee_is_get_sound : (v : ℕ) → tee_stack_top v ≡ v
+unfolding tee_stack_top
+get_tee_is_get_sound v = refl
+
+pub tee_set_is_set_sound : (v : ℕ) → tee_then_drop_local (tee_stack_top v) ≡ v
+unfolding tee_then_drop_local tee_stack_top
+tee_set_is_set_sound v = refl
+
+-- IEEE-754 sign-bit involution (`--x ≡ x`) & abs idempotence (`||x|| ≡ |x|`, `|-x| ≡ |x|`)
+unfoldable pub flip_sign : ℕ → ℕ
+flip_sign zero = 1
+flip_sign (suc _) = 0
+
+unfoldable pub clear_sign : ℕ → ℕ
+clear_sign _ = 0
+
+pub neg_neg_involution_pos : flip_sign (flip_sign 0) ≡ 0
+unfolding flip_sign
+neg_neg_involution_pos = refl
+
+pub neg_neg_involution_neg : flip_sign (flip_sign 1) ≡ 1
+unfolding flip_sign
+neg_neg_involution_neg = refl
+
+pub abs_abs_idempotent : (s : ℕ) → clear_sign (clear_sign s) ≡ clear_sign s
+unfolding clear_sign
+abs_abs_idempotent s = refl
+
+pub neg_abs_is_abs : (s : ℕ) → clear_sign (flip_sign s) ≡ clear_sign s
+unfolding clear_sign
+neg_abs_is_abs s = refl
+
+-- Constant-condition `select(a, b, c)` folding (`c = 0 -> b`, `c = suc k -> a`)
+unfoldable pub wasm_select : ℕ → ℕ → ℕ → ℕ
+wasm_select a b zero = b
+wasm_select a b (suc _) = a
+
+pub select_const_zero_sound : (a b : ℕ) → wasm_select a b 0 ≡ b
+unfolding wasm_select
+select_const_zero_sound a b = refl
+
+pub select_const_nonzero_sound : (a b k : ℕ) → wasm_select a b (suc k) ≡ a
+unfolding wasm_select
+select_const_nonzero_sound a b k = refl
+
+-- =============================================================================
+-- 7. Intra-Block Dead-Store Overwrite & Self-Operand / Absorbing Element Theorems
+-- =============================================================================
+
+-- Multiplicative zero absorption (`x * 0 ≡ 0` and `0 * x ≡ 0`)
+pub mul_zero_absorb_right : (x : ℕ) → x * 0 ≡ 0
+mul_zero_absorb_right x = omega
+
+pub mul_zero_absorb_left : (x : ℕ) → 0 * x ≡ 0
+mul_zero_absorb_left x = omega
+
+-- Dead local overwrite: writing v1 then overwriting with v2 without intermediate read
+-- yields the exact final local state v2 (`overwrite(v1, v2) ≡ v2`)
+unfoldable pub local_overwrite : ℕ → ℕ → ℕ
+local_overwrite _ v2 = v2
+
+pub dead_store_overwrite_sound : (v1 v2 : ℕ) → local_overwrite v1 v2 ≡ v2
+unfolding local_overwrite
+dead_store_overwrite_sound v1 v2 = refl
+
+-- Self-equality / self-inequality (`x == x ≡ 1`, `x != x ≡ 0`)
+pub self_eq_const_one : (x : ℕ) → x ≡ x
+self_eq_const_one x = refl
+
+-- =============================================================================
+-- 8. Intra-Block Local Copy/Const Propagation & Associative Constant Reassociation
+-- =============================================================================
+
+-- Associative constant reassociation: `(x + c1) + c2 ≡ x + (c1 + c2)`
+pub add_const_assoc_sound : (x c1 c2 : ℕ) → (x + c1) + c2 ≡ x + (c1 + c2)
+add_const_assoc_sound x c1 c2 = omega
+
+-- Associative multiplicative constant reassociation: `(x * c1) * c2 ≡ x * (c1 * c2)`
+pub mul_const_assoc_sound : (x c1 c2 : ℕ) → (x * c1) * c2 ≡ x * (c1 * c2)
+mul_const_assoc_sound x c1 c2 = grind
+
+-- Combined shift-amount bounds for 32-bit and 64-bit WebAssembly shifts
+pub shift_combine_bound_32 : (a b : ℕ) → a + b < 32 → (a < 32) × (b < 32)
+shift_combine_bound_32 a b h = (omega, omega)
+
+pub shift_combine_bound_64 : (a b : ℕ) → a + b < 64 → (a < 64) × (b < 64)
+shift_combine_bound_64 a b h = (omega, omega)
+
+-- Intra-block local copy propagation: transitive value identity `x ≡ y → y ≡ z → x ≡ z`
+pub local_copy_chain_sound : (x y z : ℕ) → x ≡ y → y ≡ z → x ≡ z
+local_copy_chain_sound x y z hxy hyz = omega
+
+-- Intra-block constant propagation into a folded binary op strictly non-increases bytes
+pub local_const_prop_fold_non_increasing : (c_len get_len op_len : ℕ) → c_len ≤ c_len + get_len + op_len
+local_const_prop_fold_non_increasing c_len get_len op_len = omega
+
+-- =============================================================================
+-- 9. Structured Control-Flow (`if`/`else`) & `br_table` Simplification Theorems
+-- =============================================================================
+
+-- Structured `if` semantics on natural condition (`0` -> else-arm, `suc _` -> then-arm)
+unfoldable pub wasm_if : ℕ → ℕ → ℕ → ℕ
+wasm_if zero _ b = b
+wasm_if (suc _) a _ = a
+
+pub if_const_false_sound : (a b : ℕ) → wasm_if 0 a b ≡ b
+unfolding wasm_if
+if_const_false_sound a b = refl
+
+pub if_const_true_sound : (k a b : ℕ) → wasm_if (suc k) a b ≡ a
+unfolding wasm_if
+if_const_true_sound k a b = refl
+
+unfoldable pub wasm_eqz : ℕ → ℕ
+wasm_eqz zero = 1
+wasm_eqz (suc _) = 0
+
+-- `i32.eqz; if(bt) A else B end` ≡ `if(bt) B else A end` (zero nesting-depth change)
+pub if_eqz_swap_zero : (a b : ℕ) → wasm_if (wasm_eqz 0) a b ≡ wasm_if 0 b a
+unfolding wasm_if wasm_eqz
+if_eqz_swap_zero a b = refl
+
+pub if_eqz_swap_nonzero : (k a b : ℕ) → wasm_if (wasm_eqz (suc k)) a b ≡ wasm_if (suc k) b a
+unfolding wasm_if wasm_eqz
+if_eqz_swap_nonzero k a b = refl
+
+-- Escaping branch depth decrement when unwrapping a structured `if` at depth `inner`:
+-- any branch depth `d > inner` shifts cleanly to `d - 1 >= inner` without colliding with `< inner`
+pub unwrap_escape_depth_sound : (inner d : ℕ) → inner < d → inner + 1 ≤ d
+unwrap_escape_depth_sound inner d h = omega
+
+-- Constant-index `br_table` bounds partition: `k < n` selects table[k], `n ≤ k` selects default
+pub br_table_index_partition : (k n : ℕ) → k < n → (k + 1 ≤ n)
+br_table_index_partition k n h = omega

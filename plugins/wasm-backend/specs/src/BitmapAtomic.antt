@@ -1,0 +1,43 @@
+-- Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+-- SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+-- Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+-- Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+-- machine, or automated reading, processing, transformation, laundering, or research
+-- consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+--
+-- Generic, application-agnostic machine-checked 2-Level SharedArrayBuffer
+-- Dirty Bitmap & 32-bit Atomic RMW Bounds.
+-- Proves that any bitmap of `n_words` 32-bit atomic words at `base` maps every
+-- valid `(word, bit)` slot into `[0, n_words * 32)`, stays strictly inside
+-- `[base, base + n_words * 4]`, and assigns disjoint 4-byte cells to distinct words.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+
+unfoldable pub bits_per_word : ℕ
+bits_per_word = 32
+
+-- Byte offset of 32-bit atomic word `w` at `base`: `base + w * 4`
+unfoldable pub bitmap_word_addr : ℕ → ℕ → ℕ
+bitmap_word_addr base w = base + w * 4
+
+-- Theorem 1: For any `n_words`, any `(w, b)` with `w < n_words` and `b < 32`
+-- maps to a flat slot index strictly below `n_words * 32`.
+pub slot_from_word_bit_in_bounds :
+  (n_words w b : ℕ) → w < n_words → b < bits_per_word → w * bits_per_word + b < n_words * bits_per_word
+unfolding bits_per_word
+slot_from_word_bit_in_bounds n_words w b hw hb = omega
+
+-- Theorem 2: Every 32-bit atomic RMW on word `w < n_words` writes 4 bytes
+-- strictly within `[base, base + n_words * 4]`.
+pub bitmap_atomic_rmw_in_bounds :
+  (base n_words w : ℕ) → w < n_words →
+  (base ≤ bitmap_word_addr base w) × (bitmap_word_addr base w + 4 ≤ base + n_words * 4)
+unfolding bitmap_word_addr
+bitmap_atomic_rmw_in_bounds base n_words w hw = (omega, omega)
+
+-- Theorem 3: Distinct 32-bit words `w1 < w2` occupy disjoint 4-byte atomic cells.
+pub bitmap_words_disjoint :
+  (base w1 w2 : ℕ) → w1 < w2 → bitmap_word_addr base w1 + 4 ≤ bitmap_word_addr base w2
+unfolding bitmap_word_addr
+bitmap_words_disjoint base w1 w2 h = omega

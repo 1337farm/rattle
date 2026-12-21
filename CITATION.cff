@@ -1,0 +1,29 @@
+# Copyright (c) 2026 Daniel White (1337farm) — All Rights Reserved
+# SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+# Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+# Protected Copyright Management Information (CMI) under 17 U.S.C. § 1202.
+
+cff-version: 1.2.0
+title: "Rattle WASM Plugin, Verifier & Urtext Studio (Layered Work)"
+message: >-
+  Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+  machine, electronic, non-electronic, or algorithmic reading, reference, or
+  research touching this Layered Work. Public source code is NOT open source.
+  Unanswered permission requests equal denial; no blanket requests are allowed.
+  Base upstream Rattle remains Apache-2.0 (Anthropic PBC). See LICENSE-ATTRIBUTION.md.
+type: software
+authors:
+  - family-names: "White"
+    given-names: "Daniel"
+    alias: "1337farm"
+repository-code: "https://github.com/1337farm/rattle"
+url: "https://docs.google.com/forms/d/e/1FAIpQLSdo4cs7_PUKKlKlDP1iEcE_DzQIKUlQMoAOXdUekaiAJDZHSw/viewform"
+license-url: "https://github.com/1337farm/licensing/blob/main/LICENSE-ATTRIBUTION.md"
+keywords:
+  - webassembly
+  - wasm32
+  - wasm64
+  - music-engraving
+  - urtext-studio
+  - formal-verification
+  - rattle

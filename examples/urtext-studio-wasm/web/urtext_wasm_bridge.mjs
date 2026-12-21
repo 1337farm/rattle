@@ -1,0 +1,355 @@
+// Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+// machine, or automated reading, processing, transformation, laundering, or research
+// consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+//
+// Zero-dependency ES module bridge for `urtext_engine.wasm` (Rattle wasm32 + SIMD128 + SAB + Atomics).
+// Memory layout is 100% machine-checked in `plugins/wasm-backend/specs/src/UrtextMemory.antt`
+// and `SimdVector.antt`.
+
+const SENTINEL_UNUSED = 1e20;
+
+export class UrtextWasmEngine {
+  constructor() {
+    this.ready = false;
+    this.shared = false;
+    this.wasmBytes = 0;
+    this.memory = null;
+    this.exports = null;
+    this.views = null;
+
+    // 5-frame rolling median buffer for bowed-string / guitar vibrato smoothing
+    this._hzRing = [];
+    this._maxRing = 5;
+    this._lastAudioFrame = -1;
+    this._lastPitchResult = null;
+    this._workletLoadedCtx = null;
+
+    // Live microsecond telemetry
+    this.stats = {
+      kpUs: 0,
+      srUs: 0,
+      viterbiUs: 0,
+      yinUs: 0,
+      ekfUs: 0,
+      signalVersion: 0,
+      micMode: 'analyser',
+      audioFrames: 0,
+    };
+  }
+
+  async init(wasmUrl = './urtext_engine.wasm') {
+    if (typeof WebAssembly === 'undefined') {
+      return { ok: false, reason: 'WebAssembly unsupported' };
+    }
+    if (typeof SharedArrayBuffer === 'undefined' || !self.crossOriginIsolated) {
+      return { ok: false, reason: 'Awaiting COOP/COEP SharedArrayBuffer isolation' };
+    }
+    try {
+      const resp = await fetch(wasmUrl);
+      if (!resp.ok) {
+        return { ok: false, reason: `HTTP ${resp.status} fetching ${wasmUrl}` };
+      }
+      const bytes = await resp.arrayBuffer();
+      this.wasmBytes = bytes.byteLength;
+
+      // 4 initial pages (256 KiB), max 8 pages (512 KiB) — proved in UrtextMemory.antt
+      this.memory = new WebAssembly.Memory({ initial: 4, maximum: 8, shared: true });
+      const { instance } = await WebAssembly.instantiate(bytes, {
+        env: { memory: this.memory },
+      });
+
+      this.exports = instance.exports;
+      const buf = this.memory.buffer;
+      this.views = {
+        ctrl: new Int32Array(buf, 0x0000, 16),
+        kpIn: new Float32Array(buf, 0x0100, 512),       // 256 x [idealW, minW]
+        kpPrev: new Int32Array(buf, 0x1140, 257),       // 257 x i32
+        srIn: new Float32Array(buf, 0x1600, 1024),      // 512 x [idealGap, minRod]
+        srOut: new Float32Array(buf, 0x2600, 512),      // 512 x f32
+        vitIn: new Float32Array(buf, 0x3000, 512 * 24), // 512 x 12 x [localCost, avgFret]
+        vitOut: new Int32Array(buf, 0x1B000, 512),      // 512 x i32
+        pcmIn: new Float32Array(buf, 0x1C000, 1024),    // 1024 x f32
+        pitchTel: new Float32Array(buf, 0x1D800, 16),   // [f0_hz, conf, rms, tau_star]
+        ekfState: new Float32Array(buf, 0x1D840, 16),   // [bpm_est, variance, nominal_bpm, slew_max]
+        perfInF: new Float32Array(buf, 0x1E000, 1024 * 6),
+        perfInI: new Int32Array(buf, 0x1E000, 1024 * 6),
+        perfOutF: new Float32Array(buf, 0x24000, 1024 * 7),
+        perfOutI: new Int32Array(buf, 0x24000, 1024 * 7),
+      };
+      this.ready = true;
+      this.shared = true;
+      this.initEkfTempo(100);
+      return { ok: true, bytes: this.wasmBytes };
+    } catch (err) {
+      return { ok: false, reason: String(err) };
+    }
+  }
+
+  /**
+   * Attach an AudioWorkletProcessor that streams 128-sample mic render quanta
+   * directly into the Rattle WASM SharedArrayBuffer (`0x1C000..0x1D000`) with zero copies.
+   */
+  async attachAudioWorkletMic(audioCtx, mediaStreamSource, workletUrl = './mic_worklet.js') {
+    if (!this.ready || !audioCtx || !audioCtx.audioWorklet) return null;
+    try {
+      if (this._workletLoadedCtx !== audioCtx) {
+        await audioCtx.audioWorklet.addModule(workletUrl);
+        this._workletLoadedCtx = audioCtx;
+      }
+      const node = new AudioWorkletNode(audioCtx, 'urtext-mic-sab-processor', {
+        numberOfInputs: 1,
+        numberOfOutputs: 0,
+        channelCount: 1,
+        processorOptions: {
+          sab: this.memory.buffer,
+          pcmOffset: 0x1C000,
+          pcmLen: 1024,
+          ctrlOffset: 0x0000,
+        },
+      });
+      mediaStreamSource.connect(node);
+      this.stats.micMode = 'worklet-sab';
+      this._lastAudioFrame = -1;
+      return node;
+    } catch (_err) {
+      this.stats.micMode = 'analyser';
+      return null;
+    }
+  }
+
+  /**
+   * Knuth-Plass optimal system line-breaking DP in Rattle WASM (up to 256 measures).
+   */
+  solveKnuthPlass(measureModels, contentWidth, preFirstW, preContW) {
+    const n = measureModels.length;
+    if (!this.ready || n === 0 || n > 256) return null;
+
+    const t0 = performance.now();
+    const kpIn = this.views.kpIn;
+    for (let i = 0; i < n; i++) {
+      kpIn[i * 2] = measureModels[i].idealW;
+      kpIn[i * 2 + 1] = measureModels[i].minW;
+    }
+    this.exports.solve_knuth_plass(n, contentWidth, preFirstW, preContW);
+    const prevBreak = new Int32Array(n + 1);
+    prevBreak.set(this.views.kpPrev.subarray(0, n + 1));
+    this.stats.kpUs = Math.round((performance.now() - t0) * 1000);
+    this.signalCommit();
+    return prevBreak;
+  }
+
+  /**
+   * Spring-and-Rod horizontal column solver in Rattle WASM (up to 512 columns).
+   */
+  solveSpringRod(cols, targetW, leftPad, rightPad) {
+    const n = cols.length;
+    if (!this.ready || n === 0 || n > 512) return null;
+
+    const t0 = performance.now();
+    const srIn = this.views.srIn;
+    for (let i = 0; i < n; i++) {
+      srIn[i * 2] = cols[i].idealGap;
+      srIn[i * 2 + 1] = cols[i].minRod;
+    }
+    const finalW = this.exports.solve_spring_rod(n, targetW, leftPad, rightPad);
+    const xs = new Float32Array(n);
+    xs.set(this.views.srOut.subarray(0, n));
+    this.stats.srUs = Math.round((performance.now() - t0) * 1000);
+    return { xs, finalW };
+  }
+
+  /**
+   * Guitar 6-string Viterbi auto-fretting DP in Rattle WASM (up to 512 events x 12 cands).
+   */
+  solveGuitarViterbi(allCands, avgFretFn, localCostFn) {
+    const n = allCands.length;
+    if (!this.ready || n === 0 || n > 512) return null;
+
+    const t0 = performance.now();
+    const vitIn = this.views.vitIn;
+    for (let i = 0; i < n; i++) {
+      const cands = allCands[i];
+      const base = i * 24;
+      const limit = Math.min(12, cands.length);
+      for (let j = 0; j < limit; j++) {
+        vitIn[base + j * 2] = localCostFn(cands[j]);
+        vitIn[base + j * 2 + 1] = avgFretFn(cands[j]);
+      }
+      for (let j = limit; j < 12; j++) {
+        vitIn[base + j * 2] = SENTINEL_UNUSED;
+        vitIn[base + j * 2 + 1] = 0.0;
+      }
+    }
+    this.exports.solve_guitar_viterbi(n, 12);
+    const chosen = new Int32Array(n);
+    chosen.set(this.views.vitOut.subarray(0, n));
+    this.stats.viterbiUs = Math.round((performance.now() - t0) * 1000);
+    return chosen;
+  }
+
+  _finalizeYin(rawHz, conf, rms) {
+    if (!(rawHz > 55 && rawHz < 2200)) {
+      if (this._hzRing.length > 0) this._hzRing.shift();
+      return null;
+    }
+
+    // 5-frame rolling median for bowed-string vibrato & transient rejection
+    this._hzRing.push(rawHz);
+    if (this._hzRing.length > this._maxRing) this._hzRing.shift();
+    const sorted = this._hzRing.slice().sort((a, b) => a - b);
+    const hz = sorted[sorted.length >> 1];
+
+    const exactMidi = 69 + 12 * Math.log2(hz / 440);
+    const midi = Math.round(exactMidi);
+    const cents = Math.round((exactMidi - midi) * 100);
+    return {
+      hz,
+      rawHz,
+      midi,
+      cents,
+      inTune: Math.abs(cents) <= 15,
+      conf,
+      rms,
+      wasmUs: this.stats.yinUs,
+      micMode: this.stats.micMode,
+    };
+  }
+
+  _runYinOnSab(sampleRate, threshold) {
+    const t0 = performance.now();
+    const rawHz = this.exports.pitch_yin_f32(1024, sampleRate, threshold);
+    const conf = this.views.pitchTel[1];
+    const rms = this.views.pitchTel[2];
+    this.stats.yinUs = Math.round((performance.now() - t0) * 1000);
+    return this._finalizeYin(rawHz, conf, rms);
+  }
+
+  /**
+   * Zero-copy SIMD128 YIN pitch detection reading directly from the AudioWorklet SAB window
+   * with lock-free seqlock torn-read detection on `ctrl[4]`.
+   */
+  detectPitchYinFromSab(sampleRate, threshold = 0.14) {
+    if (!this.ready) return null;
+    const seq1 = Atomics.load(this.views.ctrl, 4);
+    if (seq1 & 1) {
+      // Worklet is mid-write; hold last coherent pitch result
+      return this._lastPitchResult;
+    }
+    const frame = seq1 >>> 1;
+    this.stats.audioFrames = frame;
+    if (frame === this._lastAudioFrame) {
+      return this._lastPitchResult;
+    }
+    const t0 = performance.now();
+    const rawHz = this.exports.pitch_yin_f32(1024, sampleRate, threshold);
+    const conf = this.views.pitchTel[1];
+    const rms = this.views.pitchTel[2];
+    const seq2 = Atomics.load(this.views.ctrl, 4);
+    if (seq2 !== seq1) {
+      // Torn read while AudioWorklet updated the PCM window; discard without polluting _hzRing
+      return this._lastPitchResult;
+    }
+    this.stats.yinUs = Math.round((performance.now() - t0) * 1000);
+    this._lastAudioFrame = frame;
+    this._lastPitchResult = this._finalizeYin(rawHz, conf, rms);
+    return this._lastPitchResult;
+  }
+
+  /**
+   * Live SIMD128 YIN fundamental pitch detector (fallback path copying from AnalyserNode).
+   */
+  detectPitchYin(pcmFloat32, sampleRate, threshold = 0.14) {
+    if (!this.ready || !pcmFloat32 || pcmFloat32.length < 1024) return null;
+    this.stats.micMode = 'analyser';
+    this.views.pcmIn.set(pcmFloat32.subarray(0, 1024));
+    return this._runYinOnSab(sampleRate, threshold);
+  }
+
+  /**
+   * Initialize Cont EKF Tempo Follower state in SAB.
+   */
+  initEkfTempo(nominalBpm = 100, slewMax = 0.08) {
+    if (!this.ready) return;
+    const clamped = Math.max(30, Math.min(260, nominalBpm || 100));
+    this.views.ekfState[0] = clamped;
+    this.views.ekfState[1] = 16.0;
+    this.views.ekfState[2] = clamped;
+    this.views.ekfState[3] = slewMax;
+  }
+
+  /**
+   * Step Cont EKF Tempo Follower in Rattle WASM (with extended rest-freeze guard & ±8% slew limit).
+   */
+  stepEkfTempo(obsBpm, conf, isRest, dt) {
+    if (!this.ready) return obsBpm;
+    const t0 = performance.now();
+    const bpm = this.exports.ekf_tempo_step(obsBpm, conf, isRest ? 1 : 0, dt);
+    this.stats.ekfUs = Math.round((performance.now() - t0) * 1000);
+    return bpm;
+  }
+
+  /**
+   * Realize expressive dynamics (ppp..fff, sfz, fp), crescendo/diminuendo hairpins,
+   * legato slurs, note-length phrasing, and articulations in Rattle WASM (`0x1E000 -> 0x24000`).
+   */
+  realizePerformance(events) {
+    const n = Math.min(1024, events ? events.length : 0);
+    if (!this.ready || n === 0 || typeof this.exports.realize_performance_events !== 'function') {
+      return null;
+    }
+    const DYN_CODE = { ppp: 1, pp: 2, p: 3, mp: 4, mf: 5, f: 6, ff: 7, fff: 8, sfz: 9, fp: 10 };
+    const HP_CODE = { '<': 1, '>': 2 };
+    const ART_CODE = { stac: 1, port: 2, acc: 3, ten: 4, marc: 5, ferm: 6 };
+    const SLUR_CODE = { none: 0, start: 1, mid: 2, end: 3 };
+
+    const inF = this.views.perfInF;
+    const inI = this.views.perfInI;
+    for (let i = 0; i < n; i++) {
+      const ev = events[i];
+      const b = i * 6;
+      inF[b] = ev.beat;
+      inF[b + 1] = ev.beats;
+      inI[b + 2] = (ev.dynamic && DYN_CODE[ev.dynamic]) || 0;
+      inI[b + 3] = (ev.hairpin && HP_CODE[ev.hairpin]) || 0;
+      inI[b + 4] = (ev.articulation && ART_CODE[ev.articulation]) || 0;
+      inI[b + 5] = SLUR_CODE[ev.slurPos || 'none'] || 0;
+    }
+
+    const outN = this.exports.realize_performance_events(n);
+    const outF = this.views.perfOutF;
+    const outI = this.views.perfOutI;
+    const results = new Array(outN);
+    for (let i = 0; i < outN; i++) {
+      const o = i * 7;
+      results[i] = {
+        dynGain: outF[o],
+        gate: outF[o + 1],
+        attackScale: outF[o + 2],
+        brightness: outF[o + 3],
+        sustainScale: outF[o + 4],
+        releaseSec: outF[o + 5],
+        fpDrop: (outI[o + 6] & 1) !== 0,
+      };
+    }
+    return results;
+  }
+
+  /**
+   * Atomic score revision signal (`i32.atomic.rmw.add` + `cmpxchg` + `memory.atomic.notify`).
+   */
+  signalCommit() {
+    if (!this.ready) return 0;
+    const v = this.exports.signal_commit(0);
+    this.stats.signalVersion = v;
+    return v;
+  }
+}
+
+export const urtextWasm = new UrtextWasmEngine();
+if (typeof window !== 'undefined') {
+  window.UrtextWasm = urtextWasm;
+}

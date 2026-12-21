@@ -1,0 +1,170 @@
+# Copyright (c) 2026 Daniel White (1337farm)
+# SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+# Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+# Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+# machine, or automated reading, processing, transformation, laundering, or research
+# consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+name: Rattle WebAssembly (wasm32 & wasm64) Target CI & Pages
+
+on:
+  push:
+    branches: [main, feat/wasm-target]
+    paths:
+      - "plugins/wasm-backend/**"
+      - "verifier-rust/**"
+      - "examples/specs/**"
+      - "examples/wasm-apps/**"
+      - "examples/wasm-dom-showcase/**"
+      - "examples/urtext-studio-wasm/**"
+      - "scripts/build-wasm-target.sh"
+      - ".github/workflows/wasm-target.yml"
+  pull_request:
+    paths:
+      - "plugins/wasm-backend/**"
+      - "verifier-rust/**"
+      - "examples/specs/**"
+      - "examples/wasm-apps/**"
+      - "examples/wasm-dom-showcase/**"
+      - "examples/urtext-studio-wasm/**"
+      - "scripts/build-wasm-target.sh"
+      - ".github/workflows/wasm-target.yml"
+  workflow_dispatch:
+    inputs:
+      run_full_bazel_build:
+        description: "Run full Bazel rattle_library build (requires 32 GiB RAM runner)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  verify-antt-proofs:
+    name: Verify AnTT Formal Proofs (wasm_refinement & examples)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust nightly toolchain for AnTT
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-08-15
+
+      - name: Cache AnTT release binary
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            antt/target/release/antt
+          key: antt-bin-${{ runner.os }}-${{ hashFiles('antt/Cargo.lock', 'antt/rust-toolchain.toml', 'antt/crates/**') }}
+          restore-keys: |
+            antt-bin-${{ runner.os }}-
+            antt-${{ runner.os }}-
+
+      - name: Build AnTT proof checker (skipped on cache hit)
+        working-directory: antt
+        run: |
+          if [ ! -x target/release/antt ]; then
+            cargo build --release -p antt
+          fi
+
+      - name: Check generic WASM backend proofs (zero holes, zero axioms)
+        working-directory: plugins/wasm-backend/specs
+        run: ../../../../../antt/target/release/antt check --no-cache src
+
+      - name: Check application-specific example proofs (zero holes, zero axioms)
+        working-directory: examples/specs
+        run: ../../antt/target/release/antt check --no-cache src
+
+  verify-and-build-pages:
+    name: Verify WASM32/WASM64 + Urtext & Boids in V8 & Build Pages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node.js 22 (Memory64 + SharedArrayBuffer + Atomics)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run standalone Rattle DOM & SAB runtime tests (Node.js)
+        run: node --test plugins/wasm-backend/runtime/dom_runtime.test.mjs
+
+      - name: Run generic Rattle WASM verifier & optimizer tests in V8
+        working-directory: verifier-rust
+        run: cargo test --release -- --nocapture
+
+      - name: Run application-specific WASM showcase & Urtext tests in V8
+        working-directory: examples/wasm-apps
+        run: cargo test --release -- --nocapture
+
+      - name: Build WASM engines & stage GitHub Pages artifact
+        run: |
+          mkdir -p _site/urtext
+          (cd examples/wasm-apps && cargo run --release --bin build_showcase -- ../../_site/rattle_dom_showcase.wasm)
+          (cd examples/wasm-apps && cargo run --release --bin build_urtext -- ../../_site/urtext/urtext_engine.wasm)
+          cp examples/wasm-dom-showcase/web/index.html _site/index.html
+          cp plugins/wasm-backend/runtime/dom_runtime.mjs _site/dom_runtime.mjs
+          cp examples/wasm-dom-showcase/web/webgpu_boids.mjs _site/webgpu_boids.mjs
+          cp examples/wasm-dom-showcase/web/coi-serviceworker.js _site/coi-serviceworker.js
+          cp examples/wasm-dom-showcase/src/app.rt _site/app.rt
+          cp examples/urtext-studio-wasm/web/index.html _site/urtext/index.html
+          cp examples/urtext-studio-wasm/web/urtext_wasm_bridge.mjs _site/urtext/urtext_wasm_bridge.mjs
+          cp examples/urtext-studio-wasm/web/mic_worklet.js _site/urtext/mic_worklet.js
+          cp examples/urtext-studio-wasm/web/coi-serviceworker.js _site/urtext/coi-serviceworker.js
+          cp examples/urtext-studio-wasm/src/urtext.rt _site/urtext/urtext.rt
+          ls -lh _site/ _site/urtext/
+
+      - name: Configure GitHub Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload GitHub Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+
+  deploy-pages:
+    name: Publish Showcase & Urtext Studio to GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: [verify-and-build-pages, verify-antt-proofs]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  build-rattle-wasm-bazel:
+    name: Build //compiler/backend/wasm:wasm_backend (Bazel)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_full_bazel_build }}
+    runs-on: ubuntu-latest-16-cores
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Bazelisk
+        run: |
+          curl -sSL -o /usr/local/bin/bazel https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64
+          chmod +x /usr/local/bin/bazel
+
+      - name: Build wasm_backend target (unproved fast check)
+        working-directory: rattle
+        run: |
+          bazel build --define checked=off //compiler/backend/wasm:wasm_backend
+          bazel test --define checked=off //compiler/backend/wasm:wasm_backend_unit_test

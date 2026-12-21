@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Daniel White (1337farm) — All Rights Reserved
+# SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+# Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+# Protected Copyright Management Information (CMI) under 17 U.S.C. § 1202.
+
+blank_issues_enabled: true
+contact_links:
+  - name: "Private Licensing & Permission Request (1337farm Layered Work)"
+    url: "https://docs.google.com/forms/d/e/1FAIpQLSdo4cs7_PUKKlKlDP1iEcE_DzQIKUlQMoAOXdUekaiAJDZHSw/viewform"
+    about: "Submit specific, non-blanket permission or licensing requests privately. Human-only; unanswered requests equal denial."

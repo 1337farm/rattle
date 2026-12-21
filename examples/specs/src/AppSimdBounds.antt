@@ -1,0 +1,78 @@
+-- Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+-- SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+-- Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+-- Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+-- machine, or automated reading, processing, transformation, laundering, or research
+-- consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+--
+-- Application-specific SIMD128 buffer-bounds proofs for Urtext Studio (YIN & Viterbi)
+-- and DOM/Boids Showcase (boids, SoA spatial grid & SoA magnets).
+-- Zero holes, zero axioms.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌≤◌, ◌<◌
+
+-- =============================================================================
+-- 1. Urtext Studio YIN CMNDF & RMS 4-Lane (`f32x4`) SharedArrayBuffer Bounds
+-- =============================================================================
+unfoldable pub pcm_base : ℕ
+pcm_base = 114688
+
+unfoldable pub pcm_end : ℕ
+pcm_end = 118784
+
+pub yin_simd_rms_load_safe :
+  (i n : ℕ) → i + 4 ≤ n → n ≤ 1024 → pcm_base + i * 4 + 16 ≤ pcm_end
+unfolding pcm_base pcm_end
+yin_simd_rms_load_safe i n hi hn = omega
+
+pub yin_simd_base_load_safe :
+  (i half : ℕ) → i + 4 ≤ half → half ≤ 512 → pcm_base + i * 4 + 16 ≤ pcm_end
+unfolding pcm_base pcm_end
+yin_simd_base_load_safe i half hi hh = omega
+
+pub yin_simd_lag_load_safe :
+  (i tau half : ℕ) → i + 4 ≤ half → half ≤ 512 → tau ≤ 480 → pcm_base + (i + tau) * 4 + 16 ≤ pcm_end
+unfolding pcm_base pcm_end
+yin_simd_lag_load_safe i tau half hi hh ht = omega
+
+-- =============================================================================
+-- 2. DOM/Boids Showcase 16-Byte Record, SoA Grid & SoA Magnet SIMD128 Bounds
+-- =============================================================================
+unfoldable pub boids_base : ℕ
+boids_base = 16384
+
+unfoldable pub boids_end : ℕ
+boids_end = 49152
+
+pub boids_simd_record_load_safe :
+  (idx : ℕ) → idx < 2048 → boids_base + idx * 16 + 16 ≤ boids_end
+unfolding boids_base boids_end
+boids_simd_record_load_safe idx h = omega
+
+pub boids_simd4_window_safe :
+  (j count : ℕ) → j + 4 ≤ count → count ≤ 600 → j * 16 + 64 ≤ 9600
+boids_simd4_window_safe j count hj hc = omega
+
+pub soa_grid_simd4_load_safe :
+  (base p p_end : ℕ) → p + 4 ≤ p_end → p_end ≤ 600 → base + p * 4 + 16 ≤ base + 2400
+soa_grid_simd4_load_safe base p p_end hp he = omega
+
+pub magnet_simd4_window_safe :
+  (m mag_count : ℕ) → m + 4 ≤ mag_count → mag_count ≤ 128 → 16384 + m * 16 + 64 ≤ 18432
+magnet_simd4_window_safe m mag_count hm hc = omega
+
+pub magnet_soa_simd4_load_safe :
+  (base m mag_count : ℕ) → m + 4 ≤ mag_count → mag_count ≤ 128 → base + m * 4 + 16 ≤ base + 512
+magnet_soa_simd4_load_safe base m mag_count hm hc = omega
+
+-- =============================================================================
+-- 3. Urtext Guitar Viterbi 4-Candidate (`f32x4`) SharedArrayBuffer Bounds
+-- =============================================================================
+pub viterbi_simd4_dp_load_safe :
+  (i k : ℕ) → i < 512 → k + 4 ≤ 12 → 61440 + (i * 12 + k) * 4 + 16 ≤ 86016
+viterbi_simd4_dp_load_safe i k hi hk = omega
+
+pub viterbi_simd4_in_load_safe :
+  (i k : ℕ) → i < 512 → k + 4 ≤ 12 → 12288 + (i * 12 + k) * 8 + 32 ≤ 61440
+viterbi_simd4_in_load_safe i k hi hk = omega

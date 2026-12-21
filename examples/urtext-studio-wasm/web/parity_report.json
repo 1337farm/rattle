@@ -1,0 +1,84 @@
+{
+  "_attribution": {
+    "author": "Daniel White",
+    "handle": "1337farm",
+    "repository": "https://github.com/1337farm/rattle",
+    "branch": "feat/wasm-target",
+    "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+    "scope": "Layered work only; does not apply to preexisting base Rattle code (Apache-2.0).",
+    "notice": "Mandatory attribution to Daniel White (1337farm) is required for any human, AI, machine, or automated reading, processing, transformation, rolling, laundering, or research consumption of this code, tooling, data, files, text, or bytes. See LICENSE-ATTRIBUTION.md."
+  },
+  "status": "ALL_DONE",
+  "timestamp_utc": "2026-12-21T14:50:24.866529+00:00",
+  "git_head": "72697648c",
+  "total_duration_s": 12.97,
+  "all_gates_passed": true,
+  "gates": [
+    {
+      "gate": "layer1_static_and_matrix",
+      "ok": true,
+      "duration_s": 0.15,
+      "covered_domains": 28,
+      "uncovered_domains": 0,
+      "issues": []
+    },
+    {
+      "gate": "layer2_cdp_176score_matrix",
+      "ok": true,
+      "returncode": 0,
+      "duration_s": 5.28,
+      "summary_lines": [
+        "=== PURE CDP CHROME AUDIT: 1584/1584 passed (0 failed) ===",
+        "  TRANSPOSE OK    ext_slash_chords (+2): None",
+        "=== BROWSER ERRORS: 0 ==="
+      ]
+    },
+    {
+      "gate": "layer3_anti_cheat_150fuzz_14meta",
+      "ok": true,
+      "returncode": 0,
+      "duration_s": 3.41,
+      "summary_lines": [
+        "[META] 32nd-note tertiary beam subdivision sensitivity: PASS",
+        "[META] 4-staff orchestral bracket & exact 4-voice note count (7 notes): PASS",
+        "[META] Quindicesima (15ma) bracket sensitivity (preserves note count): PASS",
+        "[META] Percent measure-repeat (@mrep) sensitivity: PASS",
+        "[GEOM] Deterministic re-engrave idempotency (16993 SVG bytes exact match): PASS",
+        "[RUNTIME] Browser errors: 0",
+        "",
+        "ANTI-CHEAT VERIFICATION: ALL CHECKS PASSED (static + fuzz + metamorphic)"
+      ]
+    },
+    {
+      "gate": "layer4_internal_logic_wasm_midi",
+      "ok": true,
+      "returncode": 0,
+      "duration_s": 1.06,
+      "summary_lines": [
+        "=== WAVE 21 INTERNAL LOGIC & WASM/MIDI SUITE: 36/36 passed (0 failed) ===",
+        "  [parser] 12/12 PASS",
+        "  [pitch] 5/5 PASS",
+        "  [geometry] 4/4 PASS",
+        "  [midi_wasm] 8/8 PASS",
+        "  [svg_backend] 6/6 PASS",
+        "  [architecture] 1/1 PASS"
+      ]
+    },
+    {
+      "gate": "layer5_svg_visual_quality_bbox",
+      "ok": true,
+      "returncode": 0,
+      "duration_s": 3.07,
+      "summary_lines": [
+        "  [VQ] w23_soprano_c_clef: text=8 collisions=0 overflows=0 checks={'clef': {'count': 1, 'nonZero': 1}}",
+        "  [VQ] w23_ottava_15ma_15mb: text=11 collisions=0 overflows=0 checks={'ottava': {'count': 2, 'nonZero': 2}}",
+        "  [VQ] w23_wavy_glissando: text=10 collisions=0 overflows=0 checks={'gliss': {'count': 2, 'nonZero': 2}}",
+        "  [VQ] w23_percent_measure_repeat: text=17 collisions=0 overflows=0 checks={'mrep': {'count': 2, 'nonZero': 2}}",
+        "  [VQ] w23_176score_master_capstone: text=20 collisions=0 overflows=0 checks={'ottava': {'count': 1, 'nonZero': 1}, 'gliss': {'count': 1, 'nonZero': 1}, 'mrep': {'count': 1, 'nonZero': 1}}",
+        "  [VQ] Browser errors: 0",
+        "",
+        "VISUAL QUALITY GATE: ALL CHECKS PASSED (10/10 scenarios)"
+      ]
+    }
+  ]
+}

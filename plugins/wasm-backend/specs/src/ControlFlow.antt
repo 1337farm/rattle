@@ -1,0 +1,48 @@
+-- Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+-- SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+-- Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+-- Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+-- machine, or automated reading, processing, transformation, laundering, or research
+-- consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+--
+-- Machine-checked Shadow-Stack Early-Return Unwind & Structured Control-Flow Proofs.
+-- Proves that Rattle's `WithStorage` prologue/epilogue and early-return `Exit(d)`
+-- stack unwinding preserve `$__stack_pointer` with 0-byte leakage across arbitrary
+-- nested blocks.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- Total stack bytes allocated across a stack of active MIR `WithStorage` frames.
+unfoldable pub total_storage : List ℕ → ℕ
+total_storage [] = 0
+total_storage (f ∷ fs) = f + total_storage fs
+
+-- Unwind bytes needed when exiting `d` nested frames (0 = innermost).
+unfoldable pub unwind_for_depth : ℕ → List ℕ → ℕ
+unwind_for_depth zero [] = 0
+unwind_for_depth zero (f ∷ fs) = f
+unwind_for_depth (suc d) [] = 0
+unwind_for_depth (suc d) (f ∷ fs) = f + unwind_for_depth d fs
+
+-- Theorem: Exiting at any depth `d` never unwinds more bytes than currently allocated.
+pub unwind_le_total : (d : ℕ) (fs : List ℕ) → unwind_for_depth d fs ≤ total_storage fs
+unfolding unwind_for_depth total_storage
+unwind_le_total zero [] = omega
+unwind_le_total zero (f ∷ fs) = omega
+unwind_le_total (suc d) [] = omega
+unwind_le_total (suc d) (f ∷ fs) = omega (unwind_le_total d fs)
+
+-- Theorem: Single-frame `WithStorage` prologue (`sp - frame`) followed by epilogue
+-- (`+ frame`) restores `$__stack_pointer` to its exact pre-call value (0-byte leak).
+pub single_frame_zero_leak : (sp frame : ℕ) → frame ≤ sp → (sp - frame) + frame ≡ sp
+single_frame_zero_leak sp frame h = omega
+
+-- Theorem: Multi-frame nested `WithStorage` allocation followed by full early-return
+-- unwind restores `$__stack_pointer` to its exact entry value (0-byte leak).
+pub nested_frames_zero_leak :
+  (sp : ℕ) (fs : List ℕ) → total_storage fs ≤ sp →
+  (sp - total_storage fs) + total_storage fs ≡ sp
+nested_frames_zero_leak sp fs h = omega

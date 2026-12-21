@@ -1,0 +1,687 @@
+// Copyright (c) 2026 Daniel White (1337farm)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+// machine, or automated reading, processing, transformation, laundering, or research
+// consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+// Pure generic unit & V8 execution tests for `rattle_wasm_opt` (zero app dependencies).
+
+use super::*;
+use super::codec::*;
+use std::process::Command;
+
+#[test]
+fn test_module_level_function_dce_strips_dead_helpers_and_preserves_v8_calls() {
+    // Hand-crafted module with:
+    // - 1 imported func (idx 0): env.add_one(i32) -> i32
+    // - 4 defined funcs:
+    //   - def 0 (idx 1): dead_leaf(x) -> x + 99   [UNREACHABLE]
+    //   - def 1 (idx 2): live_helper(x) -> call 0(x) * 2
+    //   - def 2 (idx 3): dead_caller(x) -> call 1(x) + 1 [UNREACHABLE]
+    //   - def 3 (idx 4, exported "entry"): entry(x) -> call 2(x) + 3
+    let mut raw = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
+    let push_sec = |id: u8, body: &[u8], out: &mut Vec<u8>| {
+        out.push(id);
+        write_uleb32(body.len() as u32, out);
+        out.extend_from_slice(body);
+    };
+    // Section 1 (Type): 1 type (i32) -> i32
+    push_sec(1, &[1, 0x60, 1, 0x7F, 1, 0x7F], &mut raw);
+    // Section 2 (Import): env.add_one : func type 0
+    let mut s2 = vec![1];
+    s2.extend_from_slice(&[3, b'e', b'n', b'v', 7, b'a', b'd', b'd', b'_', b'o', b'n', b'e', 0x00, 0]);
+    push_sec(2, &s2, &mut raw);
+    // Section 3 (Function): 4 funcs all type 0
+    push_sec(3, &[4, 0, 0, 0, 0], &mut raw);
+    // Section 7 (Export): "entry" -> func idx 4
+    let s7 = vec![1, 5, b'e', b'n', b't', b'r', b'y', 0x00, 4];
+    push_sec(7, &s7, &mut raw);
+    // Section 10 (Code): 4 bodies
+    let bodies: Vec<Vec<u8>> = vec![
+        // def 0 (idx 1, dead): local.get 0; i32.const 99; i32.add; end
+        vec![0, 0x20, 0, 0x41, 0xE3, 0x00, 0x6A, 0x0B],
+        // def 1 (idx 2, live_helper): local.get 0; call 0; i32.const 2; i32.mul; end
+        vec![0, 0x20, 0, 0x10, 0, 0x41, 2, 0x6C, 0x0B],
+        // def 2 (idx 3, dead_caller): local.get 0; call 1; i32.const 1; i32.add; end
+        vec![0, 0x20, 0, 0x10, 1, 0x41, 1, 0x6A, 0x0B],
+        // def 3 (idx 4, entry): local.get 0; call 2; i32.const 3; i32.add; end
+        vec![0, 0x20, 0, 0x10, 2, 0x41, 3, 0x6A, 0x0B],
+    ];
+    let mut s10 = vec![bodies.len() as u8];
+    for b in bodies {
+        write_uleb32(b.len() as u32, &mut s10);
+        s10.extend_from_slice(&b);
+    }
+    push_sec(10, &s10, &mut raw);
+
+    let (opt, rep) = optimize_wasm_bytes(&raw, &OptConfig::default()).expect("DCE optimize failed");
+    assert_eq!(rep.dead_funcs_removed, 2, "expected 2 dead functions stripped");
+    assert!(opt.len() < raw.len(), "expected binary shrink after DCE");
+
+    let dir = std::env::temp_dir();
+    let dce_p = dir.join("rattle_dce_test.wasm");
+    std::fs::write(&dce_p, &opt).unwrap();
+    let js = format!(
+        r#"
+const fs = require('fs');
+(async () => {{
+  const bytes = fs.readFileSync({dce_p:?});
+  const {{ instance }} = await WebAssembly.instantiate(bytes, {{
+env: {{ add_one: (x) => (x + 1) | 0 }}
+  }});
+  const r = instance.exports.entry(10); // (10 + 1) * 2 + 3 = 25
+  if (r !== 25) {{ console.error('BAD DCE RESULT', r); process.exit(1); }}
+  console.log('DCE_V8_OK');
+}})();
+"#,
+        dce_p = dce_p.to_string_lossy()
+    );
+    let out = Command::new("node").arg("-e").arg(&js).output().unwrap();
+    let _ = std::fs::remove_file(&dce_p);
+    assert!(
+        out.status.success(),
+        "DCE V8 test failed:\n{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(String::from_utf8_lossy(&out.stdout).contains("DCE_V8_OK"));
+}
+
+#[test]
+fn test_dead_type_compaction_and_const_branch_folding_in_v8() {
+    // Module with:
+    // - Type 0: (i32, i32) -> i32 [ONLY used by dead_fn -> should be compacted!]
+    // - Type 1: (i32) -> i32      [used by exported "compute"]
+    // compute(x):
+    //   block (result i32)
+    //     i32.const 0; br_if 0       // folded away!
+    //     local.get 0; i32.const 0; i32.sub; i32.const 0; i32.or // identity elims!
+    //     i32.const 6; i32.const 7; i32.mul // const fold -> 42!
+    //     i32.add
+    //     i32.const 1; br_if 0       // folded to unconditional br 0!
+    //     i32.const 999; drop        // dead tail stripped!
+    //   end
+    let mut raw = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
+    let push_sec = |id: u8, body: &[u8], out: &mut Vec<u8>| {
+        out.push(id);
+        write_uleb32(body.len() as u32, out);
+        out.extend_from_slice(body);
+    };
+    push_sec(1, &[2, 0x60, 2, 0x7F, 0x7F, 1, 0x7F, 0x60, 1, 0x7F, 1, 0x7F], &mut raw);
+    push_sec(3, &[2, 0, 1], &mut raw);
+    push_sec(7, &[1, 7, b'c', b'o', b'm', b'p', b'u', b't', b'e', 0x00, 1], &mut raw);
+    let dead_body = vec![0, 0x20, 0, 0x20, 1, 0x6A, 0x0B];
+    let live_body = vec![
+        0,
+        0x02, 0x7F, // block (result i32)
+          0x41, 0, 0x0D, 0, // i32.const 0; br_if 0
+          0x20, 0, 0x41, 0, 0x6B, 0x41, 0, 0x72, // local.get 0; -0; |0
+          0x41, 6, 0x41, 7, 0x6C, // 6 * 7
+          0x6A, // x + 42
+          0x41, 1, 0x0D, 0, // i32.const 1; br_if 0
+          0x41, 0xE7, 0x07, 0x21, 0x00, // dead tail
+        0x0B,
+        0x0B,
+    ];
+    let mut s10 = vec![2];
+    write_uleb32(dead_body.len() as u32, &mut s10);
+    s10.extend_from_slice(&dead_body);
+    write_uleb32(live_body.len() as u32, &mut s10);
+    s10.extend_from_slice(&live_body);
+    push_sec(10, &s10, &mut raw);
+
+    let (opt, rep) = optimize_wasm_bytes(&raw, &OptConfig::default()).expect("opt failed");
+    assert_eq!(rep.dead_funcs_removed, 1);
+    assert_eq!(rep.dead_types_removed, 1);
+    assert_eq!(rep.const_branch_folds, 2);
+    assert!(rep.const_folds >= 1 && rep.identity_elims >= 2 && rep.dead_tail_insns_removed >= 2);
+    assert!(opt.len() < raw.len());
+
+    let dir = std::env::temp_dir();
+    let p = dir.join("rattle_dead_type_branch_test.wasm");
+    std::fs::write(&p, &opt).unwrap();
+    let js = format!(
+        r#"
+const fs = require('fs');
+(async () => {{
+  const {{ instance }} = await WebAssembly.instantiate(fs.readFileSync({p:?}));
+  const r = instance.exports.compute(8); // 8 + 42 = 50
+  if (r !== 50) {{ console.error('BAD RESULT', r); process.exit(1); }}
+  console.log('DEAD_TYPE_BRANCH_V8_OK');
+}})();
+"#,
+        p = p.to_string_lossy()
+    );
+    let out = Command::new("node").arg("-e").arg(&js).output().unwrap();
+    let _ = std::fs::remove_file(&p);
+    assert!(out.status.success(), "V8 failed:\n{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("DEAD_TYPE_BRANCH_V8_OK"));
+}
+
+#[test]
+fn test_dedup_types_plus_dce_and_dead_type_compaction_in_v8() {
+    // Regression test: module with BOTH duplicate functypes AND an unreachable function
+    // holding a unique type. Previously, Pass 1.5 compacted types before Pass 1's dedup
+    // remap was applied to Section 3, leaving stale out-of-bounds type indices.
+    // - Type 0: (i32) -> i32
+    // - Type 1: (i32, i32) -> i32  [ONLY used by dead_fn -> compacted after DCE]
+    // - Type 2: (i32) -> i32       [DUPLICATE of Type 0, used by live_helper & entry]
+    let mut raw = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
+    let push_sec = |id: u8, body: &[u8], out: &mut Vec<u8>| {
+        out.push(id);
+        write_uleb32(body.len() as u32, out);
+        out.extend_from_slice(body);
+    };
+    push_sec(
+        1,
+        &[
+            3,
+            0x60, 1, 0x7F, 1, 0x7F,
+            0x60, 2, 0x7F, 0x7F, 1, 0x7F,
+            0x60, 1, 0x7F, 1, 0x7F,
+        ],
+        &mut raw,
+    );
+    // Func 0: dead_fn (type 1), Func 1: live_helper (type 2), Func 2: entry (type 2)
+    push_sec(3, &[3, 1, 2, 2], &mut raw);
+    push_sec(7, &[1, 5, b'e', b'n', b't', b'r', b'y', 0x00, 2], &mut raw);
+    let dead_body = vec![0, 0x20, 0, 0x20, 1, 0x6A, 0x0B];
+    let helper_body = vec![0, 0x20, 0, 0x41, 3, 0x6C, 0x0B]; // x * 3
+    let entry_body = vec![0, 0x20, 0, 0x10, 1, 0x41, 5, 0x6A, 0x0B]; // call helper(x) + 5
+    let mut s10 = vec![3];
+    for b in [dead_body, helper_body, entry_body] {
+        write_uleb32(b.len() as u32, &mut s10);
+        s10.extend_from_slice(&b);
+    }
+    push_sec(10, &s10, &mut raw);
+
+    let (opt, rep) = optimize_wasm_bytes(&raw, &OptConfig::default()).expect("opt failed");
+    assert_eq!(rep.types_deduped, 1, "expected 1 duplicate type merged");
+    assert_eq!(rep.dead_funcs_removed, 1, "expected 1 dead function removed");
+    assert_eq!(rep.dead_types_removed, 1, "expected 1 dead type compacted");
+
+    let dir = std::env::temp_dir();
+    let p = dir.join("rattle_dedup_dce_compact_test.wasm");
+    std::fs::write(&p, &opt).unwrap();
+    let js = format!(
+        r#"
+const fs = require('fs');
+(async () => {{
+  const {{ instance }} = await WebAssembly.instantiate(fs.readFileSync({p:?}));
+  const r = instance.exports.entry(10); // 10 * 3 + 5 = 35
+  if (r !== 35) {{ console.error('BAD RESULT', r); process.exit(1); }}
+  console.log('DEDUP_DCE_COMPACT_V8_OK');
+}})();
+"#,
+        p = p.to_string_lossy()
+    );
+    let out = Command::new("node").arg("-e").arg(&js).output().unwrap();
+    let _ = std::fs::remove_file(&p);
+    assert!(out.status.success(), "V8 failed:
+{}
+{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("DEDUP_DCE_COMPACT_V8_OK"));
+}
+
+#[test]
+fn test_generic_i64_float_cmp_neg_and_select_opts_in_v8() {
+    // Build a minimal generic WASM module exercising:
+    // - f0(i32, i32) -> i32: i32 cmp negation (`lt_s; eqz` -> `ge_s`), `get; tee`, `tee; set`,
+    //   `select` const fold, empty `if`/`else`
+    // - f1(i64) -> i64: i64 const fold, identities (+0, *1, &-1), pow2 `mul 8 -> shl 3`, `i64.eq 0 -> i64.eqz`
+    // - f2(f32) -> f32: `f32.neg; f32.neg`, `f32.neg; f32.abs`, finite `f32` const fold (`2.0 * 3.5 + 1.0`)
+    // - f3(f32) -> i32: IEEE-754 NaN safety — `!(x >= 0.0)` MUST NOT be inverted to `x < 0.0`!
+    let mut raw = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
+    let push_sec = |id: u8, payload: &[u8], out: &mut Vec<u8>| {
+        out.push(id);
+        write_uleb32(payload.len() as u32, out);
+        out.extend_from_slice(payload);
+    };
+    // Section 1: 4 types
+    let s1 = vec![
+        4,
+        0x60, 2, 0x7F, 0x7F, 1, 0x7F, // 0: (i32, i32) -> i32
+        0x60, 1, 0x7E, 1, 0x7E,       // 1: (i64) -> i64
+        0x60, 1, 0x7D, 1, 0x7D,       // 2: (f32) -> f32
+        0x60, 1, 0x7D, 1, 0x7F,       // 3: (f32) -> i32
+    ];
+    push_sec(1, &s1, &mut raw);
+    // Section 3: 4 funcs
+    push_sec(3, &[4, 0, 1, 2, 3], &mut raw);
+    // Section 7: 4 exports
+    let mut s7 = vec![4];
+    for (name, idx) in [("f0", 0u8), ("f1", 1), ("f2", 2), ("f3", 3)] {
+        s7.push(name.len() as u8);
+        s7.extend_from_slice(name.as_bytes());
+        s7.push(0x00);
+        s7.push(idx);
+    }
+    push_sec(7, &s7, &mut raw);
+
+    // f0: local.get 0; local.tee 0; local.set 0; local.get 0; if(void) end;
+    //     local.get 0; local.get 1; i32.lt_s; i32.eqz;
+    //     local.get 0; local.get 1; i32.const 0; select; i32.add
+    let f0 = vec![
+        0x00,
+        0x20, 0x00, 0x22, 0x00, 0x21, 0x00,
+        0x20, 0x00, 0x04, 0x40, 0x0B,
+        0x20, 0x00, 0x20, 0x01, 0x48, 0x45,
+        0x20, 0x00, 0x20, 0x01, 0x41, 0x00, 0x1B,
+        0x6A,
+        0x0B,
+    ];
+    // f1: (x + 0) * 8 + (3 + 4) + (x == 0 ? 1 : 0)
+    let f1 = vec![
+        0x00,
+        0x20, 0x00, 0x42, 0x00, 0x7C, 0x42, 0x08, 0x7E,
+        0x42, 0x03, 0x42, 0x04, 0x7C, 0x7C,
+        0x42, 0x01, 0x7E,
+        0x42, 0x7F, 0x83, // i64.const -1; i64.and
+        0x20, 0x00, 0x42, 0x00, 0x51, 0xAD, // i64.extend_i32_u(x == 0)
+        0x7C,
+        0x0B,
+    ];
+    // f2: f32.neg; f32.neg; f32.neg; f32.abs + (2.0 * 3.5)
+    let mut f2 = vec![0x00, 0x20, 0x00, 0x8C, 0x8C, 0x8C, 0x8B];
+    f2.push(0x43); f2.extend_from_slice(&2.0_f32.to_le_bytes());
+    f2.push(0x43); f2.extend_from_slice(&3.5_f32.to_le_bytes());
+    f2.push(0x94); // mul -> 7.0
+    f2.push(0x92); // add
+    f2.push(0x0B);
+    // f3: !(x >= 0.0) -> for NaN must return 1, NOT 0!
+    let mut f3 = vec![0x00, 0x20, 0x00, 0x43];
+    f3.extend_from_slice(&0.0_f32.to_le_bytes());
+    f3.push(0x60); // f32.ge
+    f3.push(0x45); // i32.eqz
+    f3.push(0x0B);
+
+    let mut s10 = vec![4];
+    for body in [f0, f1, f2, f3] {
+        write_uleb32(body.len() as u32, &mut s10);
+        s10.extend_from_slice(&body);
+    }
+    push_sec(10, &s10, &mut raw);
+
+    let (opt, rep) = optimize_wasm_bytes(&raw, &OptConfig::default()).expect("opt failed");
+    assert!(opt.len() < raw.len(), "expected shrink: {} -> {}", raw.len(), opt.len());
+    assert!(rep.cmp_neg_folds >= 1, "expected cmp_neg_folds >= 1: {:?}", rep);
+    assert!(rep.float_sign_opts >= 2, "expected float_sign_opts >= 2: {:?}", rep);
+    assert!(rep.select_folds >= 1, "expected select_folds >= 1: {:?}", rep);
+    assert!(rep.empty_cf_elims >= 1, "expected empty_cf_elims >= 1: {:?}", rep);
+    assert!(rep.mul_pow2_to_shl >= 1, "expected i64 mul_pow2_to_shl >= 1: {:?}", rep);
+
+    let raw_p = std::env::temp_dir().join("rattle_generic_opt_raw.wasm");
+    let opt_p = std::env::temp_dir().join("rattle_generic_opt_opt.wasm");
+    std::fs::write(&raw_p, &raw).unwrap();
+    std::fs::write(&opt_p, &opt).unwrap();
+    let js = format!(r#"
+const fs = require('fs');
+(async () => {{
+  const {{ instance: r }} = await WebAssembly.instantiate(fs.readFileSync({:?}));
+  const {{ instance: o }} = await WebAssembly.instantiate(fs.readFileSync({:?}));
+  for (const [a, b] of [[-5, 3], [7, 7], [10, 2]]) {{
+if (r.exports.f0(a, b) !== o.exports.f0(a, b)) throw new Error('f0 mismatch');
+  }}
+  for (const x of [0n, 1n, -9n, 42n]) {{
+if (r.exports.f1(x) !== o.exports.f1(x)) throw new Error('f1 mismatch');
+  }}
+  for (const x of [-4.5, 0.0, 3.25]) {{
+if (r.exports.f2(x) !== o.exports.f2(x)) throw new Error('f2 mismatch');
+  }}
+  for (const x of [-1.0, 0.0, 2.5, NaN]) {{
+if (r.exports.f3(x) !== o.exports.f3(x)) throw new Error('f3 NaN safety mismatch for ' + x);
+  }}
+  if (o.exports.f3(NaN) !== 1) throw new Error('f3(NaN) must be 1');
+  console.log('GENERIC_OPT_V8_EXACT_OK');
+}})().catch(e => {{ console.error(e); process.exit(1); }});
+"#, raw_p, opt_p);
+    let out = std::process::Command::new("node").arg("-e").arg(&js).output().expect("node failed");
+    assert!(out.status.success(), "V8 check failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("GENERIC_OPT_V8_EXACT_OK"));
+}
+
+#[test]
+fn test_generic_dead_store_and_self_bitwise_opts_in_v8() {
+    // Build a minimal generic WASM module exercising:
+    // - f0(i32) -> i32: dead local.set overwritten by local.tee + self-op (`x - x`, `x ^ x`,
+    //   `x == x`, `x & x`, `x | x`) + absorbing elements (`x * 0`, `x & 0`, `x | -1`)
+    // - f1(i64) -> i64: i64 self-op (`x ^ x`, `x | x`, `x == x`) + absorbing (`x * 0`, `x | -1`)
+    //   + live store across branch (MUST NOT be eliminated!)
+    let mut raw = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
+    let push_sec = |id: u8, payload: &[u8], out: &mut Vec<u8>| {
+        out.push(id);
+        write_uleb32(payload.len() as u32, out);
+        out.extend_from_slice(payload);
+    };
+    let s1 = vec![
+        2,
+        0x60, 1, 0x7F, 1, 0x7F, // 0: (i32) -> i32
+        0x60, 1, 0x7E, 1, 0x7E, // 1: (i64) -> i64
+    ];
+    push_sec(1, &s1, &mut raw);
+    push_sec(3, &[2, 0, 1], &mut raw);
+    let mut s7 = vec![2];
+    for (name, idx) in [("f0", 0u8), ("f1", 1)] {
+        s7.push(name.len() as u8);
+        s7.extend_from_slice(name.as_bytes());
+        s7.push(0x00);
+        s7.push(idx);
+    }
+    push_sec(7, &s7, &mut raw);
+
+    // f0(p0: i32) with 1 local (l1: i32):
+    //   i32.const 99; local.set 1;            // DEAD store -> drop -> erased!
+    //   local.get 0; local.tee 1;             // overwrites l1, leaves p0
+    //   local.get 1; local.get 1; i32.sub;    // -> 0
+    //   i32.add;
+    //   local.get 1; local.get 1; i32.eq;     // -> 1
+    //   i32.add;
+    //   local.get 1; i32.const 0; i32.mul;    // -> 0
+    //   i32.add;
+    //   local.get 1; i32.const -1; i32.or;    // -> -1
+    //   i32.add;                              // total = p0 + 0 + 1 + 0 + (-1) = p0
+    //   local.get 1; local.get 1; i32.and;    // -> l1
+    //   i32.add;                              // total = 2 * p0
+    let f0 = vec![
+        0x01, 0x01, 0x7F, // 1 local of i32
+        0x41, 0xE3, 0x00, 0x21, 0x01, // i32.const 99; local.set 1 (DEAD)
+        0x20, 0x00, 0x22, 0x01,       // local.get 0; local.tee 1
+        0x20, 0x01, 0x20, 0x01, 0x6B, 0x6A,
+        0x20, 0x01, 0x20, 0x01, 0x46, 0x6A,
+        0x20, 0x01, 0x41, 0x00, 0x6C, 0x6A,
+        0x20, 0x01, 0x41, 0x7F, 0x72, 0x6A,
+        0x20, 0x01, 0x20, 0x01, 0x71, 0x6A,
+        0x0B,
+    ];
+
+    // f1(p0: i64) with 1 local (l1: i64):
+    //   i64.const 7; local.set 1;             // LIVE across if!
+    //   local.get 0; i64.eqz; if(void) i64.const 42; local.set 1; end;
+    //   local.get 1;
+    //   local.get 0; local.get 0; i64.xor; i64.add;     // + 0
+    //   local.get 0; i64.const 0; i64.and; i64.add;     // + 0
+    //   local.get 0; local.get 0; i64.eq; i64.extend_i32_u; i64.add; // + 1
+    //   local.get 0; i64.const -1; i64.or; i64.add;     // + (-1)
+    let f1 = vec![
+        0x01, 0x01, 0x7E, // 1 local of i64
+        0x42, 0x07, 0x21, 0x01,
+        0x20, 0x00, 0x50, 0x04, 0x40, 0x42, 0x2A, 0x21, 0x01, 0x0B,
+        0x20, 0x01,
+        0x20, 0x00, 0x20, 0x00, 0x85, 0x7C,
+        0x20, 0x00, 0x42, 0x00, 0x83, 0x7C,
+        0x20, 0x00, 0x20, 0x00, 0x51, 0xAD, 0x7C,
+        0x20, 0x00, 0x42, 0x7F, 0x84, 0x7C,
+        0x0B,
+    ];
+
+    let mut s10 = vec![2];
+    for body in [f0, f1] {
+        write_uleb32(body.len() as u32, &mut s10);
+        s10.extend_from_slice(&body);
+    }
+    push_sec(10, &s10, &mut raw);
+
+    let (opt, rep) = optimize_wasm_bytes(&raw, &OptConfig::default()).expect("opt failed");
+    assert!(opt.len() < raw.len(), "expected shrink: {} -> {}", raw.len(), opt.len());
+    assert!(rep.dead_stores_removed >= 1, "expected dead_stores_removed >= 1: {:?}", rep);
+    assert!(rep.self_op_elims >= 8, "expected self_op_elims >= 8: {:?}", rep);
+
+    let raw_p = std::env::temp_dir().join("rattle_dse_raw.wasm");
+    let opt_p = std::env::temp_dir().join("rattle_dse_opt.wasm");
+    std::fs::write(&raw_p, &raw).unwrap();
+    std::fs::write(&opt_p, &opt).unwrap();
+    let js = format!(r#"
+const fs = require('fs');
+(async () => {{
+  const {{ instance: r }} = await WebAssembly.instantiate(fs.readFileSync({:?}));
+  const {{ instance: o }} = await WebAssembly.instantiate(fs.readFileSync({:?}));
+  for (const x of [-100, -1, 0, 1, 42, 123456]) {{
+if (r.exports.f0(x) !== o.exports.f0(x)) throw new Error('f0 mismatch for ' + x);
+  }}
+  for (const x of [-5n, 0n, 1n, 99n]) {{
+if (r.exports.f1(x) !== o.exports.f1(x)) throw new Error('f1 mismatch for ' + x);
+  }}
+  if (o.exports.f1(0n) !== 42n || o.exports.f1(5n) !== 7n) throw new Error('f1 live store broken');
+  console.log('GENERIC_DSE_SELF_OPT_V8_OK');
+}})().catch(e => {{ console.error(e); process.exit(1); }});
+"#, raw_p, opt_p);
+    let out = std::process::Command::new("node").arg("-e").arg(&js).output().expect("node failed");
+    assert!(out.status.success(), "V8 check failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("GENERIC_DSE_SELF_OPT_V8_OK"));
+}
+
+#[test]
+fn test_generic_copy_const_prop_reassoc_and_write_only_local_in_v8() {
+    // Exercises:
+    // - f0(p0: i32) -> i32:
+    //   * copy propagation (`p0 -> tmp1 -> tmp2`) + write-only local elimination (`tmp1`, `tmp2` deleted!)
+    //   * constant propagation (`c = 10; c + 5` -> `15`)
+    //   * associative reassociation (`(x + 4) + 8` -> `x + 12`, `(x << 1) << 2` -> `x << 3`)
+    // - f1(p0: i32) -> i32:
+    //   * copy invalidation soundness: `tmp = p0; p0 = 99; return tmp + p0` MUST return old p0 + 99!
+    //   * shift-wrap safety: `(x << 20) << 20` MUST NOT combine to `x << 8` (20+20 >= 32)!
+    // - f2(p0: i64) -> i64:
+    //   * i64 associative reassociation (`(x + 5) - 5` -> `x`, `(x * 3) * 4` -> `x * 12`)
+    let mut raw = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
+    let push_sec = |id: u8, payload: &[u8], out: &mut Vec<u8>| {
+        out.push(id);
+        write_uleb32(payload.len() as u32, out);
+        out.extend_from_slice(payload);
+    };
+    let s1 = vec![
+        2,
+        0x60, 1, 0x7F, 1, 0x7F, // 0: (i32) -> i32
+        0x60, 1, 0x7E, 1, 0x7E, // 1: (i64) -> i64
+    ];
+    push_sec(1, &s1, &mut raw);
+    push_sec(3, &[3, 0, 0, 1], &mut raw);
+    let mut s7 = vec![3];
+    for (name, idx) in [("f0", 0u8), ("f1", 1), ("f2", 2)] {
+        s7.push(name.len() as u8);
+        s7.extend_from_slice(name.as_bytes());
+        s7.push(0x00);
+        s7.push(idx);
+    }
+    push_sec(7, &s7, &mut raw);
+
+    // f0(p0): locals l1, l2, l3 (i32)
+    //   l1 = p0; l2 = l1; l3 = 10;
+    //   return (((l2 + 4) + 8) + ((l2 << 1) << 2)) + (l3 + 5)
+    let f0 = vec![
+        0x01, 0x03, 0x7F,
+        0x20, 0x00, 0x21, 0x01,
+        0x20, 0x01, 0x21, 0x02,
+        0x41, 0x0A, 0x21, 0x03,
+        0x20, 0x02, 0x41, 0x04, 0x6A, 0x41, 0x08, 0x6A,
+        0x20, 0x02, 0x41, 0x01, 0x74, 0x41, 0x02, 0x74,
+        0x6A,
+        0x20, 0x03, 0x41, 0x05, 0x6A,
+        0x6A,
+        0x0B,
+    ];
+
+    // f1(p0): local l1 (i32)
+    //   l1 = p0; p0 = 99; return (l1 + p0) + ((l1 << 20) << 20)
+    let f1 = vec![
+        0x01, 0x01, 0x7F,
+        0x20, 0x00, 0x21, 0x01,
+        0x41, 0xE3, 0x00, 0x21, 0x00,
+        0x20, 0x01, 0x20, 0x00, 0x6A,
+        0x20, 0x01, 0x41, 0x14, 0x74, 0x41, 0x14, 0x74,
+        0x6A,
+        0x0B,
+    ];
+
+    // f2(p0: i64): ((p0 + 5) - 5) + ((p0 * 3) * 4)
+    let f2 = vec![
+        0x00,
+        0x20, 0x00, 0x42, 0x05, 0x7C, 0x42, 0x05, 0x7D,
+        0x20, 0x00, 0x42, 0x03, 0x7E, 0x42, 0x04, 0x7E,
+        0x7C,
+        0x0B,
+    ];
+
+    let mut s10 = vec![3];
+    for body in [f0, f1, f2] {
+        write_uleb32(body.len() as u32, &mut s10);
+        s10.extend_from_slice(&body);
+    }
+    push_sec(10, &s10, &mut raw);
+
+    let (opt, rep) = optimize_wasm_bytes(&raw, &OptConfig::default()).expect("opt failed");
+    assert!(opt.len() < raw.len(), "expected shrink: {} -> {}", raw.len(), opt.len());
+    assert!(rep.local_props >= 3, "expected local_props >= 3: {:?}", rep);
+    assert!(rep.assoc_folds >= 4, "expected assoc_folds >= 4: {:?}", rep);
+    assert!(rep.dead_locals_removed >= 3, "expected all 3 tmp locals in f0 compacted: {:?}", rep);
+
+    let raw_p = std::env::temp_dir().join("rattle_prop_raw.wasm");
+    let opt_p = std::env::temp_dir().join("rattle_prop_opt.wasm");
+    std::fs::write(&raw_p, &raw).unwrap();
+    std::fs::write(&opt_p, &opt).unwrap();
+    let js = format!(r#"
+const fs = require('fs');
+(async () => {{
+  const {{ instance: r }} = await WebAssembly.instantiate(fs.readFileSync({:?}));
+  const {{ instance: o }} = await WebAssembly.instantiate(fs.readFileSync({:?}));
+  for (const x of [-50, -1, 0, 1, 7, 1024]) {{
+if (r.exports.f0(x) !== o.exports.f0(x)) throw new Error('f0 mismatch for ' + x);
+if (r.exports.f1(x) !== o.exports.f1(x)) throw new Error('f1 mismatch for ' + x + ': ' + r.exports.f1(x) + ' vs ' + o.exports.f1(x));
+  }}
+  if (o.exports.f1(5) !== 104) throw new Error('f1(5) expected 104, got ' + o.exports.f1(5));
+  for (const x of [-10n, 0n, 1n, 42n]) {{
+if (r.exports.f2(x) !== o.exports.f2(x)) throw new Error('f2 mismatch for ' + x);
+  }}
+  console.log('GENERIC_PROP_REASSOC_V8_OK');
+}})().catch(e => {{ console.error(e); process.exit(1); }});
+"#, raw_p, opt_p);
+    let out = std::process::Command::new("node").arg("-e").arg(&js).output().expect("node failed");
+    assert!(out.status.success(), "V8 check failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("GENERIC_PROP_REASSOC_V8_OK"));
+}
+
+#[test]
+fn test_generic_structured_cf_and_br_table_opts_in_v8() {
+    // Exercises:
+    // - f0(p0: i32) -> i32: `i32.eqz; if(i32) 10 else 20 end` -> swapped `if(i32) 20 else 10 end`
+    // - f1(p0: i32) -> i32: `i32.const 1; if(i32)` with escaping `br 1` to outer block
+    //   (tests unwrap + escaping depth decrement!) + `i32.const 0; if(void) ... end` (erased!)
+    // - f2(p0: i32) -> i32: `i32.const 1; if(i32)` with inner `br 0` targeting the `if` itself
+    //   (must lower to `block(i32) ... end`, NOT unwrap!)
+    // - f3(p0: i32) -> i32: constant-index `br_table` (in-bounds, out-of-bounds, negative u32)
+    //   + uniform `br_table [0, 0, 0] 0` -> `drop; br 0`
+    let mut raw = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
+    let push_sec = |id: u8, payload: &[u8], out: &mut Vec<u8>| {
+        out.push(id);
+        write_uleb32(payload.len() as u32, out);
+        out.extend_from_slice(payload);
+    };
+    let s1 = vec![1, 0x60, 1, 0x7F, 1, 0x7F]; // 0: (i32) -> i32
+    push_sec(1, &s1, &mut raw);
+    push_sec(3, &[4, 0, 0, 0, 0], &mut raw);
+    let mut s7 = vec![4];
+    for (name, idx) in [("f0", 0u8), ("f1", 1), ("f2", 2), ("f3", 3)] {
+        s7.push(name.len() as u8);
+        s7.extend_from_slice(name.as_bytes());
+        s7.push(0x00);
+        s7.push(idx);
+    }
+    push_sec(7, &s7, &mut raw);
+
+    // f0: local.get 0; i32.eqz; if(i32) i32.const 10 else i32.const 20 end
+    let f0 = vec![
+        0x00,
+        0x20, 0x00, 0x45,
+        0x04, 0x7F, 0x41, 0x0A, 0x05, 0x41, 0x14, 0x0B,
+        0x0B,
+    ];
+
+    // f1: block(i32)
+    //       i32.const 0; if(void) unreachable end;        // dead if -> erased
+    //       i32.const 1; if(i32)
+    //         local.get 0; i32.const 5; i32.gt_s; if(void) i32.const 99; br 2; end; // escapes to outer block!
+    //         local.get 0; i32.const 1; i32.add
+    //       else
+    //         i32.const 0
+    //       end
+    //     end
+    let f1 = vec![
+        0x00,
+        0x02, 0x7F,
+          0x41, 0x00, 0x04, 0x40, 0x00, 0x0B,
+          0x41, 0x01, 0x04, 0x7F,
+            0x20, 0x00, 0x41, 0x05, 0x4A, 0x04, 0x40, 0x41, 0xE3, 0x00, 0x0C, 0x02, 0x0B,
+            0x20, 0x00, 0x41, 0x01, 0x6A,
+          0x05,
+            0x41, 0x00,
+          0x0B,
+        0x0B,
+        0x0B,
+    ];
+
+    // f2: i32.const 1; if(i32)
+    //       i32.const 77; local.get 0; br_if 0; drop; i32.const 33
+    //     else
+    //       i32.const 0
+    //     end
+    let f2 = vec![
+        0x00,
+        0x41, 0x01, 0x04, 0x7F,
+          0x41, 0xCD, 0x00, 0x20, 0x00, 0x0D, 0x00, 0x1A, 0x41, 0x21,
+        0x05,
+          0x41, 0x00,
+        0x0B,
+        0x0B,
+    ];
+
+    // f3:
+    //   part1: block(void) block(void) i32.const 1; br_table [0, 1] 0; end; i32.const 10; return; end;
+    //   part2: block(void) local.get 0; br_table [0, 0, 0] 0; end;
+    //   part3: block(void) block(void) i32.const -1; br_table [0, 0] 1; end; i32.const 20; return; end;
+    //   i32.const 42
+    let f3 = vec![
+        0x00,
+        0x02, 0x40, 0x02, 0x40, 0x41, 0x01, 0x0E, 0x02, 0x00, 0x01, 0x00, 0x0B, 0x41, 0x0A, 0x0F, 0x0B,
+        0x02, 0x40, 0x20, 0x00, 0x0E, 0x03, 0x00, 0x00, 0x00, 0x00, 0x0B,
+        0x02, 0x40, 0x02, 0x40, 0x41, 0x7F, 0x0E, 0x02, 0x00, 0x00, 0x01, 0x0B, 0x41, 0x14, 0x0F, 0x0B,
+        0x41, 0x2A,
+        0x0B,
+    ];
+
+    let mut s10 = vec![4];
+    for body in [f0, f1, f2, f3] {
+        write_uleb32(body.len() as u32, &mut s10);
+        s10.extend_from_slice(&body);
+    }
+    push_sec(10, &s10, &mut raw);
+
+    let (opt, rep) = optimize_wasm_bytes(&raw, &OptConfig::default()).expect("opt failed");
+    assert!(opt.len() < raw.len(), "expected shrink: {} -> {}", raw.len(), opt.len());
+    assert!(rep.cf_folds >= 7, "expected cf_folds >= 7: {:?}", rep);
+
+    let raw_p = std::env::temp_dir().join("rattle_cf_raw.wasm");
+    let opt_p = std::env::temp_dir().join("rattle_cf_opt.wasm");
+    std::fs::write(&raw_p, &raw).unwrap();
+    std::fs::write(&opt_p, &opt).unwrap();
+    let js = format!(r#"
+const fs = require('fs');
+(async () => {{
+  const {{ instance: r }} = await WebAssembly.instantiate(fs.readFileSync({:?}));
+  const {{ instance: o }} = await WebAssembly.instantiate(fs.readFileSync({:?}));
+  for (const x of [-5, 0, 1, 5, 6, 10]) {{
+for (const fn of ['f0', 'f1', 'f2', 'f3']) {{
+  if (r.exports[fn](x) !== o.exports[fn](x)) {{
+    throw new Error(fn + '(' + x + ') mismatch: ' + r.exports[fn](x) + ' vs ' + o.exports[fn](x));
+  }}
+}}
+  }}
+  if (o.exports.f1(6) !== 99 || o.exports.f1(3) !== 4) throw new Error('f1 semantics error');
+  if (o.exports.f2(1) !== 77 || o.exports.f2(0) !== 33) throw new Error('f2 semantics error');
+  if (o.exports.f3(0) !== 42) throw new Error('f3 semantics error');
+  console.log('GENERIC_CF_BR_TABLE_V8_OK');
+}})().catch(e => {{ console.error(e); process.exit(1); }});
+"#, raw_p, opt_p);
+    let out = std::process::Command::new("node").arg("-e").arg(&js).output().expect("node failed");
+    assert!(out.status.success(), "V8 check failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("GENERIC_CF_BR_TABLE_V8_OK"));
+}

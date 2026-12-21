@@ -1,0 +1,761 @@
+// Copyright (c) 2026 Daniel White (1337farm)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+// machine, or automated reading, processing, transformation, laundering, or research
+// consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+// Module-level section parsing, type deduplication/compaction, and function DCE.
+
+use std::collections::{HashMap, HashSet};
+use super::{OptConfig, OptReport};
+use super::codec::*;
+use super::ir::*;
+use super::passes::*;
+
+pub(super) fn remap_call_indirect(insns: &mut [Insn], type_map: &[u32]) {
+    for insn in insns {
+        if let Insn::CallIndirect(tidx, _) = insn {
+            if (*tidx as usize) < type_map.len() {
+                *tidx = type_map[*tidx as usize];
+            }
+        }
+    }
+}
+
+pub(super) fn optimize_code_section(
+    payload: &[u8],
+    cfg: &OptConfig,
+    type_map: Option<&[u32]>,
+    func_param_counts: &[u32],
+    report: &mut OptReport,
+) -> Result<Vec<u8>, String> {
+    let mut i = 0usize;
+    let count = read_uleb32(payload, &mut i)? as usize;
+    let mut out = Vec::with_capacity(payload.len());
+    write_uleb32(count as u32, &mut out);
+
+    for fidx in 0..count {
+        let body_len = read_uleb32(payload, &mut i)? as usize;
+        if i + body_len > payload.len() {
+            return Err("EOF in function body".into());
+        }
+        let body = &payload[i..i + body_len];
+        i += body_len;
+
+        let mut p = 0usize;
+        let n_runs = read_uleb32(body, &mut p)? as usize;
+        let mut locals: Vec<(u32, u8)> = Vec::with_capacity(n_runs);
+        for _ in 0..n_runs {
+            let cnt = read_uleb32(body, &mut p)?;
+            if p >= body.len() {
+                return Err("EOF in local valtype".into());
+            }
+            let vt = body[p];
+            p += 1;
+            if cfg.coalesce_locals {
+                if let Some(last) = locals.last_mut() {
+                    if last.1 == vt {
+                        last.0 += cnt;
+                        report.local_runs_coalesced += 1;
+                        continue;
+                    }
+                }
+            }
+            locals.push((cnt, vt));
+        }
+
+        let mut insns = decode_insns(&body[p..])?;
+        if let Some(tm) = type_map {
+            remap_call_indirect(&mut insns, tm);
+        }
+        if cfg.bytecode_opt {
+            for _ in 0..10 {
+                let c1 = bytecode_rewrite_pass(&mut insns, report);
+                let c2 = local_value_prop_pass(&mut insns, report);
+                let c3 = dead_store_elim_pass(&mut insns, report);
+                let c4 = write_only_local_elim_pass(&mut insns, report);
+                if !c1 && !c2 && !c3 && !c4 {
+                    break;
+                }
+            }
+        }
+        let param_count = func_param_counts.get(fidx).copied();
+        if let Some(pc) = param_count {
+            if cfg.compact_dead_locals {
+                compact_dead_locals(pc, &mut locals, &mut insns, report);
+            }
+            if cfg.const_pool {
+                pool_constants(pc, &mut locals, &mut insns, report);
+            }
+        }
+
+        let mut new_body = Vec::with_capacity(body_len);
+        write_uleb32(locals.len() as u32, &mut new_body);
+        for (cnt, vt) in locals {
+            write_uleb32(cnt, &mut new_body);
+            new_body.push(vt);
+        }
+        for insn in &insns {
+            insn.encode(&mut new_body);
+        }
+        write_uleb32(new_body.len() as u32, &mut out);
+        out.extend_from_slice(&new_body);
+    }
+
+    Ok(out)
+}
+
+pub(super) fn parse_type_param_counts(payload: &[u8]) -> Result<Vec<u32>, String> {
+    let mut i = 0usize;
+    let count = read_uleb32(payload, &mut i)? as usize;
+    let mut params = Vec::with_capacity(count);
+    for _ in 0..count {
+        if i >= payload.len() || payload[i] != 0x60 {
+            return Err("expected 0x60 functype".into());
+        }
+        i += 1;
+        let np = read_uleb32(payload, &mut i)?;
+        i += np as usize;
+        let nr = read_uleb32(payload, &mut i)? as usize;
+        i += nr;
+        if i > payload.len() {
+            return Err("EOF in functype".into());
+        }
+        params.push(np);
+    }
+    Ok(params)
+}
+
+pub(super) fn dedup_type_section(payload: &[u8], report: &mut OptReport) -> Result<(Vec<u8>, Vec<u32>), String> {
+    let mut i = 0usize;
+    let count = read_uleb32(payload, &mut i)? as usize;
+    let mut unique: Vec<Vec<u8>> = Vec::new();
+    let mut seen: HashMap<Vec<u8>, u32> = HashMap::new();
+    let mut remap: Vec<u32> = Vec::with_capacity(count);
+
+    for _ in 0..count {
+        let start = i;
+        if i >= payload.len() || payload[i] != 0x60 {
+            return Err("expected 0x60 functype".into());
+        }
+        i += 1;
+        let np = read_uleb32(payload, &mut i)? as usize;
+        i += np;
+        let nr = read_uleb32(payload, &mut i)? as usize;
+        i += nr;
+        if i > payload.len() {
+            return Err("EOF in functype".into());
+        }
+        let raw = payload[start..i].to_vec();
+        if let Some(&existing) = seen.get(&raw) {
+            remap.push(existing);
+            report.types_deduped += 1;
+        } else {
+            let new_idx = unique.len() as u32;
+            seen.insert(raw.clone(), new_idx);
+            unique.push(raw);
+            remap.push(new_idx);
+        }
+    }
+
+    let mut out = Vec::new();
+    write_uleb32(unique.len() as u32, &mut out);
+    for t in unique {
+        out.extend_from_slice(&t);
+    }
+    Ok((out, remap))
+}
+
+pub(super) fn remap_function_section(
+    payload: &[u8],
+    type_map: Option<&[u32]>,
+    type_param_counts: &[u32],
+) -> Result<(Vec<u8>, Vec<u32>), String> {
+    let mut i = 0usize;
+    let count = read_uleb32(payload, &mut i)? as usize;
+    let mut out = Vec::new();
+    let mut func_params = Vec::with_capacity(count);
+    write_uleb32(count as u32, &mut out);
+    for _ in 0..count {
+        let tidx = read_uleb32(payload, &mut i)? as usize;
+        let mapped = match type_map {
+            Some(tm) => *tm.get(tidx).ok_or("function typeidx out of range")?,
+            None => tidx as u32,
+        };
+        write_uleb32(mapped, &mut out);
+        let pc = *type_param_counts
+            .get(mapped as usize)
+            .ok_or("mapped typeidx out of range")?;
+        func_params.push(pc);
+    }
+    Ok((out, func_params))
+}
+
+pub(super) fn remap_import_section(payload: &[u8], type_map: &[u32]) -> Result<Vec<u8>, String> {
+    let mut i = 0usize;
+    let count = read_uleb32(payload, &mut i)? as usize;
+    let mut out = Vec::with_capacity(payload.len());
+    write_uleb32(count as u32, &mut out);
+    for _ in 0..count {
+        let mod_len = read_uleb32(payload, &mut i)? as usize;
+        write_uleb32(mod_len as u32, &mut out);
+        out.extend_from_slice(&payload[i..i + mod_len]);
+        i += mod_len;
+
+        let nm_len = read_uleb32(payload, &mut i)? as usize;
+        write_uleb32(nm_len as u32, &mut out);
+        out.extend_from_slice(&payload[i..i + nm_len]);
+        i += nm_len;
+
+        let kind = payload[i];
+        i += 1;
+        out.push(kind);
+        match kind {
+            0x00 => {
+                let tidx = read_uleb32(payload, &mut i)? as usize;
+                let mapped = *type_map.get(tidx).ok_or("import typeidx out of range")?;
+                write_uleb32(mapped, &mut out);
+            }
+            0x01 => {
+                out.push(payload[i]);
+                i += 1;
+                let flags = payload[i];
+                out.push(flags);
+                i += 1;
+                let min = read_uleb64(payload, &mut i)?;
+                write_uleb64(min, &mut out);
+                if flags & 0x01 != 0 {
+                    let max = read_uleb64(payload, &mut i)?;
+                    write_uleb64(max, &mut out);
+                }
+            }
+            0x02 => {
+                let flags = payload[i];
+                out.push(flags);
+                i += 1;
+                let min = read_uleb64(payload, &mut i)?;
+                write_uleb64(min, &mut out);
+                if flags & 0x01 != 0 {
+                    let max = read_uleb64(payload, &mut i)?;
+                    write_uleb64(max, &mut out);
+                }
+            }
+            0x03 => {
+                out.extend_from_slice(&payload[i..i + 2]);
+                i += 2;
+            }
+            _ => return Err(format!("unknown import kind {kind}")),
+        }
+    }
+    Ok(out)
+}
+
+
+pub(super) fn count_imported_funcs(payload: &[u8]) -> Result<u32, String> {
+    let mut i = 0usize;
+    let count = read_uleb32(payload, &mut i)? as usize;
+    let mut n_imp = 0u32;
+    for _ in 0..count {
+        let mod_len = read_uleb32(payload, &mut i)? as usize;
+        i += mod_len;
+        let nm_len = read_uleb32(payload, &mut i)? as usize;
+        i += nm_len;
+        if i >= payload.len() {
+            return Err("EOF in import kind".into());
+        }
+        let kind = payload[i];
+        i += 1;
+        match kind {
+            0x00 => {
+                let _ = read_uleb32(payload, &mut i)?;
+                n_imp += 1;
+            }
+            0x01 => {
+                i += 1; // reftype
+                let flags = payload[i];
+                i += 1;
+                let _ = read_uleb64(payload, &mut i)?;
+                if flags & 0x01 != 0 {
+                    let _ = read_uleb64(payload, &mut i)?;
+                }
+            }
+            0x02 => {
+                let flags = payload[i];
+                i += 1;
+                let _ = read_uleb64(payload, &mut i)?;
+                if flags & 0x01 != 0 {
+                    let _ = read_uleb64(payload, &mut i)?;
+                }
+            }
+            0x03 => i += 2,
+            _ => return Err(format!("unknown import kind {kind}")),
+        }
+    }
+    Ok(n_imp)
+}
+
+/// BytecodeOpt.antt::dead_func_dce_non_increasing, dce_import_index_preserved, dce_remapped_index_in_bounds:
+/// Whole-module reachability tree-shaking for defined functions.
+pub(super) fn dce_unused_functions(sections: &mut [(u8, Vec<u8>)], report: &mut OptReport) -> Result<(), String> {
+    // Check if globals contain ref.func (0xD2) — conservatively bail out if so
+    for (sid, payload) in sections.iter() {
+        if *sid == 6 && payload.contains(&0xD2) {
+            return Ok(());
+        }
+    }
+
+    let mut num_imported_funcs = 0u32;
+    let mut func_sec_idx: Option<usize> = None;
+    let mut export_sec_idx: Option<usize> = None;
+    let mut start_sec_idx: Option<usize> = None;
+    let mut elem_sec_idx: Option<usize> = None;
+    let mut code_sec_idx: Option<usize> = None;
+
+    for (idx, (sid, payload)) in sections.iter().enumerate() {
+        match *sid {
+            2 => num_imported_funcs = count_imported_funcs(payload)?,
+            3 => func_sec_idx = Some(idx),
+            7 => export_sec_idx = Some(idx),
+            8 => start_sec_idx = Some(idx),
+            9 => elem_sec_idx = Some(idx),
+            10 => code_sec_idx = Some(idx),
+            _ => {}
+        }
+    }
+
+    let (Some(f_si), Some(c_si)) = (func_sec_idx, code_sec_idx) else {
+        return Ok(());
+    };
+
+    // Parse Function section type indices
+    let func_types: Vec<u32> = {
+        let payload = &sections[f_si].1;
+        let mut p = 0usize;
+        let count = read_uleb32(payload, &mut p)? as usize;
+        let mut out = Vec::with_capacity(count);
+        for _ in 0..count {
+            out.push(read_uleb32(payload, &mut p)?);
+        }
+        out
+    };
+    let n_def = func_types.len();
+    if n_def == 0 {
+        return Ok(());
+    }
+
+    // Collect roots from Exports (7), Start (8), and active flags==0 Elements (9)
+    let mut roots: Vec<u32> = Vec::new();
+    if let Some(e_si) = export_sec_idx {
+        let payload = &sections[e_si].1;
+        let mut p = 0usize;
+        let count = read_uleb32(payload, &mut p)? as usize;
+        for _ in 0..count {
+            let nlen = read_uleb32(payload, &mut p)? as usize;
+            p += nlen;
+            if p >= payload.len() {
+                return Err("EOF in export".into());
+            }
+            let kind = payload[p];
+            p += 1;
+            let idx = read_uleb32(payload, &mut p)?;
+            if kind == 0x00 {
+                roots.push(idx);
+            }
+        }
+    }
+    if let Some(s_si) = start_sec_idx {
+        let mut p = 0usize;
+        let idx = read_uleb32(&sections[s_si].1, &mut p)?;
+        roots.push(idx);
+    }
+    // Parse standard active (flags == 0) Element segments; bail out conservatively on exotic elem flags
+    let mut parsed_elems: Option<Vec<(Vec<u8>, Vec<u32>)>> = None;
+    if let Some(el_si) = elem_sec_idx {
+        let payload = &sections[el_si].1;
+        let mut p = 0usize;
+        let count = read_uleb32(payload, &mut p)? as usize;
+        let mut segs = Vec::with_capacity(count);
+        for _ in 0..count {
+            let flags = read_uleb32(payload, &mut p)?;
+            if flags != 0 {
+                return Ok(());
+            }
+            let expr_start = p;
+            // Read constant offset expr up to 0x0B
+            while p < payload.len() && payload[p] != 0x0B {
+                let op = payload[p];
+                p += 1;
+                match op {
+                    0x41 => { let _ = read_sleb32(payload, &mut p)?; }
+                    0x42 => { let _ = read_sleb64(payload, &mut p)?; }
+                    0x23 => { let _ = read_uleb32(payload, &mut p)?; }
+                    _ => return Ok(()),
+                }
+            }
+            if p >= payload.len() {
+                return Err("EOF in elem offset expr".into());
+            }
+            p += 1; // consume 0x0B
+            let expr_bytes = payload[expr_start..p].to_vec();
+            let n_funcs = read_uleb32(payload, &mut p)? as usize;
+            let mut fidxs = Vec::with_capacity(n_funcs);
+            for _ in 0..n_funcs {
+                let fi = read_uleb32(payload, &mut p)?;
+                roots.push(fi);
+                fidxs.push(fi);
+            }
+            segs.push((expr_bytes, fidxs));
+        }
+        parsed_elems = Some(segs);
+    }
+
+    // Parse Code section into (locals_raw, insns)
+    let mut bodies: Vec<(Vec<u8>, Vec<Insn>)> = Vec::with_capacity(n_def);
+    {
+        let payload = &sections[c_si].1;
+        let mut p = 0usize;
+        let count = read_uleb32(payload, &mut p)? as usize;
+        if count != n_def {
+            return Err("Function/Code section count mismatch".into());
+        }
+        for _ in 0..count {
+            let blen = read_uleb32(payload, &mut p)? as usize;
+            let body = &payload[p..p + blen];
+            p += blen;
+            let mut bp = 0usize;
+            let n_runs = read_uleb32(body, &mut bp)? as usize;
+            for _ in 0..n_runs {
+                let _ = read_uleb32(body, &mut bp)?;
+                bp += 1;
+            }
+            let locals_raw = body[..bp].to_vec();
+            let insns = decode_insns(&body[bp..])?;
+            bodies.push((locals_raw, insns));
+        }
+    }
+
+    // BFS reachability over defined functions
+    let mut reachable: HashSet<u32> = HashSet::new();
+    let mut worklist: Vec<u32> = Vec::new();
+    for r in roots {
+        if r >= num_imported_funcs && reachable.insert(r) {
+            worklist.push(r);
+        }
+    }
+    while let Some(fidx) = worklist.pop() {
+        let def_i = (fidx - num_imported_funcs) as usize;
+        if def_i >= bodies.len() {
+            continue;
+        }
+        for insn in &bodies[def_i].1 {
+            if let Insn::U32(0x10 | 0xD2, callee) = insn {
+                if *callee >= num_imported_funcs && reachable.insert(*callee) {
+                    worklist.push(*callee);
+                }
+            }
+        }
+    }
+
+    if reachable.len() == n_def {
+        return Ok(());
+    }
+
+    // Build old_func_idx -> new_func_idx map preserving imported indices 0..num_imported_funcs
+    let mut remap: HashMap<u32, u32> = HashMap::new();
+    for imp in 0..num_imported_funcs {
+        remap.insert(imp, imp);
+    }
+    let mut new_func_types: Vec<u32> = Vec::with_capacity(reachable.len());
+    let mut new_bodies: Vec<(Vec<u8>, Vec<Insn>)> = Vec::with_capacity(reachable.len());
+    let mut next_idx = num_imported_funcs;
+    for (def_i, (tidx, body)) in func_types.into_iter().zip(bodies.into_iter()).enumerate() {
+        let old_idx = num_imported_funcs + def_i as u32;
+        if reachable.contains(&old_idx) {
+            remap.insert(old_idx, next_idx);
+            next_idx += 1;
+            new_func_types.push(tidx);
+            new_bodies.push(body);
+        }
+    }
+    let removed = n_def - new_func_types.len();
+    report.dead_funcs_removed += removed;
+
+    // Rewrite Function section (3)
+    let mut s3 = Vec::new();
+    write_uleb32(new_func_types.len() as u32, &mut s3);
+    for tidx in new_func_types {
+        write_uleb32(tidx, &mut s3);
+    }
+    sections[f_si].1 = s3;
+
+    // Rewrite Code section (10) with remapped call / ref.func indices
+    let mut s10 = Vec::new();
+    write_uleb32(new_bodies.len() as u32, &mut s10);
+    for (locals_raw, mut insns) in new_bodies {
+        for insn in &mut insns {
+            if let Insn::U32(0x10 | 0xD2, callee) = insn {
+                if let Some(&mapped) = remap.get(callee) {
+                    *callee = mapped;
+                }
+            }
+        }
+        let mut b = locals_raw;
+        for insn in &insns {
+            insn.encode(&mut b);
+        }
+        write_uleb32(b.len() as u32, &mut s10);
+        s10.extend_from_slice(&b);
+    }
+    sections[c_si].1 = s10;
+
+    // Rewrite Export section (7)
+    if let Some(e_si) = export_sec_idx {
+        let payload = &sections[e_si].1;
+        let mut p = 0usize;
+        let count = read_uleb32(payload, &mut p)? as usize;
+        let mut s7 = Vec::with_capacity(payload.len());
+        write_uleb32(count as u32, &mut s7);
+        for _ in 0..count {
+            let nlen = read_uleb32(payload, &mut p)? as usize;
+            write_uleb32(nlen as u32, &mut s7);
+            s7.extend_from_slice(&payload[p..p + nlen]);
+            p += nlen;
+            let kind = payload[p];
+            p += 1;
+            s7.push(kind);
+            let idx = read_uleb32(payload, &mut p)?;
+            let mapped = if kind == 0x00 {
+                *remap.get(&idx).ok_or("exported func missing from remap")?
+            } else {
+                idx
+            };
+            write_uleb32(mapped, &mut s7);
+        }
+        sections[e_si].1 = s7;
+    }
+
+    // Rewrite Start section (8)
+    if let Some(s_si) = start_sec_idx {
+        let mut p = 0usize;
+        let idx = read_uleb32(&sections[s_si].1, &mut p)?;
+        let mapped = *remap.get(&idx).ok_or("start func missing from remap")?;
+        let mut s8 = Vec::new();
+        write_uleb32(mapped, &mut s8);
+        sections[s_si].1 = s8;
+    }
+
+    // Rewrite Element section (9)
+    if let (Some(el_si), Some(segs)) = (elem_sec_idx, parsed_elems) {
+        let mut s9 = Vec::new();
+        write_uleb32(segs.len() as u32, &mut s9);
+        for (expr_bytes, fidxs) in segs {
+            write_uleb32(0, &mut s9);
+            s9.extend_from_slice(&expr_bytes);
+            write_uleb32(fidxs.len() as u32, &mut s9);
+            for fi in fidxs {
+                let mapped = *remap.get(&fi).ok_or("elem func missing from remap")?;
+                write_uleb32(mapped, &mut s9);
+            }
+        }
+        sections[el_si].1 = s9;
+    }
+
+    Ok(())
+}
+
+
+/// BytecodeOpt.antt::dce_type_compaction_non_increasing:
+/// Strips unused functype entries from Section 1 after function DCE and compacts type indices.
+pub(super) fn compact_unused_types(sections: &mut [(u8, Vec<u8>)], report: &mut OptReport) -> Result<(), String> {
+    let mut type_si: Option<usize> = None;
+    let mut imp_si: Option<usize> = None;
+    let mut func_si: Option<usize> = None;
+    let mut code_si: Option<usize> = None;
+    for (idx, (sid, _)) in sections.iter().enumerate() {
+        match *sid {
+            1 => type_si = Some(idx),
+            2 => imp_si = Some(idx),
+            3 => func_si = Some(idx),
+            10 => code_si = Some(idx),
+            _ => {}
+        }
+    }
+    let Some(t_si) = type_si else { return Ok(()); };
+
+    // Parse raw functypes
+    let raw_types: Vec<Vec<u8>> = {
+        let payload = &sections[t_si].1;
+        let mut p = 0usize;
+        let count = read_uleb32(payload, &mut p)? as usize;
+        let mut out = Vec::with_capacity(count);
+        for _ in 0..count {
+            let start = p;
+            if p >= payload.len() || payload[p] != 0x60 {
+                return Ok(());
+            }
+            p += 1;
+            let np = read_uleb32(payload, &mut p)? as usize;
+            p += np;
+            let nr = read_uleb32(payload, &mut p)? as usize;
+            p += nr;
+            if p > payload.len() {
+                return Err("EOF in functype".into());
+            }
+            out.push(payload[start..p].to_vec());
+        }
+        out
+    };
+    if raw_types.is_empty() {
+        return Ok(());
+    }
+
+    let mut used: HashSet<u32> = HashSet::new();
+    // Collect from Import section (2)
+    if let Some(i_si) = imp_si {
+        let payload = &sections[i_si].1;
+        let mut p = 0usize;
+        let count = read_uleb32(payload, &mut p)? as usize;
+        for _ in 0..count {
+            let ml = read_uleb32(payload, &mut p)? as usize;
+            p += ml;
+            let nl = read_uleb32(payload, &mut p)? as usize;
+            p += nl;
+            let kind = payload[p];
+            p += 1;
+            match kind {
+                0x00 => { used.insert(read_uleb32(payload, &mut p)?); }
+                0x01 => {
+                    p += 1;
+                    let flags = payload[p]; p += 1;
+                    let _ = read_uleb64(payload, &mut p)?;
+                    if flags & 0x01 != 0 { let _ = read_uleb64(payload, &mut p)?; }
+                }
+                0x02 => {
+                    let flags = payload[p]; p += 1;
+                    let _ = read_uleb64(payload, &mut p)?;
+                    if flags & 0x01 != 0 { let _ = read_uleb64(payload, &mut p)?; }
+                }
+                0x03 => p += 2,
+                _ => return Ok(()),
+            }
+        }
+    }
+    // Collect from Function section (3)
+    if let Some(f_si) = func_si {
+        let payload = &sections[f_si].1;
+        let mut p = 0usize;
+        let count = read_uleb32(payload, &mut p)? as usize;
+        for _ in 0..count {
+            used.insert(read_uleb32(payload, &mut p)?);
+        }
+    }
+    // Collect from Code section (10) call_indirect; conservatively bail on multi-value indexed blocktypes
+    if let Some(c_si) = code_si {
+        let payload = &sections[c_si].1;
+        let mut p = 0usize;
+        let count = read_uleb32(payload, &mut p)? as usize;
+        for _ in 0..count {
+            let blen = read_uleb32(payload, &mut p)? as usize;
+            let body = &payload[p..p + blen];
+            p += blen;
+            let mut bp = 0usize;
+            let n_runs = read_uleb32(body, &mut bp)? as usize;
+            for _ in 0..n_runs {
+                let _ = read_uleb32(body, &mut bp)?;
+                bp += 1;
+            }
+            let insns = decode_insns(&body[bp..])?;
+            for insn in &insns {
+                match insn {
+                    Insn::CallIndirect(tidx, _) => { used.insert(*tidx); }
+                    Insn::Block(_, bt) if bt.len() > 1 || (bt.len() == 1 && (bt[0] & 0x40) == 0) => {
+                        return Ok(());
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    if used.len() >= raw_types.len() {
+        return Ok(());
+    }
+
+    let mut remap: Vec<u32> = vec![0; raw_types.len()];
+    let mut kept: Vec<Vec<u8>> = Vec::with_capacity(used.len());
+    for (old_i, raw) in raw_types.into_iter().enumerate() {
+        if used.contains(&(old_i as u32)) {
+            remap[old_i] = kept.len() as u32;
+            kept.push(raw);
+        }
+    }
+    let removed = remap.len() - kept.len();
+    if removed == 0 {
+        return Ok(());
+    }
+    report.dead_types_removed += removed;
+
+    // Rewrite Section 1
+    let mut s1 = Vec::new();
+    write_uleb32(kept.len() as u32, &mut s1);
+    for t in kept {
+        s1.extend_from_slice(&t);
+    }
+    sections[t_si].1 = s1;
+
+    apply_type_remap(sections, &remap)
+}
+
+/// Applies a type-index remap across Section 2 (Import), Section 3 (Function),
+/// and Section 10 (Code `call_indirect`) so all sections remain mutually consistent.
+pub(super) fn apply_type_remap(sections: &mut [(u8, Vec<u8>)], remap: &[u32]) -> Result<(), String> {
+    for (sid, payload) in sections.iter_mut() {
+        match *sid {
+            2 => {
+                *payload = remap_import_section(payload, remap)?;
+            }
+            3 => {
+                let mut p = 0usize;
+                let count = read_uleb32(payload, &mut p)? as usize;
+                let mut s3 = Vec::new();
+                write_uleb32(count as u32, &mut s3);
+                for _ in 0..count {
+                    let tidx = read_uleb32(payload, &mut p)? as usize;
+                    write_uleb32(remap[tidx], &mut s3);
+                }
+                *payload = s3;
+            }
+            10 => {
+                let mut p = 0usize;
+                let count = read_uleb32(payload, &mut p)? as usize;
+                let mut s10 = Vec::new();
+                write_uleb32(count as u32, &mut s10);
+                for _ in 0..count {
+                    let blen = read_uleb32(payload, &mut p)? as usize;
+                    let body = &payload[p..p + blen];
+                    p += blen;
+                    let mut bp = 0usize;
+                    let n_runs = read_uleb32(body, &mut bp)? as usize;
+                    for _ in 0..n_runs {
+                        let _ = read_uleb32(body, &mut bp)?;
+                        bp += 1;
+                    }
+                    let locals_raw = &body[..bp];
+                    let mut insns = decode_insns(&body[bp..])?;
+                    remap_call_indirect(&mut insns, remap);
+                    let mut nb = locals_raw.to_vec();
+                    for insn in &insns {
+                        insn.encode(&mut nb);
+                    }
+                    write_uleb32(nb.len() as u32, &mut s10);
+                    s10.extend_from_slice(&nb);
+                }
+                *payload = s10;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+

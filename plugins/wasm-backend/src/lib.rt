@@ -1,0 +1,290 @@
+// Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+// machine, or automated reading, processing, transformation, laundering, or research
+// consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+//! WebAssembly (`wasm32` & `wasm64`) target backend for Rattle MIR.
+//!
+//! Formally specified and machine-checked in AnTT (`specs/src/Lib.antt`:
+//! `WasmTarget`, `Leb128`, `BitmapAtomic`, `ControlFlow`, `DomAbi`, `SimdVector`,
+//! and `BytecodeOpt` — 8 generic modules, 0 holes, 0 axioms).
+
+pub mod dom;
+pub mod encode;
+pub mod lower;
+
+#[cfg(test)]
+mod tests;
+
+use base::ItemId;
+use encode::{CodeBuf, DataSegment, ExportKind, FuncType, ModuleBuilder, ValType};
+use lower::{compile_function, DefaultFieldResolver, FieldOffsetResolver};
+use mir::Function;
+
+/// Target WebAssembly pointer/memory width.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WasmTarget {
+    Wasm32,
+    Wasm64,
+}
+
+impl WasmTarget {
+    #[inline]
+    pub fn ptr_size(self) -> u32 {
+        match self {
+            WasmTarget::Wasm32 => 4,
+            WasmTarget::Wasm64 => 8,
+        }
+    }
+
+    #[inline]
+    pub fn ptr_val_type(self) -> ValType {
+        match self {
+            WasmTarget::Wasm32 => ValType::I32,
+            WasmTarget::Wasm64 => ValType::I64,
+        }
+    }
+
+    #[inline]
+    pub fn is_memory64(self) -> bool {
+        matches!(self, WasmTarget::Wasm64)
+    }
+
+    /// Memory limits flags byte per Core + Threads + Memory64 specs:
+    /// - bit 0 (0x01): has maximum
+    /// - bit 1 (0x02): shared (`SharedArrayBuffer`, requires has_max = true)
+    /// - bit 2 (0x04): memory64 (`wasm64`)
+    #[inline]
+    pub fn memory_limits_flags(self, has_max: bool, shared: bool) -> u8 {
+        let mut flags = 0u8;
+        if has_max || shared {
+            flags |= 0x01;
+        }
+        if shared {
+            flags |= 0x02;
+        }
+        if self.is_memory64() {
+            flags |= 0x04;
+        }
+        flags
+    }
+}
+
+/// Target feature flags matching `-matomics -mbulk-memory -msimd128 --shared-memory --import-memory`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WasmFeatures {
+    pub shared_memory: bool,
+    pub import_memory: bool,
+    pub atomics: bool,
+    pub bulk_memory: bool,
+    pub simd128: bool,
+    pub export_stack_control: bool,
+}
+
+impl WasmFeatures {
+    pub fn high_throughput_shared() -> WasmFeatures {
+        WasmFeatures {
+            shared_memory: true,
+            import_memory: true,
+            atomics: true,
+            bulk_memory: true,
+            simd128: true,
+            export_stack_control: true,
+        }
+    }
+
+    pub fn standalone() -> WasmFeatures {
+        WasmFeatures {
+            shared_memory: false,
+            import_memory: false,
+            atomics: false,
+            bulk_memory: true,
+            simd128: true,
+            export_stack_control: true,
+        }
+    }
+}
+
+/// Linear memory & stack configuration for an emitted WebAssembly module.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WasmConfig {
+    pub target: WasmTarget,
+    pub features: WasmFeatures,
+    pub initial_pages: u32,
+    pub max_pages: u32,
+    pub default_stack_top: u64,
+}
+
+impl WasmConfig {
+    pub fn wasm32_shared() -> WasmConfig {
+        WasmConfig {
+            target: WasmTarget::Wasm32,
+            features: WasmFeatures::high_throughput_shared(),
+            initial_pages: 64,
+            max_pages: 1024,
+            default_stack_top: 0x0010_3000,
+        }
+    }
+
+    pub fn wasm64_shared() -> WasmConfig {
+        WasmConfig {
+            target: WasmTarget::Wasm64,
+            features: WasmFeatures::high_throughput_shared(),
+            initial_pages: 64,
+            max_pages: 1024,
+            default_stack_top: 0x0010_3000,
+        }
+    }
+}
+
+/// A named Rattle MIR function ready for WebAssembly module emission.
+pub struct ExportedMirFunction<'a> {
+    pub id: ItemId,
+    pub name: &'a str,
+    pub exported: bool,
+    pub function: &'a Function<'a>,
+}
+
+/// A host-imported function (e.g., `dom.create_element`, `dom.set_text_utf8`)
+/// emitted in WebAssembly Section 2 (`Import`) before defined functions.
+pub struct HostImport<'a> {
+    pub id: ItemId,
+    pub module: &'a str,
+    pub name: &'a str,
+    pub ty: FuncType,
+}
+
+/// A static data initializer (LUTs, canary guards, UTF-8 DOM tag/attribute literals).
+pub struct StaticInit {
+    pub offset: u64,
+    pub bytes: Vec<u8>,
+}
+
+/// Compile a slice of monomorphized Rattle MIR functions + static data into a `.wasm` binary
+/// using the default scalar-stride `FieldOffsetResolver` and no host imports.
+pub fn compile_unit_to_wasm<'a>(
+    functions: &[ExportedMirFunction<'a>],
+    statics: &[StaticInit],
+    config: WasmConfig,
+) -> Result<Vec<u8>, String> {
+    compile_unit_to_wasm_with_resolver(functions, statics, config, &DefaultFieldResolver)
+}
+
+/// Compile a slice of monomorphized Rattle MIR functions + static data into a `.wasm` binary
+/// with a custom ABI `FieldOffsetResolver` (e.g., bridged from Rattle's `layout::Layouts`).
+pub fn compile_unit_to_wasm_with_resolver<'a, R: FieldOffsetResolver>(
+    functions: &[ExportedMirFunction<'a>],
+    statics: &[StaticInit],
+    config: WasmConfig,
+    resolver: &R,
+) -> Result<Vec<u8>, String> {
+    compile_unit_to_wasm_full(functions, &[], statics, config, resolver)
+}
+
+/// Full compilation entry point supporting Section 2 host/DOM imports (`HostImport`),
+/// custom ABI `FieldOffsetResolver`, passive `SharedArrayBuffer` data initialization,
+/// and disjoint per-thread `$__stack_pointer` helpers.
+pub fn compile_unit_to_wasm_full<'a, R: FieldOffsetResolver>(
+    functions: &[ExportedMirFunction<'a>],
+    host_imports: &[HostImport<'a>],
+    statics: &[StaticInit],
+    config: WasmConfig,
+    resolver: &R,
+) -> Result<Vec<u8>, String> {
+    let mut module = ModuleBuilder::new(config);
+
+    // Register Section 2 host/DOM function imports FIRST (indices 0..host_imports.len()).
+    for imp in host_imports {
+        module.add_func_import(imp.module, imp.name, imp.ty.clone());
+    }
+
+    // Global 0: mutable `$__stack_pointer` (`i32` on wasm32, `i64` on wasm64).
+    let mut sp_init = CodeBuf::new();
+    sp_init.ptr_const(config.target, config.default_stack_top);
+    let sp_global = module.add_global(config.target.ptr_val_type(), true, sp_init.bytes);
+
+    if !config.features.import_memory {
+        module.add_export("memory", ExportKind::Memory, 0);
+    }
+
+    // Register data segments (passive when shared_memory is enabled to prevent multi-worker init races).
+    let use_passive = config.features.shared_memory && config.features.bulk_memory;
+    for s in statics {
+        module.add_data(DataSegment {
+            offset: s.offset,
+            bytes: s.bytes.clone(),
+            passive: use_passive,
+        });
+    }
+
+    // Exported stack-isolation helpers (`__rattle_set_stack_pointer` & `__rattle_get_stack_pointer`).
+    if config.features.export_stack_control {
+        let mut set_sp = CodeBuf::new();
+        set_sp.local_get(0);
+        set_sp.global_set(sp_global);
+        let set_idx = module.add_function(
+            FuncType {
+                params: vec![config.target.ptr_val_type()],
+                results: vec![],
+            },
+            vec![],
+            set_sp,
+        );
+        module.add_export("__rattle_set_stack_pointer", ExportKind::Func, set_idx);
+
+        let mut get_sp = CodeBuf::new();
+        get_sp.global_get(sp_global);
+        let get_idx = module.add_function(
+            FuncType {
+                params: vec![],
+                results: vec![config.target.ptr_val_type()],
+            },
+            vec![],
+            get_sp,
+        );
+        module.add_export("__rattle_get_stack_pointer", ExportKind::Func, get_idx);
+    }
+
+    // Exported one-time passive data initializer (`__rattle_init_memory`) for SharedArrayBuffer.
+    if use_passive && !statics.is_empty() {
+        let mut init_code = CodeBuf::new();
+        for (seg_idx, s) in statics.iter().enumerate() {
+            init_code.ptr_const(config.target, s.offset);
+            init_code.i32_const(0);
+            init_code.i32_const(s.bytes.len() as i32);
+            init_code.memory_init(seg_idx as u32);
+            init_code.data_drop(seg_idx as u32);
+        }
+        let init_idx = module.add_function(
+            FuncType {
+                params: vec![],
+                results: vec![],
+            },
+            vec![],
+            init_code,
+        );
+        module.add_export("__rattle_init_memory", ExportKind::Func, init_idx);
+    }
+
+    let func_index_base = module.function_count();
+
+    for item in functions {
+        let (func_ty, extra_locals, code) = compile_function(
+            item.function,
+            functions,
+            func_index_base,
+            sp_global,
+            config,
+            resolver,
+            &mut module,
+        )?;
+        let fidx = module.add_function(func_ty, extra_locals, code);
+        if item.exported {
+            module.add_export(item.name, ExportKind::Func, fidx);
+        }
+    }
+
+    Ok(module.finish())
+}

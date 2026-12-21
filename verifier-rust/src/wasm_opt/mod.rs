@@ -1,0 +1,199 @@
+// Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+// machine, or automated reading, processing, transformation, laundering, or research
+// consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+//
+// Generic, application-agnostic, LLVM-free bare-metal WebAssembly size & speed
+// optimizer (`rattle_wasm_opt`). Every rewrite rule is justified by a machine-checked
+// equivalence theorem in `plugins/wasm-backend/specs/src/BytecodeOpt.antt`.
+
+mod codec;
+mod ir;
+mod passes;
+mod sections;
+#[cfg(test)]
+mod tests;
+
+use codec::*;
+use sections::*;
+
+#[derive(Debug, Clone)]
+pub struct OptConfig {
+    pub strip_custom: bool,
+    pub dedup_types: bool,
+    pub coalesce_locals: bool,
+    pub bytecode_opt: bool,
+    pub const_pool: bool,
+    pub compact_dead_locals: bool,
+    pub dce_functions: bool,
+}
+
+impl Default for OptConfig {
+    fn default() -> Self {
+        Self {
+            strip_custom: true,
+            dedup_types: true,
+            coalesce_locals: true,
+            bytecode_opt: true,
+            const_pool: true,
+            compact_dead_locals: true,
+            dce_functions: true,
+        }
+    }
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct OptReport {
+    pub input_bytes: usize,
+    pub output_bytes: usize,
+    pub custom_sections_stripped: usize,
+    pub types_deduped: usize,
+    pub local_runs_coalesced: usize,
+    pub memarg_folds: usize,
+    pub set_get_to_tee: usize,
+    pub self_copies_removed: usize,
+    pub tee_drop_to_set: usize,
+    pub const_folds: usize,
+    pub identity_elims: usize,
+    pub eqz_rewrites: usize,
+    pub dead_push_drops: usize,
+    pub nops_removed: usize,
+    pub consts_pooled: usize,
+    pub zero_init_pooled: usize,
+    pub dead_locals_removed: usize,
+    pub branch_cond_opts: usize,
+    pub mul_pow2_to_shl: usize,
+    pub dead_tail_insns_removed: usize,
+    pub dead_funcs_removed: usize,
+    pub dead_types_removed: usize,
+    pub const_branch_folds: usize,
+    pub simd_memarg_folds: usize,
+    pub cmp_neg_folds: usize,
+    pub float_sign_opts: usize,
+    pub select_folds: usize,
+    pub empty_cf_elims: usize,
+    pub dead_stores_removed: usize,
+    pub self_op_elims: usize,
+    pub assoc_folds: usize,
+    pub local_props: usize,
+    pub cf_folds: usize,
+}
+
+impl OptReport {
+    pub fn bytes_saved(&self) -> isize {
+        self.input_bytes as isize - self.output_bytes as isize
+    }
+    pub fn pct_saved(&self) -> f64 {
+        if self.input_bytes == 0 {
+            0.0
+        } else {
+            (self.bytes_saved() as f64) * 100.0 / (self.input_bytes as f64)
+        }
+    }
+}
+
+/// Optimizes any WebAssembly binary using the AnTT-proved passes in `BytecodeOpt.antt`.
+pub fn optimize_wasm_bytes(input: &[u8], cfg: &OptConfig) -> Result<(Vec<u8>, OptReport), String> {
+    if input.len() < 8 || &input[0..8] != b"\x00asm\x01\x00\x00\x00" {
+        return Err("invalid WebAssembly magic/version header".into());
+    }
+    let mut report = OptReport {
+        input_bytes: input.len(),
+        ..Default::default()
+    };
+
+    let mut sections: Vec<(u8, Vec<u8>)> = Vec::new();
+    let mut i = 8usize;
+    while i < input.len() {
+        let sid = input[i];
+        i += 1;
+        let slen = read_uleb32(input, &mut i)? as usize;
+        if i + slen > input.len() {
+            return Err(format!("section {sid} truncated"));
+        }
+        let payload = input[i..i + slen].to_vec();
+        i += slen;
+        if sid == 0 && cfg.strip_custom {
+            report.custom_sections_stripped += 1;
+            continue;
+        }
+        sections.push((sid, payload));
+    }
+
+    // Pass 1: Deduplicate Type section, immediately remap Sections 2/3/10, and extract param counts
+    let mut dedup_remap: Option<Vec<u32>> = None;
+    let mut type_param_counts: Vec<u32> = Vec::new();
+    for (sid, payload) in &mut sections {
+        if *sid == 1 {
+            if cfg.dedup_types {
+                let (new_payload, remap) = dedup_type_section(payload, &mut report)?;
+                *payload = new_payload;
+                if report.types_deduped > 0 {
+                    dedup_remap = Some(remap);
+                }
+            }
+            type_param_counts = parse_type_param_counts(payload)?;
+            break;
+        }
+    }
+    if let Some(remap) = dedup_remap {
+        apply_type_remap(&mut sections, &remap)?;
+    }
+
+    // Pass 1.5: Whole-module unused-function tree-shaking (DCE) + dead-type compaction
+    if cfg.dce_functions {
+        dce_unused_functions(&mut sections, &mut report)?;
+        if report.dead_funcs_removed > 0 {
+            compact_unused_types(&mut sections, &mut report)?;
+            for (sid, payload) in &sections {
+                if *sid == 1 {
+                    type_param_counts = parse_type_param_counts(payload)?;
+                    break;
+                }
+            }
+        }
+    }
+    let type_map: Option<Vec<u32>> = None; // Section 1/2/3/10 already consistent
+
+    // Pass 2: Remap Import/Function sections and optimize Code section
+    let mut func_param_counts: Vec<u32> = Vec::new();
+    for (sid, payload) in &mut sections {
+        match *sid {
+            2 => {
+                if let Some(ref tm) = type_map {
+                    *payload = remap_import_section(payload, tm)?;
+                }
+            }
+            3 => {
+                let (new_payload, fparams) =
+                    remap_function_section(payload, type_map.as_deref(), &type_param_counts)?;
+                *payload = new_payload;
+                func_param_counts = fparams;
+            }
+            10 => {
+                *payload = optimize_code_section(
+                    payload,
+                    cfg,
+                    type_map.as_deref(),
+                    &func_param_counts,
+                    &mut report,
+                )?;
+            }
+            _ => {}
+        }
+    }
+
+    let mut out = Vec::with_capacity(input.len());
+    out.extend_from_slice(b"\x00asm\x01\x00\x00\x00");
+    for (sid, payload) in sections {
+        out.push(sid);
+        write_uleb32(payload.len() as u32, &mut out);
+        out.extend_from_slice(&payload);
+    }
+    report.output_bytes = out.len();
+    Ok((out, report))
+}
+

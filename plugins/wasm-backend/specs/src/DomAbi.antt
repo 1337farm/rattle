@@ -1,0 +1,50 @@
+-- Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+-- SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+-- Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+-- Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+-- machine, or automated reading, processing, transformation, laundering, or research
+-- consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+--
+-- Generic, application-agnostic machine-checked Host ABI, Indirect Table &
+-- Strided Ring Buffer Proofs.
+-- Proves Section 2 import-before-defined index ordering, ModuleBuilder
+-- index stability, injective dense opcode decoding, generic strided ring
+-- buffer bounds, and call_indirect table slot bounds.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+
+-- Theorem 1: Every imported host function (i < n_imports) has an index strictly
+-- less than every defined function (n_imports + j).
+pub imports_precede_defined : (n_imports i j : ℕ) → i < n_imports → i < n_imports + j
+imports_precede_defined n_imports i j hi = omega
+
+-- Theorem 2: Adding a new import before any defined function exists preserves
+-- the exact index range [0, n_imports + 1) below any future defined function.
+pub import_phase_index_stable :
+  (n_imports j : ℕ) → n_imports < (n_imports + 1) + j
+import_phase_index_stable n_imports j = omega
+
+-- Theorem 3: Any affine dense opcode table `base + k * step` with `step > 0`
+-- is strictly increasing (injective) for all `k1 < k2`.
+pub affine_opcode_injective :
+  (base step k1 k2 : ℕ) → 0 < step → k1 < k2 → base + k1 * step < base + k2 * step
+affine_opcode_injective base step k1 k2 hs hk = grind
+
+-- Theorem 4: Any valid ring entry index `i < cap` with stride `stride` stays
+-- strictly inside `[base, base + cap * stride]`.
+pub ring_entry_in_bounds :
+  (base cap stride i : ℕ) → i < cap →
+  (base ≤ base + i * stride) × (base + i * stride + stride ≤ base + cap * stride)
+ring_entry_in_bounds base cap stride i hi = (omega, grind)
+
+-- Theorem 5: Distinct ring indices `i1 < i2` occupy disjoint `stride`-byte entries.
+pub ring_entries_disjoint :
+  (base stride i1 i2 : ℕ) → i1 < i2 → base + i1 * stride + stride ≤ base + i2 * stride
+ring_entries_disjoint base stride i1 i2 h = grind
+
+-- Indirect call table (Section 4 Table + Section 9 Element):
+-- Slot 0 is reserved as null/trap sentinel; 1-based slots 1..=n_funcs fit in table of size 1 + n_funcs.
+pub indirect_table_slot_in_bounds :
+  (n_funcs pos : ℕ) → pos < n_funcs → (0 < pos + 1) × (pos + 1 < 1 + n_funcs)
+indirect_table_slot_in_bounds n_funcs pos h = (omega, omega)

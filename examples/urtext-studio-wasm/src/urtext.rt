@@ -1,0 +1,34 @@
+// Copyright (c) 2026 Daniel White (1337farm)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+// machine, or automated reading, processing, transformation, laundering, or research
+// consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+//! Urtext Studio Rattle -> WebAssembly Score Engraving & Instrumentalist Practice Engine.
+//!
+//! SharedArrayBuffer layout is machine-checked in `plugins/wasm-backend/specs/src/UrtextMemory.antt`
+//! (13 pairwise disjoint regions in 4 pages = 262,144 bytes, 0 holes, 0 axioms):
+//!   0x0000 (64 B):     Control & atomic signal
+//!   0x0100 (2048 B):   Knuth-Plass measure inputs (256 x [idealW: f32, minW: f32])
+//!   0x0900 (2056 B):   Knuth-Plass DP table (257 x f64)
+//!   0x1140 (1028 B):   Knuth-Plass prevBreak indices (257 x i32)
+//!   0x1600 (4096 B):   Spring-and-Rod column inputs (512 x [idealGap: f32, minRod: f32])
+//!   0x2600 (2048 B):   Spring-and-Rod output X coords (512 x f32)
+//!   0x3000 (49152 B):  Guitar Viterbi candidates (512 x 12 x [localCost: f32, avgFret: f32])
+//!   0xF000 (24576 B):  Guitar Viterbi DP costs (512 x 12 x f32)
+//!   0x15000 (24576 B): Guitar Viterbi backtrack table (512 x 12 x i32)
+//!   0x1B000 (2048 B):  Guitar Viterbi optimal candidate indices (512 x i32)
+//!   0x1C000 (4096 B):  Live Microphone PCM window (1024 x f32)
+//!   0x1D000 (2048 B):  YIN CMNDF difference buffer (512 x f32)
+//!   0x1D800 (128 B):   Pitch telemetry (0x1D800) + Cont EKF tempo state (0x1D840)
+
+pub const PTR_KP_IN: u32 = 0x0100;
+pub const PTR_KP_PREV: u32 = 0x1140;
+pub const PTR_SR_IN: u32 = 0x1600;
+pub const PTR_SR_OUT: u32 = 0x2600;
+pub const PTR_VIT_CANDS: u32 = 0x3000;
+pub const PTR_VIT_OUT: u32 = 0x1B000;
+pub const PTR_MIC_PCM: u32 = 0x1C000;
+pub const PTR_PITCH_OUT: u32 = 0x1D800;
+pub const PTR_EKF_STATE: u32 = 0x1D840;

@@ -1,0 +1,57 @@
+-- Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+-- SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+-- Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+-- Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+-- machine, or automated reading, processing, transformation, laundering, or research
+-- consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+--
+-- Machine-checked LEB128 Framing & Byte-Length Bound Proofs.
+-- Proves ULEB128 single-byte identity, continuation bit structure, and tight
+-- maximum encoded byte-length bounds for u32 (<= 5 bytes) and u64 (<= 10 bytes).
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+
+unfoldable pub leb_payload_radix : ℕ
+leb_payload_radix = 128
+
+unfoldable pub leb_cont_bit : ℕ
+leb_cont_bit = 128
+
+-- Maximum representable values for k-byte ULEB128: 128^k
+unfoldable pub uleb_cap_1 : ℕ
+uleb_cap_1 = 128
+
+unfoldable pub uleb_cap_5 : ℕ
+uleb_cap_5 = 34359738368
+
+unfoldable pub uleb_cap_10 : ℕ
+uleb_cap_10 = 1180591620717411303424
+
+-- Exact architectural limits: 2^32 and 2^64
+unfoldable pub u32_limit : ℕ
+u32_limit = 4294967296
+
+unfoldable pub u64_limit : ℕ
+u64_limit = 18446744073709551616
+
+-- Theorem 1: Every u32 (< 2^32) fits strictly within 5 ULEB128 bytes (< 128^5 = 2^35).
+pub uleb32_fits_in_5_bytes : (v : ℕ) → v < u32_limit → v < uleb_cap_5
+unfolding u32_limit uleb_cap_5
+uleb32_fits_in_5_bytes v h = omega
+
+-- Theorem 2: Every u64 (< 2^64) fits strictly within 10 ULEB128 bytes (< 128^10 = 2^70).
+pub uleb64_fits_in_10_bytes : (v : ℕ) → v < u64_limit → v < uleb_cap_10
+unfolding u64_limit uleb_cap_10
+uleb64_fits_in_10_bytes v h = omega
+
+-- Theorem 3: A single-byte ULEB128 payload (< 128) has continuation bit 0
+-- and is strictly below any multi-byte byte with continuation bit 0x80 set.
+pub single_byte_below_continuation : (lo hi : ℕ) → lo < leb_payload_radix → hi < leb_payload_radix → lo < leb_cont_bit + hi
+unfolding leb_payload_radix leb_cont_bit
+single_byte_below_continuation lo hi hlo hhi = omega
+
+-- Theorem 4: Continuation byte stays within a single octet (< 256).
+pub continuation_byte_in_u8 : (payload : ℕ) → payload < leb_payload_radix → leb_cont_bit + payload < 256
+unfolding leb_payload_radix leb_cont_bit
+continuation_byte_in_u8 payload h = omega

@@ -1,0 +1,803 @@
+// Copyright (c) 2026 Daniel White (1337farm) — All Rights Reserved
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// PUBLIC SOURCE CODE IS NOT OPEN SOURCE. Mandatory attribution to Daniel White
+// (1337farm) and prior written permission required for any human, AI, machine,
+// electronic, non-electronic, or algorithmic use/consumption. See LICENSE-ATTRIBUTION.md.
+
+//! Deep-audited direct lowering of Rattle's structured `mir::Function<'a>` to WebAssembly.
+//!
+//! Pass-2 Remediations:
+//! 1. Exact `f32`/`f64` comparison (`0x5B..0x66`), `Min`/`Max` (`0x96..0x97`, `0xA4..0xA5`),
+//!    and `CopySign` (`0x98`, `0xA6`) opcodes (fixing integer-opcode fallthrough bug).
+//! 2. Typed `Statement::Switch` supporting 32-bit & 64-bit discriminants + O(1) `br_table`
+//!    lowering for dense `0..N-1` switch arms.
+//! 3. `FieldOffsetResolver` trait for `Projection::Field(variant, field_idx)` byte offsets
+//!    (never treating field indices as raw byte offsets!) + target-width index conversion
+//!    (`i64.extend_i32_u` / `i32.wrap_i64`) in `Projection::Element` & `Projection::Further`.
+//! 4. Trailing `unreachable` emitted for non-`Unit` functions so all-paths-return `Cond`/`Switch`
+//!    bodies always pass WebAssembly stack-height validation.
+//! 5. `FunctionRef::Indirect` (`call_indirect`) + `Rvalue::FunctionPointer` via `Table`/`Element`.
+
+use crate::encode::{CodeBuf, FuncType, ModuleBuilder, ValType};
+use crate::{ExportedMirFunction, WasmConfig, WasmTarget};
+use mir::body::{Body, Statement};
+use mir::item::Function;
+use mir::operator::{BinaryOp, BulkOp, Intrinsic, UnaryOp};
+use mir::rvalue::{FunctionRef, Local, Operand, Place, Projection, Rvalue};
+use mir::ty::{Format, IntTy, Ty};
+
+/// Resolves ABI byte offsets for `Projection::Field(variant, field_idx)`.
+/// Plugs directly into Rattle's `layout::Layouts` in `backend/build`.
+pub trait FieldOffsetResolver {
+    fn field_byte_offset(&self, ty: Ty, variant: u32, field_idx: u32, target: WasmTarget) -> u64;
+}
+
+/// Default scalar-stride resolver used when no custom `layout::Layouts` is attached.
+pub struct DefaultFieldResolver;
+
+impl FieldOffsetResolver for DefaultFieldResolver {
+    fn field_byte_offset(&self, _ty: Ty, _variant: u32, field_idx: u32, target: WasmTarget) -> u64 {
+        (field_idx as u64) * (target.ptr_size() as u64)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ControlFrame {
+    MirLabel,
+    SyntheticWasmLabel,
+    StorageScope(u64),
+}
+
+struct LowerCtx<'a, 'm, R: FieldOffsetResolver> {
+    local_map: &'a [Option<u32>],
+    local_types: &'a [Ty],
+    unit_funcs: &'a [ExportedMirFunction<'a>],
+    func_index_base: u32,
+    sp_global: u32,
+    config: WasmConfig,
+    resolver: &'a R,
+    module: &'m mut ModuleBuilder,
+    frames: Vec<ControlFrame>,
+}
+
+impl<'a, 'm, R: FieldOffsetResolver> LowerCtx<'a, 'm, R> {
+    fn total_active_storage(&self) -> u64 {
+        let mut total = 0u64;
+        for f in &self.frames {
+            if let ControlFrame::StorageScope(bytes) = *f {
+                total = total.saturating_add(bytes);
+            }
+        }
+        total
+    }
+
+    fn resolve_exit(&self, mir_depth: u32) -> Result<(u32, u64), String> {
+        let mut seen_mir = 0u32;
+        let mut wasm_depth = 0u32;
+        let mut unwind_bytes = 0u64;
+
+        for f in self.frames.iter().rev() {
+            match *f {
+                ControlFrame::StorageScope(bytes) => {
+                    unwind_bytes = unwind_bytes.saturating_add(bytes);
+                }
+                ControlFrame::SyntheticWasmLabel => {
+                    wasm_depth += 1;
+                }
+                ControlFrame::MirLabel => {
+                    if seen_mir == mir_depth {
+                        return Ok((wasm_depth, unwind_bytes));
+                    }
+                    seen_mir += 1;
+                    wasm_depth += 1;
+                }
+            }
+        }
+        Err(String::from("Statement::Exit depth exceeds enclosing MIR blocks/loops"))
+    }
+
+    fn slot_of(&self, local: Local) -> Result<Option<u32>, String> {
+        self.local_map
+            .get(local as usize)
+            .copied()
+            .ok_or_else(|| String::from("MIR local index out of bounds"))
+    }
+
+    fn ty_of_local(&self, local: Local) -> Result<Ty, String> {
+        self.local_types
+            .get(local as usize)
+            .copied()
+            .ok_or_else(|| String::from("MIR local type index out of bounds"))
+    }
+
+    fn operand_ty(&self, op: Operand) -> Result<Ty, String> {
+        match op {
+            Operand::Copy(local) => self.ty_of_local(local),
+            Operand::Constant(ty, _) | Operand::WideConstant(ty, _) => Ok(ty),
+        }
+    }
+}
+
+pub fn ty_to_wasm(ty: Ty, target: WasmTarget) -> Option<ValType> {
+    match ty {
+        Ty::Unit => None,
+        Ty::Bool => Some(ValType::I32),
+        Ty::Usize | Ty::Isize | Ty::RawPointer | Ty::NonNull => Some(target.ptr_val_type()),
+        Ty::Int(IntTy::U8 | IntTy::U16 | IntTy::U32 | IntTy::I8 | IntTy::I16 | IntTy::I32) => {
+            Some(ValType::I32)
+        }
+        Ty::Int(IntTy::U64 | IntTy::I64) => Some(ValType::I64),
+        Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32) => Some(ValType::F32),
+        Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64) => Some(ValType::F64),
+        Ty::Int(IntTy::U128 | IntTy::I128) | Ty::Term(_) => Some(ValType::V128),
+    }
+}
+
+pub fn ty_byte_size(ty: Ty, target: WasmTarget) -> u32 {
+    match ty {
+        Ty::Unit => 0,
+        Ty::Bool | Ty::Int(IntTy::U8 | IntTy::I8) => 1,
+        Ty::Int(IntTy::U16 | IntTy::I16) => 2,
+        Ty::Int(IntTy::U32 | IntTy::I32) | Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32) => 4,
+        Ty::Int(IntTy::U64 | IntTy::I64) | Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64) => 8,
+        Ty::Usize | Ty::Isize | Ty::RawPointer | Ty::NonNull => target.ptr_size(),
+        Ty::Int(IntTy::U128 | IntTy::I128) | Ty::Term(_) => 16,
+    }
+}
+
+pub fn compile_function<'a, R: FieldOffsetResolver>(
+    function: &'a Function<'a>,
+    unit_funcs: &'a [ExportedMirFunction<'a>],
+    func_index_base: u32,
+    sp_global: u32,
+    config: WasmConfig,
+    resolver: &'a R,
+    module: &mut ModuleBuilder,
+) -> Result<(FuncType, Vec<ValType>, CodeBuf), String> {
+    let target = config.target;
+    let mut params = Vec::new();
+    let mut local_map: Vec<Option<u32>> = Vec::new();
+    let mut local_types: Vec<Ty> = Vec::new();
+    let mut next_local = 0u32;
+
+    for ty in function.parameters.iter() {
+        local_types.push(ty);
+        if let Some(vt) = ty_to_wasm(ty, target) {
+            params.push(vt);
+            local_map.push(Some(next_local));
+            next_local += 1;
+        } else {
+            local_map.push(None);
+        }
+    }
+
+    let mut extra_locals = Vec::new();
+    for ty in function.variables.iter() {
+        local_types.push(ty);
+        if let Some(vt) = ty_to_wasm(ty, target) {
+            extra_locals.push(vt);
+            local_map.push(Some(next_local));
+            next_local += 1;
+        } else {
+            local_map.push(None);
+        }
+    }
+
+    let mut results = Vec::new();
+    if let Some(vt) = ty_to_wasm(function.result, target) {
+        results.push(vt);
+    }
+
+    let mut ctx = LowerCtx {
+        local_map: &local_map,
+        local_types: &local_types,
+        unit_funcs,
+        func_index_base,
+        sp_global,
+        config,
+        resolver,
+        module,
+        frames: Vec::new(),
+    };
+    let mut code = CodeBuf::new();
+    emit_body(&function.body, &mut ctx, &mut code)?;
+
+    // Ensure non-Unit functions whose MIR bodies return inside `Cond`/`Switch`/`Block`
+    // always pass WebAssembly stack-height validation at the closing `end`.
+    if !results.is_empty() {
+        code.unreachable();
+    }
+
+    Ok((FuncType { params, results }, extra_locals, code))
+}
+
+fn emit_unwind_sp(bytes: u64, sp_global: u32, target: WasmTarget, code: &mut CodeBuf) {
+    if bytes > 0 {
+        code.global_get(sp_global);
+        code.ptr_const(target, bytes);
+        code.ptr_add(target);
+        code.global_set(sp_global);
+    }
+}
+
+fn emit_body<'a, 'm, R: FieldOffsetResolver>(
+    body: &Body<'a>,
+    ctx: &mut LowerCtx<'a, 'm, R>,
+    code: &mut CodeBuf,
+) -> Result<(), String> {
+    let target = ctx.config.target;
+    for stmt in body.iter() {
+        match stmt {
+            Statement::Assign(dst, rvalue) => {
+                emit_rvalue(&rvalue, ctx, code)?;
+                if let Some(slot) = ctx.slot_of(dst)? {
+                    code.local_set(slot);
+                }
+            }
+            Statement::Store(place, val) => {
+                emit_place_addr(&place, ctx, code)?;
+                emit_operand(val, ctx, code)?;
+                emit_store_ty(place.ty, target, code)?;
+            }
+            Statement::Bulk(_dst, op, args) => {
+                for arg in args.iter() {
+                    emit_operand(arg, ctx, code)?;
+                }
+                match op {
+                    BulkOp::CopyBytes | BulkOp::CopyNonoverlapping => code.memory_copy(),
+                    BulkOp::FillBytes => code.memory_fill(),
+                    BulkOp::CompareBytes => {
+                        return Err(String::from("BulkOp::CompareBytes requires helper call"));
+                    }
+                }
+            }
+            Statement::Call(dst, callee, args) => {
+                let mut arg_vts = Vec::new();
+                for arg in args.iter() {
+                    let aty = ctx.operand_ty(arg)?;
+                    if let Some(vt) = ty_to_wasm(aty, target) {
+                        arg_vts.push(vt);
+                    }
+                    emit_operand(arg, ctx, code)?;
+                }
+                match callee {
+                    FunctionRef::Function(item_id, _) => {
+                        let mut found = None;
+                        for (idx, f) in ctx.unit_funcs.iter().enumerate() {
+                            if f.id == item_id {
+                                found = Some(ctx.func_index_base + idx as u32);
+                                break;
+                            }
+                        }
+                        let fidx = found.ok_or_else(|| String::from("unresolved MIR callee"))?;
+                        code.call(fidx);
+                    }
+                    FunctionRef::Indirect(fn_ptr) => {
+                        // Emit table slot index (i32) and invoke `call_indirect` on table 0.
+                        let ptr_ty = ctx.operand_ty(fn_ptr)?;
+                        emit_operand(fn_ptr, ctx, code)?;
+                        if matches!(ty_to_wasm(ptr_ty, target), Some(ValType::I64)) {
+                            code.op(0xA7); // i32.wrap_i64 for table index
+                        }
+                        let dst_ty = ctx.ty_of_local(dst)?;
+                        let mut res_vts = Vec::new();
+                        if let Some(vt) = ty_to_wasm(dst_ty, target) {
+                            res_vts.push(vt);
+                        }
+                        let type_idx = ctx.module.intern_type(FuncType {
+                            params: arg_vts,
+                            results: res_vts,
+                        });
+                        code.call_indirect(type_idx, 0);
+                    }
+                    _ => return Err(String::from("method/C indirect calls require vtable lowering")),
+                }
+                if let Some(slot) = ctx.slot_of(dst)? {
+                    code.local_set(slot);
+                }
+            }
+            Statement::WithStorage(ptr_local, ty, inner) => {
+                let raw = ty_byte_size(ty, target) as u64;
+                let frame = ((raw + 15) & !15).max(16);
+
+                code.global_get(ctx.sp_global);
+                code.ptr_const(target, frame);
+                code.ptr_sub(target);
+                if let Some(slot) = ctx.slot_of(ptr_local)? {
+                    code.local_tee(slot);
+                }
+                code.global_set(ctx.sp_global);
+
+                ctx.frames.push(ControlFrame::StorageScope(frame));
+                emit_body(&inner, ctx, code)?;
+                ctx.frames.pop();
+
+                emit_unwind_sp(frame, ctx.sp_global, target, code);
+            }
+            Statement::Cond(cond, then_body, else_body) => {
+                emit_operand(cond, ctx, code)?;
+                code.if_void();
+                ctx.frames.push(ControlFrame::SyntheticWasmLabel);
+                emit_body(&then_body, ctx, code)?;
+                if !else_body.is_empty() {
+                    code.else_();
+                    emit_body(&else_body, ctx, code)?;
+                }
+                ctx.frames.pop();
+                code.end();
+            }
+            Statement::Block(inner) => {
+                code.block_void();
+                ctx.frames.push(ControlFrame::MirLabel);
+                emit_body(&inner, ctx, code)?;
+                ctx.frames.pop();
+                code.end();
+            }
+            Statement::Loop(inner) => {
+                code.loop_void();
+                ctx.frames.push(ControlFrame::MirLabel);
+                emit_body(&inner, ctx, code)?;
+                ctx.frames.pop();
+                code.end();
+            }
+            Statement::Exit(mir_depth) => {
+                let (wasm_depth, unwind_bytes) = ctx.resolve_exit(mir_depth)?;
+                emit_unwind_sp(unwind_bytes, ctx.sp_global, target, code);
+                code.br(wasm_depth);
+            }
+            Statement::Return(val) => {
+                emit_operand(val, ctx, code)?;
+                let unwind_bytes = ctx.total_active_storage();
+                emit_unwind_sp(unwind_bytes, ctx.sp_global, target, code);
+                code.return_();
+            }
+            Statement::Abort(_) | Statement::Unreachable => {
+                code.unreachable();
+            }
+            Statement::Switch(discr, arms, default_body) => {
+                let discr_ty = ctx.operand_ty(discr)?;
+                let discr_is_64 = matches!(ty_to_wasm(discr_ty, target), Some(ValType::I64));
+
+                // Check if arms form a dense 0..N-1 table for O(1) `br_table` lowering.
+                let mut is_dense_i32 = !discr_is_64 && arms.len() >= 2;
+                if is_dense_i32 {
+                    for (idx, arm) in arms.iter().enumerate() {
+                        if arm.keys.len() != 1 {
+                            is_dense_i32 = false;
+                            break;
+                        }
+                        if let Some(k) = arm.keys.iter().next() {
+                            if k != idx as u128 {
+                                is_dense_i32 = false;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if is_dense_i32 {
+                    // O(1) br_table ladder:
+                    //   block $done
+                    //     block $default
+                    //       block $arm_{N-1} ... block $arm_0
+                    //         <discr>; br_table 0 1 ... (N-1) N
+                    //       end ;; arm_0 -> body; br $done
+                    //       ...
+                    //     end ;; default -> body
+                    //   end ;; done
+                    let n = arms.len();
+                    code.block_void(); // $done
+                    ctx.frames.push(ControlFrame::SyntheticWasmLabel);
+                    code.block_void(); // $default
+                    ctx.frames.push(ControlFrame::SyntheticWasmLabel);
+                    for _ in 0..n {
+                        code.block_void();
+                        ctx.frames.push(ControlFrame::SyntheticWasmLabel);
+                    }
+                    emit_operand(discr, ctx, code)?;
+                    let mut targets = Vec::new();
+                    for i in 0..n {
+                        targets.push(i as u32);
+                    }
+                    code.br_table(&targets, n as u32);
+
+                    for (i, arm) in arms.iter().enumerate() {
+                        code.end();
+                        ctx.frames.pop();
+                        emit_body(&arm.body, ctx, code)?;
+                        let done_depth = (n - i) as u32;
+                        code.br(done_depth);
+                    }
+                    code.end(); // $default
+                    ctx.frames.pop();
+                    emit_body(&default_body, ctx, code)?;
+                    code.end(); // $done
+                    ctx.frames.pop();
+                } else {
+                    // General typed cascade (supports both i32 and i64 discriminants).
+                    code.block_void();
+                    ctx.frames.push(ControlFrame::SyntheticWasmLabel);
+                    for arm in arms.iter() {
+                        for key in arm.keys.iter() {
+                            emit_operand(discr, ctx, code)?;
+                            if discr_is_64 {
+                                code.i64_const(key as i64);
+                                code.op(0x51); // i64.eq
+                            } else {
+                                code.i32_const(key as i32);
+                                code.op(0x46); // i32.eq
+                            }
+                            code.if_void();
+                            ctx.frames.push(ControlFrame::SyntheticWasmLabel);
+                            emit_body(&arm.body, ctx, code)?;
+                            code.br(1);
+                            ctx.frames.pop();
+                            code.end();
+                        }
+                    }
+                    emit_body(&default_body, ctx, code)?;
+                    ctx.frames.pop();
+                    code.end();
+                }
+            }
+            Statement::Vector(_, _)
+            | Statement::ReadConstant(_, _, _, _)
+            | Statement::WithWitness(_, _, _, _, _)
+            | Statement::Label(_) => {
+                code.nop();
+            }
+        }
+    }
+    Ok(())
+}
+
+fn emit_operand<'a, 'm, R: FieldOffsetResolver>(
+    op: Operand,
+    ctx: &LowerCtx<'a, 'm, R>,
+    code: &mut CodeBuf,
+) -> Result<(), String> {
+    let target = ctx.config.target;
+    match op {
+        Operand::Copy(local) => {
+            if let Some(slot) = ctx.slot_of(local)? {
+                code.local_get(slot);
+            }
+        }
+        Operand::Constant(ty, bits) => match ty {
+            Ty::Unit => {}
+            Ty::Bool
+            | Ty::Int(IntTy::U8 | IntTy::U16 | IntTy::U32 | IntTy::I8 | IntTy::I16 | IntTy::I32) => {
+                code.i32_const(bits as i32);
+            }
+            Ty::Int(IntTy::U64 | IntTy::I64) => code.i64_const(bits as i64),
+            Ty::Usize | Ty::Isize | Ty::RawPointer | Ty::NonNull => code.ptr_const(target, bits),
+            Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32) => {
+                code.f32_const_bits(bits as u32);
+            }
+            Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64) => {
+                code.f64_const_bits(bits);
+            }
+            _ => {}
+        },
+        Operand::WideConstant(_, _) => {}
+    }
+    Ok(())
+}
+
+fn emit_place_addr<'a, 'm, R: FieldOffsetResolver>(
+    place: &Place<'a>,
+    ctx: &LowerCtx<'a, 'm, R>,
+    code: &mut CodeBuf,
+) -> Result<(), String> {
+    let target = ctx.config.target;
+    emit_operand(place.pointer, ctx, code)?;
+    for proj in place.projections.iter() {
+        match proj {
+            Projection::Further(idx) | Projection::Element(idx) => {
+                let idx_ty = ctx.operand_ty(idx)?;
+                emit_operand(idx, ctx, code)?;
+                // Convert index width to match target pointer width (`i32` on wasm32, `i64` on wasm64).
+                match (ty_to_wasm(idx_ty, target), target) {
+                    (Some(ValType::I32), WasmTarget::Wasm64) => code.op(0xAD), // i64.extend_i32_u
+                    (Some(ValType::I64), WasmTarget::Wasm32) => code.op(0xA7), // i32.wrap_i64
+                    _ => {}
+                }
+                let stride = ty_byte_size(place.ty, target);
+                if stride > 1 {
+                    code.ptr_const(target, stride as u64);
+                    code.ptr_mul(target);
+                }
+                code.ptr_add(target);
+            }
+            Projection::Field(variant, field_idx) => {
+                let byte_off = ctx.resolver.field_byte_offset(place.ty, variant, field_idx, target);
+                if byte_off > 0 {
+                    code.ptr_const(target, byte_off);
+                    code.ptr_add(target);
+                }
+            }
+            Projection::Unaligned => {}
+        }
+    }
+    Ok(())
+}
+
+fn emit_load_ty(ty: Ty, target: WasmTarget, code: &mut CodeBuf) -> Result<(), String> {
+    match ty {
+        Ty::Unit => {}
+        Ty::Bool | Ty::Int(IntTy::U8) => code.i32_load8_u(0),
+        Ty::Int(IntTy::I8) => code.i32_load8_s(0),
+        Ty::Int(IntTy::U16) => code.i32_load16_u(0),
+        Ty::Int(IntTy::I16) => code.i32_load16_s(0),
+        Ty::Int(IntTy::U32 | IntTy::I32) => code.i32_load(2, 0),
+        Ty::Int(IntTy::U64 | IntTy::I64) => code.i64_load(3, 0),
+        Ty::Usize | Ty::Isize | Ty::RawPointer | Ty::NonNull => code.ptr_load(target, 0),
+        Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32) => code.f32_load(2, 0),
+        Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64) => code.f64_load(3, 0),
+        _ => code.v128_load(4, 0),
+    }
+    Ok(())
+}
+
+fn emit_store_ty(ty: Ty, target: WasmTarget, code: &mut CodeBuf) -> Result<(), String> {
+    match ty {
+        Ty::Unit => {}
+        Ty::Bool | Ty::Int(IntTy::U8 | IntTy::I8) => code.i32_store8(0),
+        Ty::Int(IntTy::U16 | IntTy::I16) => code.i32_store16(0),
+        Ty::Int(IntTy::U32 | IntTy::I32) => code.i32_store(2, 0),
+        Ty::Int(IntTy::U64 | IntTy::I64) => code.i64_store(3, 0),
+        Ty::Usize | Ty::Isize | Ty::RawPointer | Ty::NonNull => code.ptr_store(target, 0),
+        Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32) => code.f32_store(2, 0),
+        Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64) => code.f64_store(3, 0),
+        _ => code.v128_store(4, 0),
+    }
+    Ok(())
+}
+
+fn emit_cast(src: Ty, dst: Ty, target: WasmTarget, bitcast: bool, code: &mut CodeBuf) -> Result<(), String> {
+    let s_vt = ty_to_wasm(src, target);
+    let d_vt = ty_to_wasm(dst, target);
+    if s_vt == d_vt {
+        return Ok(());
+    }
+    let s_signed = matches!(src, Ty::Int(IntTy::I8 | IntTy::I16 | IntTy::I32 | IntTy::I64) | Ty::Isize);
+    let d_signed = matches!(dst, Ty::Int(IntTy::I8 | IntTy::I16 | IntTy::I32 | IntTy::I64) | Ty::Isize);
+
+    if bitcast {
+        match (s_vt, d_vt) {
+            (Some(ValType::F32), Some(ValType::I32)) => code.op(0xBC),
+            (Some(ValType::F64), Some(ValType::I64)) => code.op(0xBD),
+            (Some(ValType::I32), Some(ValType::F32)) => code.op(0xBE),
+            (Some(ValType::I64), Some(ValType::F64)) => code.op(0xBF),
+            _ => return Err(String::from("unsupported BitCast width pair")),
+        }
+        return Ok(());
+    }
+
+    match (s_vt, d_vt) {
+        (Some(ValType::I64), Some(ValType::I32)) => code.op(0xA7),
+        (Some(ValType::I32), Some(ValType::I64)) => code.op(if s_signed { 0xAC } else { 0xAD }),
+        (Some(ValType::F32), Some(ValType::I32)) => code.op(if d_signed { 0xA8 } else { 0xA9 }),
+        (Some(ValType::F64), Some(ValType::I32)) => code.op(if d_signed { 0xAA } else { 0xAB }),
+        (Some(ValType::F32), Some(ValType::I64)) => code.op(if d_signed { 0xAE } else { 0xAF }),
+        (Some(ValType::F64), Some(ValType::I64)) => code.op(if d_signed { 0xB0 } else { 0xB1 }),
+        (Some(ValType::I32), Some(ValType::F32)) => code.op(if s_signed { 0xB2 } else { 0xB3 }),
+        (Some(ValType::I64), Some(ValType::F32)) => code.op(if s_signed { 0xB4 } else { 0xB5 }),
+        (Some(ValType::F64), Some(ValType::F32)) => code.op(0xB6),
+        (Some(ValType::I32), Some(ValType::F64)) => code.op(if s_signed { 0xB7 } else { 0xB8 }),
+        (Some(ValType::I64), Some(ValType::F64)) => code.op(if s_signed { 0xB9 } else { 0xBA }),
+        (Some(ValType::F32), Some(ValType::F64)) => code.op(0xBB),
+        _ => return Err(String::from("unsupported Cast pair")),
+    }
+    Ok(())
+}
+
+fn emit_rvalue<'a, 'm, R: FieldOffsetResolver>(
+    rvalue: &Rvalue<'a>,
+    ctx: &mut LowerCtx<'a, 'm, R>,
+    code: &mut CodeBuf,
+) -> Result<(), String> {
+    let target = ctx.config.target;
+    match rvalue {
+        Rvalue::Operand(op) => emit_operand(*op, ctx, code)?,
+        Rvalue::Load(place) => {
+            emit_place_addr(place, ctx, code)?;
+            emit_load_ty(place.ty, target, code)?;
+        }
+        Rvalue::AddressOf(place) => emit_place_addr(place, ctx, code)?,
+        Rvalue::SizeOf(ty) => code.ptr_const(target, ty_byte_size(*ty, target) as u64),
+        Rvalue::AlignOf(ty) => code.ptr_const(target, ty_byte_size(*ty, target).max(1) as u64),
+        Rvalue::FunctionPointer(FunctionRef::Function(item_id, _)) => {
+            let mut found = None;
+            for (idx, f) in ctx.unit_funcs.iter().enumerate() {
+                if f.id == *item_id {
+                    found = Some(ctx.func_index_base + idx as u32);
+                    break;
+                }
+            }
+            let fidx = found.ok_or_else(|| String::from("unresolved FunctionPointer target"))?;
+            let slot = ctx.module.intern_table_func(fidx);
+            code.ptr_const(target, slot as u64);
+        }
+        Rvalue::Cast(src, dst, op) | Rvalue::TruncatingCast(src, dst, op) => {
+            emit_operand(*op, ctx, code)?;
+            emit_cast(*src, *dst, target, false, code)?;
+        }
+        Rvalue::BitCast(src, dst, op) => {
+            emit_operand(*op, ctx, code)?;
+            emit_cast(*src, *dst, target, true, code)?;
+        }
+        Rvalue::Unary(op, ty, operand) => {
+            let is_64 = matches!(ty, Ty::Int(IntTy::I64 | IntTy::U64))
+                || (target.is_memory64() && matches!(ty, Ty::Usize | Ty::Isize));
+            match (op, ty) {
+                (UnaryOp::Neg, Ty::Int(_) | Ty::Isize) => {
+                    if is_64 {
+                        code.i64_const(0);
+                        emit_operand(*operand, ctx, code)?;
+                        code.op(0x7D);
+                    } else {
+                        code.i32_const(0);
+                        emit_operand(*operand, ctx, code)?;
+                        code.op(0x6B);
+                    }
+                }
+                (UnaryOp::Not, Ty::Int(_) | Ty::Usize | Ty::Isize) => {
+                    emit_operand(*operand, ctx, code)?;
+                    if is_64 {
+                        code.i64_const(-1);
+                        code.op(0x85);
+                    } else {
+                        code.i32_const(-1);
+                        code.op(0x73);
+                    }
+                }
+                _ => {
+                    emit_operand(*operand, ctx, code)?;
+                    match (op, ty) {
+                        (UnaryOp::LeadingZeros, _) => code.op(if is_64 { 0x79 } else { 0x67 }),
+                        (UnaryOp::TrailingZeros, _) => code.op(if is_64 { 0x7A } else { 0x68 }),
+                        (UnaryOp::CountOnes, _) => code.op(if is_64 { 0x7B } else { 0x69 }),
+                        (UnaryOp::Neg, Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32)) => code.op(0x8C),
+                        (UnaryOp::Neg, Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64)) => code.op(0x9A),
+                        (UnaryOp::Sqrt(_), Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32)) => code.op(0x91),
+                        (UnaryOp::Sqrt(_), Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64)) => code.op(0x9F),
+                        (UnaryOp::Abs(_), Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32)) => code.op(0x8B),
+                        (UnaryOp::Abs(_), Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64)) => code.op(0x99),
+                        (UnaryOp::Not, Ty::Bool) => code.op(0x45),
+                        _ => return Err(String::from("unsupported UnaryOp in WASM lowering")),
+                    }
+                }
+            }
+        }
+        Rvalue::Binary(op, ty, lhs, rhs) => {
+            emit_operand(*lhs, ctx, code)?;
+            emit_operand(*rhs, ctx, code)?;
+            let is_64 = matches!(ty, Ty::Int(IntTy::I64 | IntTy::U64))
+                || (target.is_memory64() && matches!(ty, Ty::Usize | Ty::Isize | Ty::RawPointer));
+            let is_signed = matches!(ty, Ty::Int(IntTy::I8 | IntTy::I16 | IntTy::I32 | IntTy::I64) | Ty::Isize);
+            let opcode = match (ty, op) {
+                // F32 arithmetic, comparisons, min/max/copysign
+                (Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32), BinaryOp::Add(_)) => 0x92,
+                (Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32), BinaryOp::Sub(_)) => 0x93,
+                (Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32), BinaryOp::Mul(_)) => 0x94,
+                (Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32), BinaryOp::Div(_)) => 0x95,
+                (Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32), BinaryOp::Min(_) | BinaryOp::Minimum(_)) => 0x96,
+                (Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32), BinaryOp::Max(_) | BinaryOp::Maximum(_)) => 0x97,
+                (Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32), BinaryOp::CopySign) => 0x98,
+                (Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32), BinaryOp::Eq) => 0x5B,
+                (Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32), BinaryOp::Ne) => 0x5C,
+                (Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32), BinaryOp::Lt) => 0x5D,
+                (Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32), BinaryOp::Gt) => 0x5E,
+                (Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32), BinaryOp::Le) => 0x5F,
+                (Ty::Float(Format::Binary32) | Ty::MaybeNan(Format::Binary32), BinaryOp::Ge) => 0x60,
+
+                // F64 arithmetic, comparisons, min/max/copysign
+                (Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64), BinaryOp::Add(_)) => 0xA0,
+                (Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64), BinaryOp::Sub(_)) => 0xA1,
+                (Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64), BinaryOp::Mul(_)) => 0xA2,
+                (Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64), BinaryOp::Div(_)) => 0xA3,
+                (Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64), BinaryOp::Min(_) | BinaryOp::Minimum(_)) => 0xA4,
+                (Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64), BinaryOp::Max(_) | BinaryOp::Maximum(_)) => 0xA5,
+                (Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64), BinaryOp::CopySign) => 0xA6,
+                (Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64), BinaryOp::Eq) => 0x61,
+                (Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64), BinaryOp::Ne) => 0x62,
+                (Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64), BinaryOp::Lt) => 0x63,
+                (Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64), BinaryOp::Gt) => 0x64,
+                (Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64), BinaryOp::Le) => 0x65,
+                (Ty::Float(Format::Binary64) | Ty::MaybeNan(Format::Binary64), BinaryOp::Ge) => 0x66,
+
+                // Integer & pointer ops
+                (_, BinaryOp::Add(_)) => if is_64 { 0x7C } else { 0x6A },
+                (_, BinaryOp::Sub(_)) => if is_64 { 0x7D } else { 0x6B },
+                (_, BinaryOp::Mul(_)) => if is_64 { 0x7E } else { 0x6C },
+                (_, BinaryOp::Div(_)) => match (is_64, is_signed) {
+                    (false, true) => 0x6D, (false, false) => 0x6E,
+                    (true, true) => 0x7F, (true, false) => 0x80,
+                },
+                (_, BinaryOp::Rem(_)) => match (is_64, is_signed) {
+                    (false, true) => 0x6F, (false, false) => 0x70,
+                    (true, true) => 0x81, (true, false) => 0x82,
+                },
+                (_, BinaryOp::BitAnd) => if is_64 { 0x83 } else { 0x71 },
+                (_, BinaryOp::BitOr) => if is_64 { 0x84 } else { 0x72 },
+                (_, BinaryOp::BitXor) => if is_64 { 0x85 } else { 0x73 },
+                (_, BinaryOp::Shl(_)) => if is_64 { 0x86 } else { 0x74 },
+                (_, BinaryOp::Shr(_)) => match (is_64, is_signed) {
+                    (false, true) => 0x75, (false, false) => 0x76,
+                    (true, true) => 0x87, (true, false) => 0x88,
+                },
+                (_, BinaryOp::RotateLeft) => if is_64 { 0x89 } else { 0x77 },
+                (_, BinaryOp::RotateRight) => if is_64 { 0x8A } else { 0x78 },
+                (_, BinaryOp::Eq) => if is_64 { 0x51 } else { 0x46 },
+                (_, BinaryOp::Ne) => if is_64 { 0x52 } else { 0x47 },
+                (_, BinaryOp::Lt) => match (is_64, is_signed) {
+                    (false, true) => 0x48, (false, false) => 0x49,
+                    (true, true) => 0x53, (true, false) => 0x54,
+                },
+                (_, BinaryOp::Gt) => match (is_64, is_signed) {
+                    (false, true) => 0x4A, (false, false) => 0x4B,
+                    (true, true) => 0x55, (true, false) => 0x56,
+                },
+                (_, BinaryOp::Le) => match (is_64, is_signed) {
+                    (false, true) => 0x4C, (false, false) => 0x4D,
+                    (true, true) => 0x57, (true, false) => 0x58,
+                },
+                (_, BinaryOp::Ge) => match (is_64, is_signed) {
+                    (false, true) => 0x4E, (false, false) => 0x4F,
+                    (true, true) => 0x59, (true, false) => 0x5A,
+                },
+                _ => return Err(String::from("unsupported BinaryOp in WASM lowering")),
+            };
+            code.op(opcode);
+        }
+        Rvalue::Intrinsic(intr, args) => {
+            for arg in args.iter() {
+                emit_operand(arg, ctx, code)?;
+            }
+            match intr {
+                Intrinsic::AtomicLoad(_, ty) => {
+                    if matches!(ty, Ty::Int(IntTy::I64 | IntTy::U64)) { code.i64_atomic_load(0); }
+                    else { code.i32_atomic_load(0); }
+                }
+                Intrinsic::AtomicStore(_, ty) => {
+                    if matches!(ty, Ty::Int(IntTy::I64 | IntTy::U64)) { code.i64_atomic_store(0); }
+                    else { code.i32_atomic_store(0); }
+                }
+                Intrinsic::Swap(_, ty) => {
+                    if matches!(ty, Ty::Int(IntTy::I64 | IntTy::U64)) { code.i64_atomic_rmw_xchg(0); }
+                    else { code.i32_atomic_rmw_xchg(0); }
+                }
+                Intrinsic::CompareExchange(_, ty) => {
+                    if matches!(ty, Ty::Int(IntTy::I64 | IntTy::U64)) { code.i64_atomic_rmw_cmpxchg(0); }
+                    else { code.i32_atomic_rmw_cmpxchg(0); }
+                }
+                Intrinsic::Fetch(binop, _, ty) => {
+                    let is_64 = matches!(ty, Ty::Int(IntTy::I64 | IntTy::U64));
+                    match (binop, is_64) {
+                        (BinaryOp::Add(_), false) => code.i32_atomic_rmw_add(0),
+                        (BinaryOp::Add(_), true) => code.i64_atomic_rmw_add(0),
+                        (BinaryOp::Sub(_), false) => code.i32_atomic_rmw_sub(0),
+                        (BinaryOp::Sub(_), true) => code.i64_atomic_rmw_sub(0),
+                        (BinaryOp::BitAnd, false) => code.i32_atomic_rmw_and(0),
+                        (BinaryOp::BitAnd, true) => code.i64_atomic_rmw_and(0),
+                        (BinaryOp::BitOr, false) => code.i32_atomic_rmw_or(0),
+                        (BinaryOp::BitOr, true) => code.i64_atomic_rmw_or(0),
+                        (BinaryOp::BitXor, false) => code.i32_atomic_rmw_xor(0),
+                        (BinaryOp::BitXor, true) => code.i64_atomic_rmw_xor(0),
+                        _ => return Err(String::from("unsupported atomic Fetch op")),
+                    }
+                }
+                Intrinsic::Fence => code.atomic_fence(),
+                Intrinsic::Wait => code.memory_atomic_wait32(0),
+                Intrinsic::Wake => code.memory_atomic_notify(0),
+                Intrinsic::Select(_) => code.select(),
+                Intrinsic::SpinLoop | Intrinsic::Prefetch | Intrinsic::BlackBox(_) => code.nop(),
+                _ => return Err(String::from("intrinsic not yet mapped in wasm_backend")),
+            }
+        }
+        _ => return Err(String::from("rvalue variant not yet lowered in wasm_backend")),
+    }
+    Ok(())
+}

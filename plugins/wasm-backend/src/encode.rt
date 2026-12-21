@@ -1,0 +1,591 @@
+// Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+// machine, or automated reading, processing, transformation, laundering, or research
+// consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+//! Zero-dependency WebAssembly binary encoder written in Rattle (`.rt`).
+//!
+//! Emits full spec-compliant `.wasm` modules in canonical section order:
+//!   1 (Type) -> 2 (Import) -> 3 (Function) -> 4 (Table) -> 5 (Memory) ->
+//!   6 (Global) -> 7 (Export) -> 9 (Element) -> 12 (DataCount) -> 10 (Code) -> 11 (Data).
+//!
+//! Supports Core WASM 1.0, Memory64 (`wasm64`), Threads/Atomics (`0xFE`),
+//! Bulk Memory (`0xFC`), SIMD128 (`0xFD`), `br_table`, and `call_indirect`.
+
+use crate::{WasmConfig, WasmTarget};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ValType {
+    I32 = 0x7F,
+    I64 = 0x7E,
+    F32 = 0x7D,
+    F64 = 0x7C,
+    V128 = 0x7B,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ExportKind {
+    Func = 0x00,
+    Table = 0x01,
+    Memory = 0x02,
+    Global = 0x03,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FuncType {
+    pub params: Vec<ValType>,
+    pub results: Vec<ValType>,
+}
+
+pub struct GlobalDef {
+    pub val_type: ValType,
+    pub mutable: bool,
+    pub init_expr: Vec<u8>,
+}
+
+pub struct ExportDef {
+    pub name: String,
+    pub kind: ExportKind,
+    pub index: u32,
+}
+
+pub struct DataSegment {
+    pub offset: u64,
+    pub bytes: Vec<u8>,
+    pub passive: bool,
+}
+
+pub fn encode_uleb128_u32(mut val: u32, out: &mut Vec<u8>) {
+    loop {
+        let mut byte = (val & 0x7F) as u8;
+        val >>= 7;
+        if val != 0 {
+            byte |= 0x80;
+        }
+        out.push(byte);
+        if val == 0 {
+            break;
+        }
+    }
+}
+
+pub fn encode_uleb128_u64(mut val: u64, out: &mut Vec<u8>) {
+    loop {
+        let mut byte = (val & 0x7F) as u8;
+        val >>= 7;
+        if val != 0 {
+            byte |= 0x80;
+        }
+        out.push(byte);
+        if val == 0 {
+            break;
+        }
+    }
+}
+
+pub fn encode_sleb128_i32(mut val: i32, out: &mut Vec<u8>) {
+    loop {
+        let byte = (val & 0x7F) as u8;
+        val >>= 7;
+        let done = (val == 0 && (byte & 0x40) == 0) || (val == -1 && (byte & 0x40) != 0);
+        if done {
+            out.push(byte);
+            break;
+        } else {
+            out.push(byte | 0x80);
+        }
+    }
+}
+
+pub fn encode_sleb128_i64(mut val: i64, out: &mut Vec<u8>) {
+    loop {
+        let byte = (val & 0x7F) as u8;
+        val >>= 7;
+        let done = (val == 0 && (byte & 0x40) == 0) || (val == -1 && (byte & 0x40) != 0);
+        if done {
+            out.push(byte);
+            break;
+        } else {
+            out.push(byte | 0x80);
+        }
+    }
+}
+
+fn encode_string(s: &str, out: &mut Vec<u8>) {
+    encode_uleb128_u32(s.len() as u32, out);
+    for b in s.as_bytes() {
+        out.push(*b);
+    }
+}
+
+fn emit_section(id: u8, payload: &[u8], out: &mut Vec<u8>) {
+    if payload.is_empty() {
+        return;
+    }
+    out.push(id);
+    encode_uleb128_u32(payload.len() as u32, out);
+    for b in payload {
+        out.push(*b);
+    }
+}
+
+pub struct CodeBuf {
+    pub bytes: Vec<u8>,
+}
+
+impl CodeBuf {
+    pub fn new() -> CodeBuf {
+        CodeBuf { bytes: Vec::new() }
+    }
+
+    #[inline]
+    pub fn op(&mut self, opcode: u8) {
+        self.bytes.push(opcode);
+    }
+
+    // --- Control ---
+    pub fn unreachable(&mut self) { self.op(0x00); }
+    pub fn nop(&mut self) { self.op(0x01); }
+    pub fn block_void(&mut self) { self.op(0x02); self.op(0x40); }
+    pub fn loop_void(&mut self) { self.op(0x03); self.op(0x40); }
+    pub fn if_void(&mut self) { self.op(0x04); self.op(0x40); }
+    pub fn else_(&mut self) { self.op(0x05); }
+    pub fn end(&mut self) { self.op(0x0B); }
+    pub fn br(&mut self, depth: u32) { self.op(0x0C); encode_uleb128_u32(depth, &mut self.bytes); }
+    pub fn br_if(&mut self, depth: u32) { self.op(0x0D); encode_uleb128_u32(depth, &mut self.bytes); }
+    pub fn br_table(&mut self, targets: &[u32], default: u32) {
+        self.op(0x0E);
+        encode_uleb128_u32(targets.len() as u32, &mut self.bytes);
+        for t in targets {
+            encode_uleb128_u32(*t, &mut self.bytes);
+        }
+        encode_uleb128_u32(default, &mut self.bytes);
+    }
+    pub fn return_(&mut self) { self.op(0x0F); }
+    pub fn call(&mut self, func_idx: u32) { self.op(0x10); encode_uleb128_u32(func_idx, &mut self.bytes); }
+    pub fn call_indirect(&mut self, type_idx: u32, table_idx: u32) {
+        self.op(0x11);
+        encode_uleb128_u32(type_idx, &mut self.bytes);
+        encode_uleb128_u32(table_idx, &mut self.bytes);
+    }
+    pub fn drop_(&mut self) { self.op(0x1A); }
+    pub fn select(&mut self) { self.op(0x1B); }
+
+    // --- Locals & Globals ---
+    pub fn local_get(&mut self, idx: u32) { self.op(0x20); encode_uleb128_u32(idx, &mut self.bytes); }
+    pub fn local_set(&mut self, idx: u32) { self.op(0x21); encode_uleb128_u32(idx, &mut self.bytes); }
+    pub fn local_tee(&mut self, idx: u32) { self.op(0x22); encode_uleb128_u32(idx, &mut self.bytes); }
+    pub fn global_get(&mut self, idx: u32) { self.op(0x23); encode_uleb128_u32(idx, &mut self.bytes); }
+    pub fn global_set(&mut self, idx: u32) { self.op(0x24); encode_uleb128_u32(idx, &mut self.bytes); }
+
+    fn memarg(&mut self, align_log2: u32, offset: u64) {
+        encode_uleb128_u32(align_log2, &mut self.bytes);
+        encode_uleb128_u64(offset, &mut self.bytes);
+    }
+
+    // --- Scalar Memory ---
+    pub fn i32_load(&mut self, align: u32, offset: u64) { self.op(0x28); self.memarg(align, offset); }
+    pub fn i64_load(&mut self, align: u32, offset: u64) { self.op(0x29); self.memarg(align, offset); }
+    pub fn f32_load(&mut self, align: u32, offset: u64) { self.op(0x2A); self.memarg(align, offset); }
+    pub fn f64_load(&mut self, align: u32, offset: u64) { self.op(0x2B); self.memarg(align, offset); }
+    pub fn i32_load8_s(&mut self, offset: u64) { self.op(0x2C); self.memarg(0, offset); }
+    pub fn i32_load8_u(&mut self, offset: u64) { self.op(0x2D); self.memarg(0, offset); }
+    pub fn i32_load16_s(&mut self, offset: u64) { self.op(0x2E); self.memarg(1, offset); }
+    pub fn i32_load16_u(&mut self, offset: u64) { self.op(0x2F); self.memarg(1, offset); }
+    pub fn i32_store(&mut self, align: u32, offset: u64) { self.op(0x36); self.memarg(align, offset); }
+    pub fn i64_store(&mut self, align: u32, offset: u64) { self.op(0x37); self.memarg(align, offset); }
+    pub fn f32_store(&mut self, align: u32, offset: u64) { self.op(0x38); self.memarg(align, offset); }
+    pub fn f64_store(&mut self, align: u32, offset: u64) { self.op(0x39); self.memarg(align, offset); }
+    pub fn i32_store8(&mut self, offset: u64) { self.op(0x3A); self.memarg(0, offset); }
+    pub fn i32_store16(&mut self, offset: u64) { self.op(0x3B); self.memarg(1, offset); }
+
+    // --- Constants ---
+    pub fn i32_const(&mut self, v: i32) { self.op(0x41); encode_sleb128_i32(v, &mut self.bytes); }
+    pub fn i64_const(&mut self, v: i64) { self.op(0x42); encode_sleb128_i64(v, &mut self.bytes); }
+    pub fn f32_const_bits(&mut self, bits: u32) {
+        self.op(0x43);
+        for b in bits.to_le_bytes() { self.bytes.push(b); }
+    }
+    pub fn f64_const_bits(&mut self, bits: u64) {
+        self.op(0x44);
+        for b in bits.to_le_bytes() { self.bytes.push(b); }
+    }
+
+    // --- Target-Aware Pointer Helpers (`wasm32` vs `wasm64`) ---
+    pub fn ptr_const(&mut self, target: WasmTarget, v: u64) {
+        match target {
+            WasmTarget::Wasm32 => self.i32_const(v as i32),
+            WasmTarget::Wasm64 => self.i64_const(v as i64),
+        }
+    }
+    pub fn ptr_add(&mut self, target: WasmTarget) {
+        match target { WasmTarget::Wasm32 => self.op(0x6A), WasmTarget::Wasm64 => self.op(0x7C) }
+    }
+    pub fn ptr_sub(&mut self, target: WasmTarget) {
+        match target { WasmTarget::Wasm32 => self.op(0x6B), WasmTarget::Wasm64 => self.op(0x7D) }
+    }
+    pub fn ptr_mul(&mut self, target: WasmTarget) {
+        match target { WasmTarget::Wasm32 => self.op(0x6C), WasmTarget::Wasm64 => self.op(0x7E) }
+    }
+    pub fn ptr_load(&mut self, target: WasmTarget, offset: u64) {
+        match target { WasmTarget::Wasm32 => self.i32_load(2, offset), WasmTarget::Wasm64 => self.i64_load(3, offset) }
+    }
+    pub fn ptr_store(&mut self, target: WasmTarget, offset: u64) {
+        match target { WasmTarget::Wasm32 => self.i32_store(2, offset), WasmTarget::Wasm64 => self.i64_store(3, offset) }
+    }
+
+    // --- Bulk Memory (`0xFC` prefix) ---
+    pub fn memory_init(&mut self, data_idx: u32) {
+        self.op(0xFC); encode_uleb128_u32(8, &mut self.bytes); encode_uleb128_u32(data_idx, &mut self.bytes); self.op(0x00);
+    }
+    pub fn data_drop(&mut self, data_idx: u32) {
+        self.op(0xFC); encode_uleb128_u32(9, &mut self.bytes); encode_uleb128_u32(data_idx, &mut self.bytes);
+    }
+    pub fn memory_copy(&mut self) {
+        self.op(0xFC); encode_uleb128_u32(10, &mut self.bytes); self.op(0x00); self.op(0x00);
+    }
+    pub fn memory_fill(&mut self) {
+        self.op(0xFC); encode_uleb128_u32(11, &mut self.bytes); self.op(0x00);
+    }
+
+    // --- SIMD128 (`0xFD` prefix) ---
+    pub fn v128_load(&mut self, align: u32, offset: u64) {
+        self.op(0xFD); encode_uleb128_u32(0, &mut self.bytes); self.memarg(align, offset);
+    }
+    pub fn v128_store(&mut self, align: u32, offset: u64) {
+        self.op(0xFD); encode_uleb128_u32(11, &mut self.bytes); self.memarg(align, offset);
+    }
+    pub fn v128_and(&mut self) { self.op(0xFD); encode_uleb128_u32(78, &mut self.bytes); }
+    pub fn v128_or(&mut self) { self.op(0xFD); encode_uleb128_u32(80, &mut self.bytes); }
+    pub fn v128_xor(&mut self) { self.op(0xFD); encode_uleb128_u32(81, &mut self.bytes); }
+    pub fn v128_bitselect(&mut self) { self.op(0xFD); encode_uleb128_u32(82, &mut self.bytes); }
+    pub fn f32x4_splat(&mut self) { self.op(0xFD); encode_uleb128_u32(19, &mut self.bytes); }
+    pub fn f32x4_add(&mut self) { self.op(0xFD); encode_uleb128_u32(228, &mut self.bytes); }
+    pub fn f32x4_sub(&mut self) { self.op(0xFD); encode_uleb128_u32(229, &mut self.bytes); }
+    pub fn f32x4_mul(&mut self) { self.op(0xFD); encode_uleb128_u32(230, &mut self.bytes); }
+    pub fn f32x4_div(&mut self) { self.op(0xFD); encode_uleb128_u32(231, &mut self.bytes); }
+    pub fn f32x4_min(&mut self) { self.op(0xFD); encode_uleb128_u32(232, &mut self.bytes); }
+    pub fn f32x4_max(&mut self) { self.op(0xFD); encode_uleb128_u32(233, &mut self.bytes); }
+    pub fn simd_op(&mut self, sub_opcode: u32) { self.op(0xFD); encode_uleb128_u32(sub_opcode, &mut self.bytes); }
+
+    // --- Native WebAssembly Atomics (`0xFE` prefix) ---
+    pub fn memory_atomic_notify(&mut self, offset: u64) { self.op(0xFE); self.op(0x00); self.memarg(2, offset); }
+    pub fn memory_atomic_wait32(&mut self, offset: u64) { self.op(0xFE); self.op(0x01); self.memarg(2, offset); }
+    pub fn memory_atomic_wait64(&mut self, offset: u64) { self.op(0xFE); self.op(0x02); self.memarg(3, offset); }
+    pub fn atomic_fence(&mut self) { self.op(0xFE); self.op(0x03); self.op(0x00); }
+    pub fn i32_atomic_load(&mut self, offset: u64) { self.op(0xFE); self.op(0x10); self.memarg(2, offset); }
+    pub fn i64_atomic_load(&mut self, offset: u64) { self.op(0xFE); self.op(0x11); self.memarg(3, offset); }
+    pub fn i32_atomic_store(&mut self, offset: u64) { self.op(0xFE); self.op(0x17); self.memarg(2, offset); }
+    pub fn i64_atomic_store(&mut self, offset: u64) { self.op(0xFE); self.op(0x18); self.memarg(3, offset); }
+    pub fn i32_atomic_rmw_add(&mut self, offset: u64) { self.op(0xFE); self.op(0x1E); self.memarg(2, offset); }
+    pub fn i64_atomic_rmw_add(&mut self, offset: u64) { self.op(0xFE); self.op(0x1F); self.memarg(3, offset); }
+    pub fn i32_atomic_rmw_sub(&mut self, offset: u64) { self.op(0xFE); self.op(0x25); self.memarg(2, offset); }
+    pub fn i64_atomic_rmw_sub(&mut self, offset: u64) { self.op(0xFE); self.op(0x26); self.memarg(3, offset); }
+    pub fn i32_atomic_rmw_and(&mut self, offset: u64) { self.op(0xFE); self.op(0x2C); self.memarg(2, offset); }
+    pub fn i64_atomic_rmw_and(&mut self, offset: u64) { self.op(0xFE); self.op(0x2D); self.memarg(3, offset); }
+    pub fn i32_atomic_rmw_or(&mut self, offset: u64) { self.op(0xFE); self.op(0x33); self.memarg(2, offset); }
+    pub fn i64_atomic_rmw_or(&mut self, offset: u64) { self.op(0xFE); self.op(0x34); self.memarg(3, offset); }
+    pub fn i32_atomic_rmw_xor(&mut self, offset: u64) { self.op(0xFE); self.op(0x3A); self.memarg(2, offset); }
+    pub fn i64_atomic_rmw_xor(&mut self, offset: u64) { self.op(0xFE); self.op(0x3B); self.memarg(3, offset); }
+    pub fn i32_atomic_rmw_xchg(&mut self, offset: u64) { self.op(0xFE); self.op(0x41); self.memarg(2, offset); }
+    pub fn i64_atomic_rmw_xchg(&mut self, offset: u64) { self.op(0xFE); self.op(0x42); self.memarg(3, offset); }
+    pub fn i32_atomic_rmw_cmpxchg(&mut self, offset: u64) { self.op(0xFE); self.op(0x48); self.memarg(2, offset); }
+    pub fn i64_atomic_rmw_cmpxchg(&mut self, offset: u64) { self.op(0xFE); self.op(0x49); self.memarg(3, offset); }
+}
+
+pub struct FuncImport {
+    pub module: String,
+    pub name: String,
+    pub type_idx: u32,
+}
+
+pub struct ModuleBuilder {
+    pub config: WasmConfig,
+    pub types: Vec<FuncType>,
+    pub func_imports: Vec<FuncImport>,
+    pub func_type_indices: Vec<u32>,
+    /// Indirect function table entries (`funcref` indices starting at slot 1; slot 0 reserved as null).
+    pub indirect_table_funcs: Vec<u32>,
+    pub globals: Vec<GlobalDef>,
+    pub exports: Vec<ExportDef>,
+    pub codes: Vec<(Vec<ValType>, CodeBuf)>,
+    pub data_segments: Vec<DataSegment>,
+}
+
+impl ModuleBuilder {
+    pub fn new(config: WasmConfig) -> ModuleBuilder {
+        ModuleBuilder {
+            config,
+            types: Vec::new(),
+            func_imports: Vec::new(),
+            func_type_indices: Vec::new(),
+            indirect_table_funcs: Vec::new(),
+            globals: Vec::new(),
+            exports: Vec::new(),
+            codes: Vec::new(),
+            data_segments: Vec::new(),
+        }
+    }
+
+    /// Registers a Section 2 imported host/DOM function (indices `0..func_imports.len()`).
+    pub fn add_func_import(&mut self, module: &str, name: &str, ty: FuncType) -> u32 {
+        assert!(
+            self.func_type_indices.is_empty(),
+            "Section 2 function imports must be registered before defined functions (DomAbi.antt::import_phase_index_stable)"
+        );
+        let type_idx = self.intern_type(ty);
+        let idx = self.func_imports.len() as u32;
+        self.func_imports.push(FuncImport {
+            module: String::from(module),
+            name: String::from(name),
+            type_idx,
+        });
+        idx
+    }
+
+    pub fn function_count(&self) -> u32 {
+        (self.func_imports.len() + self.func_type_indices.len()) as u32
+    }
+
+    pub fn intern_type(&mut self, ty: FuncType) -> u32 {
+        for (idx, existing) in self.types.iter().enumerate() {
+            if existing == &ty {
+                return idx as u32;
+            }
+        }
+        let idx = self.types.len() as u32;
+        self.types.push(ty);
+        idx
+    }
+
+    /// Register a function in table 0 for `call_indirect` and return its 1-based table slot.
+    pub fn intern_table_func(&mut self, func_idx: u32) -> u32 {
+        for (pos, existing) in self.indirect_table_funcs.iter().enumerate() {
+            if *existing == func_idx {
+                return (pos as u32) + 1;
+            }
+        }
+        self.indirect_table_funcs.push(func_idx);
+        self.indirect_table_funcs.len() as u32
+    }
+
+    pub fn add_function(
+        &mut self,
+        ty: FuncType,
+        extra_locals: Vec<ValType>,
+        code: CodeBuf,
+    ) -> u32 {
+        let tidx = self.intern_type(ty);
+        let fidx = (self.func_imports.len() + self.func_type_indices.len()) as u32;
+        self.func_type_indices.push(tidx);
+        self.codes.push((extra_locals, code));
+        fidx
+    }
+
+    pub fn add_global(&mut self, val_type: ValType, mutable: bool, init_expr: Vec<u8>) -> u32 {
+        let idx = self.globals.len() as u32;
+        self.globals.push(GlobalDef { val_type, mutable, init_expr });
+        idx
+    }
+
+    pub fn add_export(&mut self, name: &str, kind: ExportKind, index: u32) {
+        self.exports.push(ExportDef {
+            name: String::from(name),
+            kind,
+            index,
+        });
+    }
+
+    pub fn add_data(&mut self, seg: DataSegment) {
+        if !seg.bytes.is_empty() {
+            self.data_segments.push(seg);
+        }
+    }
+
+    fn emit_memory_limits(&self, out: &mut Vec<u8>) {
+        let has_max = self.config.max_pages >= self.config.initial_pages;
+        let flags = self
+            .config
+            .target
+            .memory_limits_flags(has_max, self.config.features.shared_memory);
+        out.push(flags);
+        encode_uleb128_u64(self.config.initial_pages as u64, out);
+        if has_max || self.config.features.shared_memory {
+            encode_uleb128_u64(self.config.max_pages as u64, out);
+        }
+    }
+
+    pub fn finish(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&[0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00]);
+
+        // Section 1: Type
+        if !self.types.is_empty() {
+            let mut sec = Vec::new();
+            encode_uleb128_u32(self.types.len() as u32, &mut sec);
+            for t in &self.types {
+                sec.push(0x60);
+                encode_uleb128_u32(t.params.len() as u32, &mut sec);
+                for p in &t.params { sec.push(*p as u8); }
+                encode_uleb128_u32(t.results.len() as u32, &mut sec);
+                for r in &t.results { sec.push(*r as u8); }
+            }
+            emit_section(1, &sec, &mut out);
+        }
+
+        // Section 2: Import (host/DOM function imports + optional `env.memory`)
+        let total_imports =
+            (self.func_imports.len() as u32) + if self.config.features.import_memory { 1 } else { 0 };
+        if total_imports > 0 {
+            let mut sec = Vec::new();
+            encode_uleb128_u32(total_imports, &mut sec);
+            for imp in &self.func_imports {
+                encode_string(&imp.module, &mut sec);
+                encode_string(&imp.name, &mut sec);
+                sec.push(0x00); // func import
+                encode_uleb128_u32(imp.type_idx, &mut sec);
+            }
+            if self.config.features.import_memory {
+                encode_string("env", &mut sec);
+                encode_string("memory", &mut sec);
+                sec.push(0x02); // memory import
+                self.emit_memory_limits(&mut sec);
+            }
+            emit_section(2, &sec, &mut out);
+        }
+
+        // Section 3: Function
+        if !self.func_type_indices.is_empty() {
+            let mut sec = Vec::new();
+            encode_uleb128_u32(self.func_type_indices.len() as u32, &mut sec);
+            for tidx in &self.func_type_indices {
+                encode_uleb128_u32(*tidx, &mut sec);
+            }
+            emit_section(3, &sec, &mut out);
+        }
+
+        // Section 4: Table (`funcref` 0x70 for `call_indirect`, slot 0 reserved as null)
+        if !self.indirect_table_funcs.is_empty() {
+            let mut sec = Vec::new();
+            encode_uleb128_u32(1, &mut sec);
+            sec.push(0x70); // funcref
+            sec.push(0x01); // min + max
+            let slots = (self.indirect_table_funcs.len() as u32) + 1;
+            encode_uleb128_u32(slots, &mut sec);
+            encode_uleb128_u32(slots, &mut sec);
+            emit_section(4, &sec, &mut out);
+        }
+
+        // Section 5: Memory (standalone mode)
+        if !self.config.features.import_memory {
+            let mut sec = Vec::new();
+            encode_uleb128_u32(1, &mut sec);
+            self.emit_memory_limits(&mut sec);
+            emit_section(5, &sec, &mut out);
+        }
+
+        // Section 6: Global
+        if !self.globals.is_empty() {
+            let mut sec = Vec::new();
+            encode_uleb128_u32(self.globals.len() as u32, &mut sec);
+            for g in &self.globals {
+                sec.push(g.val_type as u8);
+                sec.push(if g.mutable { 0x01 } else { 0x00 });
+                for b in &g.init_expr { sec.push(*b); }
+                sec.push(0x0B);
+            }
+            emit_section(6, &sec, &mut out);
+        }
+
+        // Section 7: Export
+        if !self.exports.is_empty() {
+            let mut sec = Vec::new();
+            encode_uleb128_u32(self.exports.len() as u32, &mut sec);
+            for e in &self.exports {
+                encode_string(&e.name, &mut sec);
+                sec.push(e.kind as u8);
+                encode_uleb128_u32(e.index, &mut sec);
+            }
+            emit_section(7, &sec, &mut out);
+        }
+
+        // Section 9: Element (populates funcref table 0 starting at slot 1)
+        if !self.indirect_table_funcs.is_empty() {
+            let mut sec = Vec::new();
+            encode_uleb128_u32(1, &mut sec);
+            sec.push(0x00); // active element segment, table 0
+            let mut off = CodeBuf::new();
+            off.i32_const(1);
+            for b in &off.bytes { sec.push(*b); }
+            sec.push(0x0B);
+            encode_uleb128_u32(self.indirect_table_funcs.len() as u32, &mut sec);
+            for fidx in &self.indirect_table_funcs {
+                encode_uleb128_u32(*fidx, &mut sec);
+            }
+            emit_section(9, &sec, &mut out);
+        }
+
+        // Section 12: DataCount (MUST precede Section 10 Code when passive segments exist!)
+        let has_passive = self.data_segments.iter().any(|s| s.passive);
+        if has_passive {
+            let mut sec = Vec::new();
+            encode_uleb128_u32(self.data_segments.len() as u32, &mut sec);
+            emit_section(12, &sec, &mut out);
+        }
+
+        // Section 10: Code
+        if !self.codes.is_empty() {
+            let mut sec = Vec::new();
+            encode_uleb128_u32(self.codes.len() as u32, &mut sec);
+            for (extra_locals, code) in &self.codes {
+                let mut body = Vec::new();
+                let mut runs: Vec<(u32, ValType)> = Vec::new();
+                for vt in extra_locals {
+                    if let Some(last) = runs.last_mut() {
+                        if last.1 == *vt {
+                            last.0 += 1;
+                            continue;
+                        }
+                    }
+                    runs.push((1, *vt));
+                }
+                encode_uleb128_u32(runs.len() as u32, &mut body);
+                for (count, vt) in runs {
+                    encode_uleb128_u32(count, &mut body);
+                    body.push(vt as u8);
+                }
+                for b in &code.bytes { body.push(*b); }
+                body.push(0x0B);
+                encode_uleb128_u32(body.len() as u32, &mut sec);
+                for b in &body { sec.push(*b); }
+            }
+            emit_section(10, &sec, &mut out);
+        }
+
+        // Section 11: Data
+        if !self.data_segments.is_empty() {
+            let mut sec = Vec::new();
+            encode_uleb128_u32(self.data_segments.len() as u32, &mut sec);
+            for seg in &self.data_segments {
+                if seg.passive {
+                    sec.push(0x01);
+                } else {
+                    sec.push(0x00);
+                    let mut off_expr = CodeBuf::new();
+                    off_expr.ptr_const(self.config.target, seg.offset);
+                    for b in &off_expr.bytes { sec.push(*b); }
+                    sec.push(0x0B);
+                }
+                encode_uleb128_u32(seg.bytes.len() as u32, &mut sec);
+                for b in &seg.bytes { sec.push(*b); }
+            }
+            emit_section(11, &sec, &mut out);
+        }
+
+        out
+    }
+}

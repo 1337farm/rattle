@@ -1,0 +1,170 @@
+-- Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+-- SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+-- Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+-- Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+-- machine, or automated reading, processing, transformation, laundering, or research
+-- consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+--
+-- Machine-checked SharedArrayBuffer Memory Map & Kernel Bounds for Urtext Studio
+-- (`urtext_engine.wasm`: Knuth-Plass Line Breaking, Spring-and-Rod Spacing,
+-- Viterbi Guitar Auto-Fretting, Real-Time YIN Pitch Detection, and Cont EKF Tempo).
+-- Proves pairwise disjointness across all 12 SAB regions (0x0000..0x1D880 <= 4 pages)
+-- and bounds safety for every WASM kernel.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+from rattle_examples_specs.SabMemory use Region, disjoint
+
+-- Initial SharedArrayBuffer size for urtext_engine.wasm: 4 pages * 65536 = 262144 bytes (0x40000)
+unfoldable pub urtext_sab_bytes : ℕ
+urtext_sab_bytes = 262144
+
+-- 12 non-overlapping SAB regions for Urtext Studio WASM engine:
+--   0x0000..0x0040 (64 B):     Control & atomic signal
+unfoldable pub ureg_ctrl : Region
+ureg_ctrl = record { lo = 0; hi = 64; non_empty = omega }
+
+--   0x0100..0x0900 (2048 B):   Knuth-Plass measure inputs (256 x [idealW:f32, minW:f32])
+unfoldable pub ureg_kp_in : Region
+ureg_kp_in = record { lo = 256; hi = 2304; non_empty = omega }
+
+--   0x0900..0x1108 (2056 B):   Knuth-Plass DP costs (257 x f64)
+unfoldable pub ureg_kp_dp : Region
+ureg_kp_dp = record { lo = 2304; hi = 4360; non_empty = omega }
+
+--   0x1140..0x1544 (1028 B):   Knuth-Plass prevBreak indices (257 x i32)
+unfoldable pub ureg_kp_prev : Region
+ureg_kp_prev = record { lo = 4416; hi = 5444; non_empty = omega }
+
+--   0x1600..0x2600 (4096 B):   Spring-and-Rod inputs (512 x [idealGap:f32, minRod:f32])
+unfoldable pub ureg_sr_in : Region
+ureg_sr_in = record { lo = 5632; hi = 9728; non_empty = omega }
+
+--   0x2600..0x2E00 (2048 B):   Spring-and-Rod output X coords (512 x f32)
+unfoldable pub ureg_sr_out : Region
+ureg_sr_out = record { lo = 9728; hi = 11776; non_empty = omega }
+
+--   0x3000..0xF000 (49152 B):  Guitar Viterbi candidates (512 events x 12 cands x 8 B)
+unfoldable pub ureg_vit_cands : Region
+ureg_vit_cands = record { lo = 12288; hi = 61440; non_empty = omega }
+
+--   0xF000..0x15000 (24576 B): Guitar Viterbi DP cost table (512 x 12 x f32)
+unfoldable pub ureg_vit_dp : Region
+ureg_vit_dp = record { lo = 61440; hi = 86016; non_empty = omega }
+
+--   0x15000..0x1B000 (24576 B): Guitar Viterbi prev index table (512 x 12 x i32)
+unfoldable pub ureg_vit_prev : Region
+ureg_vit_prev = record { lo = 86016; hi = 110592; non_empty = omega }
+
+--   0x1B000..0x1B800 (2048 B): Guitar Viterbi output chosen cand indices (512 x i32)
+unfoldable pub ureg_vit_out : Region
+ureg_vit_out = record { lo = 110592; hi = 112640; non_empty = omega }
+
+--   0x1C000..0x1D000 (4096 B): Live Microphone PCM ring window (1024 x f32)
+unfoldable pub ureg_mic_pcm : Region
+ureg_mic_pcm = record { lo = 114688; hi = 118784; non_empty = omega }
+
+--   0x1D000..0x1D800 (2048 B): YIN difference/CMNDF buffer (512 x f32)
+unfoldable pub ureg_yin_diff : Region
+ureg_yin_diff = record { lo = 118784; hi = 120832; non_empty = omega }
+
+--   0x1D800..0x1D880 (128 B):  Pitch telemetry (0x1D800, 64 B) + EKF tempo state (0x1D840, 64 B)
+unfoldable pub ureg_dsp_state : Region
+ureg_dsp_state = record { lo = 120832; hi = 120960; non_empty = omega }
+
+--   0x1E000..0x24000 (24576 B): Performance realization inputs (1024 x 24 B)
+unfoldable pub ureg_perf_in : Region
+ureg_perf_in = record { lo = 122880; hi = 147456; non_empty = omega }
+
+--   0x24000..0x2B000 (28672 B): Performance realization outputs (1024 x 28 B)
+unfoldable pub ureg_perf_out : Region
+ureg_perf_out = record { lo = 147456; hi = 176128; non_empty = omega }
+
+-- Master Theorem 1: All 15 Urtext SAB regions are pairwise disjoint and fit strictly inside 4 pages.
+pub urtext_sab_disjoint_and_in_bounds :
+  disjoint ureg_ctrl ureg_kp_in ×
+  disjoint ureg_kp_in ureg_kp_dp ×
+  disjoint ureg_kp_dp ureg_kp_prev ×
+  disjoint ureg_kp_prev ureg_sr_in ×
+  disjoint ureg_sr_in ureg_sr_out ×
+  disjoint ureg_sr_out ureg_vit_cands ×
+  disjoint ureg_vit_cands ureg_vit_dp ×
+  disjoint ureg_vit_dp ureg_vit_prev ×
+  disjoint ureg_vit_prev ureg_vit_out ×
+  disjoint ureg_vit_out ureg_mic_pcm ×
+  disjoint ureg_mic_pcm ureg_yin_diff ×
+  disjoint ureg_yin_diff ureg_dsp_state ×
+  disjoint ureg_dsp_state ureg_perf_in ×
+  disjoint ureg_perf_in ureg_perf_out ×
+  (ureg_perf_out.hi ≤ urtext_sab_bytes)
+unfolding ureg_ctrl ureg_kp_in ureg_kp_dp ureg_kp_prev ureg_sr_in ureg_sr_out
+  ureg_vit_cands ureg_vit_dp ureg_vit_prev ureg_vit_out ureg_mic_pcm
+  ureg_yin_diff ureg_dsp_state ureg_perf_in ureg_perf_out urtext_sab_bytes
+urtext_sab_disjoint_and_in_bounds =
+  (omega, omega, omega, omega, omega, omega, omega, omega, omega, omega, omega, omega, omega, omega, omega)
+
+-- Kernel Bounds Proofs:
+unfoldable pub max_kp_measures : ℕ
+max_kp_measures = 256
+
+unfoldable pub max_sr_cols : ℕ
+max_sr_cols = 512
+
+unfoldable pub max_vit_events : ℕ
+max_vit_events = 512
+
+unfoldable pub max_vit_cands : ℕ
+max_vit_cands = 12
+
+unfoldable pub yin_window : ℕ
+yin_window = 1024
+
+unfoldable pub yin_half_window : ℕ
+yin_half_window = 512
+
+-- Theorem 2: Knuth-Plass DP accesses for n <= 256 stay strictly inside ureg_kp_in/dp/prev.
+pub kp_bounds_safe :
+  (n : ℕ) → n ≤ max_kp_measures →
+  (ureg_kp_in.lo + n * 8 ≤ ureg_kp_in.hi) ×
+  (ureg_kp_dp.lo + (n + 1) * 8 ≤ ureg_kp_dp.hi) ×
+  (ureg_kp_prev.lo + (n + 1) * 4 ≤ ureg_kp_prev.hi)
+unfolding max_kp_measures ureg_kp_in ureg_kp_dp ureg_kp_prev
+kp_bounds_safe n h = (omega, omega, omega)
+
+-- Theorem 3: Spring-and-Rod accesses for n <= 512 stay strictly inside ureg_sr_in/out.
+pub sr_bounds_safe :
+  (n : ℕ) → n ≤ max_sr_cols →
+  (ureg_sr_in.lo + n * 8 ≤ ureg_sr_in.hi) ×
+  (ureg_sr_out.lo + n * 4 ≤ ureg_sr_out.hi)
+unfolding max_sr_cols ureg_sr_in ureg_sr_out
+sr_bounds_safe n h = (omega, omega)
+
+-- Theorem 4: Guitar Viterbi accesses for ev < 512, c < 12 stay strictly inside ureg_vit_*.
+pub viterbi_bounds_safe :
+  (ev c : ℕ) → ev < max_vit_events → c < max_vit_cands →
+  (ureg_vit_cands.lo + (ev * 12 + c) * 8 + 8 ≤ ureg_vit_cands.hi) ×
+  (ureg_vit_dp.lo + (ev * 12 + c) * 4 + 4 ≤ ureg_vit_dp.hi) ×
+  (ureg_vit_prev.lo + (ev * 12 + c) * 4 + 4 ≤ ureg_vit_prev.hi) ×
+  (ureg_vit_out.lo + ev * 4 + 4 ≤ ureg_vit_out.hi)
+unfolding max_vit_events max_vit_cands ureg_vit_cands ureg_vit_dp ureg_vit_prev ureg_vit_out
+viterbi_bounds_safe ev c he hc = (omega, omega, omega, omega)
+
+-- Theorem 5: YIN autocorrelation difference loop (i < 512, tau < 512) never exceeds 1024-sample PCM buffer.
+pub yin_lag_safe :
+  (i tau : ℕ) → i < yin_half_window → tau < yin_half_window →
+  (i + tau < yin_window) ×
+  (ureg_mic_pcm.lo + (i + tau) * 4 + 4 ≤ ureg_mic_pcm.hi) ×
+  (ureg_yin_diff.lo + tau * 4 + 4 ≤ ureg_yin_diff.hi)
+unfolding yin_window yin_half_window ureg_mic_pcm ureg_yin_diff
+yin_lag_safe i tau hi htau = (omega, omega, omega)
+
+unfoldable pub max_perf_events : ℕ
+max_perf_events = 1024
+
+-- Theorem 6: Performance realization input/output accesses for ev < 1024 stay strictly inside ureg_perf_in/out.
+pub perf_bounds_safe :
+  (ev : ℕ) → ev < max_perf_events →
+  (ureg_perf_in.lo + ev * 24 + 24 ≤ ureg_perf_in.hi) ×
+  (ureg_perf_out.lo + ev * 28 + 28 ≤ ureg_perf_out.hi)
+unfolding max_perf_events ureg_perf_in ureg_perf_out
+perf_bounds_safe ev he = (omega, omega)

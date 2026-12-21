@@ -1,0 +1,17 @@
+-- Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+-- SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+-- Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+-- Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+-- machine, or automated reading, processing, transformation, laundering, or research
+-- consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+--
+-- Application-specific AnTT formal proofs for Rattle WASM showcases
+-- (DOM/Boids Showcase & Urtext Studio), strictly decoupled from the generic
+-- Rattle WASM compiler & optimizer proofs in `plugins/wasm-backend/specs/`.
+
+pub mod SabMemory
+pub mod PhysicsBounds
+pub mod SpatialGrid
+pub mod UrtextMemory
+pub mod AppSimdBounds

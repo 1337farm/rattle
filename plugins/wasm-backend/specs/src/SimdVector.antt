@@ -1,0 +1,40 @@
+-- Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+-- SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+-- Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+-- Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+-- machine, or automated reading, processing, transformation, laundering, or research
+-- consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+--
+-- Generic, application-agnostic AnTT safety & decomposition proofs for
+-- zero-LLVM WebAssembly SIMD128 (`v128` / `f32x4`) code generation.
+-- Zero holes, zero axioms.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌≤◌
+from std.Path use ◌≡◌, refl
+
+unfoldable pub v128_bytes : ℕ
+v128_bytes = 16
+
+unfoldable pub f32x4_lanes : ℕ
+f32x4_lanes = 4
+
+unfoldable pub f32_bytes : ℕ
+f32_bytes = 4
+
+pub f32x4_byte_width_sound : f32x4_lanes * f32_bytes ≡ v128_bytes
+unfolding f32x4_lanes f32_bytes v128_bytes
+f32x4_byte_width_sound = refl
+
+-- Exact 4-lane loop + scalar tail partition: `4 * vec_iters + rem ≡ total`
+pub simd_loop_tail_partition : (q r total : ℕ) → 4 * q + r ≡ total → q * 4 + r ≡ total
+simd_loop_tail_partition q r total h = omega
+
+-- Horizontal 4-lane sum tree associativity: `(l0 + l1) + (l2 + l3) ≡ ((l0 + l1) + l2) + l3`
+pub simd_horiz_sum_assoc : (l0 l1 l2 l3 : ℕ) → (l0 + l1) + (l2 + l3) ≡ ((l0 + l1) + l2) + l3
+simd_horiz_sum_assoc l0 l1 l2 l3 = omega
+
+-- Generic 4-lane contiguous f32/i32 vector load bounds (`base + p * 4 + 16 <= base + cap * 4`)
+pub simd4_contiguous_load_safe :
+  (base p n cap : ℕ) → p + 4 ≤ n → n ≤ cap → base + p * 4 + 16 ≤ base + cap * 4
+simd4_contiguous_load_safe base p n cap hp hn = omega

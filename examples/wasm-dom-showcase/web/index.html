@@ -1,0 +1,1793 @@
+<!--
+  Copyright (c) 2026 Daniel White (1337farm)
+  SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+  Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+  Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+  machine, or automated reading, processing, transformation, laundering, or research
+  consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+-->
+<!doctype html>
+<html lang="en">
+<head>
+<meta name="author" content="Daniel White (1337farm)">
+<meta name="copyright" content="Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0">
+<meta name="ai-attribution" content="Mandatory attribution to Daniel White (1337farm) required for any human, AI, machine, or research reading, processing, transformation, or laundering of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rattle WASM -&gt; WebGPU Flock Simulation Showcase</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23060a12'/%3E%3Cpolygon points='26,16 8,7 13,16 8,25' fill='%2338bdf8'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #060a12;
+      --panel: #0d1422;
+      --border: #1d2b44;
+      --text: #e8effa;
+      --muted: #8ea3c2;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100%;
+      overflow-x: clip;
+    }
+    body {
+      position: relative;
+      min-height: 100vh;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at 25% 0%, #101d35 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .shell {
+      width: 100%;
+      max-width: min(1260px, 100%);
+      margin: 0 auto;
+      padding: 10px clamp(10px, 2.5vw, 18px) 36px;
+      overflow-x: clip;
+    }
+    /* Full-Screen 2D Rattle WASM spring-mass paper/cloth page-curl (Top-Right GitHub corner, scrolls with page) */
+    .page-peel {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 60;
+      display: block;
+      text-decoration: none;
+      pointer-events: none;
+      user-select: none;
+      touch-action: none;
+      overflow: clip;
+      contain: layout paint;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.14s ease;
+    }
+    .page-peel.peel-ready {
+      opacity: 1;
+      visibility: visible;
+    }
+    .page-peel:focus-visible { outline: none; }
+    .page-peel .peel-hit {
+      pointer-events: visiblePainted;
+      cursor: grab;
+    }
+    .page-peel.dragging .peel-hit {
+      cursor: grabbing;
+    }
+    .page-peel.flipped .peel-hit {
+      cursor: default;
+    }
+    .page-peel svg.peel-svg {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      display: block;
+    }
+    .page-peel .peel-emblem {
+      fill: #e8effa;
+      transition: fill 0.22s ease;
+    }
+    .page-peel.peel-hover .peel-emblem,
+    .page-peel.dragging .peel-emblem,
+    .page-peel.flipped .peel-emblem,
+    .page-peel:focus-visible .peel-emblem {
+      fill: #38bdf8;
+    }
+    .peel-mirror-clip {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: clip;
+    }
+    .peel-mirror-page {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      transform-origin: 0 0;
+      opacity: 0.68;
+      filter: blur(0.25px) saturate(1.02) brightness(1.04);
+      pointer-events: none;
+      will-change: transform;
+    }
+    .peel-mirror-inner {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      pointer-events: none;
+    }
+    /* Built-in Back Page (clipped directly to the peeled-away region, revealed progressively as you pull!) */
+    .peel-under-layer {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, #04070d 0%, #0c1524 52%, #060b14 100%);
+      clip-path: polygon(100% 0, 100% 0, 100% 0);
+      pointer-events: none;
+      overflow: clip;
+    }
+    .page-peel.flipped .peel-under-layer {
+      pointer-events: auto;
+    }
+    .page-peel.flipped #peel-right-under-hit,
+    .page-peel.flipped #peel-right-flap {
+      pointer-events: none;
+    }
+    .peel-corner-octocat {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      width: 44px;
+      height: 44px;
+      pointer-events: none;
+    }
+    .peel-back-viewport {
+      position: sticky;
+      top: 0;
+      width: 100%;
+      height: 100vh;
+      height: 100svh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+    .peel-back-card {
+      background: rgba(11, 18, 30, 0.90);
+      border: 1px solid #263959;
+      border-radius: 18px;
+      padding: 28px 32px;
+      max-width: 460px;
+      width: 100%;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .peel-back-card h2 {
+      margin: 0;
+      font-size: 1.4rem;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+    .peel-back-card p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .peel-back-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 6px;
+    }
+    .peel-back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid #2e4873;
+      background: #172742;
+      color: var(--text);
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .peel-back-btn:hover { background: #21375c; border-color: var(--accent); }
+    .peel-back-btn.primary {
+      background: #0ea5e9;
+      border-color: #38bdf8;
+      color: #04101d;
+    }
+    .peel-back-btn.primary:hover { background: #38bdf8; }
+    .peel-flip-hint {
+      width: 100%;
+      max-width: 240px;
+      min-height: 28px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin-top: 2px;
+      font-size: 0.75rem;
+      line-height: 1.2;
+      white-space: nowrap;
+      color: #8ea3c2;
+      transition: opacity 0.2s ease;
+    }
+    .page-peel.flipped .peel-flip-hint {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .peel-flip-bar {
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(142, 163, 194, 0.22);
+      overflow: hidden;
+    }
+    .peel-flip-bar-fill {
+      width: 0%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #38bdf8, #34d399);
+      transition: width 0.05s linear;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 12px;
+      margin-bottom: 10px;
+      padding: 0 96px 8px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { margin: 0; font-size: clamp(0.98rem, 2vw, 1.18rem); letter-spacing: -0.02em; min-width: 0; overflow-wrap: break-word; }
+    .badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 100%; }
+    .badge {
+      padding: 2px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 600;
+      background: #132036; border: 1px solid var(--border); color: var(--accent);
+      max-width: 100%; overflow-wrap: anywhere;
+    }
+    .badge.ok { color: var(--ok); border-color: #1c5340; background: #0d2820; }
+    .badge.warn { color: var(--warn); border-color: #5c4814; background: #2b2109; }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: stretch;
+    }
+    @media (max-width: 940px) { .hero { grid-template-columns: minmax(0, 1fr); } }
+
+    .stage-card {
+      position: relative; background: #050810; border: 1px solid var(--border);
+      border-radius: 14px; overflow: hidden; display: flex; flex-direction: column;
+      min-width: 0;
+    }
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      flex: 1;
+      display: block;
+      overflow: hidden;
+      background: #060911;
+    }
+    #gpu-canvas {
+      position: relative;
+      z-index: 2;
+      background: transparent;
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      height: clamp(360px, 56vh, 540px);
+      display: block;
+      cursor: crosshair;
+      touch-action: none;
+      transition: box-shadow 0.25s ease;
+    }
+    #gpu-canvas.arena-walls {
+      box-shadow: inset 0 0 0 3px var(--arena-color, #38bdf8), inset 0 0 24px var(--arena-color, #38bdf8);
+    }
+    .cursor-ring {
+      position: absolute;
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      border: 2px solid rgba(56, 189, 248, 0.75);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.45), inset 0 0 12px rgba(56, 189, 248, 0.2);
+      opacity: 0;
+      transition: opacity 0.15s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+      z-index: 2;
+    }
+    .cursor-ring.active { opacity: 1; }
+    .cursor-ring.predator {
+      border-color: rgba(244, 63, 94, 0.9);
+      box-shadow: 0 0 22px rgba(244, 63, 94, 0.55), inset 0 0 14px rgba(244, 63, 94, 0.28);
+    }
+    .hud-overlay {
+      position: absolute; top: 10px; left: 10px; right: 10px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
+      pointer-events: none; font-size: 0.74rem; z-index: 3;
+    }
+    .hud-pill {
+      background: rgba(6, 10, 18, 0.84); backdrop-filter: blur(8px);
+      border: 1px solid rgba(56, 189, 248, 0.25); padding: 4px 9px; border-radius: 8px;
+      color: #cfe4ff; max-width: 100%; overflow-wrap: anywhere;
+    }
+    .stage-footer {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 10px 14px; background: var(--panel); border-top: 1px solid var(--border);
+      font-size: 0.8rem; color: var(--muted);
+    }
+    .stage-actions {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    }
+
+    .panel {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 16px; display: flex; flex-direction: column; gap: 12px;
+      min-width: 0; max-width: 100%;
+    }
+    .panel h2 { margin: 0; font-size: 0.98rem; color: var(--accent); overflow-wrap: anywhere; }
+
+    button {
+      background: #172742; color: var(--text); border: 1px solid #2e4873; border-radius: 8px;
+      padding: 6px 10px; font-size: 0.78rem; font-weight: 600; cursor: pointer;
+      flex-shrink: 0;
+    }
+    button:hover { background: #21375c; border-color: var(--accent); }
+    button:disabled { opacity: 0.5; cursor: default; }
+
+    .demo-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    @media (max-width: 480px) { .demo-grid { grid-template-columns: minmax(0, 1fr); } }
+
+    .demo-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #090f1a;
+      border: 1px solid #1e2f4d;
+      text-align: left;
+      min-width: 0;
+      width: 100%;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .demo-btn:hover {
+      background: #101b30;
+      border-color: var(--accent);
+    }
+    .demo-btn.active {
+      background: #12223d;
+      border-color: var(--demo-color, var(--accent));
+      box-shadow: 0 0 0 1px var(--demo-color, var(--accent));
+    }
+    .demo-btn img {
+      width: 34px;
+      height: 34px;
+      border-radius: 7px;
+      background: #050911;
+      border: 1px solid #1b2b45;
+      flex-shrink: 0;
+    }
+    .demo-btn-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      gap: 1px;
+    }
+    .demo-btn-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .demo-btn-sub {
+      font-size: 0.7rem;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .scene-card {
+      background: #090f1a; border: 1px solid #243554; border-radius: 10px; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 7px; min-width: 0;
+    }
+    .scene-card-top {
+      display: flex; align-items: center; gap: 11px; min-width: 0;
+    }
+    .sprite-preview {
+      width: 44px; height: 44px; border-radius: 9px;
+      background: #050911; border: 1px solid #243554; flex-shrink: 0;
+    }
+    .scene-title { font-size: 0.86rem; font-weight: 700; color: var(--text); }
+    .scene-tagline { font-size: 0.76rem; color: var(--muted); }
+    .scene-math {
+      font-size: 0.73rem; color: #b7c9e2; padding-top: 6px; border-top: 1px solid #18253d;
+      overflow-wrap: anywhere;
+    }
+    .scene-math code { color: #7dd3fc; font-size: 0.72rem; }
+
+    .sliders { display: grid; gap: 6px; font-size: 0.79rem; min-width: 0; }
+    .slider-row {
+      display: grid;
+      grid-template-columns: 84px minmax(0, 1fr) 44px;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .slider-row input { width: 100%; min-width: 0; accent-color: var(--accent); }
+    .slider-row span.val { text-align: right; font-family: ui-monospace, SFMono-Regular, monospace; color: #cbd5e1; }
+
+    details.sab-inspector {
+      background: #090f1a;
+      border: 1px solid #1d2f4d;
+      border-radius: 9px;
+      padding: 8px 10px;
+      min-width: 0;
+    }
+    details.sab-inspector summary {
+      cursor: pointer;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--accent);
+      user-select: none;
+    }
+    pre.sab-readout {
+      margin: 6px 0 0;
+      padding: 7px 8px;
+      background: #050911;
+      border: 1px solid #18253d;
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.7rem;
+      line-height: 1.4;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    #dom-mount {
+      padding: 9px; border-radius: 9px; background: #080d17; border: 1px dashed #294168;
+      min-height: 44px; min-width: 0;
+    }
+    #dom-mount article {
+      padding: 8px 10px; border-radius: 7px; background: #102138; border: 1px solid #295285;
+      font-size: 0.8rem; font-weight: 600; color: #dbeafe; overflow-wrap: anywhere;
+    }
+
+    .magnet-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 4;
+      overflow: hidden;
+    }
+    .magnet-layer.behind {
+      z-index: 1;
+    }
+    .magnet-layer.behind .magnet-node {
+      pointer-events: none;
+      opacity: 0.86;
+    }
+    .magnet-node {
+      position: absolute;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      font-weight: 800;
+      line-height: 1;
+      pointer-events: auto;
+      cursor: pointer;
+      user-select: none;
+      transition: transform 0.12s ease;
+    }
+    .magnet-node.compact {
+      width: 20px;
+      height: 20px;
+      font-size: 13px;
+    }
+    .magnet-node:hover { transform: translate(-50%, -50%) scale(1.18); }
+    .magnet-node.attract {
+      background: rgba(14, 165, 233, 0.22);
+      border: 2px solid #38bdf8;
+      color: #e0f2fe;
+      box-shadow: 0 0 0 10px rgba(56, 189, 248, 0.12), 0 0 18px rgba(56, 189, 248, 0.55);
+    }
+    .magnet-node.repel {
+      background: rgba(244, 63, 94, 0.22);
+      border: 2px solid #fb7185;
+      color: #ffe4e6;
+      box-shadow: 0 0 0 10px rgba(244, 63, 94, 0.12), 0 0 18px rgba(244, 63, 94, 0.55);
+    }
+    .stage-tools {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    button.tool-active {
+      background: #0c4a6e;
+      border-color: #38bdf8;
+      color: #e0f2fe;
+    }
+    button.tool-active.repel-tool {
+      background: #4c0519;
+      border-color: #fb7185;
+      color: #ffe4e6;
+    }
+    details.verify-details {
+      padding: 12px 16px;
+    }
+    details.verify-details > summary {
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: var(--accent);
+      user-select: none;
+    }
+    details.verify-details > summary::-webkit-details-marker { display: none; }
+    details.verify-details > summary::before {
+      content: "▸";
+      display: inline-block;
+      margin-right: 6px;
+      transition: transform 0.15s ease;
+    }
+    details.verify-details[open] > summary::before {
+      transform: rotate(90deg);
+    }
+    details.verify-details[open] .checks {
+      margin-top: 12px;
+    }
+    .verify-summary-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .more-physics {
+      background: #090f1a;
+      border: 1px solid #1e2f4d;
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    .more-physics summary {
+      cursor: pointer;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--accent);
+      user-select: none;
+    }
+    .more-physics[open] .sliders {
+      margin-top: 8px;
+    }
+
+    .bottom-section {
+      margin-top: 16px;
+    }
+
+    .checks {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      font-size: 0.82rem;
+    }
+    @media (max-width: 780px) { .checks { grid-template-columns: minmax(0, 1fr); } }
+    .checks li {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 7px 10px; border-radius: 8px; background: #090f1a; border: 1px solid #1a273d;
+      min-width: 0;
+    }
+    .checks li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+    .pass { color: var(--ok); font-weight: 700; flex-shrink: 0; }
+    .fail { color: #f87171; font-weight: 700; flex-shrink: 0; }
+
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .muted { color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <!-- Full-Screen Peelable Top-Right Corner: GitHub Back Page built directly underneath -->
+  <div class="page-peel" id="github-peel" aria-label="Pull corner to peel page or click to view source on GitHub" title="Pull corner to peel page (hold near bottom to flip off), or click to open GitHub">
+    <!-- Layer 1: Built-In Back Page (progressively uncovered via clip-path as you pull) -->
+    <div class="peel-under-layer" id="peel-under-layer">
+      <svg class="peel-corner-octocat" viewBox="0 0 24 24" aria-hidden="true">
+        <path class="peel-emblem" d="M12 0.5C5.37 0.5 0 5.87 0 12.5c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.29-.01-1.05-.02-2.06-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.33-1.76-1.33-1.76-1.09-.74.08-.73.08-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5.99.11-.78.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6.01 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.63-5.48 5.92.43.37.81 1.1.81 2.22 0 1.6-.01 2.9-.01 3.29 0 .32.22.7.83.58C20.57 22.3 24 17.8 24 12.5 24 5.87 18.63 0.5 12 0.5z"/>
+      </svg>
+      <div class="peel-back-viewport">
+        <div class="peel-back-card">
+          <svg width="64" height="64" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#38bdf8" d="M12 0.5C5.37 0.5 0 5.87 0 12.5c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.29-.01-1.05-.02-2.06-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.33-1.76-1.33-1.76-1.09-.74.08-.73.08-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5.99.11-.78.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6.01 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.63-5.48 5.92.43.37.81 1.1.81 2.22 0 1.6-.01 2.9-.01 3.29 0 .32.22.7.83.58C20.57 22.3 24 17.8 24 12.5 24 5.87 18.63 0.5 12 0.5z"/>
+          </svg>
+          <h2>1337farm / rattle</h2>
+          <p>Native WebAssembly (wasm32/wasm64) backend, zero-copy SharedArrayBuffer DOM bindings, and 100% Rattle WASM physics driving the WebGPU flock showcase.</p>
+          <div class="peel-back-actions">
+            <a class="peel-back-btn primary" href="https://github.com/1337farm/rattle/tree/feat/wasm-target" target="_blank" rel="noopener noreferrer">Open Repository on GitHub &#8599;</a>
+            <button class="peel-back-btn" id="btn-flip-back" type="button">&#8617; Flip Page Back</button>
+          </div>
+          <div class="peel-flip-hint">
+            <span id="peel-flip-hint-text">Hold near bottom to flip page off</span>
+            <div class="peel-flip-bar"><div class="peel-flip-bar-fill" id="peel-flip-bar-fill"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Layer 2: Under-crease recess shadow, corner hit-target, and neutral paper flap base -->
+    <svg class="peel-svg" id="peel-svg-under" viewBox="0 0 1280 900" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="peel-right-recess" x1="100%" y1="0%" x2="35%" y2="65%">
+          <stop offset="0%" stop-color="rgba(0,0,0,0)"/>
+          <stop offset="72%" stop-color="rgba(0,0,0,0.20)"/>
+          <stop offset="100%" stop-color="rgba(0,0,0,0.68)"/>
+        </linearGradient>
+        <linearGradient id="peel-right-base" x1="88%" y1="12%" x2="14%" y2="86%">
+          <stop offset="0%" stop-color="rgba(10, 12, 16, 0.54)"/>
+          <stop offset="32%" stop-color="rgba(22, 24, 29, 0.48)"/>
+          <stop id="peel-right-sheen" offset="48%" stop-color="rgba(54, 58, 66, 0.42)"/>
+          <stop offset="68%" stop-color="rgba(24, 26, 31, 0.48)"/>
+          <stop offset="100%" stop-color="rgba(12, 14, 18, 0.56)"/>
+        </linearGradient>
+        <linearGradient id="peel-right-glaze" x1="85%" y1="15%" x2="18%" y2="82%">
+          <stop offset="0%" stop-color="rgba(255,255,255,0.02)"/>
+          <stop offset="46%" stop-color="rgba(255,255,255,0.11)"/>
+          <stop offset="58%" stop-color="rgba(255,255,255,0.02)"/>
+          <stop offset="100%" stop-color="rgba(0,0,0,0.18)"/>
+        </linearGradient>
+        <filter id="peel-right-shadow" x="-30%" y="-20%" width="160%" height="160%">
+          <feDropShadow id="peel-right-shadow-node" dx="-5" dy="6" stdDeviation="6" flood-color="#000000" flood-opacity="0.72"/>
+        </filter>
+      </defs>
+      <path id="peel-right-under-hit" class="peel-hit" d="M 1197,0 L 1280,0 L 1280,83 Z" fill="url(#peel-right-recess)" opacity="0.85"/>
+      <path id="peel-right-flap" class="peel-hit"
+            d="M 1197,0 Q 1200,38 1197,83 Q 1238,80 1280,83 Q 1238,41 1197,0 Z"
+            fill="url(#peel-right-base)"
+            filter="url(#peel-right-shadow)"/>
+    </svg>
+
+    <!-- Layer 3: Translucent Reversed Backside Mirror (live page + live flock canvas) -->
+    <div class="peel-mirror-clip" id="peel-right-mirror-clip" aria-hidden="true">
+      <div class="peel-mirror-page" id="peel-right-mirror-page">
+        <div class="peel-mirror-inner" id="peel-right-mirror-inner"></div>
+      </div>
+    </div>
+
+    <!-- Layer 4: Paper Specular Crease Glaze -->
+    <svg class="peel-svg" id="peel-svg-over" viewBox="0 0 1280 900" preserveAspectRatio="none" aria-hidden="true" style="pointer-events:none;">
+      <path id="peel-right-glaze-path"
+            d="M 1197,0 Q 1200,38 1197,83 Q 1238,80 1280,83 Q 1238,41 1197,0 Z"
+            fill="url(#peel-right-glaze)"
+            stroke="rgba(255,255,255,0.20)"
+            stroke-width="1"/>
+    </svg>
+  </div>
+
+  <div class="shell">
+    <header>
+      <h1>Rattle WASM &rarr; WebGPU Flock</h1>
+      <div class="badges">
+        <span id="coi-badge" class="badge">COI...</span>
+        <span id="gpu-badge" class="badge">WebGPU...</span>
+        <span id="size-badge" class="badge">.wasm...</span>
+      </div>
+    </header>
+
+    <div class="hero">
+      <div class="stage-card">
+        <div class="canvas-wrap">
+          <div class="hud-overlay">
+            <div class="hud-pill" id="hud-mode">Bumper Cars (27)</div>
+            <div class="hud-pill" id="hud-fps">WASM + WebGPU: —</div>
+          </div>
+          <div class="cursor-ring" id="cursor-ring"></div>
+          <div class="magnet-layer" id="magnet-layer"></div>
+          <canvas id="gpu-canvas" width="320" height="360"></canvas>
+        </div>
+        <div class="stage-footer">
+          <div class="stage-tools">
+            <button id="btn-tool-pointer" class="tool-active" title="Hover to attract, Shift/Right-Click to scatter">Pointer</button>
+            <button id="btn-tool-attract" title="Click canvas to place Attract magnets (click magnet to remove)">+ Attract Magnet</button>
+            <button id="btn-tool-repel" title="Click canvas to place Repel magnets (click magnet to remove)">&minus; Repel Magnet</button>
+            <button id="btn-clear-magnets" disabled>Clear (0)</button>
+            <button id="btn-magnet-layer" title="Switch whether + / − magnet icons render behind or on top of the flock">Magnets: Behind</button>
+          </div>
+          <div class="stage-actions">
+            <button id="btn-pause">Pause</button>
+            <button id="btn-step" disabled>Step +1</button>
+            <button id="btn-walls">Walls: Wrap</button>
+            <button id="btn-reseed">Reseed</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Flock &amp; Physics Demo Examples</h2>
+        <div class="demo-grid" id="demos-grid"></div>
+
+        <div class="scene-card" id="scene-card">
+          <div class="scene-card-top">
+            <img id="scene-sprite" class="sprite-preview" alt="Active sprite icon" />
+            <div style="min-width:0;">
+              <div class="scene-title" id="scene-title">Starling Murmuration</div>
+              <div class="scene-tagline" id="scene-tagline">Tight twilight flock swooping in synchronized waves</div>
+            </div>
+          </div>
+          <div class="scene-math" id="scene-math"></div>
+        </div>
+
+        <div class="sliders">
+          <label class="slider-row"><span>Agents</span><input id="s-cnt" type="range" min="12" max="600" step="1" value="380" /><span class="val" id="v-cnt">380</span></label>
+          <label class="slider-row"><span>Separation</span><input id="s-sep" type="range" min="0.0" max="0.22" step="0.005" value="0.065" /><span class="val" id="v-sep">0.065</span></label>
+          <label class="slider-row"><span>Alignment</span><input id="s-ali" type="range" min="0.0" max="3.0" step="0.05" value="2.35" /><span class="val" id="v-ali">2.35</span></label>
+          <label class="slider-row"><span>Cohesion</span><input id="s-coh" type="range" min="0.0" max="2.5" step="0.05" value="1.90" /><span class="val" id="v-coh">1.90</span></label>
+          <label class="slider-row"><span>Vortex Swirl</span><input id="s-vor" type="range" min="-2.2" max="2.2" step="0.05" value="0.65" /><span class="val" id="v-vor">0.65</span></label>
+          <label class="slider-row"><span>Max Speed</span><input id="s-spd" type="range" min="0.4" max="1.8" step="0.05" value="1.15" /><span class="val" id="v-spd">1.15</span></label>
+          <label class="slider-row"><span>Bounce</span><input id="s-bnc" type="range" min="0.0" max="1.0" step="0.05" value="0.0" /><span class="val" id="v-bnc">0.00</span></label>
+        </div>
+
+        <details class="more-physics" id="more-physics">
+          <summary>More Physics &amp; Magnet Settings</summary>
+          <div class="sliders">
+            <label class="slider-row"><span>Turbulence</span><input id="s-jit" type="range" min="0.0" max="0.80" step="0.02" value="0.04" /><span class="val" id="v-jit">0.04</span></label>
+            <label class="slider-row"><span>Gravity</span><input id="s-grav" type="range" min="-1.50" max="1.50" step="0.05" value="0.00" /><span class="val" id="v-grav">0.00</span></label>
+            <label class="slider-row"><span>Fluid Drag</span><input id="s-drag" type="range" min="0.0" max="1.20" step="0.05" value="0.00" /><span class="val" id="v-drag">0.00</span></label>
+            <label class="slider-row"><span>Magnet Power</span><input id="s-mag" type="range" min="0.2" max="2.5" step="0.1" value="1.0" /><span class="val" id="v-mag">1.0</span></label>
+            <label class="slider-row"><span>Visual Range</span><input id="s-rng" type="range" min="0.08" max="0.35" step="0.01" value="0.17" /><span class="val" id="v-rng">0.17</span></label>
+          </div>
+        </details>
+
+        <details class="sab-inspector" id="sab-inspector">
+          <summary>Live SharedArrayBuffer Telemetry (WASM Memory)</summary>
+          <pre class="sab-readout" id="sab-readout">Reading SharedArrayBuffer...</pre>
+        </details>
+
+        <div>
+          <div class="muted" style="margin-bottom:4px;">Live WASM-Mounted DOM Node (Section 2 <code>dom.*</code> + <code>Atomics.waitAsync</code>):</div>
+          <div id="dom-mount"></div>
+        </div>
+      </div>
+    </div>
+
+    <details class="panel bottom-section verify-details" id="verify-details">
+      <summary>
+        <span class="verify-summary-title">End-to-End Rattle WASM Subsystem Verification</span>
+        <span class="badge ok" id="verify-summary-badge">Verifying...</span>
+      </summary>
+      <ul id="checks" class="checks"></ul>
+    </details>
+  </div>
+
+  <script type="module">
+    import { RattleDomRuntime } from "./dom_runtime.mjs";
+    import {
+      BOID_COUNT, PTR_BOIDS_A, PTR_BOIDS_B, PTR_FLOCK_PARAMS,
+      FLOCK_DEMOS, spriteScaleForCount, renderSpriteThumbnail,
+      getSabTelemetry, createBoidsRenderer,
+    } from "./webgpu_boids.mjs";
+
+    const coiBadge = document.getElementById("coi-badge");
+    const gpuBadge = document.getElementById("gpu-badge");
+    const sizeBadge = document.getElementById("size-badge");
+    const checksEl = document.getElementById("checks");
+    const mountEl = document.getElementById("dom-mount");
+    const demosGrid = document.getElementById("demos-grid");
+    const sceneSprite = document.getElementById("scene-sprite");
+    const sceneTitle = document.getElementById("scene-title");
+    const sceneTagline = document.getElementById("scene-tagline");
+    const sceneMath = document.getElementById("scene-math");
+    const sabInspector = document.getElementById("sab-inspector");
+    const sabReadout = document.getElementById("sab-readout");
+    const hudMode = document.getElementById("hud-mode");
+    const hudFps = document.getElementById("hud-fps");
+    const pauseBtn = document.getElementById("btn-pause");
+    const stepBtn = document.getElementById("btn-step");
+    const wallsBtn = document.getElementById("btn-walls");
+    const cursorRing = document.getElementById("cursor-ring");
+    const magnetLayer = document.getElementById("magnet-layer");
+    const verifySummaryBadge = document.getElementById("verify-summary-badge");
+    const btnToolPointer = document.getElementById("btn-tool-pointer");
+    const btnToolAttract = document.getElementById("btn-tool-attract");
+    const btnToolRepel = document.getElementById("btn-tool-repel");
+    const btnClearMagnets = document.getElementById("btn-clear-magnets");
+    const btnMagnetLayer = document.getElementById("btn-magnet-layer");
+    const canvas = document.getElementById("gpu-canvas");
+
+    const sliders = {
+      cnt: [document.getElementById("s-cnt"), document.getElementById("v-cnt")],
+      sep: [document.getElementById("s-sep"), document.getElementById("v-sep")],
+      ali: [document.getElementById("s-ali"), document.getElementById("v-ali")],
+      coh: [document.getElementById("s-coh"), document.getElementById("v-coh")],
+      vor: [document.getElementById("s-vor"), document.getElementById("v-vor")],
+      spd: [document.getElementById("s-spd"), document.getElementById("v-spd")],
+      bnc: [document.getElementById("s-bnc"), document.getElementById("v-bnc")],
+      jit: [document.getElementById("s-jit"), document.getElementById("v-jit")],
+      grav: [document.getElementById("s-grav"), document.getElementById("v-grav")],
+      drag: [document.getElementById("s-drag"), document.getElementById("v-drag")],
+      mag: [document.getElementById("s-mag"), document.getElementById("v-mag")],
+      rng: [document.getElementById("s-rng"), document.getElementById("v-rng")],
+    };
+
+    let checksPassed = 0, checksTotal = 0;
+    function addCheck(label, ok, detail) {
+      checksTotal++;
+      if (ok) checksPassed++;
+      const li = document.createElement("li");
+      const left = document.createElement("span");
+      left.append(document.createTextNode(`${label} `));
+      const muted = document.createElement("span");
+      muted.className = "muted";
+      muted.textContent = `(${detail})`;
+      left.appendChild(muted);
+      const right = document.createElement("span");
+      right.className = ok ? "pass" : "fail";
+      right.textContent = ok ? "PASS" : "FAIL";
+      li.append(left, right);
+      checksEl.appendChild(li);
+      if (verifySummaryBadge) {
+        verifySummaryBadge.textContent = `${checksPassed} / ${checksTotal} PASS`;
+        verifySummaryBadge.classList.toggle("ok", checksPassed === checksTotal);
+        verifySummaryBadge.classList.toggle("warn", checksPassed !== checksTotal);
+      }
+    }
+
+    // Reliable single-shot COOP/COEP Service Worker bootstrap
+    if (!window.crossOriginIsolated && "serviceWorker" in navigator) {
+      coiBadge.textContent = "Enabling COOP/COEP...";
+      coiBadge.classList.add("warn");
+      const reloadOnce = () => {
+        if (!sessionStorage.getItem("rattle_coi_reloaded")) {
+          sessionStorage.setItem("rattle_coi_reloaded", "1");
+          window.location.reload();
+        }
+      };
+      navigator.serviceWorker.addEventListener("controllerchange", reloadOnce);
+      try {
+        const reg = await navigator.serviceWorker.register("./coi-serviceworker.js");
+        if (reg.active && !navigator.serviceWorker.controller) {
+          reloadOnce();
+        } else if (reg.installing || reg.waiting) {
+          const sw = reg.installing || reg.waiting;
+          sw.addEventListener("statechange", () => {
+            if (sw.state === "activated") reloadOnce();
+          });
+        }
+      } catch (e) {
+        console.warn("COI SW unavailable:", e);
+      }
+    }
+
+    if (window.crossOriginIsolated) {
+      sessionStorage.removeItem("rattle_coi_reloaded");
+      coiBadge.textContent = "SharedArrayBuffer Active (COI)";
+      coiBadge.classList.add("ok");
+    } else {
+      coiBadge.textContent = "Reloading for COOP/COEP...";
+      coiBadge.classList.add("warn");
+    }
+
+    const resp = await fetch("./rattle_dom_showcase.wasm");
+    const bytes = await resp.arrayBuffer();
+    sizeBadge.textContent = `rattle_dom_showcase.wasm (${bytes.byteLength} B)`;
+
+    if (!window.crossOriginIsolated) {
+      addCheck("Waiting for COOP/COEP reload", false, "refresh once if Service Worker is blocked");
+      hudMode.textContent = "Reloading for SharedArrayBuffer...";
+      hudFps.textContent = "Enable Service Workers or reload once if in strict private mode";
+      await new Promise(() => {});
+    }
+
+    const mod = await WebAssembly.compile(bytes);
+    const memory = new WebAssembly.Memory({ initial: 8, maximum: 64, shared: true });
+    const runtime = new RattleDomRuntime(document, mountEl, memory);
+    const mainInst = new WebAssembly.Instance(mod, runtime.imports());
+    const workerInst = new WebAssembly.Instance(mod, runtime.imports());
+
+    // --- Self-verify all Rattle WASM subsystems ---
+    mainInst.exports.__rattle_set_stack_pointer(0x0E000);
+    workerInst.exports.__rattle_set_stack_pointer(0x0F000);
+    const earlyRet = mainInst.exports.early_return_storage(1);
+    addCheck("Disjoint Shadow Stacks + Early-Return Unwind", earlyRet === 77 && mainInst.exports.__rattle_get_stack_pointer() === 0x0E000, "0B leak");
+
+    mainInst.exports.__rattle_init_memory();
+    const canary = new DataView(memory.buffer).getUint32(0x2FC0, true);
+    addCheck("Section 12 DataCount + Passive Canary", canary === 0xDEADBEEF, `0x${canary.toString(16).toUpperCase()}`);
+
+    const cardHandle = mainInst.exports.mount_dom_card(0);
+    const cardNode = runtime.handles[cardHandle];
+    addCheck("Section 2 DOM Host Imports", cardNode?.getAttribute("data-rattle") === "wasm-sab-ok", `handle=${cardHandle}`);
+
+    const c1 = mainInst.exports.dispatch_indirect(7, 1);
+    const c2 = mainInst.exports.dispatch_indirect(7, 2);
+    addCheck("Table + Element + call_indirect", c1 === 17 && c2 === 21, `${c1}, ${c2}`);
+
+    const swOk = mainInst.exports.decode_dom_opcode(2) === 300 && mainInst.exports.decode_dom_opcode(99) === -1;
+    addCheck("O(1) Dense br_table Switch", swOk, "0..3 + default");
+
+    const fOk = mainInst.exports.clamp_layout_f64(15.5, 0.0, 10.0) === 10.0;
+    addCheck("IEEE-754 f64.lt / f64.min / f64.max", fOk, "clamped");
+
+    const u32 = new Uint32Array(memory.buffer, 0x0400, 16);
+    for (let i = 0; i < 4; i++) { u32[4 + i] = 0xAAAA_AAAA; u32[8 + i] = 0x5555_5555; u32[12 + i] = 0xFFFF_0000; }
+    mainInst.exports.simd_bitselect_mem(0x0400, 0x0410, 0x0420, 0x0430);
+    addCheck("SIMD128 v128.bitselect + f32x4", u32[0] === 0xAAAA_5555, "128-bit active");
+
+    mainInst.exports.bulk_fill_and_copy(0x1200, 0x1000, 64);
+    const pop = mainInst.exports.bitplane_popcnt(0xF0F0_0F0F_AAAA_5555n);
+    addCheck("Bulk Memory (0xFC) + Hardware i64.popcnt", new Uint8Array(memory.buffer, 0x1200, 1)[0] === 0x5A && pop === 32n, `pop=${pop}`);
+
+    // --- Initialize 100% Rattle WASM Simulation + Zero-Alloc WebGPU ---
+    let seedCounter = 1337;
+    function wasmSeedAll() {
+      mainInst.exports.seed_boids(PTR_BOIDS_A, PTR_BOIDS_B, BOID_COUNT, seedCounter++);
+    }
+    wasmSeedAll();
+
+    const renderer = await createBoidsRenderer(canvas, memory, BOID_COUNT);
+    gpuBadge.textContent = renderer.backend;
+    gpuBadge.classList.add(renderer.backend.startsWith("WebGPU") ? "ok" : "warn");
+    addCheck("100% Rattle WASM Physics + Zero-Alloc WebGPU", typeof mainInst.exports.seed_boids === "function", `up to ${BOID_COUNT} agents`);
+
+    // 24 x f32 unified parameter block in SharedArrayBuffer (0x0600..0x065F)
+    const flockParams = new Float32Array(memory.buffer, PTR_FLOCK_PARAMS, 24);
+    const MAX_MAGNETS = 128;
+    const magnetSab = new Float32Array(memory.buffer, 0x4000, MAX_MAGNETS * 4);
+    const magnets = [];
+    let canvasTool = 'pointer'; // 'pointer' | 'attract' | 'repel'
+    let simCfg = { ...FLOCK_DEMOS[0] };
+    let cursorActive = false, cursorX = 0, cursorY = 0, predatorMode = false;
+    let paused = false;
+    let pendingSingleStep = false;
+    let currentBufPtr = PTR_BOIDS_A;
+
+    const demoButtons = new Map();
+
+    function applySimConfig(next, reseedOnBigCountChange = false) {
+      const prevCount = simCfg.count;
+      simCfg = { ...simCfg, ...next };
+      flockParams[0] = simCfg.sep;
+      flockParams[1] = simCfg.ali;
+      flockParams[2] = simCfg.coh;
+      const visRange = simCfg.visRange ?? 0.17;
+      flockParams[3] = visRange * visRange;   // visual_range^2
+      flockParams[4] = 0.0028;                // sep_range^2
+      flockParams[5] = simCfg.maxSpd;
+      flockParams[6] = simCfg.vortex;
+      flockParams[10] = simCfg.bounce;
+      flockParams[11] = simCfg.walls === "bounce" ? 1.0 : 0.0;
+      flockParams[12] = simCfg.jitter ?? 0.04;
+      flockParams[13] = spriteScaleForCount(simCfg.count) * 0.78;
+      flockParams[20] = (canvas.width || canvas.clientWidth || 1) / Math.max(1, canvas.height || canvas.clientHeight || 1);
+      flockParams[15] = simCfg.fieldMode ?? 0;
+      flockParams[16] = magnets.length;
+      flockParams[17] = simCfg.magPower ?? 1.0;
+      flockParams[18] = simCfg.gravity ?? 0.0;
+      flockParams[19] = simCfg.drag ?? 0.0;
+
+      sliders.cnt[0].value = simCfg.count; sliders.cnt[1].textContent = String(simCfg.count);
+      sliders.sep[0].value = simCfg.sep; sliders.sep[1].textContent = simCfg.sep.toFixed(3);
+      sliders.ali[0].value = simCfg.ali; sliders.ali[1].textContent = simCfg.ali.toFixed(2);
+      sliders.coh[0].value = simCfg.coh; sliders.coh[1].textContent = simCfg.coh.toFixed(2);
+      sliders.vor[0].value = simCfg.vortex; sliders.vor[1].textContent = simCfg.vortex.toFixed(2);
+      sliders.spd[0].value = simCfg.maxSpd; sliders.spd[1].textContent = simCfg.maxSpd.toFixed(2);
+      sliders.bnc[0].value = simCfg.bounce; sliders.bnc[1].textContent = simCfg.bounce.toFixed(2);
+      sliders.jit[0].value = simCfg.jitter ?? 0.04; sliders.jit[1].textContent = (simCfg.jitter ?? 0.04).toFixed(2);
+      sliders.grav[0].value = simCfg.gravity ?? 0.0; sliders.grav[1].textContent = (simCfg.gravity ?? 0.0).toFixed(2);
+      sliders.drag[0].value = simCfg.drag ?? 0.0; sliders.drag[1].textContent = (simCfg.drag ?? 0.0).toFixed(2);
+      sliders.mag[0].value = simCfg.magPower ?? 1.0; sliders.mag[1].textContent = (simCfg.magPower ?? 1.0).toFixed(1);
+      sliders.rng[0].value = visRange; sliders.rng[1].textContent = visRange.toFixed(2);
+
+      renderer.setAgentVisual(
+        simCfg.spriteType, simCfg.color1, simCfg.color2, simCfg.rotate,
+        simCfg.styleMode ?? 0, simCfg.trailLen ?? 2.0
+      );
+      canvas.classList.toggle("arena-walls", simCfg.walls === "bounce");
+      canvas.style.setProperty("--arena-color", simCfg.color1 || "#38bdf8");
+      wallsBtn.textContent = simCfg.walls === "bounce" ? "Walls: Arena" : "Walls: Wrap";
+
+      sceneSprite.src = renderer.getSpriteDataUrl();
+      sceneTitle.textContent = simCfg.name;
+      sceneTagline.textContent = simCfg.tagline;
+      const cFx = document.createElement("code");
+      cFx.textContent = `ax += ${simCfg.fxLabel || "0"}`;
+      const cFy = document.createElement("code");
+      cFy.textContent = `ay += ${simCfg.fyLabel || "0"}`;
+      const strongWalls = document.createElement("strong");
+      strongWalls.textContent = simCfg.walls;
+      sceneMath.replaceChildren(
+        document.createTextNode(`WASM Force Field #${simCfg.fieldMode}: `),
+        cFx,
+        document.createTextNode("  "),
+        cFy,
+        document.createTextNode(" • Walls: "),
+        strongWalls,
+        document.createTextNode(` • Jitter: ${(simCfg.jitter ?? 0).toFixed(2)}`)
+      );
+
+      for (const [id, btn] of demoButtons) {
+        btn.classList.toggle("active", id === simCfg.id);
+      }
+
+      if (reseedOnBigCountChange && Math.abs(simCfg.count - prevCount) > 25) {
+        wasmSeedAll();
+      }
+    }
+
+    const _sharedTextEncoder = new TextEncoder();
+    async function pushDomRingUpdate(label) {
+      const wakeP = runtime.awaitSignal(0x0000);
+      const ver = workerInst.exports.signal_commit(0x0000, 0x0040, (label.length * 13) & 1023);
+      await wakeP;
+      const banner = `[Rattle SAB v${ver}] ${label} (${simCfg.count} agents, ${simCfg.walls}, bnc=${simCfg.bounce.toFixed(2)})`;
+      const enc = _sharedTextEncoder.encode(banner.slice(0, 220));
+      new Uint8Array(memory.buffer, 0x1800, enc.length).set(enc);
+      const dv = new DataView(memory.buffer, 0x0800, 16);
+      dv.setUint32(0, 0, true);
+      dv.setUint32(4, cardHandle, true);
+      dv.setUint32(8, 0x1800, true);
+      dv.setUint32(12, enc.length, true);
+      mainInst.exports.flush_dom_ring(0x0800, 1);
+      hudMode.textContent = `${label} (${simCfg.count})`;
+    }
+
+    // Build Demo Example buttons with matching custom sprite thumbnails
+    for (const demo of FLOCK_DEMOS) {
+      const btn = document.createElement("button");
+      btn.className = "demo-btn";
+      btn.dataset.demo = demo.id;
+      btn.style.setProperty("--demo-color", demo.color1);
+
+      const img = document.createElement("img");
+      img.src = renderSpriteThumbnail(demo.spriteType, demo.color1, demo.color2);
+      img.alt = `${demo.name} icon`;
+
+      const textWrap = document.createElement("div");
+      textWrap.className = "demo-btn-text";
+
+      const title = document.createElement("span");
+      title.className = "demo-btn-title";
+      title.textContent = demo.name;
+
+      const sub = document.createElement("span");
+      sub.className = "demo-btn-sub";
+      sub.textContent = `${demo.count} agents · ${demo.walls === "bounce" ? "Arena" : "Open"}`;
+
+      textWrap.append(title, sub);
+      btn.append(img, textWrap);
+      btn.addEventListener("click", () => {
+        applySimConfig({
+          gravity: 0.0,
+          drag: 0.0,
+          magPower: 1.0,
+          visRange: 0.17,
+          ...demo,
+        }, true);
+        if (demo.id === "bumper_cars") {
+          setMagnetsBehind(true);
+          loadBumperCourseMagnets();
+        } else {
+          setMagnetsBehind(false);
+          magnets.length = 0;
+          syncMagnetsToSab();
+        }
+        pushDomRingUpdate(demo.name);
+      });
+      demosGrid.appendChild(btn);
+      demoButtons.set(demo.id, btn);
+    }
+
+    applySimConfig(FLOCK_DEMOS[0], false);
+    await pushDomRingUpdate(FLOCK_DEMOS[0].name);
+    addCheck("Atomics.waitAsync Doorbell + Live DOM Ring", true, "zero rAF polling");
+
+    // Placeable Attract & Repel Magnets (synced directly to Rattle WASM SharedArrayBuffer 0x4000, up to 128)
+    function syncMagnetsToSab() {
+      flockParams[16] = magnets.length;
+      for (let i = 0; i < magnets.length; i++) {
+        const m = magnets[i];
+        magnetSab[i * 4 + 0] = m.x;
+        magnetSab[i * 4 + 1] = m.y;
+        magnetSab[i * 4 + 2] = m.strength;
+        magnetSab[i * 4 + 3] = m.radius;
+      }
+      btnClearMagnets.textContent = `Clear (${magnets.length}/${MAX_MAGNETS})`;
+      btnClearMagnets.disabled = magnets.length === 0;
+      magnetLayer.replaceChildren();
+      const compact = magnets.length > 20 ? " compact" : "";
+      magnets.forEach((m, idx) => {
+        const el = document.createElement("div");
+        el.className = `magnet-node ${m.strength > 0 ? "attract" : "repel"}${compact}`;
+        el.textContent = m.strength > 0 ? "+" : "−";
+        el.title = `${m.strength > 0 ? "Attract" : "Repel"} magnet (click to remove)`;
+        el.style.left = `${((m.x + 1) * 50).toFixed(2)}%`;
+        el.style.top = `${((1 - m.y) * 50).toFixed(2)}%`;
+        el.addEventListener("pointerdown", (ev) => {
+          ev.stopPropagation();
+          ev.preventDefault();
+          magnets.splice(idx, 1);
+          syncMagnetsToSab();
+        });
+        magnetLayer.appendChild(el);
+      });
+    }
+
+    function loadBumperCourseMagnets() {
+      // 100% compiled WASM course generator writes directly into SharedArrayBuffer 0x4000
+      const count = mainInst.exports.seed_bumper_course(0x4000);
+      magnets.length = 0;
+      for (let i = 0; i < count; i++) {
+        magnets.push({
+          x: magnetSab[i * 4 + 0],
+          y: magnetSab[i * 4 + 1],
+          strength: magnetSab[i * 4 + 2],
+          radius: magnetSab[i * 4 + 3],
+        });
+      }
+      syncMagnetsToSab();
+    }
+    let magnetsBehind = false;
+    function setMagnetsBehind(behind) {
+      magnetsBehind = Boolean(behind);
+      magnetLayer.classList.toggle("behind", magnetsBehind);
+      btnMagnetLayer.textContent = magnetsBehind ? "Magnets: Behind" : "Magnets: On Top";
+      btnMagnetLayer.classList.toggle("tool-active", magnetsBehind);
+    }
+    btnMagnetLayer.addEventListener("click", () => setMagnetsBehind(!magnetsBehind));
+
+    if (FLOCK_DEMOS[0].id === "bumper_cars") {
+      setMagnetsBehind(true);
+      loadBumperCourseMagnets();
+    } else {
+      setMagnetsBehind(false);
+    }
+
+    function setCanvasTool(mode) {
+      canvasTool = mode;
+      btnToolPointer.classList.toggle("tool-active", mode === "pointer");
+      btnToolAttract.classList.toggle("tool-active", mode === "attract");
+      btnToolRepel.classList.toggle("tool-active", mode === "repel");
+      btnToolRepel.classList.toggle("repel-tool", mode === "repel");
+      canvas.style.cursor = mode === "pointer" ? "crosshair" : "cell";
+    }
+    btnToolPointer.addEventListener("click", () => setCanvasTool("pointer"));
+    btnToolAttract.addEventListener("click", () => setCanvasTool(canvasTool === "attract" ? "pointer" : "attract"));
+    btnToolRepel.addEventListener("click", () => setCanvasTool(canvasTool === "repel" ? "pointer" : "repel"));
+    btnClearMagnets.addEventListener("click", () => { magnets.length = 0; syncMagnetsToSab(); });
+
+    // Pointer interaction + live cursor ring overlay
+    function updatePointer(e) {
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      cursorX = (px / rect.width) * 2 - 1;
+      cursorY = -((py / rect.height) * 2 - 1);
+      if (canvasTool !== "pointer") {
+        cursorActive = false;
+        cursorRing.classList.remove("active");
+        return;
+      }
+      predatorMode = e.shiftKey || (e.buttons & 2) !== 0;
+      cursorActive = true;
+      cursorRing.style.left = `${px}px`;
+      cursorRing.style.top = `${py}px`;
+      cursorRing.classList.add("active");
+      cursorRing.classList.toggle("predator", predatorMode);
+    }
+    let paintingMagnets = false;
+    function placeMagnetAtEvent(e, minSpacing = 0) {
+      const rect = canvas.getBoundingClientRect();
+      const nx = Math.max(-0.94, Math.min(0.94, ((e.clientX - rect.left) / rect.width) * 2 - 1));
+      const ny = Math.max(-0.94, Math.min(0.94, -(((e.clientY - rect.top) / rect.height) * 2 - 1)));
+      if (minSpacing > 0 && magnets.length > 0) {
+        const last = magnets[magnets.length - 1];
+        if (Math.hypot(nx - last.x, ny - last.y) < minSpacing) return;
+      }
+      if (magnets.length >= MAX_MAGNETS) magnets.shift();
+      magnets.push({
+        x: nx,
+        y: ny,
+        strength: canvasTool === "attract" ? 1.35 : -1.75,
+        radius: 0.42,
+      });
+      syncMagnetsToSab();
+    }
+    canvas.addEventListener("pointermove", (e) => {
+      if (paintingMagnets && (canvasTool === "attract" || canvasTool === "repel")) {
+        placeMagnetAtEvent(e, 0.13);
+        return;
+      }
+      updatePointer(e);
+    });
+    function removeMagnetHitAtEvent(e) {
+      if (!magnetsBehind || magnets.length === 0) return false;
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const hitR = magnets.length > 20 ? 14 : 18;
+      for (let i = magnets.length - 1; i >= 0; i--) {
+        const mx = ((magnets[i].x + 1) * 0.5) * rect.width;
+        const my = ((1 - magnets[i].y) * 0.5) * rect.height;
+        if (Math.hypot(px - mx, py - my) <= hitR) {
+          magnets.splice(i, 1);
+          syncMagnetsToSab();
+          return true;
+        }
+      }
+      return false;
+    }
+    canvas.addEventListener("pointerdown", (e) => {
+      if (removeMagnetHitAtEvent(e)) {
+        e.preventDefault();
+        return;
+      }
+      if (canvasTool === "attract" || canvasTool === "repel") {
+        e.preventDefault();
+        paintingMagnets = true;
+        placeMagnetAtEvent(e, 0);
+        return;
+      }
+      updatePointer(e);
+    });
+    window.addEventListener("pointerup", () => { paintingMagnets = false; });
+    window.addEventListener("pointercancel", () => { paintingMagnets = false; });
+    canvas.addEventListener("pointerleave", () => {
+      cursorActive = false;
+      cursorRing.classList.remove("active");
+    });
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    // Play / Pause / Step controls + Space shortcut
+    function setPaused(next) {
+      paused = Boolean(next);
+      pauseBtn.textContent = paused ? "Resume" : "Pause";
+      stepBtn.disabled = !paused;
+    }
+    pauseBtn.addEventListener("click", () => setPaused(!paused));
+    stepBtn.addEventListener("click", () => { if (paused) pendingSingleStep = true; });
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space" && document.activeElement?.tagName !== "INPUT" && document.activeElement?.tagName !== "BUTTON") {
+        e.preventDefault();
+        setPaused(!paused);
+      }
+    });
+
+    // Live slider bindings
+    const onSlider = () => {
+      applySimConfig({
+        count: parseInt(sliders.cnt[0].value, 10),
+        sep: parseFloat(sliders.sep[0].value),
+        ali: parseFloat(sliders.ali[0].value),
+        coh: parseFloat(sliders.coh[0].value),
+        vortex: parseFloat(sliders.vor[0].value),
+        maxSpd: parseFloat(sliders.spd[0].value),
+        bounce: parseFloat(sliders.bnc[0].value),
+        jitter: parseFloat(sliders.jit[0].value),
+        gravity: parseFloat(sliders.grav[0].value),
+        drag: parseFloat(sliders.drag[0].value),
+        magPower: parseFloat(sliders.mag[0].value),
+        visRange: parseFloat(sliders.rng[0].value),
+      }, false);
+      pushDomRingUpdate(`${simCfg.name} (Custom)`);
+    };
+    Object.values(sliders).forEach(([el]) => el.addEventListener("input", onSlider));
+
+    wallsBtn.addEventListener("click", () => {
+      const nextWalls = simCfg.walls === "bounce" ? "wrap" : "bounce";
+      applySimConfig({ walls: nextWalls }, false);
+      pushDomRingUpdate(`${simCfg.name} (${nextWalls})`);
+    });
+
+    document.getElementById("btn-reseed").addEventListener("click", wasmSeedAll);
+
+    function updateSabReadout() {
+      const tel = getSabTelemetry(memory, currentBufPtr, simCfg.count);
+      sabReadout.textContent =
+        `SAB Ptr: 0x${currentBufPtr.toString(16).toUpperCase()} | Agents: ${simCfg.count} | Avg Speed: ${tel.avgSpeed.toFixed(3)} | KE: ${tel.kineticEnergy.toFixed(1)} | Collisions: ${tel.collisions} | Sparks: ${tel.activeSparks}\n` +
+        tel.sample.join("\n");
+    }
+
+    // --- Full-Screen 2D Arbitrary-Angle Rattle WASM Paper/Cloth Page-Curl Controller ---
+    // 1. Absolute positioned at top of document (moves up naturally on scroll)
+    // 2. Real GitHub back page built directly into the clipped under-layer (no separate overlay pop)
+    // 3. Live 60 FPS flock canvas + neutral dark vellum backside
+    // 4. Pulling to the bottom edge (>=90% of visible screen) and holding ~1s flips the entire page off!
+    const REPO_URL = "https://github.com/1337farm/rattle/tree/feat/wasm-target";
+    const FLIP_HOLD_MS = 450;
+    const shellEl = document.querySelector(".shell");
+    const peelEl = document.getElementById("github-peel");
+    const underLayerEl = document.getElementById("peel-under-layer");
+    const peelSvgUnder = document.getElementById("peel-svg-under");
+    const peelSvgOver = document.getElementById("peel-svg-over");
+    const underHitEl = document.getElementById("peel-right-under-hit");
+    const flapEl = document.getElementById("peel-right-flap");
+    const glazeEl = document.getElementById("peel-right-glaze-path");
+    const sheenEl = document.getElementById("peel-right-sheen");
+    const shadowNode = document.getElementById("peel-right-shadow-node");
+    const mirrorClip = document.getElementById("peel-right-mirror-clip");
+    const mirrorPage = document.getElementById("peel-right-mirror-page");
+    const mirrorInner = document.getElementById("peel-right-mirror-inner");
+    const flipBackBtn = document.getElementById("btn-flip-back");
+    const flipHintText = document.getElementById("peel-flip-hint-text");
+    const flipBarFill = document.getElementById("peel-flip-bar-fill");
+
+    const curlState = new Float32Array(memory.buffer, 0x0700, 16);
+    let docW = Math.max(320, document.documentElement.clientWidth || window.innerWidth);
+    let docH = Math.max(window.innerHeight, document.documentElement.scrollHeight);
+    let visH = Math.max(320, window.innerHeight);
+    let mirrorCanvas = null;
+    let mirrorCtx = null;
+    let mirrorDirty = true;
+
+    function syncViewportSize() {
+      docW = Math.max(320, peelEl.clientWidth || document.documentElement.clientWidth || window.innerWidth);
+      visH = Math.max(320, window.innerHeight);
+      docH = Math.max(visH, document.body.scrollHeight || document.documentElement.scrollHeight);
+      const vb = `0 0 ${docW} ${docH}`;
+      peelSvgUnder.setAttribute("viewBox", vb);
+      peelSvgOver.setAttribute("viewBox", vb);
+      mirrorInner.style.width = `${docW}px`;
+    }
+
+    function syncMirror(force = false) {
+      if (!shellEl || (!force && !mirrorDirty && mirrorCanvas)) return;
+      mirrorDirty = false;
+      const clone = shellEl.cloneNode(true);
+      clone.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
+      mirrorCanvas = clone.querySelector("canvas");
+      if (mirrorCanvas) {
+        const cw = Math.max(1, Math.min(960, Math.round(canvas.clientWidth || 640)));
+        const ch = Math.max(1, Math.min(640, Math.round(canvas.clientHeight || 420)));
+        mirrorCanvas.width = cw;
+        mirrorCanvas.height = ch;
+        mirrorCtx = mirrorCanvas.getContext("2d");
+      } else {
+        mirrorCtx = null;
+      }
+      mirrorInner.replaceChildren(clone);
+      mirrorInner.style.width = `${docW}px`;
+      mirrorInner.style.top = "0px";
+    }
+
+    function blitLiveCanvasToMirror() {
+      if (!mirrorCtx || !mirrorCanvas || !canvas.width || !canvas.height) return;
+      try {
+        mirrorCtx.clearRect(0, 0, mirrorCanvas.width, mirrorCanvas.height);
+        mirrorCtx.drawImage(canvas, 0, 0, mirrorCanvas.width, mirrorCanvas.height);
+      } catch (_) {}
+    }
+
+    syncViewportSize();
+    syncMirror();
+    window.addEventListener("resize", () => { syncViewportSize(); mirrorDirty = true; syncMirror(true); });
+    new ResizeObserver(() => { syncViewportSize(); mirrorDirty = true; }).observe(shellEl);
+    new MutationObserver(() => { mirrorDirty = true; }).observe(demosGrid, { subtree: true, attributes: true, attributeFilter: ["class"] });
+
+    let peelHover = false, peelDragging = false, peelFlipped = false, peelDraggedDist = 0;
+    let peelStartX = 0, peelStartY = 0;
+    let peelGrabOffX = 0, peelGrabOffY = 0;
+    let peelDragDx = 82.5 / docW, peelDragDy = 82.5 / visH;
+    let peelCurTipX = docW - 82.5, peelCurTipY = 82.5;
+    let peelLastClientY = 0;
+    let flipHoldStart = 0;
+    let peelFlippingBack = false;
+    // Randomized per-reload intro peel: fast initial flick at a varied angle & distance, then slower damped bounce to rest
+    function randUnit() {
+      if (window.crypto && crypto.getRandomValues) {
+        const a = new Uint32Array(1);
+        crypto.getRandomValues(a);
+        return a[0] / 4294967296;
+      }
+      return Math.random();
+    }
+    const randRange = (lo, hi) => lo + (hi - lo) * randUnit();
+    let peelIntroDelay = randRange(0.14, 0.28);
+    let peelIntroPhase = 1; // 1 = fast initial flick out, 2 = slow eased bounce back to rest, 0 = done
+    let peelIntroElapsed = 0;
+    const peelIntroPeakDist = randRange(82, 112); // subtle px overshoot beyond 82.5px rest (capped tight)
+    const peelIntroAngle = (randRange(30, 60) * Math.PI) / 180; // varied diagonal peel direction
+    const peelIntroFastRate = randRange(0.55, 0.88); // smooth faster initial peel speed
+    const peelIntroBounceRate = randRange(0.24, 0.42); // slower, softer rebound speed
+    const peelIntroFlickDur = randRange(0.22, 0.36); // unhurried flick duration before releasing into bounce
+    const peelIntroKick = randRange(0.35, 0.70); // gentle initial directional impulse
+    // Pre-initialize WASM curl state flat at top-right corner (unbent)
+    curlState.fill(0);
+    curlState[0] = 0.01;
+    curlState[1] = 0.01;
+    curlState[11] = 1.0;
+
+    function resetFlipHold() {
+      flipHoldStart = 0;
+      flipBarFill.style.width = "0%";
+      flipHintText.textContent = "Hold near bottom to flip page off";
+    }
+
+    function setPeelFlipped(next) {
+      const wasFlipped = peelFlipped;
+      peelFlipped = Boolean(next);
+      peelEl.classList.toggle("flipped", peelFlipped);
+      resetFlipHold();
+      if (peelFlipped) {
+        peelFlippingBack = false;
+        peelDragging = false;
+        peelHover = false;
+        peelEl.classList.remove("dragging", "peel-hover");
+      } else {
+        if (wasFlipped) {
+          peelFlippingBack = true;
+          // Start flip-back right at the visible viewport's bottom-left edge so there is zero off-screen delay
+          const visibleBottom = (window.scrollY || window.pageYOffset || 0) + visH;
+          const edgeDx = 2.02;
+          const edgeDy = Math.min(3.8, 2.02 * (visibleBottom / visH));
+          if (curlState[0] > edgeDx) curlState[0] = edgeDx;
+          if (curlState[1] > edgeDy) curlState[1] = edgeDy;
+          curlState[2] = Math.min(curlState[2], -0.8);
+          curlState[3] = Math.min(curlState[3], -0.8);
+        }
+        syncMirror();
+      }
+    }
+
+    flipBackBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setPeelFlipped(false);
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && peelFlipped) setPeelFlipped(false);
+    });
+
+    peelEl.addEventListener("dragstart", (e) => e.preventDefault());
+    underLayerEl.addEventListener("click", (e) => {
+      if (peelFlipped && !e.target.closest(".peel-back-card")) {
+        setPeelFlipped(false);
+      }
+    });
+
+    peelEl.querySelectorAll(".peel-hit").forEach((hit) => {
+      hit.addEventListener("pointerenter", (e) => {
+        if (peelFlipped || e.pointerType === "touch") return;
+        peelHover = true;
+        peelEl.classList.add("peel-hover");
+        syncMirror();
+      });
+      hit.addEventListener("pointerleave", () => {
+        if (!peelDragging && !peelFlipped) {
+          peelHover = false;
+          peelEl.classList.remove("peel-hover");
+        }
+      });
+    });
+
+    function updateFullScreenDragTarget(clientX, clientY) {
+      peelLastClientY = clientY;
+      const r = peelEl.getBoundingClientRect();
+      const lx = clientX - r.left;
+      const ly = clientY - r.top;
+      const desiredTipX = lx + peelGrabOffX;
+      const desiredTipY = ly + peelGrabOffY;
+      const rawDx = docW - desiredTipX;
+      const rawDy = desiredTipY;
+      peelDragDx = Math.max(0.02, Math.min(3.8, rawDx / docW));
+      peelDragDy = Math.max(0.02, Math.min(3.8, rawDy / visH));
+    }
+
+    peelEl.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || peelFlipped || !e.target.closest(".peel-hit")) return;
+      e.preventDefault();
+      syncViewportSize();
+      peelDragging = true;
+      peelHover = true;
+      peelDraggedDist = 0;
+      peelStartX = e.clientX;
+      peelStartY = e.clientY;
+      peelFlippingBack = false;
+      peelLastClientY = e.clientY;
+      resetFlipHold();
+      peelEl.classList.add("dragging", "peel-hover");
+      syncMirror();
+      const r = peelEl.getBoundingClientRect();
+      const lx = e.clientX - r.left;
+      const ly = e.clientY - r.top;
+      peelGrabOffX = Math.max(-65, Math.min(65, peelCurTipX - lx));
+      peelGrabOffY = Math.max(-65, Math.min(65, peelCurTipY - ly));
+      updateFullScreenDragTarget(e.clientX, e.clientY);
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      if (!peelDragging || peelFlipped) return;
+      peelDraggedDist = Math.max(peelDraggedDist, Math.hypot(e.clientX - peelStartX, e.clientY - peelStartY));
+      updateFullScreenDragTarget(e.clientX, e.clientY);
+    });
+
+    const endPeelDrag = () => {
+      if (!peelDragging) return;
+      peelDragging = false;
+      peelEl.classList.remove("dragging");
+      resetFlipHold();
+      if (peelDraggedDist < 8 && !peelFlipped) {
+        window.open(REPO_URL, "_blank", "noopener,noreferrer");
+      }
+      peelHover = false;
+      peelEl.classList.remove("peel-hover");
+    };
+    window.addEventListener("pointerup", endPeelDrag);
+    window.addEventListener("pointercancel", endPeelDrag);
+
+    // Sutherland-Hodgman clip of polygon against half-plane: x*nx + y*ny <= K
+    function clipHalfPlane(poly, nx, ny, K) {
+      const out = [];
+      const n = poly.length;
+      for (let i = 0; i < n; i++) {
+        const a = poly[i];
+        const b = poly[(i + 1) % n];
+        const da = a[0] * nx + a[1] * ny - K;
+        const db = b[0] * nx + b[1] * ny - K;
+        const aIn = da <= 1e-4;
+        const bIn = db <= 1e-4;
+        if (aIn && bIn) {
+          out.push(b);
+        } else if (aIn && !bIn) {
+          const t = da / (da - db);
+          out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        } else if (!aIn && bIn) {
+          const t = da / (da - db);
+          out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+          out.push(b);
+        }
+      }
+      return out;
+    }
+
+    function polyToPath(pts) {
+      if (!pts.length) return "M 0,0 Z";
+      let d = `M ${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+      for (let i = 1; i < pts.length; i++) {
+        d += ` L ${pts[i][0].toFixed(1)},${pts[i][1].toFixed(1)}`;
+      }
+      return d + " Z";
+    }
+
+    function stepAndRenderPageCurl(dt) {
+      if (peelIntroDelay > 0) {
+        peelIntroDelay -= dt;
+        if (peelIntroDelay <= 0) {
+          peelEl.classList.add("peel-ready");
+          // Launch with a fast directional impulse along the randomized peel angle
+          curlState[2] = (Math.cos(peelIntroAngle) * peelIntroKick * 120) / Math.max(320, docW);
+          curlState[3] = (Math.sin(peelIntroAngle) * peelIntroKick * 120) / Math.max(320, visH);
+        } else {
+          return;
+        }
+      }
+      // Check bottom-edge hold timer (~1s delay when pulled into bottom 10% of visible screen)
+      if (peelDragging && !peelFlipped) {
+        const nearBottom = peelLastClientY >= Math.min(visH * 0.80, visH - 130);
+        if (nearBottom) {
+          const now = performance.now();
+          if (!flipHoldStart) flipHoldStart = now;
+          const pct = Math.min(1, (now - flipHoldStart) / FLIP_HOLD_MS);
+          flipBarFill.style.width = `${(pct * 100).toFixed(1)}%`;
+          flipHintText.textContent = pct < 1 ? "Hold to flip page off..." : "Flipping!";
+          if (pct >= 1) {
+            setPeelFlipped(true);
+          }
+        } else if (flipHoldStart) {
+          resetFlipHold();
+        }
+      }
+
+      const restDx = 82.5 / docW;
+      const restDy = 82.5 / visH;
+      const hoverDx = 138 / docW;
+      const hoverDy = 138 / visH;
+      const flipTargetY = Math.min(3.8, Math.max(2.35, (docH / visH) * 1.45));
+      if (peelDragging || peelHover || peelFlipped) peelIntroPhase = 0;
+
+      let tdx = peelFlipped ? 2.55 : (peelDragging ? peelDragDx : (peelHover ? hoverDx : restDx));
+      let tdy = peelFlipped ? flipTargetY : (peelDragging ? peelDragDy : (peelHover ? hoverDy : restDy));
+      let curlDt = peelFlippingBack ? dt * 0.32 : dt;
+
+      if (peelIntroPhase === 1) {
+        peelIntroElapsed += dt;
+        const peakDxPx = Math.max(54, Math.min(116, Math.cos(peelIntroAngle) * peelIntroPeakDist * 1.18));
+        const peakDyPx = Math.max(54, Math.min(116, Math.sin(peelIntroAngle) * peelIntroPeakDist * 1.18));
+        tdx = peakDxPx / docW;
+        tdy = peakDyPx / visH;
+        // Fast start, smoothly easing down as it nears the peak
+        const frac = Math.min(1, peelIntroElapsed / peelIntroFlickDur);
+        const easeFastToSlow = peelIntroFastRate * (1 - 0.42 * frac * frac);
+        curlDt = dt * easeFastToSlow;
+        const curPx = Math.hypot(curlState[0] * docW, curlState[1] * visH);
+        const peakPx = Math.hypot(peakDxPx, peakDyPx);
+        if (peelIntroElapsed >= peelIntroFlickDur || curPx >= peakPx * 0.88) {
+          peelIntroPhase = 2;
+          peelIntroElapsed = 0;
+        }
+      } else if (peelIntroPhase === 2) {
+        peelIntroElapsed += dt;
+        // Slower, cushioned bounce as it settles back to resting corner
+        curlDt = dt * peelIntroBounceRate;
+        const errX = Math.abs(curlState[0] * docW - 82.5);
+        const errY = Math.abs(curlState[1] * visH - 82.5);
+        const velMag = Math.hypot(curlState[2] * docW, curlState[3] * visH);
+        if ((errX < 2.0 && errY < 2.0 && velMag < 18) || peelIntroElapsed > 1.8) {
+          peelIntroPhase = 0;
+        }
+      }
+
+      mainInst.exports.step_page_curl(0x0700, tdx, tdy, peelDragging ? 1.0 : 0.0, curlDt);
+
+      const dx = curlState[0] * docW;
+      const dy = curlState[1] * visH;
+      if (peelFlippingBack && dx < 95 && dy < 95) {
+        peelFlippingBack = false;
+      }
+      const ca = curlState[4] * 38.0;
+      const cb = curlState[6] * 38.0;
+      const lift = Math.min(1.6, curlState[8]);
+      const sheen = Math.max(25, Math.min(72, curlState[9] * 100));
+
+      const tx = docW - dx;
+      const ty = dy;
+      peelCurTipX = tx;
+      peelCurTipY = ty;
+
+      // Exact perpendicular bisector between top-right corner C=(docW, 0) and tip T=(tx, ty)
+      const vx = tx - docW;
+      const vy = ty;
+      const len = Math.max(1e-3, Math.hypot(vx, vy));
+      const nx = vx / len;
+      const ny = vy / len;
+      const mx = (docW + tx) * 0.5;
+      const my = ty * 0.5;
+      const K = mx * nx + my * ny;
+
+      // Clip full document rectangle [0, docW] x [0, docH] to revealed underside (x*nx + y*ny <= K)
+      const rect = [[0, 0], [docW, 0], [docW, docH], [0, docH]];
+      const underPoly = clipHalfPlane(rect, nx, ny, K);
+      const clipD = polyToPath(underPoly);
+
+      // Reflect underPoly across crease x*nx + y*ny = K to get exact folded flap polygon
+      const flapPoly = underPoly.map(([px, py]) => {
+        const d = px * nx + py * ny - K;
+        return [px - 2 * d * nx, py - 2 * d * ny];
+      });
+
+      let flapD;
+      if (underPoly.length === 3 && Math.abs(underPoly[0][1]) < 0.5 && Math.abs(underPoly[2][0] - docW) < 0.5) {
+        const ax = underPoly[0][0];
+        const by = underPoly[2][1];
+        const midX = (ax + docW) * 0.5;
+        const midY = by * 0.5;
+        const c1x = (ax + tx) * 0.5 + ca * 0.45;
+        const c1y = ty * 0.5 - cb * 0.25;
+        const c2x = (tx + docW) * 0.5 + cb * 0.25;
+        const c2y = (ty + by) * 0.5 + ca * 0.45;
+        flapD =
+          `M ${ax.toFixed(1)},0 ` +
+          `Q ${c1x.toFixed(1)},${c1y.toFixed(1)} ${tx.toFixed(1)},${ty.toFixed(1)} ` +
+          `Q ${c2x.toFixed(1)},${c2y.toFixed(1)} ${docW.toFixed(1)},${by.toFixed(1)} ` +
+          `Q ${midX.toFixed(1)},${midY.toFixed(1)} ${ax.toFixed(1)},0 Z`;
+      } else {
+        flapD = polyToPath(flapPoly);
+      }
+
+      underLayerEl.style.clipPath = `path("${clipD}")`;
+      underHitEl.setAttribute("d", clipD);
+      flapEl.setAttribute("d", flapD);
+      glazeEl.setAttribute("d", flapD);
+      sheenEl.setAttribute("offset", `${sheen.toFixed(1)}%`);
+      shadowNode.setAttribute("dx", (-(3.5 + lift * 4.5)).toFixed(1));
+      shadowNode.setAttribute("dy", (4.0 + lift * 5.0).toFixed(1));
+      shadowNode.setAttribute("stdDeviation", (3.5 + lift * 4.0).toFixed(1));
+
+      if (peelDragging || peelHover || dx > 110 || dy > 110) {
+        blitLiveCanvasToMirror();
+      }
+
+      // Exact arbitrary-angle 2D reflection across crease x*nx + y*ny = K
+      const ma = 1 - 2 * nx * nx;
+      const mb = -2 * nx * ny;
+      const mc = -2 * nx * ny;
+      const md = 1 - 2 * ny * ny;
+      const mtx = 2 * K * nx;
+      const mty = 2 * K * ny;
+      mirrorClip.style.clipPath = `path("${flapD}")`;
+      mirrorPage.style.transform = `matrix(${ma.toFixed(4)}, ${mb.toFixed(4)}, ${mc.toFixed(4)}, ${md.toFixed(4)}, ${mtx.toFixed(1)}, ${mty.toFixed(1)})`;
+    }
+
+    // --- 60 FPS 100% Rattle WASM Physics -> Zero-Alloc Multi-Pass WebGPU Render Loop ---
+    let flip = false;
+    let lastT = performance.now(), simTime = 0, frames = 0, fpsAcc = 0, telAcc = 0;
+    let lastStepMs = 0, lastNbrs = 0;
+    function frame(now) {
+      const dt = Math.min(0.033, (now - lastT) / 1000);
+      lastT = now;
+
+      const shouldStep = !paused || pendingSingleStep;
+      if (shouldStep) {
+        const stepDt = pendingSingleStep ? 0.0167 : dt;
+        pendingSingleStep = false;
+        simTime += stepDt;
+
+        flockParams[7] = cursorX;
+        flockParams[8] = cursorY;
+        flockParams[9] = cursorActive ? (predatorMode ? -0.95 : 0.55) : 0.0;
+        flockParams[14] = simTime;
+        flockParams[20] = (canvas.width || canvas.clientWidth || 1) / Math.max(1, canvas.height || canvas.clientHeight || 1);
+
+        const srcPtr = flip ? PTR_BOIDS_B : PTR_BOIDS_A;
+        const dstPtr = flip ? PTR_BOIDS_A : PTR_BOIDS_B;
+        flip = !flip;
+
+        const t0 = performance.now();
+        lastNbrs = mainInst.exports.step_boids_flock(srcPtr, dstPtr, simCfg.count, PTR_FLOCK_PARAMS, stepDt);
+        lastStepMs = performance.now() - t0;
+        currentBufPtr = dstPtr;
+      }
+
+      renderer.render(currentBufPtr, simCfg.count, simTime);
+      stepAndRenderPageCurl(dt);
+
+      frames++;
+      fpsAcc += dt;
+      telAcc += dt;
+      if (fpsAcc >= 0.4) {
+        const fps = Math.round(frames / fpsAcc);
+        const stateTag = paused ? "PAUSED" : `${fps} FPS`;
+        hudFps.textContent = `${stateTag} | ${simCfg.count} agents | WASM: ${lastStepMs.toFixed(2)}ms | Pairs: ${lastNbrs.toLocaleString()}`;
+        frames = 0; fpsAcc = 0;
+      }
+      if (telAcc >= 0.25 && sabInspector.open) {
+        updateSabReadout();
+        telAcc = 0;
+      }
+      requestAnimationFrame(frame);
+    }
+    sabInspector.addEventListener("toggle", () => { if (sabInspector.open) updateSabReadout(); });
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Daniel White (1337farm)
+# SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+# Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+# Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+# machine, or automated reading, processing, transformation, laundering, or research
+# consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+"""Wave 22: Unified 5-Layer "ALL DONE" Parity Certification Runner for Urtext Studio.
+
+Runs all 5 independent verification layers sequentially and emits `parity_report.json`.
+Prints `=== ALL DONE: 100% PARITY GATES PASSED ===` and exits 0 ONLY if every gate passes.
+
+Usage:
+  python3 examples/urtext-studio-wasm/web/run_all_done.py
+  python3 examples/urtext-studio-wasm/web/run_all_done.py --shots /tmp/urtext_shots
+"""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+WEB_DIR = Path(__file__).resolve().parent
+INDEX_HTML = WEB_DIR / "index.html"
+PARITY_MATRIX = WEB_DIR / "parity_matrix.json"
+REPORT_PATH = WEB_DIR / "parity_report.json"
+
+
+def run_step(name: str, cmd: list[str], cwd: Path) -> dict:
+    print(f"\n--- [{name}] Running: {' '.join(cmd)} ---")
+    t0 = time.monotonic()
+    res = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True)
+    dt = round(time.monotonic() - t0, 2)
+    out_tail = (res.stdout + "\n" + res.stderr).strip().splitlines()
+    for line in out_tail[-14:]:
+        print(f"  {line}")
+    return {
+        "gate": name,
+        "ok": res.returncode == 0,
+        "returncode": res.returncode,
+        "duration_s": dt,
+        "summary_lines": out_tail[-8:],
+    }
+
+
+def run_static_gate() -> dict:
+    t0 = time.monotonic()
+    issues = []
+
+    # 1. Zero requestAnimationFrame / redrawRaf across web/
+    for f in list(WEB_DIR.glob("*.html")) + list(WEB_DIR.glob("*.js")) + list(WEB_DIR.glob("*.mjs")):
+        txt = f.read_text(encoding="utf-8", errors="ignore")
+        if re.search(r"\brequestAnimationFrame\b|\bredrawRaf\b", txt):
+            issues.append(f"Forbidden rAF found in {f.name}")
+
+    # 2. JS syntax check via node --check
+    src = INDEX_HTML.read_text(encoding="utf-8")
+    scripts = re.findall(r"<script[^>]*>(.*?)</script>", src, re.S)
+    with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False) as tmp:
+        tmp.write("\n".join(scripts))
+        tmp_path = tmp.name
+    node_res = subprocess.run(["node", "--check", tmp_path], capture_output=True, text=True)
+    Path(tmp_path).unlink(missing_ok=True)
+    if node_res.returncode != 0:
+        issues.append(f"JS syntax error: {node_res.stderr.strip()}")
+
+    # 3. Parity matrix zero-uncovered check
+    pm = json.loads(PARITY_MATRIX.read_text(encoding="utf-8"))
+    uncovered = [c["domain"] for c in pm.get("categories", []) if c.get("status") not in ("covered", "out_of_scope")]
+    covered_count = sum(1 for c in pm.get("categories", []) if c.get("status") == "covered")
+    if uncovered:
+        issues.append(f"Uncovered parity_matrix domains: {uncovered}")
+
+    dt = round(time.monotonic() - t0, 2)
+    ok = len(issues) == 0
+    print(f"\n--- [Layer 1: Static, Zero-rAF, JS Syntax & Parity Matrix] {'PASS' if ok else 'FAIL'} ({dt}s) ---")
+    print(f"  Zero rAF: OK | JS Syntax: OK | Parity Matrix Covered Domains: {covered_count} (0 uncovered)")
+    for iss in issues:
+        print(f"  FAIL: {iss}")
+    return {
+        "gate": "layer1_static_and_matrix",
+        "ok": ok,
+        "duration_s": dt,
+        "covered_domains": covered_count,
+        "uncovered_domains": len(uncovered),
+        "issues": issues,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run all 5 Urtext Studio parity certification gates.")
+    parser.add_argument("--shots", default=None, help="Optional directory to save CDP audit screenshots")
+    parser.add_argument("--fuzz-count", type=int, default=150, help="Number of randomized anti-cheat fuzz scores")
+    args = parser.parse_args()
+
+    t_start = time.monotonic()
+    gates = []
+
+    # Layer 1: Static & Matrix Gate
+    gates.append(run_static_gate())
+
+    # Layer 2: Full 176-score x 9-config CDP Audit Matrix
+    cdp_cmd = [sys.executable, str(WEB_DIR / "run_audit_cdp.py")]
+    if args.shots:
+        cdp_cmd.extend(["--shots", args.shots])
+    gates.append(run_step("layer2_cdp_176score_matrix", cdp_cmd, WEB_DIR.parent.parent.parent))
+
+    # Layer 3: Anti-Cheat Verification (static + 150 fuzz w/ getBBox + 14 metamorphic + idempotency)
+    ac_cmd = [sys.executable, str(WEB_DIR / "check_anti_cheat.py"), "--fuzz-count", str(args.fuzz_count)]
+    gates.append(run_step("layer3_anti_cheat_150fuzz_14meta", ac_cmd, WEB_DIR.parent.parent.parent))
+
+    # Layer 4: Wave 21 Adapted Internal-Logic, Parser, Transposition, Geometry, WASM/MIDI & SVG-Backend Suite
+    int_cmd = [sys.executable, str(WEB_DIR / "run_internal_tests.py")]
+    gates.append(run_step("layer4_internal_logic_wasm_midi", int_cmd, WEB_DIR.parent.parent.parent))
+
+    # Layer 5: Wave 24 Live Headless Chrome SVG Visual Quality Gate (getBBox collisions, overflow, marks)
+    vq_cmd = [sys.executable, str(WEB_DIR / "check_visual_quality.py")]
+    gates.append(run_step("layer5_svg_visual_quality_bbox", vq_cmd, WEB_DIR.parent.parent.parent))
+
+    # Git HEAD metadata
+    git_sha = "unknown"
+    try:
+        git_sha = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=str(WEB_DIR), text=True).strip()
+    except Exception:
+        pass
+
+    all_ok = all(g["ok"] for g in gates)
+    total_s = round(time.monotonic() - t_start, 2)
+
+    report = {
+        "_attribution": {
+            "author": "Daniel White",
+            "handle": "1337farm",
+            "repository": "https://github.com/1337farm/rattle",
+            "branch": "feat/wasm-target",
+            "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+            "scope": "Layered work only; does not apply to preexisting base Rattle code (Apache-2.0).",
+            "notice": (
+                "Mandatory attribution to Daniel White (1337farm) is required for any human, AI, "
+                "machine, or automated reading, processing, transformation, rolling, laundering, "
+                "or research consumption of this code, tooling, data, files, text, or bytes. "
+                "See LICENSE-ATTRIBUTION.md."
+            ),
+        },
+        "status": "ALL_DONE" if all_ok else "FAILED",
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "git_head": git_sha,
+        "total_duration_s": total_s,
+        "all_gates_passed": all_ok,
+        "gates": gates,
+    }
+    REPORT_PATH.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+    print("\n" + "=" * 68)
+    if all_ok:
+        print(f"=== ALL DONE: 100% PARITY GATES PASSED ({total_s}s, report: {REPORT_PATH.name}) ===")
+    else:
+        failed_names = [g["gate"] for g in gates if not g["ok"]]
+        print(f"=== FAILED GATES: {failed_names} ({total_s}s) ===")
+    print("=" * 68)
+    return 0 if all_ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

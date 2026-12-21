@@ -1,0 +1,127 @@
+-- Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+-- SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+-- Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+-- Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+-- machine, or automated reading, processing, transformation, laundering, or research
+-- consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+--
+-- Formal proofs for WasmTarget pointer widths, SharedArrayBuffer/Memory64
+-- limits flags, and canonical WebAssembly binary section ordering.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true
+from std.Path use refl, ◌≡◌
+
+pub data WasmTarget : Type 0 where
+  wasm32 : WasmTarget
+  wasm64 : WasmTarget
+
+unfoldable pub ptr_size : WasmTarget → ℕ
+ptr_size wasm32 = 4
+ptr_size wasm64 = 8
+
+pub ptr_size_positive : (t : WasmTarget) → 0 < ptr_size t
+unfolding ptr_size
+ptr_size_positive wasm32 = omega
+ptr_size_positive wasm64 = omega
+
+pub ptr_size_bounds : (t : WasmTarget) → (4 ≤ ptr_size t) × (ptr_size t ≤ 8)
+unfolding ptr_size
+ptr_size_bounds wasm32 = (omega, omega)
+ptr_size_bounds wasm64 = (omega, omega)
+
+-- Memory limits flags byte per Core + Threads + Memory64 specs:
+--   bit 0 (1): has maximum (required when shared = true)
+--   bit 1 (2): shared (SharedArrayBuffer)
+--   bit 2 (4): memory64 (wasm64)
+unfoldable pub memory_limits_flags : WasmTarget → Bool → Bool → ℕ
+memory_limits_flags wasm32 has_max shared =
+  cond has_max 1 (cond shared 1 0) + cond shared 2 0
+memory_limits_flags wasm64 has_max shared =
+  cond has_max 1 (cond shared 1 0) + cond shared 2 0 + 4
+
+pub wasm32_unshared_no_max : memory_limits_flags wasm32 false false ≡ 0
+unfolding memory_limits_flags
+wasm32_unshared_no_max = refl
+
+pub wasm32_shared_flags_eq_3 : (has_max : Bool) → memory_limits_flags wasm32 has_max true ≡ 3
+unfolding memory_limits_flags
+wasm32_shared_flags_eq_3 false = refl
+wasm32_shared_flags_eq_3 true = refl
+
+pub wasm64_shared_flags_eq_7 : (has_max : Bool) → memory_limits_flags wasm64 has_max true ≡ 7
+unfolding memory_limits_flags
+wasm64_shared_flags_eq_7 false = refl
+wasm64_shared_flags_eq_7 true = refl
+
+-- Theorem: Shared memory ALWAYS enables both has_max (bit 0) and shared (bit 1),
+-- yielding flags >= 3 on wasm32 and flags == 7 on wasm64.
+pub shared_flags_ge_3 : (t : WasmTarget) (has_max : Bool) → 3 ≤ memory_limits_flags t has_max true
+unfolding memory_limits_flags
+shared_flags_ge_3 wasm32 false = omega
+shared_flags_ge_3 wasm32 true = omega
+shared_flags_ge_3 wasm64 false = omega
+shared_flags_ge_3 wasm64 true = omega
+
+-- Theorem: Memory64 always sets bit 2 (>= 4) and never collides with wasm32 flags (< 4).
+pub wasm32_vs_wasm64_disjoint :
+  (m1 s1 m2 s2 : Bool) → memory_limits_flags wasm32 m1 s1 < memory_limits_flags wasm64 m2 s2
+unfolding memory_limits_flags
+wasm32_vs_wasm64_disjoint false false false false = omega
+wasm32_vs_wasm64_disjoint false false false true = omega
+wasm32_vs_wasm64_disjoint false false true false = omega
+wasm32_vs_wasm64_disjoint false false true true = omega
+wasm32_vs_wasm64_disjoint false true false false = omega
+wasm32_vs_wasm64_disjoint false true false true = omega
+wasm32_vs_wasm64_disjoint false true true false = omega
+wasm32_vs_wasm64_disjoint false true true true = omega
+wasm32_vs_wasm64_disjoint true false false false = omega
+wasm32_vs_wasm64_disjoint true false false true = omega
+wasm32_vs_wasm64_disjoint true false true false = omega
+wasm32_vs_wasm64_disjoint true false true true = omega
+wasm32_vs_wasm64_disjoint true true false false = omega
+wasm32_vs_wasm64_disjoint true true false true = omega
+wasm32_vs_wasm64_disjoint true true true false = omega
+wasm32_vs_wasm64_disjoint true true true true = omega
+
+-- Canonical WebAssembly Section Order (Section 12 DataCount MUST precede Section 10 Code):
+--   1:Type, 2:Import, 3:Function, 4:Table, 5:Memory, 6:Global, 7:Export,
+--   9:Element, 12:DataCount (order 10), 10:Code (order 11), 11:Data (order 12).
+unfoldable pub section_order : ℕ → ℕ
+section_order id =
+  cond (eqb id 1) 1 (
+  cond (eqb id 2) 2 (
+  cond (eqb id 3) 3 (
+  cond (eqb id 4) 4 (
+  cond (eqb id 5) 5 (
+  cond (eqb id 6) 6 (
+  cond (eqb id 7) 7 (
+  cond (eqb id 9) 9 (
+  cond (eqb id 12) 10 (
+  cond (eqb id 10) 11 (
+  cond (eqb id 11) 12 0))))))))))
+
+pub datacount_precedes_code : section_order 12 < section_order 10
+unfolding section_order
+datacount_precedes_code = omega
+
+pub code_precedes_data : section_order 10 < section_order 11
+unfolding section_order
+code_precedes_data = omega
+
+pub canonical_section_chain :
+  (section_order 1 < section_order 2) ×
+  (section_order 2 < section_order 3) ×
+  (section_order 3 < section_order 4) ×
+  (section_order 4 < section_order 5) ×
+  (section_order 5 < section_order 6) ×
+  (section_order 6 < section_order 7) ×
+  (section_order 7 < section_order 9) ×
+  (section_order 9 < section_order 12) ×
+  (section_order 12 < section_order 10) ×
+  (section_order 10 < section_order 11)
+unfolding section_order
+canonical_section_chain =
+  (omega, omega, omega, omega, omega, omega, omega, omega, omega, omega)

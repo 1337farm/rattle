@@ -1,0 +1,193 @@
+-- Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+-- SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+-- Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+-- Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+-- machine, or automated reading, processing, transformation, laundering, or research
+-- consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+--
+-- Machine-checked SharedArrayBuffer Memory Map & Non-Overlap Proofs.
+-- Proves that every region in the Rattle WASM linear memory layout is non-empty,
+-- strictly ordered (pairwise disjoint with zero aliasing), and fits strictly
+-- inside the 8-page (524,288-byte) initial SharedArrayBuffer.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+
+pub record Region : Type 0 where
+  pub lo : ℕ
+  pub hi : ℕ
+  pub non_empty : lo < hi
+
+abbrev pub disjoint : Region → Region → Type 0
+disjoint a b = a.hi ≤ b.lo
+
+-- Initial SharedArrayBuffer size: 8 pages * 65536 bytes = 524288 bytes (0x80000)
+unfoldable pub sab_initial_bytes : ℕ
+sab_initial_bytes = 524288
+
+-- Every region in rattle_dom_showcase.wasm SharedArrayBuffer:
+unfoldable pub reg_ctrl : Region
+reg_ctrl = record { lo = 0; hi = 64; non_empty = omega }
+
+unfoldable pub reg_dirty_l1 : Region
+reg_dirty_l1 = record { lo = 64; hi = 1024; non_empty = omega }
+
+unfoldable pub reg_simd : Region
+reg_simd = record { lo = 1024; hi = 1536; non_empty = omega }
+
+unfoldable pub reg_flock_params : Region
+reg_flock_params = record { lo = 1536; hi = 1632; non_empty = omega }
+
+unfoldable pub reg_telemetry : Region
+reg_telemetry = record { lo = 1664; hi = 1688; non_empty = omega }
+
+-- Dual-corner page-curl states: right corner (0x0700..0x0740) & left corner (0x0740..0x0780)
+unfoldable pub reg_page_curl_r : Region
+reg_page_curl_r = record { lo = 1792; hi = 1856; non_empty = omega }
+
+unfoldable pub reg_page_curl_l : Region
+reg_page_curl_l = record { lo = 1856; hi = 1920; non_empty = omega }
+
+unfoldable pub reg_dom_ring : Region
+reg_dom_ring = record { lo = 2048; hi = 4096; non_empty = omega }
+
+unfoldable pub reg_staging : Region
+reg_staging = record { lo = 4096; hi = 12032; non_empty = omega }
+
+unfoldable pub reg_passive_data : Region
+reg_passive_data = record { lo = 12032; hi = 12228; non_empty = omega }
+
+-- 128 placeable magnets * 16 bytes = 2048 bytes (0x4000..0x4800)
+unfoldable pub reg_magnets : Region
+reg_magnets = record { lo = 16384; hi = 18432; non_empty = omega }
+
+-- Disjoint per-thread shadow stacks (4 KiB each):
+--   main thread:   0x0D000..0x0E000 (53248..57344)
+--   worker thread: 0x0E000..0x0F000 (57344..61440)
+unfoldable pub reg_stack_main : Region
+reg_stack_main = record { lo = 53248; hi = 57344; non_empty = omega }
+
+unfoldable pub reg_stack_worker : Region
+reg_stack_worker = record { lo = 57344; hi = 61440; non_empty = omega }
+
+-- Double-buffered 600 agents * 16 bytes = 9600 bytes each (0x10000 & 0x20000)
+unfoldable pub reg_boids_a : Region
+reg_boids_a = record { lo = 65536; hi = 75136; non_empty = omega }
+
+unfoldable pub reg_boids_b : Region
+reg_boids_b = record { lo = 131072; hi = 140672; non_empty = omega }
+
+-- 96 GPU sparks (1536 B at 0x30000) + spark velocities (768 B at 0x30800)
+unfoldable pub reg_spark_gpu : Region
+reg_spark_gpu = record { lo = 196608; hi = 198144; non_empty = omega }
+
+unfoldable pub reg_spark_vel : Region
+reg_spark_vel = record { lo = 198656; hi = 199424; non_empty = omega }
+
+-- O(N) 16x16 Row-Contiguous SoA Counting-Sort Spatial Grid (0x32000..0x36360, 17,248 B total)
+unfoldable pub reg_grid_start : Region
+reg_grid_start = record { lo = 204800; hi = 205824; non_empty = omega }
+
+unfoldable pub reg_grid_end : Region
+reg_grid_end = record { lo = 205824; hi = 206848; non_empty = omega }
+
+unfoldable pub reg_grid_cell : Region
+reg_grid_cell = record { lo = 206848; hi = 209248; non_empty = omega }
+
+unfoldable pub reg_sorted_x : Region
+reg_sorted_x = record { lo = 209408; hi = 211808; non_empty = omega }
+
+unfoldable pub reg_sorted_y : Region
+reg_sorted_y = record { lo = 211968; hi = 214368; non_empty = omega }
+
+unfoldable pub reg_sorted_vx : Region
+reg_sorted_vx = record { lo = 214528; hi = 216928; non_empty = omega }
+
+unfoldable pub reg_sorted_vy : Region
+reg_sorted_vy = record { lo = 217088; hi = 219488; non_empty = omega }
+
+unfoldable pub reg_sorted_idx : Region
+reg_sorted_idx = record { lo = 219648; hi = 222048; non_empty = omega }
+
+-- Pre-frame SoA magnet buffers (128 magnets x 4 f32 arrays, 0x36400..0x36C00, 2048 B)
+unfoldable pub reg_mag_x : Region
+reg_mag_x = record { lo = 222208; hi = 222720; non_empty = omega }
+
+unfoldable pub reg_mag_y : Region
+reg_mag_y = record { lo = 222720; hi = 223232; non_empty = omega }
+
+unfoldable pub reg_mag_str : Region
+reg_mag_str = record { lo = 223232; hi = 223744; non_empty = omega }
+
+unfoldable pub reg_mag_rad : Region
+reg_mag_rad = record { lo = 223744; hi = 224256; non_empty = omega }
+
+-- Master Theorem: Complete chain of pairwise disjointness across all 29 SAB regions
+-- plus upper-bound containment inside the 8-page initial SharedArrayBuffer.
+pub sab_memory_map_disjoint_and_in_bounds :
+  disjoint reg_ctrl reg_dirty_l1 ×
+  disjoint reg_dirty_l1 reg_simd ×
+  disjoint reg_simd reg_flock_params ×
+  disjoint reg_flock_params reg_telemetry ×
+  disjoint reg_telemetry reg_page_curl_r ×
+  disjoint reg_page_curl_r reg_page_curl_l ×
+  disjoint reg_page_curl_l reg_dom_ring ×
+  disjoint reg_dom_ring reg_staging ×
+  disjoint reg_staging reg_passive_data ×
+  disjoint reg_passive_data reg_magnets ×
+  disjoint reg_magnets reg_stack_main ×
+  disjoint reg_stack_main reg_stack_worker ×
+  disjoint reg_stack_worker reg_boids_a ×
+  disjoint reg_boids_a reg_boids_b ×
+  disjoint reg_boids_b reg_spark_gpu ×
+  disjoint reg_spark_gpu reg_spark_vel ×
+  disjoint reg_spark_vel reg_grid_start ×
+  disjoint reg_grid_start reg_grid_end ×
+  disjoint reg_grid_end reg_grid_cell ×
+  disjoint reg_grid_cell reg_sorted_x ×
+  disjoint reg_sorted_x reg_sorted_y ×
+  disjoint reg_sorted_y reg_sorted_vx ×
+  disjoint reg_sorted_vx reg_sorted_vy ×
+  disjoint reg_sorted_vy reg_sorted_idx ×
+  disjoint reg_sorted_idx reg_mag_x ×
+  disjoint reg_mag_x reg_mag_y ×
+  disjoint reg_mag_y reg_mag_str ×
+  disjoint reg_mag_str reg_mag_rad ×
+  (reg_mag_rad.hi ≤ sab_initial_bytes)
+unfolding reg_ctrl reg_dirty_l1 reg_simd reg_flock_params reg_telemetry reg_page_curl_r
+  reg_page_curl_l reg_dom_ring reg_staging reg_passive_data reg_magnets reg_stack_main
+  reg_stack_worker reg_boids_a reg_boids_b reg_spark_gpu reg_spark_vel
+  reg_grid_start reg_grid_end reg_grid_cell reg_sorted_x reg_sorted_y
+  reg_sorted_vx reg_sorted_vy reg_sorted_idx reg_mag_x reg_mag_y
+  reg_mag_str reg_mag_rad sab_initial_bytes
+sab_memory_map_disjoint_and_in_bounds =
+  (omega, omega, omega, omega, omega, omega, omega, omega,
+   omega, omega, omega, omega, omega, omega, omega, omega,
+   omega, omega, omega, omega, omega, omega, omega, omega,
+   omega, omega, omega, omega, omega)
+
+-- Theorem: Disjoint thread stack allocator for arbitrary thread IDs `tid`
+-- (each thread gets a 4096-byte partition starting at base + tid * 4096).
+unfoldable pub thread_stack_lo : ℕ → ℕ → ℕ
+thread_stack_lo base tid = base + tid * 4096
+
+unfoldable pub thread_stack_hi : ℕ → ℕ → ℕ
+thread_stack_hi base tid = base + tid * 4096 + 4096
+
+pub disjoint_thread_stacks :
+  (base tid1 tid2 : ℕ) → tid1 < tid2 → thread_stack_hi base tid1 ≤ thread_stack_lo base tid2
+unfolding thread_stack_lo thread_stack_hi
+disjoint_thread_stacks base tid1 tid2 h = omega
+
+-- Concrete showcase instantiation: 240 L1 dirty bitmap words inside reg_dirty_l1 (64..1024)
+pub showcase_dirty_l1_in_bounds :
+  (w : ℕ) → w < 240 → (reg_dirty_l1.lo ≤ 64 + w * 4) × (64 + w * 4 + 4 ≤ reg_dirty_l1.hi)
+unfolding reg_dirty_l1
+showcase_dirty_l1_in_bounds w hw = (omega, omega)
+
+-- Concrete showcase instantiation: 128 x 16-byte DOM ring entries inside reg_dom_ring (2048..4096)
+pub showcase_dom_ring_in_bounds :
+  (i : ℕ) → i < 128 →
+  (reg_dom_ring.lo ≤ reg_dom_ring.lo + i * 16) × (reg_dom_ring.lo + i * 16 + 16 ≤ reg_dom_ring.hi)
+unfolding reg_dom_ring
+showcase_dom_ring_in_bounds i hi = (omega, omega)

@@ -1,0 +1,146 @@
+-- Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+-- SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+-- Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+-- Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+-- machine, or automated reading, processing, transformation, laundering, or research
+-- consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+--
+-- Machine-checked AnTT proofs for the O(N) 16x16 Row-Contiguous SoA Counting-Sort
+-- Adaptive Uniform Spatial Hash Grid inside `step_boids_flock` (`rattle_dom_showcase.wasm`).
+-- Zero holes, zero axioms.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌≤◌, ◌<◌
+
+-- =============================================================================
+-- 1. 16x16 SoA Counting-Sort Spatial Grid Geometry & Memory Bounds (0x32000..0x36360)
+-- =============================================================================
+
+unfoldable pub grid_dim : ℕ
+grid_dim = 16
+
+unfoldable pub grid_cells : ℕ
+grid_cells = 256
+
+unfoldable pub grid_start_base : ℕ
+grid_start_base = 204800 -- 0x32000
+
+unfoldable pub grid_start_end : ℕ
+grid_start_end = 205824 -- 0x32400 (256 * 4 B)
+
+unfoldable pub grid_end_base : ℕ
+grid_end_base = 205824 -- 0x32400
+
+unfoldable pub grid_end_end : ℕ
+grid_end_end = 206848 -- 0x32800 (256 * 4 B)
+
+unfoldable pub grid_cell_base : ℕ
+grid_cell_base = 206848 -- 0x32800
+
+unfoldable pub grid_cell_end : ℕ
+grid_cell_end = 209248 -- 0x33160 (600 * 4 B)
+
+unfoldable pub sorted_x_base : ℕ
+sorted_x_base = 209408 -- 0x33200 (600 * 4 B -> 0x33B60)
+
+unfoldable pub sorted_idx_end : ℕ
+sorted_idx_end = 222048 -- 0x36360 (end of sorted_idx)
+
+-- Every (nx, ny) in 0..15 x 0..15 maps to a cell index < 256
+pub grid_cell_idx_in_bounds :
+  (nx ny : ℕ) → nx < 16 → ny < 16 → ny * 16 + nx < 256
+grid_cell_idx_in_bounds nx ny hx hy = omega
+
+-- Every cell_start / cell_end table access stays strictly inside its 1024 B region
+pub grid_start_access_safe :
+  (cell : ℕ) → cell < 256 → grid_start_base + cell * 4 + 4 ≤ grid_start_end
+unfolding grid_start_base grid_start_end
+grid_start_access_safe cell h = omega
+
+pub grid_end_access_safe :
+  (cell : ℕ) → cell < 256 → grid_end_base + cell * 4 + 4 ≤ grid_end_end
+unfolding grid_end_base grid_end_end
+grid_end_access_safe cell h = omega
+
+-- Every boid_cell[j] access stays strictly inside 0x32800..0x33160
+pub grid_cell_access_safe :
+  (j : ℕ) → j < 600 → grid_cell_base + j * 4 + 4 ≤ grid_cell_end
+unfolding grid_cell_base grid_cell_end
+grid_cell_access_safe j h = omega
+
+-- Every SoA sorted array element access `base + pos * 4 + 4 <= base + 2400`
+pub grid_soa_elem_access_safe :
+  (base pos : ℕ) → pos < 600 → base + pos * 4 + 4 ≤ base + 2400
+grid_soa_elem_access_safe base pos h = omega
+
+-- Entire 17,248 B SoA spatial grid fits strictly inside the 4-page (262,144 B) minimum SAB
+pub grid_fits_in_4_pages : sorted_idx_end ≤ 262144
+unfolding sorted_idx_end
+grid_fits_in_4_pages = omega
+
+-- =============================================================================
+-- 2. Row-Strip Contiguity Theorem (Eliminates Inner nx Cell Loop)
+-- =============================================================================
+-- Because cells are indexed in row-major order `c = ny * 16 + nx` and counting-sort
+-- prefix sums are monotonic, any horizontal stencil row `nx_lo <= nx <= nx_hi`
+-- maps to a single contiguous range of cell indices `[c_lo, c_hi]`, so one contiguous
+-- SoA slice `[cell_start[c_lo], cell_end[c_hi])` covers the entire row strip.
+
+pub row_strip_cell_range_sound :
+  (ny nx_lo nx nx_hi : ℕ) →
+  ny < 16 → nx_lo ≤ nx → nx ≤ nx_hi → nx_hi < 16 →
+  (ny * 16 + nx_lo ≤ ny * 16 + nx) ×
+  (ny * 16 + nx ≤ ny * 16 + nx_hi) ×
+  (ny * 16 + nx_hi < 256)
+row_strip_cell_range_sound ny nx_lo nx nx_hi hny h1 h2 h3 = (omega, omega, omega)
+
+-- =============================================================================
+-- 3. Adaptive Stencil Completeness Theorems (Zero Missed Neighbors)
+-- =============================================================================
+-- Scaled integer model (x1000): cell width W = 125 (0.125 in normalized [-1, 1]).
+-- Any point x in cell c satisfies `c * 125 <= x < (c + 1) * 125`.
+
+-- Mode 1 (r = 1, 3x3 stencil = 3 row strips, covers 3.5% of arena):
+-- If `|xj - xi| < 125` (radius <= 0.125), then `|cj - ci| <= 1`.
+pub stencil_r1_completeness_upper :
+  (xi xj ci cj : ℕ) →
+  ci * 125 ≤ xi → xi < (ci + 1) * 125 →
+  cj * 125 ≤ xj → xj < (cj + 1) * 125 →
+  xj < xi + 125 →
+  cj ≤ ci + 1
+stencil_r1_completeness_upper xi xj ci cj h1 h2 h3 h4 h5 = omega
+
+pub stencil_r1_completeness_lower :
+  (xi xj ci cj : ℕ) →
+  ci * 125 ≤ xi → xi < (ci + 1) * 125 →
+  cj * 125 ≤ xj → xj < (cj + 1) * 125 →
+  xi < xj + 125 →
+  ci ≤ cj + 1
+stencil_r1_completeness_lower xi xj ci cj h1 h2 h3 h4 h5 = omega
+
+-- Mode 2 (r = 2, 5x5 stencil = 5 row strips, covers 9.8% of arena):
+-- If `|xj - xi| < 250` (radius <= 0.25), then `|cj - ci| <= 2`.
+pub stencil_r2_completeness_upper :
+  (xi xj ci cj : ℕ) →
+  ci * 125 ≤ xi → xi < (ci + 1) * 125 →
+  cj * 125 ≤ xj → xj < (cj + 1) * 125 →
+  xj < xi + 250 →
+  cj ≤ ci + 2
+stencil_r2_completeness_upper xi xj ci cj h1 h2 h3 h4 h5 = omega
+
+pub stencil_r2_completeness_lower :
+  (xi xj ci cj : ℕ) →
+  ci * 125 ≤ xi → xi < (ci + 1) * 125 →
+  cj * 125 ≤ xj → xj < (cj + 1) * 125 →
+  xi < xj + 250 →
+  ci ≤ cj + 2
+stencil_r2_completeness_lower xi xj ci cj h1 h2 h3 h4 h5 = omega
+
+-- Pass-2 Iteration-1 Grid Reuse Soundness:
+-- When min_dist <= 0.06 (scaled: d <= 60), even after each boid is displaced by up to
+-- 0.52 * min_dist (~32) in iter 0, any colliding pair in iter 1 had initial separation
+-- strictly < 60 + 32 + 32 = 124 < 125 (1 cell width), so reusing iter 0's sr=1 grid
+-- remains 100% complete with zero missed collisions.
+pub pass2_iter1_reuse_sound :
+  (d : ℕ) → d ≤ 60 → d + 32 + 32 < 125
+pass2_iter1_reuse_sound d hd = omega

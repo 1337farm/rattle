@@ -1,0 +1,43 @@
+# Copyright (c) 2026 Daniel White (1337farm) — All Rights Reserved
+# SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+# Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+# PUBLIC SOURCE CODE IS NOT OPEN SOURCE. Mandatory attribution to Daniel White
+# (1337farm) and prior written permission required for any human, AI, machine,
+# electronic, non-electronic, or algorithmic use/consumption. See LICENSE-ATTRIBUTION.md.
+
+#
+# Drop-in WebAssembly (wasm32 & wasm64) codegen target for Rattle.
+# Supports SharedArrayBuffer imported linear memory, native WebAssembly Atomics,
+# Bulk Memory (including passive data segments + DataCount), SIMD128, hardware
+# bitplane popcnt/ctz/clz, and disjoint per-thread shadow stacks.
+
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+load("//tests:defs.bzl", "theorem_test")
+
+rattle_library(
+    name = "wasm_backend",
+    proves_on_build = False,
+    const_eval = True,
+    logic = "//compiler:logic",
+    threads = 4,
+    deps = [
+        "//compiler/backend/abi/layout",
+        "//compiler/base",
+        "//compiler/mir",
+        "//library/std",
+    ],
+)
+
+# Native Rattle self-test runner (`bazel test //compiler/backend/wasm:wasm_backend_unit_test`).
+rattle_test(
+    name = "wasm_backend_unit_test",
+    size = "small",
+    crate = ":wasm_backend",
+)
+
+theorem_test(
+    name = "wasm_backend_theorem_test",
+    tags = ["manual"],
+    size = "small",
+    crate = ":wasm_backend",
+)

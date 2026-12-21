@@ -1,0 +1,19 @@
+-- Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+-- SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+-- Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+-- Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+-- machine, or automated reading, processing, transformation, laundering, or research
+-- consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+--
+-- Root library module for generic, application-agnostic Rattle WebAssembly
+-- (`wasm32` & `wasm64`) compiler & optimizer formal proofs.
+-- Checked with `antt check --no-cache src` (zero holes, zero axioms).
+
+pub mod WasmTarget
+pub mod Leb128
+pub mod BitmapAtomic
+pub mod ControlFlow
+pub mod DomAbi
+pub mod BytecodeOpt
+pub mod SimdVector
