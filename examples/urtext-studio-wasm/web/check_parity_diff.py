@@ -68,7 +68,7 @@ KNOWN_GOULD_VARIANCE_NOTES = [
 
 
 def extract_index_scenarios(index_text: str) -> list[str]:
-    return re.findall(r"id:\s*'([^']+)'", index_text)
+    return re.findall(r"id:\s*'([a-z0-9_]+)'", index_text)
 
 
 def extract_lp_refs(pm: dict) -> list[str]:

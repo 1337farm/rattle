@@ -405,6 +405,70 @@
       ]
     },
     {
+      "domain": "Core repertoire, Gould baseline regressions & extended-scope presets",
+      "lp_ref": "bach/mozart/beethoven/tarrega, accidentals, ledger-line, polyphony, harmonics",
+      "gould": "p.3-120, 299-360",
+      "status": "covered",
+      "tests": [
+        "bach_prelude",
+        "beethoven_moonlight",
+        "beyond_contemporary_etude",
+        "beyond_full_80_milestone",
+        "chord_cluster_accidentals",
+        "dense_accidentals",
+        "ext_extended_scope_showcase",
+        "extreme_ledger_leaps",
+        "extreme_poly_corridor_squeeze",
+        "gould_fingering_digits",
+        "gould_flags_artic_slur",
+        "gould_full_parity_etude",
+        "gould_grand_master_parity",
+        "gould_harmonics_diamond",
+        "gould_ledger_accidental",
+        "gould_ultimate_regression",
+        "mozart_k545",
+        "multi_system_meas_num",
+        "petzold_minuet_g",
+        "poly_ledger_artic",
+        "slanted_triplet_slur",
+        "tarrega_lagrima"
+      ]
+    },
+    {
+      "domain": "Wave 23: Sub-brackets, inner braces, V2b 4-voice polyphony, treble8va/bass8vb/soprano clefs, 15ma/15mb, @wgliss, @mrep",
+      "lp_ref": "system-start-bracket.ly, ottava.ly, glissando-zigzag.ly, percent-repeat.ly, clef-soprano.ly",
+      "gould": "p.7, 30, 319, 323, 517",
+      "status": "covered",
+      "tests": [
+        "w23_176score_master_capstone",
+        "w23_bach_4voice_fugue_v2b",
+        "w23_contrabass_8vb",
+        "w23_ottava_15ma_15mb",
+        "w23_percent_measure_repeat",
+        "w23_piano_trio_groups",
+        "w23_piccolo_treble8va",
+        "w23_quartet_subbracket",
+        "w23_soprano_c_clef",
+        "w23_wavy_glissando"
+      ]
+    },
+    {
+      "domain": "Wave 25: Mezzo-soprano & baritone C-clefs, @mrep2 double-bar repeat, diamond/square noteheads, sostenuto/una corda",
+      "lp_ref": "clef-mezzo.ly, clef-baritone.ly, percent-repeat-double.ly, note-head-style.ly",
+      "gould": "p.7, 232, 323, 351",
+      "status": "covered",
+      "tests": [
+        "w25_184_master_capstone",
+        "w25_baritone_clef",
+        "w25_diamond_harmonics",
+        "w25_full_c_clef_family",
+        "w25_mezzo_c_clef",
+        "w25_sostenuto_una_corda",
+        "w25_square_noteheads",
+        "w25_two_bar_mrep2"
+      ]
+    },
+    {
       "domain": "Explicitly out-of-scope LilyPond-only historical & Guile/Scheme internals",
       "lp_ref": "gregorian, mensural, kievan, guile-scheme-macros",
       "gould": "N/A",
