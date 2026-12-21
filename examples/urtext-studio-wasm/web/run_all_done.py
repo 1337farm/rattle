@@ -123,6 +123,10 @@ def main() -> int:
     vq_cmd = [sys.executable, str(WEB_DIR / "check_visual_quality.py")]
     gates.append(run_step("layer5_svg_visual_quality_bbox", vq_cmd, WEB_DIR.parent.parent.parent))
 
+    # Layer 6: Live Coverage-Assertion Audit (184/184 matrix sync + SVG primitive emission)
+    cov_cmd = [sys.executable, str(WEB_DIR / "check_coverage_assertions.py")]
+    gates.append(run_step("layer6_coverage_assertions", cov_cmd, WEB_DIR.parent.parent.parent))
+
     # Git HEAD metadata
     git_sha = "unknown"
     try:

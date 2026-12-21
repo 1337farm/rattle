@@ -6659,6 +6659,7 @@ V1:
   const audio = new AudioEngine();
   let flatEvents = [];
   const activeNoteIds = new Set();
+  const nextActiveIdsScratch = new Set();
   const noteElById = new Map();
   let activeCursorPage = -1;
   let lastMetroBeat = -1;
@@ -7021,7 +7022,8 @@ V1:
       cursor.setAttribute('opacity', '0.92');
     }
 
-    const nextActive = new Set();
+    const nextActive = nextActiveIdsScratch;
+    nextActive.clear();
     if (state.isPlaying) {
       for (let i = 0; i < flatEvents.length; i++) {
         const ev = flatEvents[i];
@@ -7032,7 +7034,7 @@ V1:
         if (beat < soundedEnd) nextActive.add(String(ev.id));
       }
     }
-    for (const id of Array.from(activeNoteIds)) {
+    for (const id of activeNoteIds) {
       if (!nextActive.has(id)) {
         const elNode = noteElById.get(id);
         if (elNode) elNode.classList.remove('active-note');
