@@ -3,6 +3,6 @@ title: Dynamics Progression (p, mf, f)
 tempo: 100
 time: 4/4
 key: C
-clefs: treble
+clef: treble
 V1:
 @mf C4:4 D4:4 E4:4 F4:4 | G4:2 C5:2 ||

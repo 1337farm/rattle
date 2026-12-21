@@ -3,6 +3,6 @@ title: One-Bar Percent Repeat (@mrep)
 tempo: 112
 time: 4/4
 key: C
-clefs: treble
+clef: treble
 V1:
 C4:4 E4:4 G4:4 C5:4 | @mrep r:1 ||

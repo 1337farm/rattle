@@ -2,10 +2,10 @@
 \version "2.26.0"
 \header { title = "Strings Divisi & Unisono" }
 {
-  \clef bass
-  \key g \major
-  \time 4/4
-  \tempo 4 = 96
-  g,2 d2 |
-  g,1 |
+    \clef bass
+    \key g \major
+    \time 4/4
+    \tempo 4 = 96
+    g,2 d2 |
+    g,1 |
 }

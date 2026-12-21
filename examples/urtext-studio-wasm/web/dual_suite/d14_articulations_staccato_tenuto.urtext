@@ -3,6 +3,6 @@ title: Articulations: Staccato & Tenuto
 tempo: 108
 time: 4/4
 key: G
-clefs: treble
+clef: treble
 V1:
 G4:4!stac B4:4!stac D5:4!stac G5:4!stac ||

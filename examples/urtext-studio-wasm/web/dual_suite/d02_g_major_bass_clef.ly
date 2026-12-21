@@ -2,10 +2,10 @@
 \version "2.26.0"
 \header { title = "G Major Arpeggio (Bass Clef)" }
 {
-  \clef bass
-  \key g \major
-  \time 3/4
-  \tempo 4 = 96
-  g,4 b,4 d4 |
-  g2 d4 |
+    \clef bass
+    \key g \major
+    \time 3/4
+    \tempo 4 = 96
+    g,4 b,4 d4 |
+    g2 d4 |
 }

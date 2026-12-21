@@ -3,7 +3,9 @@
 <!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
 <score-partwise version="4.0">
   <work><work-title>Expressive Dynamics, Articulation &amp; Slur Capstone</work-title></work>
-  <part-list><score-part id="P1"><part-name>Part 1</part-name></score-part></part-list>
+  <part-list>
+    <score-part id="P1"><part-name>Part 1</part-name></score-part>
+  </part-list>
   <part id="P1">
     <measure number="1">
       <attributes>
@@ -18,6 +20,7 @@
         <octave>4</octave></pitch>
         <duration>4</duration><type>quarter</type>
         <notations>
+          <slur type="start" number="1"/>
           <articulations><tenuto/></articulations>
         </notations>
       </note>
@@ -61,6 +64,7 @@
         <octave>4</octave></pitch>
         <duration>8</duration><type>half</type>
         <notations>
+          <slur type="stop" number="1"/>
           <articulations><tenuto/></articulations>
         </notations>
       </note>

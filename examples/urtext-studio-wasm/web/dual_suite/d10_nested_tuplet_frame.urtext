@@ -3,6 +3,6 @@ title: Nested Tuplet Rhythm Study
 tempo: 92
 time: 4/4
 key: C
-clefs: treble
+clef: treble
 V1:
 C4:4 E4:8 G4:8 B4:8 C5:4 ||

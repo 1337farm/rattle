@@ -2,9 +2,9 @@
 \version "2.26.0"
 \header { title = "One-Bar Percent Repeat (@mrep)" }
 {
-  \clef treble
-  \key c \major
-  \time 4/4
-  \tempo 4 = 112
-  \repeat percent 2 { c'4 e'4 g'4 c''4 }
+    \clef treble
+    \key c \major
+    \time 4/4
+    \tempo 4 = 112
+    \repeat percent 2 { c'4 e'4 g'4 c''4 }
 }

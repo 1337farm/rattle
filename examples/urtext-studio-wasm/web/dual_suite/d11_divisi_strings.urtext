@@ -3,6 +3,6 @@ title: Strings Divisi & Unisono
 tempo: 96
 time: 4/4
 key: G
-clefs: bass
+clef: bass
 V1:
 G2:2 D3:2 | G2:1 ||

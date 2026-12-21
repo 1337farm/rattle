@@ -234,12 +234,168 @@ CANONICAL_CASES = [
             [("A", 4, 2), ("D", 4, 2)],
         ],
     },
+    # --- Wave 31: Multi-staff, Compound Meter, Low Ottava, Flats/Sharps, Orchestral & Grand Staff ---
+    {
+        "id": "d17_compound_6_8_beamed",
+        "title": "Compound 6/8 Beamed Eighth Phrase",
+        "clef": "treble",
+        "key": "Bb",
+        "time": "6/8",
+        "tempo": 116,
+        "measures": [
+            [("Bb", 4, 8), ("C", 5, 8), ("D", 5, 8), ("Eb", 5, 8), ("D", 5, 8), ("C", 5, 8)],
+            [("Bb", 4, 4), ("F", 4, 8), ("Bb", 4, 4), ("D", 5, 8)],
+        ],
+    },
+    {
+        "id": "d18_bass_ottava_15mb",
+        "title": "Contrabass Quindicesima Bassa (15mb)",
+        "clef": "bass",
+        "key": "C",
+        "time": "4/4",
+        "tempo": 72,
+        "ottava": "15mb",
+        "measures": [
+            [("C", 2, 2), ("G", 1, 2)],
+            [("C", 1, 1)],
+        ],
+    },
+    {
+        "id": "d19_eb_major_accent_study",
+        "title": "Eb Major Accent Study",
+        "clef": "treble",
+        "key": "Eb",
+        "time": "4/4",
+        "tempo": 124,
+        "dynamic": "ff",
+        "articulation": "acc",
+        "measures": [
+            [("Eb", 4, 4), ("G", 4, 4), ("Bb", 4, 4), ("Eb", 5, 4)],
+            [("D", 5, 4), ("Bb", 4, 4), ("Eb", 4, 2)],
+        ],
+    },
+    {
+        "id": "d20_a_major_tenor_clef",
+        "title": "A Major Tenor C-Clef Melody",
+        "clef": "tenor",
+        "key": "A",
+        "time": "3/4",
+        "tempo": 88,
+        "dynamic": "p",
+        "slur": True,
+        "measures": [
+            [("A", 3, 4), ("C#", 4, 4), ("E", 4, 4)],
+            [("F#", 4, 4), ("E", 4, 4), ("C#", 4, 4)],
+        ],
+    },
+    {
+        "id": "d21_square_noteheads_chant",
+        "title": "Square Notehead Chant Study",
+        "clef": "alto",
+        "key": "C",
+        "time": "4/4",
+        "tempo": 64,
+        "notehead": "square",
+        "measures": [
+            [("C", 4, 4), ("D", 4, 4), ("E", 4, 4), ("C", 4, 4)],
+        ],
+    },
+    {
+        "id": "d22_grand_staff_piano_duo",
+        "title": "Grand Staff Piano (Treble + Bass)",
+        "clef": "treble",
+        "key": "C",
+        "time": "4/4",
+        "tempo": 100,
+        "dynamic": "mf",
+        "staves": [
+            {
+                "name": "Right Hand",
+                "clef": "treble",
+                "voice": "V1",
+                "measures": [
+                    [("C", 5, 4), ("E", 5, 4), ("G", 5, 4), ("E", 5, 4)],
+                    [("F", 5, 4), ("D", 5, 4), ("C", 5, 2)],
+                ],
+            },
+            {
+                "name": "Left Hand",
+                "clef": "bass",
+                "voice": "V2",
+                "measures": [
+                    [("C", 3, 2), ("G", 3, 2)],
+                    [("F", 3, 4), ("G", 3, 4), ("C", 3, 2)],
+                ],
+            },
+        ],
+    },
+    {
+        "id": "d23_orchestral_violin_cello_duo",
+        "title": "Orchestral Violin & Cello Duo",
+        "clef": "treble",
+        "key": "G",
+        "time": "3/4",
+        "tempo": 104,
+        "dynamic": "f",
+        "staves": [
+            {
+                "name": "Violin",
+                "clef": "treble",
+                "voice": "V1",
+                "measures": [
+                    [("G", 4, 4), ("B", 4, 4), ("D", 5, 4)],
+                    [("G", 5, 2), ("F#", 5, 4)],
+                ],
+            },
+            {
+                "name": "Cello",
+                "clef": "bass",
+                "voice": "V2",
+                "measures": [
+                    [("G", 2, 2), ("D", 3, 4)],
+                    [("G", 2, 2), ("D", 2, 4)],
+                ],
+            },
+        ],
+    },
+    {
+        "id": "d24_multistaff_expressive_capstone",
+        "title": "Multi-Staff Expressive Capstone (E Major)",
+        "clef": "treble",
+        "key": "E",
+        "time": "4/4",
+        "tempo": 92,
+        "dynamic": "mf",
+        "articulation": "ten",
+        "slur": True,
+        "staves": [
+            {
+                "name": "Soprano",
+                "clef": "treble",
+                "voice": "V1",
+                "measures": [
+                    [("E", 4, 4), ("G#", 4, 4), ("B", 4, 4), ("E", 5, 4)],
+                    [("D#", 5, 4), ("C#", 5, 4), ("B", 4, 2)],
+                ],
+            },
+            {
+                "name": "Bass",
+                "clef": "bass",
+                "voice": "V2",
+                "measures": [
+                    [("E", 3, 2), ("B", 2, 2)],
+                    [("A", 2, 4), ("B", 2, 4), ("E", 2, 2)],
+                ],
+            },
+        ],
+    },
 ]
 
 LP_CLEF_MAP = {
     "treble": "treble",
     "bass": "bass",
     "alto": "alto",
+    "tenor": "tenor",
     "mezzo": "mezzosoprano",
     "baritone": "baritone",
 }
@@ -248,43 +404,57 @@ XML_CLEF_MAP = {
     "treble": ("G", 2),
     "bass": ("F", 4),
     "alto": ("C", 3),
+    "tenor": ("C", 4),
     "mezzo": ("C", 2),
     "baritone": ("C", 5),
 }
 
-KEY_FIFTHS = {"C": 0, "G": 1, "D": 2, "F": -1}
+KEY_FIFTHS = {
+    "C": 0, "G": 1, "D": 2, "A": 3, "E": 4,
+    "F": -1, "Bb": -2, "Eb": -3,
+}
+
+
+def get_staves(case):
+    if "staves" in case:
+        return case["staves"]
+    return [{"name": "Part 1", "clef": case["clef"], "voice": "V1", "measures": case["measures"]}]
 
 
 def to_urtext(case):
+    staves = get_staves(case)
+    clefs_str = ",".join(s["clef"] for s in staves)
     lines = [
         f"# {HEADER_COMMENT}",
         f"title: {case['title']}",
         f"tempo: {case['tempo']}",
         f"time: {case['time']}",
         f"key: {case['key']}",
-        f"clefs: {case['clef']}",
-        "V1:",
+        f"clefs: {clefs_str}" if len(staves) > 1 else f"clef: {clefs_str}",
     ]
-    m_strs = []
-    for mi, m in enumerate(case["measures"]):
-        if case.get("percent_repeat") and mi == 1:
-            m_strs.append("@mrep r:1")
-            continue
-        toks = []
-        if case.get("ottava") and mi == 0:
-            toks.append(f"@{case['ottava']}")
-        head = f"!{case['notehead']}" if case.get("notehead") else ""
-        for p, octv, dur in m:
-            art = f"!{case['articulation']}" if case.get("articulation") else ""
-            dyn = f"@{case['dynamic']} " if (case.get("dynamic") and mi == 0 and len(toks) == 0) else ""
-            toks.append(f"{dyn}{p}{octv}:{dur}{head}{art}")
-        if case.get("ottava") and mi == len(case["measures"]) - 1:
-            toks.append("@8end")
-        m_strs.append(" ".join(toks))
-    body = " | ".join(m_strs) + " ||"
-    if case.get("slur"):
-        body = f"( {body.replace(' ||', '')} ) ||"
-    lines.append(body)
+    for si, staff in enumerate(staves):
+        lines.append(f"{staff['voice']}:")
+        m_strs = []
+        for mi, m in enumerate(staff["measures"]):
+            if case.get("percent_repeat") and mi == 1:
+                m_strs.append("@mrep r:1")
+                continue
+            toks = []
+            if case.get("ottava") and mi == 0 and si == 0:
+                toks.append(f"@{case['ottava']}")
+            ur_head_map = {"square": "sq", "diamond": "diamond"}
+            head = f"!{ur_head_map.get(case['notehead'], case['notehead'])}" if case.get("notehead") else ""
+            for ni, (p, octv, dur) in enumerate(m):
+                art = f"!{case['articulation']}" if case.get("articulation") else ""
+                dyn = f"@{case['dynamic']} " if (case.get("dynamic") and si == 0 and mi == 0 and ni == 0) else ""
+                toks.append(f"{dyn}{p}{octv}:{dur}{head}{art}")
+            if case.get("ottava") and mi == len(staff["measures"]) - 1 and si == 0:
+                toks.append("@8end")
+            m_strs.append(" ".join(toks))
+        body = " | ".join(m_strs) + " ||"
+        if case.get("slur") and si == 0:
+            body = f"( {body.replace(' ||', '')} ) ||"
+        lines.append(body)
     return "\n".join(lines) + "\n"
 
 
@@ -300,48 +470,72 @@ def ly_pitch(p, octv):
     return name
 
 
-def to_lilypond(case):
-    clef = LP_CLEF_MAP[case["clef"]]
+def _ly_staff_block(case, staff, is_primary=True):
+    clef = LP_CLEF_MAP[staff["clef"]]
     key = case["key"].lower()
+    if len(key) > 1:
+        key = key[0] + ("is" if key[1] == "#" else "es")
+    lines = [
+        f"  \\new Staff {{",
+        f"    \\clef {clef}",
+        f"    \\key {key} \\major",
+        f"    \\time {case['time']}",
+    ]
+    if is_primary:
+        lines.append(f"    \\tempo 4 = {case['tempo']}")
+    if case.get("notehead") == "diamond":
+        lines.append("    \\override NoteHead.style = #'harmonic")
+    elif case.get("notehead") == "square":
+        lines.append("    \\override NoteHead.style = #'neomensural")
+    if case.get("ottava") == "15ma" and is_primary:
+        lines.append("    \\ottava #2")
+    elif case.get("ottava") == "15mb" and is_primary:
+        lines.append("    \\ottava #-2")
+    if case.get("percent_repeat"):
+        m0 = " ".join(f"{ly_pitch(p, o)}{d}" for p, o, d in staff["measures"][0])
+        lines.append(f"    \\repeat percent 2 {{ {m0} }}")
+    else:
+        lp_art = {"stac": "-.", "ten": "--", "acc": "->"}.get(case.get("articulation"), "")
+        for mi, m in enumerate(staff["measures"]):
+            lp_notes = []
+            for ni, (p, o, d) in enumerate(m):
+                tok = f"{ly_pitch(p, o)}{d}{lp_art}"
+                if case.get("dynamic") and is_primary and mi == 0 and ni == 0:
+                    tok += f"\\{case['dynamic']}"
+                if case.get("slur") and is_primary and mi == 0 and ni == 0:
+                    tok += "("
+                if case.get("slur") and is_primary and mi == len(staff["measures"]) - 1 and ni == len(m) - 1:
+                    tok += ")"
+                lp_notes.append(tok)
+            lines.append("    " + " ".join(lp_notes) + " |")
+    if case.get("ottava") in ("15ma", "15mb") and is_primary:
+        lines.append("    \\ottava #0")
+    lines.append("  }")
+    return lines
+
+
+def to_lilypond(case):
+    staves = get_staves(case)
     lines = [
         f"% {HEADER_COMMENT}",
         '\\version "2.26.0"',
         f'\\header {{ title = "{case["title"]}" }}',
-        "{",
-        f"  \\clef {clef}",
-        f"  \\key {key} \\major",
-        f"  \\time {case['time']}",
-        f"  \\tempo 4 = {case['tempo']}",
     ]
-    if case.get("notehead") == "diamond":
-        lines.append("  \\override NoteHead.style = #'harmonic")
-    if case.get("ottava") == "15ma":
-        lines.append("  \\ottava #2")
-    if case.get("percent_repeat"):
-        m0 = " ".join(f"{ly_pitch(p, o)}{d}" for p, o, d in case["measures"][0])
-        lines.append(f"  \\repeat percent 2 {{ {m0} }}")
+    if len(staves) == 1:
+        lines.append("{")
+        lines.extend(_ly_staff_block(case, staves[0], is_primary=True)[1:-1])
+        lines.append("}")
     else:
-        for m in case["measures"]:
-            lp_art = {"stac": "-.", "ten": "--", "acc": "->"}.get(case.get("articulation"), "")
-            lp_notes = []
-            for ni, (p, o, d) in enumerate(m):
-                tok = f"{ly_pitch(p, o)}{d}{lp_art}"
-                if case.get("dynamic") and len(lp_notes) == 0 and m is case["measures"][0]:
-                    tok += f"\\{case['dynamic']}"
-                if case.get("slur") and m is case["measures"][0] and ni == 0:
-                    tok += "("
-                if case.get("slur") and m is case["measures"][-1] and ni == len(m) - 1:
-                    tok += ")"
-                lp_notes.append(tok)
-            lines.append("  " + " ".join(lp_notes) + " |")
-    if case.get("ottava") == "15ma":
-        lines.append("  \\ottava #0")
-    lines.append("}")
+        group = "PianoStaff" if "piano" in case["id"] else "StaffGroup"
+        lines.append(f"\\new {group} <<")
+        for si, staff in enumerate(staves):
+            lines.extend(_ly_staff_block(case, staff, is_primary=(si == 0)))
+        lines.append(">>")
     return "\n".join(lines) + "\n"
 
 
 def to_musicxml(case):
-    sign, line = XML_CLEF_MAP[case["clef"]]
+    staves = get_staves(case)
     fifths = KEY_FIFTHS.get(case["key"], 0)
     beats, beat_type = case["time"].split("/")
     parts = [
@@ -350,49 +544,58 @@ def to_musicxml(case):
         '<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">',
         '<score-partwise version="4.0">',
         f"  <work><work-title>{xml_escape(case['title'])}</work-title></work>",
-        '  <part-list><score-part id="P1"><part-name>Part 1</part-name></score-part></part-list>',
-        '  <part id="P1">',
+        "  <part-list>",
     ]
-    for mi, m in enumerate(case["measures"], 1):
-        parts.append(f'    <measure number="{mi}">')
-        if mi == 1:
-            parts.extend([
-                "      <attributes>",
-                "        <divisions>4</divisions>",
-                f"        <key><fifths>{fifths}</fifths></key>",
-                f"        <time><beats>{beats}</beats><beat-type>{beat_type}</beat-type></time>",
-                f"        <clef><sign>{sign}</sign><line>{line}</line></clef>",
-                "      </attributes>",
-            ])
-        if case.get("dynamic") and mi == 1:
-            parts.append(f'      <direction><direction-type><dynamics><{case["dynamic"]}/></dynamics></direction-type></direction>')
-        for p, octv, dur in m:
-            step = p[0]
-            alter = 1 if len(p) > 1 and p[1] == "#" else (-1 if len(p) > 1 and p[1] == "b" else 0)
-            divisions_dur = int(16 / dur)
-            ntype = {1: "whole", 2: "half", 4: "quarter", 8: "eighth"}.get(dur, "quarter")
-            parts.append("      <note><pitch>")
-            parts.append(f"        <step>{step}</step>")
-            if alter != 0:
-                parts.append(f"        <alter>{alter}</alter>")
-            parts.append(f"        <octave>{octv}</octave></pitch>")
-            parts.append(f"        <duration>{divisions_dur}</duration><type>{ntype}</type>")
-            if case.get("notehead"):
-                parts.append(f"        <notehead>{case['notehead']}</notehead>")
-            if case.get("articulation") or case.get("slur"):
-                parts.append("        <notations>")
-                if case.get("slur") and m is case["measures"][0] and (p, octv, dur) is m[0]:
-                    parts.append('          <slur type="start" number="1"/>')
-                if case.get("slur") and m is case["measures"][-1] and (p, octv, dur) is m[-1]:
-                    parts.append('          <slur type="stop" number="1"/>')
-                if case.get("articulation"):
-                    amap = {"stac": "staccato", "ten": "tenuto", "acc": "accent"}
-                    atag = amap.get(case["articulation"], "staccato")
-                    parts.append(f"          <articulations><{atag}/></articulations>")
-                parts.append("        </notations>")
-            parts.append("      </note>")
-        parts.append("    </measure>")
-    parts.extend(["  </part>", "</score-partwise>"])
+    for si, staff in enumerate(staves, 1):
+        parts.append(f'    <score-part id="P{si}"><part-name>{xml_escape(staff["name"])}</part-name></score-part>')
+    parts.append("  </part-list>")
+    for si, staff in enumerate(staves, 1):
+        is_primary = (si == 1)
+        sign, line = XML_CLEF_MAP[staff["clef"]]
+        parts.append(f'  <part id="P{si}">')
+        for mi, m in enumerate(staff["measures"], 1):
+            parts.append(f'    <measure number="{mi}">')
+            if mi == 1:
+                parts.extend([
+                    "      <attributes>",
+                    "        <divisions>4</divisions>",
+                    f"        <key><fifths>{fifths}</fifths></key>",
+                    f"        <time><beats>{beats}</beats><beat-type>{beat_type}</beat-type></time>",
+                    f"        <clef><sign>{sign}</sign><line>{line}</line></clef>",
+                    "      </attributes>",
+                ])
+            if case.get("dynamic") and is_primary and mi == 1:
+                parts.append(f'      <direction><direction-type><dynamics><{case["dynamic"]}/></dynamics></direction-type></direction>')
+            for ni, (p, octv, dur) in enumerate(m):
+                step = p[0]
+                alter = 1 if len(p) > 1 and p[1] == "#" else (-1 if len(p) > 1 and p[1] == "b" else 0)
+                divisions_dur = int(16 / dur)
+                ntype = {1: "whole", 2: "half", 4: "quarter", 8: "eighth"}.get(dur, "quarter")
+                parts.append("      <note><pitch>")
+                parts.append(f"        <step>{step}</step>")
+                if alter != 0:
+                    parts.append(f"        <alter>{alter}</alter>")
+                parts.append(f"        <octave>{octv}</octave></pitch>")
+                parts.append(f"        <duration>{divisions_dur}</duration><type>{ntype}</type>")
+                if case.get("notehead"):
+                    parts.append(f"        <notehead>{case['notehead']}</notehead>")
+                need_slur_start = bool(case.get("slur") and is_primary and mi == 1 and ni == 0)
+                need_slur_stop = bool(case.get("slur") and is_primary and mi == len(staff["measures"]) and ni == len(m) - 1)
+                if case.get("articulation") or need_slur_start or need_slur_stop:
+                    parts.append("        <notations>")
+                    if need_slur_start:
+                        parts.append('          <slur type="start" number="1"/>')
+                    if need_slur_stop:
+                        parts.append('          <slur type="stop" number="1"/>')
+                    if case.get("articulation"):
+                        amap = {"stac": "staccato", "ten": "tenuto", "acc": "accent"}
+                        atag = amap.get(case["articulation"], "staccato")
+                        parts.append(f"          <articulations><{atag}/></articulations>")
+                    parts.append("        </notations>")
+                parts.append("      </note>")
+            parts.append("    </measure>")
+        parts.append("  </part>")
+    parts.append("</score-partwise>")
     return "\n".join(parts) + "\n"
 
 
@@ -431,16 +634,25 @@ def main():
         open(ur_path, "w", encoding="utf-8").write(to_urtext(case))
         open(ly_path, "w", encoding="utf-8").write(to_lilypond(case))
         open(xml_path, "w", encoding="utf-8").write(to_musicxml(case))
-        note_count = sum(len(m) for m in case["measures"])
+        staves = get_staves(case)
+        total_measures = sum(len(s["measures"]) for s in staves)
+        note_count = sum(len(m) for s in staves for m in s["measures"])
         manifest["cases"].append({
             "id": cid,
             "title": case["title"],
             "clef": case["clef"],
+            "staves": len(staves),
             "key": case["key"],
             "time": case["time"],
-            "measures": len(case["measures"]),
+            "measures": total_measures,
+            "measures_per_staff": len(staves[0]["measures"]),
             "note_count": note_count,
-            "files": {"urtext": os.path.basename(ur_path), "lilypond": os.path.basename(ly_path), "musicxml": os.path.basename(xml_path)},
+            "expected_urtext_note_hits": len(staves[0]["measures"][0]) if case.get("percent_repeat") else note_count,
+            "files": {
+                "urtext": os.path.basename(ur_path),
+                "lilypond": os.path.basename(ly_path),
+                "musicxml": os.path.basename(xml_path),
+            },
         })
 
     manifest_path = os.path.join(args.out, "manifest.json")

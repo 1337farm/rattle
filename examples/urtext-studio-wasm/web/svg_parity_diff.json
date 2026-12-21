@@ -1,0 +1,712 @@
+{
+  "_attribution": {
+    "author": "Daniel White",
+    "handle": "1337farm",
+    "repository": "https://github.com/1337farm/rattle",
+    "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+    "canonical_hub": "https://github.com/1337farm/licensing"
+  },
+  "total_cases": 24,
+  "urtext_rendered": 24,
+  "urtext_errors": 0,
+  "lilypond_compared": 0,
+  "lilypond_missing": 24,
+  "cases": [
+    {
+      "id": "d01_c_major_scale",
+      "title": "C Major Scale (Treble)",
+      "expected_notes": 8,
+      "expected_urtext_note_hits": 8,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 9,
+          "line": 10,
+          "rect": 2,
+          "circle": 9,
+          "ellipse": 8,
+          "text": 5,
+          "polygon": 0,
+          "g": 25
+        },
+        "bytes": 16393,
+        "note_hits": 8,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.40 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d02_g_major_bass_clef",
+      "title": "G Major Arpeggio (Bass Clef)",
+      "expected_notes": 5,
+      "expected_urtext_note_hits": 5,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 7,
+          "line": 9,
+          "rect": 4,
+          "circle": 8,
+          "ellipse": 4,
+          "text": 5,
+          "polygon": 2,
+          "g": 20
+        },
+        "bytes": 8572,
+        "note_hits": 5,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 3.10 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d03_alto_c_clef",
+      "title": "Alto C-Clef Phrase",
+      "expected_notes": 6,
+      "expected_urtext_note_hits": 6,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 10,
+          "line": 9,
+          "rect": 8,
+          "circle": 6,
+          "ellipse": 4,
+          "text": 5,
+          "polygon": 4,
+          "g": 24
+        },
+        "bytes": 7555,
+        "note_hits": 6,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.40 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d04_mezzo_c_clef",
+      "title": "Mezzo-Soprano C-Clef Phrase",
+      "expected_notes": 5,
+      "expected_urtext_note_hits": 5,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 8,
+          "line": 9,
+          "rect": 4,
+          "circle": 5,
+          "ellipse": 4,
+          "text": 5,
+          "polygon": 0,
+          "g": 21
+        },
+        "bytes": 6172,
+        "note_hits": 5,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.60 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d05_baritone_clef",
+      "title": "Baritone Clef Phrase",
+      "expected_notes": 6,
+      "expected_urtext_note_hits": 6,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 10,
+          "line": 9,
+          "rect": 4,
+          "circle": 6,
+          "ellipse": 4,
+          "text": 5,
+          "polygon": 0,
+          "g": 22
+        },
+        "bytes": 6810,
+        "note_hits": 6,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.50 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d06_diamond_harmonics",
+      "title": "Diamond Harmonic Noteheads",
+      "expected_notes": 4,
+      "expected_urtext_note_hits": 4,
+      "expected_measures": 1,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 5,
+          "line": 8,
+          "rect": 3,
+          "circle": 5,
+          "ellipse": 0,
+          "text": 5,
+          "polygon": 6,
+          "g": 14
+        },
+        "bytes": 14644,
+        "note_hits": 4,
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 2.10 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d07_ottava_15ma",
+      "title": "Quindicesima (15ma) High Register",
+      "expected_notes": 4,
+      "expected_urtext_note_hits": 4,
+      "expected_measures": 1,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 5,
+          "line": 11,
+          "rect": 1,
+          "circle": 5,
+          "ellipse": 4,
+          "text": 6,
+          "polygon": 0,
+          "g": 17
+        },
+        "bytes": 14695,
+        "note_hits": 4,
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.70 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d08_percent_mrep",
+      "title": "One-Bar Percent Repeat (@mrep)",
+      "expected_notes": 8,
+      "expected_urtext_note_hits": 4,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 5,
+          "line": 10,
+          "rect": 2,
+          "circle": 7,
+          "ellipse": 4,
+          "text": 5,
+          "polygon": 1,
+          "g": 18
+        },
+        "bytes": 14779,
+        "note_hits": 4,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.90 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d09_vocal_multiverse",
+      "title": "Two-Verse Stacked Vocal Phrase",
+      "expected_notes": 6,
+      "expected_urtext_note_hits": 6,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 10,
+          "line": 9,
+          "rect": 2,
+          "circle": 7,
+          "ellipse": 4,
+          "text": 5,
+          "polygon": 0,
+          "g": 22
+        },
+        "bytes": 16417,
+        "note_hits": 6,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d10_nested_tuplet_frame",
+      "title": "Nested Tuplet Rhythm Study",
+      "expected_notes": 5,
+      "expected_urtext_note_hits": 5,
+      "expected_measures": 1,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 7,
+          "line": 9,
+          "rect": 1,
+          "circle": 6,
+          "ellipse": 5,
+          "text": 5,
+          "polygon": 1,
+          "g": 20
+        },
+        "bytes": 15140,
+        "note_hits": 5,
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.60 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d11_divisi_strings",
+      "title": "Strings Divisi & Unisono",
+      "expected_notes": 3,
+      "expected_urtext_note_hits": 3,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 6,
+          "line": 9,
+          "rect": 4,
+          "circle": 6,
+          "ellipse": 0,
+          "text": 5,
+          "polygon": 2,
+          "g": 16
+        },
+        "bytes": 8084,
+        "note_hits": 3,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.90 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d12_contemporary_time_bracket",
+      "title": "Contemporary Time-Bracket Study",
+      "expected_notes": 4,
+      "expected_urtext_note_hits": 4,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 6,
+          "line": 10,
+          "rect": 2,
+          "circle": 5,
+          "ellipse": 2,
+          "text": 5,
+          "polygon": 0,
+          "g": 17
+        },
+        "bytes": 14971,
+        "note_hits": 4,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d13_dynamics_levels",
+      "title": "Dynamics Progression (p, mf, f)",
+      "expected_notes": 6,
+      "expected_urtext_note_hits": 6,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 9,
+          "line": 10,
+          "rect": 2,
+          "circle": 7,
+          "ellipse": 4,
+          "text": 6,
+          "polygon": 0,
+          "g": 21
+        },
+        "bytes": 16312,
+        "note_hits": 6,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d14_articulations_staccato_tenuto",
+      "title": "Articulations: Staccato & Tenuto",
+      "expected_notes": 4,
+      "expected_urtext_note_hits": 4,
+      "expected_measures": 1,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 5,
+          "line": 8,
+          "rect": 3,
+          "circle": 9,
+          "ellipse": 4,
+          "text": 5,
+          "polygon": 2,
+          "g": 18
+        },
+        "bytes": 14859,
+        "note_hits": 4,
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.00 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d15_slurred_legato_phrase",
+      "title": "Slurred Legato Phrase",
+      "expected_notes": 5,
+      "expected_urtext_note_hits": 5,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 9,
+          "line": 9,
+          "rect": 2,
+          "circle": 6,
+          "ellipse": 4,
+          "text": 5,
+          "polygon": 0,
+          "g": 20
+        },
+        "bytes": 15797,
+        "note_hits": 5,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d16_expressive_capstone",
+      "title": "Expressive Dynamics, Articulation & Slur Capstone",
+      "expected_notes": 6,
+      "expected_urtext_note_hits": 6,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 10,
+          "line": 15,
+          "rect": 6,
+          "circle": 7,
+          "ellipse": 4,
+          "text": 6,
+          "polygon": 4,
+          "g": 23
+        },
+        "bytes": 17914,
+        "note_hits": 6,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.70 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d17_compound_6_8_beamed",
+      "title": "Compound 6/8 Beamed Eighth Phrase",
+      "expected_notes": 10,
+      "expected_urtext_note_hits": 10,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 15,
+          "line": 9,
+          "rect": 2,
+          "circle": 11,
+          "ellipse": 10,
+          "text": 5,
+          "polygon": 2,
+          "g": 33
+        },
+        "bytes": 18747,
+        "note_hits": 10,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 3.50 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d18_bass_ottava_15mb",
+      "title": "Contrabass Quindicesima Bassa (15mb)",
+      "expected_notes": 3,
+      "expected_urtext_note_hits": 3,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 6,
+          "line": 12,
+          "rect": 2,
+          "circle": 6,
+          "ellipse": 0,
+          "text": 6,
+          "polygon": 0,
+          "g": 15
+        },
+        "bytes": 8200,
+        "note_hits": 3,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d19_eb_major_accent_study",
+      "title": "Eb Major Accent Study",
+      "expected_notes": 7,
+      "expected_urtext_note_hits": 7,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 19,
+          "line": 9,
+          "rect": 2,
+          "circle": 8,
+          "ellipse": 6,
+          "text": 6,
+          "polygon": 0,
+          "g": 26
+        },
+        "bytes": 18472,
+        "note_hits": 7,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.20 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d20_a_major_tenor_clef",
+      "title": "A Major Tenor C-Clef Melody",
+      "expected_notes": 6,
+      "expected_urtext_note_hits": 6,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 9,
+          "line": 9,
+          "rect": 10,
+          "circle": 6,
+          "ellipse": 6,
+          "text": 6,
+          "polygon": 6,
+          "g": 24
+        },
+        "bytes": 7755,
+        "note_hits": 6,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.40 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d21_square_noteheads_chant",
+      "title": "Square Notehead Chant Study",
+      "expected_notes": 4,
+      "expected_urtext_note_hits": 4,
+      "expected_measures": 1,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 6,
+          "line": 8,
+          "rect": 7,
+          "circle": 4,
+          "ellipse": 0,
+          "text": 5,
+          "polygon": 0,
+          "g": 14
+        },
+        "bytes": 4871,
+        "note_hits": 4,
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.00 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d22_grand_staff_piano_duo",
+      "title": "Grand Staff Piano (Treble + Bass)",
+      "expected_notes": 12,
+      "expected_urtext_note_hits": 12,
+      "expected_measures": 4,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 19,
+          "line": 15,
+          "rect": 2,
+          "circle": 16,
+          "ellipse": 8,
+          "text": 8,
+          "polygon": 0,
+          "g": 34
+        },
+        "bytes": 23947,
+        "note_hits": 12,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.70 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d23_orchestral_violin_cello_duo",
+      "title": "Orchestral Violin & Cello Duo",
+      "expected_notes": 9,
+      "expected_urtext_note_hits": 9,
+      "expected_measures": 4,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 15,
+          "line": 16,
+          "rect": 6,
+          "circle": 13,
+          "ellipse": 6,
+          "text": 8,
+          "polygon": 4,
+          "g": 30
+        },
+        "bytes": 23047,
+        "note_hits": 9,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.30 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d24_multistaff_expressive_capstone",
+      "title": "Multi-Staff Expressive Capstone (E Major)",
+      "expected_notes": 12,
+      "expected_urtext_note_hits": 12,
+      "expected_measures": 4,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 20,
+          "line": 28,
+          "rect": 18,
+          "circle": 16,
+          "ellipse": 8,
+          "text": 8,
+          "polygon": 16,
+          "g": 42
+        },
+        "bytes": 28718,
+        "note_hits": 12,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.70 ms"
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    }
+  ]
+}

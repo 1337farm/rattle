@@ -3,6 +3,6 @@ title: Mezzo-Soprano C-Clef Phrase
 tempo: 92
 time: 4/4
 key: F
-clefs: mezzo
+clef: mezzo
 V1:
 F4:4 G4:4 A4:4 Bb4:4 | C5:1 ||

@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: Multi-Staff Expressive Capstone (E Major)
+tempo: 92
+time: 4/4
+key: E
+clefs: treble,bass
+V1:
+( @mf E4:4!ten G#4:4!ten B4:4!ten E5:4!ten | D#5:4!ten C#5:4!ten B4:2!ten ) ||
+V2:
+E3:2!ten B2:2!ten | A2:4!ten B2:4!ten E2:2!ten ||

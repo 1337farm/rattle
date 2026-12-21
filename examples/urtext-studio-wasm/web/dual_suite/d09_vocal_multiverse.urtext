@@ -3,6 +3,6 @@ title: Two-Verse Stacked Vocal Phrase
 tempo: 88
 time: 4/4
 key: F
-clefs: treble
+clef: treble
 V1:
 F4:4 A4:4 C5:4 A4:4 | Bb4:2 G4:2 ||

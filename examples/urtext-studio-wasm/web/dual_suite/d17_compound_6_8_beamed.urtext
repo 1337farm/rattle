@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: Compound 6/8 Beamed Eighth Phrase
+tempo: 116
+time: 6/8
+key: Bb
+clef: treble
+V1:
+Bb4:8 C5:8 D5:8 Eb5:8 D5:8 C5:8 | Bb4:4 F4:8 Bb4:4 D5:8 ||

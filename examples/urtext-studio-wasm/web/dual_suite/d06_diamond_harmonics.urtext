@@ -3,6 +3,6 @@ title: Diamond Harmonic Noteheads
 tempo: 84
 time: 4/4
 key: G
-clefs: treble
+clef: treble
 V1:
 G4:4!diamond B4:4!diamond D5:4!diamond G5:4!diamond ||

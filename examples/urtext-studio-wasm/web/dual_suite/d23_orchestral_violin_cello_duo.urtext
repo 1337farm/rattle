@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: Orchestral Violin & Cello Duo
+tempo: 104
+time: 3/4
+key: G
+clefs: treble,bass
+V1:
+@f G4:4 B4:4 D5:4 | G5:2 F#5:4 ||
+V2:
+G2:2 D3:4 | G2:2 D2:4 ||

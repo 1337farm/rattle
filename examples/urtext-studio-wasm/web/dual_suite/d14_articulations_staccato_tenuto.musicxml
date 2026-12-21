@@ -3,7 +3,9 @@
 <!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
 <score-partwise version="4.0">
   <work><work-title>Articulations: Staccato &amp; Tenuto</work-title></work>
-  <part-list><score-part id="P1"><part-name>Part 1</part-name></score-part></part-list>
+  <part-list>
+    <score-part id="P1"><part-name>Part 1</part-name></score-part>
+  </part-list>
   <part id="P1">
     <measure number="1">
       <attributes>

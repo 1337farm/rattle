@@ -3,6 +3,6 @@ title: Expressive Dynamics, Articulation & Slur Capstone
 tempo: 96
 time: 4/4
 key: D
-clefs: treble
+clef: treble
 V1:
 ( @f D4:4!ten F#4:4!ten A4:4!ten D5:4!ten | A4:2!ten D4:2!ten ) ||

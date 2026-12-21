@@ -53,16 +53,27 @@ jobs:
           print(f"MusicXML 4.0 structural check passed: {len(manifest['cases'])}/{len(manifest['cases'])}")
           EOF
 
+      - name: Compare Urtext SVGs against LilyPond SVGs
+        run: |
+          python3 examples/urtext-studio-wasm/web/compare_svg_engines.py \
+            --dual-suite-dir examples/urtext-studio-wasm/web/dual_suite \
+            --lilypond-svg-dir examples/urtext-studio-wasm/web/dual_suite \
+            --export-urtext-svg-dir examples/urtext-studio-wasm/web/urtext_dual_svgs \
+            --out examples/urtext-studio-wasm/web/svg_parity_diff.json
+
       - name: Run 6-layer Urtext Studio verification gate
         run: |
           python3 examples/urtext-studio-wasm/web/run_all_done.py
           python3 examples/urtext-studio-wasm/web/check_visual_quality.py --all
           python3 examples/urtext-studio-wasm/web/check_parity_diff.py
 
-      - name: Upload LilyPond SVG outputs
+      - name: Upload dual-suite SVG & parity diff artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lilypond-dual-suite-svgs
-          path: examples/urtext-studio-wasm/web/dual_suite/*.svg
+          name: dual-suite-svg-parity
+          path: |
+            examples/urtext-studio-wasm/web/dual_suite/*.svg
+            examples/urtext-studio-wasm/web/urtext_dual_svgs/*.svg
+            examples/urtext-studio-wasm/web/svg_parity_diff.json
           if-no-files-found: ignore

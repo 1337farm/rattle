@@ -2,10 +2,10 @@
 \version "2.26.0"
 \header { title = "Diamond Harmonic Noteheads" }
 {
-  \clef treble
-  \key g \major
-  \time 4/4
-  \tempo 4 = 84
-  \override NoteHead.style = #'harmonic
-  g'4 b'4 d''4 g''4 |
+    \clef treble
+    \key g \major
+    \time 4/4
+    \tempo 4 = 84
+    \override NoteHead.style = #'harmonic
+    g'4 b'4 d''4 g''4 |
 }
