@@ -79,6 +79,11 @@ LIVE_ASSERTIONS = [
     ("head_square", "w25_square_noteheads", "document.querySelectorAll(\"#score-viewport svg [data-notehead='square']\").length >= 1", "square noteheads"),
     ("voice_v2b", "w23_bach_4voice_fugue_v2b", "document.querySelectorAll('#score-viewport svg .note-hit').length >= 10", "4-voice grand-staff polyphony"),
     ("groups", "w23_piano_trio_groups", "document.querySelectorAll(\"#score-viewport svg [data-sub-bracket], #score-viewport svg [data-orch-bracket]\").length >= 1", "system bracket/brace"),
+    ("perc_mallet", "w28_perc_mallet_pictograms", "document.querySelectorAll(\"#score-viewport svg [data-mallet]\").length >= 5", "5 percussion mallet pictograms"),
+    ("perc_change", "w28_perc_changeover_box", "document.querySelectorAll(\"#score-viewport svg [data-perc-change]\").length >= 2", "boxed percussion changeover"),
+    ("lyric_3verse", "w28_vocal_3verse_hymn", "document.querySelectorAll(\"#score-viewport svg [data-lyric-verse='3']\").length >= 1", "3-verse stacked vocal lyrics"),
+    ("vocal_elision", "w28_vocal_elision_italian", "document.querySelectorAll(\"#score-viewport svg [data-vocal-elision='1']\").length >= 2", "vocal elision tie arc"),
+    ("aleatoric_box", "w28_aleatoric_frame_box", "document.querySelectorAll(\"#score-viewport svg [data-aleatoric-box='1']\").length >= 1", "Ch.20 aleatoric frame box"),
 ]
 
 

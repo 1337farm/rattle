@@ -7,19 +7,19 @@
     "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
     "canonical_hub": "https://github.com/1337farm/licensing"
   },
-  "timestamp_utc": "2026-12-21T20:02:27.827140+00:00",
-  "index_scenarios_total": 190,
-  "parity_matrix_tests_tracked": 190,
+  "timestamp_utc": "2026-12-21T20:06:57.213032+00:00",
+  "index_scenarios_total": 196,
+  "parity_matrix_tests_tracked": 196,
   "dangling_matrix_refs": [],
   "untracked_index_scenarios_count": 0,
   "untracked_w23": [],
   "untracked_w25": [],
   "gould_behind_bars": {
     "total_chapters": 20,
-    "covered": 14,
-    "partial": 5,
-    "missing": 1,
-    "weighted_coverage_pct": 82.5,
+    "covered": 16,
+    "partial": 4,
+    "missing": 0,
+    "weighted_coverage_pct": 90.0,
     "chapters": [
       {
         "chapter": 1,
@@ -184,22 +184,26 @@
       },
       {
         "chapter": 16,
-        "title": "Percussion (5-line/1-line, noteheads, sticking)",
-        "status": "partial",
+        "title": "Percussion (5-line/1-line, noteheads, sticking, mallets & changeover boxes)",
+        "status": "covered",
         "verified_scenarios": [
           "w18_perc_5line_kit",
-          "w18_perc_1line_snare"
+          "w18_perc_1line_snare",
+          "w28_perc_mallet_pictograms",
+          "w28_perc_changeover_box"
         ],
         "missing_scenario_refs": []
       },
       {
         "chapter": 17,
-        "title": "Vocal music & lyrics (syllables, melismas, SATB)",
-        "status": "partial",
+        "title": "Vocal music & lyrics (multi-verse stacked lyrics, melismas, elisions, SATB)",
+        "status": "covered",
         "verified_scenarios": [
           "gould_lyrics_vocal",
           "w14_lp_lyric_melisma_tie",
-          "w20_satb_choral_open"
+          "w20_satb_choral_open",
+          "w28_vocal_3verse_hymn",
+          "w28_vocal_elision_italian"
         ],
         "missing_scenario_refs": []
       },
@@ -227,27 +231,28 @@
       {
         "chapter": 20,
         "title": "Page layout, formatting, aleatoric/contemporary & parts extraction",
-        "status": "missing",
-        "verified_scenarios": [],
+        "status": "partial",
+        "verified_scenarios": [
+          "w28_aleatoric_frame_box"
+        ],
         "missing_scenario_refs": []
       }
     ],
     "variance_notes": [
       "Ch. 10 (Tuplets): nested tuplet bracket layout and ratio/denominator display rules lack full collision-avoidance parity.",
       "Ch. 14 (Harp): Salzedo diagrams and bisbigliando exist; pedal-diagram collision reflow across systems and full harp enharmonic spelling rules are partial.",
-      "Ch. 16 (Percussion): 5-line/1-line kits and sticking exist; instrument-key legends, mallet pictograms, and multi-instrument changeover boxes are missing.",
-      "Ch. 17 (Vocal): single-line lyrics, melismas, and SATB exist; multi-verse stacked lyrics, elisions, and choir bracket-barline breaks are partial.",
       "Ch. 19 (Full scores): sub-brackets, braces, cues, and part labels exist; automated part extraction, divisi splitting, and transposing-instrument score-mode switching are missing.",
-      "Ch. 20 (Page layout & contemporary): no automatic multi-movement page-turn optimization, aleatoric frame notation, or LilyPond-style proportional graphic notation."
+      "Ch. 20 (Page layout & contemporary): aleatoric frame boxes with continuation arrows exist; automatic multi-movement page-turn optimization and parts extraction remain missing."
     ]
   },
   "lilypond_v2_26": {
     "binary_installed": false,
-    "tracked_ly_ref_patterns": 90,
+    "tracked_ly_ref_patterns": 94,
     "patterns": [
       "accidental-*.ly",
       "accidental-microtonal.ly",
       "accidental-placement.ly",
+      "aleatoric-box.ly",
       "arpeggio-*.ly",
       "arpeggio-bracket.ly",
       "bar-line-*.ly",
@@ -294,6 +299,8 @@
       "laissez-vibrer-tie.ly",
       "lyric-*.ly",
       "lyric-melisma.ly",
+      "lyrics-elision.ly",
+      "lyrics-multi-stanza.ly",
       "midi/*.ly",
       "multi-measure-rest-*.ly",
       "multi-measure-rest-length.ly",
@@ -309,6 +316,7 @@
       "page-breaking-systems.ly",
       "percent-repeat-double.ly",
       "percent-repeat.ly",
+      "percussion-mallets.ly",
       "piano-pedal-bracket.ly",
       "piano-pedal-una-corda.ly",
       "piano-pedal.ly",

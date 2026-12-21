@@ -483,6 +483,20 @@
       ]
     },
     {
+      "domain": "Wave 28: Gould Ch.16 percussion mallets & changeover boxes, Ch.17 3-verse stacked lyrics & vocal elisions, Ch.20 aleatoric frame boxes",
+      "lp_ref": "percussion-mallets.ly, lyrics-multi-stanza.ly, lyrics-elision.ly, aleatoric-box.ly",
+      "gould": "p.289, 291, 446, Ch.20",
+      "status": "covered",
+      "tests": [
+        "w28_perc_mallet_pictograms",
+        "w28_perc_changeover_box",
+        "w28_vocal_3verse_hymn",
+        "w28_vocal_elision_italian",
+        "w28_aleatoric_frame_box",
+        "w28_196_master_capstone"
+      ]
+    },
+    {
       "domain": "Explicitly out-of-scope LilyPond-only historical & Guile/Scheme internals",
       "lp_ref": "gregorian, mensural, kievan, guile-scheme-macros",
       "gould": "N/A",

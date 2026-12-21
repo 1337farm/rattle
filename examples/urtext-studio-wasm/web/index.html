@@ -1724,6 +1724,11 @@ V1:
       let pendingBreak = null;
       let pendingCaut = false;
       let pendingLyric = null;
+      let pendingLyric2 = null;
+      let pendingLyric3 = null;
+      let pendingMallet = null;
+      let pendingPercChange = null;
+      let pendingAleaBox = null;
       let pendingExpr = null;
       let slurActive = false;
       let slurNoteIds = [];
@@ -1892,6 +1897,18 @@ V1:
               pendingCaut = true;
             } else if (tag.startsWith('lyr:')) {
               pendingLyric = tok.slice(5).replace(/_/g, ' ');
+            } else if (tag.startsWith('lyr2:')) {
+              pendingLyric2 = tok.slice(6).replace(/_/g, ' ');
+            } else if (tag.startsWith('lyr3:')) {
+              pendingLyric3 = tok.slice(6).replace(/_/g, ' ');
+            } else if (tag.startsWith('mallet:')) {
+              pendingMallet = tok.slice(8).trim().toLowerCase();
+            } else if (tag.startsWith('change:')) {
+              pendingPercChange = tok.slice(8).replace(/_/g, ' ').trim();
+            } else if (tag === 'box' || tag.startsWith('box:')) {
+              pendingAleaBox = tag === 'box' ? 'start' : ('start:' + tok.slice(5).replace(/_/g, ' '));
+            } else if (tag === 'boxend') {
+              pendingAleaBox = 'end';
             } else if (tag === 'rit' || tag === 'accel' || tag === 'espress' || tag === 'rall') {
               pendingExpr = tag === 'espress' ? 'espress.' : (tag + '.');
             } else if (tag === '<' || tag === '>') pendingHairpin = tag;
@@ -1979,6 +1996,11 @@ V1:
             breakAfter: pendingBreak,
             cautionary: pendingCaut,
             lyric: pendingLyric,
+            lyric2: pendingLyric2,
+            lyric3: pendingLyric3,
+            mallet: pendingMallet,
+            percChange: pendingPercChange,
+            aleaBox: pendingAleaBox,
             exprText: pendingExpr,
             glissOut: false,
             graces: !isRest && pendingGraces.length ? pendingGraces.slice() : null,
@@ -2015,6 +2037,11 @@ V1:
           pendingBreak = null;
           pendingCaut = false;
           pendingLyric = null;
+          pendingLyric2 = null;
+          pendingLyric3 = null;
+          pendingMallet = null;
+          pendingPercChange = null;
+          pendingAleaBox = null;
           pendingExpr = null;
           if (!isRest) pendingGraces = [];
 
@@ -3764,6 +3791,9 @@ V1:
       const deferredTextSpanTasks = [];
       const deferredArbTupletTasks = [];
       const deferredStickTasks = [];
+      const deferredMalletTasks = [];
+      const deferredPercChangeTasks = [];
+      const deferredAleaBoxTasks = [];
       const deferredGridTasks = [];
       const deferredHarpTasks = [];
       const deferredMarkTasks = [];
@@ -5029,7 +5059,25 @@ V1:
                   });
                 }
                 if (ev.lyric) {
-                  deferredLyricTasks.push({ pageIdx, parent: sysG, x: evX, yBot: sy + staffH, pageH_sp, text: ev.lyric });
+                  deferredLyricTasks.push({ pageIdx, parent: sysG, x: evX, yBot: sy + staffH, pageH_sp, text: ev.lyric, verse: 1 });
+                }
+                if (ev.lyric2) {
+                  deferredLyricTasks.push({ pageIdx, parent: sysG, x: evX, yBot: sy + staffH, pageH_sp, text: ev.lyric2, verse: 2 });
+                }
+                if (ev.lyric3) {
+                  deferredLyricTasks.push({ pageIdx, parent: sysG, x: evX, yBot: sy + staffH, pageH_sp, text: ev.lyric3, verse: 3 });
+                }
+                if (ev.mallet && showStd) {
+                  deferredMalletTasks.push({ pageIdx, parent: sysG, x: evX, yTop: Math.min(sy - 0.6, fullMinY), yStaff1: sy, kind: ev.mallet });
+                }
+                if (ev.percChange && showStd) {
+                  deferredPercChangeTasks.push({ pageIdx, staffIdx, parent: sysG, x: evX, yStaff1: sy, text: ev.percChange });
+                }
+                if (ev.aleaBox && showStd) {
+                  deferredAleaBoxTasks.push({
+                    pageIdx, sysIdx, staffIdx, parent: sysG, sy, staffH,
+                    x: evX, minY: fullMinY, maxY: fullMaxY, tag: ev.aleaBox, sysEndX
+                  });
                 }
                 if (ev.exprText) {
                   deferredExprTasks.push({ pageIdx, parent: sysG, x: evX, yStaff1, text: ev.exprText });
@@ -5135,7 +5183,7 @@ V1:
                   deferredOttavaTasks.push({ pageIdx, sysIdx, staffIdx, parent: sysG, x: col.x, sy, yBot: sy + staffH, pageH_sp, tag: '8end', mEndX });
                 }
                 if (ev.dynamic || ev.hairpin) {
-                  deferredMarks.push({ colX: col.x, mEndX, sy, staffIdx, dynamic: ev.dynamic, hairpin: ev.hairpin });
+                  deferredMarks.push({ colX: col.x, mEndX, sy, staffIdx, dynamic: ev.dynamic, hairpin: ev.hairpin, hasMultiVerse: Boolean(ev.lyric2 || ev.lyric3) });
                 }
               }
             };
@@ -5232,9 +5280,17 @@ V1:
               minMarkY = dm.sy + staffH + 1.2;
               maxMarkY = pageH_sp - 3.0;
             }
+            let dynDir = 1;
+            if (dm.hasMultiVerse) {
+              preferredMarkY = dm.sy - 1.45;
+              minMarkY = Math.max(2.0, dm.sy - 6.0);
+              maxMarkY = dm.sy - 0.65;
+              tryBidirectional = false;
+              dynDir = -1;
+            }
             deferredMarkTasks.push({
               pageIdx, parent: sysG, dm,
-              preferredMarkY, minMarkY, maxMarkY, tryBidirectional
+              preferredMarkY, minMarkY, maxMarkY, tryBidirectional, dynDir
             });
           }
 
@@ -5562,13 +5618,20 @@ V1:
 
       for (const task of deferredLyricTasks) {
         const pg = pageGuards[task.pageIdx];
-        const res = pg.resolveTextY(task.text, task.x, task.yBot + 2.05, 1.24, 'middle', false, {
-          dir: 1, minY: task.yBot + 0.9, maxY: task.pageH_sp - 2.0, padSp: 0.25, haloPx: 1
+        const verse = task.verse || 1;
+        const hasElision = task.text.includes('^');
+        const renderedText = hasElision ? task.text.replace(/\^/g, '\u203F') : task.text;
+        const baseOffset = 2.05 + (verse - 1) * 1.48;
+        const res = pg.resolveTextY(renderedText, task.x, task.yBot + baseOffset, 1.24, 'middle', false, {
+          dir: 1, minY: task.yBot + 0.9 + (verse - 1) * 1.25, maxY: task.pageH_sp - 1.5, padSp: 0.24, haloPx: 1
         });
-        el('text', {
+        const attrs = {
           x: f3(task.x), y: f3(res.y), 'text-anchor': 'middle',
-          'font-family': 'Georgia, "Palatino Linotype", serif', 'font-size': 1.22, fill: ink
-        }, task.parent).textContent = task.text;
+          'font-family': 'Georgia, "Palatino Linotype", serif', 'font-size': 1.22, fill: ink,
+          'data-lyric-verse': String(verse)
+        };
+        if (hasElision) attrs['data-vocal-elision'] = '1';
+        el('text', attrs, task.parent).textContent = renderedText;
       }
 
       for (const task of deferredExprTasks) {
@@ -5640,6 +5703,113 @@ V1:
           'font-family': 'system-ui, -apple-system, sans-serif', 'font-size': 1.08, 'font-weight': '700', fill: ink,
           'data-sticking': task.text
         }, task.parent).textContent = task.text;
+      }
+
+      // Wave 28: Percussion Mallet Pictograms (@mallet:soft|hard|yarn|brush|stick, Gould p.289)
+      for (const task of deferredMalletTasks) {
+        const pg = pageGuards[task.pageIdx];
+        const kind = task.kind || 'hard';
+        let my = Math.min(task.yStaff1 - 2.35, task.yTop - 1.25);
+        for (let k = 0; k < 24; k++) {
+          const cand = my - k * 0.28;
+          if (cand < 2.2) break;
+          if (pg.countPixelOverlap(task.x - 0.75, cand - 1.35, task.x + 0.75, cand + 0.85, 1) === 0) {
+            my = cand;
+            break;
+          }
+        }
+        const mg = el('g', { 'data-mallet': kind }, task.parent);
+        // Vertical shaft
+        el('line', {
+          x1: f3(task.x), y1: f3(my + 0.72), x2: f3(task.x), y2: f3(my - 0.55),
+          stroke: ink, 'stroke-width': 0.14, 'stroke-linecap': 'round'
+        }, mg);
+        if (kind === 'hard') {
+          el('circle', { cx: f3(task.x), cy: f3(my - 0.75), r: 0.34, fill: ink }, mg);
+        } else if (kind === 'soft') {
+          el('circle', { cx: f3(task.x), cy: f3(my - 0.75), r: 0.38, fill: '#fffdf7', stroke: ink, 'stroke-width': 0.14 }, mg);
+          el('circle', { cx: f3(task.x), cy: f3(my - 0.75), r: 0.16, fill: 'none', stroke: ink, 'stroke-width': 0.09 }, mg);
+        } else if (kind === 'yarn') {
+          el('ellipse', { cx: f3(task.x), cy: f3(my - 0.78), rx: 0.34, ry: 0.44, fill: '#fffdf7', stroke: ink, 'stroke-width': 0.13 }, mg);
+          el('path', {
+            d: `M ${f3(task.x - 0.24)} ${f3(my - 1.02)} L ${f3(task.x + 0.24)} ${f3(my - 0.54)} M ${f3(task.x + 0.24)} ${f3(my - 1.02)} L ${f3(task.x - 0.24)} ${f3(my - 0.54)}`,
+            stroke: ink, 'stroke-width': 0.09
+          }, mg);
+        } else if (kind === 'brush') {
+          el('path', {
+            d: `M ${f3(task.x)} ${f3(my - 0.52)} L ${f3(task.x - 0.46)} ${f3(my - 1.25)} M ${f3(task.x)} ${f3(my - 0.52)} L ${f3(task.x - 0.18)} ${f3(my - 1.32)} M ${f3(task.x)} ${f3(my - 0.52)} L ${f3(task.x + 0.18)} ${f3(my - 1.32)} M ${f3(task.x)} ${f3(my - 0.52)} L ${f3(task.x + 0.46)} ${f3(my - 1.25)}`,
+            stroke: ink, 'stroke-width': 0.10, 'stroke-linecap': 'round'
+          }, mg);
+        } else {
+          // stick: tapered wooden snare bead
+          el('ellipse', { cx: f3(task.x), cy: f3(my - 0.80), rx: 0.22, ry: 0.34, fill: ink }, mg);
+        }
+        pg.addRect(task.x - 0.65, my - 1.35, task.x + 0.65, my + 0.80, 'text');
+      }
+
+      // Wave 28: Percussion Instrument Changeover Boxes (@change:To_Timpani, Gould p.291)
+      for (const task of deferredPercChangeTasks) {
+        const pg = pageGuards[task.pageIdx];
+        const label = task.text;
+        const estW = Math.max(3.6, label.length * 0.56 + 1.0);
+        const res = pg.resolveTextY(label, task.x, task.yStaff1 - 2.1, 1.12, 'start', true, {
+          dir: -1, minY: task.staffIdx > 0 ? Math.max(2.2, task.yStaff1 - 4.0) : 2.2, maxY: task.yStaff1 - 1.0, padSp: 0.34, haloPx: 1
+        });
+        const cg = el('g', { 'data-perc-change': label }, task.parent);
+        el('rect', {
+          x: f3(task.x - 0.35), y: f3(res.y - 1.08), width: f3(estW), height: 1.48, rx: 0.16,
+          fill: '#fffdf7', stroke: ink, 'stroke-width': 0.13
+        }, cg);
+        el('text', {
+          x: f3(task.x + 0.08), y: f3(res.y), 'text-anchor': 'start',
+          'font-family': 'system-ui, -apple-system, sans-serif', 'font-size': 1.04, 'font-weight': '700', fill: ink
+        }, cg).textContent = label;
+        pg.addRect(task.x - 0.40, res.y - 1.15, task.x + estW, res.y + 0.48, 'text');
+      }
+
+      // Wave 28: Aleatoric / Contemporary Frame Box (@box ... @boxend, Gould Ch.20)
+      {
+        let openBox = null;
+        for (const item of deferredAleaBoxTasks) {
+          if (item.tag.startsWith('start')) {
+            openBox = item;
+          } else if (item.tag === 'end' && openBox && openBox.pageIdx === item.pageIdx && openBox.sysIdx === item.sysIdx && openBox.staffIdx === item.staffIdx) {
+            const x1 = Math.min(openBox.x, item.x) - 1.0;
+            const x2 = Math.max(openBox.x, item.x) + 1.15;
+            const yTop = Math.min(openBox.sy - 0.7, openBox.minY - 0.65, item.minY - 0.65);
+            const yBot = Math.max(openBox.sy + openBox.staffH + 0.7, openBox.maxY + 0.65, item.maxY + 0.65);
+            const bg = el('g', { 'data-aleatoric-box': '1' }, openBox.parent);
+            el('rect', {
+              x: f3(x1), y: f3(yTop), width: f3(x2 - x1), height: f3(yBot - yTop), rx: 0.20,
+              fill: 'none', stroke: ink, 'stroke-width': 0.18
+            }, bg);
+            // Continuation arrow extending rightward from box mid-height
+            const midY = (yTop + yBot) * 0.5;
+            const arrowEnd = Math.min(openBox.sysEndX - 0.8, x2 + 4.8);
+            if (arrowEnd > x2 + 1.2) {
+              el('line', {
+                x1: f3(x2), y1: f3(midY), x2: f3(arrowEnd), y2: f3(midY),
+                stroke: ink, 'stroke-width': 0.16
+              }, bg);
+              el('path', {
+                d: `M ${f3(arrowEnd - 0.55)} ${f3(midY - 0.34)} L ${f3(arrowEnd)} ${f3(midY)} L ${f3(arrowEnd - 0.55)} ${f3(midY + 0.34)}`,
+                fill: 'none', stroke: ink, 'stroke-width': 0.16, 'stroke-linejoin': 'round'
+              }, bg);
+            }
+            const label = openBox.tag.includes(':') ? openBox.tag.slice(6) : '';
+            if (label) {
+              const pg = pageGuards[openBox.pageIdx];
+              const res = pg.resolveTextY(label, x1 + 0.2, yTop - 0.45, 1.05, 'start', true, {
+                dir: -1, minY: 2.2, maxY: yTop - 0.2, padSp: 0.2, haloPx: 1
+              });
+              el('text', {
+                x: f3(x1 + 0.2), y: f3(res.y), 'text-anchor': 'start',
+                'font-family': 'Georgia, serif', 'font-size': 1.04, 'font-style': 'italic', fill: ink
+              }, bg).textContent = label;
+            }
+            openBox = null;
+          }
+        }
       }
 
       // Guitar Chord Fretboard Grids (@grid:Name:frets)
@@ -6007,7 +6177,7 @@ V1:
         let markY = task.preferredMarkY;
         if (dm.dynamic) {
           const res = pg.resolveTextY(dm.dynamic, dm.colX, task.preferredMarkY, 1.55, 'middle', true, {
-            dir: 1, minY: task.minMarkY, maxY: task.maxMarkY, padSp: 0.35, haloPx: 1,
+            dir: task.dynDir || 1, minY: task.minMarkY, maxY: task.maxMarkY, padSp: 0.35, haloPx: 1,
             tryBidirectional: task.tryBidirectional
           });
           markY = res.y;
@@ -10880,6 +11050,97 @@ V2b:
 D3:2 G2:2 | G2:1 ||
 V3:
 @15mb G2:2 D2:2 @8end | G2:1 ||`
+    },
+    {
+      id: 'w28_perc_mallet_pictograms',
+      label: 'W28 Percussion Mallet Pictograms (5 Types)',
+      dsl: `title: Wave 28: Percussion Mallet Pictograms (Gould Ch.16)
+subtitle: Soft, hard, yarn, wire-brush, and wooden snare stick pictograms
+composer: Urtext Parity Suite
+instrument: percussion
+tempo: 100
+time: 4/4
+key: C
+clef: perc
+V1:
+@mallet:soft @stk:R C5:4 @stk:L C5:4 @mallet:hard @stk:R A4:4 @stk:L A4:4 | @mallet:yarn F4:4 @mallet:brush E5:4!xhead @mallet:stick C5:2 ||`
+    },
+    {
+      id: 'w28_perc_changeover_box',
+      label: 'W28 Percussion Instrument Changeover Boxes',
+      dsl: `title: Wave 28: Percussion Changeover Boxes (Gould p.291)
+subtitle: Boxed instrument changeovers paired with yarn mallets and sticking
+composer: Urtext Parity Suite
+instrument: percussion
+tempo: 96
+time: 4/4
+key: C
+clef: perc
+V1:
+@change:To_Timpani @mallet:yarn C5:4 A4:4 F4:2 | @change:To_Snare @mallet:stick @stk:R C5:4 @stk:L C5:4 C5:2 ||`
+    },
+    {
+      id: 'w28_vocal_3verse_hymn',
+      label: 'W28 Three-Verse Stacked Vocal Lyrics',
+      dsl: `title: Wave 28: Three-Verse Stacked Vocal Lyrics (Gould Ch.17)
+subtitle: Multi-verse strophic alignment with collision-free baselines
+composer: Urtext Parity Suite
+instrument: vocal
+tempo: 88
+time: 4/4
+key: F
+clef: treble
+V1:
+@mf @lyr:1._A- @lyr2:2._Through @lyr3:3._When F4:4 @lyr:maz- @lyr2:man- @lyr3:we've A4:4 @lyr:ing @lyr2:y @lyr3:been C5:4 @lyr:grace @lyr2:toils @lyr3:there A4:4 | @lyr:how @lyr2:and @lyr3:ten Bb4:2 @lyr:sweet @lyr2:snares @lyr3:years G4:2 ||`
+    },
+    {
+      id: 'w28_vocal_elision_italian',
+      label: 'W28 Vocal Elisions & Two-Verse Lyric Stacking',
+      dsl: `title: Wave 28: Vocal Elisions (Gould p.446)
+subtitle: Italian vowel elision ties (‿) across two stacked verses
+composer: Urtext Parity Suite
+instrument: vocal
+tempo: 84
+time: 4/4
+key: G
+clef: treble
+V1:
+@p @lyr:glor^ia @lyr2:bel^la G4:4 @lyr:in @lyr2:vi- B4:4 @lyr:ex- @lyr2:ta D5:4 @lyr:cel^sis @lyr2:mia^e B4:4 | @lyr:De- @lyr2:sem- A4:2 @lyr:o @lyr2:pre G4:2 ||`
+    },
+    {
+      id: 'w28_aleatoric_frame_box',
+      label: 'W28 Aleatoric Contemporary Frame Box (Gould Ch.20)',
+      dsl: `title: Wave 28: Aleatoric Frame Notation (Gould Ch.20)
+subtitle: Repeat-within-box contemporary cell with continuation arrow
+composer: Urtext Parity Suite
+instrument: strings
+tempo: 72
+time: 4/4
+key: C
+clef: treble
+V1:
+@box:repeat_ad_lib @p E5:8 G5:8 B5:8 @boxend D5:8 r:2 | C5:1 ||`
+    },
+    {
+      id: 'w28_196_master_capstone',
+      label: 'W28 196-Score Master Capstone (Ch.16, 17, 20)',
+      dsl: `title: Wave 28: 196-Score Master Capstone
+subtitle: Percussion mallets, changeover box, 3-verse elided lyrics & aleatoric frame
+composer: Urtext Parity Suite
+instrument: ensemble
+tempo: 92
+time: 4/4
+key: C
+clef: treble
+clefs: treble,perc,bass
+parts: Sop.,Perc.,Vc.
+groups: 0-2:bracket
+V1:
+@mf @lyr:1._Glo^ria @lyr2:2._Pa^ce @lyr3:3._Lu^ce G4:4 @lyr:in @lyr2:in @lyr3:in A4:4 @lyr:ter- @lyr2:cor- @lyr3:mun- B4:4 @lyr:ra @lyr2:de @lyr3:do C5:4 | G4:1 ||
+V2:
+@mallet:yarn C5:4 A4:4 @mallet:soft F4:2 | @change:To_Vib. @mallet:stick C5:2 C5:2 ||
+V3:
+@box:ad_lib C3:8 G3:8 @boxend C3:4 r:2 | C3:1 ||`
     }
   ];
 

@@ -49,21 +49,19 @@ GOULD_20_CHAPTERS = [
     (13, "Strings (bowings, harmonics, glissando, cross-heads)", "covered", ["beyond_bowing_strings", "w23_wavy_glissando", "w25_diamond_harmonics"]),
     (14, "Harp (Salzedo pedal diagrams, enharmonics, glissandi)", "partial", ["w19_harp_pedal_diagrams", "w19_harp_enharmonic_bisbigl"]),
     (15, "Guitar & fretted instruments (TAB, barre, chord grids)", "covered", ["w15_lp_guitar_tab_capo_barre", "w19_guitar_chord_grids"]),
-    (16, "Percussion (5-line/1-line, noteheads, sticking)", "partial", ["w18_perc_5line_kit", "w18_perc_1line_snare"]),
-    (17, "Vocal music & lyrics (syllables, melismas, SATB)", "partial", ["gould_lyrics_vocal", "w14_lp_lyric_melisma_tie", "w20_satb_choral_open"]),
+    (16, "Percussion (5-line/1-line, noteheads, sticking, mallets & changeover boxes)", "covered", ["w18_perc_5line_kit", "w18_perc_1line_snare", "w28_perc_mallet_pictograms", "w28_perc_changeover_box"]),
+    (17, "Vocal music & lyrics (multi-verse stacked lyrics, melismas, elisions, SATB)", "covered", ["gould_lyrics_vocal", "w14_lp_lyric_melisma_tie", "w20_satb_choral_open", "w28_vocal_3verse_hymn", "w28_vocal_elision_italian"]),
     (18, "Chord symbols & figured bass", "covered", ["ext_chord_symbols_leadsheet", "ext_figured_bass_baroque"]),
     (19, "Full scores, brackets, braces, cues & transposing parts", "partial", ["w23_piano_trio_groups", "w23_quartet_subbracket", "ext_orchestral_cue_notes"]),
-    (20, "Page layout, formatting, aleatoric/contemporary & parts extraction", "missing", []),
+    (20, "Page layout, formatting, aleatoric/contemporary & parts extraction", "partial", ["w28_aleatoric_frame_box"]),
 ]
 
 # Known gaps inside the partial/missing chapters (explicitly itemized for engineering honesty).
 KNOWN_GOULD_VARIANCE_NOTES = [
     "Ch. 10 (Tuplets): nested tuplet bracket layout and ratio/denominator display rules lack full collision-avoidance parity.",
     "Ch. 14 (Harp): Salzedo diagrams and bisbigliando exist; pedal-diagram collision reflow across systems and full harp enharmonic spelling rules are partial.",
-    "Ch. 16 (Percussion): 5-line/1-line kits and sticking exist; instrument-key legends, mallet pictograms, and multi-instrument changeover boxes are missing.",
-    "Ch. 17 (Vocal): single-line lyrics, melismas, and SATB exist; multi-verse stacked lyrics, elisions, and choir bracket-barline breaks are partial.",
     "Ch. 19 (Full scores): sub-brackets, braces, cues, and part labels exist; automated part extraction, divisi splitting, and transposing-instrument score-mode switching are missing.",
-    "Ch. 20 (Page layout & contemporary): no automatic multi-movement page-turn optimization, aleatoric frame notation, or LilyPond-style proportional graphic notation.",
+    "Ch. 20 (Page layout & contemporary): aleatoric frame boxes with continuation arrows exist; automatic multi-movement page-turn optimization and parts extraction remain missing.",
 ]
 
 

@@ -678,6 +678,25 @@ V1:
         else:
             print("[META] Two-bar percent measure-repeat (@mrep2) sensitivity: PASS")
 
+        # M17: Percussion mallet pictogram (@mallet:yarn) sensitivity (renders [data-mallet="yarn"])
+        mallet_dsl = "title: MetaMallet\ntime: 4/4\nkey: C\nclef: perc\nV1:\n@mallet:yarn C5:4 A4:4 F4:2 ||"
+        r_mallet = render_dsl_and_inspect(cdp, mallet_dsl)
+        mallet_cnt = cdp.eval('''document.querySelectorAll('#score-viewport svg [data-mallet="yarn"]').length''')
+        if not r_mallet.get("ok") or mallet_cnt < 1:
+            failures.append(f"META[mallet_yarn]: mallet_cnt={mallet_cnt}")
+        else:
+            print("[META] Percussion mallet pictogram (@mallet:yarn) sensitivity: PASS")
+
+        # M18: Multi-verse stacked lyrics (@lyr2:) & vocal elision (^) sensitivity
+        lyr2_dsl = "title: MetaLyr2\ntime: 4/4\nkey: C\nclef: treble\nV1:\n@lyr:glor^ia @lyr2:pa^ce C4:4 E4:4 G4:2 ||"
+        r_lyr2 = render_dsl_and_inspect(cdp, lyr2_dsl)
+        v2_cnt = cdp.eval('''document.querySelectorAll('#score-viewport svg [data-lyric-verse="2"]').length''')
+        el_cnt = cdp.eval('''document.querySelectorAll('#score-viewport svg [data-vocal-elision="1"]').length''')
+        if not r_lyr2.get("ok") or v2_cnt < 1 or el_cnt < 2:
+            failures.append(f"META[lyr2_elision]: v2_cnt={v2_cnt} el_cnt={el_cnt}")
+        else:
+            print("[META] Multi-verse lyrics (@lyr2:) & vocal elision sensitivity: PASS")
+
         # G4: Deterministic re-engrave idempotency (re-rendering exact same DSL produces identical SVG byte length & counts)
         r_idem1 = render_dsl_and_inspect(cdp, base_dsl)
         r_idem2 = render_dsl_and_inspect(cdp, base_dsl)

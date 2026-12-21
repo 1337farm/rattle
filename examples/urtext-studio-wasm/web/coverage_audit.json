@@ -7,13 +7,13 @@
     "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
     "canonical_hub": "https://github.com/1337farm/licensing"
   },
-  "scenarios_total": 190,
-  "matrix_tracked": 190,
+  "scenarios_total": 196,
+  "matrix_tracked": 196,
   "dangling_refs": [],
   "untracked_scenarios": [],
   "feature_counts": {
     "groups": {
-      "count": 9,
+      "count": 10,
       "sample_ids": [
         "w23_piano_trio_groups",
         "w23_quartet_subbracket",
@@ -42,7 +42,7 @@
       ]
     },
     "voice_v3": {
-      "count": 16,
+      "count": 17,
       "sample_ids": [
         "w20_string_quartet_haydn",
         "w20_satb_choral_open",
@@ -234,7 +234,7 @@
       ]
     },
     "perc_kit": {
-      "count": 8,
+      "count": 11,
       "sample_ids": [
         "beyond_cross_noteheads",
         "w18_perc_5line_kit",
@@ -254,7 +254,7 @@
       ]
     },
     "dynamics": {
-      "count": 120,
+      "count": 124,
       "sample_ids": [
         "bach_prelude",
         "beethoven_moonlight",

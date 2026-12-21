@@ -54,6 +54,12 @@ VISUAL_SCENARIOS = [
     ("w27_bass8vb_mrep2_study", {"clef_8vb": "[data-clef='bass8vb']", "mrep2": "[data-measure-repeat='2']", "square": "[data-notehead='square']"}),
     ("w27_v2b_15mb_keyboard", {"ottava": "[data-ottava]", "mrep": "[data-measure-repeat]", "mrep2": "[data-measure-repeat='2']"}),
     ("w27_190_master_capstone", {"clef_8va": "[data-clef='treble8va']", "clef_b": "[data-clef='baritone']", "clef_8vb": "[data-clef='bass8vb']", "ottava": "[data-ottava]", "mrep": "[data-measure-repeat]", "mrep2": "[data-measure-repeat='2']", "diamond": "[data-notehead='diamond']", "square": "[data-notehead='square']"}),
+    ("w28_perc_mallet_pictograms", {"mallet": "[data-mallet]"}),
+    ("w28_perc_changeover_box", {"change": "[data-perc-change]", "mallet": "[data-mallet]"}),
+    ("w28_vocal_3verse_hymn", {"v1": "[data-lyric-verse='1']", "v2": "[data-lyric-verse='2']", "v3": "[data-lyric-verse='3']"}),
+    ("w28_vocal_elision_italian", {"elision": "[data-vocal-elision='1']", "v2": "[data-lyric-verse='2']"}),
+    ("w28_aleatoric_frame_box", {"box": "[data-aleatoric-box='1']"}),
+    ("w28_196_master_capstone", {"mallet": "[data-mallet]", "change": "[data-perc-change]", "v3": "[data-lyric-verse='3']", "elision": "[data-vocal-elision='1']", "box": "[data-aleatoric-box='1']"}),
 ]
 
 
