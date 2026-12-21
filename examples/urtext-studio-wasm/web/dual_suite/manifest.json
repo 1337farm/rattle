@@ -179,6 +179,62 @@
         "lilypond": "d12_contemporary_time_bracket.ly",
         "musicxml": "d12_contemporary_time_bracket.musicxml"
       }
+    },
+    {
+      "id": "d13_dynamics_levels",
+      "title": "Dynamics Progression (p, mf, f)",
+      "clef": "treble",
+      "key": "C",
+      "time": "4/4",
+      "measures": 2,
+      "note_count": 6,
+      "files": {
+        "urtext": "d13_dynamics_levels.urtext",
+        "lilypond": "d13_dynamics_levels.ly",
+        "musicxml": "d13_dynamics_levels.musicxml"
+      }
+    },
+    {
+      "id": "d14_articulations_staccato_tenuto",
+      "title": "Articulations: Staccato & Tenuto",
+      "clef": "treble",
+      "key": "G",
+      "time": "4/4",
+      "measures": 1,
+      "note_count": 4,
+      "files": {
+        "urtext": "d14_articulations_staccato_tenuto.urtext",
+        "lilypond": "d14_articulations_staccato_tenuto.ly",
+        "musicxml": "d14_articulations_staccato_tenuto.musicxml"
+      }
+    },
+    {
+      "id": "d15_slurred_legato_phrase",
+      "title": "Slurred Legato Phrase",
+      "clef": "treble",
+      "key": "F",
+      "time": "3/4",
+      "measures": 2,
+      "note_count": 5,
+      "files": {
+        "urtext": "d15_slurred_legato_phrase.urtext",
+        "lilypond": "d15_slurred_legato_phrase.ly",
+        "musicxml": "d15_slurred_legato_phrase.musicxml"
+      }
+    },
+    {
+      "id": "d16_expressive_capstone",
+      "title": "Expressive Dynamics, Articulation & Slur Capstone",
+      "clef": "treble",
+      "key": "D",
+      "time": "4/4",
+      "measures": 2,
+      "note_count": 6,
+      "files": {
+        "urtext": "d16_expressive_capstone.urtext",
+        "lilypond": "d16_expressive_capstone.ly",
+        "musicxml": "d16_expressive_capstone.musicxml"
+      }
     }
   ]
 }

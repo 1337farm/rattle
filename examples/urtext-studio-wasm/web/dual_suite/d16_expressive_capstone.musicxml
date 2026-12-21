@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing -->
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
+<score-partwise version="4.0">
+  <work><work-title>Expressive Dynamics, Articulation &amp; Slur Capstone</work-title></work>
+  <part-list><score-part id="P1"><part-name>Part 1</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>4</divisions>
+        <key><fifths>2</fifths></key>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+        <clef><sign>G</sign><line>2</line></clef>
+      </attributes>
+      <direction><direction-type><dynamics><f/></dynamics></direction-type></direction>
+      <note><pitch>
+        <step>D</step>
+        <octave>4</octave></pitch>
+        <duration>4</duration><type>quarter</type>
+        <notations>
+          <articulations><tenuto/></articulations>
+        </notations>
+      </note>
+      <note><pitch>
+        <step>F</step>
+        <alter>1</alter>
+        <octave>4</octave></pitch>
+        <duration>4</duration><type>quarter</type>
+        <notations>
+          <articulations><tenuto/></articulations>
+        </notations>
+      </note>
+      <note><pitch>
+        <step>A</step>
+        <octave>4</octave></pitch>
+        <duration>4</duration><type>quarter</type>
+        <notations>
+          <articulations><tenuto/></articulations>
+        </notations>
+      </note>
+      <note><pitch>
+        <step>D</step>
+        <octave>5</octave></pitch>
+        <duration>4</duration><type>quarter</type>
+        <notations>
+          <articulations><tenuto/></articulations>
+        </notations>
+      </note>
+    </measure>
+    <measure number="2">
+      <note><pitch>
+        <step>A</step>
+        <octave>4</octave></pitch>
+        <duration>8</duration><type>half</type>
+        <notations>
+          <articulations><tenuto/></articulations>
+        </notations>
+      </note>
+      <note><pitch>
+        <step>D</step>
+        <octave>4</octave></pitch>
+        <duration>8</duration><type>half</type>
+        <notations>
+          <articulations><tenuto/></articulations>
+        </notations>
+      </note>
+    </measure>
+  </part>
+</score-partwise>

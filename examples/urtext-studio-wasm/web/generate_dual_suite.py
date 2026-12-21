@@ -181,6 +181,59 @@ CANONICAL_CASES = [
             [("C", 5, 1)],
         ],
     },
+    {
+        "id": "d13_dynamics_levels",
+        "title": "Dynamics Progression (p, mf, f)",
+        "clef": "treble",
+        "key": "C",
+        "time": "4/4",
+        "tempo": 100,
+        "dynamic": "mf",
+        "measures": [
+            [("C", 4, 4), ("D", 4, 4), ("E", 4, 4), ("F", 4, 4)],
+            [("G", 4, 2), ("C", 5, 2)],
+        ],
+    },
+    {
+        "id": "d14_articulations_staccato_tenuto",
+        "title": "Articulations: Staccato & Tenuto",
+        "clef": "treble",
+        "key": "G",
+        "time": "4/4",
+        "tempo": 108,
+        "articulation": "stac",
+        "measures": [
+            [("G", 4, 4), ("B", 4, 4), ("D", 5, 4), ("G", 5, 4)],
+        ],
+    },
+    {
+        "id": "d15_slurred_legato_phrase",
+        "title": "Slurred Legato Phrase",
+        "clef": "treble",
+        "key": "F",
+        "time": "3/4",
+        "tempo": 84,
+        "slur": True,
+        "measures": [
+            [("F", 4, 4), ("G", 4, 4), ("A", 4, 4)],
+            [("Bb", 4, 2), ("A", 4, 4)],
+        ],
+    },
+    {
+        "id": "d16_expressive_capstone",
+        "title": "Expressive Dynamics, Articulation & Slur Capstone",
+        "clef": "treble",
+        "key": "D",
+        "time": "4/4",
+        "tempo": 96,
+        "dynamic": "f",
+        "articulation": "ten",
+        "slur": True,
+        "measures": [
+            [("D", 4, 4), ("F#", 4, 4), ("A", 4, 4), ("D", 5, 4)],
+            [("A", 4, 2), ("D", 4, 2)],
+        ],
+    },
 ]
 
 LP_CLEF_MAP = {
@@ -222,11 +275,16 @@ def to_urtext(case):
             toks.append(f"@{case['ottava']}")
         head = f"!{case['notehead']}" if case.get("notehead") else ""
         for p, octv, dur in m:
-            toks.append(f"{p}{octv}:{dur}{head}")
+            art = f"!{case['articulation']}" if case.get("articulation") else ""
+            dyn = f"@{case['dynamic']} " if (case.get("dynamic") and mi == 0 and len(toks) == 0) else ""
+            toks.append(f"{dyn}{p}{octv}:{dur}{head}{art}")
         if case.get("ottava") and mi == len(case["measures"]) - 1:
             toks.append("@8end")
         m_strs.append(" ".join(toks))
-    lines.append(" | ".join(m_strs) + " ||")
+    body = " | ".join(m_strs) + " ||"
+    if case.get("slur"):
+        body = f"( {body.replace(' ||', '')} ) ||"
+    lines.append(body)
     return "\n".join(lines) + "\n"
 
 
@@ -264,7 +322,18 @@ def to_lilypond(case):
         lines.append(f"  \\repeat percent 2 {{ {m0} }}")
     else:
         for m in case["measures"]:
-            lines.append("  " + " ".join(f"{ly_pitch(p, o)}{d}" for p, o, d in m) + " |")
+            lp_art = {"stac": "-.", "ten": "--", "acc": "->"}.get(case.get("articulation"), "")
+            lp_notes = []
+            for ni, (p, o, d) in enumerate(m):
+                tok = f"{ly_pitch(p, o)}{d}{lp_art}"
+                if case.get("dynamic") and len(lp_notes) == 0 and m is case["measures"][0]:
+                    tok += f"\\{case['dynamic']}"
+                if case.get("slur") and m is case["measures"][0] and ni == 0:
+                    tok += "("
+                if case.get("slur") and m is case["measures"][-1] and ni == len(m) - 1:
+                    tok += ")"
+                lp_notes.append(tok)
+            lines.append("  " + " ".join(lp_notes) + " |")
     if case.get("ottava") == "15ma":
         lines.append("  \\ottava #0")
     lines.append("}")
@@ -295,6 +364,8 @@ def to_musicxml(case):
                 f"        <clef><sign>{sign}</sign><line>{line}</line></clef>",
                 "      </attributes>",
             ])
+        if case.get("dynamic") and mi == 1:
+            parts.append(f'      <direction><direction-type><dynamics><{case["dynamic"]}/></dynamics></direction-type></direction>')
         for p, octv, dur in m:
             step = p[0]
             alter = 1 if len(p) > 1 and p[1] == "#" else (-1 if len(p) > 1 and p[1] == "b" else 0)
@@ -308,6 +379,17 @@ def to_musicxml(case):
             parts.append(f"        <duration>{divisions_dur}</duration><type>{ntype}</type>")
             if case.get("notehead"):
                 parts.append(f"        <notehead>{case['notehead']}</notehead>")
+            if case.get("articulation") or case.get("slur"):
+                parts.append("        <notations>")
+                if case.get("slur") and m is case["measures"][0] and (p, octv, dur) is m[0]:
+                    parts.append('          <slur type="start" number="1"/>')
+                if case.get("slur") and m is case["measures"][-1] and (p, octv, dur) is m[-1]:
+                    parts.append('          <slur type="stop" number="1"/>')
+                if case.get("articulation"):
+                    amap = {"stac": "staccato", "ten": "tenuto", "acc": "accent"}
+                    atag = amap.get(case["articulation"], "staccato")
+                    parts.append(f"          <articulations><{atag}/></articulations>")
+                parts.append("        </notations>")
             parts.append("      </note>")
         parts.append("    </measure>")
     parts.extend(["  </part>", "</score-partwise>"])

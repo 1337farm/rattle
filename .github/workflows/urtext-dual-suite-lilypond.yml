@@ -1,0 +1,68 @@
+# Copyright (c) 2026 Daniel White (1337farm)
+# SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+# Canonical licensing hub: https://github.com/1337farm/licensing
+# Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+# All Rights Reserved — mandatory attribution per LICENSE-ATTRIBUTION.md.
+
+name: Urtext Dual-Suite & LilyPond CI
+
+on:
+  push:
+    branches:
+      - feat/wasm-target
+    paths:
+      - "examples/urtext-studio-wasm/**"
+      - ".github/workflows/urtext-dual-suite-lilypond.yml"
+  pull_request:
+    branches:
+      - feat/wasm-target
+    paths:
+      - "examples/urtext-studio-wasm/**"
+  workflow_dispatch:
+
+jobs:
+  dual-suite-and-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install LilyPond & Python deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends lilypond chromium-browser fonts-liberation
+          python3 -m pip install --upgrade pip websockets
+
+      - name: Compile & verify paired dual-suite (Urtext + LilyPond v2.26 + MusicXML 4.0)
+        run: |
+          python3 examples/urtext-studio-wasm/web/generate_dual_suite.py --verify
+          python3 - << 'EOF'
+          import json, xml.etree.ElementTree as ET
+          from pathlib import Path
+          ds = Path("examples/urtext-studio-wasm/web/dual_suite")
+          manifest = json.loads((ds / "manifest.json").read_text(encoding="utf-8"))
+          for c in manifest["cases"]:
+              root = ET.parse(ds / c["files"]["musicxml"]).getroot()
+              assert len(root.findall(".//measure")) == c["measures"], f"measure mismatch: {c['id']}"
+              assert len(root.findall(".//note")) == c["note_count"], f"note mismatch: {c['id']}"
+          print(f"MusicXML 4.0 structural check passed: {len(manifest['cases'])}/{len(manifest['cases'])}")
+          EOF
+
+      - name: Run 6-layer Urtext Studio verification gate
+        run: |
+          python3 examples/urtext-studio-wasm/web/run_all_done.py
+          python3 examples/urtext-studio-wasm/web/check_visual_quality.py --all
+          python3 examples/urtext-studio-wasm/web/check_parity_diff.py
+
+      - name: Upload LilyPond SVG outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lilypond-dual-suite-svgs
+          path: examples/urtext-studio-wasm/web/dual_suite/*.svg
+          if-no-files-found: ignore
