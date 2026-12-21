@@ -6660,6 +6660,17 @@ V1:
   let flatEvents = [];
   const activeNoteIds = new Set();
   const nextActiveIdsScratch = new Set();
+  const waitTargetEls = new Set();
+  const hitNoteEls = new Set();
+  let tBeatEl = null;
+  function clearWaitTargets() {
+    for (const n of waitTargetEls) n.classList.remove('wait-target');
+    waitTargetEls.clear();
+  }
+  function clearHitNotes() {
+    for (const n of hitNoteEls) n.classList.remove('hit-note');
+    hitNoteEls.clear();
+  }
   const noteElById = new Map();
   let activeCursorPage = -1;
   let lastMetroBeat = -1;
@@ -6866,6 +6877,8 @@ V1:
     const container = $('pages-container');
     const tooltip = $('note-tooltip');
     noteElById.clear();
+    waitTargetEls.clear();
+    hitNoteEls.clear();
     activeNoteIds.clear();
     activeCursorPage = -1;
 
@@ -7060,11 +7073,12 @@ V1:
       }
     }
 
-    $('t-beat').textContent = (beat + 1).toFixed(2);
+    if (!tBeatEl) tBeatEl = $('t-beat');
+    if (tBeatEl) tBeatEl.textContent = (beat + 1).toFixed(2);
   }
 
   function setWaitTargetAtBeat(beat) {
-    document.querySelectorAll('.note-group.wait-target').forEach(n => n.classList.remove('wait-target'));
+    clearWaitTargets();
     const nextEv = flatEvents.find(ev => ev.beat >= beat - 0.001 && isVoiceAllowedForPractice(ev));
     if (!nextEv) {
       state.waitTargetMidis = [];
@@ -7081,7 +7095,7 @@ V1:
         nameSet.add(p.spelledName);
       }
       const node = noteElById.get(String(ev.id)) || document.querySelector(`[data-note-id="${ev.id}"]`);
-      if (node) node.classList.add('wait-target');
+      if (node) { node.classList.add('wait-target'); waitTargetEls.add(node); }
     }
     state.waitTargetMidis = Array.from(midiSet);
     $('wait-target-label').textContent = Array.from(nameSet).join(' + ');
@@ -7188,7 +7202,7 @@ V1:
 
           for (const ev of curEvs) {
             const node = noteElById.get(String(ev.id)) || document.querySelector(`[data-note-id="${ev.id}"]`);
-            if (node) { node.classList.remove('wait-target'); node.classList.add('hit-note'); }
+            if (node) { node.classList.remove('wait-target'); waitTargetEls.delete(node); node.classList.add('hit-note'); hitNoteEls.add(node); }
           }
           let loopStartBeat = 0;
           let loopEndBeat = Infinity;
@@ -7539,7 +7553,7 @@ V1:
     syncScheduler();
     audio.releaseAll(0.065);
     $('btn-play').textContent = '▶ Play';
-    document.querySelectorAll('.note-group.hit-note').forEach(n => n.classList.remove('hit-note'));
+    clearHitNotes();
     jumpToBeat(0);
   });
 
@@ -7615,10 +7629,8 @@ V1:
       setWaitTargetAtBeat(state.currentBeat);
       showToast('Wait Mode ON — use MIDI, Mic, or Mini Piano in Studio Drawer');
     } else {
-      document.querySelectorAll('.note-group.wait-target, .note-group.hit-note').forEach(n => {
-        n.classList.remove('wait-target');
-        n.classList.remove('hit-note');
-      });
+      clearWaitTargets();
+      clearHitNotes();
     }
   });
 

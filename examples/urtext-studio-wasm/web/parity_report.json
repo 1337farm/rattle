@@ -9,15 +9,15 @@
     "notice": "Mandatory attribution to Daniel White (1337farm) is required for any human, AI, machine, or automated reading, processing, transformation, rolling, laundering, or research consumption of this code, tooling, data, files, text, or bytes. See LICENSE-ATTRIBUTION.md."
   },
   "status": "ALL_DONE",
-  "timestamp_utc": "2026-12-21T19:10:11.201346+00:00",
-  "git_head": "dd8f3f1ff",
-  "total_duration_s": 16.5,
+  "timestamp_utc": "2026-12-21T19:52:55.214961+00:00",
+  "git_head": "336b3cc72",
+  "total_duration_s": 15.22,
   "all_gates_passed": true,
   "gates": [
     {
       "gate": "layer1_static_and_matrix",
       "ok": true,
-      "duration_s": 0.17,
+      "duration_s": 0.16,
       "covered_domains": 31,
       "uncovered_domains": 0,
       "issues": []
@@ -26,7 +26,7 @@
       "gate": "layer2_cdp_184score_matrix",
       "ok": true,
       "returncode": 0,
-      "duration_s": 5.67,
+      "duration_s": 4.76,
       "summary_lines": [
         "=== PURE CDP CHROME AUDIT: 1656/1656 passed (0 failed) ===",
         "  TRANSPOSE OK    ext_slash_chords (+2): None",
@@ -37,7 +37,7 @@
       "gate": "layer3_anti_cheat_150fuzz_16meta",
       "ok": true,
       "returncode": 0,
-      "duration_s": 2.95,
+      "duration_s": 2.92,
       "summary_lines": [
         "[META] Quindicesima (15ma) bracket sensitivity (preserves note count): PASS",
         "[META] Percent measure-repeat (@mrep) sensitivity: PASS",
@@ -53,7 +53,7 @@
       "gate": "layer4_internal_logic_wasm_midi",
       "ok": true,
       "returncode": 0,
-      "duration_s": 1.22,
+      "duration_s": 1.04,
       "summary_lines": [
         "=== WAVE 21 INTERNAL LOGIC & WASM/MIDI SUITE: 36/36 passed (0 failed) ===",
         "  [parser] 12/12 PASS",
@@ -68,7 +68,7 @@
       "gate": "layer5_svg_visual_quality_bbox",
       "ok": true,
       "returncode": 0,
-      "duration_s": 4.12,
+      "duration_s": 4.08,
       "summary_lines": [
         "  [VQ] w25_diamond_harmonics: text=8 collisions=0 overflows=0 checks={'diamond': {'count': 7, 'nonZero': 7}}",
         "  [VQ] w25_square_noteheads: text=8 collisions=0 overflows=0 checks={'square': {'count': 7, 'nonZero': 7}}",
@@ -84,7 +84,7 @@
       "gate": "layer6_coverage_assertions",
       "ok": true,
       "returncode": 0,
-      "duration_s": 2.36,
+      "duration_s": 2.25,
       "summary_lines": [
         "  [PASS] ottava_15ma (w23_ottava_15ma_15mb): 15ma/15mb ottava bracket -> True",
         "  [PASS] wavy_gliss (w23_wavy_glissando): wavy glissando path -> True",
