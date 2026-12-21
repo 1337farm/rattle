@@ -1,0 +1,351 @@
+{
+  "_attribution": {
+    "author": "Daniel White",
+    "handle": "1337farm",
+    "repository": "https://github.com/1337farm/rattle",
+    "branch": "feat/wasm-target",
+    "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+    "canonical_hub": "https://github.com/1337farm/licensing"
+  },
+  "timestamp_utc": "2026-12-21T15:01:51.801088+00:00",
+  "index_scenarios_total": 185,
+  "parity_matrix_tests_tracked": 144,
+  "dangling_matrix_refs": [],
+  "untracked_index_scenarios_count": 41,
+  "untracked_w23": [
+    "w23_176score_master_capstone",
+    "w23_bach_4voice_fugue_v2b",
+    "w23_contrabass_8vb",
+    "w23_ottava_15ma_15mb",
+    "w23_percent_measure_repeat",
+    "w23_piano_trio_groups",
+    "w23_piccolo_treble8va",
+    "w23_quartet_subbracket",
+    "w23_soprano_c_clef",
+    "w23_wavy_glissando"
+  ],
+  "untracked_w25": [
+    "w25_184_master_capstone",
+    "w25_baritone_clef",
+    "w25_diamond_harmonics",
+    "w25_full_c_clef_family",
+    "w25_mezzo_c_clef",
+    "w25_sostenuto_una_corda",
+    "w25_square_noteheads",
+    "w25_two_bar_mrep2"
+  ],
+  "gould_behind_bars": {
+    "total_chapters": 20,
+    "covered": 14,
+    "partial": 5,
+    "missing": 1,
+    "weighted_coverage_pct": 82.5,
+    "chapters": [
+      {
+        "chapter": 1,
+        "title": "General conventions: staves, clefs, lines & ledger lines",
+        "status": "covered",
+        "verified_scenarios": [
+          "gould_midbar_clef_change",
+          "w25_full_c_clef_family"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 2,
+        "title": "Stems, beams & flags (simple, compound, feathered, cross-staff)",
+        "status": "covered",
+        "verified_scenarios": [
+          "lp_beam_steep_leaps",
+          "w13_feathered_beams",
+          "w16_lp_compound_vs_simple_beams"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 3,
+        "title": "Rest placement, multi-measure rests & polyphonic dodge",
+        "status": "covered",
+        "verified_scenarios": [
+          "gould_poly_rest_dodge",
+          "gould_mmr_fermata_rest"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 4,
+        "title": "Accidentals (courtesy, double, cautionary, microtonal)",
+        "status": "covered",
+        "verified_scenarios": [
+          "gould_double_accidentals",
+          "gould_cautionary_parens",
+          "ext_microtonal_quartertones"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 5,
+        "title": "Key signatures & cancellations",
+        "status": "covered",
+        "verified_scenarios": [
+          "gould_midscore_keychange",
+          "lp_key_change_cancellation"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 6,
+        "title": "Time signatures (simple, compound, common/cut, odd)",
+        "status": "covered",
+        "verified_scenarios": [
+          "gould_midbar_timesig",
+          "w15_lp_meter_irregular_54_78"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 7,
+        "title": "Ties, slurs & phrasing",
+        "status": "covered",
+        "verified_scenarios": [
+          "gould_ties_chords_barline",
+          "gould_cross_bar_slur_ties",
+          "long_cross_system_slur"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 8,
+        "title": "Dynamics, hairpins & text spanners",
+        "status": "covered",
+        "verified_scenarios": [
+          "grand_hairpin_corridor",
+          "w12_cresc_dim_spanner"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 9,
+        "title": "Articulations, ornaments, grace notes & tremolos",
+        "status": "covered",
+        "verified_scenarios": [
+          "lp_articulation_stacking",
+          "gould_ornaments_trill_mord",
+          "gould_grace_notes_slur",
+          "gould_tremolo_slashes"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 10,
+        "title": "Tuplets & irregular divisions",
+        "status": "partial",
+        "verified_scenarios": [
+          "lp_tuplet_bracket_mixed",
+          "w17_quintuplet_bracket",
+          "w17_nested_tuplet_32nd"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 11,
+        "title": "Barlines, repeats, voltas, D.S./Coda & % measure repeats",
+        "status": "covered",
+        "verified_scenarios": [
+          "gould_volta_repeats",
+          "gould_segno_coda_nav",
+          "w23_percent_measure_repeat",
+          "w25_two_bar_mrep2"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 12,
+        "title": "Keyboard notation (grand staff, pedals, ottava, 4-voice)",
+        "status": "covered",
+        "verified_scenarios": [
+          "w12_pedal_line_bracket",
+          "w19_piano_uc_tc_sost",
+          "w23_bach_4voice_fugue_v2b",
+          "w23_ottava_15ma_15mb"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 13,
+        "title": "Strings (bowings, harmonics, glissando, cross-heads)",
+        "status": "covered",
+        "verified_scenarios": [
+          "beyond_bowing_strings",
+          "w23_wavy_glissando",
+          "w25_diamond_harmonics"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 14,
+        "title": "Harp (Salzedo pedal diagrams, enharmonics, glissandi)",
+        "status": "partial",
+        "verified_scenarios": [
+          "w19_harp_pedal_diagrams",
+          "w19_harp_enharmonic_bisbigl"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 15,
+        "title": "Guitar & fretted instruments (TAB, barre, chord grids)",
+        "status": "covered",
+        "verified_scenarios": [
+          "w15_lp_guitar_tab_capo_barre",
+          "w19_guitar_chord_grids"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 16,
+        "title": "Percussion (5-line/1-line, noteheads, sticking)",
+        "status": "partial",
+        "verified_scenarios": [
+          "w18_perc_5line_kit",
+          "w18_perc_1line_snare"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 17,
+        "title": "Vocal music & lyrics (syllables, melismas, SATB)",
+        "status": "partial",
+        "verified_scenarios": [
+          "gould_lyrics_vocal",
+          "w14_lp_lyric_melisma_tie",
+          "w20_satb_choral_open"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 18,
+        "title": "Chord symbols & figured bass",
+        "status": "covered",
+        "verified_scenarios": [
+          "ext_chord_symbols_leadsheet",
+          "ext_figured_bass_baroque"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 19,
+        "title": "Full scores, brackets, braces, cues & transposing parts",
+        "status": "partial",
+        "verified_scenarios": [
+          "w23_piano_trio_groups",
+          "w23_quartet_subbracket",
+          "ext_orchestral_cue_notes"
+        ],
+        "missing_scenario_refs": []
+      },
+      {
+        "chapter": 20,
+        "title": "Page layout, formatting, aleatoric/contemporary & parts extraction",
+        "status": "missing",
+        "verified_scenarios": [],
+        "missing_scenario_refs": []
+      }
+    ],
+    "variance_notes": [
+      "Ch. 10 (Tuplets): nested tuplet bracket layout and ratio/denominator display rules lack full collision-avoidance parity.",
+      "Ch. 14 (Harp): Salzedo diagrams and bisbigliando exist; pedal-diagram collision reflow across systems and full harp enharmonic spelling rules are partial.",
+      "Ch. 16 (Percussion): 5-line/1-line kits and sticking exist; instrument-key legends, mallet pictograms, and multi-instrument changeover boxes are missing.",
+      "Ch. 17 (Vocal): single-line lyrics, melismas, and SATB exist; multi-verse stacked lyrics, elisions, and choir bracket-barline breaks are partial.",
+      "Ch. 19 (Full scores): sub-brackets, braces, cues, and part labels exist; automated part extraction, divisi splitting, and transposing-instrument score-mode switching are missing.",
+      "Ch. 20 (Page layout & contemporary): no automatic multi-movement page-turn optimization, aleatoric frame notation, or LilyPond-style proportional graphic notation."
+    ]
+  },
+  "lilypond_v2_26": {
+    "binary_installed": false,
+    "tracked_ly_ref_patterns": 79,
+    "patterns": [
+      "accidental-*.ly",
+      "accidental-microtonal.ly",
+      "accidental-placement.ly",
+      "arpeggio-*.ly",
+      "arpeggio-bracket.ly",
+      "bar-line-*.ly",
+      "bar-line-dashed-fermata.ly",
+      "barre-bracket.ly",
+      "beam-*.ly",
+      "beam-compound.ly",
+      "beam-concave.ly",
+      "beam-cross-staff.ly",
+      "beam-feather.ly",
+      "beam-subdivide.ly",
+      "breathing-sign.ly",
+      "breve.ly",
+      "choir-staff.ly",
+      "chord-names*.ly",
+      "chord-names-jazz.ly",
+      "clef-*.ly",
+      "clef-alto.ly",
+      "collision-merge-differently-headed.ly",
+      "cue-*.ly",
+      "cue-transpose.ly",
+      "dot-column-*.ly",
+      "dot-double.ly",
+      "drum-staff.ly",
+      "dynamic-*.ly",
+      "dynamic-hairpin-textspan.ly",
+      "dynamic-text-spanner.ly",
+      "figured-bass-*.ly",
+      "figured-bass-alterations.ly",
+      "fret-diagrams.ly",
+      "glissando-*.ly",
+      "glissando-clef.ly",
+      "grace-*.ly",
+      "grace-bar-line.ly",
+      "harp-pedal.ly",
+      "instrument-name.ly",
+      "key-signature-*.ly",
+      "laissez-vibrer-tie.ly",
+      "lyric-*.ly",
+      "lyric-melisma.ly",
+      "midi/*.ly",
+      "multi-measure-rest-*.ly",
+      "multi-measure-rest-length.ly",
+      "note-head-cross.ly",
+      "ornament-*.ly",
+      "ornament-trill-mordent-turn.ly",
+      "other/*.ly",
+      "ottava-*.ly",
+      "ottava-broken.ly",
+      "page-breaking-systems.ly",
+      "piano-pedal-bracket.ly",
+      "piano-pedal-una-corda.ly",
+      "piano-pedal.ly",
+      "repeat-segno-coda.ly",
+      "repeat-volta-multi.ly",
+      "repeat-volta.ly",
+      "rest-*.ly",
+      "rhythmic-staff.ly",
+      "script-*.ly",
+      "script-bowing.ly",
+      "slur-*.ly",
+      "slur-tie-chord.ly",
+      "staff-group.ly",
+      "string-harmonics-bowing.ly",
+      "system-start-bracket.ly",
+      "tablature-*.ly",
+      "tablature-capo-barre.ly",
+      "tie-*.ly",
+      "time-signature-*.ly",
+      "time-signature-odd.ly",
+      "tremolo-*.ly",
+      "tremolo-single-stem.ly",
+      "trill-spanner.ly",
+      "tuplet-*.ly",
+      "tuplet-bracket.ly",
+      "tuplet-number-omit.ly"
+    ],
+    "upstream_full_suite_note": "Full 1-to-1 LilyPond regression coverage (upstream input/regression/*.ly, ~1,400-1,600+ files) and SVG/PNG pixel-diffing require installing `lilypond` and a local checkout of LilyPond's input/regression/ directory."
+  },
+  "last_all_done_status": "ALL_DONE"
+}
