@@ -1,0 +1,392 @@
+{
+  "_attribution": {
+    "author": "Daniel White",
+    "handle": "1337farm",
+    "repository": "https://github.com/1337farm/rattle",
+    "branch": "feat/wasm-target",
+    "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+    "canonical_hub": "https://github.com/1337farm/licensing"
+  },
+  "scenarios_total": 184,
+  "matrix_tracked": 184,
+  "dangling_refs": [],
+  "untracked_scenarios": [],
+  "feature_counts": {
+    "groups": {
+      "count": 5,
+      "sample_ids": [
+        "w23_piano_trio_groups",
+        "w23_quartet_subbracket",
+        "w23_176score_master_capstone",
+        "w25_full_c_clef_family",
+        "w25_184_master_capstone"
+      ]
+    },
+    "voice_v1b": {
+      "count": 13,
+      "sample_ids": [
+        "beethoven_moonlight",
+        "slanted_triplet_slur",
+        "poly_ledger_artic",
+        "rest_midpoint_44",
+        "dense_accidentals"
+      ]
+    },
+    "voice_v2b": {
+      "count": 1,
+      "sample_ids": [
+        "w23_bach_4voice_fugue_v2b"
+      ]
+    },
+    "voice_v3": {
+      "count": 13,
+      "sample_ids": [
+        "w20_string_quartet_haydn",
+        "w20_satb_choral_open",
+        "w20_piano_trio_3staff",
+        "w20_woodwind_quartet_4staff",
+        "w20_brass_quartet_fanfare"
+      ]
+    },
+    "voice_v4": {
+      "count": 11,
+      "sample_ids": [
+        "w20_string_quartet_haydn",
+        "w20_satb_choral_open",
+        "w20_woodwind_quartet_4staff",
+        "w20_brass_quartet_fanfare",
+        "w20_quartet_repeats_volta"
+      ]
+    },
+    "clef_treble8va": {
+      "count": 1,
+      "sample_ids": [
+        "w23_piccolo_treble8va"
+      ]
+    },
+    "clef_bass8vb": {
+      "count": 1,
+      "sample_ids": [
+        "w23_contrabass_8vb"
+      ]
+    },
+    "clef_soprano": {
+      "count": 4,
+      "sample_ids": [
+        "beethoven_moonlight",
+        "w23_soprano_c_clef",
+        "w25_mezzo_c_clef",
+        "w25_full_c_clef_family"
+      ]
+    },
+    "clef_mezzo": {
+      "count": 3,
+      "sample_ids": [
+        "w25_mezzo_c_clef",
+        "w25_full_c_clef_family",
+        "w25_184_master_capstone"
+      ]
+    },
+    "clef_baritone": {
+      "count": 2,
+      "sample_ids": [
+        "w25_baritone_clef",
+        "w25_184_master_capstone"
+      ]
+    },
+    "clef_alto": {
+      "count": 12,
+      "sample_ids": [
+        "w17_alto_clef_viola",
+        "w17_clef_treble_alto_tenor_bass",
+        "w17_alto_double_dot_32nd",
+        "w19_viola_harp_duo_clef",
+        "w19_158score_capstone"
+      ]
+    },
+    "clef_tenor": {
+      "count": 5,
+      "sample_ids": [
+        "lp_clef_triple_switch",
+        "w17_clef_treble_alto_tenor_bass",
+        "w20_satb_choral_open",
+        "w20_brass_quartet_fanfare",
+        "w25_full_c_clef_family"
+      ]
+    },
+    "ottava_15ma": {
+      "count": 3,
+      "sample_ids": [
+        "w23_ottava_15ma_15mb",
+        "w23_176score_master_capstone",
+        "w25_184_master_capstone"
+      ]
+    },
+    "ottava_15mb": {
+      "count": 1,
+      "sample_ids": [
+        "w23_ottava_15ma_15mb"
+      ]
+    },
+    "ottava_8va": {
+      "count": 4,
+      "sample_ids": [
+        "gould_ottava_8va_8vb",
+        "gould_full_parity_etude",
+        "lp_poly_pedal_ottava_wrap",
+        "w14_lp_ottava_cross_bar"
+      ]
+    },
+    "ottava_8vb": {
+      "count": 3,
+      "sample_ids": [
+        "gould_ottava_8va_8vb",
+        "lp_poly_pedal_ottava_wrap",
+        "w14_lp_ottava_cross_bar"
+      ]
+    },
+    "wavy_gliss": {
+      "count": 3,
+      "sample_ids": [
+        "w23_wavy_glissando",
+        "w23_176score_master_capstone",
+        "w25_184_master_capstone"
+      ]
+    },
+    "gliss": {
+      "count": 6,
+      "sample_ids": [
+        "gould_glissando_lines",
+        "gould_grand_master_parity",
+        "gould_ultimate_regression",
+        "beyond_contemporary_etude",
+        "beyond_full_80_milestone"
+      ]
+    },
+    "mrep2": {
+      "count": 2,
+      "sample_ids": [
+        "w25_two_bar_mrep2",
+        "w25_184_master_capstone"
+      ]
+    },
+    "mrep": {
+      "count": 2,
+      "sample_ids": [
+        "w23_percent_measure_repeat",
+        "w23_176score_master_capstone"
+      ]
+    },
+    "head_diamond": {
+      "count": 2,
+      "sample_ids": [
+        "w25_diamond_harmonics",
+        "w25_184_master_capstone"
+      ]
+    },
+    "head_square": {
+      "count": 2,
+      "sample_ids": [
+        "w25_square_noteheads",
+        "w25_184_master_capstone"
+      ]
+    },
+    "mmr": {
+      "count": 3,
+      "sample_ids": [
+        "gould_mmr_fermata_rest",
+        "gould_ultimate_regression",
+        "w15_lp_mmr_multi_bar_rests"
+      ]
+    },
+    "harp_salzedo": {
+      "count": 17,
+      "sample_ids": [
+        "gould_ledger_accidental",
+        "gould_double_accidentals",
+        "gould_cautionary_parens",
+        "lp_accidental_octave_cancellation",
+        "lp_arpeggio_extreme_chord"
+      ]
+    },
+    "perc_kit": {
+      "count": 7,
+      "sample_ids": [
+        "beyond_cross_noteheads",
+        "w18_perc_5line_kit",
+        "w18_perc_1line_snare",
+        "w18_perc_tuplet_rolls",
+        "w18_triangle_cymbal_lv"
+      ]
+    },
+    "ornaments": {
+      "count": 8,
+      "sample_ids": [
+        "w12_trill_spanner",
+        "w12_combined_spanners",
+        "w12_96score_milestone",
+        "w13_100score_milestone",
+        "w14_lp_grand_stress_112"
+      ]
+    },
+    "dynamics": {
+      "count": 114,
+      "sample_ids": [
+        "bach_prelude",
+        "beethoven_moonlight",
+        "mozart_k545",
+        "petzold_minuet_g",
+        "tarrega_lagrima"
+      ]
+    }
+  },
+  "sparse_features_lt3": [
+    {
+      "feature": "voice_v2b",
+      "count": 1
+    },
+    {
+      "feature": "clef_treble8va",
+      "count": 1
+    },
+    {
+      "feature": "clef_bass8vb",
+      "count": 1
+    },
+    {
+      "feature": "clef_baritone",
+      "count": 2
+    },
+    {
+      "feature": "ottava_15mb",
+      "count": 1
+    },
+    {
+      "feature": "mrep2",
+      "count": 2
+    },
+    {
+      "feature": "mrep",
+      "count": 2
+    },
+    {
+      "feature": "head_diamond",
+      "count": 2
+    },
+    {
+      "feature": "head_square",
+      "count": 2
+    }
+  ],
+  "live_assertions_run": 15,
+  "live_assertions_passed": 15,
+  "live_assertions": [
+    {
+      "feature": "clef_treble8va",
+      "scenario": "w23_piccolo_treble8va",
+      "desc": "treble8va clef SVG",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "feature": "clef_bass8vb",
+      "scenario": "w23_contrabass_8vb",
+      "desc": "bass8vb clef SVG",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "feature": "clef_soprano",
+      "scenario": "w23_soprano_c_clef",
+      "desc": "soprano C-clef SVG",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "feature": "clef_mezzo",
+      "scenario": "w25_mezzo_c_clef",
+      "desc": "mezzo C-clef SVG",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "feature": "clef_baritone",
+      "scenario": "w25_baritone_clef",
+      "desc": "baritone clef SVG",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "feature": "clef_alto",
+      "scenario": "w25_full_c_clef_family",
+      "desc": "alto C-clef SVG",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "feature": "clef_tenor",
+      "scenario": "w25_full_c_clef_family",
+      "desc": "tenor C-clef SVG",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "feature": "ottava_15ma",
+      "scenario": "w23_ottava_15ma_15mb",
+      "desc": "15ma/15mb ottava bracket",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "feature": "wavy_gliss",
+      "scenario": "w23_wavy_glissando",
+      "desc": "wavy glissando path",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "feature": "mrep",
+      "scenario": "w23_percent_measure_repeat",
+      "desc": "percent measure repeat",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "feature": "mrep2",
+      "scenario": "w25_two_bar_mrep2",
+      "desc": "two-bar repeat",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "feature": "head_diamond",
+      "scenario": "w25_diamond_harmonics",
+      "desc": "diamond noteheads",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "feature": "head_square",
+      "scenario": "w25_square_noteheads",
+      "desc": "square noteheads",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "feature": "voice_v2b",
+      "scenario": "w23_bach_4voice_fugue_v2b",
+      "desc": "4-voice grand-staff polyphony",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "feature": "groups",
+      "scenario": "w23_piano_trio_groups",
+      "desc": "system bracket/brace",
+      "pass": true,
+      "detail": "True"
+    }
+  ],
+  "browser_errors": 0,
+  "status": "PASS"
+}

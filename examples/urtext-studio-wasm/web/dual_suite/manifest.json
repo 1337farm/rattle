@@ -1,0 +1,128 @@
+{
+  "_attribution": {
+    "author": "Daniel White",
+    "handle": "1337farm",
+    "repository": "https://github.com/1337farm/rattle",
+    "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+    "canonical_hub": "https://github.com/1337farm/licensing"
+  },
+  "external_engines": {
+    "lilypond": null,
+    "musescore": null,
+    "verovio": null
+  },
+  "cases": [
+    {
+      "id": "d01_c_major_scale",
+      "title": "C Major Scale (Treble)",
+      "clef": "treble",
+      "key": "C",
+      "time": "4/4",
+      "measures": 2,
+      "note_count": 8,
+      "files": {
+        "urtext": "d01_c_major_scale.urtext",
+        "lilypond": "d01_c_major_scale.ly",
+        "musicxml": "d01_c_major_scale.musicxml"
+      }
+    },
+    {
+      "id": "d02_g_major_bass_clef",
+      "title": "G Major Arpeggio (Bass Clef)",
+      "clef": "bass",
+      "key": "G",
+      "time": "3/4",
+      "measures": 2,
+      "note_count": 5,
+      "files": {
+        "urtext": "d02_g_major_bass_clef.urtext",
+        "lilypond": "d02_g_major_bass_clef.ly",
+        "musicxml": "d02_g_major_bass_clef.musicxml"
+      }
+    },
+    {
+      "id": "d03_alto_c_clef",
+      "title": "Alto C-Clef Phrase",
+      "clef": "alto",
+      "key": "D",
+      "time": "4/4",
+      "measures": 2,
+      "note_count": 6,
+      "files": {
+        "urtext": "d03_alto_c_clef.urtext",
+        "lilypond": "d03_alto_c_clef.ly",
+        "musicxml": "d03_alto_c_clef.musicxml"
+      }
+    },
+    {
+      "id": "d04_mezzo_c_clef",
+      "title": "Mezzo-Soprano C-Clef Phrase",
+      "clef": "mezzo",
+      "key": "F",
+      "time": "4/4",
+      "measures": 2,
+      "note_count": 5,
+      "files": {
+        "urtext": "d04_mezzo_c_clef.urtext",
+        "lilypond": "d04_mezzo_c_clef.ly",
+        "musicxml": "d04_mezzo_c_clef.musicxml"
+      }
+    },
+    {
+      "id": "d05_baritone_clef",
+      "title": "Baritone Clef Phrase",
+      "clef": "baritone",
+      "key": "C",
+      "time": "4/4",
+      "measures": 2,
+      "note_count": 6,
+      "files": {
+        "urtext": "d05_baritone_clef.urtext",
+        "lilypond": "d05_baritone_clef.ly",
+        "musicxml": "d05_baritone_clef.musicxml"
+      }
+    },
+    {
+      "id": "d06_diamond_harmonics",
+      "title": "Diamond Harmonic Noteheads",
+      "clef": "treble",
+      "key": "G",
+      "time": "4/4",
+      "measures": 1,
+      "note_count": 4,
+      "files": {
+        "urtext": "d06_diamond_harmonics.urtext",
+        "lilypond": "d06_diamond_harmonics.ly",
+        "musicxml": "d06_diamond_harmonics.musicxml"
+      }
+    },
+    {
+      "id": "d07_ottava_15ma",
+      "title": "Quindicesima (15ma) High Register",
+      "clef": "treble",
+      "key": "C",
+      "time": "4/4",
+      "measures": 1,
+      "note_count": 4,
+      "files": {
+        "urtext": "d07_ottava_15ma.urtext",
+        "lilypond": "d07_ottava_15ma.ly",
+        "musicxml": "d07_ottava_15ma.musicxml"
+      }
+    },
+    {
+      "id": "d08_percent_mrep",
+      "title": "One-Bar Percent Repeat (@mrep)",
+      "clef": "treble",
+      "key": "C",
+      "time": "4/4",
+      "measures": 2,
+      "note_count": 8,
+      "files": {
+        "urtext": "d08_percent_mrep.urtext",
+        "lilypond": "d08_percent_mrep.ly",
+        "musicxml": "d08_percent_mrep.musicxml"
+      }
+    }
+  ]
+}

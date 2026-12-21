@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: G Major Arpeggio (Bass Clef)
+tempo: 96
+time: 3/4
+key: G
+clefs: bass
+V1:
+G2:4 B2:4 D3:4 | G3:2 D3:4 ||

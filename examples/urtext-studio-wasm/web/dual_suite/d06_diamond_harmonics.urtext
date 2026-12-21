@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: Diamond Harmonic Noteheads
+tempo: 84
+time: 4/4
+key: G
+clefs: treble
+V1:
+G4:4!diamond B4:4!diamond D5:4!diamond G5:4!diamond ||

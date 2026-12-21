@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: Baritone Clef Phrase
+tempo: 88
+time: 4/4
+key: C
+clefs: baritone
+V1:
+C3:4 E3:4 G3:4 C4:4 | G3:2 C3:2 ||

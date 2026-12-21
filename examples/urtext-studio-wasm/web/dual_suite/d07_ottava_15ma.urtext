@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: Quindicesima (15ma) High Register
+tempo: 108
+time: 4/4
+key: C
+clefs: treble
+V1:
+@15ma C6:4 E6:4 G6:4 C7:4 @8end ||
