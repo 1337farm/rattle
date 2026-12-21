@@ -25,6 +25,7 @@ import os
 import shutil
 import subprocess
 import sys
+from xml.sax.saxutils import escape as xml_escape
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_OUT = os.path.join(HERE, "dual_suite")
@@ -133,6 +134,53 @@ CANONICAL_CASES = [
             [("C", 4, 4), ("E", 4, 4), ("G", 4, 4), ("C", 5, 4)],
         ],
     },
+    {
+        "id": "d09_vocal_multiverse",
+        "title": "Two-Verse Stacked Vocal Phrase",
+        "clef": "treble",
+        "key": "F",
+        "time": "4/4",
+        "tempo": 88,
+        "measures": [
+            [("F", 4, 4), ("A", 4, 4), ("C", 5, 4), ("A", 4, 4)],
+            [("Bb", 4, 2), ("G", 4, 2)],
+        ],
+    },
+    {
+        "id": "d10_nested_tuplet_frame",
+        "title": "Nested Tuplet Rhythm Study",
+        "clef": "treble",
+        "key": "C",
+        "time": "4/4",
+        "tempo": 92,
+        "measures": [
+            [("C", 4, 4), ("E", 4, 8), ("G", 4, 8), ("B", 4, 8), ("C", 5, 4)],
+        ],
+    },
+    {
+        "id": "d11_divisi_strings",
+        "title": "Strings Divisi & Unisono",
+        "clef": "bass",
+        "key": "G",
+        "time": "4/4",
+        "tempo": 96,
+        "measures": [
+            [("G", 2, 2), ("D", 3, 2)],
+            [("G", 2, 1)],
+        ],
+    },
+    {
+        "id": "d12_contemporary_time_bracket",
+        "title": "Contemporary Time-Bracket Study",
+        "clef": "treble",
+        "key": "C",
+        "time": "4/4",
+        "tempo": 72,
+        "measures": [
+            [("E", 5, 4), ("G", 5, 4), ("B", 5, 2)],
+            [("C", 5, 1)],
+        ],
+    },
 ]
 
 LP_CLEF_MAP = {
@@ -232,7 +280,7 @@ def to_musicxml(case):
         f"<!-- {HEADER_COMMENT} -->",
         '<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">',
         '<score-partwise version="4.0">',
-        f"  <work><work-title>{case['title']}</work-title></work>",
+        f"  <work><work-title>{xml_escape(case['title'])}</work-title></work>",
         '  <part-list><score-part id="P1"><part-name>Part 1</part-name></score-part></part-list>',
         '  <part id="P1">',
     ]

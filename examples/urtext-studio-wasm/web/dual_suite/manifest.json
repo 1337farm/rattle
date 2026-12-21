@@ -123,6 +123,62 @@
         "lilypond": "d08_percent_mrep.ly",
         "musicxml": "d08_percent_mrep.musicxml"
       }
+    },
+    {
+      "id": "d09_vocal_multiverse",
+      "title": "Two-Verse Stacked Vocal Phrase",
+      "clef": "treble",
+      "key": "F",
+      "time": "4/4",
+      "measures": 2,
+      "note_count": 6,
+      "files": {
+        "urtext": "d09_vocal_multiverse.urtext",
+        "lilypond": "d09_vocal_multiverse.ly",
+        "musicxml": "d09_vocal_multiverse.musicxml"
+      }
+    },
+    {
+      "id": "d10_nested_tuplet_frame",
+      "title": "Nested Tuplet Rhythm Study",
+      "clef": "treble",
+      "key": "C",
+      "time": "4/4",
+      "measures": 1,
+      "note_count": 5,
+      "files": {
+        "urtext": "d10_nested_tuplet_frame.urtext",
+        "lilypond": "d10_nested_tuplet_frame.ly",
+        "musicxml": "d10_nested_tuplet_frame.musicxml"
+      }
+    },
+    {
+      "id": "d11_divisi_strings",
+      "title": "Strings Divisi & Unisono",
+      "clef": "bass",
+      "key": "G",
+      "time": "4/4",
+      "measures": 2,
+      "note_count": 3,
+      "files": {
+        "urtext": "d11_divisi_strings.urtext",
+        "lilypond": "d11_divisi_strings.ly",
+        "musicxml": "d11_divisi_strings.musicxml"
+      }
+    },
+    {
+      "id": "d12_contemporary_time_bracket",
+      "title": "Contemporary Time-Bracket Study",
+      "clef": "treble",
+      "key": "C",
+      "time": "4/4",
+      "measures": 2,
+      "note_count": 4,
+      "files": {
+        "urtext": "d12_contemporary_time_bracket.urtext",
+        "lilypond": "d12_contemporary_time_bracket.ly",
+        "musicxml": "d12_contemporary_time_bracket.musicxml"
+      }
     }
   ]
 }
