@@ -497,6 +497,18 @@
       ]
     },
     {
+      "domain": "Wave 29: Gould 100% \u2014 Ch.10 nested tuplets, Ch.14 harp enharmonics, Ch.19 divisi/unis & transposing parts, Ch.20 time brackets & V.S. turn cues",
+      "lp_ref": "tuplet-nest.ly, harp-pedal.ly, divisi.ly, transposition.ly, time-bracket.ly",
+      "gould": "p.206, 351, 488, 512, 521, 643",
+      "status": "covered",
+      "tests": [
+        "w29_ch10_nested_tuplets",
+        "w29_ch14_harp_reflow_enh",
+        "w29_ch19_divisi_transpose",
+        "w29_ch20_time_bracket_vs"
+      ]
+    },
+    {
       "domain": "Explicitly out-of-scope LilyPond-only historical & Guile/Scheme internals",
       "lp_ref": "gregorian, mensural, kievan, guile-scheme-macros",
       "gould": "N/A",

@@ -84,6 +84,10 @@ LIVE_ASSERTIONS = [
     ("lyric_3verse", "w28_vocal_3verse_hymn", "document.querySelectorAll(\"#score-viewport svg [data-lyric-verse='3']\").length >= 1", "3-verse stacked vocal lyrics"),
     ("vocal_elision", "w28_vocal_elision_italian", "document.querySelectorAll(\"#score-viewport svg [data-vocal-elision='1']\").length >= 2", "vocal elision tie arc"),
     ("aleatoric_box", "w28_aleatoric_frame_box", "document.querySelectorAll(\"#score-viewport svg [data-aleatoric-box='1']\").length >= 1", "Ch.20 aleatoric frame box"),
+    ("nested_tuplet", "w29_ch10_nested_tuplets", "document.querySelectorAll(\"#score-viewport svg [data-nested-tuplet='5:4']\").length >= 1", "Ch.10 nested tuplet bracket"),
+    ("harp_enh", "w29_ch14_harp_reflow_enh", "document.querySelectorAll(\"#score-viewport svg [data-harp-enh]\").length >= 1", "Ch.14 harp enharmonic indicator"),
+    ("divisi_trans", "w29_ch19_divisi_transpose", "document.querySelectorAll(\"#score-viewport svg [data-divisi]\").length >= 1 && document.querySelectorAll(\"#score-viewport svg [data-trans-part]\").length >= 2", "Ch.19 divisi & transposing part badges"),
+    ("time_bracket_vs", "w29_ch20_time_bracket_vs", "document.querySelectorAll(\"#score-viewport svg [data-time-bracket='5s']\").length >= 1 && document.querySelectorAll(\"#score-viewport svg [data-page-turn='VS']\").length >= 1", "Ch.20 time bracket & V.S. turn cue"),
 ]
 
 

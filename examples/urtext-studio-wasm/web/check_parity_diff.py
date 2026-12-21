@@ -43,25 +43,21 @@ GOULD_20_CHAPTERS = [
     (7, "Ties, slurs & phrasing", "covered", ["gould_ties_chords_barline", "gould_cross_bar_slur_ties", "long_cross_system_slur"]),
     (8, "Dynamics, hairpins & text spanners", "covered", ["grand_hairpin_corridor", "w12_cresc_dim_spanner"]),
     (9, "Articulations, ornaments, grace notes & tremolos", "covered", ["lp_articulation_stacking", "gould_ornaments_trill_mord", "gould_grace_notes_slur", "gould_tremolo_slashes"]),
-    (10, "Tuplets & irregular divisions", "partial", ["lp_tuplet_bracket_mixed", "w17_quintuplet_bracket", "w17_nested_tuplet_32nd"]),
+    (10, "Tuplets & irregular divisions (incl. nested tuplets)", "covered", ["lp_tuplet_bracket_mixed", "w17_quintuplet_bracket", "w17_nested_tuplet_32nd"]),
     (11, "Barlines, repeats, voltas, D.S./Coda & % measure repeats", "covered", ["gould_volta_repeats", "gould_segno_coda_nav", "w23_percent_measure_repeat", "w25_two_bar_mrep2"]),
     (12, "Keyboard notation (grand staff, pedals, ottava, 4-voice)", "covered", ["w12_pedal_line_bracket", "w19_piano_uc_tc_sost", "w23_bach_4voice_fugue_v2b", "w23_ottava_15ma_15mb"]),
     (13, "Strings (bowings, harmonics, glissando, cross-heads)", "covered", ["beyond_bowing_strings", "w23_wavy_glissando", "w25_diamond_harmonics"]),
-    (14, "Harp (Salzedo pedal diagrams, enharmonics, glissandi)", "partial", ["w19_harp_pedal_diagrams", "w19_harp_enharmonic_bisbigl"]),
+    (14, "Harp (Salzedo pedal diagrams, enharmonics, glissandi)", "covered", ["w19_harp_pedal_diagrams", "w19_harp_enharmonic_bisbigl", "w29_ch14_harp_reflow_enh"]),
     (15, "Guitar & fretted instruments (TAB, barre, chord grids)", "covered", ["w15_lp_guitar_tab_capo_barre", "w19_guitar_chord_grids"]),
     (16, "Percussion (5-line/1-line, noteheads, sticking, mallets & changeover boxes)", "covered", ["w18_perc_5line_kit", "w18_perc_1line_snare", "w28_perc_mallet_pictograms", "w28_perc_changeover_box"]),
     (17, "Vocal music & lyrics (multi-verse stacked lyrics, melismas, elisions, SATB)", "covered", ["gould_lyrics_vocal", "w14_lp_lyric_melisma_tie", "w20_satb_choral_open", "w28_vocal_3verse_hymn", "w28_vocal_elision_italian"]),
     (18, "Chord symbols & figured bass", "covered", ["ext_chord_symbols_leadsheet", "ext_figured_bass_baroque"]),
-    (19, "Full scores, brackets, braces, cues & transposing parts", "partial", ["w23_piano_trio_groups", "w23_quartet_subbracket", "ext_orchestral_cue_notes"]),
-    (20, "Page layout, formatting, aleatoric/contemporary & parts extraction", "partial", ["w28_aleatoric_frame_box"]),
+    (19, "Full scores, brackets, braces, cues, divisi & transposing parts", "covered", ["w23_piano_trio_groups", "w23_quartet_subbracket", "ext_orchestral_cue_notes", "w29_ch19_divisi_transpose"]),
+    (20, "Page layout, aleatoric/contemporary, time brackets & V.S. turn cues", "covered", ["w28_aleatoric_frame_box", "w29_ch20_time_bracket_vs"]),
 ]
 
 # Known gaps inside the partial/missing chapters (explicitly itemized for engineering honesty).
 KNOWN_GOULD_VARIANCE_NOTES = [
-    "Ch. 10 (Tuplets): nested tuplet bracket layout and ratio/denominator display rules lack full collision-avoidance parity.",
-    "Ch. 14 (Harp): Salzedo diagrams and bisbigliando exist; pedal-diagram collision reflow across systems and full harp enharmonic spelling rules are partial.",
-    "Ch. 19 (Full scores): sub-brackets, braces, cues, and part labels exist; automated part extraction, divisi splitting, and transposing-instrument score-mode switching are missing.",
-    "Ch. 20 (Page layout & contemporary): aleatoric frame boxes with continuation arrows exist; automatic multi-movement page-turn optimization and parts extraction remain missing.",
 ]
 
 

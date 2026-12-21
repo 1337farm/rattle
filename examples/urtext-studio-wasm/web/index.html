@@ -1729,6 +1729,13 @@ V1:
       let pendingMallet = null;
       let pendingPercChange = null;
       let pendingAleaBox = null;
+      let activeNestedTuplet = null;
+      let nestedTupletSeq = 1;
+      let pendingHarpEnh = null;
+      let pendingDivisi = null;
+      let pendingTransPart = null;
+      let pendingTimeBracket = null;
+      let pendingPageTurn = false;
       let pendingExpr = null;
       let slurActive = false;
       let slurNoteIds = [];
@@ -1909,6 +1916,25 @@ V1:
               pendingAleaBox = tag === 'box' ? 'start' : ('start:' + tok.slice(5).replace(/_/g, ' '));
             } else if (tag === 'boxend') {
               pendingAleaBox = 'end';
+            } else if (tag.startsWith('ntup:')) {
+              const nv = tok.slice(6).trim();
+              if (nv === 'end') {
+                activeNestedTuplet = null;
+              } else {
+                const nm = /^(\d+):(\d+)$/.exec(nv);
+                if (nm) activeNestedTuplet = { num: parseInt(nm[1], 10), den: parseInt(nm[2], 10), id: nestedTupletSeq++ };
+              }
+            } else if (tag.startsWith('henh:')) {
+              pendingHarpEnh = tok.slice(6).replace(/_/g, ' ').trim();
+            } else if (tag === 'div' || tag === 'unis') {
+              pendingDivisi = tag === 'div' ? 'div.' : 'unis.';
+            } else if (tag.startsWith('trans:')) {
+              pendingTransPart = tok.slice(7).trim();
+            } else if (tag.startsWith('tbr:')) {
+              const tv = tok.slice(5).trim();
+              pendingTimeBracket = tv === 'end' ? 'end' : ('start:' + tv);
+            } else if (tag === 'vturn') {
+              pendingPageTurn = true;
             } else if (tag === 'rit' || tag === 'accel' || tag === 'espress' || tag === 'rall') {
               pendingExpr = tag === 'espress' ? 'espress.' : (tag + '.');
             } else if (tag === '<' || tag === '>') pendingHairpin = tag;
@@ -2001,6 +2027,12 @@ V1:
             mallet: pendingMallet,
             percChange: pendingPercChange,
             aleaBox: pendingAleaBox,
+            nestedTuplet: activeNestedTuplet ? { ...activeNestedTuplet } : null,
+            harpEnh: pendingHarpEnh,
+            divisi: pendingDivisi,
+            transPart: pendingTransPart,
+            timeBracket: pendingTimeBracket,
+            pageTurn: pendingPageTurn,
             exprText: pendingExpr,
             glissOut: false,
             graces: !isRest && pendingGraces.length ? pendingGraces.slice() : null,
@@ -2042,6 +2074,11 @@ V1:
           pendingMallet = null;
           pendingPercChange = null;
           pendingAleaBox = null;
+          pendingHarpEnh = null;
+          pendingDivisi = null;
+          pendingTransPart = null;
+          pendingTimeBracket = null;
+          pendingPageTurn = false;
           pendingExpr = null;
           if (!isRest) pendingGraces = [];
 
@@ -3794,6 +3831,12 @@ V1:
       const deferredMalletTasks = [];
       const deferredPercChangeTasks = [];
       const deferredAleaBoxTasks = [];
+      const deferredNestedTupletTasks = [];
+      const deferredHarpEnhTasks = [];
+      const deferredDivisiTasks = [];
+      const deferredTransPartTasks = [];
+      const deferredTimeBracketTasks = [];
+      const deferredPageTurnTasks = [];
       const deferredGridTasks = [];
       const deferredHarpTasks = [];
       const deferredMarkTasks = [];
@@ -5079,6 +5122,27 @@ V1:
                     x: evX, minY: fullMinY, maxY: fullMaxY, tag: ev.aleaBox, sysEndX
                   });
                 }
+                if (ev.nestedTuplet && showStd) {
+                  deferredNestedTupletTasks.push({
+                    pageIdx, sysIdx, staffIdx, parent: sysG, sy,
+                    x: evX, minY: fullMinY, maxY: fullMaxY, ntup: ev.nestedTuplet
+                  });
+                }
+                if (ev.harpEnh && showStd) {
+                  deferredHarpEnhTasks.push({ pageIdx, staffIdx, parent: sysG, x: evX, yBot: sy + staffH, pageH_sp, text: ev.harpEnh });
+                }
+                if (ev.divisi && showStd) {
+                  deferredDivisiTasks.push({ pageIdx, staffIdx, parent: sysG, x: evX, yStaff1: sy, text: ev.divisi });
+                }
+                if (ev.transPart && showStd) {
+                  deferredTransPartTasks.push({ pageIdx, staffIdx, parent: sysG, x: evX, yStaff1: sy, text: ev.transPart });
+                }
+                if (ev.timeBracket && showStd) {
+                  deferredTimeBracketTasks.push({ pageIdx, sysIdx, staffIdx, parent: sysG, sy, x: evX, minY: fullMinY, tag: ev.timeBracket });
+                }
+                if (ev.pageTurn && showStd) {
+                  deferredPageTurnTasks.push({ pageIdx, parent: sysG, x: sysEndX - 0.35, yBot: sy + staffH + 1.85, pageH_sp });
+                }
                 if (ev.exprText) {
                   deferredExprTasks.push({ pageIdx, parent: sysG, x: evX, yStaff1, text: ev.exprText });
                 }
@@ -5810,6 +5874,135 @@ V1:
             openBox = null;
           }
         }
+      }
+
+      // Wave 29 (Ch.10): Nested Tuplet Brackets (@ntup:N:M ... @ntup:end, Gould p.206)
+      {
+        const nGroups = new Map();
+        for (const item of deferredNestedTupletTasks) {
+          const k = `${item.pageIdx}_${item.sysIdx}_${item.staffIdx}_${item.ntup.id}`;
+          if (!nGroups.has(k)) nGroups.set(k, []);
+          nGroups.get(k).push(item);
+        }
+        for (const [, grp] of nGroups) {
+          if (grp.length < 2) continue;
+          const first = grp[0], last = grp[grp.length - 1];
+          const pg = pageGuards[first.pageIdx];
+          const x1 = first.x - 0.55, x2 = last.x + 0.55;
+          const midX = (x1 + x2) * 0.5;
+          const label = `${first.ntup.num}:${first.ntup.den}`;
+          const minY = Math.min(...grp.map(g => g.minY));
+          // Nested tuplet sits cleanly above outer tuplet tier
+          const res = pg.resolveTextY(label, midX, Math.min(first.sy - 2.9, minY - 2.45), 1.08, 'middle', true, {
+            dir: -1, minY: 2.0, maxY: first.sy - 1.2, padSp: 0.28, haloPx: 1
+          });
+          const by = res.y - 0.32;
+          const gapHalf = Math.max(0.80, label.length * 0.32);
+          const ntg = el('g', { 'data-nested-tuplet': label }, first.parent);
+          el('path', {
+            d: `M ${f3(x1)} ${f3(by + 0.55)} L ${f3(x1)} ${f3(by)} L ${f3(Math.max(x1, midX - gapHalf))} ${f3(by)}`,
+            fill: 'none', stroke: ink, 'stroke-width': 0.12
+          }, ntg);
+          el('path', {
+            d: `M ${f3(Math.min(x2, midX + gapHalf))} ${f3(by)} L ${f3(x2)} ${f3(by)} L ${f3(x2)} ${f3(by + 0.55)}`,
+            fill: 'none', stroke: ink, 'stroke-width': 0.12
+          }, ntg);
+          el('text', {
+            x: f3(midX), y: f3(by + 0.34), 'text-anchor': 'middle',
+            'font-family': 'Georgia, serif', 'font-size': 1.02, 'font-style': 'italic', 'font-weight': '700', fill: ink
+          }, ntg).textContent = label;
+          pg.addRect(x1, by - 0.4, x2, by + 0.65, 'text');
+        }
+      }
+
+      // Wave 29 (Ch.14): Harp Enharmonic Spelling Indicator (@henh:Cb=B, Gould p.351)
+      for (const task of deferredHarpEnhTasks) {
+        const pg = pageGuards[task.pageIdx];
+        const res = pg.resolveTextY(task.text, task.x, task.yBot + 2.25, 1.08, 'middle', true, {
+          dir: 1, minY: task.yBot + 1.0, maxY: task.pageH_sp - 1.5, padSp: 0.24, haloPx: 1
+        });
+        const eg = el('g', { 'data-harp-enh': task.text }, task.parent);
+        el('text', {
+          x: f3(task.x), y: f3(res.y), 'text-anchor': 'middle',
+          'font-family': 'Georgia, serif', 'font-size': 1.04, 'font-style': 'italic', fill: ink
+        }, eg).textContent = `(${task.text})`;
+      }
+
+      // Wave 29 (Ch.19): Divisi / unis. markers (@div / @unis, Gould p.512)
+      for (const task of deferredDivisiTasks) {
+        const pg = pageGuards[task.pageIdx];
+        const res = pg.resolveTextY(task.text, task.x, task.yStaff1 - 1.75, 1.12, 'start', true, {
+          dir: -1, minY: task.staffIdx > 0 ? Math.max(2.2, task.yStaff1 - 3.6) : 2.2, maxY: task.yStaff1 - 0.8, padSp: 0.28, haloPx: 1
+        });
+        el('text', {
+          x: f3(task.x), y: f3(res.y), 'text-anchor': 'start',
+          'font-family': 'Georgia, serif', 'font-size': 1.12, 'font-style': 'italic', 'font-weight': '600', fill: ink,
+          'data-divisi': task.text
+        }, task.parent).textContent = task.text;
+      }
+
+      // Wave 29 (Ch.19): Transposing-Instrument Part Label (@trans:Bb, Gould p.521)
+      for (const task of deferredTransPartTasks) {
+        const pg = pageGuards[task.pageIdx];
+        const label = `in ${task.text}`;
+        const res = pg.resolveTextY(label, task.x, task.yStaff1 - 2.35, 1.04, 'start', true, {
+          dir: -1, minY: task.staffIdx > 0 ? Math.max(2.2, task.yStaff1 - 4.0) : 2.2, maxY: task.yStaff1 - 1.1, padSp: 0.26, haloPx: 1
+        });
+        el('text', {
+          x: f3(task.x), y: f3(res.y), 'text-anchor': 'start',
+          'font-family': 'system-ui, -apple-system, sans-serif', 'font-size': 0.98, 'font-weight': '600', fill: ink,
+          'data-trans-part': task.text
+        }, task.parent).textContent = label;
+      }
+
+      // Wave 29 (Ch.20): Proportional Duration Time Bracket (@tbr:5s ... @tbr:end, Gould p.643)
+      {
+        let openTb = null;
+        for (const item of deferredTimeBracketTasks) {
+          if (item.tag.startsWith('start:')) {
+            openTb = item;
+          } else if (item.tag === 'end' && openTb && openTb.pageIdx === item.pageIdx && openTb.sysIdx === item.sysIdx && openTb.staffIdx === item.staffIdx) {
+            const label = openTb.tag.slice(6);
+            const pg = pageGuards[openTb.pageIdx];
+            const x1 = Math.min(openTb.x, item.x) - 0.55;
+            const x2 = Math.max(openTb.x, item.x) + 0.75;
+            const midX = (x1 + x2) * 0.5;
+            const minY = Math.min(openTb.minY, openTb.sy - 1.5);
+            const res = pg.resolveTextY(label, midX, minY - 1.2, 1.12, 'middle', true, {
+              dir: -1, minY: 2.0, maxY: openTb.sy - 0.9, padSp: 0.26, haloPx: 1
+            });
+            const by = res.y - 0.30;
+            const gapHalf = Math.max(0.95, label.length * 0.36);
+            const tg = el('g', { 'data-time-bracket': label }, openTb.parent);
+            el('path', {
+              d: `M ${f3(x1)} ${f3(by + 0.6)} L ${f3(x1)} ${f3(by)} L ${f3(Math.max(x1, midX - gapHalf))} ${f3(by)}`,
+              fill: 'none', stroke: ink, 'stroke-width': 0.14
+            }, tg);
+            el('path', {
+              d: `M ${f3(Math.min(x2, midX + gapHalf))} ${f3(by)} L ${f3(x2)} ${f3(by)} L ${f3(x2)} ${f3(by + 0.6)}`,
+              fill: 'none', stroke: ink, 'stroke-width': 0.14
+            }, tg);
+            el('text', {
+              x: f3(midX), y: f3(by + 0.35), 'text-anchor': 'middle',
+              'font-family': 'system-ui, -apple-system, sans-serif', 'font-size': 1.06, 'font-weight': '600', fill: ink
+            }, tg).textContent = label;
+            pg.addRect(x1, by - 0.4, x2, by + 0.7, 'text');
+            openTb = null;
+          }
+        }
+      }
+
+      // Wave 29 (Ch.20): Automatic Page-Turn Cue (V.S. / Volti Subito, Gould p.488)
+      for (const task of deferredPageTurnTasks) {
+        const pg = pageGuards[task.pageIdx];
+        const res = pg.resolveTextY('V.S.', task.x, task.yBot, 1.12, 'end', true, {
+          dir: 1, minY: task.yBot - 0.4, maxY: task.pageH_sp - 1.5, padSp: 0.25, haloPx: 1
+        });
+        el('text', {
+          x: f3(task.x), y: f3(res.y), 'text-anchor': 'end',
+          'font-family': 'Georgia, serif', 'font-size': 1.12, 'font-style': 'italic', 'font-weight': '700', fill: ink,
+          'data-page-turn': 'VS'
+        }, task.parent).textContent = 'V.S.';
       }
 
       // Guitar Chord Fretboard Grids (@grid:Name:frets)
@@ -11141,6 +11334,74 @@ V2:
 @mallet:yarn C5:4 A4:4 @mallet:soft F4:2 | @change:To_Vib. @mallet:stick C5:2 C5:2 ||
 V3:
 @box:ad_lib C3:8 G3:8 @boxend C3:4 r:2 | C3:1 ||`
+    },
+    {
+      id: 'w29_ch10_nested_tuplets',
+      label: 'W29 Nested Tuplets (Gould Ch.10)',
+      dsl: `title: Wave 29: Nested Tuplets (Gould Ch.10)
+subtitle: Outer 3:2 bracket with nested 5:4 inner tuplet tier
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: treble
+V1:
+@tup:3:2 @mf C4:4 @ntup:5:4 E4:8 G4:8 B4:8 @ntup:end C5:4 @tup:end | G4:2 C5:2 ||`
+    },
+    {
+      id: 'w29_ch14_harp_reflow_enh',
+      label: 'W29 Harp Salzedo & Enharmonics (Gould Ch.14)',
+      dsl: `title: Wave 29: Harp Pedal & Enharmonic Spelling (Gould Ch.14)
+subtitle: Salzedo diagram paired with enharmonic respelling indicator
+composer: Urtext Parity Suite
+instrument: harp
+tempo: 84
+time: 4/4
+key: C
+clef: treble
+V1:
+@harp:0-0/-000 @henh:Cb=B @p B4:4 D#5:4 F#5:4 B5:4 | G4:1 ||`
+    },
+    {
+      id: 'w29_ch19_divisi_transpose',
+      label: 'W29 Full-Score Divisi & Transposing Mode (Gould Ch.19)',
+      dsl: `title: Wave 29: Divisi & Transposing Score Mode (Gould Ch.19)
+subtitle: div./unis. markings with Bb & F transposing part badges
+composer: Urtext Parity Suite
+instrument: strings
+tempo: 96
+time: 4/4
+key: C
+clefs: treble,alto,bass
+parts: Cl.,Hn.,Vc.
+groups: 0-2:bracket
+V1:
+@trans:Bb @f C5:4 E5:4 G5:4 C6:4 | G5:2 E5:2 ||
+V2:
+@trans:F G3:2 C4:2 | G3:1 ||
+V3:
+@div C3:2 G3:2 | @unis C3:1 ||`
+    },
+    {
+      id: 'w29_ch20_time_bracket_vs',
+      label: 'W29 200-Score Capstone: Time Bracket & V.S. (Gould Ch.20)',
+      dsl: `title: Wave 29: 200-Score Master Capstone (Gould Ch.20)
+subtitle: Proportional duration bracket (5s) and automatic V.S. page-turn cue
+composer: Urtext Parity Suite
+instrument: ensemble
+tempo: 72
+time: 4/4
+key: C
+clefs: treble,perc,bass
+parts: Vln.,Perc.,Vc.
+groups: 0-2:bracket
+V1:
+@tbr:5s @p E5:4 G5:4 @tbr:end B5:2 | C5:2 @vturn G4:2 ||
+V2:
+@mallet:yarn C5:4 A4:4 F4:2 | C5:1 ||
+V3:
+@div C3:2 G2:2 | @unis C3:1 ||`
     }
   ];
 

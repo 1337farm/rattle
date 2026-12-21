@@ -697,6 +697,25 @@ V1:
         else:
             print("[META] Multi-verse lyrics (@lyr2:) & vocal elision sensitivity: PASS")
 
+        # M19: Nested tuplet bracket (@ntup:5:4) sensitivity (renders [data-nested-tuplet="5:4"])
+        ntup_dsl = "title: MetaNtup\ntime: 4/4\nkey: C\nclef: treble\nV1:\n@tup:3:2 C4:4 @ntup:5:4 E4:8 G4:8 B4:8 @ntup:end C5:4 @tup:end ||"
+        r_ntup = render_dsl_and_inspect(cdp, ntup_dsl)
+        ntup_cnt = cdp.eval('''document.querySelectorAll('#score-viewport svg [data-nested-tuplet="5:4"]').length''')
+        if not r_ntup.get("ok") or ntup_cnt < 1:
+            failures.append(f"META[nested_tuplet]: ntup_cnt={ntup_cnt}")
+        else:
+            print("[META] Nested tuplet bracket (@ntup:5:4) sensitivity: PASS")
+
+        # M20: Proportional duration time bracket (@tbr:5s) & V.S. page-turn cue (@vturn) sensitivity
+        tbr_dsl = "title: MetaTbr\ntime: 4/4\nkey: C\nclef: treble\nV1:\n@tbr:5s C4:4 E4:4 @tbr:end @vturn G4:2 ||"
+        r_tbr = render_dsl_and_inspect(cdp, tbr_dsl)
+        tbr_cnt = cdp.eval('''document.querySelectorAll('#score-viewport svg [data-time-bracket="5s"]').length''')
+        vs_cnt = cdp.eval('''document.querySelectorAll('#score-viewport svg [data-page-turn="VS"]').length''')
+        if not r_tbr.get("ok") or tbr_cnt < 1 or vs_cnt < 1:
+            failures.append(f"META[time_bracket_vs]: tbr_cnt={tbr_cnt} vs_cnt={vs_cnt}")
+        else:
+            print("[META] Time bracket (@tbr:5s) & V.S. turn cue (@vturn) sensitivity: PASS")
+
         # G4: Deterministic re-engrave idempotency (re-rendering exact same DSL produces identical SVG byte length & counts)
         r_idem1 = render_dsl_and_inspect(cdp, base_dsl)
         r_idem2 = render_dsl_and_inspect(cdp, base_dsl)

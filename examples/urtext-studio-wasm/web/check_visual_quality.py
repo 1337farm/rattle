@@ -60,6 +60,10 @@ VISUAL_SCENARIOS = [
     ("w28_vocal_elision_italian", {"elision": "[data-vocal-elision='1']", "v2": "[data-lyric-verse='2']"}),
     ("w28_aleatoric_frame_box", {"box": "[data-aleatoric-box='1']"}),
     ("w28_196_master_capstone", {"mallet": "[data-mallet]", "change": "[data-perc-change]", "v3": "[data-lyric-verse='3']", "elision": "[data-vocal-elision='1']", "box": "[data-aleatoric-box='1']"}),
+    ("w29_ch10_nested_tuplets", {"ntup": "[data-nested-tuplet='5:4']"}),
+    ("w29_ch14_harp_reflow_enh", {"henh": "[data-harp-enh]"}),
+    ("w29_ch19_divisi_transpose", {"divisi": "[data-divisi]", "trans": "[data-trans-part]"}),
+    ("w29_ch20_time_bracket_vs", {"tbr": "[data-time-bracket='5s']", "vs": "[data-page-turn='VS']", "divisi": "[data-divisi]"}),
 ]
 
 

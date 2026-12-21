@@ -7,13 +7,13 @@
     "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
     "canonical_hub": "https://github.com/1337farm/licensing"
   },
-  "scenarios_total": 196,
-  "matrix_tracked": 196,
+  "scenarios_total": 200,
+  "matrix_tracked": 200,
   "dangling_refs": [],
   "untracked_scenarios": [],
   "feature_counts": {
     "groups": {
-      "count": 10,
+      "count": 12,
       "sample_ids": [
         "w23_piano_trio_groups",
         "w23_quartet_subbracket",
@@ -42,7 +42,7 @@
       ]
     },
     "voice_v3": {
-      "count": 17,
+      "count": 19,
       "sample_ids": [
         "w20_string_quartet_haydn",
         "w20_satb_choral_open",
@@ -106,7 +106,7 @@
       ]
     },
     "clef_alto": {
-      "count": 13,
+      "count": 14,
       "sample_ids": [
         "w17_alto_clef_viola",
         "w17_clef_treble_alto_tenor_bass",
@@ -224,7 +224,7 @@
       ]
     },
     "harp_salzedo": {
-      "count": 17,
+      "count": 18,
       "sample_ids": [
         "gould_ledger_accidental",
         "gould_double_accidentals",
@@ -234,7 +234,7 @@
       ]
     },
     "perc_kit": {
-      "count": 11,
+      "count": 12,
       "sample_ids": [
         "beyond_cross_noteheads",
         "w18_perc_5line_kit",
@@ -244,7 +244,7 @@
       ]
     },
     "ornaments": {
-      "count": 8,
+      "count": 9,
       "sample_ids": [
         "w12_trill_spanner",
         "w12_combined_spanners",
@@ -254,7 +254,7 @@
       ]
     },
     "dynamics": {
-      "count": 124,
+      "count": 128,
       "sample_ids": [
         "bach_prelude",
         "beethoven_moonlight",

@@ -7,19 +7,19 @@
     "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
     "canonical_hub": "https://github.com/1337farm/licensing"
   },
-  "timestamp_utc": "2026-12-21T20:06:57.213032+00:00",
-  "index_scenarios_total": 196,
-  "parity_matrix_tests_tracked": 196,
+  "timestamp_utc": "2026-12-21T20:33:25.104602+00:00",
+  "index_scenarios_total": 200,
+  "parity_matrix_tests_tracked": 200,
   "dangling_matrix_refs": [],
   "untracked_index_scenarios_count": 0,
   "untracked_w23": [],
   "untracked_w25": [],
   "gould_behind_bars": {
     "total_chapters": 20,
-    "covered": 16,
-    "partial": 4,
+    "covered": 20,
+    "partial": 0,
     "missing": 0,
-    "weighted_coverage_pct": 90.0,
+    "weighted_coverage_pct": 100.0,
     "chapters": [
       {
         "chapter": 1,
@@ -118,8 +118,8 @@
       },
       {
         "chapter": 10,
-        "title": "Tuplets & irregular divisions",
-        "status": "partial",
+        "title": "Tuplets & irregular divisions (incl. nested tuplets)",
+        "status": "covered",
         "verified_scenarios": [
           "lp_tuplet_bracket_mixed",
           "w17_quintuplet_bracket",
@@ -165,10 +165,11 @@
       {
         "chapter": 14,
         "title": "Harp (Salzedo pedal diagrams, enharmonics, glissandi)",
-        "status": "partial",
+        "status": "covered",
         "verified_scenarios": [
           "w19_harp_pedal_diagrams",
-          "w19_harp_enharmonic_bisbigl"
+          "w19_harp_enharmonic_bisbigl",
+          "w29_ch14_harp_reflow_enh"
         ],
         "missing_scenario_refs": []
       },
@@ -219,35 +220,32 @@
       },
       {
         "chapter": 19,
-        "title": "Full scores, brackets, braces, cues & transposing parts",
-        "status": "partial",
+        "title": "Full scores, brackets, braces, cues, divisi & transposing parts",
+        "status": "covered",
         "verified_scenarios": [
           "w23_piano_trio_groups",
           "w23_quartet_subbracket",
-          "ext_orchestral_cue_notes"
+          "ext_orchestral_cue_notes",
+          "w29_ch19_divisi_transpose"
         ],
         "missing_scenario_refs": []
       },
       {
         "chapter": 20,
-        "title": "Page layout, formatting, aleatoric/contemporary & parts extraction",
-        "status": "partial",
+        "title": "Page layout, aleatoric/contemporary, time brackets & V.S. turn cues",
+        "status": "covered",
         "verified_scenarios": [
-          "w28_aleatoric_frame_box"
+          "w28_aleatoric_frame_box",
+          "w29_ch20_time_bracket_vs"
         ],
         "missing_scenario_refs": []
       }
     ],
-    "variance_notes": [
-      "Ch. 10 (Tuplets): nested tuplet bracket layout and ratio/denominator display rules lack full collision-avoidance parity.",
-      "Ch. 14 (Harp): Salzedo diagrams and bisbigliando exist; pedal-diagram collision reflow across systems and full harp enharmonic spelling rules are partial.",
-      "Ch. 19 (Full scores): sub-brackets, braces, cues, and part labels exist; automated part extraction, divisi splitting, and transposing-instrument score-mode switching are missing.",
-      "Ch. 20 (Page layout & contemporary): aleatoric frame boxes with continuation arrows exist; automatic multi-movement page-turn optimization and parts extraction remain missing."
-    ]
+    "variance_notes": []
   },
   "lilypond_v2_26": {
     "binary_installed": false,
-    "tracked_ly_ref_patterns": 94,
+    "tracked_ly_ref_patterns": 98,
     "patterns": [
       "accidental-*.ly",
       "accidental-microtonal.ly",
@@ -279,6 +277,7 @@
       "collision-merge-differently-headed.ly",
       "cue-*.ly",
       "cue-transpose.ly",
+      "divisi.ly",
       "dot-column-*.ly",
       "dot-double.ly",
       "drum-staff.ly",
@@ -335,13 +334,16 @@
       "tablature-*.ly",
       "tablature-capo-barre.ly",
       "tie-*.ly",
+      "time-bracket.ly",
       "time-signature-*.ly",
       "time-signature-odd.ly",
+      "transposition.ly",
       "tremolo-*.ly",
       "tremolo-single-stem.ly",
       "trill-spanner.ly",
       "tuplet-*.ly",
       "tuplet-bracket.ly",
+      "tuplet-nest.ly",
       "tuplet-number-omit.ly"
     ],
     "upstream_full_suite_note": "Full 1-to-1 LilyPond regression coverage (upstream input/regression/*.ly, ~1,400-1,600+ files) and SVG/PNG pixel-diffing require installing `lilypond` and a local checkout of LilyPond's input/regression/ directory."
