@@ -39,7 +39,7 @@
         },
         "bytes": 16393,
         "note_hits": 8,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.90 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.40 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -75,7 +75,7 @@
         },
         "bytes": 8572,
         "note_hits": 5,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.20 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.40 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -111,7 +111,7 @@
         },
         "bytes": 7555,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.30 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.80 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -147,7 +147,7 @@
         },
         "bytes": 6172,
         "note_hits": 5,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.20 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.40 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -183,7 +183,7 @@
         },
         "bytes": 6810,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.40 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.30 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -219,7 +219,7 @@
         },
         "bytes": 14644,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.50 ms",
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.10 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -291,7 +291,7 @@
         },
         "bytes": 14779,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.90 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.30 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -435,7 +435,7 @@
         },
         "bytes": 14971,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -471,7 +471,7 @@
         },
         "bytes": 16312,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.90 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -507,7 +507,7 @@
         },
         "bytes": 14859,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 0.80 ms",
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 0.90 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -579,7 +579,7 @@
         },
         "bytes": 17914,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.20 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.50 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -615,7 +615,7 @@
         },
         "bytes": 18747,
         "note_hits": 10,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.20 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -651,7 +651,7 @@
         },
         "bytes": 8200,
         "note_hits": 3,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.40 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -723,7 +723,7 @@
         },
         "bytes": 7755,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.70 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -759,7 +759,7 @@
         },
         "bytes": 4871,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.20 ms",
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 0.80 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -795,7 +795,7 @@
         },
         "bytes": 23951,
         "note_hits": 12,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.00 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.50 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -831,7 +831,7 @@
         },
         "bytes": 23049,
         "note_hits": 9,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.40 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.50 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -867,7 +867,7 @@
         },
         "bytes": 28722,
         "note_hits": 12,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.60 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.80 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -903,7 +903,7 @@
         },
         "bytes": 16558,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.90 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.20 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -939,7 +939,7 @@
         },
         "bytes": 16343,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -975,7 +975,7 @@
         },
         "bytes": 17886,
         "note_hits": 7,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.90 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -1011,7 +1011,7 @@
         },
         "bytes": 15682,
         "note_hits": 3,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.90 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -1047,7 +1047,7 @@
         },
         "bytes": 20610,
         "note_hits": 12,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.90 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -1083,7 +1083,7 @@
         },
         "bytes": 17726,
         "note_hits": 8,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -1119,7 +1119,7 @@
         },
         "bytes": 16119,
         "note_hits": 7,
-        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 0.90 ms",
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.00 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -1191,7 +1191,7 @@
         },
         "bytes": 16445,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -1227,7 +1227,7 @@
         },
         "bytes": 40596,
         "note_hits": 12,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.80 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.70 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -1263,7 +1263,7 @@
         },
         "bytes": 40712,
         "note_hits": 12,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.80 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.70 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false

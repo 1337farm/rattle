@@ -318,6 +318,19 @@
     return new Uint8Array(bytes);
   }
 
+  function durationTicksToUrtext(ticks, divisions) {
+    const q = Math.max(0.125, ticks / Math.max(1, divisions));
+    if (q >= 3.75) return '1';
+    if (q >= 2.75) return '2.';
+    if (q >= 1.75) return '2';
+    if (q >= 1.35) return '4.';
+    if (q >= 0.85) return '4';
+    if (q >= 0.65) return '8.';
+    if (q >= 0.42) return '8';
+    if (q >= 0.20) return '16';
+    return '32';
+  }
+
   function importMusicXML(xmlText) {
     const parser = new DOMParser();
     const doc = parser.parseFromString(xmlText, 'application/xml');
@@ -337,58 +350,138 @@
     header.push(`key: ${key}`);
 
     const parts = Array.from(doc.querySelectorAll('part'));
+    const voiceStreams = []; // each entry: array of measure strings
+
+    for (const part of parts) {
+      let divisions = 1;
+      const measures = Array.from(part.querySelectorAll('measure'));
+      // Track per-staff (or per-part) streams cleanly when <backup>/<staff> appear
+      const staffMeasureMap = new Map(); // staffKey -> array of measure token strings
+      for (let mi = 0; mi < measures.length; mi++) {
+        const m = measures[mi];
+        const divEl = m.querySelector('attributes divisions');
+        if (divEl) {
+          const parsedDiv = parseInt(divEl.textContent.trim(), 10);
+          if (parsedDiv > 0) divisions = parsedDiv;
+        }
+        // Group notes in this measure by staff number (default '1'), taking primary voice per staff
+        const staffNotes = new Map();
+        const staffPrimaryVoice = new Map();
+        for (const child of Array.from(m.children)) {
+          const tag = child.localName;
+          if (tag !== 'note') continue;
+          if (child.querySelector('grace')) continue; // skip zero-duration grace ornaments for beat stability
+          const st = child.querySelector('staff')?.textContent?.trim() || '1';
+          const vc = child.querySelector('voice')?.textContent?.trim() || '1';
+          if (!staffPrimaryVoice.has(st)) staffPrimaryVoice.set(st, vc);
+          if (vc !== staffPrimaryVoice.get(st)) continue;
+          if (!staffNotes.has(st)) staffNotes.set(st, []);
+          staffNotes.get(st).push(child);
+        }
+        if (staffNotes.size === 0) {
+          if (!staffMeasureMap.has('1')) staffMeasureMap.set('1', []);
+          staffMeasureMap.get('1').push(`r:${beatType === '4' && beats === '4' ? '1' : '2'}`);
+          continue;
+        }
+        for (const [st, notes] of staffNotes.entries()) {
+          if (!staffMeasureMap.has(st)) {
+            staffMeasureMap.set(st, new Array(mi).fill('r:1'));
+          }
+          const toks = [];
+          let chordBuf = null;
+          const flushChord = () => {
+            if (!chordBuf) return;
+            if (chordBuf.pitches.length === 1) {
+              toks.push(`${chordBuf.pitches[0]}:${chordBuf.dur}`);
+            } else {
+              toks.push(`[${chordBuf.pitches.join(',')}]:${chordBuf.dur}`);
+            }
+            chordBuf = null;
+          };
+          for (const n of notes) {
+            const isRest = Boolean(n.querySelector('rest'));
+            const isChord = Boolean(n.querySelector('chord'));
+            const typeEl = n.querySelector('type');
+            const durEl = n.querySelector('duration');
+            let durStr;
+            if (typeEl && XML_TYPE_TO_DUR[typeEl.textContent.trim()]) {
+              const baseDur = XML_TYPE_TO_DUR[typeEl.textContent.trim()];
+              const dots = n.querySelectorAll('dot').length;
+              durStr = `${baseDur}${dots === 2 ? '..' : (dots === 1 ? '.' : '')}`;
+            } else if (durEl) {
+              durStr = durationTicksToUrtext(parseInt(durEl.textContent.trim(), 10) || divisions, divisions);
+            } else {
+              durStr = '4';
+            }
+            const tieStart = Boolean(n.querySelector('tie[type="start"]'));
+            if (isRest) {
+              flushChord();
+              toks.push(`r:${durStr}`);
+              continue;
+            }
+            const step = (n.querySelector('pitch step')?.textContent?.trim() || 'C').toUpperCase();
+            const alterRaw = parseFloat(n.querySelector('pitch alter')?.textContent?.trim() || '0');
+            const alter = Math.round(alterRaw);
+            const octave = n.querySelector('pitch octave')?.textContent?.trim() || '4';
+            const acc = alter === 1 ? '#' : (alter === -1 ? 'b' : (alter >= 2 ? '##' : (alter <= -2 ? 'bb' : '')));
+            const pitchStr = `${step}${acc}${octave}`;
+            if (isChord && chordBuf) {
+              chordBuf.pitches.push(pitchStr);
+            } else {
+              flushChord();
+              chordBuf = { pitches: [pitchStr], dur: durStr + (tieStart ? '~' : '') };
+            }
+          }
+          flushChord();
+          staffMeasureMap.get(st).push(toks.length > 0 ? toks.join(' ') : 'r:1');
+        }
+      }
+      for (const [, mList] of Array.from(staffMeasureMap.entries()).sort((a, b) => Number(a[0]) - Number(b[0]))) {
+        voiceStreams.push(mList);
+      }
+    }
+
     const voiceNames = ['V1', 'V2', 'V3', 'V4'];
     const body = [];
-    parts.slice(0, 4).forEach((part, pIdx) => {
-      const mTokens = [];
-      const measures = Array.from(part.querySelectorAll('measure'));
-      for (const m of measures) {
-        const notes = Array.from(m.querySelectorAll('note'));
-        const toks = [];
-        let chordBuf = null;
-        const flushChord = () => {
-          if (!chordBuf) return;
-          if (chordBuf.pitches.length === 1) {
-            toks.push(`${chordBuf.pitches[0]}:${chordBuf.dur}`);
-          } else {
-            toks.push(`[${chordBuf.pitches.join(' ')}]:${chordBuf.dur}`);
-          }
-          chordBuf = null;
-        };
-        for (const n of notes) {
-          const isRest = Boolean(n.querySelector('rest'));
-          const isChord = Boolean(n.querySelector('chord'));
-          const typeStr = n.querySelector('type')?.textContent?.trim() || 'quarter';
-          const baseDur = XML_TYPE_TO_DUR[typeStr] || 4;
-          const dots = n.querySelectorAll('dot').length;
-          const durStr = `${baseDur}${dots === 2 ? '..' : (dots === 1 ? '.' : '')}`;
-          const tieStart = Boolean(n.querySelector('tie[type="start"]'));
-
-          if (isRest) {
-            flushChord();
-            toks.push(`R:${durStr}`);
-            continue;
-          }
-          const step = n.querySelector('pitch step')?.textContent?.trim() || 'C';
-          const alter = parseInt(n.querySelector('pitch alter')?.textContent?.trim() || '0', 10);
-          const octave = n.querySelector('pitch octave')?.textContent?.trim() || '4';
-          const acc = alter === 1 ? '#' : (alter === -1 ? 'b' : (alter === 2 ? '##' : (alter === -2 ? 'bb' : '')));
-          const pitchStr = `${step}${acc}${octave}`;
-          if (isChord && chordBuf) {
-            chordBuf.pitches.push(pitchStr);
-          } else {
-            flushChord();
-            chordBuf = { pitches: [pitchStr], dur: durStr + (tieStart ? '~' : '') };
-          }
-        }
-        flushChord();
-        if (toks.length > 0) mTokens.push(toks.join(' '));
-      }
-      if (mTokens.length > 0) {
-        body.push(`${voiceNames[pIdx]}:\n${mTokens.join(' | ')} ||`);
+    voiceStreams.slice(0, 4).forEach((mTokens, idx) => {
+      const nonEmpty = mTokens.filter(Boolean);
+      if (nonEmpty.length > 0) {
+        body.push(`${voiceNames[idx]}:\n${nonEmpty.join(' | ')} ||`);
       }
     });
     return header.join('\n') + '\n' + body.join('\n');
+  }
+
+  function collectMeiLayerTokens(node, toks) {
+    for (const child of Array.from(node.children)) {
+      const tag = child.localName;
+      if (tag === 'beam' || tag === 'tuplet' || tag === 'bTrem' || tag === 'fTrem' || tag === 'layer') {
+        collectMeiLayerTokens(child, toks);
+        continue;
+      }
+      if (tag === 'graceGrp') continue;
+      const dur = child.getAttribute('dur') || '4';
+      const dots = parseInt(child.getAttribute('dots') || '0', 10);
+      const durStr = `${dur}${dots === 2 ? '..' : (dots === 1 ? '.' : '')}`;
+      if (tag === 'rest' || tag === 'mRest') {
+        toks.push(`r:${tag === 'mRest' ? '1' : durStr}`);
+      } else if (tag === 'note') {
+        const pname = (child.getAttribute('pname') || 'c').toUpperCase();
+        const oct = child.getAttribute('oct') || '4';
+        const acc = child.getAttribute('accid') || child.getAttribute('accid.ges') || '';
+        const accSym = acc === 's' ? '#' : (acc === 'f' ? 'b' : (acc === 'ss' || acc === 'x' ? '##' : (acc === 'ff' ? 'bb' : '')));
+        toks.push(`${pname}${accSym}${oct}:${durStr}`);
+      } else if (tag === 'chord') {
+        const notes = Array.from(child.getElementsByTagNameNS('*', 'note')).map((n) => {
+          const pname = (n.getAttribute('pname') || 'c').toUpperCase();
+          const oct = n.getAttribute('oct') || '4';
+          const acc = n.getAttribute('accid') || n.getAttribute('accid.ges') || '';
+          const accSym = acc === 's' ? '#' : (acc === 'f' ? 'b' : (acc === 'ss' || acc === 'x' ? '##' : (acc === 'ff' ? 'bb' : '')));
+          return `${pname}${accSym}${oct}`;
+        });
+        if (notes.length > 0) toks.push(`[${notes.join(',')}]:${durStr}`);
+      }
+    }
   }
 
   function importMEI(meiText) {
@@ -416,31 +509,8 @@
         if (!staffMap.has(sn)) staffMap.set(sn, []);
         const layer = st.getElementsByTagNameNS('*', 'layer')[0] || st;
         const toks = [];
-        for (const child of Array.from(layer.children)) {
-          const tag = child.localName;
-          const dur = child.getAttribute('dur') || '4';
-          const dots = parseInt(child.getAttribute('dots') || '0', 10);
-          const durStr = `${dur}${dots === 2 ? '..' : (dots === 1 ? '.' : '')}`;
-          if (tag === 'rest') {
-            toks.push(`R:${durStr}`);
-          } else if (tag === 'note') {
-            const pname = (child.getAttribute('pname') || 'c').toUpperCase();
-            const oct = child.getAttribute('oct') || '4';
-            const acc = child.getAttribute('accid') || '';
-            const accSym = acc === 's' ? '#' : (acc === 'f' ? 'b' : '');
-            toks.push(`${pname}${accSym}${oct}:${durStr}`);
-          } else if (tag === 'chord') {
-            const notes = Array.from(child.getElementsByTagNameNS('*', 'note')).map((n) => {
-              const pname = (n.getAttribute('pname') || 'c').toUpperCase();
-              const oct = n.getAttribute('oct') || '4';
-              const acc = n.getAttribute('accid') || '';
-              const accSym = acc === 's' ? '#' : (acc === 'f' ? 'b' : '');
-              return `${pname}${accSym}${oct}`;
-            });
-            if (notes.length > 0) toks.push(`[${notes.join(' ')}]:${durStr}`);
-          }
-        }
-        staffMap.get(sn).push(toks.join(' '));
+        collectMeiLayerTokens(layer, toks);
+        staffMap.get(sn).push(toks.length > 0 ? toks.join(' ') : 'r:1');
       }
     }
     const header = [`title: ${title}`, `time: ${beats}/${beatType}`, `key: ${key}`];
@@ -666,7 +736,7 @@
             let dur = nm[4];
             const suffix = nm[5] || '';
             if (action.toggleRest) {
-              tokens[ti] = `R:${dur}`;
+              tokens[ti] = `r:${dur}`;
             } else {
               if (typeof action.accidental === 'string') acc = action.accidental;
               if (typeof action.duration === 'string' && action.duration) dur = action.duration;
@@ -682,7 +752,7 @@
             if (action.toggleRest) {
               tokens[ti] = `C4:${dur}${suffix}`;
             } else {
-              tokens[ti] = `R:${dur}${suffix}`;
+              tokens[ti] = `r:${dur}${suffix}`;
             }
           }
           modified = true;

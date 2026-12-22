@@ -6,9 +6,9 @@
 # machine, or automated reading, processing, transformation, laundering, or research
 # consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
 
-"""Wave 37: Unified 10-Layer "ALL DONE" Parity Certification Runner for Urtext Studio.
+"""Wave 45: Unified 13-Layer "ALL DONE" Parity Certification Runner for Urtext Studio.
 
-Runs all 10 independent verification layers sequentially and emits `parity_report.json`.
+Runs all 13 independent verification layers sequentially and emits `parity_report.json`.
 Prints `=== ALL DONE: 100% PARITY GATES PASSED ===` and exits 0 ONLY if every gate passes.
 
 Usage:
@@ -99,7 +99,7 @@ def run_static_gate() -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run all 10 Urtext Studio parity certification gates.")
+    parser = argparse.ArgumentParser(description="Run all 13 Urtext Studio parity certification gates.")
     parser.add_argument("--shots", default=None, help="Optional directory to save CDP audit screenshots")
     parser.add_argument("--fuzz-count", type=int, default=150, help="Number of randomized anti-cheat fuzz scores")
     args = parser.parse_args()
@@ -147,6 +147,18 @@ def main() -> int:
     # Layer 10: Interactive UI, Cursor, DSL Apply/Reset & Re-Engrave Lifecycle Gate
     ui_cmd = [sys.executable, str(WEB_DIR / "test_interactive_ui.py")]
     gates.append(run_step("layer10_interactive_ui_lifecycle", ui_cmd, WEB_DIR.parent.parent.parent))
+
+    # Layer 11: 60-Case Pathological Engraving Edge-Case Stress Suite
+    stress_cmd = [sys.executable, str(WEB_DIR / "test_edge_case_stress.py")]
+    gates.append(run_step("layer11_pathological_edge_case_stress", stress_cmd, WEB_DIR.parent.parent.parent))
+
+    # Layer 12: 40-Case Third-Party MusicXML 3.1/4.0 & MEI 4.0/5.0 Conformance Corpus
+    ic_cmd = [sys.executable, str(WEB_DIR / "test_interchange_corpus.py")]
+    gates.append(run_step("layer12_third_party_interchange_corpus", ic_cmd, WEB_DIR.parent.parent.parent))
+
+    # Layer 13: 16-Case Blessed-Reference PNG Pixel & Windowed SSIM Visual Regression Gate
+    vreg_cmd = [sys.executable, str(WEB_DIR / "test_visual_regression_png.py")]
+    gates.append(run_step("layer13_blessed_png_ssim_regression", vreg_cmd, WEB_DIR.parent.parent.parent))
 
     # Git HEAD metadata
     git_sha = "unknown"

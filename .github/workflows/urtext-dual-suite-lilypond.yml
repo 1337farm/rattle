@@ -36,7 +36,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends lilypond chromium-browser fonts-liberation
-          python3 -m pip install --upgrade pip websockets verovio
+          python3 -m pip install --upgrade pip websockets verovio pillow numpy
 
       - name: Compile & verify paired dual-suite (Urtext + LilyPond v2.26 + MusicXML 4.0 + MEI 5.0/Verovio)
         run: |
@@ -78,7 +78,7 @@ jobs:
             --export-urtext-svg-dir examples/urtext-studio-wasm/web/urtext_dual_svgs \
             --out examples/urtext-studio-wasm/web/svg_parity_diff.json
 
-      - name: Run 10-layer Urtext Studio verification gate & Zero-rAF W2 benchmark
+      - name: Run 13-layer Urtext Studio verification gate & Zero-rAF W2 benchmark
         run: |
           python3 examples/urtext-studio-wasm/web/run_all_done.py
           python3 examples/urtext-studio-wasm/web/check_visual_quality.py --all
