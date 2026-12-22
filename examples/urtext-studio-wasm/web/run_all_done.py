@@ -160,6 +160,10 @@ def main() -> int:
     vreg_cmd = [sys.executable, str(WEB_DIR / "test_visual_regression_png.py")]
     gates.append(run_step("layer13_blessed_png_ssim_regression", vreg_cmd, WEB_DIR.parent.parent.parent))
 
+    # Layer 14: 20-Voice Physical-Modeling Synth Acoustic Metrology & Latency Gate
+    synth_cmd = ["node", str(WEB_DIR / "test_synth_acoustics.mjs")]
+    gates.append(run_step("layer14_synth_acoustic_metrology", synth_cmd, WEB_DIR))
+
     # Git HEAD metadata
     git_sha = "unknown"
     try:
