@@ -18,6 +18,7 @@ mod sections;
 mod tests;
 
 use codec::*;
+use std::collections::HashMap;
 use sections::*;
 
 #[derive(Debug, Clone)]
@@ -96,6 +97,7 @@ pub struct OptReport {
     pub unused_blocks_removed: usize,
     pub locals_renumbered: usize,
     pub renumber_bytes_saved: usize,
+    pub intrinsics_lowered: usize,
 }
 
 impl OptReport {
@@ -122,6 +124,7 @@ pub fn optimize_wasm_bytes(input: &[u8], cfg: &OptConfig) -> Result<(Vec<u8>, Op
     };
 
     let mut sections: Vec<(u8, Vec<u8>)> = Vec::new();
+    let mut intrinsic_map: HashMap<u32, u8> = HashMap::new();
     let mut i = 8usize;
     while i < input.len() {
         let sid = input[i];
@@ -132,9 +135,15 @@ pub fn optimize_wasm_bytes(input: &[u8], cfg: &OptConfig) -> Result<(Vec<u8>, Op
         }
         let payload = input[i..i + slen].to_vec();
         i += slen;
-        if sid == 0 && cfg.strip_custom {
-            report.custom_sections_stripped += 1;
-            continue;
+        if sid == 0 {
+            collect_intrinsics_from_name_section(&payload, &mut intrinsic_map);
+            if cfg.strip_custom {
+                report.custom_sections_stripped += 1;
+                continue;
+            }
+        }
+        if sid == 7 {
+            collect_intrinsics_from_export_section(&payload, &mut intrinsic_map);
         }
         sections.push((sid, payload));
     }
@@ -157,6 +166,11 @@ pub fn optimize_wasm_bytes(input: &[u8], cfg: &OptConfig) -> Result<(Vec<u8>, Op
     }
     if let Some(remap) = dedup_remap {
         apply_type_remap(&mut sections, &remap)?;
+    }
+
+    // Pass 1.25: Lower `__rattle_f32_*` / `__rattle_f64_*` intrinsic calls before DCE
+    if cfg.bytecode_opt && !intrinsic_map.is_empty() {
+        lower_intrinsics_in_code_section(&mut sections, &intrinsic_map, &mut report)?;
     }
 
     // Pass 1.5: Whole-module unused-function tree-shaking (DCE) + dead-type compaction
@@ -195,6 +209,7 @@ pub fn optimize_wasm_bytes(input: &[u8], cfg: &OptConfig) -> Result<(Vec<u8>, Op
                     cfg,
                     type_map.as_deref(),
                     &func_param_counts,
+                    &intrinsic_map,
                     &mut report,
                 )?;
             }

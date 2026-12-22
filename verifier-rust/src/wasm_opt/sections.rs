@@ -28,6 +28,7 @@ pub(super) fn optimize_code_section(
     cfg: &OptConfig,
     type_map: Option<&[u32]>,
     func_param_counts: &[u32],
+    _intrinsic_map: &HashMap<u32, u8>,
     report: &mut OptReport,
 ) -> Result<Vec<u8>, String> {
     let mut i = 0usize;
@@ -767,3 +768,199 @@ pub(super) fn apply_type_remap(sections: &mut [(u8, Vec<u8>)], remap: &[u32]) ->
     Ok(())
 }
 
+
+/// Maps generic `__rattle_f32_*` / `__rattle_f64_*` (or `rattle_*`) math intrinsic names
+/// to single-byte IEEE-754 WebAssembly hardware opcodes.
+pub(super) fn intrinsic_name_to_opcode(name: &str) -> Option<u8> {
+    let bare = name
+        .strip_prefix("__rattle_")
+        .or_else(|| name.strip_prefix("rattle_"))?;
+    match bare {
+        "f32_abs" => Some(0x8B),
+        "f32_ceil" => Some(0x8D),
+        "f32_floor" => Some(0x8E),
+        "f32_trunc" => Some(0x8F),
+        "f32_nearest" => Some(0x90),
+        "f32_sqrt" => Some(0x91),
+        "f32_min" => Some(0x96),
+        "f32_max" => Some(0x97),
+        "f32_copysign" => Some(0x98),
+        "f64_abs" => Some(0x99),
+        "f64_ceil" => Some(0x9B),
+        "f64_floor" => Some(0x9C),
+        "f64_trunc" => Some(0x9D),
+        "f64_nearest" => Some(0x9E),
+        "f64_sqrt" => Some(0x9F),
+        "f64_min" => Some(0xA4),
+        "f64_max" => Some(0xA5),
+        "f64_copysign" => Some(0xA6),
+        _ => None,
+    }
+}
+
+pub(super) fn collect_intrinsics_from_name_section(payload: &[u8], out: &mut HashMap<u32, u8>) {
+    let mut i = 0usize;
+    let Ok(name_len) = read_uleb32(payload, &mut i) else { return; };
+    let name_len = name_len as usize;
+    if i + name_len > payload.len() || &payload[i..i + name_len] != b"name" {
+        return;
+    }
+    i += name_len;
+    while i < payload.len() {
+        let sub_id = payload[i];
+        i += 1;
+        let Ok(sub_len) = read_uleb32(payload, &mut i) else { return; };
+        let sub_end = i + sub_len as usize;
+        if sub_end > payload.len() {
+            return;
+        }
+        if sub_id == 1 {
+            // Subsection 1: function names map
+            let mut p = i;
+            if let Ok(cnt) = read_uleb32(payload, &mut p) {
+                for _ in 0..cnt {
+                    let Ok(fidx) = read_uleb32(payload, &mut p) else { break; };
+                    let Ok(nlen) = read_uleb32(payload, &mut p) else { break; };
+                    let nend = p + nlen as usize;
+                    if nend > sub_end {
+                        break;
+                    }
+                    if let Ok(nm) = std::str::from_utf8(&payload[p..nend]) {
+                        if let Some(op) = intrinsic_name_to_opcode(nm) {
+                            out.insert(fidx, op);
+                        }
+                    }
+                    p = nend;
+                }
+            }
+        }
+        i = sub_end;
+    }
+}
+
+pub(super) fn collect_intrinsics_from_export_section(payload: &[u8], out: &mut HashMap<u32, u8>) {
+    let mut i = 0usize;
+    let Ok(cnt) = read_uleb32(payload, &mut i) else { return; };
+    for _ in 0..cnt {
+        let Ok(nlen) = read_uleb32(payload, &mut i) else { return; };
+        let nend = i + nlen as usize;
+        if nend >= payload.len() {
+            return;
+        }
+        let nm = std::str::from_utf8(&payload[i..nend]).ok();
+        i = nend;
+        let kind = payload[i];
+        i += 1;
+        let Ok(idx) = read_uleb32(payload, &mut i) else { return; };
+        if kind == 0x00 {
+            if let Some(name) = nm {
+                if let Some(op) = intrinsic_name_to_opcode(name) {
+                    out.insert(idx, op);
+                }
+            }
+        }
+    }
+}
+
+fn count_imported_functions(sections: &[(u8, Vec<u8>)]) -> u32 {
+    for (sid, payload) in sections {
+        if *sid != 2 {
+            continue;
+        }
+        let mut i = 0usize;
+        let Ok(cnt) = read_uleb32(payload, &mut i) else { return 0; };
+        let mut fn_imports = 0u32;
+        for _ in 0..cnt {
+            let Ok(mlen) = read_uleb32(payload, &mut i) else { return fn_imports; };
+            i += mlen as usize;
+            let Ok(nlen) = read_uleb32(payload, &mut i) else { return fn_imports; };
+            i += nlen as usize;
+            if i >= payload.len() {
+                return fn_imports;
+            }
+            let kind = payload[i];
+            i += 1;
+            match kind {
+                0x00 => {
+                    fn_imports += 1;
+                    let _ = read_uleb32(payload, &mut i);
+                }
+                0x01 => {
+                    i += 1;
+                    if i >= payload.len() { return fn_imports; }
+                    let flags = payload[i]; i += 1;
+                    let _ = read_uleb64(payload, &mut i);
+                    if flags & 1 != 0 { let _ = read_uleb64(payload, &mut i); }
+                }
+                0x02 => {
+                    if i >= payload.len() { return fn_imports; }
+                    let flags = payload[i]; i += 1;
+                    let _ = read_uleb64(payload, &mut i);
+                    if flags & 1 != 0 { let _ = read_uleb64(payload, &mut i); }
+                }
+                0x03 => { i += 2; }
+                _ => return fn_imports,
+            }
+        }
+        return fn_imports;
+    }
+    0
+}
+
+pub(super) fn lower_intrinsics_in_code_section(
+    sections: &mut [(u8, Vec<u8>)],
+    intrinsic_map: &HashMap<u32, u8>,
+    report: &mut OptReport,
+) -> Result<(), String> {
+    let import_funcs = count_imported_functions(sections);
+    for (sid, payload) in sections.iter_mut() {
+        if *sid != 10 {
+            continue;
+        }
+        let mut i = 0usize;
+        let count = read_uleb32(payload, &mut i)? as usize;
+        let mut out = Vec::with_capacity(payload.len());
+        write_uleb32(count as u32, &mut out);
+        for local_fi in 0..count {
+            let abs_fi = import_funcs + local_fi as u32;
+            let body_len = read_uleb32(payload, &mut i)? as usize;
+            let body = &payload[i..i + body_len];
+            i += body_len;
+            let mut p = 0usize;
+            let n_runs = read_uleb32(body, &mut p)? as usize;
+            for _ in 0..n_runs {
+                let _ = read_uleb32(body, &mut p)?;
+                p += 1;
+            }
+            let local_hdr = &body[..p];
+            let mut insns = decode_insns(&body[p..])?;
+            let mut changed = false;
+            if !intrinsic_map.contains_key(&abs_fi) {
+                for insn in insns.iter_mut() {
+                    if let Insn::U32(0x10, target) = *insn {
+                        if let Some(&op) = intrinsic_map.get(&target) {
+                            *insn = Insn::Simple(op);
+                            report.intrinsics_lowered += 1;
+                            changed = true;
+                        }
+                    }
+                }
+            }
+            if !changed {
+                write_uleb32(body_len as u32, &mut out);
+                out.extend_from_slice(body);
+            } else {
+                let mut new_body = Vec::with_capacity(body_len);
+                new_body.extend_from_slice(local_hdr);
+                for insn in &insns {
+                    insn.encode(&mut new_body);
+                }
+                write_uleb32(new_body.len() as u32, &mut out);
+                out.extend_from_slice(&new_body);
+            }
+        }
+        *payload = out;
+        break;
+    }
+    Ok(())
+}

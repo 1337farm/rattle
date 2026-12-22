@@ -941,3 +941,76 @@ fn test_hot_local_renumber_reduces_bytes() {
     assert_eq!(insns[0], Insn::U32(0x20, 0));
     assert_eq!(insns[50], Insn::U32(0x20, 1));
 }
+
+#[test]
+fn test_fp_sqrt_const_fold() {
+    let mut rep = OptReport::default();
+    let mut insns = vec![
+        Insn::F32Const((9.0f32).to_le_bytes()),
+        Insn::Simple(0x91), // f32.sqrt -> 3.0
+        Insn::F64Const((16.0f64).to_le_bytes()),
+        Insn::Simple(0x9F), // f64.sqrt -> 4.0
+        Insn::F32Const((-1.0f32).to_le_bytes()),
+        Insn::Simple(0x91), // negative -> unchanged (NaN)
+        Insn::Simple(0x0B),
+    ];
+    assert!(bytecode_rewrite_pass(&mut insns, false, &mut rep));
+    assert_eq!(
+        insns,
+        vec![
+            Insn::F32Const((3.0f32).to_le_bytes()),
+            Insn::F64Const((4.0f64).to_le_bytes()),
+            Insn::F32Const((-1.0f32).to_le_bytes()),
+            Insn::Simple(0x91),
+            Insn::Simple(0x0B),
+        ]
+    );
+    assert_eq!(rep.const_folds, 2);
+}
+
+#[test]
+fn test_rattle_f32_sqrt_intrinsic_lowering_and_v8_exec() {
+    // Build a minimal WASM module:
+    //   func 0 (exported "__rattle_f32_sqrt"): (f32) -> f32 { local.get 0 }
+    //   func 1 (exported "caller"): (f32) -> f32 { local.get 0; call 0 }
+    // Verify rattle_wasm_opt lowers `call 0` to `f32.sqrt` (0x91) and executes exactly in V8.
+    let mut wasm = Vec::new();
+    wasm.extend_from_slice(b"\x00asm\x01\x00\x00\x00");
+    // Type section (1): 1 type: (f32) -> (f32)
+    wasm.extend_from_slice(&[0x01, 0x06, 0x01, 0x60, 0x01, 0x7D, 0x01, 0x7D]);
+    // Function section (3): 2 funcs, both type 0
+    wasm.extend_from_slice(&[0x03, 0x03, 0x02, 0x00, 0x00]);
+    // Export section (7): "__rattle_f32_sqrt" -> 0, "caller" -> 1
+    let mut exp = vec![0x02];
+    exp.push(17); exp.extend_from_slice(b"__rattle_f32_sqrt"); exp.push(0x00); exp.push(0x00);
+    exp.push(6);  exp.extend_from_slice(b"caller");            exp.push(0x00); exp.push(0x01);
+    wasm.push(0x07); wasm.push(exp.len() as u8); wasm.extend_from_slice(&exp);
+    // Code section (10)
+    let f0 = [0x00u8, 0x20, 0x00, 0x0B];
+    let f1 = [0x00u8, 0x20, 0x00, 0x10, 0x00, 0x0B];
+    let mut code = vec![0x02, f0.len() as u8];
+    code.extend_from_slice(&f0);
+    code.push(f1.len() as u8);
+    code.extend_from_slice(&f1);
+    wasm.push(0x0A); wasm.push(code.len() as u8); wasm.extend_from_slice(&code);
+
+    let (opt, rep) = crate::wasm_opt::optimize_wasm_bytes(&wasm, &OptConfig::default()).unwrap();
+    assert_eq!(rep.intrinsics_lowered, 1);
+    assert!(opt.len() < wasm.len());
+
+    let p = "/tmp/test_sqrt_intr_opt.wasm";
+    std::fs::write(p, &opt).unwrap();
+    let js = format!(r#"
+const fs = require('fs');
+const b = fs.readFileSync('{}');
+WebAssembly.instantiate(b, {{}}).then(({{instance}}) => {{
+  const r = instance.exports.caller(2.0);
+  if (Math.abs(r - Math.SQRT2) > 1e-7) throw new Error('bad sqrt: ' + r);
+  if (instance.exports.caller(9.0) !== 3.0) throw new Error('bad sqrt 9');
+  console.log('SQRT_INTR_V8_OK');
+}}).catch(e => {{ console.error(e); process.exit(1); }});
+"#, p);
+    let out = std::process::Command::new("node").arg("-e").arg(&js).output().expect("node failed");
+    assert!(out.status.success(), "V8 failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("SQRT_INTR_V8_OK"));
+}

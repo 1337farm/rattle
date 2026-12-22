@@ -397,6 +397,27 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
                     continue;
                 }
             }
+            // 5d2b. BytecodeOpt.antt::sqrt_zero_square_exact / sqrt_one_square_exact
+            if let (Insn::F32Const(bytes), Insn::Simple(0x91)) = (&insns[i], &insns[i + 1]) {
+                let v = f32::from_le_bytes(*bytes);
+                if v >= 0.0 && v.is_finite() {
+                    out.push(Insn::F32Const(v.sqrt().to_le_bytes()));
+                    report.const_folds += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+            }
+            if let (Insn::F64Const(bytes), Insn::Simple(0x9F)) = (&insns[i], &insns[i + 1]) {
+                let v = f64::from_le_bytes(*bytes);
+                if v >= 0.0 && v.is_finite() {
+                    out.push(Insn::F64Const(v.sqrt().to_le_bytes()));
+                    report.const_folds += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+            }
             // 5d3. BytecodeOpt.antt::f32_pow2_recip_exp_safe / f64_pow2_recip_exp_safe
             if let (Insn::F32Const(bytes), Insn::Simple(0x95)) = (&insns[i], &insns[i + 1]) {
                 let bits = u32::from_le_bytes(*bytes);
