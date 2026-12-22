@@ -418,6 +418,81 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
                     continue;
                 }
             }
+            // 5d2c. BytecodeOpt.antt::f32_mul_neg_one_shrinks / f64_mul_neg_one_shrinks
+            //       Exact IEEE-754 unit, neg-one, and signed-zero additive identities.
+            if let (Insn::F32Const(bytes), Insn::Simple(op)) = (&insns[i], &insns[i + 1]) {
+                let bits = u32::from_le_bytes(*bytes);
+                match (bits, *op) {
+                    (0xBF80_0000, 0x94) => { // -1.0 * x -> -x
+                        out.push(Insn::Simple(0x8C)); // f32.neg
+                        report.float_sign_opts += 1;
+                        changed = true;
+                        i += 2;
+                        continue;
+                    }
+                    (0x3F80_0000, 0x94 | 0x95) // x * 1.0 | x / 1.0 -> x
+                    | (0x8000_0000, 0x92)      // x + (-0.0) -> x (bit-exact IEEE-754)
+                    | (0x0000_0000, 0x93) => { // x - (+0.0) -> x (bit-exact IEEE-754)
+                        report.identity_elims += 1;
+                        changed = true;
+                        i += 2;
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
+            if let (Insn::F64Const(bytes), Insn::Simple(op)) = (&insns[i], &insns[i + 1]) {
+                let bits = u64::from_le_bytes(*bytes);
+                match (bits, *op) {
+                    (0xBFF0_0000_0000_0000, 0xA2) => { // -1.0 * x -> -x
+                        out.push(Insn::Simple(0x9A)); // f64.neg
+                        report.float_sign_opts += 1;
+                        changed = true;
+                        i += 2;
+                        continue;
+                    }
+                    (0x3FF0_0000_0000_0000, 0xA2 | 0xA3) // x * 1.0 | x / 1.0 -> x
+                    | (0x8000_0000_0000_0000, 0xA0)      // x + (-0.0) -> x
+                    | (0x0000_0000_0000_0000, 0xA1) => { // x - (+0.0) -> x
+                        report.identity_elims += 1;
+                        changed = true;
+                        i += 2;
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
+            // 5d2d. BytecodeOpt.antt::nat_lt_zero_absurd / nat_ge_zero_taut (i32 & i64)
+            if let (Insn::I32Const(c), Insn::Simple(op)) = (&insns[i], &insns[i + 1]) {
+                let res = match (*c, *op) {
+                    (0, 0x49) | (-1, 0x4B) => Some(0), // x <u 0 -> false; x >u MAX -> false
+                    (0, 0x4F) | (-1, 0x4D) => Some(1), // x >=u 0 -> true; x <=u MAX -> true
+                    _ => None,
+                };
+                if let Some(val) = res {
+                    out.push(Insn::Simple(0x1A)); // drop operand
+                    out.push(Insn::I32Const(val));
+                    report.const_folds += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+            }
+            if let (Insn::I64Const(c), Insn::Simple(op)) = (&insns[i], &insns[i + 1]) {
+                let res = match (*c, *op) {
+                    (0, 0x53) | (-1, 0x55) => Some(0), // x <u 0 -> false; x >u MAX -> false
+                    (0, 0x59) | (-1, 0x57) => Some(1), // x >=u 0 -> true; x <=u MAX -> true
+                    _ => None,
+                };
+                if let Some(val) = res {
+                    out.push(Insn::Simple(0x1A)); // drop operand
+                    out.push(Insn::I32Const(val));
+                    report.const_folds += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+            }
             // 5d3. BytecodeOpt.antt::f32_pow2_recip_exp_safe / f64_pow2_recip_exp_safe
             if let (Insn::F32Const(bytes), Insn::Simple(0x95)) = (&insns[i], &insns[i + 1]) {
                 let bits = u32::from_le_bytes(*bytes);
@@ -688,6 +763,81 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
             }
         }
 
+        // 7b3. BytecodeOpt.antt::neg_mul_fold_shrinks & f32/f64 `x * 2.0 -> x + x`
+        if i + 2 < n {
+            match (&insns[i], &insns[i + 1], &insns[i + 2]) {
+                (Insn::Simple(0x8C), Insn::F32Const(bytes), Insn::Simple(op @ (0x94 | 0x95))) => {
+                    let bits = u32::from_le_bytes(*bytes) ^ 0x8000_0000;
+                    out.push(Insn::F32Const(bits.to_le_bytes()));
+                    out.push(Insn::Simple(*op));
+                    report.float_sign_opts += 1;
+                    changed = true;
+                    i += 3;
+                    continue;
+                }
+                (Insn::Simple(0x9A), Insn::F64Const(bytes), Insn::Simple(op @ (0xA2 | 0xA3))) => {
+                    let bits = u64::from_le_bytes(*bytes) ^ 0x8000_0000_0000_0000;
+                    out.push(Insn::F64Const(bits.to_le_bytes()));
+                    out.push(Insn::Simple(*op));
+                    report.float_sign_opts += 1;
+                    changed = true;
+                    i += 3;
+                    continue;
+                }
+                (Insn::U32(0x20, x), Insn::F32Const(bytes), Insn::Simple(0x94))
+                    if u32::from_le_bytes(*bytes) == 0x4000_0000 && uleb32_len(*x) <= 3 =>
+                {
+                    out.push(Insn::U32(0x20, *x));
+                    out.push(Insn::U32(0x20, *x));
+                    out.push(Insn::Simple(0x92)); // f32.add
+                    report.float_sign_opts += 1;
+                    changed = true;
+                    i += 3;
+                    continue;
+                }
+                (Insn::U32(0x20, x), Insn::F64Const(bytes), Insn::Simple(0xA2))
+                    if u64::from_le_bytes(*bytes) == 0x4000_0000_0000_0000 && uleb32_len(*x) <= 7 =>
+                {
+                    out.push(Insn::U32(0x20, *x));
+                    out.push(Insn::U32(0x20, *x));
+                    out.push(Insn::Simple(0xA0)); // f64.add
+                    report.float_sign_opts += 1;
+                    changed = true;
+                    i += 3;
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        // 7b4. BytecodeOpt.antt::shl_shr_u_pair_reduces: `(x << c) >>u c -> x & (MAX >> c)`
+        if i + 3 < n {
+            match (&insns[i], &insns[i + 1], &insns[i + 2], &insns[i + 3]) {
+                (Insn::I32Const(c1), Insn::Simple(0x74), Insn::I32Const(c2), Insn::Simple(0x76))
+                    if c1 == c2 && *c1 > 0 && *c1 < 32 =>
+                {
+                    let mask = (u32::MAX >> (*c1 as u32)) as i32;
+                    out.push(Insn::I32Const(mask));
+                    out.push(Insn::Simple(0x71)); // i32.and
+                    report.assoc_folds += 1;
+                    changed = true;
+                    i += 4;
+                    continue;
+                }
+                (Insn::I64Const(c1), Insn::Simple(0x86), Insn::I64Const(c2), Insn::Simple(0x88))
+                    if c1 == c2 && *c1 > 0 && *c1 < 64 =>
+                {
+                    let mask = (u64::MAX >> (*c1 as u32)) as i64;
+                    out.push(Insn::I64Const(mask));
+                    out.push(Insn::Simple(0x83)); // i64.and
+                    report.assoc_folds += 1;
+                    changed = true;
+                    i += 4;
+                    continue;
+                }
+                _ => {}
+            }
+        }
+
         // 7c. BytecodeOpt.antt::neg_neg_involution / abs_abs_idempotent / neg_abs_is_abs
         // & finite IEEE-754 f32/f64 unary/binary constant folding
         if i + 1 < n {
@@ -718,6 +868,9 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
                         let res = match *op {
                             0x8B => Some(v.abs()),
                             0x8C => Some(-v),
+                            0x8D => Some(v.ceil()),
+                            0x8E => Some(v.floor()),
+                            0x8F => Some(v.trunc()),
                             0x91 if v >= 0.0 => Some(v.sqrt()),
                             _ => None,
                         };
@@ -738,6 +891,9 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
                         let res = match *op {
                             0x99 => Some(v.abs()),
                             0x9A => Some(-v),
+                            0x9B => Some(v.ceil()),
+                            0x9C => Some(v.floor()),
+                            0x9D => Some(v.trunc()),
                             0x9F if v >= 0.0 => Some(v.sqrt()),
                             _ => None,
                         };
@@ -1804,4 +1960,58 @@ pub(super) fn hot_local_renumber(
     *locals = new_runs;
     report.locals_renumbered += moved;
     report.renumber_bytes_saved += old_cost - new_cost;
+}
+
+/// Canonicalizes `f32.const -c; f32.add` to `f32.const +c; f32.sub` (and `f64`)
+/// whenever `+c` also exists in the same function, so `pool_constants` shares a single local.
+pub(super) fn canonicalize_neg_fp_adds(insns: &mut [Insn], report: &mut OptReport) {
+    let mut pos_f32: HashSet<u32> = HashSet::new();
+    let mut pos_f64: HashSet<u64> = HashSet::new();
+    for insn in insns.iter() {
+        match insn {
+            Insn::F32Const(b) => {
+                let bits = u32::from_le_bytes(*b);
+                if (bits & 0x8000_0000) == 0 {
+                    pos_f32.insert(bits);
+                }
+            }
+            Insn::F64Const(b) => {
+                let bits = u64::from_le_bytes(*b);
+                if (bits & 0x8000_0000_0000_0000) == 0 {
+                    pos_f64.insert(bits);
+                }
+            }
+            _ => {}
+        }
+    }
+    if pos_f32.is_empty() && pos_f64.is_empty() {
+        return;
+    }
+    for i in 0..insns.len().saturating_sub(1) {
+        match (&insns[i], &insns[i + 1]) {
+            (Insn::F32Const(b), Insn::Simple(0x92)) => {
+                let bits = u32::from_le_bytes(*b);
+                if (bits & 0x8000_0000) != 0 {
+                    let abs_bits = bits & 0x7FFF_FFFF;
+                    if pos_f32.contains(&abs_bits) {
+                        insns[i] = Insn::F32Const(abs_bits.to_le_bytes());
+                        insns[i + 1] = Insn::Simple(0x93); // f32.sub
+                        report.float_sign_opts += 1;
+                    }
+                }
+            }
+            (Insn::F64Const(b), Insn::Simple(0xA0)) => {
+                let bits = u64::from_le_bytes(*b);
+                if (bits & 0x8000_0000_0000_0000) != 0 {
+                    let abs_bits = bits & 0x7FFF_FFFF_FFFF_FFFF;
+                    if pos_f64.contains(&abs_bits) {
+                        insns[i] = Insn::F64Const(abs_bits.to_le_bytes());
+                        insns[i + 1] = Insn::Simple(0xA1); // f64.sub
+                        report.float_sign_opts += 1;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
 }

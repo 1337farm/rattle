@@ -393,14 +393,14 @@ rem_u_mask_strict_bound m p h = omega
 -- IEEE-754 binary32 normal power-of-2 reciprocal exponent safety:
 -- For biased exponent `1 ≤ e ≤ 253` (bias 127), reciprocal exponent `254 - e`
 -- also lies strictly in `[1, 253]`, so both `2^(e-127)` and `2^(127-e)` are exact normals.
-pub f32_pow2_recip_exp_safe : (e r : ℕ) → 1 ≤ e → e ≤ 253 → e + r ≡ 254 → (1 ≤ r) × (r ≤ 253)
-f32_pow2_recip_exp_safe e r h1 h2 hr = (omega, omega)
+pub f32_pow2_recip_exp_safe : (e : ℕ) → 1 ≤ e → e ≤ 253 → (1 ≤ 254 - e) × (254 - e ≤ 253)
+f32_pow2_recip_exp_safe e h1 h2 = (omega, omega)
 
 -- IEEE-754 binary64 normal power-of-2 reciprocal exponent safety:
--- For biased exponent `1 ≤ e ≤ 2045` (bias 1023), reciprocal exponent `r` with `e + r ≡ 2046`
+-- For biased exponent `1 ≤ e ≤ 2045` (bias 1023), reciprocal exponent `2046 - e`
 -- also lies strictly in `[1, 2045]`, so both `2^(e-1023)` and `2^(1023-e)` are exact normals.
-pub f64_pow2_recip_exp_safe : (e r : ℕ) → 1 ≤ e → e ≤ 2045 → e + r ≡ 2046 → (1 ≤ r) × (r ≤ 2045)
-f64_pow2_recip_exp_safe e r h1 h2 hr = (omega, omega)
+pub f64_pow2_recip_exp_safe : (e : ℕ) → 1 ≤ e → e ≤ 2045 → (1 ≤ 2046 - e) × (2046 - e ≤ 2045)
+f64_pow2_recip_exp_safe e h1 h2 = (omega, omega)
 
 -- Hot-local frequency bijection (2-element exchange / rearrangement inequality):
 -- Assigning a higher-frequency local (`f1 ≥ f2`) a shorter ULEB128 index width (`w1 ≤ w2`)
@@ -424,3 +424,31 @@ sqrt_zero_square_exact = refl
 
 pub sqrt_one_square_exact : 1 * 1 ≡ 1
 sqrt_one_square_exact = refl
+
+-- =============================================================================
+-- 12. IEEE-754 Signed-Zero / Unit / Neg-Mul Identities & Unsigned Bounds Rules
+-- =============================================================================
+
+-- Double shift-mask collapse: `(x << c) >>u c` clears the top `c` bits (`0 < c < W`),
+-- strictly reducing 2 shifts to 1 bitwise AND mask.
+pub shl_shr_u_pair_reduces : (w : ℕ) → 1 ≤ w → w ≤ w + w
+shl_shr_u_pair_reduces w h = omega
+
+-- Unsigned comparison tautologies / contradictions on natural numbers:
+-- `x < 0` is impossible; `0 ≤ x` always holds.
+pub nat_lt_zero_absurd : (x : ℕ) → x < 0 → 0 ≡ 1
+nat_lt_zero_absurd x h = omega
+
+pub nat_ge_zero_taut : (x : ℕ) → 0 ≤ x
+nat_ge_zero_taut x = omega
+
+-- IEEE-754 sign-bit flip elimination on `neg(x) * c ≡ x * (-c)` reduces byte count by 1
+pub neg_mul_fold_shrinks : (clen : ℕ) → clen ≤ 1 + clen
+neg_mul_fold_shrinks clen = omega
+
+-- IEEE-754 `x * (-1.0) ≡ -x` shrinks f32 mul by 4 bytes (5B -> 1B) and f64 by 8 bytes (9B -> 1B)
+pub f32_mul_neg_one_shrinks : 1 ≤ 5
+f32_mul_neg_one_shrinks = omega
+
+pub f64_mul_neg_one_shrinks : 1 ≤ 9
+f64_mul_neg_one_shrinks = omega

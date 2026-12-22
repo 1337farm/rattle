@@ -688,7 +688,7 @@ for (const fn of ['f0', 'f1', 'f2', 'f3']) {{
 }
 
 use super::ir::{decode_insns, Insn};
-use super::passes::{bytecode_rewrite_pass, hot_local_renumber, pool_constants, shrink_singleton_v128_zeros, simd_rewrite_pass, unused_block_elim_pass};
+use super::passes::{bytecode_rewrite_pass, canonicalize_neg_fp_adds, hot_local_renumber, pool_constants, shrink_singleton_v128_zeros, simd_rewrite_pass, unused_block_elim_pass};
 #[test]
 fn test_simd_bitwise_const_fold_and_identities() {
 let mut rep = OptReport::default();
@@ -1013,4 +1013,94 @@ WebAssembly.instantiate(b, {{}}).then(({{instance}}) => {{
     let out = std::process::Command::new("node").arg("-e").arg(&js).output().expect("node failed");
     assert!(out.status.success(), "V8 failed: {}", String::from_utf8_lossy(&out.stderr));
     assert!(String::from_utf8_lossy(&out.stdout).contains("SQRT_INTR_V8_OK"));
+}
+
+#[test]
+fn test_wave2_fp_algebraic_and_sign_rules() {
+    let mut rep = OptReport::default();
+    let mut insns = vec![
+        Insn::U32(0x20, 0),
+        Insn::F32Const((-1.0f32).to_le_bytes()),
+        Insn::Simple(0x94), // x * -1.0 -> f32.neg
+        Insn::F32Const((1.0f32).to_le_bytes()),
+        Insn::Simple(0x94), // * 1.0 -> identity
+        Insn::F32Const((-0.0f32).to_le_bytes()),
+        Insn::Simple(0x92), // + (-0.0) -> identity
+        Insn::F32Const((0.0f32).to_le_bytes()),
+        Insn::Simple(0x93), // - (+0.0) -> identity
+        Insn::F32Const((3.0f32).to_le_bytes()),
+        Insn::Simple(0x94), // neg(x) * 3.0 -> x * -3.0
+        Insn::Simple(0x0B),
+    ];
+    while bytecode_rewrite_pass(&mut insns, false, &mut rep) {}
+    assert_eq!(
+        insns,
+        vec![
+            Insn::U32(0x20, 0),
+            Insn::F32Const((-3.0f32).to_le_bytes()),
+            Insn::Simple(0x94),
+            Insn::Simple(0x0B),
+        ]
+    );
+    assert_eq!(rep.float_sign_opts, 2);
+    assert_eq!(rep.identity_elims, 3);
+}
+
+#[test]
+fn test_wave2_mul2_shl_shr_and_unsigned_bounds() {
+    let mut rep = OptReport::default();
+    let mut insns = vec![
+        Insn::U32(0x20, 0),
+        Insn::F32Const((2.0f32).to_le_bytes()),
+        Insn::Simple(0x94), // get 0 * 2.0 -> get 0 + get 0
+        Insn::U32(0x20, 1),
+        Insn::I32Const(8),
+        Insn::Simple(0x74),
+        Insn::I32Const(8),
+        Insn::Simple(0x76), // (x << 8) >>u 8 -> x & 0x00FF_FFFF
+        Insn::I32Const(0),
+        Insn::Simple(0x49), // <u 0 -> drop; 0
+        Insn::Simple(0x0B),
+    ];
+    while bytecode_rewrite_pass(&mut insns, false, &mut rep) {}
+    assert_eq!(
+        insns,
+        vec![
+            Insn::U32(0x20, 0),
+            Insn::U32(0x20, 0),
+            Insn::Simple(0x92),
+            Insn::U32(0x20, 1),
+            Insn::I32Const(0x00FF_FFFF),
+            Insn::Simple(0x71),
+            Insn::Simple(0x1A),
+            Insn::I32Const(0),
+            Insn::Simple(0x0B),
+        ]
+    );
+    assert_eq!(rep.float_sign_opts, 1);
+    assert_eq!(rep.assoc_folds, 1);
+}
+
+#[test]
+fn test_wave2_canonicalize_neg_fp_adds_merges_pool() {
+    let mut rep = OptReport::default();
+    let mut locals = Vec::new();
+    let mut insns = vec![
+        Insn::U32(0x20, 0),
+        Insn::F32Const((3.14159f32).to_le_bytes()),
+        Insn::Simple(0x92),
+        Insn::F32Const((-3.14159f32).to_le_bytes()),
+        Insn::Simple(0x92),
+        Insn::F32Const((3.14159f32).to_le_bytes()),
+        Insn::Simple(0x92),
+        Insn::F32Const((-3.14159f32).to_le_bytes()),
+        Insn::Simple(0x92),
+        Insn::Simple(0x0B),
+    ];
+    canonicalize_neg_fp_adds(&mut insns, &mut rep);
+    assert_eq!(rep.float_sign_opts, 2);
+    pool_constants(1, &mut locals, &mut insns, &mut rep);
+    // All 3 sites share 1 single f32 pooled constant local!
+    assert_eq!(rep.consts_pooled, 1);
+    assert_eq!(locals, vec![(1, 0x7D)]);
 }

@@ -89,6 +89,9 @@ pub(super) fn optimize_code_section(
                 compact_dead_locals(pc, &mut locals, &mut insns, report);
             }
             if cfg.const_pool {
+                if cfg.bytecode_opt {
+                    canonicalize_neg_fp_adds(&mut insns, report);
+                }
                 pool_constants(pc, &mut locals, &mut insns, report);
             }
             if cfg.bytecode_opt {
