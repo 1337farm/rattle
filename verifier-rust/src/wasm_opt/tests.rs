@@ -688,7 +688,7 @@ for (const fn of ['f0', 'f1', 'f2', 'f3']) {{
 }
 
 use super::ir::{decode_insns, Insn};
-use super::passes::{pool_constants, shrink_singleton_v128_zeros, simd_rewrite_pass};
+use super::passes::{bytecode_rewrite_pass, hot_local_renumber, pool_constants, shrink_singleton_v128_zeros, simd_rewrite_pass, unused_block_elim_pass};
 #[test]
 fn test_simd_bitwise_const_fold_and_identities() {
 let mut rep = OptReport::default();
@@ -818,3 +818,126 @@ assert_eq!(rep.consts_pooled, 1);
 assert_eq!(locals, vec![(1, 0x7B)]);
 }
 
+
+#[test]
+fn test_div_rem_u_pow2_strength_reduction() {
+    let mut rep = OptReport::default();
+    let mut insns = vec![
+        Insn::U32(0x20, 0),
+        Insn::I32Const(16),
+        Insn::Simple(0x6E), // i32.div_u 16 -> shr_u 4
+        Insn::I32Const(8),
+        Insn::Simple(0x70), // i32.rem_u 8 -> and 7
+        Insn::I32Const(3),
+        Insn::Simple(0x6E), // i32.div_u 3 -> unchanged
+        Insn::U32(0x20, 1),
+        Insn::I64Const(64),
+        Insn::Simple(0x80), // i64.div_u 64 -> shr_u 6
+        Insn::I64Const(32),
+        Insn::Simple(0x82), // i64.rem_u 32 -> and 31
+        Insn::Simple(0x0B),
+    ];
+    assert!(bytecode_rewrite_pass(&mut insns, false, &mut rep));
+    assert_eq!(
+        insns,
+        vec![
+            Insn::U32(0x20, 0),
+            Insn::I32Const(4),
+            Insn::Simple(0x76),
+            Insn::I32Const(7),
+            Insn::Simple(0x71),
+            Insn::I32Const(3),
+            Insn::Simple(0x6E),
+            Insn::U32(0x20, 1),
+            Insn::I64Const(6),
+            Insn::Simple(0x88),
+            Insn::I64Const(31),
+            Insn::Simple(0x83),
+            Insn::Simple(0x0B),
+        ]
+    );
+    assert_eq!(rep.div_pow2_opts, 4);
+}
+
+#[test]
+fn test_fp_div_pow2_exact_reciprocal() {
+    let mut rep = OptReport::default();
+    let mut insns = vec![
+        Insn::U32(0x20, 0),
+        Insn::F32Const((-2.0f32).to_le_bytes()),
+        Insn::Simple(0x95), // f32.div (-2.0) -> f32.mul (-0.5)
+        Insn::F32Const((3.0f32).to_le_bytes()),
+        Insn::Simple(0x95), // non-pow2 -> unchanged
+        Insn::U32(0x20, 1),
+        Insn::F64Const((4.0f64).to_le_bytes()),
+        Insn::Simple(0xA3), // f64.div 4.0 -> f64.mul 0.25
+        Insn::F64Const(f64::from_bits(0x7FE0_0000_0000_0000).to_le_bytes()), // exp=2046 (unsafe)
+        Insn::Simple(0xA3), // unchanged
+        Insn::Simple(0x0B),
+    ];
+    assert!(bytecode_rewrite_pass(&mut insns, false, &mut rep));
+    assert_eq!(
+        insns,
+        vec![
+            Insn::U32(0x20, 0),
+            Insn::F32Const((-0.5f32).to_le_bytes()),
+            Insn::Simple(0x94),
+            Insn::F32Const((3.0f32).to_le_bytes()),
+            Insn::Simple(0x95),
+            Insn::U32(0x20, 1),
+            Insn::F64Const((0.25f64).to_le_bytes()),
+            Insn::Simple(0xA2),
+            Insn::F64Const(f64::from_bits(0x7FE0_0000_0000_0000).to_le_bytes()),
+            Insn::Simple(0xA3),
+            Insn::Simple(0x0B),
+        ]
+    );
+    assert_eq!(rep.fdiv_pow2_opts, 2);
+}
+
+#[test]
+fn test_unused_block_elim_and_depth_shift() {
+    let mut rep = OptReport::default();
+    let mut insns = vec![
+        Insn::Block(0x02, vec![0x40]), // outer block (targeted)
+        Insn::Block(0x02, vec![0x40]), // inner block (unused!)
+        Insn::U32(0x20, 0),
+        Insn::U32(0x0D, 1),            // br_if 1 -> targets outer block
+        Insn::Simple(0x0B),            // end inner
+        Insn::Simple(0x0B),            // end outer
+        Insn::Simple(0x0B),            // end func
+    ];
+    assert!(unused_block_elim_pass(&mut insns, &mut rep));
+    assert_eq!(rep.unused_blocks_removed, 1);
+    assert_eq!(
+        insns,
+        vec![
+            Insn::Block(0x02, vec![0x40]),
+            Insn::U32(0x20, 0),
+            Insn::U32(0x0D, 0), // decremented from 1 to 0
+            Insn::Simple(0x0B),
+            Insn::Simple(0x0B),
+        ]
+    );
+    // Outer block is now targeted -> must NOT be removed
+    assert!(!unused_block_elim_pass(&mut insns, &mut rep));
+}
+
+#[test]
+fn test_hot_local_renumber_reduces_bytes() {
+    let mut rep = OptReport::default();
+    let mut locals = vec![(140u32, 0x7Fu8)]; // 140 i32 locals (indices 0..140)
+    let mut insns: Vec<Insn> = Vec::new();
+    // Access high local #135 fifty times, low local #2 once
+    for _ in 0..50 {
+        insns.push(Insn::U32(0x20, 135));
+    }
+    insns.push(Insn::U32(0x20, 2));
+    insns.push(Insn::Simple(0x0B));
+
+    hot_local_renumber(0, &mut locals, &mut insns, &mut rep);
+    assert!(rep.renumber_bytes_saved >= 49);
+    // Hottest local must now be index 0 (1-byte ULEB128)
+    assert_eq!(insns[0], Insn::U32(0x20, 0));
+    assert_eq!(insns[50], Insn::U32(0x20, 1));
+}

@@ -29,6 +29,10 @@ pub struct OptConfig {
     pub const_pool: bool,
     pub compact_dead_locals: bool,
     pub dce_functions: bool,
+    /// Only enable when the caller guarantees `i32.add(addr, c)` cannot wrap mod 2^32.
+    /// In WebAssembly, `memarg.offset` is unbounded unsigned arithmetic, so folding
+    /// `addr + c` into `memarg.offset` is unsound for negative/wrapping counters.
+    pub memarg_fold_nowrap: bool,
 }
 
 impl Default for OptConfig {
@@ -41,6 +45,7 @@ impl Default for OptConfig {
             const_pool: true,
             compact_dead_locals: true,
             dce_functions: true,
+            memarg_fold_nowrap: false,
         }
     }
 }
@@ -86,6 +91,11 @@ pub struct OptReport {
     pub assoc_folds: usize,
     pub local_props: usize,
     pub cf_folds: usize,
+    pub div_pow2_opts: usize,
+    pub fdiv_pow2_opts: usize,
+    pub unused_blocks_removed: usize,
+    pub locals_renumbered: usize,
+    pub renumber_bytes_saved: usize,
 }
 
 impl OptReport {

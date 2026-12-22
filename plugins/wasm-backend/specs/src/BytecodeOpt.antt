@@ -373,3 +373,38 @@ unwrap_escape_depth_sound inner d h = omega
 -- Constant-index `br_table` bounds partition: `k < n` selects table[k], `n ≤ k` selects default
 pub br_table_index_partition : (k n : ℕ) → k < n → (k + 1 ≤ n)
 br_table_index_partition k n h = omega
+
+-- =============================================================================
+-- 10. Unsigned Div/Rem Strength Reduction, Exact FP Pow2 Reciprocal & Hot-Local
+--     Frequency Bijection Theorems
+-- =============================================================================
+
+-- Unsigned division by 2^k (`shr_u k`) shifts k bits strictly within width bounds
+pub div_u_shift_bound_32 : (k : ℕ) → k < 32 → k + 1 ≤ 32
+div_u_shift_bound_32 k h = omega
+
+pub div_u_shift_bound_64 : (k : ℕ) → k < 64 → k + 1 ≤ 64
+div_u_shift_bound_64 k h = omega
+
+-- Unsigned remainder by 2^k (`and (2^k - 1)`): mask `m` satisfies `m < 2^k`
+pub rem_u_mask_strict_bound : (m p : ℕ) → m + 1 ≡ p → m < p
+rem_u_mask_strict_bound m p h = omega
+
+-- IEEE-754 binary32 normal power-of-2 reciprocal exponent safety:
+-- For biased exponent `1 ≤ e ≤ 253` (bias 127), reciprocal exponent `254 - e`
+-- also lies strictly in `[1, 253]`, so both `2^(e-127)` and `2^(127-e)` are exact normals.
+pub f32_pow2_recip_exp_safe : (e : ℕ) → 1 ≤ e → e ≤ 253 → (1 ≤ 254 - e) × (254 - e ≤ 253)
+f32_pow2_recip_exp_safe e h1 h2 = (omega, omega)
+
+-- IEEE-754 binary64 normal power-of-2 reciprocal exponent safety:
+-- For biased exponent `1 ≤ e ≤ 2045` (bias 1023), reciprocal exponent `2046 - e`
+-- also lies strictly in `[1, 2045]`, so both `2^(e-1023)` and `2^(1023-e)` are exact normals.
+pub f64_pow2_recip_exp_safe : (e : ℕ) → 1 ≤ e → e ≤ 2045 → (1 ≤ 2046 - e) × (2046 - e ≤ 2045)
+f64_pow2_recip_exp_safe e h1 h2 = (omega, omega)
+
+-- Hot-local frequency bijection (2-element exchange / rearrangement inequality):
+-- Assigning a higher-frequency local (`f1 ≥ f2`) a shorter ULEB128 index width (`w1 ≤ w2`)
+-- never increases total encoded index bytes.
+pub hot_local_renumber_non_increasing :
+  (f1 f2 w1 w2 : ℕ) → f2 ≤ f1 → w1 ≤ w2 → f1 * w1 + f2 * w2 ≤ f1 * w2 + f2 * w1
+hot_local_renumber_non_increasing f1 f2 w1 w2 hf hw = grind

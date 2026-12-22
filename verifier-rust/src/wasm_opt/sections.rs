@@ -71,12 +71,13 @@ pub(super) fn optimize_code_section(
         }
         if cfg.bytecode_opt {
             for _ in 0..10 {
-                let c1 = bytecode_rewrite_pass(&mut insns, report);
+                let c1 = bytecode_rewrite_pass(&mut insns, cfg.memarg_fold_nowrap, report);
                 let c2 = local_value_prop_pass(&mut insns, report);
                 let c3 = dead_store_elim_pass(&mut insns, report);
                 let c4 = write_only_local_elim_pass(&mut insns, report);
                 let c5 = simd_rewrite_pass(&mut insns, report);
-                if !c1 && !c2 && !c3 && !c4 && !c5 {
+                let c6 = unused_block_elim_pass(&mut insns, report);
+                if !c1 && !c2 && !c3 && !c4 && !c5 && !c6 {
                     break;
                 }
             }
@@ -91,6 +92,9 @@ pub(super) fn optimize_code_section(
             }
             if cfg.bytecode_opt {
                 shrink_singleton_v128_zeros(&mut insns, report);
+            }
+            if cfg.compact_dead_locals {
+                hot_local_renumber(pc, &mut locals, &mut insns, report);
             }
         }
 

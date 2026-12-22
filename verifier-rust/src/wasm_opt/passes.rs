@@ -100,7 +100,7 @@ pub(super) fn push_unwrapped_arm(arm: &[Insn], out: &mut Vec<Insn>) {
     }
 }
 
-pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, report: &mut OptReport) -> bool {
+pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: bool, report: &mut OptReport) -> bool {
     let mut changed = false;
     let mut out = Vec::with_capacity(insns.len());
     let mut i = 0usize;
@@ -374,6 +374,60 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, report: &mut OptRepor
                     continue;
                 }
             }
+            // 5d2. BytecodeOpt.antt::div_u_shift_bound_32 / rem_u_mask_strict_bound
+            if let (Insn::I32Const(c), Insn::Simple(0x6E)) = (&insns[i], &insns[i + 1]) {
+                let u = *c as u32;
+                if u.is_power_of_two() && u != 1 {
+                    out.push(Insn::I32Const(u.trailing_zeros() as i32));
+                    out.push(Insn::Simple(0x76)); // i32.shr_u
+                    report.div_pow2_opts += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+            }
+            if let (Insn::I32Const(c), Insn::Simple(0x70)) = (&insns[i], &insns[i + 1]) {
+                let u = *c as u32;
+                if u.is_power_of_two() {
+                    out.push(Insn::I32Const((u - 1) as i32));
+                    out.push(Insn::Simple(0x71)); // i32.and
+                    report.div_pow2_opts += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+            }
+            // 5d3. BytecodeOpt.antt::f32_pow2_recip_exp_safe / f64_pow2_recip_exp_safe
+            if let (Insn::F32Const(bytes), Insn::Simple(0x95)) = (&insns[i], &insns[i + 1]) {
+                let bits = u32::from_le_bytes(*bytes);
+                let exp = (bits >> 23) & 0xFF;
+                let mant = bits & 0x7F_FFFF;
+                if mant == 0 && (1..=253).contains(&exp) && exp != 127 {
+                    let sign = bits & 0x8000_0000;
+                    let recip_bits = sign | ((254 - exp) << 23);
+                    out.push(Insn::F32Const(recip_bits.to_le_bytes()));
+                    out.push(Insn::Simple(0x94)); // f32.mul
+                    report.fdiv_pow2_opts += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+            }
+            if let (Insn::F64Const(bytes), Insn::Simple(0xA3)) = (&insns[i], &insns[i + 1]) {
+                let bits = u64::from_le_bytes(*bytes);
+                let exp = (bits >> 52) & 0x7FF;
+                let mant = bits & 0x000F_FFFF_FFFF_FFFF;
+                if mant == 0 && (1..=2045).contains(&exp) && exp != 1023 {
+                    let sign = bits & 0x8000_0000_0000_0000;
+                    let recip_bits = sign | ((2046 - exp) << 52);
+                    out.push(Insn::F64Const(recip_bits.to_le_bytes()));
+                    out.push(Insn::Simple(0xA2)); // f64.mul
+                    report.fdiv_pow2_opts += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+            }
         }
 
         // 5e. BytecodeOpt.antt::br_if_const_zero_never_taken & br_if_const_nonzero_always_taken
@@ -505,6 +559,22 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, report: &mut OptRepor
                     out.push(Insn::I64Const(sh));
                     out.push(Insn::Simple(0x86)); // i64.shl
                     report.mul_pow2_to_shl += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+                (Insn::I64Const(c), Insn::Simple(0x80)) if (*c as u64).is_power_of_two() && *c != 1 => {
+                    out.push(Insn::I64Const((*c as u64).trailing_zeros() as i64));
+                    out.push(Insn::Simple(0x88)); // i64.shr_u
+                    report.div_pow2_opts += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+                (Insn::I64Const(c), Insn::Simple(0x82)) if (*c as u64).is_power_of_two() => {
+                    out.push(Insn::I64Const(((*c as u64) - 1) as i64));
+                    out.push(Insn::Simple(0x83)); // i64.and
+                    report.div_pow2_opts += 1;
                     changed = true;
                     i += 2;
                     continue;
@@ -713,7 +783,7 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, report: &mut OptRepor
         }
 
         // 8. BytecodeOpt.antt::memarg_fold_right_sound (Loads & Atomic Loads):
-        if i + 2 < n {
+        if memarg_fold_nowrap && i + 2 < n {
             if let (Insn::I32Const(c), Insn::Simple(0x6A)) = (&insns[i], &insns[i + 1]) {
                 if *c >= 0 {
                     match insns[i + 2] {
@@ -760,7 +830,7 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, report: &mut OptRepor
         // 9. BytecodeOpt.antt::memarg_fold_left_sound (Loads & Stores):
         //    `i32.const BASE; <pure +1 idx expr>; i32.add; load(off)`
         //    `i32.const BASE; <pure +1 idx expr>; i32.add; <pure +1 val expr>; store(off)`
-        if let Insn::I32Const(base) = insns[i] {
+        if memarg_fold_nowrap { if let Insn::I32Const(base) = insns[i] {
             if base > 0 {
                 let mut folded = false;
                 for add_pos in (i + 2)..n.min(i + 12) {
@@ -829,11 +899,11 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, report: &mut OptRepor
                     continue;
                 }
             }
-        }
+        } }
 
         // 10. BytecodeOpt.antt::memarg_fold_right_sound (Stores):
         //    `i32.const C; i32.add; <pure +1 val expr>; store(align, off)`
-        if i + 2 < n {
+        if memarg_fold_nowrap && i + 2 < n {
             if let (Insn::I32Const(c), Insn::Simple(0x6A)) = (&insns[i], &insns[i + 1]) {
                 if *c > 0 {
                     let mut folded = false;
@@ -1537,4 +1607,180 @@ pub(super) fn shrink_singleton_v128_zeros(insns: &mut Vec<Insn>, report: &mut Op
         }
     }
     *insns = out;
+}
+
+/// Eliminates empty-blocktype `block ... end` wrappers that have zero internal branches
+/// targeting their depth, decrementing escaping branch depths (`BytecodeOpt.antt::unwrap_escape_depth_sound`).
+pub(super) fn unused_block_elim_pass(insns: &mut Vec<Insn>, report: &mut OptReport) -> bool {
+    let n = insns.len();
+    let mut out: Vec<Insn> = Vec::with_capacity(n);
+    let mut changed = false;
+    let mut i = 0usize;
+
+    while i < n {
+        if let Insn::Block(0x02, bt) = &insns[i] {
+            if bt.len() == 1 && bt[0] == 0x40 {
+                // Find matching end and check if any branch targets this block (depth == current nesting)
+                let mut depth = 0usize;
+                let mut end_idx: Option<usize> = None;
+                let mut targeted = false;
+                for j in (i + 1)..n {
+                    match &insns[j] {
+                        Insn::Block(_, _) => depth += 1,
+                        Insn::Simple(0x0B) => {
+                            if depth == 0 {
+                                end_idx = Some(j);
+                                break;
+                            }
+                            depth -= 1;
+                        }
+                        Insn::U32(0x0C | 0x0D, d) => {
+                            if *d as usize == depth {
+                                targeted = true;
+                                break;
+                            }
+                        }
+                        Insn::BrTable(targets, def) => {
+                            if *def as usize == depth || targets.iter().any(|&t| t as usize == depth) {
+                                targeted = true;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                if let Some(end) = end_idx {
+                    if !targeted {
+                        push_unwrapped_arm(&insns[i + 1..end], &mut out);
+                        report.unused_blocks_removed += 1;
+                        changed = true;
+                        i = end + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        out.push(insns[i].clone());
+        i += 1;
+    }
+
+    if changed {
+        *insns = out;
+    }
+    changed
+}
+
+fn local_runs_encoded_len(runs: &[(u32, u8)]) -> usize {
+    let mut total = uleb32_len(runs.len() as u32);
+    for (cnt, _) in runs {
+        total += uleb32_len(*cnt) + 1;
+    }
+    total
+}
+
+/// Frequency-ordered bijective permutation of non-parameter locals
+/// (`BytecodeOpt.antt::hot_local_renumber_non_increasing`).
+/// Assigns the hottest locals to low 1-byte ULEB128 indices (< 128), applying
+/// the permutation only when total encoded bytes (run headers + accesses) strictly decrease.
+pub(super) fn hot_local_renumber(
+    param_count: u32,
+    locals: &mut Vec<(u32, u8)>,
+    insns: &mut [Insn],
+    report: &mut OptReport,
+) {
+    let mut expanded: Vec<u8> = Vec::new();
+    for (cnt, vt) in locals.iter() {
+        for _ in 0..*cnt {
+            expanded.push(*vt);
+        }
+    }
+    if expanded.len() <= 1 || (param_count as usize + expanded.len()) <= 128 {
+        return;
+    }
+
+    let mut freq: Vec<usize> = vec![0; expanded.len()];
+    for insn in insns.iter() {
+        if let Insn::U32(0x20 | 0x21 | 0x22, idx) = insn {
+            if *idx >= param_count {
+                let off = (*idx - param_count) as usize;
+                if off < freq.len() {
+                    freq[off] += 1;
+                }
+            }
+        }
+    }
+
+    let old_cost = local_runs_encoded_len(locals)
+        + freq
+            .iter()
+            .enumerate()
+            .map(|(off, &c)| c * uleb32_len(param_count + off as u32))
+            .sum::<usize>();
+
+    let mut order: Vec<usize> = (0..expanded.len()).collect();
+    order.sort_by(|&a, &b| {
+        freq[b]
+            .cmp(&freq[a])
+            .then_with(|| expanded[a].cmp(&expanded[b]))
+            .then_with(|| a.cmp(&b))
+    });
+    // Within each ULEB128 width bucket (<128, <16384, >=16384), group by valtype
+    // so local-run headers collapse without changing any access instruction's byte width.
+    let mut bucket_start = 0usize;
+    let total = order.len();
+    while bucket_start < total {
+        let w = uleb32_len(param_count + bucket_start as u32);
+        let mut bucket_end = bucket_start + 1;
+        while bucket_end < total && uleb32_len(param_count + bucket_end as u32) == w {
+            bucket_end += 1;
+        }
+        order[bucket_start..bucket_end].sort_by(|&a, &b| {
+            expanded[a]
+                .cmp(&expanded[b])
+                .then_with(|| freq[b].cmp(&freq[a]))
+                .then_with(|| a.cmp(&b))
+        });
+        bucket_start = bucket_end;
+    }
+
+    let mut remap: Vec<u32> = vec![0; expanded.len()];
+    let mut new_runs: Vec<(u32, u8)> = Vec::new();
+    let mut new_access_cost = 0usize;
+    for (rank, &old_off) in order.iter().enumerate() {
+        let new_idx = param_count + rank as u32;
+        remap[old_off] = new_idx;
+        new_access_cost += freq[old_off] * uleb32_len(new_idx);
+        let vt = expanded[old_off];
+        if let Some((cnt, last_vt)) = new_runs.last_mut() {
+            if *last_vt == vt {
+                *cnt += 1;
+                continue;
+            }
+        }
+        new_runs.push((1, vt));
+    }
+
+    let new_cost = local_runs_encoded_len(&new_runs) + new_access_cost;
+    if new_cost >= old_cost {
+        return;
+    }
+
+    for insn in insns.iter_mut() {
+        if let Insn::U32(0x20 | 0x21 | 0x22, idx) = insn {
+            if *idx >= param_count {
+                let off = (*idx - param_count) as usize;
+                if off < remap.len() {
+                    *idx = remap[off];
+                }
+            }
+        }
+    }
+    let moved = order
+        .iter()
+        .enumerate()
+        .filter(|&(rank, &old_off)| rank != old_off)
+        .count();
+    *locals = new_runs;
+    report.locals_renumbered += moved;
+    report.renumber_bytes_saved += old_cost - new_cost;
 }
