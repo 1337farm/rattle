@@ -75,7 +75,8 @@ pub(super) fn optimize_code_section(
                 let c2 = local_value_prop_pass(&mut insns, report);
                 let c3 = dead_store_elim_pass(&mut insns, report);
                 let c4 = write_only_local_elim_pass(&mut insns, report);
-                if !c1 && !c2 && !c3 && !c4 {
+                let c5 = simd_rewrite_pass(&mut insns, report);
+                if !c1 && !c2 && !c3 && !c4 && !c5 {
                     break;
                 }
             }
@@ -87,6 +88,9 @@ pub(super) fn optimize_code_section(
             }
             if cfg.const_pool {
                 pool_constants(pc, &mut locals, &mut insns, report);
+            }
+            if cfg.bytecode_opt {
+                shrink_singleton_v128_zeros(&mut insns, report);
             }
         }
 

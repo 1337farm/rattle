@@ -44,13 +44,19 @@ fn main() {
     });
 
     println!(
-        "rattle_wasm_opt: {} -> {} bytes ({:+} B, {:.1}% saved) | memarg_folds={} (simd={}) consts_pooled={} (zero_init={}) set_get_tee={} dead_locals={} dead_funcs={} types_dedup={} locals_coalesced={} dead_stores={} local_props={} assoc_folds={} self_ops={} cf_folds={}",
+        "rattle_wasm_opt: {} -> {} bytes ({:+} B, {:.1}% saved) | memarg_folds={} (simd={}) simd_opt(cf={} id={} sign={} splat={} shuf={} logic={}) consts_pooled={} (zero_init={}) set_get_tee={} dead_locals={} dead_funcs={} types_dedup={} locals_coalesced={} dead_stores={} local_props={} assoc_folds={} self_ops={} cf_folds={}",
         rep.input_bytes,
         rep.output_bytes,
         -rep.bytes_saved(),
         rep.pct_saved(),
         rep.memarg_folds,
         rep.simd_memarg_folds,
+        rep.simd_const_folds,
+        rep.simd_ident_elims,
+        rep.simd_sign_opts,
+        rep.simd_splat_folds,
+        rep.simd_shuffle_elims,
+        rep.simd_logic_opts,
         rep.consts_pooled,
         rep.zero_init_pooled,
         rep.set_get_to_tee,

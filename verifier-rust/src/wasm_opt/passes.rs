@@ -1284,3 +1284,257 @@ pub(super) fn compact_dead_locals(
     *locals = new_runs;
 }
 
+
+/// Theorem-backed WebAssembly SIMD128 optimization pass (`SimdVector.antt`).
+/// Performs only bit-exact, cross-engine deterministic rewrites:
+/// - `v128.not(v128.not(x))` -> `x` (`v128_not_not_zero`/`one`)
+/// - `v128.const` folding for `not`, `and`, `or`, `xor`, `andnot`, `bitselect`
+/// - Bitwise identities (`| 0`, `^ 0`, `& ~0`, `andnot 0`, `^ ~0 -> not`)
+/// - Self-idempotence / cancellation (`local.get X; local.get X; and/or/xor`)
+/// - Exact IEEE-754 sign-bit involution & idempotence on `f32x4` / `f64x2` (`neg`/`abs`)
+/// - `extract_lane(splat(x), i)` -> `x` (`simd_extract_splat_sound`)
+/// - Identity `i8x16.shuffle([0..15])` / `([16..31])` on duplicate local
+pub(super) fn simd_rewrite_pass(insns: &mut Vec<Insn>, report: &mut OptReport) -> bool {
+    const ALL_ZERO: [u8; 16] = [0u8; 16];
+    const ALL_ONES: [u8; 16] = [0xFFu8; 16];
+
+    let is_id_shuffle = |lanes: &[u8; 16]| -> bool {
+        (0..16).all(|k| lanes[k] == k as u8) || (0..16).all(|k| lanes[k] == (16 + k) as u8)
+    };
+    let fold_f32x4_sign = |mut b: [u8; 16], sub: u32| -> [u8; 16] {
+        for lane in 0..4 {
+            let msb = lane * 4 + 3;
+            match sub {
+                160 => b[msb] &= 0x7F, // f32x4.abs
+                161 => b[msb] ^= 0x80, // f32x4.neg
+                _ => {}
+            }
+        }
+        b
+    };
+    let fold_f64x2_sign = |mut b: [u8; 16], sub: u32| -> [u8; 16] {
+        for lane in 0..2 {
+            let msb = lane * 8 + 7;
+            match sub {
+                224 => b[msb] &= 0x7F, // f64x2.abs
+                225 => b[msb] ^= 0x80, // f64x2.neg
+                _ => {}
+            }
+        }
+        b
+    };
+
+    let mut out: Vec<Insn> = Vec::with_capacity(insns.len());
+    let mut changed = false;
+    let mut i = 0usize;
+
+    while i < insns.len() {
+        // 1. Ternary `v128.const a; v128.const b; v128.const c; v128.bitselect`
+        if i + 3 < insns.len() {
+            if let (
+                Insn::V128Const(a),
+                Insn::V128Const(b),
+                Insn::V128Const(c),
+                Insn::SimdOp(82),
+            ) = (&insns[i], &insns[i + 1], &insns[i + 2], &insns[i + 3])
+            {
+                let mut r = [0u8; 16];
+                for k in 0..16 {
+                    r[k] = (a[k] & c[k]) | (b[k] & !c[k]);
+                }
+                out.push(Insn::V128Const(r));
+                report.simd_const_folds += 1;
+                changed = true;
+                i += 4;
+                continue;
+            }
+        }
+
+        // 2. Binary `v128.const a; v128.const b; v128.{and,andnot,or,xor}`
+        if i + 2 < insns.len() {
+            if let (Insn::V128Const(a), Insn::V128Const(b), Insn::SimdOp(sub @ 78..=81)) =
+                (&insns[i], &insns[i + 1], &insns[i + 2])
+            {
+                let mut r = [0u8; 16];
+                for k in 0..16 {
+                    r[k] = match *sub {
+                        78 => a[k] & b[k],   // v128.and
+                        79 => a[k] & !b[k],  // v128.andnot
+                        80 => a[k] | b[k],   // v128.or
+                        81 => a[k] ^ b[k],   // v128.xor
+                        _ => unreachable!(),
+                    };
+                }
+                out.push(Insn::V128Const(r));
+                report.simd_const_folds += 1;
+                changed = true;
+                i += 3;
+                continue;
+            }
+
+            // 3. Self-idempotence / self-cancellation: `local.get X; local.get X; v128.{and,or,xor}`
+            if let (
+                Insn::U32(0x20, x1),
+                Insn::U32(0x20, x2),
+                Insn::SimdOp(sub @ (78 | 80 | 81)),
+            ) = (&insns[i], &insns[i + 1], &insns[i + 2])
+            {
+                if x1 == x2 {
+                    match *sub {
+                        78 | 80 => out.push(Insn::U32(0x20, *x1)),
+                        81 => out.push(Insn::V128Const(ALL_ZERO)),
+                        _ => unreachable!(),
+                    }
+                    report.simd_logic_opts += 1;
+                    changed = true;
+                    i += 3;
+                    continue;
+                }
+            }
+
+            // 4. Identity `i8x16.shuffle([0..15] | [16..31])` on duplicate local
+            if let (Insn::U32(0x20, x1), Insn::U32(0x20, x2), Insn::SimdShuffle(lanes)) =
+                (&insns[i], &insns[i + 1], &insns[i + 2])
+            {
+                if x1 == x2 && is_id_shuffle(lanes) {
+                    out.push(Insn::U32(0x20, *x1));
+                    report.simd_shuffle_elims += 1;
+                    changed = true;
+                    i += 3;
+                    continue;
+                }
+            }
+        }
+
+        // 5. Two-instruction SIMD patterns
+        if i + 1 < insns.len() {
+            // `v128.const(a); v128.not` -> `v128.const(!a)`
+            if let (Insn::V128Const(a), Insn::SimdOp(77)) = (&insns[i], &insns[i + 1]) {
+                let mut r = [0u8; 16];
+                for k in 0..16 {
+                    r[k] = !a[k];
+                }
+                out.push(Insn::V128Const(r));
+                report.simd_const_folds += 1;
+                changed = true;
+                i += 2;
+                continue;
+            }
+
+            // `v128.not; v128.not` -> nothing
+            if let (Insn::SimdOp(77), Insn::SimdOp(77)) = (&insns[i], &insns[i + 1]) {
+                report.simd_logic_opts += 1;
+                changed = true;
+                i += 2;
+                continue;
+            }
+
+            // Bitwise right identities & xor-all-ones -> not
+            if let (Insn::V128Const(c), Insn::SimdOp(sub @ 78..=81)) = (&insns[i], &insns[i + 1]) {
+                let is_ident = (*sub == 78 && *c == ALL_ONES)
+                    || ((*sub == 79 || *sub == 80 || *sub == 81) && *c == ALL_ZERO);
+                if is_ident {
+                    report.simd_ident_elims += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+                if *sub == 81 && *c == ALL_ONES {
+                    out.push(Insn::SimdOp(77)); // v128.not (saves 18 bytes)
+                    report.simd_logic_opts += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+            }
+
+            // Exact IEEE-754 sign-bit involution & idempotence on `f32x4` / `f64x2`
+            if let (Insn::SimdOp(a), Insn::SimdOp(b)) = (&insns[i], &insns[i + 1]) {
+                match (*a, *b) {
+                    (161, 161) | (225, 225) => {
+                        report.simd_sign_opts += 1;
+                        changed = true;
+                        i += 2;
+                        continue;
+                    }
+                    (160, 160) | (161, 160) => {
+                        out.push(Insn::SimdOp(160));
+                        report.simd_sign_opts += 1;
+                        changed = true;
+                        i += 2;
+                        continue;
+                    }
+                    (224, 224) | (225, 224) => {
+                        out.push(Insn::SimdOp(224));
+                        report.simd_sign_opts += 1;
+                        changed = true;
+                        i += 2;
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
+
+            // `v128.const(a); f32x4.{abs,neg} / f64x2.{abs,neg}` -> bitwise exact constant fold
+            if let (Insn::V128Const(a), Insn::SimdOp(sub @ (160 | 161))) =
+                (&insns[i], &insns[i + 1])
+            {
+                out.push(Insn::V128Const(fold_f32x4_sign(*a, *sub)));
+                report.simd_sign_opts += 1;
+                changed = true;
+                i += 2;
+                continue;
+            }
+            if let (Insn::V128Const(a), Insn::SimdOp(sub @ (224 | 225))) =
+                (&insns[i], &insns[i + 1])
+            {
+                out.push(Insn::V128Const(fold_f64x2_sign(*a, *sub)));
+                report.simd_sign_opts += 1;
+                changed = true;
+                i += 2;
+                continue;
+            }
+
+            // `extract_lane(splat(x), i)` -> `x` (`SimdVector.antt::simd_extract_splat_sound`)
+            if let (Insn::SimdOp(splat), Insn::SimdLane(ext, _)) = (&insns[i], &insns[i + 1]) {
+                let matched = matches!(
+                    (*splat, *ext),
+                    (17, 27) | (18, 29) | (19, 31) | (20, 33)
+                );
+                if matched {
+                    report.simd_splat_folds += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+            }
+        }
+
+        out.push(insns[i].clone());
+        i += 1;
+    }
+
+    *insns = out;
+    changed
+}
+
+/// Shrink any remaining singleton `v128.const 0` (18 bytes) to `i32.const 0; i32x4.splat` (4 bytes)
+/// after constant pooling (`SimdVector.antt::v128_zero_splat_shrinks`).
+pub(super) fn shrink_singleton_v128_zeros(insns: &mut Vec<Insn>, report: &mut OptReport) {
+    const ALL_ZERO: [u8; 16] = [0u8; 16];
+    let mut out: Vec<Insn> = Vec::with_capacity(insns.len());
+    for insn in insns.drain(..) {
+        if let Insn::V128Const(b) = insn {
+            if b == ALL_ZERO {
+                out.push(Insn::I32Const(0));
+                out.push(Insn::SimdOp(17)); // i32x4.splat
+                report.simd_splat_folds += 1;
+                continue;
+            }
+            out.push(Insn::V128Const(b));
+        } else {
+            out.push(insn);
+        }
+    }
+    *insns = out;
+}

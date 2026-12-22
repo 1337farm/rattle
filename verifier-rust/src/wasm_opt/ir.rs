@@ -15,6 +15,7 @@ pub(super) enum ConstKey {
     I64(i64),
     F32([u8; 4]),
     F64([u8; 8]),
+    V128([u8; 16]),
 }
 
 impl ConstKey {
@@ -24,6 +25,7 @@ impl ConstKey {
             ConstKey::I64(_) => 0x7E,
             ConstKey::F32(_) => 0x7D,
             ConstKey::F64(_) => 0x7C,
+            ConstKey::V128(_) => 0x7B,
         }
     }
 
@@ -33,6 +35,7 @@ impl ConstKey {
             ConstKey::I64(v) => 1 + sleb64_len(*v),
             ConstKey::F32(_) => 5,
             ConstKey::F64(_) => 9,
+            ConstKey::V128(_) => 18,
         }
     }
 
@@ -43,6 +46,7 @@ impl ConstKey {
             ConstKey::I64(0) => true,
             ConstKey::F32([0, 0, 0, 0]) => true,
             ConstKey::F64([0, 0, 0, 0, 0, 0, 0, 0]) => true,
+            ConstKey::V128(b) => b.iter().all(|&x| x == 0),
             _ => false,
         }
     }
@@ -53,6 +57,7 @@ impl ConstKey {
             ConstKey::I64(v) => Insn::I64Const(v),
             ConstKey::F32(b) => Insn::F32Const(b),
             ConstKey::F64(b) => Insn::F64Const(b),
+            ConstKey::V128(b) => Insn::V128Const(b),
         }
     }
 }
@@ -72,7 +77,11 @@ pub(super) enum Insn {
     F64Const([u8; 8]),
     AtomicMem(u32, u32, u64), // 0xFE subop, align, offset
     SimdMem(u32, u32, u64),   // 0xFD subop (0..=11, 92..=93), align, offset
-    Raw(Vec<u8>),             // 0xFC, other 0xFD, atomic.fence, etc.
+    V128Const([u8; 16]),      // 0xFD 12 + 16 payload bytes
+    SimdShuffle([u8; 16]),    // 0xFD 13 + 16 lane bytes
+    SimdLane(u32, u8),        // 0xFD 21..=34 + 1 lane byte
+    SimdOp(u32),              // 0xFD zero-immediate SIMD128 op
+    Raw(Vec<u8>),             // 0xFC, load/store lane 0xFD, atomic.fence, etc.
 }
 
 impl Insn {
@@ -82,6 +91,7 @@ impl Insn {
             Insn::I64Const(v) => Some(ConstKey::I64(v)),
             Insn::F32Const(b) => Some(ConstKey::F32(b)),
             Insn::F64Const(b) => Some(ConstKey::F64(b)),
+            Insn::V128Const(b) => Some(ConstKey::V128(b)),
             _ => None,
         }
     }
@@ -93,6 +103,7 @@ impl Insn {
                 | Insn::I64Const(_)
                 | Insn::F32Const(_)
                 | Insn::F64Const(_)
+                | Insn::V128Const(_)
                 | Insn::U32(0x20, _) // local.get
                 | Insn::U32(0x23, _) // global.get
         )
@@ -105,6 +116,7 @@ impl Insn {
             | Insn::I64Const(_)
             | Insn::F32Const(_)
             | Insn::F64Const(_)
+            | Insn::V128Const(_)
             | Insn::U32(0x20, _) // local.get
             | Insn::U32(0x23, _) // global.get
             => Some((0, 1)),
@@ -117,6 +129,21 @@ impl Insn {
                 _ => None,
             },
             Insn::Mem(op, _, _) if (0x28..=0x35).contains(op) => Some((1, 1)),
+            Insn::SimdShuffle(_) => Some((2, 1)),
+            Insn::SimdLane(sub, _) => match *sub {
+                21 | 22 | 24 | 25 | 27 | 29 | 31 | 33 => Some((1, 1)), // extract_lane
+                23 | 26 | 28 | 30 | 32 | 34 => Some((2, 1)),           // replace_lane
+                _ => None,
+            },
+            Insn::SimdOp(sub) => match *sub {
+                // splat, v128.not, v128.any_true, f32x4/f64x2 abs/neg/sqrt
+                15..=20 | 77 | 83 | 160 | 161 | 163 | 224 | 225 | 227 => Some((1, 1)),
+                // v128.and/andnot/or/xor, f32x4/f64x2 add/sub/mul/div
+                78..=81 | 228..=231 | 240..=243 => Some((2, 1)),
+                // v128.bitselect
+                82 => Some((3, 1)),
+                _ => None,
+            },
             _ => None,
         }
     }
@@ -181,6 +208,25 @@ impl Insn {
                 write_uleb32(*sub, out);
                 write_uleb32(*align, out);
                 write_uleb64(*off, out);
+            }
+            Insn::V128Const(bytes) => {
+                out.push(0xFD);
+                write_uleb32(12, out);
+                out.extend_from_slice(bytes);
+            }
+            Insn::SimdShuffle(lanes) => {
+                out.push(0xFD);
+                write_uleb32(13, out);
+                out.extend_from_slice(lanes);
+            }
+            Insn::SimdLane(sub, lane) => {
+                out.push(0xFD);
+                write_uleb32(*sub, out);
+                out.push(*lane);
+            }
+            Insn::SimdOp(sub) => {
+                out.push(0xFD);
+                write_uleb32(*sub, out);
             }
             Insn::Raw(raw) => out.extend_from_slice(raw),
         }
@@ -291,19 +337,31 @@ pub(super) fn decode_insns(body: &[u8]) -> Result<Vec<Insn>, String> {
                         let off = read_uleb64(body, &mut i)?;
                         Insn::SimdMem(sub, align, off)
                     }
-                    12 | 13 => {
+                    12 => {
                         if i + 16 > body.len() {
-                            return Err("EOF in v128.const/shuffle".into());
+                            return Err("EOF in v128.const".into());
                         }
+                        let mut arr = [0u8; 16];
+                        arr.copy_from_slice(&body[i..i + 16]);
                         i += 16;
-                        Insn::Raw(body[start..i].to_vec())
+                        Insn::V128Const(arr)
+                    }
+                    13 => {
+                        if i + 16 > body.len() {
+                            return Err("EOF in i8x16.shuffle".into());
+                        }
+                        let mut arr = [0u8; 16];
+                        arr.copy_from_slice(&body[i..i + 16]);
+                        i += 16;
+                        Insn::SimdShuffle(arr)
                     }
                     21..=34 => {
                         if i >= body.len() {
                             return Err("EOF in v128 lane".into());
                         }
+                        let lane = body[i];
                         i += 1;
-                        Insn::Raw(body[start..i].to_vec())
+                        Insn::SimdLane(sub, lane)
                     }
                     84..=91 => {
                         let _ = read_uleb32(body, &mut i)?;
@@ -314,7 +372,7 @@ pub(super) fn decode_insns(body: &[u8]) -> Result<Vec<Insn>, String> {
                         i += 1;
                         Insn::Raw(body[start..i].to_vec())
                     }
-                    _ => Insn::Raw(body[start..i].to_vec()),
+                    _ => Insn::SimdOp(sub),
                 }
             }
             _ => Insn::Simple(op),

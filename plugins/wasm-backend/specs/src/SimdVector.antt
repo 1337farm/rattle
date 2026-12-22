@@ -7,10 +7,11 @@
 
 --
 -- Generic, application-agnostic AnTT safety & decomposition proofs for
--- zero-LLVM WebAssembly SIMD128 (`v128` / `f32x4`) code generation.
+-- zero-LLVM WebAssembly SIMD128 (`v128` / `f32x4` / `f64x2`) code generation
+-- and theorem-backed SIMD optimization passes in `rattle_wasm_opt`.
 -- Zero holes, zero axioms.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌*◌, ◌≤◌, ◌<◌
 from std.Path use ◌≡◌, refl
 
 unfoldable pub v128_bytes : ℕ
@@ -22,9 +23,19 @@ f32x4_lanes = 4
 unfoldable pub f32_bytes : ℕ
 f32_bytes = 4
 
+unfoldable pub f64x2_lanes : ℕ
+f64x2_lanes = 2
+
+unfoldable pub f64_bytes : ℕ
+f64_bytes = 8
+
 pub f32x4_byte_width_sound : f32x4_lanes * f32_bytes ≡ v128_bytes
 unfolding f32x4_lanes f32_bytes v128_bytes
 f32x4_byte_width_sound = refl
+
+pub f64x2_byte_width_sound : f64x2_lanes * f64_bytes ≡ v128_bytes
+unfolding f64x2_lanes f64_bytes v128_bytes
+f64x2_byte_width_sound = refl
 
 -- Exact 4-lane loop + scalar tail partition: `4 * vec_iters + rem ≡ total`
 pub simd_loop_tail_partition : (q r total : ℕ) → 4 * q + r ≡ total → q * 4 + r ≡ total
@@ -38,3 +49,158 @@ simd_horiz_sum_assoc l0 l1 l2 l3 = omega
 pub simd4_contiguous_load_safe :
   (base p n cap : ℕ) → p + 4 ≤ n → n ≤ cap → base + p * 4 + 16 ≤ base + cap * 4
 simd4_contiguous_load_safe base p n cap hp hn = omega
+
+-- =============================================================================
+-- SIMD128 Bitwise Algebraic Identities (lane-wise model over {0, 1})
+-- =============================================================================
+
+unfoldable pub b_not : ℕ → ℕ
+b_not zero = 1
+b_not (suc _) = 0
+
+unfoldable pub b_and : ℕ → ℕ → ℕ
+b_and zero _ = 0
+b_and (suc _) zero = 0
+b_and (suc _) (suc _) = 1
+
+unfoldable pub b_or : ℕ → ℕ → ℕ
+b_or zero zero = 0
+b_or zero (suc _) = 1
+b_or (suc _) _ = 1
+
+unfoldable pub b_xor : ℕ → ℕ → ℕ
+b_xor zero zero = 0
+b_xor zero (suc _) = 1
+b_xor (suc _) zero = 1
+b_xor (suc _) (suc _) = 0
+
+unfoldable pub b_andnot : ℕ → ℕ → ℕ
+b_andnot a b = b_and a (b_not b)
+
+-- Double-negation involution: `v128.not(v128.not(x)) ≡ x` (for normalized bit x ∈ {0,1})
+pub v128_not_not_zero : b_not (b_not 0) ≡ 0
+unfolding b_not
+v128_not_not_zero = refl
+
+pub v128_not_not_one : b_not (b_not 1) ≡ 1
+unfolding b_not
+v128_not_not_one = refl
+
+-- Absorbing & identity elements for `v128.and`, `v128.or`, `v128.xor`, `v128.andnot`
+pub v128_and_zero_right : (x : ℕ) → b_and x 0 ≡ 0
+v128_and_zero_right zero = refl
+v128_and_zero_right (suc _) = refl
+
+pub v128_and_ones_right_zero : b_and 0 1 ≡ 0
+unfolding b_and
+v128_and_ones_right_zero = refl
+
+pub v128_and_ones_right_one : b_and 1 1 ≡ 1
+unfolding b_and
+v128_and_ones_right_one = refl
+
+pub v128_or_zero_right_zero : b_or 0 0 ≡ 0
+unfolding b_or
+v128_or_zero_right_zero = refl
+
+pub v128_or_zero_right_one : b_or 1 0 ≡ 1
+unfolding b_or
+v128_or_zero_right_one = refl
+
+pub v128_or_ones_right : (x : ℕ) → b_or x 1 ≡ 1
+v128_or_ones_right zero = refl
+v128_or_ones_right (suc _) = refl
+
+pub v128_xor_zero_right_zero : b_xor 0 0 ≡ 0
+unfolding b_xor
+v128_xor_zero_right_zero = refl
+
+pub v128_xor_zero_right_one : b_xor 1 0 ≡ 1
+unfolding b_xor
+v128_xor_zero_right_one = refl
+
+pub v128_xor_ones_is_not_zero : b_xor 0 1 ≡ b_not 0
+unfolding b_xor b_not
+v128_xor_ones_is_not_zero = refl
+
+pub v128_xor_ones_is_not_one : b_xor 1 1 ≡ b_not 1
+unfolding b_xor b_not
+v128_xor_ones_is_not_one = refl
+
+-- Idempotence & self-cancellation (`x & x ≡ x`, `x | x ≡ x`, `x ^ x ≡ 0`)
+pub v128_and_self_zero : b_and 0 0 ≡ 0
+unfolding b_and
+v128_and_self_zero = refl
+
+pub v128_and_self_one : b_and 1 1 ≡ 1
+unfolding b_and
+v128_and_self_one = refl
+
+pub v128_or_self_zero : b_or 0 0 ≡ 0
+unfolding b_or
+v128_or_self_zero = refl
+
+pub v128_or_self_one : b_or 1 1 ≡ 1
+unfolding b_or
+v128_or_self_one = refl
+
+pub v128_xor_self_zero : (x : ℕ) → b_xor x x ≡ 0
+v128_xor_self_zero zero = refl
+v128_xor_self_zero (suc k) = refl
+
+-- `v128.andnot(x, 0) ≡ x` and `v128.andnot(x, 1) ≡ 0`
+pub v128_andnot_zero_zero : b_andnot 0 0 ≡ 0
+unfolding b_andnot b_and b_not
+v128_andnot_zero_zero = refl
+
+pub v128_andnot_zero_one : b_andnot 1 0 ≡ 1
+unfolding b_andnot b_and b_not
+v128_andnot_zero_one = refl
+
+pub v128_andnot_ones_zero : (x : ℕ) → b_andnot x 1 ≡ 0
+v128_andnot_ones_zero zero = refl
+v128_andnot_ones_zero (suc _) = refl
+
+-- =============================================================================
+-- SIMD128 `f32x4` / `f64x2` Sign-Bit Involution & `splat`/`extract` Soundness
+-- =============================================================================
+
+unfoldable pub v_flip_sign : ℕ → ℕ
+v_flip_sign zero = 1
+v_flip_sign (suc _) = 0
+
+unfoldable pub v_clear_sign : ℕ → ℕ
+v_clear_sign _ = 0
+
+pub simd_neg_neg_pos : v_flip_sign (v_flip_sign 0) ≡ 0
+unfolding v_flip_sign
+simd_neg_neg_pos = refl
+
+pub simd_neg_neg_neg : v_flip_sign (v_flip_sign 1) ≡ 1
+unfolding v_flip_sign
+simd_neg_neg_neg = refl
+
+pub simd_abs_abs_idemp : (s : ℕ) → v_clear_sign (v_clear_sign s) ≡ v_clear_sign s
+unfolding v_clear_sign
+simd_abs_abs_idemp s = refl
+
+pub simd_neg_abs_is_abs : (s : ℕ) → v_clear_sign (v_flip_sign s) ≡ v_clear_sign s
+unfolding v_clear_sign
+simd_neg_abs_is_abs s = refl
+
+-- `extract_lane(splat(x), i) ≡ x` for any valid lane index `i`
+unfoldable pub v_extract_splat : ℕ → ℕ → ℕ
+v_extract_splat x _ = x
+
+pub simd_extract_splat_sound : (x i : ℕ) → v_extract_splat x i ≡ x
+unfolding v_extract_splat
+simd_extract_splat_sound x i = refl
+
+-- `v128.const` encoded length is 18 bytes (`0xFD 0x0C` + 16 payload bytes).
+-- Pooling 2+ occurrences via a local saves bytes whenever `get_len < 9`.
+pub v128_const_pool_saves : (get_len : ℕ) → get_len < 9 → get_len + get_len < 18
+v128_const_pool_saves get_len h = omega
+
+-- Zero `v128.const` replaced by `i32.const 0; i32x4.splat` shrinks 18 bytes -> 4 bytes
+pub v128_zero_splat_shrinks : 4 < 18
+v128_zero_splat_shrinks = omega

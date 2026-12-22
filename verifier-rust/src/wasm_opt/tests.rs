@@ -684,4 +684,137 @@ for (const fn of ['f0', 'f1', 'f2', 'f3']) {{
     let out = std::process::Command::new("node").arg("-e").arg(&js).output().expect("node failed");
     assert!(out.status.success(), "V8 check failed: {}", String::from_utf8_lossy(&out.stderr));
     assert!(String::from_utf8_lossy(&out.stdout).contains("GENERIC_CF_BR_TABLE_V8_OK"));
+
 }
+
+use super::ir::{decode_insns, Insn};
+use super::passes::{pool_constants, shrink_singleton_v128_zeros, simd_rewrite_pass};
+#[test]
+fn test_simd_bitwise_const_fold_and_identities() {
+let mut rep = OptReport::default();
+let a = [0x0Fu8; 16];
+let b = [0x33u8; 16];
+let mut insns = vec![
+    Insn::V128Const(a),
+    Insn::V128Const(b),
+    Insn::SimdOp(81), // v128.xor -> 0x3C
+    Insn::SimdOp(77), // v128.not -> 0xC3
+    Insn::SimdOp(77), // v128.not -> 0x3C
+    Insn::V128Const([0u8; 16]),
+    Insn::SimdOp(80), // v128.or 0 -> identity
+    Insn::V128Const([0xFFu8; 16]),
+    Insn::SimdOp(78), // v128.and ~0 -> identity
+    Insn::V128Const([0u8; 16]),
+    Insn::SimdOp(79), // v128.andnot 0 -> identity
+    Insn::Simple(0x0B),
+];
+while simd_rewrite_pass(&mut insns, &mut rep) {}
+assert_eq!(insns, vec![Insn::V128Const([0x3Cu8; 16]), Insn::Simple(0x0B)]);
+assert_eq!(rep.simd_const_folds, 1);
+assert_eq!(rep.simd_logic_opts, 1);
+assert_eq!(rep.simd_ident_elims, 3);
+}
+
+#[test]
+fn test_simd_bitselect_and_xor_all_ones() {
+let mut rep = OptReport::default();
+let mut insns = vec![
+    Insn::V128Const([0xAAu8; 16]),
+    Insn::V128Const([0x55u8; 16]),
+    Insn::V128Const([0x0Fu8; 16]),
+    Insn::SimdOp(82), // bitselect: (0xAA & 0x0F) | (0x55 & 0xF0) = 0x5A
+    Insn::Simple(0x0B),
+];
+assert!(simd_rewrite_pass(&mut insns, &mut rep));
+assert_eq!(insns, vec![Insn::V128Const([0x5Au8; 16]), Insn::Simple(0x0B)]);
+assert_eq!(rep.simd_const_folds, 1);
+
+let mut insns2 = vec![
+    Insn::U32(0x20, 0),
+    Insn::V128Const([0xFFu8; 16]),
+    Insn::SimdOp(81), // x ^ ~0 -> x; v128.not
+    Insn::Simple(0x0B),
+];
+assert!(simd_rewrite_pass(&mut insns2, &mut rep));
+assert_eq!(insns2, vec![Insn::U32(0x20, 0), Insn::SimdOp(77), Insn::Simple(0x0B)]);
+assert_eq!(rep.simd_logic_opts, 1);
+}
+
+#[test]
+fn test_simd_self_ops_shuffle_sign_and_splat_extract() {
+let mut rep = OptReport::default();
+let id_lanes: [u8; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+let mut insns = vec![
+    Insn::U32(0x20, 0),
+    Insn::U32(0x20, 0),
+    Insn::SimdOp(78), // x & x -> x
+    Insn::U32(0x20, 0),
+    Insn::SimdShuffle(id_lanes), // shuffle(x, x, 0..15) -> x
+    Insn::SimdOp(161), // f32x4.neg
+    Insn::SimdOp(161), // f32x4.neg -> nothing
+    Insn::SimdOp(161), // f32x4.neg
+    Insn::SimdOp(160), // f32x4.abs -> f32x4.abs
+    Insn::SimdOp(160), // f32x4.abs -> f32x4.abs
+    Insn::Simple(0x0B),
+];
+while simd_rewrite_pass(&mut insns, &mut rep) {}
+assert_eq!(insns, vec![Insn::U32(0x20, 0), Insn::SimdOp(160), Insn::Simple(0x0B)]);
+assert_eq!(rep.simd_logic_opts, 1);
+assert_eq!(rep.simd_shuffle_elims, 1);
+assert!(rep.simd_sign_opts >= 2);
+
+let mut insns2 = vec![
+    Insn::U32(0x20, 0),
+    Insn::SimdOp(19),      // f32x4.splat
+    Insn::SimdLane(31, 2), // f32x4.extract_lane 2
+    Insn::Simple(0x0B),
+];
+assert!(simd_rewrite_pass(&mut insns2, &mut rep));
+assert_eq!(insns2, vec![Insn::U32(0x20, 0), Insn::Simple(0x0B)]);
+assert_eq!(rep.simd_splat_folds, 1);
+}
+
+#[test]
+fn test_simd_self_xor_and_singleton_zero_shrink() {
+let mut rep = OptReport::default();
+let mut insns = vec![
+    Insn::U32(0x20, 0),
+    Insn::U32(0x20, 0),
+    Insn::SimdOp(81), // x ^ x -> v128.const 0
+    Insn::Simple(0x0B),
+];
+assert!(simd_rewrite_pass(&mut insns, &mut rep));
+assert_eq!(insns, vec![Insn::V128Const([0u8; 16]), Insn::Simple(0x0B)]);
+shrink_singleton_v128_zeros(&mut insns, &mut rep);
+assert_eq!(
+    insns,
+    vec![Insn::I32Const(0), Insn::SimdOp(17), Insn::Simple(0x0B)]
+);
+assert_eq!(rep.simd_splat_folds, 1);
+}
+
+#[test]
+fn test_simd_v128_const_roundtrip_and_pool() {
+let mut rep = OptReport::default();
+let mut locals = Vec::new();
+let c = [0x42u8; 16];
+let mut insns = vec![
+    Insn::V128Const(c),
+    Insn::V128Const(c),
+    Insn::SimdOp(80), // v128.or
+    Insn::Simple(0x0B),
+];
+// Verify encode/decode round-trip preserves exact bytes
+let mut buf = Vec::new();
+for insn in &insns {
+    insn.encode(&mut buf);
+}
+let decoded = decode_insns(&buf).expect("SIMD roundtrip decode");
+assert_eq!(decoded, insns);
+
+// Verify v128.const pooling (18B * 2 -> header + prologue + 2 * 2B)
+pool_constants(0, &mut locals, &mut insns, &mut rep);
+assert_eq!(rep.consts_pooled, 1);
+assert_eq!(locals, vec![(1, 0x7B)]);
+}
+
