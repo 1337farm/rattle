@@ -6779,10 +6779,13 @@ V2:
         if (v.startTime > now) {
           try {
             const g = v.gain.gain;
-            g.cancelScheduledValues(0);
-            g.setValueAtTime(0, 0);
+            const now = this.ctx ? this.ctx.currentTime : 0;
+            g.cancelScheduledValues(now);
+            g.setValueAtTime(Math.max(0.0001, g.value), now);
+            g.linearRampToValueAtTime(0, now + 0.012);
+            const stopAt = Math.max(now + 0.015, v.startTime + 0.001);
             for (const n of v.nodes) {
-              try { n.stop(v.startTime + 0.001); } catch (_) {}
+              try { n.stop(stopAt); } catch (_) {}
             }
           } catch (_) {}
           this.activeVoices.delete(v);
@@ -6812,7 +6815,7 @@ V2:
         this.dcBlocker.connect(this.compressor);
         this.compressor.connect(this.ctx.destination);
       }
-      if (this.ctx.state === 'suspended') this.ctx.resume();
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     }
 
     playMetronome(time, accent = false) {

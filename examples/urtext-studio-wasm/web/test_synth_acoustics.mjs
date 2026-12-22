@@ -69,6 +69,15 @@ const tests = [
   ['baroque-organ', 48], ['baroque-organ', 60],
 ];
 
+// Warm V8 JIT once per plugin so timing checks measure execution rather than first-call compilation
+const warmed = new Set();
+for (const [id, midi] of tests) {
+  if (!warmed.has(id)) {
+    warmed.add(id);
+    S.get(id).renderVoice({ freq: 440, midi, velocity: 0.7, durSec: 0.05, sampleRate: sr });
+  }
+}
+
 let failures = 0;
 for (const [id, midi] of tests) {
   const m = measure(id, midi);
