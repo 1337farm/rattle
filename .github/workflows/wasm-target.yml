@@ -121,6 +121,9 @@ jobs:
           cp examples/wasm-dom-showcase/src/app.rt _site/app.rt
           cp examples/urtext-studio-wasm/web/index.html _site/urtext/index.html
           cp examples/urtext-studio-wasm/web/urtext_wasm_bridge.mjs _site/urtext/urtext_wasm_bridge.mjs
+          cp examples/urtext-studio-wasm/web/urtext_worker.mjs _site/urtext/urtext_worker.mjs
+          cp examples/urtext-studio-wasm/web/urtext_io.js _site/urtext/urtext_io.js
+          cp examples/urtext-studio-wasm/web/urtext_synth_plugin.js _site/urtext/urtext_synth_plugin.js
           cp examples/urtext-studio-wasm/web/mic_worklet.js _site/urtext/mic_worklet.js
           cp examples/urtext-studio-wasm/web/coi-serviceworker.js _site/urtext/coi-serviceworker.js
           cp examples/urtext-studio-wasm/src/urtext.rt _site/urtext/urtext.rt
