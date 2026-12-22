@@ -88,6 +88,7 @@ v128_not_not_one = refl
 
 -- Absorbing & identity elements for `v128.and`, `v128.or`, `v128.xor`, `v128.andnot`
 pub v128_and_zero_right : (x : ℕ) → b_and x 0 ≡ 0
+unfolding b_and
 v128_and_zero_right zero = refl
 v128_and_zero_right (suc _) = refl
 
@@ -108,6 +109,7 @@ unfolding b_or
 v128_or_zero_right_one = refl
 
 pub v128_or_ones_right : (x : ℕ) → b_or x 1 ≡ 1
+unfolding b_or
 v128_or_ones_right zero = refl
 v128_or_ones_right (suc _) = refl
 
@@ -145,8 +147,9 @@ unfolding b_or
 v128_or_self_one = refl
 
 pub v128_xor_self_zero : (x : ℕ) → b_xor x x ≡ 0
+unfolding b_xor
 v128_xor_self_zero zero = refl
-v128_xor_self_zero (suc k) = refl
+v128_xor_self_zero (suc _) = refl
 
 -- `v128.andnot(x, 0) ≡ x` and `v128.andnot(x, 1) ≡ 0`
 pub v128_andnot_zero_zero : b_andnot 0 0 ≡ 0
@@ -158,6 +161,7 @@ unfolding b_andnot b_and b_not
 v128_andnot_zero_one = refl
 
 pub v128_andnot_ones_zero : (x : ℕ) → b_andnot x 1 ≡ 0
+unfolding b_andnot b_and b_not
 v128_andnot_ones_zero zero = refl
 v128_andnot_ones_zero (suc _) = refl
 
