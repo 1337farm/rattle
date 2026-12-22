@@ -69,4 +69,4 @@ When appending new optimizer wave theorems, prefer a dedicated module (e.g. `plu
 
 - Never commit, echo, log, or store any GitHub PAT or secret in files or `.git/config`.
 - Markdown changes (`!**/*.md`) are excluded from workflow push triggers to avoid unnecessary CI churn.
-- GitHub Issues are currently disabled on this repo (`HTTP 410`). If you want an append-only live ledger issue later, enable Issues in repo settings first.
+- Live coordination ledger issue: **[LEDGER] feat/wasm-target sync & AnTT lock** (`#1`, https://github.com/1337farm/rattle/issues/1). Post a short comment there before/after pushing code or proof changes.
