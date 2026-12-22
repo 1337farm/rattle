@@ -31,7 +31,11 @@ mod tests {
             raw_urtext.len(),
             opt_urtext.len()
         );
-        assert!(rep_u.memarg_folds > 0 && rep_u.consts_pooled > 0);
+        assert_eq!(
+            rep_u.memarg_folds, 0,
+            "OptConfig::default() must keep wrapping memarg_fold disabled"
+        );
+        assert!(rep_u.consts_pooled > 0);
 
         let raw_show = crate::emit_dom_showcase_module();
         let (opt_show, rep_s) =
