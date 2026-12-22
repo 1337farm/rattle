@@ -78,7 +78,10 @@ pub(super) fn optimize_code_section(
                 let c4 = write_only_local_elim_pass(&mut insns, report);
                 let c5 = simd_rewrite_pass(&mut insns, report);
                 let c6 = unused_block_elim_pass(&mut insns, report);
-                if !c1 && !c2 && !c3 && !c4 && !c5 && !c6 {
+                let c7 = tail_branch_cleanup_pass(&mut insns, report);
+                let c8 = if_empty_arm_cleanup_pass(&mut insns, report);
+                let c9 = pure_drop_cleanup_pass(&mut insns, report);
+                if !c1 && !c2 && !c3 && !c4 && !c5 && !c6 && !c7 && !c8 && !c9 {
                     break;
                 }
             }
@@ -965,5 +968,204 @@ pub(super) fn lower_intrinsics_in_code_section(
         *payload = out;
         break;
     }
+    Ok(())
+}
+
+/// Wave 7 (`BytecodeOpt.antt` §17):
+/// Hoists repeated constants (across one or many functions) into immutable module globals
+/// in Section 6 whenever `entry_cost + uses * global_get_len < uses * const_len`.
+/// Appending new immutable globals never shifts existing global indices.
+pub(super) fn pool_module_globals(
+    sections: &mut Vec<(u8, Vec<u8>)>,
+    report: &mut OptReport,
+) -> Result<(), String> {
+    // Count imported globals (section 2, kind == 0x03)
+    let mut base_globals: u32 = 0;
+    for (sid, payload) in sections.iter() {
+        if *sid == 2 {
+            let mut p = 0usize;
+            let n = read_uleb32(payload, &mut p)? as usize;
+            for _ in 0..n {
+                let mlen = read_uleb32(payload, &mut p)? as usize;
+                p += mlen;
+                let nlen = read_uleb32(payload, &mut p)? as usize;
+                p += nlen;
+                if p >= payload.len() {
+                    return Err("EOF in import kind".into());
+                }
+                let kind = payload[p];
+                p += 1;
+                match kind {
+                    0x00 => { let _ = read_uleb32(payload, &mut p)?; }
+                    0x01 => {
+                        p += 1;
+                        let flags = payload[p]; p += 1;
+                        let _ = read_uleb32(payload, &mut p)?;
+                        if flags & 0x01 != 0 { let _ = read_uleb32(payload, &mut p)?; }
+                    }
+                    0x02 => {
+                        let flags = payload[p]; p += 1;
+                        let _ = read_uleb32(payload, &mut p)?;
+                        if flags & 0x01 != 0 { let _ = read_uleb32(payload, &mut p)?; }
+                    }
+                    0x03 => {
+                        p += 2; // valtype + mutability
+                        base_globals += 1;
+                    }
+                    _ => return Err(format!("unknown import kind {kind}")),
+                }
+            }
+        }
+    }
+
+    // Parse existing section 6 global entries (raw bytes after count)
+    let mut existing_global_count: u32 = 0;
+    let mut existing_global_body: Vec<u8> = Vec::new();
+    let mut sec6_pos: Option<usize> = None;
+    for (idx, (sid, payload)) in sections.iter().enumerate() {
+        if *sid == 6 {
+            let mut p = 0usize;
+            existing_global_count = read_uleb32(payload, &mut p)?;
+            existing_global_body = payload[p..].to_vec();
+            sec6_pos = Some(idx);
+            break;
+        }
+    }
+    let next_global_start = base_globals + existing_global_count;
+    if next_global_start >= 128 {
+        return Ok(());
+    }
+
+    // Decode code section and count module-wide constant occurrences
+    let sec10_pos = match sections.iter().position(|(sid, _)| *sid == 10) {
+        Some(pos) => pos,
+        None => return Ok(()),
+    };
+    let code_payload = &sections[sec10_pos].1;
+    let mut i = 0usize;
+    let nfuncs = read_uleb32(code_payload, &mut i)? as usize;
+    let mut decoded_funcs: Vec<(Vec<(u32, u8)>, Vec<Insn>)> = Vec::with_capacity(nfuncs);
+    let mut counts: HashMap<ConstKey, usize> = HashMap::new();
+
+    for _ in 0..nfuncs {
+        let body_len = read_uleb32(code_payload, &mut i)? as usize;
+        if i + body_len > code_payload.len() {
+            return Err("EOF in function body".into());
+        }
+        let body = &code_payload[i..i + body_len];
+        i += body_len;
+
+        let mut p = 0usize;
+        let n_runs = read_uleb32(body, &mut p)? as usize;
+        let mut locals: Vec<(u32, u8)> = Vec::with_capacity(n_runs);
+        for _ in 0..n_runs {
+            let cnt = read_uleb32(body, &mut p)?;
+            let vt = body[p];
+            p += 1;
+            locals.push((cnt, vt));
+        }
+        let insns = decode_insns(&body[p..])?;
+        for insn in &insns {
+            if let Some(k) = insn.as_const_key() {
+                if k.encoded_len() >= 4 {
+                    *counts.entry(k).or_insert(0) += 1;
+                }
+            }
+        }
+        decoded_funcs.push((locals, insns));
+    }
+
+    // Select profitable constants (keeping global index < 128 so global.get is 2 bytes)
+    let mut cands: Vec<(ConstKey, usize)> = counts
+        .into_iter()
+        .filter(|(k, cnt)| {
+            let c_len = k.encoded_len();
+            let entry_cost = 1 + 1 + c_len + 1;
+            *cnt * c_len > entry_cost + *cnt * 2
+        })
+        .collect();
+    if cands.is_empty() {
+        return Ok(());
+    }
+    // Sort by highest savings descending
+    cands.sort_by(|a, b| {
+        let sa = (a.1 * a.0.encoded_len()) as isize - (3 + a.0.encoded_len() + a.1 * 2) as isize;
+        let sb = (b.1 * b.0.encoded_len()) as isize - (3 + b.0.encoded_len() + b.1 * 2) as isize;
+        sb.cmp(&sa)
+    });
+
+    let max_add = (128u32 - next_global_start) as usize;
+    if cands.len() > max_add {
+        cands.truncate(max_add);
+    }
+
+    // Verify total net byte savings accounts for section header if section 6 is newly created
+    let total_saved: usize = cands
+        .iter()
+        .map(|(k, cnt)| {
+            let c_len = k.encoded_len();
+            (*cnt * c_len) - (3 + c_len + *cnt * 2)
+        })
+        .sum();
+    let header_overhead = if sec6_pos.is_none() { 3 } else { 0 };
+    if total_saved <= header_overhead {
+        return Ok(());
+    }
+
+    let mut global_map: HashMap<ConstKey, u32> = HashMap::new();
+    let mut new_globals_body = existing_global_body;
+    let mut next_g = next_global_start;
+    for (k, _) in &cands {
+        new_globals_body.push(k.valtype());
+        new_globals_body.push(0x00); // immutable
+        k.to_insn().encode(&mut new_globals_body);
+        new_globals_body.push(0x0B); // end
+        global_map.insert(k.clone(), next_g);
+        next_g += 1;
+        report.consts_pooled += 1;
+    }
+
+    let mut new_sec6 = Vec::with_capacity(new_globals_body.len() + 4);
+    write_uleb32(existing_global_count + cands.len() as u32, &mut new_sec6);
+    new_sec6.extend_from_slice(&new_globals_body);
+
+    if let Some(pos) = sec6_pos {
+        sections[pos].1 = new_sec6;
+    } else {
+        // Insert section 6 in canonical WebAssembly section order (before first sid > 6)
+        let insert_at = sections
+            .iter()
+            .position(|(sid, _)| *sid > 6)
+            .unwrap_or(sections.len());
+        sections.insert(insert_at, (6, new_sec6));
+    }
+
+    // Rewrite code section replacing pooled constants with `global.get g`
+    let mut new_code = Vec::with_capacity(sections.iter().find(|(s, _)| *s == 10).map(|(_, p)| p.len()).unwrap_or(0));
+    write_uleb32(nfuncs as u32, &mut new_code);
+    for (locals, insns) in decoded_funcs {
+        let mut body = Vec::new();
+        write_uleb32(locals.len() as u32, &mut body);
+        for (cnt, vt) in locals {
+            write_uleb32(cnt, &mut body);
+            body.push(vt);
+        }
+        for insn in &insns {
+            if let Some(k) = insn.as_const_key() {
+                if let Some(&gidx) = global_map.get(&k) {
+                    Insn::U32(0x23, gidx).encode(&mut body);
+                    continue;
+                }
+            }
+            insn.encode(&mut body);
+        }
+        write_uleb32(body.len() as u32, &mut new_code);
+        new_code.extend_from_slice(&body);
+    }
+
+    if let Some(pos) = sections.iter().position(|(sid, _)| *sid == 10) {
+        sections[pos].1 = new_code;
+    }
+
     Ok(())
 }

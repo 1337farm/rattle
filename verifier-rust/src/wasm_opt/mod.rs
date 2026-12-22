@@ -217,6 +217,11 @@ pub fn optimize_wasm_bytes(input: &[u8], cfg: &OptConfig) -> Result<(Vec<u8>, Op
         }
     }
 
+    // Pass 3 (Wave 7): Module-level immutable global constant pooling
+    if cfg.const_pool {
+        pool_module_globals(&mut sections, &mut report)?;
+    }
+
     let mut out = Vec::with_capacity(input.len());
     out.extend_from_slice(b"\x00asm\x01\x00\x00\x00");
     for (sid, payload) in sections {

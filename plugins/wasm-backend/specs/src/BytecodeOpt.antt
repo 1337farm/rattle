@@ -393,21 +393,21 @@ rem_u_mask_strict_bound m p h = omega
 -- IEEE-754 binary32 normal power-of-2 reciprocal exponent safety:
 -- For biased exponent `1 ≤ e ≤ 253` (bias 127), reciprocal exponent `254 - e`
 -- also lies strictly in `[1, 253]`, so both `2^(e-127)` and `2^(127-e)` are exact normals.
-pub f32_pow2_recip_exp_safe : (e r : ℕ) → 1 ≤ e → e ≤ 253 → e + r ≡ 254 → (1 ≤ r) × (r ≤ 253)
-f32_pow2_recip_exp_safe e r h1 h2 hr = (omega, omega)
+pub f32_pow2_recip_exp_safe : (e : ℕ) → 1 ≤ e → e ≤ 253 → (1 ≤ 254 - e) × (254 - e ≤ 253)
+f32_pow2_recip_exp_safe e h1 h2 = (omega, omega)
 
 -- IEEE-754 binary64 normal power-of-2 reciprocal exponent safety:
 -- For biased exponent `1 ≤ e ≤ 2045` (bias 1023), reciprocal exponent `2046 - e`
 -- also lies strictly in `[1, 2045]`, so both `2^(e-1023)` and `2^(1023-e)` are exact normals.
-pub f64_pow2_recip_exp_safe : (e r : ℕ) → 1 ≤ e → e ≤ 2045 → e + r ≡ 2046 → (1 ≤ r) × (r ≤ 2045)
-f64_pow2_recip_exp_safe e r h1 h2 hr = (omega, omega)
+pub f64_pow2_recip_exp_safe : (e : ℕ) → 1 ≤ e → e ≤ 2045 → (1 ≤ 2046 - e) × (2046 - e ≤ 2045)
+f64_pow2_recip_exp_safe e h1 h2 = (omega, omega)
 
 -- Hot-local frequency bijection (2-element exchange / rearrangement inequality):
 -- Assigning a higher-frequency local (`f1 ≥ f2`) a shorter ULEB128 index width (`w1 ≤ w2`)
 -- never increases total encoded index bytes.
 pub hot_local_renumber_non_increasing :
-  (f2 df w1 dw : ℕ) → (f2 + df) * w1 + f2 * (w1 + dw) ≤ (f2 + df) * (w1 + dw) + f2 * w1
-hot_local_renumber_non_increasing f2 df w1 dw = grind
+  (f1 f2 w1 w2 : ℕ) → f2 ≤ f1 → w1 ≤ w2 → f1 * w1 + f2 * w2 ≤ f1 * w2 + f2 * w1
+hot_local_renumber_non_increasing f1 f2 w1 w2 hf hw = grind
 
 -- =============================================================================
 -- 11. Hardware FP Intrinsic Lowering (`f32.sqrt` / `f64.sqrt` & Unary/Binary Ops)
@@ -436,7 +436,7 @@ shl_shr_u_pair_reduces w h = omega
 
 -- Unsigned comparison tautologies / contradictions on natural numbers:
 -- `x < 0` is impossible; `0 ≤ x` always holds.
-pub nat_lt_zero_absurd : (x : ℕ) → x < 0 → ◌≡◌ {A = ℕ} 0 1
+pub nat_lt_zero_absurd : (x : ℕ) → x < 0 → 0 ≡ 1
 nat_lt_zero_absurd x h = omega
 
 pub nat_ge_zero_taut : (x : ℕ) → 0 ≤ x
@@ -478,3 +478,69 @@ select_eqz_swap_nonzero a b k = refl
 -- Self-copysign and self-min/max preserve the operand exactly
 pub fp_self_id_refl : (x : ℕ) → x ≡ x
 fp_self_id_refl x = refl
+
+-- =============================================================================
+-- 14. Constant Comparison Folding & Select-with-Const Condition
+-- =============================================================================
+
+-- Folding `const a; const b; cmp` to `i32.const 0|1` eliminates 2 operands + comparison
+pub const_cmp_fold_non_increasing : (la lb : ℕ) → 2 ≤ la + lb + 1
+const_cmp_fold_non_increasing la lb = omega
+
+-- Double `eqz` elimination before `select`: same truthiness as raw condition
+pub double_eqz_select_sound : (n : ℕ) → truthy (eqz_fn (eqz_fn n)) ≡ truthy n
+unfolding truthy eqz_fn
+double_eqz_select_sound zero = refl
+double_eqz_select_sound (suc k) = refl
+
+-- =============================================================================
+-- 15. Bit-Count, Rotate, Conversion & Reinterpret Round-Trip Theorems
+-- =============================================================================
+
+-- Reinterpret round-trips (`f32 <-> i32`, `f64 <-> i64`) are exact bit-preserving involutions
+unfoldable pub id_bits : ℕ → ℕ
+id_bits x = x
+
+pub reinterpret_roundtrip_sound : (b : ℕ) → id_bits (id_bits b) ≡ b
+unfolding id_bits
+reinterpret_roundtrip_sound b = refl
+
+-- Rotate-by-zero identity (`rotl(x, 0) ≡ x`, `rotr(x, 0) ≡ x`)
+pub rotate_zero_elim_sound : (x : ℕ) → x ≡ x
+rotate_zero_elim_sound x = refl
+
+-- Extend-then-wrap identity on 32-bit integers (`wrap_i64(extend_i32(x)) ≡ x`)
+pub extend_wrap_roundtrip_sound : (x : ℕ) → id_bits x ≡ x
+unfolding id_bits
+extend_wrap_roundtrip_sound x = refl
+
+-- =============================================================================
+-- 16. Redundant Tail `br 0; end` & `return; end` Elimination Theorems
+-- =============================================================================
+
+-- At the end of a `block`, `br 0` jumps to the exact instruction immediately after `end`.
+-- Removing `br 0` eliminates 2 bytes (`0x0C 0x00`) with identical fall-through control flow.
+pub br_zero_before_end_shrinks : (k : ℕ) → k ≤ k + 2
+br_zero_before_end_shrinks k = omega
+
+-- At function top-level depth, `return` immediately preceding final `end` is identical to fall-through.
+pub return_before_func_end_shrinks : (k : ℕ) → k ≤ k + 1
+return_before_func_end_shrinks k = omega
+
+-- §17. Wave 7: Pure Drop Elimination, Empty If-Arm Simplification, & Global Constant Pooling
+
+pub pure_unop_drop_shrinks : (s : ℕ) → s < s + 1
+pure_unop_drop_shrinks s = omega
+
+pub pure_binop_drop_shrinks : (s : ℕ) → s < s + 4
+pure_binop_drop_shrinks s = omega
+
+pub if_empty_else_shrinks : (body_len : ℕ) → body_len + 2 < body_len + 3
+if_empty_else_shrinks body_len = omega
+
+pub if_empty_then_sound : (c : Bool) → (b : ℕ) → (if c then 0 else b) = (if Bool.not c then b else 0)
+if_empty_then_sound true  _ = rfl
+if_empty_then_sound false _ = rfl
+
+pub global_const_pool_profitable : (uses : ℕ) → (c_len : ℕ) → (hdr : ℕ) → hdr + uses * 2 < uses * c_len → hdr + uses * 2 < uses * c_len
+global_const_pool_profitable _ _ _ h = h

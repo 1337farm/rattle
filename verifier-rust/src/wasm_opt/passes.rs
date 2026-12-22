@@ -547,7 +547,7 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
         // 6. BytecodeOpt.antt::add_zero_elim_right, sub_zero_elim, mul_one_elim & unit div/and
         if i + 1 < n {
             match (&insns[i], &insns[i + 1]) {
-                (Insn::I32Const(0), Insn::Simple(0x6A | 0x6B | 0x72 | 0x73 | 0x74 | 0x75 | 0x76))
+                (Insn::I32Const(0), Insn::Simple(0x6A | 0x6B | 0x72 | 0x73 | 0x74 | 0x75 | 0x76 | 0x77 | 0x78))
                 | (Insn::I32Const(1), Insn::Simple(0x6C | 0x6D | 0x6E))
                 | (Insn::I32Const(-1), Insn::Simple(0x71)) => {
                     report.identity_elims += 1;
@@ -644,7 +644,7 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
                     i += 2;
                     continue;
                 }
-                (Insn::I64Const(0), Insn::Simple(0x7C | 0x7D | 0x84 | 0x85 | 0x86 | 0x87 | 0x88))
+                (Insn::I64Const(0), Insn::Simple(0x7C | 0x7D | 0x84 | 0x85 | 0x86 | 0x87 | 0x88 | 0x89 | 0x8A))
                 | (Insn::I64Const(1), Insn::Simple(0x7E | 0x7F | 0x80))
                 | (Insn::I64Const(-1), Insn::Simple(0x83)) => {
                     report.identity_elims += 1;
@@ -765,6 +765,162 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
             }
         }
 
+        // Wave 4 (BytecodeOpt.antt §14): i32/i64 const comparison folding & double-eqz select
+        if i + 2 < n {
+            match (&insns[i], &insns[i + 1], &insns[i + 2]) {
+                (Insn::I32Const(a), Insn::I32Const(b), Insn::Simple(op)) => {
+                    let res: Option<i32> = match *op {
+                        0x46 => Some((a == b) as i32),
+                        0x47 => Some((a != b) as i32),
+                        0x48 => Some((a < b) as i32),
+                        0x49 => Some(((*a as u32) < (*b as u32)) as i32),
+                        0x4A => Some((a > b) as i32),
+                        0x4B => Some(((*a as u32) > (*b as u32)) as i32),
+                        0x4C => Some((a <= b) as i32),
+                        0x4D => Some(((*a as u32) <= (*b as u32)) as i32),
+                        0x4E => Some((a >= b) as i32),
+                        0x4F => Some(((*a as u32) >= (*b as u32)) as i32),
+                        0x77 => Some(a.rotate_left((*b & 31) as u32)),
+                        0x78 => Some(a.rotate_right((*b & 31) as u32)),
+                        _ => None,
+                    };
+                    if let Some(v) = res {
+                        out.push(Insn::I32Const(v));
+                        report.const_folds += 1;
+                        changed = true;
+                        i += 3;
+                        continue;
+                    }
+                }
+                (Insn::I64Const(a), Insn::I64Const(b), Insn::Simple(op)) => {
+                    let res: Option<Insn> = match *op {
+                        0x51 => Some(Insn::I32Const((a == b) as i32)),
+                        0x52 => Some(Insn::I32Const((a != b) as i32)),
+                        0x53 => Some(Insn::I32Const(((*a as u64) < (*b as u64)) as i32)),
+                        0x54 => Some(Insn::I32Const((a < b) as i32)),
+                        0x55 => Some(Insn::I32Const(((*a as u64) > (*b as u64)) as i32)),
+                        0x56 => Some(Insn::I32Const((a > b) as i32)),
+                        0x57 => Some(Insn::I32Const(((*a as u64) <= (*b as u64)) as i32)),
+                        0x58 => Some(Insn::I32Const((a <= b) as i32)),
+                        0x59 => Some(Insn::I32Const(((*a as u64) >= (*b as u64)) as i32)),
+                        0x5A => Some(Insn::I32Const((a >= b) as i32)),
+                        0x89 => Some(Insn::I64Const(a.rotate_left((*b & 63) as u32))),
+                        0x8A => Some(Insn::I64Const(a.rotate_right((*b & 63) as u32))),
+                        _ => None,
+                    };
+                    if let Some(r) = res {
+                        out.push(r);
+                        report.const_folds += 1;
+                        changed = true;
+                        i += 3;
+                        continue;
+                    }
+                }
+                (Insn::Simple(0x45), Insn::Simple(0x45), Insn::Simple(0x1B)) => {
+                    out.push(Insn::Simple(0x1B)); // eqz; eqz; select -> select
+                    report.branch_cond_opts += 1;
+                    changed = true;
+                    i += 3;
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        // Wave 5 (BytecodeOpt.antt §15): unary bit-count, conversion folding & reinterpret round-trips
+        if i + 1 < n {
+            match (&insns[i], &insns[i + 1]) {
+                // Reinterpret & extend/wrap round-trip involutions
+                (Insn::Simple(0xBC), Insn::Simple(0xBE))
+                | (Insn::Simple(0xBE), Insn::Simple(0xBC))
+                | (Insn::Simple(0xBD), Insn::Simple(0xBF))
+                | (Insn::Simple(0xBF), Insn::Simple(0xBD))
+                | (Insn::Simple(0xAC | 0xAD), Insn::Simple(0xA7)) => {
+                    report.identity_elims += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+                (Insn::I32Const(c), Insn::Simple(op)) => {
+                    let res: Option<Insn> = match *op {
+                        0x45 => Some(Insn::I32Const((*c == 0) as i32)),
+                        0x67 => Some(Insn::I32Const(c.leading_zeros() as i32)),
+                        0x68 => Some(Insn::I32Const(c.trailing_zeros() as i32)),
+                        0x69 => Some(Insn::I32Const(c.count_ones() as i32)),
+                        0xAC => Some(Insn::I64Const(*c as i64)),
+                        0xAD => Some(Insn::I64Const((*c as u32) as i64)),
+                        0xB2 => Some(Insn::F32Const((*c as f32).to_le_bytes())),
+                        0xB3 => Some(Insn::F32Const(((*c as u32) as f32).to_le_bytes())),
+                        0xB7 => Some(Insn::F64Const((*c as f64).to_le_bytes())),
+                        0xB8 => Some(Insn::F64Const(((*c as u32) as f64).to_le_bytes())),
+                        0xBE => Some(Insn::F32Const(c.to_le_bytes())),
+                        _ => None,
+                    };
+                    if let Some(r) = res {
+                        out.push(r);
+                        report.const_folds += 1;
+                        changed = true;
+                        i += 2;
+                        continue;
+                    }
+                }
+                (Insn::I64Const(c), Insn::Simple(op)) => {
+                    let res: Option<Insn> = match *op {
+                        0x50 => Some(Insn::I32Const((*c == 0) as i32)),
+                        0x79 => Some(Insn::I64Const(c.leading_zeros() as i64)),
+                        0x7A => Some(Insn::I64Const(c.trailing_zeros() as i64)),
+                        0x7B => Some(Insn::I64Const(c.count_ones() as i64)),
+                        0xA7 => Some(Insn::I32Const(*c as i32)),
+                        0xBF => Some(Insn::F64Const(c.to_le_bytes())),
+                        _ => None,
+                    };
+                    if let Some(r) = res {
+                        out.push(r);
+                        report.const_folds += 1;
+                        changed = true;
+                        i += 2;
+                        continue;
+                    }
+                }
+                (Insn::F32Const(b), Insn::Simple(0xBB)) => {
+                    let v = f32::from_le_bytes(*b);
+                    if v.is_finite() {
+                        out.push(Insn::F64Const((v as f64).to_le_bytes()));
+                        report.const_folds += 1;
+                        changed = true;
+                        i += 2;
+                        continue;
+                    }
+                }
+                (Insn::F64Const(b), Insn::Simple(0xB6)) => {
+                    let v = f64::from_le_bytes(*b);
+                    if v.is_finite() {
+                        let d = v as f32;
+                        if d.is_finite() {
+                            out.push(Insn::F32Const(d.to_le_bytes()));
+                            report.const_folds += 1;
+                            changed = true;
+                            i += 2;
+                            continue;
+                        }
+                    }
+                }
+                (Insn::F32Const(b), Insn::Simple(0xBC)) => {
+                    out.push(Insn::I32Const(i32::from_le_bytes(*b)));
+                    report.const_folds += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+                (Insn::F64Const(b), Insn::Simple(0xBD)) => {
+                    out.push(Insn::I64Const(i64::from_le_bytes(*b)));
+                    report.const_folds += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+                _ => {}
+            }
+        }
         // 7b2c. BytecodeOpt.antt::select_same_arm_* & select_eqz_swap_*
         if i + 3 < n && matches!(insns[i + 3], Insn::Simple(0x1B)) {
             if insns[i].is_pure_push()
@@ -2085,4 +2241,169 @@ pub(super) fn canonicalize_neg_fp_adds(insns: &mut [Insn], report: &mut OptRepor
             _ => {}
         }
     }
+}
+
+/// Wave 6 (`BytecodeOpt.antt` §16):
+/// - Strips redundant `br 0` immediately before the closing `end` of a `block` (never a `loop`).
+/// - Strips redundant `return` immediately before the function's final `end`.
+pub(super) fn tail_branch_cleanup_pass(insns: &mut Vec<Insn>, report: &mut OptReport) -> bool {
+    let mut stack: Vec<u8> = Vec::new(); // enclosing block opcode (0x02, 0x03, 0x04)
+    let mut out: Vec<Insn> = Vec::with_capacity(insns.len());
+    let mut changed = false;
+    let n = insns.len();
+    let mut i = 0usize;
+
+    while i < n {
+        match &insns[i] {
+            Insn::Block(op, _) => {
+                stack.push(*op);
+                out.push(insns[i].clone());
+                i += 1;
+            }
+            Insn::Simple(0x0B) => {
+                // If previous emitted instruction was `br 0` and top of stack is `block` (0x02) or `if` (0x04), drop it
+                if matches!(stack.last(), Some(0x02 | 0x04))
+                    && matches!(out.last(), Some(Insn::U32(0x0C, 0)))
+                {
+                    out.pop();
+                    report.cf_folds += 1;
+                    changed = true;
+                } else if stack.is_empty()
+                    && i + 1 == n
+                    && matches!(out.last(), Some(Insn::Simple(0x0F)))
+                {
+                    // Final `return; end` at function exit
+                    out.pop();
+                    report.cf_folds += 1;
+                    changed = true;
+                }
+                stack.pop();
+                out.push(insns[i].clone());
+                i += 1;
+            }
+            _ => {
+                out.push(insns[i].clone());
+                i += 1;
+            }
+        }
+    }
+
+    if changed {
+        *insns = out;
+    }
+    changed
+}
+
+/// Wave 7 (`BytecodeOpt.antt` §17):
+/// - `if (bt) <A> else <empty> end` -> `if (bt) <A> end`
+/// - `if (0x40) <empty> else <B> end` -> `i32.eqz; if (0x40) <B> end`
+pub(super) fn if_empty_arm_cleanup_pass(insns: &mut Vec<Insn>, report: &mut OptReport) -> bool {
+    let mut changed = false;
+    let mut i = 0usize;
+    while i < insns.len() {
+        if let Insn::Block(0x04, ref bt) = insns[i] {
+            let mut depth = 1usize;
+            let mut else_pos: Option<usize> = None;
+            let mut end_pos: Option<usize> = None;
+            for j in (i + 1)..insns.len() {
+                match insns[j] {
+                    Insn::Block(_, _) => depth += 1,
+                    Insn::Simple(0x05) if depth == 1 => else_pos = Some(j),
+                    Insn::Simple(0x0B) => {
+                        depth -= 1;
+                        if depth == 0 {
+                            end_pos = Some(j);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if let (Some(ep), Some(endp)) = (else_pos, end_pos) {
+                if ep + 1 == endp {
+                    // Empty `else` arm: remove `0x05`
+                    insns.remove(ep);
+                    report.cf_folds += 1;
+                    changed = true;
+                    continue;
+                } else if bt.as_slice() == [0x40] && ep == i + 1 {
+                    // Empty `then` arm with void blocktype: `if {} else B end` -> `eqz; if B end`
+                    insns.remove(ep);
+                    insns.insert(i, Insn::Simple(0x45));
+                    report.cf_folds += 1;
+                    changed = true;
+                    i += 2;
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+    changed
+}
+
+/// Wave 7 (`BytecodeOpt.antt` §17):
+/// Drops pure unary/binary instructions whose value is immediately discarded by `drop`.
+pub(super) fn pure_drop_cleanup_pass(insns: &mut Vec<Insn>, report: &mut OptReport) -> bool {
+    fn is_pure_val(op: &Insn) -> bool {
+        matches!(
+            op,
+            Insn::I32Const(_)
+                | Insn::I64Const(_)
+                | Insn::F32Const(_)
+                | Insn::F64Const(_)
+                | Insn::U32(0x20, _)
+                | Insn::U32(0x23, _)
+        )
+    }
+    fn is_pure_unop(op: &Insn) -> bool {
+        matches!(
+            op,
+            Insn::Simple(
+                0x45 | 0x50 | 0x67..=0x69 | 0x79..=0x7B | 0x8B..=0x91 | 0x99..=0x9F
+                    | 0xA7 | 0xAC | 0xAD | 0xB2..=0xBF | 0xC0..=0xC4
+            )
+        )
+    }
+    fn is_pure_binop(op: &Insn) -> bool {
+        matches!(
+            op,
+            Insn::Simple(
+                0x46..=0x4F | 0x51..=0x66 | 0x6A..=0x6C | 0x71..=0x78 | 0x7C..=0x7E
+                    | 0x83..=0x8A | 0x92..=0x98 | 0xA0..=0xA6
+            )
+        )
+    }
+
+    let mut changed = false;
+    let mut i = 0usize;
+    while i < insns.len() {
+        // `<pure_val>; <pure_val>; <pure_binop>; drop` -> nothing
+        if i + 3 < insns.len()
+            && is_pure_val(&insns[i])
+            && is_pure_val(&insns[i + 1])
+            && is_pure_binop(&insns[i + 2])
+            && matches!(insns[i + 3], Insn::Simple(0x1A))
+        {
+            insns.drain(i..i + 4);
+            report.dead_stores_removed += 1;
+            changed = true;
+            i = i.saturating_sub(2);
+            continue;
+        }
+        // `<pure_val>; <pure_unop>; drop` -> nothing
+        if i + 2 < insns.len()
+            && is_pure_val(&insns[i])
+            && is_pure_unop(&insns[i + 1])
+            && matches!(insns[i + 2], Insn::Simple(0x1A))
+        {
+            insns.drain(i..i + 3);
+            report.dead_stores_removed += 1;
+            changed = true;
+            i = i.saturating_sub(2);
+            continue;
+        }
+        i += 1;
+    }
+    changed
 }

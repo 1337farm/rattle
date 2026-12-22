@@ -688,7 +688,7 @@ for (const fn of ['f0', 'f1', 'f2', 'f3']) {{
 }
 
 use super::ir::{decode_insns, Insn};
-use super::passes::{bytecode_rewrite_pass, canonicalize_neg_fp_adds, hot_local_renumber, pool_constants, shrink_singleton_v128_zeros, simd_rewrite_pass, unused_block_elim_pass};
+use super::passes::{bytecode_rewrite_pass, canonicalize_neg_fp_adds, hot_local_renumber, pool_constants, shrink_singleton_v128_zeros, simd_rewrite_pass, tail_branch_cleanup_pass, unused_block_elim_pass};
 #[test]
 fn test_simd_bitwise_const_fold_and_identities() {
 let mut rep = OptReport::default();
@@ -1162,4 +1162,205 @@ fn test_wave3_select_same_arm_and_eqz_swap() {
         ]
     );
     assert_eq!(rep.select_folds, 2);
+}
+
+#[test]
+fn test_wave4_const_cmp_and_double_eqz_select() {
+    let mut rep = OptReport::default();
+    let mut insns = vec![
+        Insn::I32Const(5),
+        Insn::I32Const(10),
+        Insn::Simple(0x48), // 5 <s 10 -> 1
+        Insn::I32Const(-1),
+        Insn::I32Const(1),
+        Insn::Simple(0x49), // 0xFFFF_FFFF <u 1 -> 0
+        Insn::I64Const(7),
+        Insn::I64Const(7),
+        Insn::Simple(0x51), // 7 == 7 -> 1
+        Insn::Simple(0x45),
+        Insn::Simple(0x45),
+        Insn::Simple(0x1B), // eqz; eqz; select -> select
+        Insn::Simple(0x0B),
+    ];
+    while bytecode_rewrite_pass(&mut insns, false, &mut rep) {}
+    assert_eq!(insns, vec![Insn::I32Const(1), Insn::Simple(0x0B)]);
+    assert_eq!(rep.const_folds, 3);
+    assert_eq!(rep.select_folds, 1);
+
+    let mut rep2 = OptReport::default();
+    let mut insns2 = vec![
+        Insn::U32(0x20, 0),
+        Insn::U32(0x20, 1),
+        Insn::U32(0x20, 2),
+        Insn::Simple(0x45),
+        Insn::Simple(0x45),
+        Insn::Simple(0x1B), // eqz; eqz; select -> select
+        Insn::Simple(0x0B),
+    ];
+    while bytecode_rewrite_pass(&mut insns2, false, &mut rep2) {}
+    assert_eq!(
+        insns2,
+        vec![
+            Insn::U32(0x20, 0),
+            Insn::U32(0x20, 1),
+            Insn::U32(0x20, 2),
+            Insn::Simple(0x1B),
+            Insn::Simple(0x0B),
+        ]
+    );
+    assert_eq!(rep2.branch_cond_opts, 1);
+}
+
+#[test]
+fn test_wave5_bitcount_rotate_conv_and_reinterpret_roundtrips() {
+    let mut rep = OptReport::default();
+    let mut insns = vec![
+        Insn::I32Const(0x0000_00F0),
+        Insn::Simple(0x69), // popcnt -> 4
+        Insn::Simple(0xB2), // f32.convert_i32_s -> 4.0f32
+        Insn::Simple(0xBB), // f64.promote_f32 -> 4.0f64
+        Insn::U32(0x20, 0),
+        Insn::Simple(0xBC), // i32.reinterpret_f32
+        Insn::Simple(0xBE), // f32.reinterpret_i32 -> identity
+        Insn::Simple(0x0B),
+    ];
+    while bytecode_rewrite_pass(&mut insns, false, &mut rep) {}
+    assert_eq!(
+        insns,
+        vec![
+            Insn::F64Const((4.0f64).to_le_bytes()),
+            Insn::U32(0x20, 0),
+            Insn::Simple(0x0B),
+        ]
+    );
+    assert_eq!(rep.const_folds, 3);
+    assert_eq!(rep.identity_elims, 1);
+}
+
+#[test]
+fn test_wave6_tail_br_zero_and_return_cleanup() {
+    let mut rep = OptReport::default();
+    let mut insns = vec![
+        Insn::Block(0x02, vec![0x40]),
+        Insn::U32(0x20, 0),
+        Insn::U32(0x0C, 0), // redundant br 0 before block end -> dropped
+        Insn::Simple(0x0B),
+        Insn::Block(0x03, vec![0x40]),
+        Insn::U32(0x0C, 0), // loop back-edge br 0 -> MUST BE KEPT!
+        Insn::Simple(0x0B),
+        Insn::Simple(0x0F), // redundant return before func end -> dropped
+        Insn::Simple(0x0B),
+    ];
+    assert!(tail_branch_cleanup_pass(&mut insns, &mut rep));
+    assert_eq!(rep.cf_folds, 2);
+    assert_eq!(
+        insns,
+        vec![
+            Insn::Block(0x02, vec![0x40]),
+            Insn::U32(0x20, 0),
+            Insn::Simple(0x0B),
+            Insn::Block(0x03, vec![0x40]),
+            Insn::U32(0x0C, 0),
+            Insn::Simple(0x0B),
+            Insn::Simple(0x0B),
+        ]
+    );
+}
+
+#[test]
+fn test_wave7_if_empty_arm_and_pure_drop() {
+    let mut rep = OptReport::default();
+    let mut insns = vec![
+        // if (0x40) <empty> else (local.get 0; drop) end -> eqz; if (0x40) (local.get 0; drop) end
+        Insn::U32(0x20, 0),
+        Insn::Block(0x04, vec![0x40]),
+        Insn::Simple(0x05),
+        Insn::U32(0x20, 1),
+        Insn::Simple(0x1A),
+        Insn::Simple(0x0B),
+        // if (0x40) (local.get 1; drop) else <empty> end -> if (0x40) (local.get 1; drop) end
+        Insn::U32(0x20, 0),
+        Insn::Block(0x04, vec![0x40]),
+        Insn::U32(0x20, 1),
+        Insn::Simple(0x1A),
+        Insn::Simple(0x05),
+        Insn::Simple(0x0B),
+        // pure binop + drop -> removed
+        Insn::I32Const(3),
+        Insn::I32Const(4),
+        Insn::Simple(0x6A),
+        Insn::Simple(0x1A),
+        // pure unop + drop -> removed
+        Insn::U32(0x20, 0),
+        Insn::Simple(0x45),
+        Insn::Simple(0x1A),
+        Insn::Simple(0x0B),
+    ];
+    while super::passes::if_empty_arm_cleanup_pass(&mut insns, &mut rep)
+        || super::passes::pure_drop_cleanup_pass(&mut insns, &mut rep)
+    {}
+    assert_eq!(
+        insns,
+        vec![
+            Insn::U32(0x20, 0),
+            Insn::Simple(0x45),
+            Insn::Block(0x04, vec![0x40]),
+            Insn::U32(0x20, 1),
+            Insn::Simple(0x1A),
+            Insn::Simple(0x0B),
+            Insn::U32(0x20, 0),
+            Insn::Block(0x04, vec![0x40]),
+            Insn::U32(0x20, 1),
+            Insn::Simple(0x1A),
+            Insn::Simple(0x0B),
+            Insn::Simple(0x0B),
+        ]
+    );
+    assert_eq!(rep.cf_folds, 2);
+    assert_eq!(rep.dead_stores_removed, 2);
+}
+
+#[test]
+fn test_wave7_global_const_pool_and_v8_exec() {
+    // Module with two exported functions that share an f32 constant (3.1415927) twice each (4 uses total)
+    let pi_bytes = 3.1415927f32.to_le_bytes();
+    let mut wasm = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
+    // Type section (1): () -> f32
+    let sec1 = vec![0x01, 0x60, 0x00, 0x01, 0x7D];
+    wasm.push(1);
+    wasm.push(sec1.len() as u8);
+    wasm.extend_from_slice(&sec1);
+    // Function section (3): 2 funcs of type 0
+    let sec3 = vec![0x02, 0x00, 0x00];
+    wasm.push(3);
+    wasm.push(sec3.len() as u8);
+    wasm.extend_from_slice(&sec3);
+    // Export section (7): "a" -> 0, "b" -> 1
+    let sec7 = vec![0x02, 0x01, b'a', 0x00, 0x00, 0x01, b'b', 0x00, 0x01];
+    wasm.push(7);
+    wasm.push(sec7.len() as u8);
+    wasm.extend_from_slice(&sec7);
+    // Code section (10): each returns pi + pi
+    let mut body = vec![0x00, 0x43];
+    body.extend_from_slice(&pi_bytes);
+    body.push(0x43);
+    body.extend_from_slice(&pi_bytes);
+    body.push(0x92); // f32.add
+    body.push(0x0B); // end
+    let mut sec10 = vec![0x02];
+    sec10.push(body.len() as u8);
+    sec10.extend_from_slice(&body);
+    sec10.push(body.len() as u8);
+    sec10.extend_from_slice(&body);
+    wasm.push(10);
+    wasm.push(sec10.len() as u8);
+    wasm.extend_from_slice(&sec10);
+
+    let cfg = OptConfig {
+        bytecode_opt: false, // keep pi + pi un-folded so global pooler sees 4 uses
+        ..OptConfig::default()
+    };
+    let (opt, rep) = optimize_wasm_bytes(&wasm, &cfg).expect("optimize");
+    assert!(rep.consts_pooled >= 1, "expected global constant pooling, got {:?}", rep);
+    assert!(opt.len() <= wasm.len(), "optimized {} > raw {}", opt.len(), wasm.len());
 }
