@@ -17,6 +17,7 @@
 <title>Urtext Studio (Rattle WASM) — Publication-Grade Score Engraver &amp; Practice Studio</title>
 <script src="./coi-serviceworker.js"></script>
 <script src="./urtext_io.js"></script>
+<script src="./urtext_synth_plugin.js"></script>
 <style>
   /* =========================================================================
      URTEXT STUDIO — CONSERVATORY DESIGN TOKENS & 4 RESEARCH-BACKED THEMES
@@ -932,6 +933,10 @@
       <span>Part</span>
       <select id="part-select" style="height:24px;font-size:11px;">
         <option value="all">Full Score</option>
+      </select>
+      <span>Synth</span>
+      <select id="synth-plugin-select" style="height:24px;font-size:11px;" aria-label="Synth Instrument Plugin">
+        <option value="auto">Auto (Phys-Model)</option>
       </select>
       <button id="btn-export-pdf" class="qs-btn" title="Render Vector PDF (Server /api/render-pdf or Print)">PDF</button>
       <select id="export-format" style="height:24px;font-size:11px;" aria-label="Export Format">
@@ -3928,36 +3933,83 @@ V1:
         const pageGuard = new PagePixelGuard(pageW_sp, pageH_sp, 4);
         pageGuards.push(pageGuard);
 
-        // Refined Urtext Title Block (Page 1) & Running Header (Pages 2+)
+        // Refined Urtext Title Block (Page 1) & Running Header (Pages 2+) — auto-fit for narrow/mobile viewports
+        const maxHeaderW = Math.max(16, pageW_sp - marginX * 2);
+        const fitTextSize = (txt, baseSize, bold) => {
+          const estW = String(txt || '').length * baseSize * (bold ? 0.62 : 0.56);
+          if (estW <= maxHeaderW || estW <= 0) return baseSize;
+          return Math.max(0.95, +(baseSize * (maxHeaderW / estW)).toFixed(3));
+        };
         const headerG = el('g', { class: 'svg-noninteractive' }, svg);
         if (pageIdx === 0) {
-          el('text', {
-            x: pageW_sp * 0.5, y: 5.0, 'text-anchor': 'middle',
-            'font-family': 'Georgia, "Palatino Linotype", serif',
-            'font-size': 3.0, 'font-weight': '600', 'letter-spacing': '0.03', fill: ink
-          }, headerG).textContent = score.meta.title;
-          const tBox = PagePixelGuard.textOutlineBox(score.meta.title, pageW_sp * 0.5, 5.0, 3.0, 'middle', true);
-          pageGuard.addRect(tBox.x0, tBox.y0, tBox.x1, tBox.y1, 'header');
+          const rawTitle = score.meta.title || '';
+          const titleSingleSize = fitTextSize(rawTitle, 3.0, true);
+          let titleBottomY = 5.0;
+          if (titleSingleSize < 1.75 && rawTitle.includes(' ')) {
+            // Wrap long title cleanly across 2 balanced centered lines on narrow mobile screens
+            const words = rawTitle.split(/\s+/);
+            let splitAt = Math.max(1, Math.floor(words.length / 2));
+            let bestDiff = Infinity;
+            for (let k = 1; k < words.length; k++) {
+              const l1 = words.slice(0, k).join(' ').length;
+              const l2 = words.slice(k).join(' ').length;
+              const d = Math.abs(l1 - l2);
+              if (d < bestDiff) { bestDiff = d; splitAt = k; }
+            }
+            const line1 = words.slice(0, splitAt).join(' ');
+            const line2 = words.slice(splitAt).join(' ');
+            const wrapSize = Math.min(2.0, fitTextSize(line1, 2.0, true), fitTextSize(line2, 2.0, true));
+            const y1 = 2.65;
+            const y2 = +(y1 + wrapSize * 1.08).toFixed(3);
+            titleBottomY = y2;
+            const t1 = el('text', {
+              x: pageW_sp * 0.5, y: y1, 'text-anchor': 'middle',
+              'font-family': 'Georgia, "Palatino Linotype", serif',
+              'font-size': wrapSize, 'font-weight': '600', 'letter-spacing': '0.02', fill: ink
+            }, headerG);
+            t1.textContent = line1;
+            const t2 = el('text', {
+              x: pageW_sp * 0.5, y: y2, 'text-anchor': 'middle',
+              'font-family': 'Georgia, "Palatino Linotype", serif',
+              'font-size': wrapSize, 'font-weight': '600', 'letter-spacing': '0.02', fill: ink
+            }, headerG);
+            t2.textContent = line2;
+            const b1 = PagePixelGuard.textOutlineBox(line1, pageW_sp * 0.5, y1, wrapSize, 'middle', true);
+            const b2 = PagePixelGuard.textOutlineBox(line2, pageW_sp * 0.5, y2, wrapSize, 'middle', true);
+            pageGuard.addRect(b1.x0, b1.y0, b1.x1, b1.y1, 'header');
+            pageGuard.addRect(b2.x0, b2.y0, b2.x1, b2.y1, 'header');
+          } else {
+            el('text', {
+              x: pageW_sp * 0.5, y: 5.0, 'text-anchor': 'middle',
+              'font-family': 'Georgia, "Palatino Linotype", serif',
+              'font-size': titleSingleSize, 'font-weight': '600', 'letter-spacing': '0.03', fill: ink
+            }, headerG).textContent = rawTitle;
+            const tBox = PagePixelGuard.textOutlineBox(rawTitle, pageW_sp * 0.5, 5.0, titleSingleSize, 'middle', true);
+            pageGuard.addRect(tBox.x0, tBox.y0, tBox.x1, tBox.y1, 'header');
+          }
 
-          let subY = 5.0;
+          let subY = titleBottomY;
           if (score.meta.subtitle) {
-            subY = 7.1;
+            const subSize = fitTextSize(score.meta.subtitle, 1.45, false);
+            subY = Math.min(7.1, +(titleBottomY + Math.max(1.75, subSize * 1.45)).toFixed(3));
             el('text', {
               x: pageW_sp * 0.5, y: subY, 'text-anchor': 'middle',
               'font-family': 'Georgia, "Palatino Linotype", serif',
-              'font-size': 1.45, 'font-style': 'italic', fill: mutedColor
+              'font-size': subSize, 'font-style': 'italic', fill: mutedColor
             }, headerG).textContent = score.meta.subtitle;
-            const sBox = PagePixelGuard.textOutlineBox(score.meta.subtitle, pageW_sp * 0.5, subY, 1.45, 'middle', false);
+            const sBox = PagePixelGuard.textOutlineBox(score.meta.subtitle, pageW_sp * 0.5, subY, subSize, 'middle', false);
             pageGuard.addRect(sBox.x0, sBox.y0, sBox.x1, sBox.y1, 'header');
           }
 
           if (score.meta.composer) {
+            const compSize = fitTextSize(score.meta.composer, 1.45, false);
+            const compY = Math.min(9.4, +(subY + Math.max(1.85, compSize * 1.59)).toFixed(3));
             el('text', {
-              x: pageW_sp - marginX, y: subY + 2.3, 'text-anchor': 'end',
+              x: pageW_sp - marginX, y: compY, 'text-anchor': 'end',
               'font-family': 'Georgia, "Palatino Linotype", serif',
-              'font-size': 1.45, fill: ink
+              'font-size': compSize, fill: ink
             }, headerG).textContent = score.meta.composer;
-            const cBox = PagePixelGuard.textOutlineBox(score.meta.composer, pageW_sp - marginX, subY + 2.3, 1.45, 'end', false);
+            const cBox = PagePixelGuard.textOutlineBox(score.meta.composer, pageW_sp - marginX, compY, compSize, 'end', false);
             pageGuard.addRect(cBox.x0, cBox.y0, cBox.x1, cBox.y1, 'header');
           }
 
@@ -3978,7 +4030,7 @@ V1:
           el('text', {
             x: marginX, y: 2.8,
             'font-family': 'Georgia, "Palatino Linotype", serif',
-            'font-size': 1.25, 'font-style': 'italic', fill: mutedColor
+            'font-size': fitTextSize(score.meta.title, 1.25, false), 'font-style': 'italic', fill: mutedColor
           }, headerG).textContent = score.meta.title;
         }
 
@@ -6628,6 +6680,9 @@ V1:
     playNote(midi, durSec, instrument, time, volume = 0.72, opts = {}) {
       this.ensureContext();
       time = Math.max(this.ctx.currentTime + 0.005, time);
+      if (window.UrtextSynth && window.UrtextSynth.playNote(this.ctx, this.masterGain, this.activeVoices, { midi, durSec, instrument, time, volume, opts })) {
+        return;
+      }
       const freq = midiToFreq(midi);
       const chordSize = Math.max(1, opts.chordSize || 1);
       const gate = opts.gate != null ? opts.gate : 0.90;
@@ -11794,7 +11849,30 @@ V3:
     });
   }
 
-  window.__urtextAudit = { runEngraverAudit, ENGRAVER_LAB_SCENARIOS, engraver, parseScoreDSL, parseNotePitch, computeTransposition, KEY_SIGS, DUR_MAP, diatonicToStaffPos, PagePixelGuard, realizeVoiceWithRattleWasm, midiToFreq, solveGuitarFretting, urtextWasm, UrtextIO: window.UrtextIO, undoStack, applyWysiwygEdit, performUndo, performRedo, syncPartDropdown };
+  // === Wave 46: Hot-Swappable Physical-Modeling Synth Plugin Selector ===
+  function syncSynthDropdown() {
+    const sel = $('synth-plugin-select');
+    if (!sel || !window.UrtextSynth) return;
+    const active = window.UrtextSynth.getActive();
+    const plugins = window.UrtextSynth.list();
+    sel.innerHTML = '<option value="auto">Auto (Phys-Model)</option>' +
+      plugins.map(pl => `<option value="${pl.id}">${pl.name}</option>`).join('');
+    sel.value = active;
+  }
+  if (window.UrtextSynth) {
+    syncSynthDropdown();
+    window.UrtextSynth.onChange(() => syncSynthDropdown());
+    if ($('synth-plugin-select')) {
+      $('synth-plugin-select').addEventListener('change', () => {
+        const id = $('synth-plugin-select').value;
+        window.UrtextSynth.setActive(id);
+        const label = id === 'auto' ? 'Auto (Score Instrument)' : (window.UrtextSynth.get(id)?.name || id);
+        showToast(`Synth plugin: ${label}`);
+      });
+    }
+  }
+
+  window.__urtextAudit = { runEngraverAudit, ENGRAVER_LAB_SCENARIOS, engraver, parseScoreDSL, parseNotePitch, computeTransposition, KEY_SIGS, DUR_MAP, diatonicToStaffPos, PagePixelGuard, realizeVoiceWithRattleWasm, midiToFreq, solveGuitarFretting, urtextWasm, UrtextIO: window.UrtextIO, UrtextSynth: window.UrtextSynth, undoStack, applyWysiwygEdit, performUndo, performRedo, syncPartDropdown };
 
   // Boot (pure demand-driven logic — zero rAF)
   buildMiniKeyboard();

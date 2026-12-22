@@ -61,6 +61,7 @@ def verify_http_endpoints(http_port: int) -> list[dict]:
         ("urtext_wasm_bridge.mjs", "javascript", None),
         ("urtext_worker.mjs", "javascript", None),
         ("urtext_io.js", "javascript", None),
+        ("urtext_synth_plugin.js", "javascript", None),
         ("mic_worklet.js", "javascript", None),
         ("coi-serviceworker.js", "javascript", None),
     ]
@@ -293,7 +294,7 @@ def main() -> int:
     if browser_errors:
         print(f"  BROWSER ERRORS: {len(browser_errors)} -> {browser_errors[:3]}")
         return 1
-    return 0 if (len(checks) >= 12 and not failed) else 1
+    return 0 if (len(checks) >= 13 and not failed) else 1
 
 
 if __name__ == "__main__":

@@ -198,6 +198,82 @@ def main() -> int:
                     `edited=${edited} undoExact=${afterUndoDsl === beforeEditDsl} svgExact=${afterUndoSvgLen === beforeSvgLen} redoExact=${afterRedoDsl === afterEditDsl}`
                 );
 
+
+                // 11. Narrow 390px mobile viewport long-title / subtitle / composer non-overflow check
+                const longTitleDsl = 'title: LP/Gould: Long Cross-Barline Phrasing Slur\nsubtitle: Extended phrasing slur over wide melodic leaps & accidentals (slur-broken.ly)\ncomposer: LilyPond / Gould p.111\ntime: 4/4\nkey: A\nV1:\n( A4:4 B4:4 C#5:4 E5:4 | D5:4 C#5:4 B4:4 A4:4 ) | B4:4 C#5:4 A4:2 ||\nV2:\nA2:1 | D3:1 | A2:1 ||';
+                const parsedMobile = A.parseScoreDSL(longTitleDsl, 0);
+                A.engraver.engrave(parsedMobile, { viewportWidth: 390 });
+                const mSvg = document.querySelector('#score-viewport svg');
+                const mVb = mSvg && mSvg.viewBox ? mSvg.viewBox.baseVal : { width: 55, height: 110 };
+                const mSctm = mSvg ? mSvg.getCTM() : null;
+                let mOverflows = 0;
+                const mOverflowTxts = [];
+                if (mSvg) {
+                    for (const t of mSvg.querySelectorAll('text')) {
+                        const txt = (t.textContent || '').trim();
+                        if (!txt) continue;
+                        let bb;
+                        try { bb = t.getBBox(); } catch (e) { continue; }
+                        if (bb.width <= 0 || bb.height <= 0) continue;
+                        let x0 = bb.x, x1 = bb.x + bb.width;
+                        const ctm = t.getCTM();
+                        if (ctm && mSctm) {
+                            const inv = mSctm.inverse().multiply(ctm);
+                            const xs = [bb.x, bb.x + bb.width].map(px => inv.a * px + inv.c * bb.y + inv.e);
+                            x0 = Math.min(...xs); x1 = Math.max(...xs);
+                        }
+                        if (x0 < -0.25 || x1 > mVb.width + 0.25) {
+                            mOverflows++;
+                            mOverflowTxts.push(`${txt.slice(0, 18)}[${x0.toFixed(1)}..${x1.toFixed(1)}/${mVb.width.toFixed(1)}]`);
+                        }
+                    }
+                }
+                add('mobile_390px_long_title_no_overflow', Boolean(mSvg) && mOverflows === 0, `vbW=${mVb.width.toFixed(1)} overflows=${mOverflows} ${mOverflowTxts.join(',')}`);
+
+                // 12. Pluggable physical-modeling synth registry + runtime hot-swap
+                const S = window.UrtextSynth;
+                const builtIns = ['modal-piano', 'karplus-guitar', 'bowed-strings', 'baroque-organ'];
+                const rmsVals = [];
+                let allFinite = Boolean(S);
+                if (S) {
+                    for (const pid of builtIns) {
+                        const pcm = S.renderPcm(pid, { midi: 69, velocity: 0.8, durSec: 0.35, sampleRate: 22050 });
+                        let sumSq = 0;
+                        let peak = 0;
+                        for (let i = 0; i < pcm.length; i++) {
+                            const v = pcm[i];
+                            if (!Number.isFinite(v)) allFinite = false;
+                            sumSq += v * v;
+                            const av = Math.abs(v);
+                            if (av > peak) peak = av;
+                        }
+                        const rms = Math.sqrt(sumSq / Math.max(1, pcm.length));
+                        if (!(rms > 0.005 && peak <= 1.0)) allFinite = false;
+                        rmsVals.push(`${pid}:${rms.toFixed(3)}`);
+                    }
+                    // Register a custom plugin at runtime, verify #synth-plugin-select updates & renders
+                    S.register({
+                        id: 'custom-chime',
+                        name: 'Custom Tubular Chime',
+                        category: 'percussion',
+                        renderVoice({ freq, durSec, sampleRate }) {
+                            const n = Math.floor(durSec * sampleRate);
+                            const buf = new Float32Array(n);
+                            for (let i = 0; i < n; i++) buf[i] = 0.4 * Math.exp(-3 * i / sampleRate) * Math.sin(2 * Math.PI * freq * i / sampleRate);
+                            return buf;
+                        }
+                    });
+                    const sSel = document.getElementById('synth-plugin-select');
+                    const hasCustomOpt = Boolean(sSel && Array.from(sSel.options).some(o => o.value === 'custom-chime'));
+                    S.setActive('custom-chime');
+                    const customPcm = S.renderPcm('custom-chime', { midi: 72, durSec: 0.2, sampleRate: 22050 });
+                    const customOk = hasCustomOpt && S.getActive() === 'custom-chime' && customPcm.length > 1000 && Number.isFinite(customPcm[100]);
+                    S.unregister('custom-chime');
+                    add('synth_plugin_registry_and_hot_swap', allFinite && customOk, rmsVals.join(' '));
+                } else {
+                    add('synth_plugin_registry_and_hot_swap', false, 'UrtextSynth missing');
+                }
+
                 return out;
             })()""")
 
@@ -218,7 +294,7 @@ def main() -> int:
     if browser_errors:
         print(f"  BROWSER ERRORS: {len(browser_errors)} -> {browser_errors[:3]}")
         return 1
-    return 0 if (len(checks) == 10 and not failed) else 1
+    return 0 if (len(checks) == 12 and not failed) else 1
 
 
 if __name__ == "__main__":
