@@ -136,44 +136,46 @@
       const rosinLen = Math.min(n, Math.floor(sampleRate * 0.045));
       const rng = mulberry32(midi * 6271 + 43);
 
-      // Violin corpus resonances: A0 air (~278 Hz), B1 spruce-top (~515 Hz), Bridge hill (~2450 Hz)
-      const fA0 = makeBandpass(278, 5.0, sampleRate);
-      const fB1 = makeBandpass(515, 4.5, sampleRate);
-      const fBridge = makeBandpass(2450, 2.6, sampleRate);
+      // Dark, warm violin corpus resonances: strong A0 (~268 Hz) & B1 (~465 Hz), restrained bridge hill (~2050 Hz)
+      const fA0 = makeBandpass(268, 4.2, sampleRate);
+      const fB1 = makeBandpass(465, 3.8, sampleRate);
+      const fBridge = makeBandpass(2050, 2.2, sampleRate);
 
-      const vibRate = 5.75;
-      const vibDepth = midi >= 72 ? 0.0055 : 0.0068; // ~9-12 cents expressive vibrato
-      const bowLpAlpha = clamp((freq * (3.2 + 2.8 * bright)) / sampleRate, 0.05, 0.55);
+      const vibRate = 5.45;
+      const vibDepth = midi >= 72 ? 0.0052 : 0.0064; // warm expressive vibrato
+      const bowLpAlpha = clamp((freq * (2.8 + 1.8 * bright)) / sampleRate, 0.05, 0.42);
 
       let phase = 0;
       let lp = 0;
+      let lpWarm = 0;
       let rosinLp = 0;
       for (let i = 0; i < n; i++) {
         const t = i / sampleRate;
-        const vibEnv = clamp((t - 0.11) / 0.20, 0, 1);
+        const vibEnv = clamp((t - 0.12) / 0.22, 0, 1);
         const fInst = freq * (1 + vibEnv * vibDepth * Math.sin(2 * Math.PI * vibRate * t));
         phase = (phase + fInst / sampleRate) % 1;
 
-        // Asymmetric Helmholtz stick-slip wave (rounded sawtooth via bow-hair slip)
+        // Rounded Helmholtz stick-slip wave favoring fundamental & low-mid warmth over harsh edge
         const saw = 2 * phase - 1;
-        const helmholtz = saw - 0.18 * Math.sin(2 * Math.PI * phase) + 0.08 * Math.sin(4 * Math.PI * phase);
+        const helmholtz = saw - 0.24 * Math.sin(2 * Math.PI * phase) + 0.04 * Math.sin(4 * Math.PI * phase);
         lp += bowLpAlpha * (helmholtz - lp);
+        lpWarm += clamp(bowLpAlpha * 1.45, 0.06, 0.48) * (lp - lpWarm);
 
-        // Subtle bow-hair rosin scrape during attack & steady bow pressure
+        // Soft rosin bow-catch without glassy hiss
         let rosin = 0;
         if (i < rosinLen) {
-          rosinLp = rosinLp * 0.55 + (rng() * 2 - 1) * 0.45;
-          rosin = rosinLp * 0.14 * (1 - i / rosinLen);
-        } else {
           rosinLp = rosinLp * 0.72 + (rng() * 2 - 1) * 0.28;
-          rosin = rosinLp * 0.018 * bright;
+          rosin = rosinLp * 0.10 * (1 - i / rosinLen);
+        } else {
+          rosinLp = rosinLp * 0.80 + (rng() * 2 - 1) * 0.20;
+          rosin = rosinLp * 0.008 * bright;
         }
 
         const exc = lp + rosin;
-        const body = exc * 0.42
-          + fA0.step(exc) * 0.46
-          + fB1.step(exc) * 0.52
-          + fBridge.step(exc) * (0.48 * bright);
+        const body = exc * 0.46
+          + fA0.step(exc) * 0.62
+          + fB1.step(exc) * 0.64
+          + fBridge.step(exc) * (0.24 * bright);
 
         let env = 1.0;
         if (i < atkSamples) {
@@ -182,7 +184,7 @@
         } else if (i > n - relSamples) {
           env = Math.max(0, (n - i) / relSamples);
         }
-        out[i] = clamp(body * env * 0.44, -0.98, 0.98);
+        out[i] = clamp(body * env * 0.68, -0.98, 0.98);
       }
       return out;
     },
@@ -205,30 +207,32 @@
       const chiffLen = Math.min(n, Math.floor(sampleRate * 0.028));
       const rng = mulberry32(midi * 8191 + 97);
 
-      // Characteristic bassoon nasal/woody formants: F1 ~465 Hz (core warmth), F2 ~1180 Hz (double-reed edge)
-      const f1 = makeBandpass(465, 3.4, sampleRate);
-      const f2 = makeBandpass(1180, 3.1, sampleRate);
-      const lowRollAlpha = clamp((2400 * bright) / sampleRate, 0.08, 0.42);
+      // Deep, rich-overtone Heckel-style bassoon formants:
+      // F0 (~235 Hz) chest weight + F1 (~415 Hz) warm core + F2 (~960 Hz) clear woody presence (not bright, not muffled)
+      const f0 = makeBandpass(235, 2.2, sampleRate);
+      const f1 = makeBandpass(415, 2.8, sampleRate);
+      const f2 = makeBandpass(960, 2.6, sampleRate);
+      const lowRollAlpha = clamp((2200 * bright) / sampleRate, 0.09, 0.42);
       const nyq = sampleRate * 0.42;
 
-      // Precompute conical-bore harmonic weights (strong 2nd/3rd/4th partials, warm fundamental)
-      const maxH = midi < 48 ? 12 : 9;
+      // Rich conical-bore harmonic stack (full fundamental + strong 2nd/3rd/4th overtones, smooth upper taper)
+      const maxH = midi < 50 ? 14 : 11;
       const harmonics = [];
       for (let k = 1; k <= maxH; k++) {
         const fk = k * freq;
         if (fk >= nyq) break;
-        // Bassoon spectral envelope peaks around harmonics 2-4 in low register
-        const regBoost = (k === 2 || k === 3) ? 1.25 : (k === 4 ? 0.92 : 1.0);
-        const amp = (regBoost / Math.pow(k, 1.18 / Math.max(0.65, bright)));
+        const regBoost = k === 1 ? 1.18 : ((k === 2 || k === 3) ? 1.32 : (k === 4 ? 1.04 : (k <= 6 ? 0.90 : 0.72)));
+        const amp = regBoost / Math.pow(k, 1.12 / Math.max(0.68, bright));
         harmonics.push({ mult: k, amp });
       }
 
-      const vibRate = 4.9;
-      const vibDepth = 0.0032; // subtle wind vibrato (~5.5 cents)
-      const reedDrive = 1.15 + vel * 0.85;
+      const vibRate = 4.75;
+      const vibDepth = 0.0028; // restrained singing wind vibrato
+      const reedDrive = 1.28 + vel * 0.88;
 
       let phase = 0;
-      let lp = 0;
+      let lp1 = 0;
+      let lp2 = 0;
       let chiffLp = 0;
       for (let i = 0; i < n; i++) {
         const t = i / sampleRate;
@@ -236,26 +240,29 @@
         const fInst = freq * (1 + vibEnv * vibDepth * Math.sin(2 * Math.PI * vibRate * t));
         phase = (phase + fInst / sampleRate) % 1;
 
-        // Conical-bore harmonic sum + double-reed soft-clipping nonlinearity
+        // Conical-bore harmonic sum + double-reed soft-clipping nonlinearity (rich even+odd overtones)
         let bore = 0;
         const twoPiP = 2 * Math.PI * phase;
         for (let h = 0; h < harmonics.length; h++) {
           bore += harmonics[h].amp * Math.sin(twoPiP * harmonics[h].mult);
         }
-        const reed = Math.tanh(bore * reedDrive * 0.42);
+        const reed = Math.tanh(bore * reedDrive * 0.44);
 
-        // Subtle double-reed tonguing chiff on onset
+        // Warm woody tonguing chiff on onset (articulate without bright click)
         let chiff = 0;
         if (i < chiffLen) {
-          chiffLp = chiffLp * 0.65 + (rng() * 2 - 1) * 0.35;
-          chiff = chiffLp * 0.16 * (1 - i / chiffLen);
+          chiffLp = chiffLp * 0.78 + (rng() * 2 - 1) * 0.22;
+          chiff = chiffLp * 0.11 * (1 - i / chiffLen);
         }
 
         const exc = reed + chiff;
-        const shaped = exc * 0.38
-          + f1.step(exc) * 0.82
-          + f2.step(exc) * (0.48 * bright);
-        lp += lowRollAlpha * (shaped - lp);
+        const shaped = exc * 0.40
+          + f0.step(exc) * 0.42
+          + f1.step(exc) * 0.86
+          + f2.step(exc) * (0.78 * bright);
+        // Gentle 2-pole rolloff removes bright glassy fizz while keeping rich mid overtones clear
+        lp1 += lowRollAlpha * (shaped - lp1);
+        lp2 = lp1;
 
         let env = 1.0;
         if (i < atkSamples) {
@@ -263,7 +270,7 @@
         } else if (i > n - relSamples) {
           env = Math.max(0, (n - i) / relSamples);
         }
-        out[i] = clamp(lp * env * 0.56, -0.98, 0.98);
+        out[i] = clamp(lp2 * env * 0.50, -0.98, 0.98);
       }
       return out;
     },
