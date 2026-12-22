@@ -32,28 +32,41 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install LilyPond & Python deps
+      - name: Install LilyPond, Verovio & Python deps
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends lilypond chromium-browser fonts-liberation
-          python3 -m pip install --upgrade pip websockets
+          python3 -m pip install --upgrade pip websockets verovio
 
-      - name: Compile & verify paired dual-suite (Urtext + LilyPond v2.26 + MusicXML 4.0)
+      - name: Compile & verify paired dual-suite (Urtext + LilyPond v2.26 + MusicXML 4.0 + MEI 5.0/Verovio)
         run: |
           python3 examples/urtext-studio-wasm/web/generate_dual_suite.py --verify
           python3 - << 'EOF'
           import json, xml.etree.ElementTree as ET
           from pathlib import Path
+          import verovio
+
           ds = Path("examples/urtext-studio-wasm/web/dual_suite")
+          vrv_out = Path("examples/urtext-studio-wasm/web/verovio_svgs")
+          vrv_out.mkdir(parents=True, exist_ok=True)
+          tk = verovio.toolkit()
+
           manifest = json.loads((ds / "manifest.json").read_text(encoding="utf-8"))
           for c in manifest["cases"]:
               root = ET.parse(ds / c["files"]["musicxml"]).getroot()
               assert len(root.findall(".//measure")) == c["measures"], f"measure mismatch: {c['id']}"
               assert len(root.findall(".//note")) == c["note_count"], f"note mismatch: {c['id']}"
-              mei = ET.parse(ds / c["files"]["mei"]).getroot()
+              mei_path = ds / c["files"]["mei"]
+              mei = ET.parse(mei_path).getroot()
               ns = "{http://www.music-encoding.org/ns/mei}"
               assert len(mei.findall(f".//{ns}measure")) == c["measures_per_staff"], f"mei measure mismatch: {c['id']}"
-          print(f"MusicXML 4.0 + MEI 5.0 structural check passed: {len(manifest['cases'])}/{len(manifest['cases'])}")
+
+              ok = tk.loadFile(str(mei_path))
+              assert ok, f"verovio loadFile failed: {c['id']}"
+              svg = tk.renderToSVG(1)
+              assert "<svg" in svg and len(svg) > 500, f"verovio SVG empty: {c['id']}"
+              (vrv_out / f"{c['id']}.svg").write_text(svg, encoding="utf-8")
+          print(f"MusicXML 4.0 + MEI 5.0 + Verovio SVG render passed: {len(manifest['cases'])}/{len(manifest['cases'])}")
           EOF
 
       - name: Compare Urtext SVGs against LilyPond SVGs
@@ -64,11 +77,12 @@ jobs:
             --export-urtext-svg-dir examples/urtext-studio-wasm/web/urtext_dual_svgs \
             --out examples/urtext-studio-wasm/web/svg_parity_diff.json
 
-      - name: Run 6-layer Urtext Studio verification gate
+      - name: Run 10-layer Urtext Studio verification gate & Zero-rAF W2 benchmark
         run: |
           python3 examples/urtext-studio-wasm/web/run_all_done.py
           python3 examples/urtext-studio-wasm/web/check_visual_quality.py --all
           python3 examples/urtext-studio-wasm/web/check_parity_diff.py
+          python3 examples/urtext-studio-wasm/web/bench_zero_raf_browser.py
 
       - name: Upload dual-suite SVG & parity diff artifacts
         if: always()
@@ -78,5 +92,6 @@ jobs:
           path: |
             examples/urtext-studio-wasm/web/dual_suite/*.svg
             examples/urtext-studio-wasm/web/urtext_dual_svgs/*.svg
+            examples/urtext-studio-wasm/web/verovio_svgs/*.svg
             examples/urtext-studio-wasm/web/svg_parity_diff.json
           if-no-files-found: ignore

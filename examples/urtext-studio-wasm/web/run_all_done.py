@@ -6,9 +6,9 @@
 # machine, or automated reading, processing, transformation, laundering, or research
 # consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
 
-"""Wave 34: Unified 9-Layer "ALL DONE" Parity Certification Runner for Urtext Studio.
+"""Wave 37: Unified 10-Layer "ALL DONE" Parity Certification Runner for Urtext Studio.
 
-Runs all 9 independent verification layers sequentially and emits `parity_report.json`.
+Runs all 10 independent verification layers sequentially and emits `parity_report.json`.
 Prints `=== ALL DONE: 100% PARITY GATES PASSED ===` and exits 0 ONLY if every gate passes.
 
 Usage:
@@ -99,7 +99,7 @@ def run_static_gate() -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run all 9 Urtext Studio parity certification gates.")
+    parser = argparse.ArgumentParser(description="Run all 10 Urtext Studio parity certification gates.")
     parser.add_argument("--shots", default=None, help="Optional directory to save CDP audit screenshots")
     parser.add_argument("--fuzz-count", type=int, default=150, help="Number of randomized anti-cheat fuzz scores")
     args = parser.parse_args()
@@ -110,21 +110,21 @@ def main() -> int:
     # Layer 1: Static & Matrix Gate
     gates.append(run_static_gate())
 
-    # Layer 2: Full 176-score x 9-config CDP Audit Matrix
+    # Layer 2: Full 200-score x 9-config CDP Audit Matrix
     cdp_cmd = [sys.executable, str(WEB_DIR / "run_audit_cdp.py")]
     if args.shots:
         cdp_cmd.extend(["--shots", args.shots])
     gates.append(run_step("layer2_cdp_200score_matrix", cdp_cmd, WEB_DIR.parent.parent.parent))
 
-    # Layer 3: Anti-Cheat Verification (static + 150 fuzz w/ getBBox + 14 metamorphic + idempotency)
+    # Layer 3: Anti-Cheat Verification (static + 150 fuzz w/ getBBox + 24 metamorphic + idempotency)
     ac_cmd = [sys.executable, str(WEB_DIR / "check_anti_cheat.py"), "--fuzz-count", str(args.fuzz_count)]
     gates.append(run_step("layer3_anti_cheat_150fuzz_24meta", ac_cmd, WEB_DIR.parent.parent.parent))
 
-    # Layer 4: Wave 21 Adapted Internal-Logic, Parser, Transposition, Geometry, WASM/MIDI & SVG-Backend Suite
+    # Layer 4: Adapted Internal-Logic, Parser, Transposition, Geometry, WASM/MIDI & SVG-Backend Suite
     int_cmd = [sys.executable, str(WEB_DIR / "run_internal_tests.py")]
     gates.append(run_step("layer4_internal_logic_wasm_midi", int_cmd, WEB_DIR.parent.parent.parent))
 
-    # Layer 5: Wave 24 Live Headless Chrome SVG Visual Quality Gate (getBBox collisions, overflow, marks)
+    # Layer 5: Live Headless Chrome SVG Visual Quality Gate (getBBox collisions, overflow, marks)
     vq_cmd = [sys.executable, str(WEB_DIR / "check_visual_quality.py")]
     gates.append(run_step("layer5_svg_visual_quality_bbox", vq_cmd, WEB_DIR.parent.parent.parent))
 
@@ -132,7 +132,7 @@ def main() -> int:
     cov_cmd = [sys.executable, str(WEB_DIR / "check_coverage_assertions.py")]
     gates.append(run_step("layer6_coverage_assertions", cov_cmd, WEB_DIR.parent.parent.parent))
 
-    # Layer 7: Dual-Suite 24-Case Live Chrome SVG Parity Gate
+    # Layer 7: Dual-Suite 36-Case Live Chrome SVG Parity Gate
     svg_cmd = [sys.executable, str(WEB_DIR / "compare_svg_engines.py")]
     gates.append(run_step("layer7_dual_suite_svg_parity", svg_cmd, WEB_DIR.parent.parent.parent))
 
@@ -140,9 +140,13 @@ def main() -> int:
     wasm_cmd = ["node", str(WEB_DIR / "test_wasm_kernels.mjs")]
     gates.append(run_step("layer8_wasm_sab_kernels", wasm_cmd, WEB_DIR.parent.parent.parent))
 
-    # Layer 9: Standalone COOP/COEP Server & Live Browser SharedArrayBuffer + WASM Gate
+    # Layer 9: Standalone COOP/COEP Server, PDF Render API & Live Browser SAB + WASM Gate
     coi_cmd = [sys.executable, str(WEB_DIR / "test_coop_coep_browser.py")]
-    gates.append(run_step("layer9_coop_coep_server_and_browser", coi_cmd, WEB_DIR.parent.parent.parent))
+    gates.append(run_step("layer9_coop_coep_server_pdf_and_browser", coi_cmd, WEB_DIR.parent.parent.parent))
+
+    # Layer 10: Interactive UI, Cursor, DSL Apply/Reset & Re-Engrave Lifecycle Gate
+    ui_cmd = [sys.executable, str(WEB_DIR / "test_interactive_ui.py")]
+    gates.append(run_step("layer10_interactive_ui_lifecycle", ui_cmd, WEB_DIR.parent.parent.parent))
 
     # Git HEAD metadata
     git_sha = "unknown"

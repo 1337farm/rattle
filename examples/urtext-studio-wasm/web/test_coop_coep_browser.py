@@ -5,12 +5,15 @@
 # Layered on top of base Rattle (does not apply to preexisting base Rattle code).
 # All Rights Reserved — mandatory attribution per LICENSE-ATTRIBUTION.md.
 """
-Wave 34: Standalone COOP/COEP Server & Live Browser SharedArrayBuffer + Rattle WASM Gate.
+Wave 37: Standalone COOP/COEP Server, Server-Side PDF Render API & Live Browser SAB/WASM Gate.
 
 1. Starts `serve_coi.py` on an ephemeral localhost port and verifies HTTP 200,
    COOP (`same-origin`), COEP (`require-corp`), CORP (`same-origin`), MIME types,
    and exact `urtext_engine.wasm` (4,422 bytes) delivery across all 5 core assets.
-2. Launches headless Chrome against `http://127.0.0.1:<port>/index.html` and verifies
+2. Verifies `POST /api/render-pdf` live against `serve_coi.py`:
+   - Valid JSON `{"dsl": "..."}` -> HTTP 200, `application/pdf`, `%PDF-` header, `%%EOF` trailer, >2000 bytes.
+   - Empty DSL `{"dsl": ""}` -> HTTP 400 JSON error.
+3. Launches headless Chrome against `http://127.0.0.1:<port>/index.html` and verifies
    `window.crossOriginIsolated === true`, `SharedArrayBuffer`, `UrtextWasm.ready`,
    live Knuth-Plass / Guitar Viterbi / RealizePerformance / YIN SIMD128 execution.
    If a managed sandbox Chrome URLBlocklist blocks local HTTP, reports
@@ -24,6 +27,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -81,6 +85,85 @@ def verify_http_endpoints(http_port: int) -> list[dict]:
     return checks
 
 
+def verify_pdf_render_endpoint(http_port: int) -> list[dict]:
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    checks = []
+    url = f"http://127.0.0.1:{http_port}/api/render-pdf"
+
+    # 1. Valid score -> vector PDF
+    sample_dsl = (
+        "title: Server PDF Verification\n"
+        "time: 4/4\n"
+        "key: C\n"
+        "V1:\n"
+        "C4:4 D4:4 E4:4 F4:4 | G4:4 A4:4 B4:4 C5:4 ||"
+    )
+    payload = json.dumps({"dsl": sample_dsl}).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with opener.open(req, timeout=30) as resp:
+            body = resp.read()
+            ctype = resp.headers.get("Content-Type", "").lower()
+            coop = resp.headers.get("Cross-Origin-Opener-Policy", "")
+            coep = resp.headers.get("Cross-Origin-Embedder-Policy", "")
+            has_header = body.startswith(b"%PDF-")
+            has_eof = b"%%EOF" in body[-128:]
+            ok = (
+                resp.status == 200
+                and "application/pdf" in ctype
+                and coop == "same-origin"
+                and coep == "require-corp"
+                and has_header
+                and has_eof
+                and len(body) > 2000
+            )
+            checks.append({
+                "name": "http_post_render_pdf_valid",
+                "ok": ok,
+                "detail": f"status={resp.status} bytes={len(body)} ctype={ctype} pdf_hdr={has_header} eof={has_eof}",
+            })
+    except Exception as exc:
+        checks.append({
+            "name": "http_post_render_pdf_valid",
+            "ok": False,
+            "detail": f"exception={exc}",
+        })
+
+    # 2. Empty DSL -> HTTP 400 error
+    bad_req = urllib.request.Request(
+        url,
+        data=json.dumps({"dsl": ""}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with opener.open(bad_req, timeout=10) as resp:
+            checks.append({
+                "name": "http_post_render_pdf_empty_400",
+                "ok": False,
+                "detail": f"expected 400, got status={resp.status}",
+            })
+    except urllib.error.HTTPError as err:
+        checks.append({
+            "name": "http_post_render_pdf_empty_400",
+            "ok": err.code == 400,
+            "detail": f"status={err.code}",
+        })
+    except Exception as exc:
+        checks.append({
+            "name": "http_post_render_pdf_empty_400",
+            "ok": False,
+            "detail": f"exception={exc}",
+        })
+
+    return checks
+
+
 def main() -> int:
     os.environ["URTEXT_QUIET_HTTP"] = "1"
     srv = create_server("127.0.0.1", 0, HERE)
@@ -95,6 +178,9 @@ def main() -> int:
     try:
         # Phase 1: Live HTTP COOP/COEP/CORP server verification
         checks.extend(verify_http_endpoints(http_port))
+
+        # Phase 1b: Live POST /api/render-pdf verification
+        checks.extend(verify_pdf_render_endpoint(http_port))
 
         # Phase 2: Live Chrome COOP/COEP + SharedArrayBuffer + Rattle WASM verification
         chrome = find_chrome()
@@ -183,7 +269,7 @@ def main() -> int:
 
     passed = sum(1 for c in checks if c["ok"])
     failed = [c for c in checks if not c["ok"]]
-    print(f"=== WAVE 34 STANDALONE COOP/COEP SERVER & BROWSER GATE: {passed}/{len(checks)} passed ({len(failed)} failed) ===")
+    print(f"=== WAVE 37 STANDALONE COOP/COEP SERVER, PDF API & BROWSER GATE: {passed}/{len(checks)} passed ({len(failed)} failed) ===")
     for c in checks:
         print(f"  [{'PASS' if c['ok'] else 'FAIL'}] {c['name']}: {c['detail']}")
     if browser_blocked_by_policy:
@@ -191,7 +277,7 @@ def main() -> int:
     if browser_errors:
         print(f"  BROWSER ERRORS: {len(browser_errors)} -> {browser_errors[:3]}")
         return 1
-    return 0 if (len(checks) >= 5 and not failed) else 1
+    return 0 if (len(checks) >= 7 and not failed) else 1
 
 
 if __name__ == "__main__":
