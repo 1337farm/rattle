@@ -107,7 +107,7 @@
     const fifths = KEY_FIFTHS[meta.key] != null ? KEY_FIFTHS[meta.key] : 0;
     const timeNum = meta.timeNum || 4;
     const timeDen = meta.timeDen || 4;
-    const measureCount = score.measureCount || (voices[0] ? voices[0].voice.measures.length : 0);
+    const measureCount = (score && score.measureCount) || (voices[0] ? voices[0].voice.measures.length : 0);
 
     const out = [];
     out.push('<?xml version="1.0" encoding="UTF-8"?>');
@@ -182,7 +182,7 @@
     const keySig = fifths === 0 ? '0' : (fifths > 0 ? `${fifths}s` : `${Math.abs(fifths)}f`);
     const timeNum = meta.timeNum || 4;
     const timeDen = meta.timeDen || 4;
-    const measureCount = score.measureCount || (voices[0] ? voices[0].voice.measures.length : 0);
+    const measureCount = (score && score.measureCount) || (voices[0] ? voices[0].voice.measures.length : 0);
 
     const out = [];
     out.push('<?xml version="1.0" encoding="UTF-8"?>');
@@ -214,13 +214,13 @@
             out.push(`          <rest dur="${dur}"${dotsAttr}/>`);
           } else if (ev.pitches.length === 1) {
             const pp = pitchParts(ev.pitches[0]);
-            const acc = pp.alter === 1 ? ' accid="s"' : (pp.alter === -1 ? ' accid="f"' : '');
+            const acc = pp.alter === 1 ? ' accid="s"' : (pp.alter === -1 ? ' accid="f"' : (pp.alter >= 2 ? ' accid="ss"' : (pp.alter <= -2 ? ' accid="ff"' : '')));
             out.push(`          <note pname="${pp.step.toLowerCase()}" oct="${pp.octave}" dur="${dur}"${dotsAttr}${acc}/>`);
           } else {
             out.push(`          <chord dur="${dur}"${dotsAttr}>`);
             for (const p of ev.pitches) {
               const pp = pitchParts(p);
-              const acc = pp.alter === 1 ? ' accid="s"' : (pp.alter === -1 ? ' accid="f"' : '');
+              const acc = pp.alter === 1 ? ' accid="s"' : (pp.alter === -1 ? ' accid="f"' : (pp.alter >= 2 ? ' accid="ss"' : (pp.alter <= -2 ? ' accid="ff"' : '')));
               out.push(`            <note pname="${pp.step.toLowerCase()}" oct="${pp.octave}"${acc}/>`);
             }
             out.push('          </chord>');
@@ -379,8 +379,9 @@
           staffNotes.get(st).push(child);
         }
         if (staffNotes.size === 0) {
-          if (!staffMeasureMap.has('1')) staffMeasureMap.set('1', []);
-          staffMeasureMap.get('1').push(`r:${beatType === '4' && beats === '4' ? '1' : '2'}`);
+          const restTok = `r:${beatType === '4' && beats === '4' ? '1' : '2'}`;
+          if (staffMeasureMap.size === 0) staffMeasureMap.set('1', []);
+          for (const [, list] of staffMeasureMap.entries()) list.push(restTok);
           continue;
         }
         for (const [st, notes] of staffNotes.entries()) {
@@ -546,13 +547,13 @@
     }
     const numTracks = (data[10] << 8) | data[11];
     const ppq = ((data[12] << 8) | data[13]) || 480;
-    let pos = 8 + ((data[4] << 24) | (data[5] << 16) | (data[6] << 8) | data[7]);
+    let pos = 8 + (((data[4] << 24) | (data[5] << 16) | (data[6] << 8) | data[7]) >>> 0);
     let bpm = 90;
     const voiceNotes = [];
 
     for (let t = 0; t < numTracks && pos + 8 <= data.length; t++) {
       const tag = String.fromCharCode(data[pos], data[pos + 1], data[pos + 2], data[pos + 3]);
-      const len = (data[pos + 4] << 24) | (data[pos + 5] << 16) | (data[pos + 6] << 8) | data[pos + 7];
+      const len = ((data[pos + 4] << 24) | (data[pos + 5] << 16) | (data[pos + 6] << 8) | data[pos + 7]) >>> 0;
       pos += 8;
       const end = Math.min(data.length, pos + len);
       if (tag !== 'MTrk') { pos = end; continue; }
@@ -575,6 +576,7 @@
         else { status = running; }
 
         if (status === 0xFF) {
+          if (pos >= end) break;
           const metaType = data[pos++];
           let mlen = 0;
           while (pos < end) {
@@ -582,6 +584,7 @@
             mlen = (mlen << 7) | (b & 0x7F);
             if (!(b & 0x80)) break;
           }
+          if (mlen < 0 || pos + mlen > end) break;
           if (metaType === 0x51 && mlen === 3 && pos + 3 <= end) {
             const us = (data[pos] << 16) | (data[pos + 1] << 8) | data[pos + 2];
             if (us > 0) bpm = Math.round(60000000 / us);
@@ -597,8 +600,10 @@
           pos += slen;
         } else {
           const hi = status & 0xF0;
+          const need = (hi === 0xC0 || hi === 0xD0) ? 1 : 2;
+          if (pos + need > end) break;
           const d1 = data[pos++];
-          const d2 = (hi === 0xC0 || hi === 0xD0) ? 0 : data[pos++];
+          const d2 = need === 1 ? 0 : data[pos++];
           if (hi === 0x90 && d2 > 0) {
             active.set(d1, tick);
           } else if (hi === 0x80 || (hi === 0x90 && d2 === 0)) {

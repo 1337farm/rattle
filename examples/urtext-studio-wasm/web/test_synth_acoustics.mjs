@@ -100,5 +100,70 @@ for (const [id, midi] of tests) {
   }
 }
 
+// Wave 58: playNote cache-key isolation, fpDrop envelope continuity, durBucket ceiling, and LRU eviction
+{
+  const gainEvents = [];
+  const createdBufs = [];
+  const mockCtx = {
+    sampleRate: sr,
+    createBuffer(ch, len, sRate) {
+      const data = new Float32Array(len);
+      const buf = { length: len, sampleRate: sRate, getChannelData: () => data };
+      createdBufs.push(buf);
+      return buf;
+    },
+    createBufferSource() {
+      return {
+        buffer: null,
+        connect(n) { return n; },
+        disconnect() {},
+        start() {},
+        stop() {},
+        onended: null,
+      };
+    },
+    createGain() {
+      const ev = [];
+      gainEvents.push(ev);
+      return {
+        gain: {
+          setValueAtTime(v, t) { ev.push(['set', v, t]); },
+          exponentialRampToValueAtTime(v, t) { ev.push(['exp', v, t]); },
+          linearRampToValueAtTime(v, t) { ev.push(['lin', v, t]); },
+        },
+        connect(n) { return n; },
+        disconnect() {},
+      };
+    },
+  };
+  S._bufferCache.clear();
+  S.playNote(mockCtx, {}, new Set(), { midi: 60, durSec: 0.6, instrument: 'violin', time: 1.0, volume: 0.8, opts: { fpDrop: false, brightness: 1.0, sustainScale: 1.0 } });
+  const afterNormal = createdBufs.length;
+  S.playNote(mockCtx, {}, new Set(), { midi: 60, durSec: 0.6, instrument: 'violin', time: 2.0, volume: 0.8, opts: { fpDrop: true, brightness: 1.0, sustainScale: 1.0 } });
+  assert.strictEqual(createdBufs.length, afterNormal + 1, 'fpDrop must not collide with non-fpDrop cache entry');
+  const fpEv = gainEvents[1];
+  const initGain = fpEv[0][1];
+  const holdGain = fpEv[2][1];
+  assert(holdGain < initGain * 0.4, `fpDrop holdGain jumped back up: init=${initGain} hold=${holdGain}`);
+
+  S.playNote(mockCtx, {}, new Set(), { midi: 60, durSec: 0.6, instrument: 'violin', time: 3.0, volume: 0.8, opts: { fpDrop: false, brightness: 1.4, sustainScale: 1.0 } });
+  assert.strictEqual(createdBufs.length, afterNormal + 2, 'brightness must not collide in cache');
+
+  // Verify durBucket ceiling prevents truncation on longer note in same bucket
+  S._bufferCache.clear();
+  S.playNote(mockCtx, {}, new Set(), { midi: 64, durSec: 0.30, instrument: 'modal-piano', time: 0, volume: 0.7, opts: { gate: 1.0 } });
+  const lenAt030 = createdBufs[createdBufs.length - 1].length;
+  assert(lenAt030 >= Math.floor(0.50 * sr), `durBucket ceiling too short for 0.30s (ceil 0.50s): len=${lenAt030}`);
+
+  // Verify LRU keeps hot key alive
+  const keys = Array.from(S._bufferCache.keys());
+  S._bufferCache.set('cold_dummy', { length: 1 });
+  S.playNote(mockCtx, {}, new Set(), { midi: 64, durSec: 0.30, instrument: 'modal-piano', time: 0, volume: 0.7, opts: { gate: 1.0 } });
+  const newestKey = Array.from(S._bufferCache.keys()).pop();
+  assert.strictEqual(newestKey, keys[0], 'Cache hit must refresh LRU recency');
+  S._bufferCache.clear();
+  console.log('playNote       cache/fpDrop/LRU/ceiling | PASS (isolated keys, fpDrop hold, O(1) LRU, durBucket ceil)');
+}
+
 console.log(`\n=== SYNTH ACOUSTIC GATE: ${tests.length - failures}/${tests.length} passed (${failures} failures) ===`);
 if (failures > 0) process.exit(1);

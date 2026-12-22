@@ -23,7 +23,7 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res.status === 0) return res;
+        if (res.status === 0 || res.status === 204 || res.status === 205 || res.status === 304) return res;
         const headers = new Headers(res.headers);
         headers.set("Cross-Origin-Opener-Policy", "same-origin");
         headers.set("Cross-Origin-Embedder-Policy", "require-corp");

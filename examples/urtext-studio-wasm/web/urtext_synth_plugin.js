@@ -725,6 +725,10 @@
       const atkSamples = Math.max(32, Math.floor(sampleRate * 0.014));
       const relSamples = Math.max(48, Math.floor(sampleRate * 0.06));
       const chiffLen = Math.min(n, Math.floor(sampleRate * 0.022));
+      const invAtk = 1 / atkSamples;
+      const invRel = 1 / relSamples;
+      const relStart = n - relSamples;
+      const invChiff = chiffLen > 0 ? 1 / chiffLen : 0;
       const rng = mulberry32(midi * 4099 + 7);
       let chiffLp = 0;
 
@@ -737,14 +741,17 @@
         }
         if (i < chiffLen) {
           chiffLp = chiffLp * 0.7 + (rng() * 2 - 1) * 0.3;
-          s += chiffLp * 0.22 * (1 - i / chiffLen);
+          s += chiffLp * 0.22 * (1 - i * invChiff);
         }
         let env = 1.0;
-        if (i < atkSamples) env = i / atkSamples;
-        else if (i > n - relSamples) env = Math.max(0, (n - i) / relSamples);
+        if (i < atkSamples) env = i * invAtk;
+        else if (i > relStart) {
+          const rem = (n - i) * invRel;
+          env = rem > 0 ? rem : 0;
+        }
         out[i] = s * env * 0.22;
       }
-      return out;
+      return applyTailFade(out, sampleRate, 24);
     },
   };
 
@@ -925,21 +932,30 @@
       const sustainScale = opts.sustainScale != null ? opts.sustainScale : 1.0;
       const safeDur = Math.max(gate < 0.55 ? 0.06 : 0.1, durSec * gate);
 
-      const velBucket = Math.round(clamp(volume, 0.1, 1.4) * 5);
-      const durBucket = Math.min(20, Math.max(1, Math.round(safeDur * 4)));
-      const cacheKey = `${plugin.id}|${midi}|${velBucket}|${durBucket}|${sampleRate}`;
+      const velClamped = clamp(volume, 0.1, 1.4);
+      const velBucket = Math.round(velClamped * 5);
+      const durBucket = Math.min(20, Math.max(1, Math.ceil(safeDur * 4)));
+      const renderDur = durBucket < 20 ? Math.max(safeDur, durBucket * 0.25) : safeDur;
+      const brBucket = Math.round(clamp(brightness, 0.3, 1.8) * 10);
+      const susBucket = Math.round(clamp(sustainScale, 0.4, 1.8) * 5);
+      const fpFlag = opts.fpDrop ? 1 : 0;
+      const cacheKey = `${plugin.id}|${midi}|${velBucket}|${durBucket}|${brBucket}|${susBucket}|${fpFlag}|${sampleRate}`;
 
       let audioBuf = this._bufferCache.get(cacheKey);
-      if (!audioBuf) {
+      if (audioBuf) {
+        // Refresh recency for true O(1) LRU eviction
+        this._bufferCache.delete(cacheKey);
+        this._bufferCache.set(cacheKey, audioBuf);
+      } else {
         const pcm = plugin.renderVoice({
           freq: midiToFreq(midi),
           midi,
-          velocity: clamp(volume, 0.1, 1.4),
-          durSec: safeDur,
+          velocity: velClamped,
+          durSec: renderDur,
           sampleRate,
           brightness,
           sustainScale,
-          fpDrop: Boolean(opts.fpDrop),
+          fpDrop: Boolean(fpFlag),
         });
         audioBuf = ctx.createBuffer(1, pcm.length, sampleRate);
         audioBuf.getChannelData(0).set(pcm);
@@ -959,11 +975,12 @@
 
       const rel = opts.releaseSec != null ? opts.releaseSec : 0.14;
       const tEnd = time + safeDur + rel;
+      const holdGain = fpFlag ? effGain * 0.28 : effGain;
       gain.gain.setValueAtTime(effGain, time);
-      if (opts.fpDrop) {
-        gain.gain.exponentialRampToValueAtTime(Math.max(0.001, effGain * 0.28), time + Math.min(0.12, safeDur * 0.5));
+      if (fpFlag) {
+        gain.gain.exponentialRampToValueAtTime(Math.max(0.001, holdGain), time + Math.min(0.12, safeDur * 0.5));
       }
-      gain.gain.setValueAtTime(Math.max(0.001, effGain), Math.max(time + 0.02, time + safeDur));
+      gain.gain.setValueAtTime(Math.max(0.001, holdGain), Math.max(time + 0.02, time + safeDur));
       gain.gain.exponentialRampToValueAtTime(0.0002, tEnd);
       gain.gain.linearRampToValueAtTime(0, tEnd + 0.01);
 

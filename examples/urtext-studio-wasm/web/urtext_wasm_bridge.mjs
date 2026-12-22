@@ -29,6 +29,7 @@ export class UrtextWasmEngine {
     this._pendingJobs = new Map();
     this._waitLoopRunning = false;
     this._commitListeners = new Set();
+    this._kpQueue = Promise.resolve();
 
     // 5-frame rolling median buffer for bowed-string / guitar vibrato smoothing
     this._hzRing = [];
@@ -89,7 +90,10 @@ export class UrtextWasmEngine {
     return new Promise((resolve) => {
       try {
         const w = new Worker(workerUrl, { type: 'module' });
-        const timeout = setTimeout(() => resolve(false), 3000);
+        const timeout = setTimeout(() => {
+          try { w.terminate(); } catch (_e) { /* ignore */ }
+          resolve(false);
+        }, 3000);
         w.onmessage = (ev) => {
           const msg = ev.data || {};
           if (msg.type === 'ready') {
@@ -102,6 +106,7 @@ export class UrtextWasmEngine {
           }
           if (msg.type === 'error' && !this.workerActive) {
             clearTimeout(timeout);
+            try { w.terminate(); } catch (_e) { /* ignore */ }
             resolve(false);
             return;
           }
@@ -112,9 +117,18 @@ export class UrtextWasmEngine {
             else res(msg);
           }
         };
-        w.onerror = () => {
+        w.onerror = (err) => {
           clearTimeout(timeout);
-          resolve(false);
+          if (!this.workerActive) {
+            try { w.terminate(); } catch (_e) { /* ignore */ }
+            resolve(false);
+            return;
+          }
+          this.workerActive = false;
+          for (const [, pending] of this._pendingJobs.entries()) {
+            pending.rej(new Error((err && err.message) || 'WASM worker runtime error'));
+          }
+          this._pendingJobs.clear();
         };
         w.postMessage({ type: 'init', wasmBytes, memory: this.memory });
       } catch (_err) {
@@ -239,20 +253,26 @@ export class UrtextWasmEngine {
   /**
    * Async Worker-offloaded Knuth-Plass DP (Zero-rAF SAB commit).
    */
-  async solveKnuthPlassAsync(measureModels, contentWidth, preFirstW, preContW) {
+  solveKnuthPlassAsync(measureModels, contentWidth, preFirstW, preContW) {
     const n = measureModels.length;
-    if (!this.ready || n === 0 || n > 256) return null;
-    if (!this.workerActive) return this.solveKnuthPlass(measureModels, contentWidth, preFirstW, preContW);
-    const kpIn = this.views.kpIn;
-    for (let i = 0; i < n; i++) {
-      kpIn[i * 2] = measureModels[i].idealW;
-      kpIn[i * 2 + 1] = measureModels[i].minW;
-    }
-    const done = await this.dispatchWorkerJob('solve_knuth_plass', [n, contentWidth, preFirstW, preContW]);
-    const prevBreak = new Int32Array(n + 1);
-    prevBreak.set(this.views.kpPrev.subarray(0, n + 1));
-    this.stats.kpUs = done.us;
-    return prevBreak;
+    if (!this.ready || n === 0 || n > 256) return Promise.resolve(null);
+    const run = async () => {
+      if (!this.workerActive) return this.solveKnuthPlass(measureModels, contentWidth, preFirstW, preContW);
+      const kpIn = this.views.kpIn;
+      for (let i = 0; i < n; i++) {
+        kpIn[i * 2] = measureModels[i].idealW;
+        kpIn[i * 2 + 1] = measureModels[i].minW;
+      }
+      const done = await this.dispatchWorkerJob('solve_knuth_plass', [n, contentWidth, preFirstW, preContW]);
+      const prevBreak = new Int32Array(n + 1);
+      prevBreak.set(this.views.kpPrev.subarray(0, n + 1));
+      this.stats.kpUs = done.us;
+      return prevBreak;
+    };
+    // Serialize SAB kpIn/kpPrev access across concurrent calls
+    const next = this._kpQueue.then(run, run);
+    this._kpQueue = next.catch(() => {});
+    return next;
   }
 
   /**
@@ -457,6 +477,23 @@ export class UrtextWasmEngine {
     const v = this.exports.signal_commit(0);
     this.stats.signalVersion = v;
     return v;
+  }
+
+  /**
+   * Cleanly tear down worker thread, waitAsync loop, and pending promises.
+   */
+  dispose() {
+    this._waitLoopRunning = false;
+    this.workerActive = false;
+    if (this._worker) {
+      try { this._worker.terminate(); } catch (_e) { /* ignore */ }
+      this._worker = null;
+    }
+    for (const [, pending] of this._pendingJobs.entries()) {
+      pending.rej(new Error('UrtextWasmEngine disposed'));
+    }
+    this._pendingJobs.clear();
+    this._commitListeners.clear();
   }
 }
 

@@ -31,11 +31,15 @@ class UrtextMicSabProcessor extends AudioWorkletProcessor {
     const ch = input[0];
     const n = ch.length;
     const cap = this.pcm.length;
-    if (n > 0 && n <= cap) {
+    if (n > 0) {
       // Lock-free seqlock: odd during in-place slide/write, even once coherent
       Atomics.add(this.ctrl, 4, 1);
-      this.pcm.copyWithin(0, n, cap);
-      this.pcm.set(ch, cap - n);
+      if (n < cap) {
+        this.pcm.copyWithin(0, n, cap);
+        this.pcm.set(ch, cap - n);
+      } else {
+        this.pcm.set(ch.subarray(n - cap), 0);
+      }
       Atomics.add(this.ctrl, 4, 1);
     }
     return true;
