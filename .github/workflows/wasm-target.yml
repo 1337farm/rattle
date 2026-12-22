@@ -19,10 +19,9 @@ on:
       - "examples/urtext-studio-wasm/**"
       - "scripts/build-wasm-target.sh"
       - ".github/workflows/wasm-target.yml"
-    paths-ignore:
-      - "**/*.md"
-      - "**/parity_report.json"
-      - "**/svg_parity_diff.json"
+      - "!**/*.md"
+      - "!**/parity_report.json"
+      - "!**/svg_parity_diff.json"
   pull_request:
     paths:
       - "plugins/wasm-backend/**"
@@ -33,10 +32,9 @@ on:
       - "examples/urtext-studio-wasm/**"
       - "scripts/build-wasm-target.sh"
       - ".github/workflows/wasm-target.yml"
-    paths-ignore:
-      - "**/*.md"
-      - "**/parity_report.json"
-      - "**/svg_parity_diff.json"
+      - "!**/*.md"
+      - "!**/parity_report.json"
+      - "!**/svg_parity_diff.json"
   workflow_dispatch:
     inputs:
       run_full_bazel_build:

@@ -25,10 +25,9 @@ on:
       - feat/wasm-target
     paths:
       - "examples/urtext-studio-wasm/**"
-    paths-ignore:
-      - "**/*.md"
-      - "**/parity_report.json"
-      - "**/svg_parity_diff.json"
+      - "!**/*.md"
+      - "!**/parity_report.json"
+      - "!**/svg_parity_diff.json"
   schedule:
     - cron: "0 6 * * *"
   workflow_dispatch:
