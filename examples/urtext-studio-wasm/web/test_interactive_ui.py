@@ -232,7 +232,7 @@ def main() -> int:
 
                 // 12. Pluggable physical-modeling synth registry + runtime hot-swap
                 const S = window.UrtextSynth;
-                const builtIns = ['modal-piano', 'karplus-guitar', 'bowed-strings', 'baroque-organ'];
+                const builtIns = ['modal-piano', 'violin', 'bassoon', 'karplus-guitar', 'bowed-strings', 'baroque-organ'];
                 const rmsVals = [];
                 let allFinite = Boolean(S);
                 if (S) {
@@ -274,6 +274,30 @@ def main() -> int:
                     add('synth_plugin_registry_and_hot_swap', false, 'UrtextSynth missing');
                 }
 
+                // 13. Multi-staff Violin & Bassoon Duo preset + per-part instrument routing
+                const presetSel = document.getElementById('score-select');
+                presetSel.value = 'violin_bassoon_duo';
+                presetSel.dispatchEvent(new Event('change', { bubbles: true }));
+                const duoSvg = document.querySelector('#score-viewport svg');
+                const partLabels = duoSvg ? Array.from(duoSvg.querySelectorAll('text[data-part-name]')).map(t => t.getAttribute('data-part-name')) : [];
+                const staff0Notes = document.querySelectorAll('#score-viewport svg .note-group[data-staff="0"]').length;
+                const staff1Notes = document.querySelectorAll('#score-viewport svg .note-group[data-staff="1"]').length;
+                const duoParsed = A.parseScoreDSL(document.getElementById('dsl-editor').value, 0);
+                const r0 = S ? S.resolveForStaff(duoParsed.meta, 0)?.id : null;
+                const r1 = S ? S.resolveForStaff(duoParsed.meta, 1)?.id : null;
+                let ovOk = false;
+                if (S) {
+                    S.setPartOverride(1, 'baroque-organ');
+                    ovOk = S.resolveForStaff(duoParsed.meta, 0)?.id === 'violin' && S.resolveForStaff(duoParsed.meta, 1)?.id === 'baroque-organ';
+                    S.clearPartOverrides();
+                    ovOk = ovOk && S.resolveForStaff(duoParsed.meta, 1)?.id === 'bassoon';
+                }
+                add(
+                    'multi_staff_violin_bassoon_per_part_routing',
+                    partLabels.includes('Violin') && partLabels.includes('Bassoon') && staff0Notes > 20 && staff1Notes > 20 && r0 === 'violin' && r1 === 'bassoon' && ovOk,
+                    `parts=${partLabels.slice(0,2).join('+')} s0=${staff0Notes} s1=${staff1Notes} routed=${r0}+${r1} ovOk=${ovOk}`
+                );
+
                 return out;
             })()""")
 
@@ -294,7 +318,7 @@ def main() -> int:
     if browser_errors:
         print(f"  BROWSER ERRORS: {len(browser_errors)} -> {browser_errors[:3]}")
         return 1
-    return 0 if (len(checks) == 12 and not failed) else 1
+    return 0 if (len(checks) == 13 and not failed) else 1
 
 
 if __name__ == "__main__":

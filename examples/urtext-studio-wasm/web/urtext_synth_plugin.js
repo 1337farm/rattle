@@ -4,7 +4,9 @@
 // Layered on top of base Rattle (does not apply to preexisting base Rattle code).
 // All Rights Reserved — mandatory attribution per LICENSE-ATTRIBUTION.md.
 //
-// Wave 46: Pluggable Physical-Modeling Instrument Synthesizer Architecture.
+// Wave 46-47: Pluggable Physical-Modeling Instrument Synthesizer Architecture
+// with Per-Staff / Multi-Part Instrument Routing (Solo Violin, Bassoon, Modal Piano,
+// Karplus-Strong Guitar, Bowed Strings, Baroque Pipe Organ).
 // Zero dependencies, zero sample blobs, zero rAF, works identically on file:// and COOP/COEP http://.
 //
 // Plugin contract:
@@ -26,7 +28,7 @@
     return 440 * Math.pow(2, (midi - 69) / 12);
   }
 
-  // Deterministic PRNG (Mulberry32) so waveguide excitation is 100% reproducible
+  // Deterministic PRNG (Mulberry32) so waveguide/reed excitation is 100% reproducible
   function mulberry32(seed) {
     let a = seed >>> 0;
     return function () {
@@ -35,6 +37,28 @@
       let t = Math.imul(a ^ (a >>> 15), 1 | a);
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Stateful biquad bandpass/peaking helper for acoustic body & woodwind formants
+  function makeBandpass(fc, Q, sampleRate) {
+    const f = clamp(fc, 40, sampleRate * 0.42);
+    const w0 = (2 * Math.PI * f) / sampleRate;
+    const alpha = Math.sin(w0) / (2 * Math.max(0.5, Q));
+    const a0 = 1 + alpha;
+    return {
+      b0: alpha / a0,
+      b1: 0,
+      b2: -alpha / a0,
+      a1: (-2 * Math.cos(w0)) / a0,
+      a2: (1 - alpha) / a0,
+      x1: 0, x2: 0, y1: 0, y2: 0,
+      step(x) {
+        const y = this.b0 * x + this.b1 * this.x1 + this.b2 * this.x2 - this.a1 * this.y1 - this.a2 * this.y2;
+        this.x2 = this.x1; this.x1 = x;
+        this.y2 = this.y1; this.y1 = y;
+        return y;
+      },
     };
   }
 
@@ -48,15 +72,13 @@
       const n = Math.floor(totalSec * sampleRate);
       const out = new Float32Array(n);
 
-      // Piano inharmonicity coefficient B scales with register
       const B = clamp(0.00011 * Math.pow(2, (midi - 48) / 18), 0.00005, 0.0022);
       const vel = clamp(velocity, 0.08, 1.4);
       const bright = clamp(brightness * (0.45 + vel * 0.65), 0.35, 1.8);
       const maxPartials = midi > 84 ? 6 : 10;
       const nyq = sampleRate * 0.45;
-      const detuneRatio = Math.pow(2, 0.7 / 1200); // ±0.7 cent unison warmth
+      const detuneRatio = Math.pow(2, 0.7 / 1200);
 
-      // Precompute partial parameters
       const partials = [];
       for (let k = 1; k <= maxPartials; k++) {
         const fk = k * freq * Math.sqrt(1 + B * k * k);
@@ -87,7 +109,6 @@
             : Math.sin(pr.w1 * i);
           s += pr.amp * env * pair;
         }
-        // Subtle felt hammer thump transient
         if (i < hammerLen) {
           const hEnv = Math.exp(-i / (hammerLen * 0.25));
           s += (rng() * 2 - 1) * 0.06 * vel * hEnv;
@@ -98,7 +119,157 @@
     },
   };
 
-  // 2. Karplus-Strong Classical Nylon Guitar (fractional delay waveguide + pluck comb + body resonance)
+  // 2. Solo Violin (Helmholtz bowed string + rosin transient + delayed vibrato + A0/B1/Bridge corpus formants)
+  const SoloViolinPlugin = {
+    id: 'violin',
+    name: 'Solo Violin',
+    category: 'bowed',
+    renderVoice({ freq, midi, velocity, durSec, sampleRate, brightness = 1.0 }) {
+      const totalSec = clamp(durSec + 0.24, 0.16, 4.5);
+      const n = Math.floor(totalSec * sampleRate);
+      const out = new Float32Array(n);
+
+      const vel = clamp(velocity, 0.12, 1.4);
+      const bright = clamp(brightness * (0.55 + vel * 0.55), 0.4, 1.7);
+      const atkSamples = Math.max(48, Math.floor(sampleRate * clamp(0.055 / Math.max(0.55, vel), 0.022, 0.085)));
+      const relSamples = Math.max(64, Math.floor(sampleRate * 0.13));
+      const rosinLen = Math.min(n, Math.floor(sampleRate * 0.045));
+      const rng = mulberry32(midi * 6271 + 43);
+
+      // Violin corpus resonances: A0 air (~278 Hz), B1 spruce-top (~515 Hz), Bridge hill (~2450 Hz)
+      const fA0 = makeBandpass(278, 5.0, sampleRate);
+      const fB1 = makeBandpass(515, 4.5, sampleRate);
+      const fBridge = makeBandpass(2450, 2.6, sampleRate);
+
+      const vibRate = 5.75;
+      const vibDepth = midi >= 72 ? 0.0055 : 0.0068; // ~9-12 cents expressive vibrato
+      const bowLpAlpha = clamp((freq * (3.2 + 2.8 * bright)) / sampleRate, 0.05, 0.55);
+
+      let phase = 0;
+      let lp = 0;
+      let rosinLp = 0;
+      for (let i = 0; i < n; i++) {
+        const t = i / sampleRate;
+        const vibEnv = clamp((t - 0.11) / 0.20, 0, 1);
+        const fInst = freq * (1 + vibEnv * vibDepth * Math.sin(2 * Math.PI * vibRate * t));
+        phase = (phase + fInst / sampleRate) % 1;
+
+        // Asymmetric Helmholtz stick-slip wave (rounded sawtooth via bow-hair slip)
+        const saw = 2 * phase - 1;
+        const helmholtz = saw - 0.18 * Math.sin(2 * Math.PI * phase) + 0.08 * Math.sin(4 * Math.PI * phase);
+        lp += bowLpAlpha * (helmholtz - lp);
+
+        // Subtle bow-hair rosin scrape during attack & steady bow pressure
+        let rosin = 0;
+        if (i < rosinLen) {
+          rosinLp = rosinLp * 0.55 + (rng() * 2 - 1) * 0.45;
+          rosin = rosinLp * 0.14 * (1 - i / rosinLen);
+        } else {
+          rosinLp = rosinLp * 0.72 + (rng() * 2 - 1) * 0.28;
+          rosin = rosinLp * 0.018 * bright;
+        }
+
+        const exc = lp + rosin;
+        const body = exc * 0.42
+          + fA0.step(exc) * 0.46
+          + fB1.step(exc) * 0.52
+          + fBridge.step(exc) * (0.48 * bright);
+
+        let env = 1.0;
+        if (i < atkSamples) {
+          const u = i / atkSamples;
+          env = u * u * (3 - 2 * u); // smooth S-curve bow catch
+        } else if (i > n - relSamples) {
+          env = Math.max(0, (n - i) / relSamples);
+        }
+        out[i] = clamp(body * env * 0.44, -0.98, 0.98);
+      }
+      return out;
+    },
+  };
+
+  // 3. Bassoon (Double-reed conical-bore physical model + 465 Hz & 1180 Hz woodwind formants)
+  const BassoonPlugin = {
+    id: 'bassoon',
+    name: 'Bassoon',
+    category: 'wind',
+    renderVoice({ freq, midi, velocity, durSec, sampleRate, brightness = 1.0 }) {
+      const totalSec = clamp(durSec + 0.18, 0.16, 4.5);
+      const n = Math.floor(totalSec * sampleRate);
+      const out = new Float32Array(n);
+
+      const vel = clamp(velocity, 0.12, 1.4);
+      const bright = clamp(brightness * (0.5 + vel * 0.52), 0.35, 1.55);
+      const atkSamples = Math.max(36, Math.floor(sampleRate * clamp(0.032 / Math.max(0.6, vel), 0.015, 0.048)));
+      const relSamples = Math.max(48, Math.floor(sampleRate * 0.085));
+      const chiffLen = Math.min(n, Math.floor(sampleRate * 0.028));
+      const rng = mulberry32(midi * 8191 + 97);
+
+      // Characteristic bassoon nasal/woody formants: F1 ~465 Hz (core warmth), F2 ~1180 Hz (double-reed edge)
+      const f1 = makeBandpass(465, 3.4, sampleRate);
+      const f2 = makeBandpass(1180, 3.1, sampleRate);
+      const lowRollAlpha = clamp((2400 * bright) / sampleRate, 0.08, 0.42);
+      const nyq = sampleRate * 0.42;
+
+      // Precompute conical-bore harmonic weights (strong 2nd/3rd/4th partials, warm fundamental)
+      const maxH = midi < 48 ? 12 : 9;
+      const harmonics = [];
+      for (let k = 1; k <= maxH; k++) {
+        const fk = k * freq;
+        if (fk >= nyq) break;
+        // Bassoon spectral envelope peaks around harmonics 2-4 in low register
+        const regBoost = (k === 2 || k === 3) ? 1.25 : (k === 4 ? 0.92 : 1.0);
+        const amp = (regBoost / Math.pow(k, 1.18 / Math.max(0.65, bright)));
+        harmonics.push({ mult: k, amp });
+      }
+
+      const vibRate = 4.9;
+      const vibDepth = 0.0032; // subtle wind vibrato (~5.5 cents)
+      const reedDrive = 1.15 + vel * 0.85;
+
+      let phase = 0;
+      let lp = 0;
+      let chiffLp = 0;
+      for (let i = 0; i < n; i++) {
+        const t = i / sampleRate;
+        const vibEnv = clamp((t - 0.18) / 0.25, 0, 1);
+        const fInst = freq * (1 + vibEnv * vibDepth * Math.sin(2 * Math.PI * vibRate * t));
+        phase = (phase + fInst / sampleRate) % 1;
+
+        // Conical-bore harmonic sum + double-reed soft-clipping nonlinearity
+        let bore = 0;
+        const twoPiP = 2 * Math.PI * phase;
+        for (let h = 0; h < harmonics.length; h++) {
+          bore += harmonics[h].amp * Math.sin(twoPiP * harmonics[h].mult);
+        }
+        const reed = Math.tanh(bore * reedDrive * 0.42);
+
+        // Subtle double-reed tonguing chiff on onset
+        let chiff = 0;
+        if (i < chiffLen) {
+          chiffLp = chiffLp * 0.65 + (rng() * 2 - 1) * 0.35;
+          chiff = chiffLp * 0.16 * (1 - i / chiffLen);
+        }
+
+        const exc = reed + chiff;
+        const shaped = exc * 0.38
+          + f1.step(exc) * 0.82
+          + f2.step(exc) * (0.48 * bright);
+        lp += lowRollAlpha * (shaped - lp);
+
+        let env = 1.0;
+        if (i < atkSamples) {
+          env = i / atkSamples;
+        } else if (i > n - relSamples) {
+          env = Math.max(0, (n - i) / relSamples);
+        }
+        out[i] = clamp(lp * env * 0.56, -0.98, 0.98);
+      }
+      return out;
+    },
+  };
+
+  // 4. Karplus-Strong Classical Nylon Guitar (fractional delay waveguide + pluck comb + body resonance)
   const KarplusGuitarPlugin = {
     id: 'karplus-guitar',
     name: 'Karplus-Strong Guitar',
@@ -113,7 +284,6 @@
       const frac = period - bufLen;
       const delay = new Float32Array(bufLen + 2);
 
-      // Pluck excitation: band-limited noise + pluck-position comb filter (beta = 0.24)
       const rng = mulberry32(midi * 104729 + 31);
       const pluckDelay = Math.max(1, Math.floor(bufLen * 0.24));
       let lp = 0;
@@ -124,16 +294,13 @@
         lp = lp + exAlpha * (white - lp);
         delay[i] = lp;
       }
-      // Subtract delayed excitation to model pluck position along the string
       for (let i = bufLen - 1; i >= pluckDelay; i--) {
         delay[i] -= 0.72 * delay[i - pluckDelay];
       }
 
-      // Bridge reflection damping + stretch factor
       const loss = clamp(0.992 + 0.0055 * clamp(sustainScale, 0.5, 1.5) - (midi > 72 ? 0.002 : 0), 0.985, 0.9985);
       const blend = clamp(0.45 + 0.2 * (1 - clamp(bright, 0.4, 1.2) * 0.4), 0.35, 0.65);
 
-      // Simple acoustic guitar Helmholtz body resonator (~105 Hz)
       const bodyW = (2 * Math.PI * 105) / sampleRate;
       let b1 = 0, b2 = 0;
       const rBody = 0.985;
@@ -150,7 +317,6 @@
         delay[ptr] = filtered;
         ptr = nextPtr;
 
-        // Subtle body resonance blend
         const bodyOut = curr * 0.14 + cBody * b1 - r2Body * b2;
         b2 = b1;
         b1 = bodyOut;
@@ -160,7 +326,7 @@
     },
   };
 
-  // 3. Bowed String Ensemble (Helmholtz stick-slip sawtooth + vibrato + corpus warmth)
+  // 5. Bowed String Ensemble (Helmholtz stick-slip sawtooth + vibrato + corpus warmth)
   const BowedStringsPlugin = {
     id: 'bowed-strings',
     name: 'Bowed Strings',
@@ -173,7 +339,7 @@
       const atkSamples = Math.max(64, Math.floor(sampleRate * clamp(0.065 / Math.max(0.6, velocity), 0.025, 0.11)));
       const relSamples = Math.max(64, Math.floor(sampleRate * 0.16));
       const vibRate = 5.4;
-      const vibDepth = 0.007; // ~12 cents
+      const vibDepth = 0.007;
       const bright = clamp(brightness * (0.5 + velocity * 0.5), 0.35, 1.5);
       const cutAlpha = clamp((freq * (2.6 + 2.2 * bright)) / sampleRate, 0.03, 0.45);
 
@@ -202,7 +368,7 @@
     },
   };
 
-  // 4. Baroque Pipe Organ (Principal 8' + Octave 4' + Superoctave 2' + chiff onset)
+  // 6. Baroque Pipe Organ (Principal 8' + Octave 4' + Superoctave 2' + chiff onset)
   const BaroqueOrganPlugin = {
     id: 'baroque-organ',
     name: 'Baroque Pipe Organ',
@@ -250,12 +416,15 @@
   class SynthPluginRegistry {
     constructor() {
       this._plugins = new Map();
-      this._activeId = 'auto'; // 'auto' picks per-score instrument, or explicit plugin id
+      this._activeId = 'auto'; // 'auto' picks per-part/per-score instrument, or explicit plugin id
+      this._partOverrides = new Map(); // staffIdx -> pluginId
       this._bufferCache = new Map();
-      this._maxCache = 180;
+      this._maxCache = 240;
       this._listeners = new Set();
 
       this.register(ModalPianoPlugin);
+      this.register(SoloViolinPlugin);
+      this.register(BassoonPlugin);
       this.register(KarplusGuitarPlugin);
       this.register(BowedStringsPlugin);
       this.register(BaroqueOrganPlugin);
@@ -279,6 +448,9 @@
     unregister(id) {
       const ok = this._plugins.delete(id);
       if (this._activeId === id) this._activeId = 'auto';
+      for (const [si, pid] of this._partOverrides.entries()) {
+        if (pid === id) this._partOverrides.delete(si);
+      }
       this._bufferCache.clear();
       this._emit();
       return ok;
@@ -305,6 +477,31 @@
       return this._activeId;
     }
 
+    setPartOverride(staffIdx, pluginId) {
+      const idx = Number(staffIdx);
+      if (!Number.isInteger(idx) || idx < 0) return false;
+      if (!pluginId || pluginId === 'auto') {
+        this._partOverrides.delete(idx);
+        this._emit();
+        return true;
+      }
+      if (this._plugins.has(pluginId)) {
+        this._partOverrides.set(idx, pluginId);
+        this._emit();
+        return true;
+      }
+      return false;
+    }
+
+    getPartOverride(staffIdx) {
+      return this._partOverrides.get(Number(staffIdx)) || 'auto';
+    }
+
+    clearPartOverrides() {
+      this._partOverrides.clear();
+      this._emit();
+    }
+
     onChange(fn) {
       if (typeof fn === 'function') this._listeners.add(fn);
       return () => this._listeners.delete(fn);
@@ -316,25 +513,54 @@
       }
     }
 
-    resolvePlugin(scoreInstrument) {
-      if (this._activeId !== 'auto' && this._plugins.has(this._activeId)) {
-        return this._plugins.get(this._activeId);
+    resolvePluginByName(scoreInstrument) {
+      const raw = String(scoreInstrument || 'piano').trim().toLowerCase();
+      if (this._plugins.has(raw)) return this._plugins.get(raw);
+      if (raw.includes('bassoon') || raw.includes('fagott') || /\bbsn\b/.test(raw) || raw.startsWith('bsn.')) {
+        return this._plugins.get('bassoon') || this._plugins.get('modal-piano');
       }
-      const inst = String(scoreInstrument || 'piano').toLowerCase();
-      if (inst.includes('guitar') || inst.includes('harp') || inst.includes('lute')) {
+      if (raw.includes('violin') || raw.includes('fiddle') || /\bvln\b/.test(raw) || raw.startsWith('vln.')) {
+        return this._plugins.get('violin') || this._plugins.get('bowed-strings');
+      }
+      if (raw.includes('guitar') || raw.includes('harp') || raw.includes('lute') || /\bgt\.?\b/.test(raw)) {
         return this._plugins.get('karplus-guitar') || this._plugins.get('modal-piano');
       }
-      if (inst.includes('violin') || inst.includes('viola') || inst.includes('cello') || inst.includes('string')) {
-        return this._plugins.get('bowed-strings') || this._plugins.get('modal-piano');
+      if (raw.includes('viola') || raw.includes('cello') || raw.includes('string') || /\bvla\b|\bvc\b/.test(raw)) {
+        return this._plugins.get('bowed-strings') || this._plugins.get('violin');
       }
-      if (inst.includes('organ') || inst.includes('choir') || inst.includes('vocal')) {
+      if (raw.includes('organ') || raw.includes('choir') || raw.includes('vocal') || raw.includes('flute') || raw.includes('oboe') || raw.includes('clarinet') || /\bfl\b|\bob\b|\bcl\b/.test(raw)) {
         return this._plugins.get('baroque-organ') || this._plugins.get('modal-piano');
       }
       return this._plugins.get('modal-piano') || this._plugins.values().next().value;
     }
 
+    resolvePlugin(scoreInstrument) {
+      if (this._activeId !== 'auto' && this._plugins.has(this._activeId)) {
+        return this._plugins.get(this._activeId);
+      }
+      return this.resolvePluginByName(scoreInstrument);
+    }
+
+    resolveForStaff(scoreMeta, staffIdx = 0) {
+      const idx = Math.max(0, Number(staffIdx) || 0);
+      const partOv = this._partOverrides.get(idx);
+      if (partOv && this._plugins.has(partOv)) {
+        return this._plugins.get(partOv);
+      }
+      if (this._activeId !== 'auto' && this._plugins.has(this._activeId)) {
+        return this._plugins.get(this._activeId);
+      }
+      const meta = scoreMeta || {};
+      const instHint =
+        (Array.isArray(meta.instruments) && meta.instruments[idx]) ||
+        (Array.isArray(meta.parts) && meta.parts[idx]) ||
+        meta.instrument ||
+        'piano';
+      return this.resolvePluginByName(instHint);
+    }
+
     renderPcm(pluginId, params) {
-      const plugin = this._plugins.get(pluginId) || this.resolvePlugin(pluginId);
+      const plugin = this._plugins.get(pluginId) || this.resolvePluginByName(pluginId);
       if (!plugin) throw new Error(`No synth plugin registered for ${pluginId}`);
       const midi = params.midi != null ? params.midi : 60;
       const freq = params.freq || midiToFreq(midi);
@@ -352,7 +578,9 @@
     }
 
     playNote(ctx, masterGain, activeVoices, { midi, durSec, instrument, time, volume = 0.72, opts = {} }) {
-      const plugin = this.resolvePlugin(instrument);
+      const plugin = (opts && opts.scoreMeta != null && opts.staffIdx != null)
+        ? this.resolveForStaff(opts.scoreMeta, opts.staffIdx)
+        : this.resolvePlugin(instrument);
       if (!plugin || !ctx) return false;
 
       const sampleRate = ctx.sampleRate || 44100;
@@ -362,7 +590,6 @@
       const sustainScale = opts.sustainScale != null ? opts.sustainScale : 1.0;
       const safeDur = Math.max(gate < 0.55 ? 0.06 : 0.1, durSec * gate);
 
-      // Quantize cache key to avoid unbounded buffer churn while keeping dynamic sensitivity
       const velBucket = Math.round(clamp(volume, 0.1, 1.4) * 5);
       const durBucket = Math.min(20, Math.max(1, Math.round(safeDur * 4)));
       const cacheKey = `${plugin.id}|${midi}|${velBucket}|${durBucket}|${sampleRate}`;

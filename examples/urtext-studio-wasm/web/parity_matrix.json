@@ -392,7 +392,8 @@
         "w20_brass_quartet_fanfare",
         "w20_orch_perc_trio",
         "w20_quartet_repeats_volta",
-        "w20_166score_orch_capstone"
+        "w20_166score_orch_capstone",
+        "violin_bassoon_duo"
       ]
     },
     {
@@ -497,7 +498,7 @@
       ]
     },
     {
-      "domain": "Wave 29: Gould 100% \u2014 Ch.10 nested tuplets, Ch.14 harp enharmonics, Ch.19 divisi/unis & transposing parts, Ch.20 time brackets & V.S. turn cues",
+      "domain": "Wave 29: Gould 100% — Ch.10 nested tuplets, Ch.14 harp enharmonics, Ch.19 divisi/unis & transposing parts, Ch.20 time brackets & V.S. turn cues",
       "lp_ref": "tuplet-nest.ly, harp-pedal.ly, divisi.ly, transposition.ly, time-bracket.ly",
       "gould": "p.206, 351, 488, 512, 521, 643",
       "status": "covered",

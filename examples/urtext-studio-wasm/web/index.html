@@ -844,6 +844,7 @@
         <option value="mozart_k545">Mozart — Sonata in C Major (K. 545)</option>
         <option value="petzold_minuet_g">Petzold / Bach — Minuet in G Major (BWV Anh. 114)</option>
         <option value="tarrega_lagrima">Tárrega — Lágrima (Classical Guitar + TAB)</option>
+        <option value="violin_bassoon_duo">Chamber Duo — Violin &amp; Bassoon in G Minor (Multi-Staff)</option>
       </select>
     </div>
 
@@ -936,7 +937,7 @@
       </select>
       <span>Synth</span>
       <select id="synth-plugin-select" style="height:24px;font-size:11px;" aria-label="Synth Instrument Plugin">
-        <option value="auto">Auto (Phys-Model)</option>
+        <option value="auto">Auto (Per-Part)</option>
       </select>
       <button id="btn-export-pdf" class="qs-btn" title="Render Vector PDF (Server /api/render-pdf or Print)">PDF</button>
       <select id="export-format" style="height:24px;font-size:11px;" aria-label="Export Format">
@@ -1554,6 +1555,52 @@ V1:
 @> ([E2,B3,G4]:8 E4:8) ([C3,A3,F#4]:8 E4:8) ([B2,A3,E4]:8 B3:8) |
 ([B2,A3,D#4]:8 B3:8) ([B2,A3,F#4]:8 B3:8) ([B2,D#3,D#4]:8 B3:8) |
 @p [E2,B3,E4,G#4]:2.!ferm`
+    },
+
+    violin_bassoon_duo: {
+      id: 'violin_bassoon_duo',
+      dsl: `title: Duo Concertante in G Minor
+subtitle: Multi-Staff Chamber Score · Violin & Bassoon
+composer: Urtext Studio
+instrument: violin
+parts: Violin, Bassoon
+instruments: violin, bassoon
+clefs: treble, bass
+groups: 0-1:bracket
+tempo: 92
+tempoText: Moderato
+time: 4/4
+key: Gm
+
+# Staff 1 — Solo Violin (Treble Clef, expressive cantabile & articulate 8ths)
+V1:
+@mf (G4:4 Bb4:4) (D5:4. C5:8) |
+(Bb4:8 A4:8 G4:8 F#4:8) G4:4 r:4 |
+@mp (D5:4 F5:4) (Eb5:4. D5:8) |
+(C5:8 Bb4:8 A4:8 G4:8) A4:2 |
+@< (Bb4:8 C5:8 D5:8 Eb5:8) (F5:4 D5:4) |
+@f (G5:4. F5:8) (Eb5:8 D5:8 C5:8 Bb4:8) |
+@mf (A4:4!ten C5:4!ten) (Bb4:4 G4:4) |
+(F#4:4!stac A4:4!stac) D5:2 |
+@mp (G5:8 F#5:8 G5:8 D5:8) (Eb5:4 C5:4) |
+(D5:8 C5:8 Bb4:8 A4:8) (Bb4:4 G4:4) |
+@> (A4:4 Bb4:4) (C5:4 A4:4) |
+@p G4:1!ferm
+
+# Staff 2 — Bassoon (Bass Clef, woody conical-bore counterpoint & leaping bass)
+V2:
+@mf G2:4!stac G3:4!stac (F#3:4 D3:4) |
+(G3:4 D3:4) (G2:8 A2:8 Bb2:8 C3:8) |
+@mp D3:4!stac Bb2:4!stac (C3:4 G2:4) |
+(A2:4 C3:4) (D3:8 C3:8 Bb2:8 A2:8) |
+@< G2:4!stac Bb2:4!stac (D3:8 C3:8 Bb2:8 A2:8) |
+@f (Eb3:4 G3:4) (C3:4 Eb3:4) |
+@mf (D3:4 F#3:4) (G3:8 F3:8 Eb3:8 D3:8) |
+(C3:4!stac A2:4!stac) (D3:4 D2:4) |
+@mp (G2:4 Bb2:4) (C3:8 D3:8 Eb3:8 C3:8) |
+(D3:4 F#3:4) (G3:4 Eb3:4) |
+@> (C3:4 G2:4) (D3:4 D2:4) |
+@p G2:1!ferm`
     }
   };
 
@@ -1607,6 +1654,7 @@ V1:
       clef: 'treble',
       clefs: null,
       parts: null,
+      instruments: null,
       groups: null
     };
 
@@ -1674,6 +1722,7 @@ V1:
         else if (k === 'clef') meta.clef = v.toLowerCase();
         else if (k === 'clefs') meta.clefs = v.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
         else if (k === 'parts') meta.parts = v.split(',').map(s => s.trim()).filter(Boolean);
+        else if (k === 'instruments') meta.instruments = v.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
         else if (k === 'groups') {
           meta.groups = v.split(',').map(g => {
             const gm = /^(\d+)-(\d+):(brace|bracket|sub)$/i.exec(g.trim());
@@ -3244,9 +3293,14 @@ V1:
       const beamThick = 0.46;
       const beamGap2 = 0.26;
 
-      const isOrch = Boolean(score.v3 || score.v4);
+      const isMultiPartDuo = Boolean(score.v2 && (
+        (Array.isArray(score.meta.parts) && score.meta.parts.length >= 2) ||
+        (Array.isArray(score.meta.instruments) && score.meta.instruments.length >= 2) ||
+        (Array.isArray(score.meta.clefs) && score.meta.clefs.length >= 2)
+      ));
+      const isOrch = Boolean(score.v3 || score.v4 || isMultiPartDuo);
       const isGrand = !isOrch && (score.meta.clef === 'grand' || (score.meta.instrument === 'piano' && score.v2));
-      const numStaves = score.v4 ? 4 : score.v3 ? 3 : (isGrand ? 2 : 1);
+      const numStaves = score.v4 ? 4 : score.v3 ? 3 : ((isGrand || isOrch) ? 2 : 1);
       const defaultClefs = numStaves === 4 ? ['treble', 'treble', 'alto', 'bass']
         : numStaves === 3 ? ['treble', 'alto', 'bass']
         : numStaves === 2 ? ['treble', 'bass']
@@ -4708,7 +4762,8 @@ V1:
                   'data-beat': ev.beat.toFixed(3),
                   'data-midi': ev.pitches.map(p => p.midi).join(','),
                   'data-names': ev.pitches.map(p => p.spelledName).join(' + '),
-                  'data-measure': m.mIdx + 1
+                  'data-measure': m.mIdx + 1,
+                  'data-staff': String(staffIdx)
                 }, noteLayer);
 
                 const evX = col.x + (ev.voiceDx || 0);
@@ -7353,7 +7408,12 @@ V1:
         jumpToBeat(beat);
         if (!state.isPlaying) {
           audio.ensureContext();
-          midis.forEach(m => audio.playNote(m, 0.55, state.score.meta.instrument, audio.ctx.currentTime, 0.72, { chordSize: midis.length }));
+          const staffIdx = parseInt(ng.getAttribute('data-staff') || '0', 10) || 0;
+          midis.forEach(m => audio.playNote(m, 0.55, state.score.meta.instrument, audio.ctx.currentTime, 0.72, {
+            chordSize: midis.length,
+            scoreMeta: state.score.meta,
+            staffIdx
+          }));
         }
       });
     });
@@ -7397,6 +7457,7 @@ V1:
       if (state.balanceMode === 'melody') balMul = isBass ? 0.90 : (ev.voiceIdx === 2 ? 0.80 : 1.12);
       else if (state.balanceMode === 'bass') balMul = isBass ? 1.38 : 0.78;
       const vol = clamp(perf.dynGain * balMul, 0.05, 1.65);
+      const staffIdx = (ev.voiceIdx === 1 || ev.voiceIdx === 5) ? 1 : (ev.voiceIdx === 3 ? 2 : (ev.voiceIdx === 4 ? 3 : 0));
       audio.playNote(p.midi, durSec, state.score.meta.instrument, schedTime, vol, {
         chordSize,
         gate: effGate,
@@ -7405,6 +7466,8 @@ V1:
         sustainScale: perf.sustainScale,
         releaseSec: perf.releaseSec,
         fpDrop: resumeOpts ? false : perf.fpDrop,
+        scoreMeta: state.score.meta,
+        staffIdx,
       });
     });
   }
@@ -11836,6 +11899,9 @@ V3:
   if ($('score-select')) {
     $('score-select').addEventListener('change', () => {
       state.activePart = 'all';
+      if (window.UrtextSynth && typeof window.UrtextSynth.clearPartOverrides === 'function') {
+        window.UrtextSynth.clearPartOverrides();
+      }
       state.fullDsl = $('dsl-editor').value;
       syncPartDropdown(state.fullDsl);
     });
@@ -11855,7 +11921,7 @@ V3:
     if (!sel || !window.UrtextSynth) return;
     const active = window.UrtextSynth.getActive();
     const plugins = window.UrtextSynth.list();
-    sel.innerHTML = '<option value="auto">Auto (Phys-Model)</option>' +
+    sel.innerHTML = '<option value="auto">Auto (Per-Part)</option>' +
       plugins.map(pl => `<option value="${pl.id}">${pl.name}</option>`).join('');
     sel.value = active;
   }

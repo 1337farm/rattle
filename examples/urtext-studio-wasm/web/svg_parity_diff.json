@@ -37,9 +37,9 @@
           "polygon": 0,
           "g": 25
         },
-        "bytes": 16393,
+        "bytes": 16513,
         "note_hits": 8,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.80 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.30 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -73,9 +73,9 @@
           "polygon": 2,
           "g": 20
         },
-        "bytes": 8572,
+        "bytes": 8647,
         "note_hits": 5,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 4.10 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.30 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -109,9 +109,9 @@
           "polygon": 4,
           "g": 24
         },
-        "bytes": 7555,
+        "bytes": 7645,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.00 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.20 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -145,9 +145,9 @@
           "polygon": 0,
           "g": 21
         },
-        "bytes": 6172,
+        "bytes": 6247,
         "note_hits": 5,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.20 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.10 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -181,9 +181,9 @@
           "polygon": 0,
           "g": 22
         },
-        "bytes": 6810,
+        "bytes": 6900,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.30 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.20 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -217,9 +217,9 @@
           "polygon": 6,
           "g": 14
         },
-        "bytes": 14644,
+        "bytes": 14704,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.60 ms",
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.40 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -253,7 +253,7 @@
           "polygon": 0,
           "g": 17
         },
-        "bytes": 14695,
+        "bytes": 14755,
         "note_hits": 4,
         "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.40 ms",
         "collisions": 0,
@@ -289,9 +289,9 @@
           "polygon": 1,
           "g": 18
         },
-        "bytes": 14779,
+        "bytes": 14839,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.40 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 4.00 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -325,9 +325,9 @@
           "polygon": 0,
           "g": 22
         },
-        "bytes": 16417,
+        "bytes": 16507,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 3.20 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -361,9 +361,9 @@
           "polygon": 1,
           "g": 20
         },
-        "bytes": 15140,
+        "bytes": 15215,
         "note_hits": 5,
-        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 4.30 ms",
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.20 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -397,9 +397,9 @@
           "polygon": 2,
           "g": 16
         },
-        "bytes": 8084,
+        "bytes": 8129,
         "note_hits": 3,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.70 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -433,9 +433,9 @@
           "polygon": 0,
           "g": 17
         },
-        "bytes": 14971,
+        "bytes": 15031,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -469,7 +469,7 @@
           "polygon": 0,
           "g": 21
         },
-        "bytes": 16312,
+        "bytes": 16402,
         "note_hits": 6,
         "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.90 ms",
         "collisions": 0,
@@ -505,9 +505,9 @@
           "polygon": 2,
           "g": 18
         },
-        "bytes": 14859,
+        "bytes": 14919,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.00 ms",
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 0.90 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -541,9 +541,9 @@
           "polygon": 0,
           "g": 20
         },
-        "bytes": 15797,
+        "bytes": 15872,
         "note_hits": 5,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.90 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -577,7 +577,7 @@
           "polygon": 4,
           "g": 23
         },
-        "bytes": 17914,
+        "bytes": 18004,
         "note_hits": 6,
         "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms",
         "collisions": 0,
@@ -613,9 +613,9 @@
           "polygon": 2,
           "g": 33
         },
-        "bytes": 18747,
+        "bytes": 18897,
         "note_hits": 10,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.30 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -649,9 +649,9 @@
           "polygon": 0,
           "g": 15
         },
-        "bytes": 8200,
+        "bytes": 8245,
         "note_hits": 3,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.90 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -685,9 +685,9 @@
           "polygon": 0,
           "g": 26
         },
-        "bytes": 18472,
+        "bytes": 18577,
         "note_hits": 7,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 4.00 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -721,9 +721,9 @@
           "polygon": 6,
           "g": 24
         },
-        "bytes": 7755,
+        "bytes": 7845,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.30 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.40 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -757,7 +757,7 @@
           "polygon": 0,
           "g": 14
         },
-        "bytes": 4871,
+        "bytes": 4931,
         "note_hits": 4,
         "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 0.80 ms",
         "collisions": 0,
@@ -784,18 +784,18 @@
         "viewBox_height": 66.0,
         "aspect_ratio": 1.3113,
         "primitives": {
-          "path": 19,
+          "path": 20,
           "line": 15,
-          "rect": 2,
+          "rect": 3,
           "circle": 16,
           "ellipse": 8,
-          "text": 8,
+          "text": 10,
           "polygon": 0,
-          "g": 34
+          "g": 35
         },
-        "bytes": 23951,
+        "bytes": 24620,
         "note_hits": 12,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 5.70 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.70 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -820,18 +820,18 @@
         "viewBox_height": 66.0,
         "aspect_ratio": 1.3113,
         "primitives": {
-          "path": 15,
+          "path": 16,
           "line": 16,
-          "rect": 6,
+          "rect": 7,
           "circle": 13,
           "ellipse": 6,
-          "text": 8,
+          "text": 10,
           "polygon": 4,
-          "g": 30
+          "g": 31
         },
-        "bytes": 23049,
+        "bytes": 23657,
         "note_hits": 9,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 4.40 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.40 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -856,18 +856,18 @@
         "viewBox_height": 66.0,
         "aspect_ratio": 1.3113,
         "primitives": {
-          "path": 20,
+          "path": 21,
           "line": 28,
-          "rect": 18,
+          "rect": 19,
           "circle": 16,
           "ellipse": 8,
-          "text": 8,
+          "text": 10,
           "polygon": 16,
-          "g": 42
+          "g": 43
         },
-        "bytes": 28722,
+        "bytes": 29375,
         "note_hits": 12,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.90 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.80 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -901,9 +901,9 @@
           "polygon": 0,
           "g": 23
         },
-        "bytes": 16558,
+        "bytes": 16648,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.30 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -937,7 +937,7 @@
           "polygon": 2,
           "g": 18
         },
-        "bytes": 16343,
+        "bytes": 16403,
         "note_hits": 4,
         "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
         "collisions": 0,
@@ -973,9 +973,9 @@
           "polygon": 6,
           "g": 27
         },
-        "bytes": 17886,
+        "bytes": 17991,
         "note_hits": 7,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.90 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -1009,7 +1009,7 @@
           "polygon": 0,
           "g": 19
         },
-        "bytes": 15682,
+        "bytes": 15727,
         "note_hits": 3,
         "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
         "collisions": 0,
@@ -1045,9 +1045,9 @@
           "polygon": 0,
           "g": 25
         },
-        "bytes": 20610,
+        "bytes": 20670,
         "note_hits": 12,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.90 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -1081,7 +1081,7 @@
           "polygon": 4,
           "g": 27
         },
-        "bytes": 17726,
+        "bytes": 17846,
         "note_hits": 8,
         "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
         "collisions": 0,
@@ -1117,9 +1117,9 @@
           "polygon": 4,
           "g": 23
         },
-        "bytes": 16119,
+        "bytes": 16224,
         "note_hits": 7,
-        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.20 ms",
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.00 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -1153,7 +1153,7 @@
           "polygon": 2,
           "g": 18
         },
-        "bytes": 16315,
+        "bytes": 16375,
         "note_hits": 4,
         "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
         "collisions": 0,
@@ -1189,9 +1189,9 @@
           "polygon": 0,
           "g": 21
         },
-        "bytes": 16445,
+        "bytes": 16535,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.50 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -1225,9 +1225,9 @@
           "polygon": 8,
           "g": 42
         },
-        "bytes": 40596,
+        "bytes": 40776,
         "note_hits": 12,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.10 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.60 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -1261,9 +1261,9 @@
           "polygon": 0,
           "g": 41
         },
-        "bytes": 40712,
+        "bytes": 40892,
         "note_hits": 12,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.90 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.90 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -1288,18 +1288,18 @@
         "viewBox_height": 66.0,
         "aspect_ratio": 1.3113,
         "primitives": {
-          "path": 21,
+          "path": 22,
           "line": 29,
-          "rect": 10,
+          "rect": 11,
           "circle": 17,
           "ellipse": 8,
-          "text": 8,
+          "text": 10,
           "polygon": 8,
-          "g": 39
+          "g": 40
         },
-        "bytes": 27672,
+        "bytes": 28325,
         "note_hits": 12,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.60 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.70 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
