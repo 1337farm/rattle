@@ -89,6 +89,9 @@ for (const [id, midi] of tests) {
   if (id === 'violin' && midi === 81) {
     checks.push([m.relArr[1] >= 0.14, `Violin A5 H2 too muted: ${m.relArr[1].toFixed(2)}`]);
   }
+  if (id === 'karplus-guitar') {
+    checks.push([m.relArr[0] >= 0.35, `Guitar fundamental dropout: H1=${m.relArr[0].toFixed(2)}`]);
+  }
   for (const [ok, msg] of checks) {
     if (!ok) {
       console.error(`  FAIL [${id} MIDI ${midi}]: ${msg}`);

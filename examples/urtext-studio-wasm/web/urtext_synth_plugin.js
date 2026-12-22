@@ -88,39 +88,56 @@
       const nyq = sampleRate * 0.45;
       const detuneRatio = Math.pow(2, 0.7 / 1200);
 
-      const partials = [];
+      const pStep1 = new Float64Array(maxPartials);
+      const pStep2 = new Float64Array(maxPartials);
+      const pPhase1 = new Float64Array(maxPartials);
+      const pPhase2 = new Float64Array(maxPartials);
+      const pAmp = new Float64Array(maxPartials);
+      const pEnv = new Float64Array(maxPartials);
+      const pEnvMul = new Float64Array(maxPartials);
+      let pCount = 0;
+      const twoPiSrScale = (2 * Math.PI * SIN_SCALE) / sampleRate;
+      const susClamped = clamp(sustainScale, 0.4, 2.2);
       for (let k = 1; k <= maxPartials; k++) {
         const fk = k * freq * Math.sqrt(1 + B * k * k);
         if (fk >= nyq) break;
         const amp = (1 / Math.pow(k, 1.42 / Math.max(0.55, bright))) * (k === 1 ? 1.0 : 0.86);
-        const decayRate = (1.35 + 0.48 * Math.pow(k, 1.25) + Math.max(0, (midi - 60) * 0.035)) / clamp(sustainScale, 0.4, 2.2);
-        partials.push({
-          w1: (2 * Math.PI * fk) / sampleRate,
-          w2: (2 * Math.PI * fk * detuneRatio) / sampleRate,
-          amp,
-          decay: decayRate / sampleRate,
-        });
+        const decayRate = (1.35 + 0.48 * Math.pow(k, 1.25) + Math.max(0, (midi - 60) * 0.035)) / susClamped;
+        pStep1[pCount] = fk * twoPiSrScale;
+        pStep2[pCount] = fk * detuneRatio * twoPiSrScale;
+        pAmp[pCount] = amp;
+        pEnv[pCount] = 1.0;
+        pEnvMul[pCount] = Math.exp(-decayRate / sampleRate);
+        pCount++;
       }
 
       const atkSamples = Math.max(16, Math.floor(sampleRate * clamp(0.006 / Math.max(0.5, vel), 0.002, 0.012)));
+      const invAtk = 1 / atkSamples;
       const rng = mulberry32(midi * 7919 + 17);
       const hammerLen = Math.min(n, Math.floor(sampleRate * 0.014));
+      const hammerMul = Math.exp(-1 / (hammerLen * 0.25));
+      let hEnv = 0.06 * vel;
 
       for (let i = 0; i < n; i++) {
-        const atk = i < atkSamples ? i / atkSamples : 1.0;
+        const atk = i < atkSamples ? i * invAtk : 1.0;
         let s = 0;
-        for (let p = 0; p < partials.length; p++) {
-          const pr = partials[p];
-          const env = Math.exp(-pr.decay * i);
+        for (let p = 0; p < pCount; p++) {
+          const env = pEnv[p];
           if (env < 1e-4) continue;
-          const pair = p < 3
-            ? 0.58 * Math.sin(pr.w1 * i) + 0.42 * Math.sin(pr.w2 * i)
-            : Math.sin(pr.w1 * i);
-          s += pr.amp * env * pair;
+          const ph1 = pPhase1[p];
+          let pair = SIN_TABLE[ph1 & SIN_MASK];
+          if (p < 3) {
+            const ph2 = pPhase2[p];
+            pair = 0.58 * pair + 0.42 * SIN_TABLE[ph2 & SIN_MASK];
+            pPhase2[p] = ph2 + pStep2[p];
+          }
+          pPhase1[p] = ph1 + pStep1[p];
+          pEnv[p] = env * pEnvMul[p];
+          s += pAmp[p] * env * pair;
         }
         if (i < hammerLen) {
-          const hEnv = Math.exp(-i / (hammerLen * 0.25));
-          s += (rng() * 2 - 1) * 0.06 * vel * hEnv;
+          s += (rng() * 2 - 1) * hEnv;
+          hEnv *= hammerMul;
         }
         out[i] = s * atk * 0.36;
       }
@@ -152,6 +169,27 @@
         return y;
       },
     };
+  }
+
+
+  // Flat typed-array biquad bank (eliminates per-sample method dispatch & object field lookups)
+  function makeBiquadBank(filters) {
+    const m = filters.length;
+    const b0 = new Float64Array(m);
+    const b1 = new Float64Array(m);
+    const b2 = new Float64Array(m);
+    const a1 = new Float64Array(m);
+    const a2 = new Float64Array(m);
+    const x1 = new Float64Array(m);
+    const x2 = new Float64Array(m);
+    const y1 = new Float64Array(m);
+    const y2 = new Float64Array(m);
+    for (let k = 0; k < m; k++) {
+      const f = filters[k];
+      b0[k] = f.b0; b1[k] = f.b1; b2[k] = f.b2;
+      a1[k] = f.a1; a2[k] = f.a2;
+    }
+    return { m, b0, b1, b2, a1, a2, x1, x2, y1, y2 };
   }
 
   // 1st-order DC blocker (removes waveshaping / feedback-loop DC bias)
@@ -234,7 +272,7 @@
 
       // 14-mode dark, warm Guarneri-inspired violin body admittance (sharp peaks + deep notches)
       // Vibrato sweeping pitch across these peaks/valleys creates unmistakable live violin shimmer.
-      const bodyFilters = [
+      const bodyBank = makeBiquadBank([
         makePeakNotch(272, 10.0,  7.5, sampleRate),  // A0 Helmholtz air cavity
         makePeakNotch(402,  8.5, -5.5, sampleRate),  // CBR cavity dip
         makePeakNotch(468, 12.0,  8.2, sampleRate),  // B1- dark chest warmth
@@ -249,7 +287,10 @@
         makePeakNotch(2280, 7.0,  1.8 * bright, sampleRate), // warm bow clarity
         makePeakNotch(2780, 6.0, -6.5, sampleRate),  // anti-screech dip
         makePeakNotch(3350, 5.5, -4.0, sampleRate),  // smooth upper taper
-      ];
+      ]);
+      const vbM = bodyBank.m, vb0 = bodyBank.b0, vb1 = bodyBank.b1, vb2 = bodyBank.b2;
+      const va1 = bodyBank.a1, va2 = bodyBank.a2, vx1 = bodyBank.x1, vx2 = bodyBank.x2;
+      const vy1 = bodyBank.y1, vy2 = bodyBank.y2;
 
       // Attack/release envelopes modeled on real bow catch, steady draw, and lift
       const isShort = durSec < 0.24;
@@ -267,19 +308,28 @@
 
       // Precompute bow-position comb-weighted harmonic stack (authentic Helmholtz corner minus beta nodes)
       const maxH = midi < 62 ? 16 : (midi < 72 ? 13 : 10);
-      const harmonics = [];
+      const hMult = new Float64Array(maxH);
+      const hAmp = new Float64Array(maxH);
+      let hCount = 0;
+      const hiReg = clamp((midi - 67) / 14, 0, 1);
       for (let k = 1; k <= maxH; k++) {
         const fk = k * freq;
         if (fk >= nyq) break;
         const comb = Math.abs(Math.sin(Math.PI * k * beta)) + 0.14;
         // Dark spruce rolloff with register-aware bridge hill (alive H2/H3 on A5/E5, warm G3/D4)
-        const hiReg = clamp((midi - 67) / 14, 0, 1);
         const bridgeBoost = fk > 1500 && fk < 3200 ? (1.0 + 0.55 * hiReg) : 1.0;
         const roll = (1 / Math.pow(k, (1.02 - 0.16 * hiReg) + (fk > 3400 ? 0.32 : 0))) * bridgeBoost;
         // Slight string stiffness dispersion keeps overtones organic (not sterile integer ratios)
         const stiff = Math.sqrt(1 + 0.00004 * k * k);
-        harmonics.push({ mult: k * stiff, amp: comb * roll });
+        hMult[hCount] = k * stiff * (2 * Math.PI * SIN_SCALE);
+        hAmp[hCount] = comb * roll;
+        hCount++;
       }
+      const vlnScoopEnd = Math.floor(scoopDecay * 7.5);
+      const invSr = 1 / sampleRate;
+      const twoPiInvSr = (2 * Math.PI) * invSr;
+      const rosinEnd = rosinLen;
+      const invRosinTau = 1 / (rosinLen * 0.38);
 
       let phase = rng(); // avoid identical phase locking across overlapping notes
       let vibPhase = rng() * Math.PI * 2;
@@ -291,22 +341,24 @@
       for (let i = 0; i < n; i++) {
         const t = i / sampleRate;
 
-        // Attack pitch scoop + organic drifting vibrato
-        const scoopRatio = Math.pow(2, (scoopCents * Math.exp(-i / scoopDecay)) / 1200);
-        const vibEnv = vibAllowed ? clamp((t - 0.12) / 0.24, 0, 1) : 0;
-        const instVibRate = baseVibRate + 0.32 * Math.sin(i * bowDriftRate * 0.6);
-        vibPhase += (2 * Math.PI * instVibRate) / sampleRate;
-        const vibRatio = 1 + vibEnv * maxVibDepth * Math.sin(vibPhase);
+        // Attack pitch scoop (skipped once settled) + organic drifting vibrato
+        const scoopRatio = i < vlnScoopEnd ? Math.pow(2, (scoopCents * Math.exp(-i / scoopDecay)) / 1200) : 1.0;
+        let vibRatio = 1.0;
+        if (vibAllowed && t > 0.12) {
+          const vibEnv = t < 0.36 ? (t - 0.12) / 0.24 : 1.0;
+          const instVibRate = baseVibRate + 0.32 * SIN_TABLE[((i * bowDriftRate * 0.6) * SIN_SCALE) & SIN_MASK];
+          vibPhase += twoPiInvSr * instVibRate;
+          vibRatio = 1 + vibEnv * maxVibDepth * SIN_TABLE[(vibPhase * SIN_SCALE) & SIN_MASK];
+        }
         const fInst = freq * scoopRatio * vibRatio;
 
-        phase = (phase + fInst / sampleRate) % 1;
-        const twoPiP = 2 * Math.PI * phase;
+        phase = (phase + fInst * invSr);
+        if (phase >= 1) phase -= 1;
 
-        // Bow-string friction excitation (fast Chebyshev/sin with precomputed table lookup)
+        // Bow-string friction excitation (flat typed-array LUT loop)
         let str = 0;
-        for (let h = 0; h < harmonics.length; h++) {
-          const idx = ((twoPiP * harmonics[h].mult) * SIN_SCALE) & SIN_MASK;
-          str += harmonics[h].amp * SIN_TABLE[idx];
+        for (let h = 0; h < hCount; h++) {
+          str += hAmp[h] * SIN_TABLE[(phase * hMult[h]) & SIN_MASK];
         }
         // Subtle nonlinear bow-hair grip saturation
         str = Math.tanh(str * (0.95 + 0.55 * vel)) * 0.62;
@@ -314,12 +366,15 @@
         // Micro-jittered rosin bow noise (concentrated in bow catch, whisper-soft during sustain)
         const noise = rng() * 2 - 1;
         lpRosin = lpRosin * 0.78 + noise * 0.22;
-        const rosinAmt = (i < rosinLen ? 0.13 * Math.exp(-i / (rosinLen * 0.38)) : 0.012) * (0.6 + 0.4 * bright);
+        const rosinAmt = (i < rosinEnd ? 0.13 * Math.exp(-i * invRosinTau) : 0.012) * (0.6 + 0.4 * bright);
         let sig = str + lpRosin * rosinAmt;
 
-        // Run through 14-mode dark Guarneri body admittance bank
-        for (let f = 0; f < bodyFilters.length; f++) {
-          sig = bodyFilters[f].step(sig);
+        // Run through 14-mode dark Guarneri body admittance bank (flat typed arrays)
+        for (let f = 0; f < vbM; f++) {
+          const y = vb0[f] * sig + vb1[f] * vx1[f] + vb2[f] * vx2[f] - va1[f] * vy1[f] - va2[f] * vy2[f];
+          vx2[f] = vx1[f]; vx1[f] = sig;
+          vy2[f] = vy1[f]; vy1[f] = y;
+          sig = y;
         }
         lpOut += topLpAlpha * (sig - lpOut);
 
@@ -367,20 +422,25 @@
       // Authentic Heckel maple bassoon formant + hollow notch curve:
       // Strong ~445 Hz singing "oh/oo" core, deep ~725 Hz hollow notch (removes boxy synth buzz!),
       // woody ~1060 Hz reed presence (rich overtones, NOT bright, NOT muffled), smooth rolloff above ~2 kHz.
-      const boreFilters = [
+      const boreBank = makeBiquadBank([
         makePeakNotch(195,  3.2,  4.5, sampleRate),  // low wooden chest anchor
         makePeakNotch(445,  5.5,  9.2, sampleRate),  // F1 primary bassoon singing formant
         makePeakNotch(725,  4.2, midi >= 56 ? -5.8 : -9.8, sampleRate),  // hollow woody inter-formant notch (softer in tenor)
         makePeakNotch(1060, 5.2,  6.8 * bright, sampleRate), // F2 double-reed presence
         makePeakNotch(1480, 4.8,  2.8 * bright, sampleRate), // F3 cane articulation overtone
         makePeakNotch(2150, 3.2, -8.5, sampleRate),  // eliminate harsh nasal/reed fizz
-      ];
+      ]);
+      const bbM = boreBank.m, bb0 = boreBank.b0, bb1 = boreBank.b1, bb2 = boreBank.b2;
+      const ba1 = boreBank.a1, ba2 = boreBank.a2, bx1 = boreBank.x1, bx2 = boreBank.x2;
+      const by1 = boreBank.y1, by2 = boreBank.y2;
 
       // Register-authentic harmonic weights:
       // In real bassoon low register (G2–G3), fundamental k=1 is WEAKER than harmonics 2, 3, and 4!
       const lowRegBlend = clamp((58 - midi) / 16, 0, 1); // 1.0 around G2, 0.0 around Bb3+
       const maxH = midi < 50 ? 15 : (midi < 62 ? 12 : 9);
-      const harmonics = [];
+      const hMult = new Float64Array(maxH);
+      const hAmp = new Float64Array(maxH);
+      let hCount = 0;
       for (let k = 1; k <= maxH; k++) {
         const fk = k * freq;
         if (fk >= nyq) break;
@@ -399,7 +459,9 @@
         } else {
           w = 0.28 / Math.pow(k - 4, 1.05);
         }
-        harmonics.push({ mult: k, amp: w });
+        hMult[hCount] = k * (2 * Math.PI * SIN_SCALE);
+        hAmp[hCount] = w;
+        hCount++;
       }
 
       const isShort = durSec < 0.24;
@@ -417,6 +479,11 @@
       const breathDriftRate = 2 * Math.PI * (2.1 + rng() * 0.7) / sampleRate;
       const lowRollAlpha = clamp((2650 * bright) / sampleRate, 0.12, 0.50);
 
+      const bsnScoopEnd = Math.floor(scoopDecay * 7.5);
+      const bsnInvSr = 1 / sampleRate;
+      const bsnTwoPiInvSr = (2 * Math.PI) * bsnInvSr;
+      const bsnReedDrive = (0.85 + 0.42 * vel) * 0.56;
+      const invChiffTau = 1 / (chiffLen * 0.36);
       let phase = rng();
       let vibPhase = rng() * Math.PI * 2;
       let chiffLp = 0;
@@ -426,36 +493,41 @@
       for (let i = 0; i < n; i++) {
         const t = i / sampleRate;
 
-        const scoopRatio = Math.pow(2, (tongueScoopCents * Math.exp(-i / scoopDecay)) / 1200);
-        const vibEnv = vibAllowed ? clamp((t - 0.18) / 0.26, 0, 1) : 0;
-        vibPhase += (2 * Math.PI * (baseVibRate + 0.18 * Math.sin(i * breathDriftRate))) / sampleRate;
-        const fInst = freq * scoopRatio * (1 + vibEnv * maxVibDepth * Math.sin(vibPhase));
-
-        phase = (phase + fInst / sampleRate) % 1;
-        const twoPiP = 2 * Math.PI * phase;
-
-        // Asymmetric double-reed conical-bore pressure wave (fast LUT, even + odd partials, warm reed closure)
-        let bore = 0;
-        for (let h = 0; h < harmonics.length; h++) {
-          const hp = twoPiP * harmonics[h].mult + (h === 1 ? 0.12 : 0);
-          bore += harmonics[h].amp * SIN_TABLE[(hp * SIN_SCALE) & SIN_MASK];
+        const scoopRatio = i < bsnScoopEnd ? Math.pow(2, (tongueScoopCents * Math.exp(-i / scoopDecay)) / 1200) : 1.0;
+        let fInst = freq * scoopRatio;
+        if (vibAllowed && t > 0.18) {
+          const vibEnv = t < 0.44 ? (t - 0.18) / 0.26 : 1.0;
+          vibPhase += bsnTwoPiInvSr * (baseVibRate + 0.18 * SIN_TABLE[((i * breathDriftRate) * SIN_SCALE) & SIN_MASK]);
+          fInst *= (1 + vibEnv * maxVibDepth * SIN_TABLE[(vibPhase * SIN_SCALE) & SIN_MASK]);
         }
-        const reedDrive = 0.85 + 0.42 * vel;
-        const reed = Math.tanh(bore * reedDrive * 0.56) * 0.78;
+
+        phase = (phase + fInst * bsnInvSr);
+        if (phase >= 1) phase -= 1;
+
+        // Asymmetric double-reed conical-bore pressure wave (flat typed-array LUT loop)
+        let bore = 0;
+        for (let h = 0; h < hCount; h++) {
+          const off = h === 1 ? (0.12 * SIN_SCALE) : 0;
+          bore += hAmp[h] * SIN_TABLE[(phase * hMult[h] + off) & SIN_MASK];
+        }
+        const reed = Math.tanh(bore * bsnReedDrive) * 0.78;
 
         // Tongued woody chiff on attack + ultra-subtle living breath air through the bore
         const nSample = rng() * 2 - 1;
         let air = 0;
         if (i < chiffLen) {
           chiffLp = chiffLp * 0.72 + nSample * 0.28;
-          air += chiffLp * 0.16 * Math.exp(-i / (chiffLen * 0.36));
+          air += chiffLp * 0.16 * Math.exp(-i * invChiffTau);
         }
         breathLp = breathLp * 0.84 + nSample * 0.16;
         air += breathLp * 0.014;
 
         let sig = reed + air;
-        for (let f = 0; f < boreFilters.length; f++) {
-          sig = boreFilters[f].step(sig);
+        for (let f = 0; f < bbM; f++) {
+          const y = bb0[f] * sig + bb1[f] * bx1[f] + bb2[f] * bx2[f] - ba1[f] * by1[f] - ba2[f] * by2[f];
+          bx2[f] = bx1[f]; bx1[f] = sig;
+          by2[f] = by1[f]; by1[f] = y;
+          sig = y;
         }
         lpOut += lowRollAlpha * (sig - lpOut);
 
@@ -501,7 +573,7 @@
       const delay = new Float32Array(bufLen + 2);
 
       const rng = mulberry32(midi * 104729 + 31);
-      const pluckDelay = Math.max(1, Math.floor(bufLen * 0.24));
+      const pluckDelay = Math.max(1, Math.floor(bufLen * 0.18));
       let lp = 0;
       const bright = clamp(brightness * (0.55 + velocity * 0.45), 0.35, 1.5);
       const exAlpha = clamp(0.28 + 0.32 * bright, 0.2, 0.85);
@@ -517,7 +589,12 @@
         delay[i] -= mean;
       }
       for (let i = bufLen - 1; i >= pluckDelay; i--) {
-        delay[i] -= 0.42 * delay[i - pluckDelay];
+        delay[i] -= 0.28 * delay[i - pluckDelay];
+      }
+      // Subtle fundamental displacement prevents random PRNG-seed dropouts on any pitch
+      const fundStep = SIN_SIZE / bufLen;
+      for (let i = 0; i < bufLen; i++) {
+        delay[i] += 0.11 * SIN_TABLE[(i * fundStep) & SIN_MASK];
       }
 
       const loss = clamp(0.992 + 0.0055 * clamp(sustainScale, 0.5, 1.5) - (midi > 72 ? 0.002 : 0), 0.985, 0.9985);
@@ -530,9 +607,11 @@
       let prevSample = 0;
       const dcR = 0.9992;
       let dcX = 0, dcY = 0;
+      const oneMinusFrac = 1 - frac;
       for (let i = 0; i < n; i++) {
-        const nextPtr = (ptr + 1) % bufLen;
-        const curr = delay[ptr] * (1 - frac) + delay[nextPtr] * frac;
+        let nextPtr = ptr + 1;
+        if (nextPtr >= bufLen) nextPtr = 0;
+        const curr = delay[ptr] * oneMinusFrac + delay[nextPtr] * frac;
         const filtered = loss * ((1 - blend) * curr + blend * prevSample);
         prevSample = curr;
         // High-pass DC leak inside loop prevents low-frequency rail drift
@@ -564,30 +643,50 @@
 
       const atkSamples = Math.max(64, Math.floor(sampleRate * clamp(0.065 / Math.max(0.6, velocity), 0.025, 0.11)));
       const relSamples = Math.max(64, Math.floor(sampleRate * 0.16));
+      const invSr = 1 / sampleRate;
       const vibRate = 5.4;
       const vibDepth = 0.007;
+      const vibStart = Math.floor(sampleRate * 0.14);
+      const invVibRamp = 1 / (sampleRate * 0.22);
+      const vibStep1 = vibRate * invSr * SIN_SIZE;
+      const vibStep2 = vibRate * 0.93 * invSr * SIN_SIZE;
+      const baseStep1 = freq * invSr;
+      const baseStep2 = freq * 1.0028 * invSr;
+      const invAtk = 1 / atkSamples;
+      const invRel = 1 / relSamples;
+      const relStart = n - relSamples;
       const bright = clamp(brightness * (0.5 + velocity * 0.5), 0.35, 1.5);
-      const cutAlpha = clamp((freq * (2.6 + 2.2 * bright)) / sampleRate, 0.03, 0.45);
+      const cutAlpha = clamp((freq * (2.6 + 2.2 * bright)) * invSr, 0.03, 0.45);
+      const cutAlpha2 = cutAlpha * 0.85;
 
       let phase1 = 0;
       let phase2 = 0.37;
       let lp1 = 0;
       let lp2 = 0;
       for (let i = 0; i < n; i++) {
-        const t = i / sampleRate;
-        const vibEnv = clamp((t - 0.14) / 0.22, 0, 1);
-        const vib = 1 + vibEnv * vibDepth * Math.sin(2 * Math.PI * vibRate * t);
-        const f1 = freq * vib;
-        const f2 = freq * 1.0028 * (1 - vibEnv * vibDepth * 0.6 * Math.sin(2 * Math.PI * (vibRate * 0.93) * t));
-        phase1 = (phase1 + f1 / sampleRate) % 1;
-        phase2 = (phase2 + f2 / sampleRate) % 1;
+        let step1 = baseStep1;
+        let step2 = baseStep2;
+        if (i > vibStart) {
+          const r = (i - vibStart) * invVibRamp;
+          const vibEnv = r > 1 ? 1 : r;
+          const vDepth = vibEnv * vibDepth;
+          step1 = baseStep1 * (1 + vDepth * SIN_TABLE[(i * vibStep1) & SIN_MASK]);
+          step2 = baseStep2 * (1 - vDepth * 0.6 * SIN_TABLE[(i * vibStep2) & SIN_MASK]);
+        }
+        phase1 += step1;
+        if (phase1 >= 1) phase1 -= 1;
+        phase2 += step2;
+        if (phase2 >= 1) phase2 -= 1;
         const raw = ((2 * phase1 - 1) * 0.62 + (2 * phase2 - 1) * 0.38);
         lp1 += cutAlpha * (raw - lp1);
-        lp2 += cutAlpha * 0.85 * (lp1 - lp2);
+        lp2 += cutAlpha2 * (lp1 - lp2);
 
         let env = 1.0;
-        if (i < atkSamples) env = i / atkSamples;
-        else if (i > n - relSamples) env = Math.max(0, (n - i) / relSamples);
+        if (i < atkSamples) env = i * invAtk;
+        else if (i > relStart) {
+          const rem = (n - i) * invRel;
+          env = rem > 0 ? rem : 0;
+        }
         out[i] = lp2 * env * 0.85;
       }
       applyDcBlock(out, sampleRate);
@@ -605,7 +704,7 @@
       const n = Math.floor(totalSec * sampleRate);
       const out = new Float32Array(n);
       const nyq = sampleRate * 0.44;
-      const stops = [
+      const rawStops = [
         [1, 1.0],
         [2, 0.58 * brightness],
         [3, 0.28 * brightness],
@@ -613,6 +712,15 @@
         [6, 0.14 * brightness],
         [8, 0.12 * brightness],
       ].filter(([m]) => m * freq < nyq);
+      const stCount = rawStops.length;
+      const stStep = new Float64Array(stCount);
+      const stPhase = new Float64Array(stCount);
+      const stAmp = new Float64Array(stCount);
+      const orgScale = (2 * Math.PI * SIN_SCALE * freq) / sampleRate;
+      for (let k = 0; k < stCount; k++) {
+        stStep[k] = rawStops[k][0] * orgScale;
+        stAmp[k] = rawStops[k][1];
+      }
 
       const atkSamples = Math.max(32, Math.floor(sampleRate * 0.014));
       const relSamples = Math.max(48, Math.floor(sampleRate * 0.06));
@@ -622,10 +730,10 @@
 
       for (let i = 0; i < n; i++) {
         let s = 0;
-        for (let k = 0; k < stops.length; k++) {
-          const mult = stops[k][0];
-          const amp = stops[k][1];
-          s += amp * Math.sin((2 * Math.PI * freq * mult * i) / sampleRate);
+        for (let k = 0; k < stCount; k++) {
+          const ph = stPhase[k];
+          s += stAmp[k] * SIN_TABLE[ph & SIN_MASK];
+          stPhase[k] = ph + stStep[k];
         }
         if (i < chiffLen) {
           chiffLp = chiffLp * 0.7 + (rng() * 2 - 1) * 0.3;
