@@ -11,14 +11,31 @@ on:
     branches:
       - feat/wasm-target
     paths:
-      - "examples/urtext-studio-wasm/**"
+      - "examples/urtext-studio-wasm/web/dual_suite/**"
+      - "examples/urtext-studio-wasm/web/generate_dual_suite.py"
+      - "examples/urtext-studio-wasm/web/compare_svg_engines.py"
+      - "examples/urtext-studio-wasm/web/test_edge_case_stress.py"
+      - "examples/urtext-studio-wasm/web/test_interchange_corpus.py"
+      - "examples/urtext-studio-wasm/web/test_visual_regression_png.py"
+      - "examples/urtext-studio-wasm/web/visual_baselines/**"
       - ".github/workflows/urtext-dual-suite-lilypond.yml"
   pull_request:
     branches:
+      - main
       - feat/wasm-target
     paths:
       - "examples/urtext-studio-wasm/**"
+    paths-ignore:
+      - "**/*.md"
+      - "**/parity_report.json"
+      - "**/svg_parity_diff.json"
+  schedule:
+    - cron: "0 6 * * *"
   workflow_dispatch:
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: true
 
 jobs:
   dual-suite-and-gates:
@@ -31,6 +48,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: "pip"
 
       - name: Install LilyPond, Verovio & Python deps
         run: |

@@ -19,6 +19,10 @@ on:
       - "examples/urtext-studio-wasm/**"
       - "scripts/build-wasm-target.sh"
       - ".github/workflows/wasm-target.yml"
+    paths-ignore:
+      - "**/*.md"
+      - "**/parity_report.json"
+      - "**/svg_parity_diff.json"
   pull_request:
     paths:
       - "plugins/wasm-backend/**"
@@ -29,10 +33,18 @@ on:
       - "examples/urtext-studio-wasm/**"
       - "scripts/build-wasm-target.sh"
       - ".github/workflows/wasm-target.yml"
+    paths-ignore:
+      - "**/*.md"
+      - "**/parity_report.json"
+      - "**/svg_parity_diff.json"
   workflow_dispatch:
     inputs:
       run_full_bazel_build:
         description: "Run full Bazel rattle_library build (requires 32 GiB RAM runner)"
+        type: boolean
+        default: false
+      force_full_verify:
+        description: "Force Rust + AnTT verification even if paths are unchanged"
         type: boolean
         default: false
 
@@ -41,13 +53,41 @@ permissions:
   pages: write
   id-token: write
 
+# Cancel superseded runs on rapid pushes; keep only the final Pages deploy atomic.
 concurrency:
-  group: "pages"
-  cancel-in-progress: false
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect Changed Subsystems
+    runs-on: ubuntu-latest
+    outputs:
+      antt: ${{ steps.filter.outputs.antt }}
+      rust: ${{ steps.filter.outputs.rust }}
+      runtime: ${{ steps.filter.outputs.runtime }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            antt:
+              - "antt/**"
+              - "plugins/wasm-backend/specs/**"
+              - "examples/specs/**"
+            rust:
+              - "verifier-rust/**"
+              - "examples/wasm-apps/**"
+              - "examples/urtext-studio-wasm/src/**"
+              - "scripts/build-wasm-target.sh"
+            runtime:
+              - "plugins/wasm-backend/runtime/**"
+
   verify-antt-proofs:
     name: Verify AnTT Formal Proofs (wasm_refinement & examples)
+    needs: changes
+    if: ${{ needs.changes.outputs.antt == 'true' || (github.event_name == 'workflow_dispatch' && inputs.force_full_verify) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -85,35 +125,57 @@ jobs:
         run: "$GITHUB_WORKSPACE/antt/target/release/antt" check --no-cache src
 
   verify-and-build-pages:
-    name: Verify WASM32/WASM64 + Urtext & Boids in V8 & Build Pages
+    name: Verify Changed WASM/Runtime & Stage Pages Artifact
+    needs: changes
     runs-on: ubuntu-latest
+    env:
+      RUN_RUST: ${{ (needs.changes.outputs.rust == 'true' || (github.event_name == 'workflow_dispatch' && inputs.force_full_verify)) && 'true' || 'false' }}
+      RUN_RUNTIME: ${{ (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.rust == 'true' || (github.event_name == 'workflow_dispatch' && inputs.force_full_verify)) && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Rust toolchain
+      - name: Setup Rust toolchain (only when Rust/WASM sources changed)
+        if: env.RUN_RUST == 'true'
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Cache Cargo builds
+        if: env.RUN_RUST == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            verifier-rust
+            examples/wasm-apps
+
       - name: Setup Node.js 22 (Memory64 + SharedArrayBuffer + Atomics)
+        if: env.RUN_RUNTIME == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
       - name: Run standalone Rattle DOM & SAB runtime tests (Node.js)
+        if: env.RUN_RUNTIME == 'true'
         run: node --test plugins/wasm-backend/runtime/dom_runtime.test.mjs
 
       - name: Run generic Rattle WASM verifier & optimizer tests in V8
+        if: env.RUN_RUST == 'true'
         working-directory: verifier-rust
         run: cargo test --release -- --nocapture
 
       - name: Run application-specific WASM showcase & Urtext tests in V8
+        if: env.RUN_RUST == 'true'
         working-directory: examples/wasm-apps
         run: cargo test --release -- --nocapture
 
-      - name: Build WASM engines & stage GitHub Pages artifact
+      - name: Stage GitHub Pages artifact (rebuild WASM only when Rust sources changed)
         run: |
           mkdir -p _site/urtext
-          (cd examples/wasm-apps && cargo run --release --bin build_showcase -- ../../_site/rattle_dom_showcase.wasm)
-          (cd examples/wasm-apps && cargo run --release --bin build_urtext -- ../../_site/urtext/urtext_engine.wasm)
+          if [ "$RUN_RUST" = "true" ]; then
+            (cd examples/wasm-apps && cargo run --release --bin build_showcase -- ../../_site/rattle_dom_showcase.wasm)
+            (cd examples/wasm-apps && cargo run --release --bin build_urtext -- ../../_site/urtext/urtext_engine.wasm)
+          else
+            cp examples/wasm-dom-showcase/web/rattle_dom_showcase.wasm _site/rattle_dom_showcase.wasm
+            cp examples/urtext-studio-wasm/web/urtext_engine.wasm _site/urtext/urtext_engine.wasm
+          fi
           cp examples/wasm-dom-showcase/web/index.html _site/index.html
           cp plugins/wasm-backend/runtime/dom_runtime.mjs _site/dom_runtime.mjs
           cp examples/wasm-dom-showcase/web/webgpu_boids.mjs _site/webgpu_boids.mjs
@@ -143,9 +205,12 @@ jobs:
 
   deploy-pages:
     name: Publish Showcase & Urtext Studio to GitHub Pages
-    if: github.event_name != 'pull_request'
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.verify-and-build-pages.result == 'success' && (needs.verify-antt-proofs.result == 'success' || needs.verify-antt-proofs.result == 'skipped') }}
     needs: [verify-and-build-pages, verify-antt-proofs]
     runs-on: ubuntu-latest
+    concurrency:
+      group: "pages"
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
