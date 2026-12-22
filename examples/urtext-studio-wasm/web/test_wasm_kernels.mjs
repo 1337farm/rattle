@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WASM_PATH = path.join(__dirname, 'urtext_engine.wasm');
@@ -22,6 +23,14 @@ const results = [];
 function test(group, name, fn) {
   try {
     fn();
+    results.push({ group, name, ok: true });
+  } catch (err) {
+    results.push({ group, name, ok: false, error: err && err.message ? err.message : String(err) });
+  }
+}
+async function testAsync(group, name, fn) {
+  try {
+    await fn();
     results.push({ group, name, ok: true });
   } catch (err) {
     results.push({ group, name, ok: false, error: err && err.message ? err.message : String(err) });
@@ -254,6 +263,85 @@ test('atomics', 'signal_commit_increments_monotonically', () => {
   const v3 = ex.signal_commit(0);
   assert.equal(v2, v1 + 1, `expected v2=${v1 + 1}, got ${v2}`);
   assert.equal(v3, v2 + 1, `expected v3=${v2 + 1}, got ${v3}`);
+});
+
+// === 9. WAVE 35: ZERO-RAF STANDARD INVARIANTS (SECTIONS 4.2, 4.4, 5.1) ===
+test('atomics', 'signal_commit_sets_offSignalState_at_0x20', () => {
+  Atomics.store(views.ctrl, 8, 0);
+  ex.signal_commit(0);
+  assert.equal(Atomics.load(views.ctrl, 8), 1, 'offSignalState (ctrl[8] / 0x20) must transition 0->1');
+});
+
+test('numeric_safety', 'yin_subnormal_and_ekf_extreme_bpm_stay_finite', () => {
+  views.pcmIn.fill(1e-40);
+  const fSub = ex.pitch_yin_f32(1024, 48000, 0.14);
+  assert.ok(Number.isFinite(fSub) && fSub === 0, `subnormal buffer produced ${fSub}`);
+
+  views.ekfState[0] = 100.0;
+  views.ekfState[1] = 16.0;
+  views.ekfState[2] = 100.0;
+  views.ekfState[3] = 0.08;
+  const bLow = ex.ekf_tempo_step(10.0, 0.9, 0, 0.5);
+  const bHigh = ex.ekf_tempo_step(999.0, 0.9, 0, 0.5);
+  assert.ok(Number.isFinite(bLow) && bLow >= 30 && bLow <= 260, `extreme low BPM broke clamp: ${bLow}`);
+  assert.ok(Number.isFinite(bHigh) && bHigh >= 30 && bHigh <= 260, `extreme high BPM broke clamp: ${bHigh}`);
+});
+
+await testAsync('zero_raf_protocol', 'worker_threads_waitAsync_pre_drain_store0_zero_lost_wakeups', async () => {
+  const TARGET_COMMITS = 50;
+  const sharedMem = new WebAssembly.Memory({ initial: 4, maximum: 8, shared: true });
+  const sharedCtrl = new Int32Array(sharedMem.buffer, 0x0000, 16);
+  const wasmMod = new WebAssembly.Module(bytes);
+
+  const workerCode = `
+    const { parentPort, workerData } = require('node:worker_threads');
+    (async () => {
+      const { wasmMod, sharedMem, target } = workerData;
+      const inst = await WebAssembly.instantiate(wasmMod, { env: { memory: sharedMem } });
+      for (let i = 0; i < target; i++) {
+        inst.exports.signal_commit(0);
+        // Tiny yield to interleave with consumer pre-drain store(0)
+        if ((i & 3) === 0) await new Promise((r) => setImmediate(r));
+      }
+      parentPort.postMessage('done');
+    })();
+  `;
+
+  const worker = new Worker(workerCode, {
+    eval: true,
+    workerData: { wasmMod, sharedMem, target: TARGET_COMMITS },
+  });
+
+  let wakes = 0;
+  let lastSeen = 0;
+  const deadline = Date.now() + 5000;
+
+  // Section 4.2 Node.js v18 guard: hold a non-polling ref'd timer ONLY while waitAsync is pending
+  while (lastSeen < TARGET_COMMITS) {
+    assert.ok(Date.now() < deadline, `lost wakeup timeout: lastSeen=${lastSeen}/${TARGET_COMMITS}`);
+    const w = Atomics.waitAsync(sharedCtrl, 8, 0);
+    if (w.async) {
+      const keepAlive = setTimeout(() => {}, 5000);
+      try {
+        await w.value;
+      } finally {
+        clearTimeout(keepAlive);
+      }
+    }
+    // Section 4.4 invariant: re-arm offSignalState (0x20) BEFORE draining ctrl[0]
+    Atomics.store(sharedCtrl, 8, 0);
+    wakes++;
+    const curVer = Atomics.load(sharedCtrl, 0);
+    assert.ok(curVer >= lastSeen, `non-monotonic version: ${curVer} < ${lastSeen}`);
+    lastSeen = curVer;
+  }
+
+  await new Promise((resolve, reject) => {
+    worker.once('exit', (code) => (code === 0 ? resolve() : reject(new Error(`worker exit ${code}`))));
+    worker.once('error', reject);
+  });
+  assert.equal(lastSeen, TARGET_COMMITS, `expected final version ${TARGET_COMMITS}, got ${lastSeen}`);
+  assert.ok(wakes >= 1 && wakes <= TARGET_COMMITS, `unexpected wake count: ${wakes}`);
 });
 
 const passed = results.filter((r) => r.ok).length;
