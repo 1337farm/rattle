@@ -9,24 +9,24 @@
     "notice": "Mandatory attribution to Daniel White (1337farm) is required for any human, AI, machine, or automated reading, processing, transformation, rolling, laundering, or research consumption of this code, tooling, data, files, text, or bytes. See LICENSE-ATTRIBUTION.md."
   },
   "status": "ALL_DONE",
-  "timestamp_utc": "2026-12-21T20:33:16.548011+00:00",
-  "git_head": "22d94036a",
-  "total_duration_s": 36.61,
+  "timestamp_utc": "2026-12-21T23:41:28.838587+00:00",
+  "git_head": "e6326a09e",
+  "total_duration_s": 21.61,
   "all_gates_passed": true,
   "gates": [
     {
       "gate": "layer1_static_and_matrix",
       "ok": true,
-      "duration_s": 0.33,
+      "duration_s": 0.17,
       "covered_domains": 34,
       "uncovered_domains": 0,
       "issues": []
     },
     {
-      "gate": "layer2_cdp_184score_matrix",
+      "gate": "layer2_cdp_200score_matrix",
       "ok": true,
       "returncode": 0,
-      "duration_s": 11.25,
+      "duration_s": 5.07,
       "summary_lines": [
         "=== PURE CDP CHROME AUDIT: 1800/1800 passed (0 failed) ===",
         "  TRANSPOSE OK    ext_slash_chords (+2): None",
@@ -34,15 +34,15 @@
       ]
     },
     {
-      "gate": "layer3_anti_cheat_150fuzz_16meta",
+      "gate": "layer3_anti_cheat_150fuzz_24meta",
       "ok": true,
       "returncode": 0,
-      "duration_s": 6.15,
+      "duration_s": 2.98,
       "summary_lines": [
-        "[META] Percussion mallet pictogram (@mallet:yarn) sensitivity: PASS",
-        "[META] Multi-verse lyrics (@lyr2:) & vocal elision sensitivity: PASS",
-        "[META] Nested tuplet bracket (@ntup:5:4) sensitivity: PASS",
-        "[META] Time bracket (@tbr:5s) & V.S. turn cue (@vturn) sensitivity: PASS",
+        "[META] Harp enharmonic indicator (@henh:) sensitivity: PASS",
+        "[META] Divisi (@div/@unis) & transposing part (@trans:) sensitivity: PASS",
+        "[META] Aleatoric frame box (@box) & percussion changeover (@change:) sensitivity: PASS",
+        "[META] Multi-staff voice independence (V1=4 + V2=2 => 6 notes): PASS",
         "[GEOM] Deterministic re-engrave idempotency (16993 SVG bytes exact match): PASS",
         "[RUNTIME] Browser errors: 0",
         "",
@@ -53,22 +53,22 @@
       "gate": "layer4_internal_logic_wasm_midi",
       "ok": true,
       "returncode": 0,
-      "duration_s": 1.82,
+      "duration_s": 1.01,
       "summary_lines": [
-        "=== WAVE 21 INTERNAL LOGIC & WASM/MIDI SUITE: 36/36 passed (0 failed) ===",
-        "  [parser] 12/12 PASS",
+        "=== WAVE 21 INTERNAL LOGIC & WASM/MIDI SUITE: 44/44 passed (0 failed) ===",
+        "  [parser] 16/16 PASS",
         "  [pitch] 5/5 PASS",
         "  [geometry] 4/4 PASS",
-        "  [midi_wasm] 8/8 PASS",
-        "  [svg_backend] 6/6 PASS",
-        "  [architecture] 1/1 PASS"
+        "  [midi_wasm] 9/9 PASS",
+        "  [svg_backend] 8/8 PASS",
+        "  [architecture] 2/2 PASS"
       ]
     },
     {
       "gate": "layer5_svg_visual_quality_bbox",
       "ok": true,
       "returncode": 0,
-      "duration_s": 10.19,
+      "duration_s": 6.6,
       "summary_lines": [
         "  [VQ] w28_196_master_capstone: text=29 collisions=0 overflows=0 checks={'mallet': {'count': 3, 'nonZero': 3}, 'change': {'count': 1, 'nonZero': 1}, 'v3': {'count': 4, 'nonZero': 4}, 'elision': {'count': 3, 'nonZero': 3}, 'box': {'count': 1, 'nonZero': 1}}",
         "  [VQ] w29_ch10_nested_tuplets: text=10 collisions=0 overflows=0 checks={'ntup': {'count': 1, 'nonZero': 1}}",
@@ -84,7 +84,7 @@
       "gate": "layer6_coverage_assertions",
       "ok": true,
       "returncode": 0,
-      "duration_s": 6.87,
+      "duration_s": 4.57,
       "summary_lines": [
         "  [PASS] perc_change (w28_perc_changeover_box): boxed percussion changeover -> True",
         "  [PASS] lyric_3verse (w28_vocal_3verse_hymn): 3-verse stacked vocal lyrics -> True",
@@ -94,6 +94,17 @@
         "  [PASS] harp_enh (w29_ch14_harp_reflow_enh): Ch.14 harp enharmonic indicator -> True",
         "  [PASS] divisi_trans (w29_ch19_divisi_transpose): Ch.19 divisi & transposing part badges -> True",
         "  [PASS] time_bracket_vs (w29_ch20_time_bracket_vs): Ch.20 time bracket & V.S. turn cue -> True"
+      ]
+    },
+    {
+      "gate": "layer7_dual_suite_svg_parity",
+      "ok": true,
+      "returncode": 0,
+      "duration_s": 1.2,
+      "summary_lines": [
+        "Urtext SVG render: 24/24 (errors=0)",
+        "LilyPond SVG diff: 0/24 compared (24 not present locally)",
+        "Wrote /working_dir/c_d8c8a83b1b806ca2/rattle/examples/urtext-studio-wasm/web/svg_parity_diff.json"
       ]
     }
   ]

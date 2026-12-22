@@ -6,9 +6,9 @@
 # machine, or automated reading, processing, transformation, laundering, or research
 # consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
 
-"""Wave 22: Unified 5-Layer "ALL DONE" Parity Certification Runner for Urtext Studio.
+"""Wave 32: Unified 7-Layer "ALL DONE" Parity Certification Runner for Urtext Studio.
 
-Runs all 5 independent verification layers sequentially and emits `parity_report.json`.
+Runs all 7 independent verification layers sequentially and emits `parity_report.json`.
 Prints `=== ALL DONE: 100% PARITY GATES PASSED ===` and exits 0 ONLY if every gate passes.
 
 Usage:
@@ -70,6 +70,11 @@ def run_static_gate() -> dict:
     if node_res.returncode != 0:
         issues.append(f"JS syntax error: {node_res.stderr.strip()}")
 
+    # 2b. Mandatory attribution header check across all web/*.py
+    missing_attr = [p.name for p in sorted(WEB_DIR.glob("*.py")) if "LicenseRef-DanielWhite-Mandatory-Attribution-1.0" not in p.read_text(encoding="utf-8")]
+    if missing_attr:
+        issues.append(f"Missing mandatory attribution header in: {missing_attr}")
+
     # 3. Parity matrix zero-uncovered check
     pm = json.loads(PARITY_MATRIX.read_text(encoding="utf-8"))
     uncovered = [c["domain"] for c in pm.get("categories", []) if c.get("status") not in ("covered", "out_of_scope")]
@@ -94,7 +99,7 @@ def run_static_gate() -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run all 5 Urtext Studio parity certification gates.")
+    parser = argparse.ArgumentParser(description="Run all 7 Urtext Studio parity certification gates.")
     parser.add_argument("--shots", default=None, help="Optional directory to save CDP audit screenshots")
     parser.add_argument("--fuzz-count", type=int, default=150, help="Number of randomized anti-cheat fuzz scores")
     args = parser.parse_args()
@@ -109,11 +114,11 @@ def main() -> int:
     cdp_cmd = [sys.executable, str(WEB_DIR / "run_audit_cdp.py")]
     if args.shots:
         cdp_cmd.extend(["--shots", args.shots])
-    gates.append(run_step("layer2_cdp_184score_matrix", cdp_cmd, WEB_DIR.parent.parent.parent))
+    gates.append(run_step("layer2_cdp_200score_matrix", cdp_cmd, WEB_DIR.parent.parent.parent))
 
     # Layer 3: Anti-Cheat Verification (static + 150 fuzz w/ getBBox + 14 metamorphic + idempotency)
     ac_cmd = [sys.executable, str(WEB_DIR / "check_anti_cheat.py"), "--fuzz-count", str(args.fuzz_count)]
-    gates.append(run_step("layer3_anti_cheat_150fuzz_16meta", ac_cmd, WEB_DIR.parent.parent.parent))
+    gates.append(run_step("layer3_anti_cheat_150fuzz_24meta", ac_cmd, WEB_DIR.parent.parent.parent))
 
     # Layer 4: Wave 21 Adapted Internal-Logic, Parser, Transposition, Geometry, WASM/MIDI & SVG-Backend Suite
     int_cmd = [sys.executable, str(WEB_DIR / "run_internal_tests.py")]
@@ -123,9 +128,13 @@ def main() -> int:
     vq_cmd = [sys.executable, str(WEB_DIR / "check_visual_quality.py")]
     gates.append(run_step("layer5_svg_visual_quality_bbox", vq_cmd, WEB_DIR.parent.parent.parent))
 
-    # Layer 6: Live Coverage-Assertion Audit (184/184 matrix sync + SVG primitive emission)
+    # Layer 6: Live Coverage-Assertion Audit (200/200 matrix sync + SVG primitive emission)
     cov_cmd = [sys.executable, str(WEB_DIR / "check_coverage_assertions.py")]
     gates.append(run_step("layer6_coverage_assertions", cov_cmd, WEB_DIR.parent.parent.parent))
+
+    # Layer 7: Dual-Suite 24-Case Live Chrome SVG Parity Gate
+    svg_cmd = [sys.executable, str(WEB_DIR / "compare_svg_engines.py")]
+    gates.append(run_step("layer7_dual_suite_svg_parity", svg_cmd, WEB_DIR.parent.parent.parent))
 
     # Git HEAD metadata
     git_sha = "unknown"

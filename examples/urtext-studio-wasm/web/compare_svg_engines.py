@@ -190,6 +190,9 @@ def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str 
                     entry["lilypond"] = None
                     entry["comparison_status"] = "LILYPOND_SVG_NOT_PRESENT"
 
+                if entry["urtext_note_delta"] != 0 or "⚠" in ur_metrics["dsl_status"]:
+                    errors += 1
+                    entry["status"] = "URTEXT_PARITY_MISMATCH"
                 results.append(entry)
 
             cdp.close()

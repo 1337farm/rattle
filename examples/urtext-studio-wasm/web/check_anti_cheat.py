@@ -716,6 +716,43 @@ V1:
         else:
             print("[META] Time bracket (@tbr:5s) & V.S. turn cue (@vturn) sensitivity: PASS")
 
+        # M21: Harp enharmonic respelling indicator (@henh:) sensitivity
+        henh_dsl = "title: MetaHenh\ntime: 4/4\nkey: C\nclef: treble\nV1:\n@henh:Db=C# C#4:4 E4:4 G4:2 ||"
+        r_henh = render_dsl_and_inspect(cdp, henh_dsl)
+        henh_cnt = cdp.eval('''document.querySelectorAll('#score-viewport svg [data-harp-enh]').length''')
+        if not r_henh.get("ok") or r_henh["noteCount"] != 3 or henh_cnt < 1:
+            failures.append(f"META[harp_enh]: henh_cnt={henh_cnt} noteCount={r_henh.get('noteCount')}")
+        else:
+            print("[META] Harp enharmonic indicator (@henh:) sensitivity: PASS")
+
+        # M22: Divisi (@div/@unis) & transposing part (@trans:) sensitivity
+        div_dsl = "title: MetaDiv\ntime: 4/4\nkey: G\nclef: treble\nV1:\n@trans:Bb @div G4:2 B4:2 | @unis D5:1 ||"
+        r_div = render_dsl_and_inspect(cdp, div_dsl)
+        div_cnt = cdp.eval('''document.querySelectorAll('#score-viewport svg [data-divisi]').length''')
+        tr_cnt = cdp.eval('''document.querySelectorAll('#score-viewport svg [data-trans-part]').length''')
+        if not r_div.get("ok") or r_div["noteCount"] != 3 or div_cnt < 2 or tr_cnt < 1:
+            failures.append(f"META[divisi_trans]: div_cnt={div_cnt} tr_cnt={tr_cnt} noteCount={r_div.get('noteCount')}")
+        else:
+            print("[META] Divisi (@div/@unis) & transposing part (@trans:) sensitivity: PASS")
+
+        # M23: Aleatoric box (@box ... @boxend) & percussion changeover (@change:) sensitivity
+        box_dsl = "title: MetaBox\ntime: 4/4\nkey: C\nclef: perc\nV1:\n@box:free C5:4 E5:4 @boxend @change:To_Vib. G5:2 ||"
+        r_box = render_dsl_and_inspect(cdp, box_dsl)
+        box_cnt = cdp.eval('''document.querySelectorAll('#score-viewport svg [data-aleatoric-box="1"]').length''')
+        chg_cnt = cdp.eval('''document.querySelectorAll('#score-viewport svg [data-perc-change]').length''')
+        if not r_box.get("ok") or box_cnt < 1 or chg_cnt < 1:
+            failures.append(f"META[box_perc_change]: box_cnt={box_cnt} chg_cnt={chg_cnt}")
+        else:
+            print("[META] Aleatoric frame box (@box) & percussion changeover (@change:) sensitivity: PASS")
+
+        # M24: Multi-staff voice independence (adding V2 bass staff increases noteCount by exact V2 note count)
+        duo_dsl = "title: MetaDuo\ntime: 4/4\nkey: C\nclefs: treble,bass\nV1:\nC5:4 D5:4 E5:4 F5:4 ||\nV2:\nC3:2 G3:2 ||"
+        r_duo = render_dsl_and_inspect(cdp, duo_dsl)
+        if not r_duo.get("ok") or r_duo["noteCount"] != 6:
+            failures.append(f"META[multistaff_independence]: noteCount={r_duo.get('noteCount')} (exp 6)")
+        else:
+            print("[META] Multi-staff voice independence (V1=4 + V2=2 => 6 notes): PASS")
+
         # G4: Deterministic re-engrave idempotency (re-rendering exact same DSL produces identical SVG byte length & counts)
         r_idem1 = render_dsl_and_inspect(cdp, base_dsl)
         r_idem2 = render_dsl_and_inspect(cdp, base_dsl)

@@ -321,6 +321,42 @@ JS_TEST_RUNNER = r"""
     return true;
   });
 
+  // === WAVE 32: GOULD CH.10/14/16/17/19/20 & DUAL-SUITE UNIT COVERAGE ===
+  test('parser', 'parses_percussion_mallet_and_changeover', () => {
+    const s = A.parseScoreDSL('title: Perc\ntime: 4/4\nkey: C\nclef: perc\nV1:\n@mallet:yarn C5:4 @change:To_Vib. E5:4 G5:2 ||');
+    return s.errors.length === 0 && s.v1.measures[0].length === 3;
+  });
+  test('parser', 'parses_3verse_lyrics_and_vocal_elision', () => {
+    const s = A.parseScoreDSL('title: Hymn\ntime: 4/4\nkey: F\nclef: treble\nV1:\n@lyr:a^ve @lyr2:pa^ce @lyr3:lu^ce F4:4 A4:4 C5:2 ||');
+    return s.errors.length === 0 && s.v1.measures[0].length === 3;
+  });
+  test('parser', 'parses_nested_tuplet_and_time_bracket', () => {
+    const s = A.parseScoreDSL('title: Contemp\ntime: 4/4\nkey: C\nclef: treble\nV1:\n@tbr:5s @tup:3:2 C4:4 @ntup:5:4 E4:8 G4:8 B4:8 @ntup:end C5:4 @tup:end @tbr:end @vturn ||');
+    return s.errors.length === 0 && s.v1.measures[0].length === 5;
+  });
+  test('parser', 'parses_harp_enharmonic_and_divisi_trans', () => {
+    const s = A.parseScoreDSL('title: Orch\ntime: 4/4\nkey: G\nclef: treble\nV1:\n@trans:Bb @henh:Db=C# @div G4:2 @unis B4:2 ||');
+    return s.errors.length === 0 && s.v1.measures[0].length === 2;
+  });
+  test('midi_wasm', 'multi_staff_grand_piano_realizes_both_staves_cleanly', () => {
+    const s = A.parseScoreDSL('title: Piano\ntime: 4/4\nkey: C\nclefs: treble,bass\nV1:\nC5:4 E5:4 G5:4 E5:4 | F5:4 D5:4 C5:2 ||\nV2:\nC3:2 G3:2 | F3:4 G3:4 C3:2 ||');
+    const r1 = A.realizeVoiceWithRattleWasm(s.v1, 0, null).realized;
+    const r2 = A.realizeVoiceWithRattleWasm(s.v2, 1, null).realized;
+    return s.errors.length === 0 && r1.length === 7 && r2.length === 5;
+  });
+  test('svg_backend', 'wave28_29_directives_emit_zero_diagnostics_and_finite_svg', () => {
+    const s = A.parseScoreDSL('title: W2829\ntime: 4/4\nkey: C\nclef: treble\nV1:\n@box:free @tbr:5s @div @trans:F @henh:Db=C# C4:4 E4:4 @boxend @tbr:end @unis @vturn G4:2 ||');
+    A.engraver.engrave(s, { viewportWidth: 920 });
+    const html = document.getElementById('pages-container').innerHTML;
+    return (A.engraver.diagnostics || []).length === 0 && !/\bNaN\b|\bInfinity\b|undefined/.test(html);
+  });
+  test('svg_backend', 'square_and_diamond_noteheads_render_distinct_data_attrs', () => {
+    const s = A.parseScoreDSL('title: Heads\ntime: 4/4\nkey: C\nclef: treble\nV1:\nC4:4!sq D4:4!diamond E4:2 ||');
+    A.engraver.engrave(s, { viewportWidth: 920 });
+    const root = document.getElementById('pages-container');
+    return root.querySelectorAll('[data-notehead="square"]').length >= 1 && root.querySelectorAll('[data-notehead="diamond"]').length >= 1;
+  });
+
   // Also return raw SVG markup of a complex 4-staff orchestral score for Python XML validity check
   const xmlScore = A.parseScoreDSL('title: XMLCheck\nkey: G\nclefs: treble,treble,alto,bass\nparts: Vln. I,Vln. II,Vla.,Vc.\nV1:\n@reh:A G4:4.. A4:16 B4:32 C5:32 D5:32 E5:32 D5:8 ||\nV2:\nD4:2 G4:2 ||\nV3:\nB3:2 D4:2 ||\nV4:\nG2:1 ||');
   A.engraver.engrave(xmlScore, { viewportWidth: 920 });
@@ -391,6 +427,8 @@ async def main() -> int:
                     if re.search(r"\brequestAnimationFrame\b|\bredrawRaf\b", txt):
                         raf_hits.append(f.name)
                 results.append({"group": "architecture", "name": "zero_requestAnimationFrame_across_web_dir", "ok": len(raf_hits) == 0, "error": str(raf_hits) if raf_hits else None})
+                missing_attr = [p.name for p in sorted(web_dir.glob("*.py")) if "LicenseRef-DanielWhite-Mandatory-Attribution-1.0" not in p.read_text(encoding="utf-8")]
+                results.append({"group": "architecture", "name": "all_python_scripts_carry_mandatory_attribution_header", "ok": len(missing_attr) == 0, "error": str(missing_attr) if missing_attr else None})
 
                 passed = sum(1 for r in results if r["ok"])
                 failed = [r for r in results if not r["ok"]]
