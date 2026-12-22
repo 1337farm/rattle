@@ -119,160 +119,306 @@
     },
   };
 
-  // 2. Solo Violin (Helmholtz bowed string + rosin transient + delayed vibrato + A0/B1/Bridge corpus formants)
+  // Biquad peaking/notch filter for realistic multi-mode acoustic body & bore response
+  function makePeakNotch(fc, Q, gainDb, sampleRate) {
+    const f = clamp(fc, 40, sampleRate * 0.42);
+    const A = Math.pow(10, gainDb / 40);
+    const w0 = (2 * Math.PI * f) / sampleRate;
+    const alpha = Math.sin(w0) / (2 * Math.max(0.5, Q));
+    const cosW0 = Math.cos(w0);
+    const b0 = 1 + alpha * A;
+    const b1 = -2 * cosW0;
+    const b2 = 1 - alpha * A;
+    const a0 = 1 + alpha / A;
+    const a1 = -2 * cosW0;
+    const a2 = 1 - alpha / A;
+    return {
+      b0: b0 / a0, b1: b1 / a0, b2: b2 / a0,
+      a1: a1 / a0, a2: a2 / a0,
+      x1: 0, x2: 0, y1: 0, y2: 0,
+      step(x) {
+        const y = this.b0 * x + this.b1 * this.x1 + this.b2 * this.x2 - this.a1 * this.y1 - this.a2 * this.y2;
+        this.x2 = this.x1; this.x1 = x;
+        this.y2 = this.y1; this.y1 = y;
+        return y;
+      },
+    };
+  }
+
+  // Subtle chamber early reflections (gives woody acoustic space without washing out articulation)
+  function applyChamberSpace(buf, sampleRate, wet, ms1, ms2) {
+    const n = buf.length;
+    const d1 = Math.max(8, Math.floor((ms1 / 1000) * sampleRate));
+    const d2 = Math.max(12, Math.floor((ms2 / 1000) * sampleRate));
+    const copy = new Float32Array(buf);
+    let lp = 0;
+    for (let i = 0; i < n; i++) {
+      const r1 = i >= d1 ? copy[i - d1] : 0;
+      const r2 = i >= d2 ? copy[i - d2] : 0;
+      lp = lp * 0.62 + (r1 * 0.60 + r2 * 0.40) * 0.38;
+      buf[i] = clamp(copy[i] * (1 - wet * 0.35) + lp * wet, -0.98, 0.98);
+    }
+    return buf;
+  }
+
+  // 2. Solo Violin — Bowed-String Stick-Slip Physics + 14-Mode Dark Guarneri Corpus + Human Vibrato Shimmer
   const SoloViolinPlugin = {
     id: 'violin',
     name: 'Solo Violin',
     category: 'bowed',
-    renderVoice({ freq, midi, velocity, durSec, sampleRate, brightness = 1.0 }) {
-      const totalSec = clamp(durSec + 0.24, 0.16, 4.5);
+    renderVoice({ freq, midi, velocity, durSec, sampleRate, brightness = 1.0, fpDrop = false }) {
+      const totalSec = clamp(durSec + 0.28, 0.16, 4.5);
       const n = Math.floor(totalSec * sampleRate);
       const out = new Float32Array(n);
 
       const vel = clamp(velocity, 0.12, 1.4);
-      const bright = clamp(brightness * (0.55 + vel * 0.55), 0.4, 1.7);
-      const atkSamples = Math.max(48, Math.floor(sampleRate * clamp(0.055 / Math.max(0.55, vel), 0.022, 0.085)));
-      const relSamples = Math.max(64, Math.floor(sampleRate * 0.13));
-      const rosinLen = Math.min(n, Math.floor(sampleRate * 0.045));
+      const bright = clamp(brightness * (0.56 + vel * 0.44), 0.4, 1.55);
       const rng = mulberry32(midi * 6271 + 43);
 
-      // Dark, warm violin corpus resonances: strong A0 (~268 Hz) & B1 (~465 Hz), restrained bridge hill (~2050 Hz)
-      const fA0 = makeBandpass(268, 4.2, sampleRate);
-      const fB1 = makeBandpass(465, 3.8, sampleRate);
-      const fBridge = makeBandpass(2050, 2.2, sampleRate);
+      // Select physical open string (G3=55, D4=62, A4=69, E5=76) for authentic string thickness & beta
+      const stringBeta = midi < 62 ? 0.148 : (midi < 69 ? 0.136 : (midi < 76 ? 0.124 : 0.112));
+      const beta = clamp(stringBeta + (0.9 - clamp(vel, 0.3, 1.2)) * 0.025, 0.095, 0.185);
+      const nyq = sampleRate * 0.43;
 
-      const vibRate = 5.45;
-      const vibDepth = midi >= 72 ? 0.0052 : 0.0064; // warm expressive vibrato
-      const bowLpAlpha = clamp((freq * (2.8 + 1.8 * bright)) / sampleRate, 0.05, 0.42);
+      // 14-mode dark, warm Guarneri-inspired violin body admittance (sharp peaks + deep notches)
+      // Vibrato sweeping pitch across these peaks/valleys creates unmistakable live violin shimmer.
+      const bodyFilters = [
+        makePeakNotch(272, 10.0,  7.5, sampleRate),  // A0 Helmholtz air cavity
+        makePeakNotch(402,  8.5, -5.5, sampleRate),  // CBR cavity dip
+        makePeakNotch(468, 12.0,  8.2, sampleRate),  // B1- dark chest warmth
+        makePeakNotch(528, 11.0,  6.2, sampleRate),  // B1+ singing core
+        makePeakNotch(680,  7.0, -4.8, sampleRate),  // inter-mode valley
+        makePeakNotch(845,  8.5,  5.0, sampleRate),  // lower bout warmth
+        makePeakNotch(1015, 7.5, -5.2, sampleRate),  // anti-boxy notch
+        makePeakNotch(1190, 9.0,  4.4, sampleRate),  // upper bout resonance
+        makePeakNotch(1420, 8.0,  3.2, sampleRate),  // vowel/singing formant
+        makePeakNotch(1680, 7.5, -4.5, sampleRate),  // anti-nasal dip
+        makePeakNotch(1960, 6.5,  2.8 * bright, sampleRate), // restrained dark bridge hill
+        makePeakNotch(2280, 7.0,  1.8 * bright, sampleRate), // warm bow clarity
+        makePeakNotch(2780, 6.0, -6.5, sampleRate),  // anti-screech dip
+        makePeakNotch(3350, 5.5, -4.0, sampleRate),  // smooth upper taper
+      ];
 
-      let phase = 0;
-      let lp = 0;
-      let lpWarm = 0;
-      let rosinLp = 0;
-      for (let i = 0; i < n; i++) {
-        const t = i / sampleRate;
-        const vibEnv = clamp((t - 0.12) / 0.22, 0, 1);
-        const fInst = freq * (1 + vibEnv * vibDepth * Math.sin(2 * Math.PI * vibRate * t));
-        phase = (phase + fInst / sampleRate) % 1;
+      // Attack/release envelopes modeled on real bow catch, steady draw, and lift
+      const isShort = durSec < 0.24;
+      const atkSec = isShort ? clamp(0.022 / Math.max(0.6, vel), 0.014, 0.032) : clamp(0.068 / Math.max(0.55, vel), 0.036, 0.095);
+      const atkSamples = Math.max(48, Math.floor(sampleRate * atkSec));
+      const relSamples = Math.max(64, Math.floor(sampleRate * (isShort ? 0.095 : 0.165)));
+      const rosinLen = Math.min(n, Math.floor(sampleRate * 0.055));
 
-        // Rounded Helmholtz stick-slip wave favoring fundamental & low-mid warmth over harsh edge
-        const saw = 2 * phase - 1;
-        const helmholtz = saw - 0.24 * Math.sin(2 * Math.PI * phase) + 0.04 * Math.sin(4 * Math.PI * phase);
-        lp += bowLpAlpha * (helmholtz - lp);
-        lpWarm += clamp(bowLpAlpha * 1.45, 0.06, 0.48) * (lp - lpWarm);
+      // Human vibrato blooms only on sustained notes; rate drifts gently like a real left hand
+      const vibAllowed = durSec >= 0.30;
+      const baseVibRate = 5.25 + (rng() - 0.5) * 0.45;
+      const maxVibDepth = vibAllowed ? (midi >= 74 ? 0.0052 : 0.0066) : 0;
+      const scoopCents = isShort ? -3.0 : -7.5; // natural bow-catch pitch settling
+      const scoopDecay = sampleRate * 0.038;
 
-        // Soft rosin bow-catch without glassy hiss
-        let rosin = 0;
-        if (i < rosinLen) {
-          rosinLp = rosinLp * 0.72 + (rng() * 2 - 1) * 0.28;
-          rosin = rosinLp * 0.10 * (1 - i / rosinLen);
-        } else {
-          rosinLp = rosinLp * 0.80 + (rng() * 2 - 1) * 0.20;
-          rosin = rosinLp * 0.008 * bright;
-        }
-
-        const exc = lp + rosin;
-        const body = exc * 0.46
-          + fA0.step(exc) * 0.62
-          + fB1.step(exc) * 0.64
-          + fBridge.step(exc) * (0.24 * bright);
-
-        let env = 1.0;
-        if (i < atkSamples) {
-          const u = i / atkSamples;
-          env = u * u * (3 - 2 * u); // smooth S-curve bow catch
-        } else if (i > n - relSamples) {
-          env = Math.max(0, (n - i) / relSamples);
-        }
-        out[i] = clamp(body * env * 0.68, -0.98, 0.98);
-      }
-      return out;
-    },
-  };
-
-  // 3. Bassoon (Double-reed conical-bore physical model + 465 Hz & 1180 Hz woodwind formants)
-  const BassoonPlugin = {
-    id: 'bassoon',
-    name: 'Bassoon',
-    category: 'wind',
-    renderVoice({ freq, midi, velocity, durSec, sampleRate, brightness = 1.0 }) {
-      const totalSec = clamp(durSec + 0.18, 0.16, 4.5);
-      const n = Math.floor(totalSec * sampleRate);
-      const out = new Float32Array(n);
-
-      const vel = clamp(velocity, 0.12, 1.4);
-      const bright = clamp(brightness * (0.5 + vel * 0.52), 0.35, 1.55);
-      const atkSamples = Math.max(36, Math.floor(sampleRate * clamp(0.032 / Math.max(0.6, vel), 0.015, 0.048)));
-      const relSamples = Math.max(48, Math.floor(sampleRate * 0.085));
-      const chiffLen = Math.min(n, Math.floor(sampleRate * 0.028));
-      const rng = mulberry32(midi * 8191 + 97);
-
-      // Deep, rich-overtone Heckel-style bassoon formants:
-      // F0 (~235 Hz) chest weight + F1 (~415 Hz) warm core + F2 (~960 Hz) clear woody presence (not bright, not muffled)
-      const f0 = makeBandpass(235, 2.2, sampleRate);
-      const f1 = makeBandpass(415, 2.8, sampleRate);
-      const f2 = makeBandpass(960, 2.6, sampleRate);
-      const lowRollAlpha = clamp((2200 * bright) / sampleRate, 0.09, 0.42);
-      const nyq = sampleRate * 0.42;
-
-      // Rich conical-bore harmonic stack (full fundamental + strong 2nd/3rd/4th overtones, smooth upper taper)
-      const maxH = midi < 50 ? 14 : 11;
+      // Precompute bow-position comb-weighted harmonic stack (authentic Helmholtz corner minus beta nodes)
+      const maxH = midi < 62 ? 16 : (midi < 72 ? 13 : 10);
       const harmonics = [];
       for (let k = 1; k <= maxH; k++) {
         const fk = k * freq;
         if (fk >= nyq) break;
-        const regBoost = k === 1 ? 1.18 : ((k === 2 || k === 3) ? 1.32 : (k === 4 ? 1.04 : (k <= 6 ? 0.90 : 0.72)));
-        const amp = regBoost / Math.pow(k, 1.12 / Math.max(0.68, bright));
-        harmonics.push({ mult: k, amp });
+        const comb = Math.abs(Math.sin(Math.PI * k * beta)) + 0.14;
+        // Dark spruce rolloff: warm fundamentals, natural bow-width taper above 1.8 kHz
+        const roll = 1 / Math.pow(k, 1.18 + (fk > 1800 ? 0.35 : 0));
+        // Slight string stiffness dispersion keeps overtones organic (not sterile integer ratios)
+        const stiff = Math.sqrt(1 + 0.00004 * k * k);
+        harmonics.push({ mult: k * stiff, amp: comb * roll });
       }
 
-      const vibRate = 4.75;
-      const vibDepth = 0.0028; // restrained singing wind vibrato
-      const reedDrive = 1.28 + vel * 0.88;
+      let phase = rng(); // avoid identical phase locking across overlapping notes
+      let vibPhase = rng() * Math.PI * 2;
+      let lpRosin = 0;
+      let lpOut = 0;
+      const bowDriftRate = 2 * Math.PI * (1.8 + rng() * 0.9) / sampleRate;
+      const topLpAlpha = clamp((2450 * bright) / sampleRate, 0.09, 0.46);
 
-      let phase = 0;
-      let lp1 = 0;
-      let lp2 = 0;
-      let chiffLp = 0;
       for (let i = 0; i < n; i++) {
         const t = i / sampleRate;
-        const vibEnv = clamp((t - 0.18) / 0.25, 0, 1);
-        const fInst = freq * (1 + vibEnv * vibDepth * Math.sin(2 * Math.PI * vibRate * t));
+
+        // Attack pitch scoop + organic drifting vibrato
+        const scoopRatio = Math.pow(2, (scoopCents * Math.exp(-i / scoopDecay)) / 1200);
+        const vibEnv = vibAllowed ? clamp((t - 0.12) / 0.24, 0, 1) : 0;
+        const instVibRate = baseVibRate + 0.32 * Math.sin(i * bowDriftRate * 0.6);
+        vibPhase += (2 * Math.PI * instVibRate) / sampleRate;
+        const vibRatio = 1 + vibEnv * maxVibDepth * Math.sin(vibPhase);
+        const fInst = freq * scoopRatio * vibRatio;
+
         phase = (phase + fInst / sampleRate) % 1;
-
-        // Conical-bore harmonic sum + double-reed soft-clipping nonlinearity (rich even+odd overtones)
-        let bore = 0;
         const twoPiP = 2 * Math.PI * phase;
+
+        // Bow-string friction excitation (Helmholtz stick-slip asymmetry via comb-weighted harmonics)
+        let str = 0;
         for (let h = 0; h < harmonics.length; h++) {
-          bore += harmonics[h].amp * Math.sin(twoPiP * harmonics[h].mult);
+          str += harmonics[h].amp * Math.sin(twoPiP * harmonics[h].mult);
         }
-        const reed = Math.tanh(bore * reedDrive * 0.44);
+        // Subtle nonlinear bow-hair grip saturation
+        str = Math.tanh(str * (0.95 + 0.55 * vel)) * 0.62;
 
-        // Warm woody tonguing chiff on onset (articulate without bright click)
-        let chiff = 0;
-        if (i < chiffLen) {
-          chiffLp = chiffLp * 0.78 + (rng() * 2 - 1) * 0.22;
-          chiff = chiffLp * 0.11 * (1 - i / chiffLen);
+        // Micro-jittered rosin bow noise (concentrated in bow catch, whisper-soft during sustain)
+        const noise = rng() * 2 - 1;
+        lpRosin = lpRosin * 0.78 + noise * 0.22;
+        const rosinAmt = (i < rosinLen ? 0.13 * Math.exp(-i / (rosinLen * 0.38)) : 0.012) * (0.6 + 0.4 * bright);
+        let sig = str + lpRosin * rosinAmt;
+
+        // Run through 14-mode dark Guarneri body admittance bank
+        for (let f = 0; f < bodyFilters.length; f++) {
+          sig = bodyFilters[f].step(sig);
         }
+        lpOut += topLpAlpha * (sig - lpOut);
 
-        const exc = reed + chiff;
-        const shaped = exc * 0.40
-          + f0.step(exc) * 0.42
-          + f1.step(exc) * 0.86
-          + f2.step(exc) * (0.78 * bright);
-        // Gentle 2-pole rolloff removes bright glassy fizz while keeping rich mid overtones clear
-        lp1 += lowRollAlpha * (shaped - lp1);
-        lp2 = lp1;
-
+        // Bow pressure/speed envelope (gentle swell across the bow stroke + optional fp drop)
         let env = 1.0;
         if (i < atkSamples) {
-          env = i / atkSamples;
+          const u = i / atkSamples;
+          env = u * u * (3 - 2 * u);
         } else if (i > n - relSamples) {
-          env = Math.max(0, (n - i) / relSamples);
+          const u = Math.max(0, (n - i) / relSamples);
+          env = u * u * (3 - 2 * u);
         }
-        out[i] = clamp(lp2 * env * 0.50, -0.98, 0.98);
+        const bowSwell = 1.0 + 0.08 * Math.sin(Math.PI * clamp(i / Math.max(1, n), 0, 1))
+          + 0.03 * Math.sin(i * bowDriftRate);
+        if (fpDrop && t > 0.08) {
+          env *= 0.45 + 0.55 * Math.exp(-(t - 0.08) * 9.0);
+        }
+
+        out[i] = clamp(lpOut * env * bowSwell * 0.95, -0.98, 0.98);
       }
-      return out;
+
+      return applyChamberSpace(out, sampleRate, 0.18, 11.5, 19.3);
+    },
+  };
+
+  // 3. Bassoon — Weak-Fundamental Heckel Conical-Bore + Hollow Inter-Formant Notch + Real Double-Reed Nuances
+  const BassoonPlugin = {
+    id: 'bassoon',
+    name: 'Bassoon',
+    category: 'wind',
+    renderVoice({ freq, midi, velocity, durSec, sampleRate, brightness = 1.0, fpDrop = false }) {
+      const totalSec = clamp(durSec + 0.22, 0.16, 4.5);
+      const n = Math.floor(totalSec * sampleRate);
+      const out = new Float32Array(n);
+
+      const vel = clamp(velocity, 0.12, 1.4);
+      const bright = clamp(brightness * (0.54 + vel * 0.46), 0.38, 1.48);
+      const rng = mulberry32(midi * 8191 + 97);
+      const nyq = sampleRate * 0.42;
+
+      // Authentic Heckel maple bassoon formant + hollow notch curve:
+      // Strong ~445 Hz singing "oh/oo" core, deep ~725 Hz hollow notch (removes boxy synth buzz!),
+      // woody ~1060 Hz reed presence (rich overtones, NOT bright, NOT muffled), smooth rolloff above ~2 kHz.
+      const boreFilters = [
+        makePeakNotch(195,  3.2,  4.5, sampleRate),  // low wooden chest anchor
+        makePeakNotch(445,  5.5,  9.2, sampleRate),  // F1 primary bassoon singing formant
+        makePeakNotch(725,  4.2, -9.8, sampleRate),  // hollow woody inter-formant notch
+        makePeakNotch(1060, 5.2,  6.8 * bright, sampleRate), // F2 double-reed presence
+        makePeakNotch(1480, 4.8,  2.8 * bright, sampleRate), // F3 cane articulation overtone
+        makePeakNotch(2150, 3.2, -8.5, sampleRate),  // eliminate harsh nasal/reed fizz
+      ];
+
+      // Register-authentic harmonic weights:
+      // In real bassoon low register (G2–G3), fundamental k=1 is WEAKER than harmonics 2, 3, and 4!
+      const lowRegBlend = clamp((58 - midi) / 16, 0, 1); // 1.0 around G2, 0.0 around Bb3+
+      const maxH = midi < 50 ? 15 : (midi < 62 ? 12 : 9);
+      const harmonics = [];
+      for (let k = 1; k <= maxH; k++) {
+        const fk = k * freq;
+        if (fk >= nyq) break;
+        let w;
+        if (k === 1) {
+          w = 1.0 - 0.62 * lowRegBlend; // ~0.38 on low G2 (missing/weak fundamental!)
+        } else if (k === 2) {
+          w = 0.88 + 0.34 * lowRegBlend; // strong octave reinforcement
+        } else if (k === 3) {
+          w = 0.72 + 0.62 * lowRegBlend; // iconic 3rd-harmonic woody roar
+        } else if (k === 4) {
+          w = 0.54 + 0.52 * lowRegBlend;
+        } else if (k <= 6) {
+          w = 0.42 / Math.pow(k - 3, 0.58);
+        } else {
+          w = 0.28 / Math.pow(k - 4, 1.05);
+        }
+        harmonics.push({ mult: k, amp: w });
+      }
+
+      const isShort = durSec < 0.24;
+      const atkSec = isShort ? clamp(0.018 / Math.max(0.65, vel), 0.011, 0.025) : clamp(0.036 / Math.max(0.6, vel), 0.022, 0.052);
+      const atkSamples = Math.max(36, Math.floor(sampleRate * atkSec));
+      const relSamples = Math.max(56, Math.floor(sampleRate * (isShort ? 0.075 : 0.115)));
+      const chiffLen = Math.min(n, Math.floor(sampleRate * 0.034));
+
+      // Wind player nuances: subtle tongued pitch lock + restrained singing vibrato only on long notes
+      const vibAllowed = durSec >= 0.36;
+      const baseVibRate = 4.65 + (rng() - 0.5) * 0.35;
+      const maxVibDepth = vibAllowed ? 0.0029 : 0; // delicate ~5 cent wind vibrato
+      const tongueScoopCents = isShort ? -5.0 : -11.0;
+      const scoopDecay = sampleRate * 0.024;
+      const breathDriftRate = 2 * Math.PI * (2.1 + rng() * 0.7) / sampleRate;
+      const lowRollAlpha = clamp((2080 * bright) / sampleRate, 0.09, 0.40);
+
+      let phase = rng();
+      let vibPhase = rng() * Math.PI * 2;
+      let chiffLp = 0;
+      let breathLp = 0;
+      let lpOut = 0;
+
+      for (let i = 0; i < n; i++) {
+        const t = i / sampleRate;
+
+        const scoopRatio = Math.pow(2, (tongueScoopCents * Math.exp(-i / scoopDecay)) / 1200);
+        const vibEnv = vibAllowed ? clamp((t - 0.18) / 0.26, 0, 1) : 0;
+        vibPhase += (2 * Math.PI * (baseVibRate + 0.18 * Math.sin(i * breathDriftRate))) / sampleRate;
+        const fInst = freq * scoopRatio * (1 + vibEnv * maxVibDepth * Math.sin(vibPhase));
+
+        phase = (phase + fInst / sampleRate) % 1;
+        const twoPiP = 2 * Math.PI * phase;
+
+        // Asymmetric double-reed conical-bore pressure wave (even + odd partials, warm reed closure)
+        let bore = 0;
+        for (let h = 0; h < harmonics.length; h++) {
+          const hp = twoPiP * harmonics[h].mult;
+          // Slight asymmetric phase skew produces realistic pulsed cane reed waveform
+          bore += harmonics[h].amp * Math.sin(hp + 0.12 * (h === 1 ? 1 : 0));
+        }
+        const reedDrive = 0.85 + 0.42 * vel;
+        const reed = Math.tanh(bore * reedDrive * 0.56) * 0.78;
+
+        // Tongued woody chiff on attack + ultra-subtle living breath air through the bore
+        const nSample = rng() * 2 - 1;
+        let air = 0;
+        if (i < chiffLen) {
+          chiffLp = chiffLp * 0.72 + nSample * 0.28;
+          air += chiffLp * 0.16 * Math.exp(-i / (chiffLen * 0.36));
+        }
+        breathLp = breathLp * 0.84 + nSample * 0.16;
+        air += breathLp * 0.014;
+
+        let sig = reed + air;
+        for (let f = 0; f < boreFilters.length; f++) {
+          sig = boreFilters[f].step(sig);
+        }
+        lpOut += lowRollAlpha * (sig - lpOut);
+
+        // Real wind-player envelope: crisp tongued onset, slight mid-note breath bloom, clean tapered release
+        let env = 1.0;
+        if (i < atkSamples) {
+          const u = i / atkSamples;
+          env = u * u * (3 - 2 * u);
+        } else if (i > n - relSamples) {
+          const u = Math.max(0, (n - i) / relSamples);
+          env = u * u * (3 - 2 * u);
+        }
+        const breathBloom = 1.0 + 0.06 * Math.sin(Math.PI * clamp(i / Math.max(1, n), 0, 1))
+          + 0.025 * Math.sin(i * breathDriftRate);
+        if (fpDrop && t > 0.07) {
+          env *= 0.48 + 0.52 * Math.exp(-(t - 0.07) * 8.5);
+        }
+
+        out[i] = clamp(lpOut * env * breathBloom * 0.36, -0.98, 0.98);
+      }
+
+      return applyChamberSpace(out, sampleRate, 0.18, 13.1, 22.7);
     },
   };
 
