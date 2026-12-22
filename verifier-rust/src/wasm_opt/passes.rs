@@ -572,7 +572,9 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
                         0x6B | 0x73 | 0x47 | 0x52 => Some(Insn::I32Const(0)),
                         0x46 | 0x51 => Some(Insn::I32Const(1)),
                         0x7D | 0x85 => Some(Insn::I64Const(0)),
-                        0x71 | 0x72 | 0x83 | 0x84 => Some(Insn::U32(0x20, *x)),
+                        0x71 | 0x72 | 0x83 | 0x84 | 0x96 | 0x97 | 0x98 | 0xA4 | 0xA5 | 0xA6 => {
+                            Some(Insn::U32(0x20, *x))
+                        }
                         _ => None,
                     };
                     if let Some(r) = repl {
@@ -763,6 +765,36 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
             }
         }
 
+        // 7b2c. BytecodeOpt.antt::select_same_arm_* & select_eqz_swap_*
+        if i + 3 < n && matches!(insns[i + 3], Insn::Simple(0x1B)) {
+            if insns[i].is_pure_push()
+                && insns[i] == insns[i + 1]
+                && matches!(insns[i + 2], Insn::U32(0x20, _) | Insn::I32Const(_))
+            {
+                out.push(insns[i].clone());
+                report.select_folds += 1;
+                changed = true;
+                i += 4;
+                continue;
+            }
+        }
+        // Safe 5-insn select-eqz swap: `<pure_a>; <pure_b>; <pure_cond>; i32.eqz; select`
+        if i + 4 < n
+            && matches!(insns[i + 3], Insn::Simple(0x45))
+            && matches!(insns[i + 4], Insn::Simple(0x1B))
+            && insns[i].is_pure_push()
+            && insns[i + 1].is_pure_push()
+            && insns[i + 2].is_pure_push()
+        {
+            out.push(insns[i + 1].clone());
+            out.push(insns[i].clone());
+            out.push(insns[i + 2].clone());
+            out.push(Insn::Simple(0x1B));
+            report.select_folds += 1;
+            changed = true;
+            i += 5;
+            continue;
+        }
         // 7b3. BytecodeOpt.antt::neg_mul_fold_shrinks & f32/f64 `x * 2.0 -> x + x`
         if i + 2 < n {
             match (&insns[i], &insns[i + 1], &insns[i + 2]) {
@@ -871,6 +903,7 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
                             0x8D => Some(v.ceil()),
                             0x8E => Some(v.floor()),
                             0x8F => Some(v.trunc()),
+                            0x90 => Some(f32_nearest_even(v)),
                             0x91 if v >= 0.0 => Some(v.sqrt()),
                             _ => None,
                         };
@@ -894,6 +927,7 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
                             0x9B => Some(v.ceil()),
                             0x9C => Some(v.floor()),
                             0x9D => Some(v.trunc()),
+                            0x9E => Some(f64_nearest_even(v)),
                             0x9F if v >= 0.0 => Some(v.sqrt()),
                             _ => None,
                         };
@@ -921,6 +955,9 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
                             0x93 => Some(a - b),
                             0x94 => Some(a * b),
                             0x95 if b != 0.0 => Some(a / b),
+                            0x96 => Some(if a < b || (a == 0.0 && b == 0.0 && a.is_sign_negative()) { a } else { b }),
+                            0x97 => Some(if a > b || (a == 0.0 && b == 0.0 && b.is_sign_negative()) { a } else { b }),
+                            0x98 => Some(a.copysign(b)),
                             _ => None,
                         };
                         if let Some(r) = res {
@@ -942,6 +979,9 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
                             0xA1 => Some(a - b),
                             0xA2 => Some(a * b),
                             0xA3 if b != 0.0 => Some(a / b),
+                            0xA4 => Some(if a < b || (a == 0.0 && b == 0.0 && a.is_sign_negative()) { a } else { b }),
+                            0xA5 => Some(if a > b || (a == 0.0 && b == 0.0 && b.is_sign_negative()) { a } else { b }),
+                            0xA6 => Some(a.copysign(b)),
                             _ => None,
                         };
                         if let Some(r) = res {
@@ -1964,6 +2004,35 @@ pub(super) fn hot_local_renumber(
 
 /// Canonicalizes `f32.const -c; f32.add` to `f32.const +c; f32.sub` (and `f64`)
 /// whenever `+c` also exists in the same function, so `pool_constants` shares a single local.
+
+fn f32_nearest_even(v: f32) -> f32 {
+    let f = v.floor();
+    let diff = v - f;
+    if diff < 0.5 {
+        f
+    } else if diff > 0.5 {
+        f + 1.0
+    } else if (f % 2.0) == 0.0 {
+        f
+    } else {
+        f + 1.0
+    }
+}
+
+fn f64_nearest_even(v: f64) -> f64 {
+    let f = v.floor();
+    let diff = v - f;
+    if diff < 0.5 {
+        f
+    } else if diff > 0.5 {
+        f + 1.0
+    } else if (f % 2.0) == 0.0 {
+        f
+    } else {
+        f + 1.0
+    }
+}
+
 pub(super) fn canonicalize_neg_fp_adds(insns: &mut [Insn], report: &mut OptReport) {
     let mut pos_f32: HashSet<u32> = HashSet::new();
     let mut pos_f64: HashSet<u64> = HashSet::new();
@@ -1989,24 +2058,26 @@ pub(super) fn canonicalize_neg_fp_adds(insns: &mut [Insn], report: &mut OptRepor
     }
     for i in 0..insns.len().saturating_sub(1) {
         match (&insns[i], &insns[i + 1]) {
-            (Insn::F32Const(b), Insn::Simple(0x92)) => {
+            (Insn::F32Const(b), Insn::Simple(op @ (0x92 | 0x93))) => {
                 let bits = u32::from_le_bytes(*b);
                 if (bits & 0x8000_0000) != 0 {
                     let abs_bits = bits & 0x7FFF_FFFF;
                     if pos_f32.contains(&abs_bits) {
+                        let new_op = if *op == 0x92 { 0x93 } else { 0x92 };
                         insns[i] = Insn::F32Const(abs_bits.to_le_bytes());
-                        insns[i + 1] = Insn::Simple(0x93); // f32.sub
+                        insns[i + 1] = Insn::Simple(new_op);
                         report.float_sign_opts += 1;
                     }
                 }
             }
-            (Insn::F64Const(b), Insn::Simple(0xA0)) => {
+            (Insn::F64Const(b), Insn::Simple(op @ (0xA0 | 0xA1))) => {
                 let bits = u64::from_le_bytes(*b);
                 if (bits & 0x8000_0000_0000_0000) != 0 {
                     let abs_bits = bits & 0x7FFF_FFFF_FFFF_FFFF;
                     if pos_f64.contains(&abs_bits) {
+                        let new_op = if *op == 0xA0 { 0xA1 } else { 0xA0 };
                         insns[i] = Insn::F64Const(abs_bits.to_le_bytes());
-                        insns[i + 1] = Insn::Simple(0xA1); // f64.sub
+                        insns[i + 1] = Insn::Simple(new_op);
                         report.float_sign_opts += 1;
                     }
                 }

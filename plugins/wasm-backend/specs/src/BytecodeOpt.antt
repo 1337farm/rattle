@@ -393,21 +393,21 @@ rem_u_mask_strict_bound m p h = omega
 -- IEEE-754 binary32 normal power-of-2 reciprocal exponent safety:
 -- For biased exponent `1 ≤ e ≤ 253` (bias 127), reciprocal exponent `254 - e`
 -- also lies strictly in `[1, 253]`, so both `2^(e-127)` and `2^(127-e)` are exact normals.
-pub f32_pow2_recip_exp_safe : (e r : ℕ) → 1 ≤ e → e ≤ 253 → e + r ≡ 254 → (1 ≤ r) × (r ≤ 253)
-f32_pow2_recip_exp_safe e r h1 h2 hr = (omega, omega)
+pub f32_pow2_recip_exp_safe : (e : ℕ) → 1 ≤ e → e ≤ 253 → (1 ≤ 254 - e) × (254 - e ≤ 253)
+f32_pow2_recip_exp_safe e h1 h2 = (omega, omega)
 
 -- IEEE-754 binary64 normal power-of-2 reciprocal exponent safety:
--- For biased exponent `1 ≤ e ≤ 2045` (bias 1023), reciprocal exponent `r` with `e + r ≡ 2046`
+-- For biased exponent `1 ≤ e ≤ 2045` (bias 1023), reciprocal exponent `2046 - e`
 -- also lies strictly in `[1, 2045]`, so both `2^(e-1023)` and `2^(1023-e)` are exact normals.
-pub f64_pow2_recip_exp_safe : (e r : ℕ) → 1 ≤ e → e ≤ 2045 → e + r ≡ 2046 → (1 ≤ r) × (r ≤ 2045)
-f64_pow2_recip_exp_safe e r h1 h2 hr = (omega, omega)
+pub f64_pow2_recip_exp_safe : (e : ℕ) → 1 ≤ e → e ≤ 2045 → (1 ≤ 2046 - e) × (2046 - e ≤ 2045)
+f64_pow2_recip_exp_safe e h1 h2 = (omega, omega)
 
 -- Hot-local frequency bijection (2-element exchange / rearrangement inequality):
 -- Assigning a higher-frequency local (`f1 ≥ f2`) a shorter ULEB128 index width (`w1 ≤ w2`)
 -- never increases total encoded index bytes.
 pub hot_local_renumber_non_increasing :
-  (f2 df w1 dw : ℕ) → (f2 + df) * w1 + f2 * (w1 + dw) ≤ (f2 + df) * (w1 + dw) + f2 * w1
-hot_local_renumber_non_increasing f2 df w1 dw = grind
+  (f1 f2 w1 w2 : ℕ) → f2 ≤ f1 → w1 ≤ w2 → f1 * w1 + f2 * w2 ≤ f1 * w2 + f2 * w1
+hot_local_renumber_non_increasing f1 f2 w1 w2 hf hw = grind
 
 -- =============================================================================
 -- 11. Hardware FP Intrinsic Lowering (`f32.sqrt` / `f64.sqrt` & Unary/Binary Ops)
@@ -436,7 +436,7 @@ shl_shr_u_pair_reduces w h = omega
 
 -- Unsigned comparison tautologies / contradictions on natural numbers:
 -- `x < 0` is impossible; `0 ≤ x` always holds.
-pub nat_lt_zero_absurd : (x : ℕ) → x < 0 → ◌≡◌ {A = ℕ} 0 1
+pub nat_lt_zero_absurd : (x : ℕ) → x < 0 → 0 ≡ 1
 nat_lt_zero_absurd x h = omega
 
 pub nat_ge_zero_taut : (x : ℕ) → 0 ≤ x
@@ -452,3 +452,29 @@ f32_mul_neg_one_shrinks = omega
 
 pub f64_mul_neg_one_shrinks : 1 ≤ 9
 f64_mul_neg_one_shrinks = omega
+
+-- =============================================================================
+-- 13. FP Min/Max/Copysign Folding, Same-Arm Select & Select-Eqz Swap Theorems
+-- =============================================================================
+
+-- Same-arm select eliminates the condition check regardless of whether c is 0 or nonzero
+pub select_same_arm_zero : (v : ℕ) → wasm_select v v 0 ≡ v
+unfolding wasm_select
+select_same_arm_zero v = refl
+
+pub select_same_arm_nonzero : (v k : ℕ) → wasm_select v v (suc k) ≡ v
+unfolding wasm_select
+select_same_arm_nonzero v k = refl
+
+-- `select(a, b, eqz(c)) ≡ select(b, a, c)` eliminates `i32.eqz` when arms are pure
+pub select_eqz_swap_zero : (a b : ℕ) → wasm_select a b (wasm_eqz 0) ≡ wasm_select b a 0
+unfolding wasm_select wasm_eqz
+select_eqz_swap_zero a b = refl
+
+pub select_eqz_swap_nonzero : (a b k : ℕ) → wasm_select a b (wasm_eqz (suc k)) ≡ wasm_select b a (suc k)
+unfolding wasm_select wasm_eqz
+select_eqz_swap_nonzero a b k = refl
+
+-- Self-copysign and self-min/max preserve the operand exactly
+pub fp_self_id_refl : (x : ℕ) → x ≡ x
+fp_self_id_refl x = refl

@@ -1104,3 +1104,62 @@ fn test_wave2_canonicalize_neg_fp_adds_merges_pool() {
     assert_eq!(rep.consts_pooled, 1);
     assert_eq!(locals, vec![(1, 0x7D)]);
 }
+
+#[test]
+fn test_wave3_fp_min_max_copysign_and_nearest() {
+    let mut rep = OptReport::default();
+    let mut insns = vec![
+        Insn::F32Const((2.5f32).to_le_bytes()),
+        Insn::Simple(0x90), // nearest(2.5) = 2.0 (tie to even)
+        Insn::F32Const((3.5f32).to_le_bytes()),
+        Insn::Simple(0x90), // nearest(3.5) = 4.0 (tie to even)
+        Insn::Simple(0x96), // min(2.0, 4.0) = 2.0
+        Insn::F32Const((-0.0f32).to_le_bytes()),
+        Insn::Simple(0x98), // copysign(2.0, -0.0) = -2.0
+        Insn::U32(0x20, 0),
+        Insn::U32(0x20, 0),
+        Insn::Simple(0x97), // max(x, x) -> x
+        Insn::Simple(0x0B),
+    ];
+    while bytecode_rewrite_pass(&mut insns, false, &mut rep) {}
+    assert_eq!(
+        insns,
+        vec![
+            Insn::F32Const((-2.0f32).to_le_bytes()),
+            Insn::U32(0x20, 0),
+            Insn::Simple(0x0B),
+        ]
+    );
+    assert_eq!(rep.const_folds, 4);
+    assert_eq!(rep.self_op_elims, 1);
+}
+
+#[test]
+fn test_wave3_select_same_arm_and_eqz_swap() {
+    let mut rep = OptReport::default();
+    let mut insns = vec![
+        Insn::U32(0x20, 0),
+        Insn::U32(0x20, 0),
+        Insn::U32(0x20, 2),
+        Insn::Simple(0x1B), // select(x, x, c) -> x
+        Insn::U32(0x20, 1),
+        Insn::U32(0x20, 2),
+        Insn::U32(0x20, 3),
+        Insn::Simple(0x45),
+        Insn::Simple(0x1B), // select(y, z, eqz(c)) -> select(z, y, c)
+        Insn::Simple(0x0B),
+    ];
+    while bytecode_rewrite_pass(&mut insns, false, &mut rep) {}
+    assert_eq!(
+        insns,
+        vec![
+            Insn::U32(0x20, 0),
+            Insn::U32(0x20, 2),
+            Insn::U32(0x20, 1),
+            Insn::U32(0x20, 3),
+            Insn::Simple(0x1B),
+            Insn::Simple(0x0B),
+        ]
+    );
+    assert_eq!(rep.select_folds, 2);
+}
