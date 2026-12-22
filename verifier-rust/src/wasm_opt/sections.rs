@@ -1169,3 +1169,210 @@ pub(super) fn pool_module_globals(
 
     Ok(())
 }
+
+/// Wave 8 (`BytecodeOpt.antt` §18):
+/// For each function, finds non-param locals written exactly once in the straight-line
+/// entry prologue via `global.get g; local.set L` where `g` is an immutable global (`mut == 0`).
+/// Replaces every `local.get L` with `global.get g`, removes the redundant copy pair,
+/// and re-runs `compact_dead_locals` + `hot_local_renumber` to reclaim freed local slots.
+pub(super) fn propagate_immutable_global_copies(
+    sections: &mut Vec<(u8, Vec<u8>)>,
+    func_param_counts: &[u32],
+    cfg: &OptConfig,
+    report: &mut OptReport,
+) -> Result<(), String> {
+    let mut imm_globals: HashSet<u32> = HashSet::new();
+    let mut g_idx: u32 = 0;
+
+    // Imported globals (section 2)
+    for (sid, payload) in sections.iter() {
+        if *sid == 2 {
+            let mut p = 0usize;
+            let n = read_uleb32(payload, &mut p)? as usize;
+            for _ in 0..n {
+                let mlen = read_uleb32(payload, &mut p)? as usize;
+                p += mlen;
+                let nlen = read_uleb32(payload, &mut p)? as usize;
+                p += nlen;
+                let kind = payload[p];
+                p += 1;
+                match kind {
+                    0x00 => { let _ = read_uleb32(payload, &mut p)?; }
+                    0x01 => {
+                        p += 1;
+                        let flags = payload[p]; p += 1;
+                        let _ = read_uleb32(payload, &mut p)?;
+                        if flags & 0x01 != 0 { let _ = read_uleb32(payload, &mut p)?; }
+                    }
+                    0x02 => {
+                        let flags = payload[p]; p += 1;
+                        let _ = read_uleb32(payload, &mut p)?;
+                        if flags & 0x01 != 0 { let _ = read_uleb32(payload, &mut p)?; }
+                    }
+                    0x03 => {
+                        let _vt = payload[p];
+                        let mutability = payload[p + 1];
+                        p += 2;
+                        if mutability == 0 {
+                            imm_globals.insert(g_idx);
+                        }
+                        g_idx += 1;
+                    }
+                    _ => return Err(format!("unknown import kind {kind}")),
+                }
+            }
+        }
+    }
+
+    // Defined globals (section 6)
+    for (sid, payload) in sections.iter() {
+        if *sid == 6 {
+            let mut p = 0usize;
+            let n = read_uleb32(payload, &mut p)? as usize;
+            for _ in 0..n {
+                if p + 2 > payload.len() {
+                    return Err("EOF in global header".into());
+                }
+                let _vt = payload[p];
+                let mutability = payload[p + 1];
+                p += 2;
+                if mutability == 0 {
+                    imm_globals.insert(g_idx);
+                }
+                g_idx += 1;
+                // Skip init expr until top-level 0x0B
+                while p < payload.len() {
+                    let op = payload[p];
+                    p += 1;
+                    match op {
+                        0x0B => break,
+                        0x41 => { let _ = read_sleb32(payload, &mut p)?; }
+                        0x42 => { let _ = read_sleb64(payload, &mut p)?; }
+                        0x43 => { p += 4; }
+                        0x44 => { p += 8; }
+                        0x23 => { let _ = read_uleb32(payload, &mut p)?; }
+                        0xFD => {
+                            let sub = read_uleb32(payload, &mut p)?;
+                            if sub == 12 { p += 16; }
+                        }
+                        _ => return Err(format!("unexpected opcode 0x{op:02x} in global init")),
+                    }
+                }
+            }
+        }
+    }
+
+    if imm_globals.is_empty() {
+        return Ok(());
+    }
+
+    let sec10_pos = match sections.iter().position(|(sid, _)| *sid == 10) {
+        Some(pos) => pos,
+        None => return Ok(()),
+    };
+    let code_payload = sections[sec10_pos].1.clone();
+    let mut i = 0usize;
+    let nfuncs = read_uleb32(&code_payload, &mut i)? as usize;
+    let mut out = Vec::with_capacity(code_payload.len());
+    write_uleb32(nfuncs as u32, &mut out);
+
+    for fidx in 0..nfuncs {
+        let body_len = read_uleb32(&code_payload, &mut i)? as usize;
+        let body = &code_payload[i..i + body_len];
+        i += body_len;
+
+        let mut p = 0usize;
+        let n_runs = read_uleb32(body, &mut p)? as usize;
+        let mut locals: Vec<(u32, u8)> = Vec::with_capacity(n_runs);
+        for _ in 0..n_runs {
+            let cnt = read_uleb32(body, &mut p)?;
+            let vt = body[p];
+            p += 1;
+            locals.push((cnt, vt));
+        }
+        let mut insns = decode_insns(&body[p..])?;
+        let param_count = func_param_counts.get(fidx).copied().unwrap_or(0);
+
+        // Count all writes to every local across the whole function
+        let mut write_counts: HashMap<u32, usize> = HashMap::new();
+        for insn in &insns {
+            if let Insn::U32(0x21 | 0x22, l) = insn {
+                *write_counts.entry(*l).or_insert(0) += 1;
+            }
+        }
+
+        // Scan straight-line entry prefix for `global.get g; local.set L`
+        let mut sub_map: HashMap<u32, u32> = HashMap::new();
+        let mut read_before: HashSet<u32> = HashSet::new();
+        let mut kill_indices: HashSet<usize> = HashSet::new();
+        let mut k = 0usize;
+        while k < insns.len() {
+            match &insns[k] {
+                Insn::Block(_, _)
+                | Insn::Simple(0x00 | 0x05 | 0x0B | 0x0F)
+                | Insn::U32(0x0C | 0x0D, _)
+                | Insn::BrTable(_, _) => break,
+                Insn::U32(0x20, l) => {
+                    read_before.insert(*l);
+                    k += 1;
+                }
+                Insn::U32(0x23, g) if k + 1 < insns.len() && imm_globals.contains(g) => {
+                    if let Insn::U32(0x21, l) = insns[k + 1] {
+                        if l >= param_count
+                            && write_counts.get(&l).copied() == Some(1)
+                            && !read_before.contains(&l)
+                            && uleb32_len(*g) <= uleb32_len(l)
+                        {
+                            sub_map.insert(l, *g);
+                            kill_indices.insert(k);
+                            kill_indices.insert(k + 1);
+                            report.local_props += 1;
+                            k += 2;
+                            continue;
+                        }
+                    }
+                    k += 1;
+                }
+                _ => {
+                    k += 1;
+                }
+            }
+        }
+
+        if !sub_map.is_empty() {
+            let mut new_insns = Vec::with_capacity(insns.len() - kill_indices.len());
+            for (idx, insn) in insns.into_iter().enumerate() {
+                if kill_indices.contains(&idx) {
+                    continue;
+                }
+                if let Insn::U32(0x20, l) = insn {
+                    if let Some(&g) = sub_map.get(&l) {
+                        new_insns.push(Insn::U32(0x23, g));
+                        continue;
+                    }
+                }
+                new_insns.push(insn);
+            }
+            insns = new_insns;
+            if cfg.compact_dead_locals {
+                compact_dead_locals(param_count, &mut locals, &mut insns, report);
+                hot_local_renumber(param_count, &mut locals, &mut insns, report);
+            }
+        }
+
+        let mut new_body = Vec::with_capacity(body_len);
+        write_uleb32(locals.len() as u32, &mut new_body);
+        for (cnt, vt) in locals {
+            write_uleb32(cnt, &mut new_body);
+            new_body.push(vt);
+        }
+        for insn in &insns {
+            insn.encode(&mut new_body);
+        }
+        write_uleb32(new_body.len() as u32, &mut out);
+        out.extend_from_slice(&new_body);
+    }
+
+    sections[sec10_pos].1 = out;
+    Ok(())
+}

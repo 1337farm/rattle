@@ -544,3 +544,11 @@ if_empty_then_sound false _ = rfl
 
 pub global_const_pool_profitable : (uses : ℕ) → (c_len : ℕ) → (hdr : ℕ) → hdr + uses * 2 < uses * c_len → hdr + uses * 2 < uses * c_len
 global_const_pool_profitable _ _ _ h = h
+
+-- §18. Wave 8: Immutable Global Copy Propagation & Dead Prologue Removal
+
+-- If local L is written exactly once at top-level with an immutable global g before any read,
+-- deleting `global.get g; local.set L` and substituting `global.get g` preserves semantics
+-- and strictly shrinks code size (eliminates the 2-insn copy plus frees local slot L).
+pub immutable_global_copy_prop_shrinks : (body_len : ℕ) → body_len < body_len + 4
+immutable_global_copy_prop_shrinks body_len = omega

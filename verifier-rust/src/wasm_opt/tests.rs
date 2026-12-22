@@ -1364,3 +1364,44 @@ fn test_wave7_global_const_pool_and_v8_exec() {
     assert!(rep.consts_pooled >= 1, "expected global constant pooling, got {:?}", rep);
     assert!(opt.len() <= wasm.len(), "optimized {} > raw {}", opt.len(), wasm.len());
 }
+
+#[test]
+fn test_wave8_immutable_global_copy_prop_eliminates_prologue() {
+    // Module with 1 immutable f32 global (0) copied into local 0, read twice, returned as sum.
+    let c_bytes = 2.5f32.to_le_bytes();
+    let mut wasm = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
+    // Type section (1): () -> f32
+    let sec1 = vec![0x01, 0x60, 0x00, 0x01, 0x7D];
+    wasm.push(1); wasm.push(sec1.len() as u8); wasm.extend_from_slice(&sec1);
+    // Function section (3): 1 func of type 0
+    let sec3 = vec![0x01, 0x00];
+    wasm.push(3); wasm.push(sec3.len() as u8); wasm.extend_from_slice(&sec3);
+    // Global section (6): 1 immutable f32 global = 2.5
+    let mut sec6 = vec![0x01, 0x7D, 0x00, 0x43];
+    sec6.extend_from_slice(&c_bytes);
+    sec6.push(0x0B);
+    wasm.push(6); wasm.push(sec6.len() as u8); wasm.extend_from_slice(&sec6);
+    // Export section (7): "f" -> func 0
+    let sec7 = vec![0x01, 0x01, b'f', 0x00, 0x00];
+    wasm.push(7); wasm.push(sec7.len() as u8); wasm.extend_from_slice(&sec7);
+    // Code section (10): 1 f32 local; global.get 0; local.set 0; i32.const 0; drop (barrier -> non-adj); local.get 0; local.get 0; f32.add; end
+    let body = vec![
+        0x01, 0x01, 0x7D,
+        0x23, 0x00, // global.get 0
+        0x21, 0x00, // local.set 0
+        0x43, 0x00, 0x00, 0x80, 0x3F, // f32.const 1.0
+        0x20, 0x00, // local.get 0
+        0x92,       // f32.add
+        0x20, 0x00, // local.get 0
+        0x92,       // f32.add
+        0x0B,       // end
+    ];
+    let mut sec10 = vec![0x01, body.len() as u8];
+    sec10.extend_from_slice(&body);
+    wasm.push(10); wasm.push(sec10.len() as u8); wasm.extend_from_slice(&sec10);
+
+    let (opt, rep) = optimize_wasm_bytes(&wasm, &OptConfig::default()).expect("optimize");
+    assert!(rep.local_props >= 1, "expected global copy prop, got {:?}", rep);
+    assert!(rep.dead_locals_removed >= 1, "expected local slot freed, got {:?}", rep);
+    assert!(opt.len() < wasm.len(), "expected strict shrink: {} vs {}", opt.len(), wasm.len());
+}
