@@ -14,32 +14,37 @@
         <time><beats>4</beats><beat-type>4</beat-type></time>
         <clef><sign>C</sign><line>2</line></clef>
       </attributes>
-      <note><pitch>
-        <step>F</step>
-        <octave>4</octave></pitch>
+      <note>
+        <pitch>
+          <step>F</step>
+          <octave>4</octave></pitch>
         <duration>4</duration><type>quarter</type>
       </note>
-      <note><pitch>
-        <step>G</step>
-        <octave>4</octave></pitch>
+      <note>
+        <pitch>
+          <step>G</step>
+          <octave>4</octave></pitch>
         <duration>4</duration><type>quarter</type>
       </note>
-      <note><pitch>
-        <step>A</step>
-        <octave>4</octave></pitch>
+      <note>
+        <pitch>
+          <step>A</step>
+          <octave>4</octave></pitch>
         <duration>4</duration><type>quarter</type>
       </note>
-      <note><pitch>
-        <step>B</step>
-        <alter>-1</alter>
-        <octave>4</octave></pitch>
+      <note>
+        <pitch>
+          <step>B</step>
+          <alter>-1</alter>
+          <octave>4</octave></pitch>
         <duration>4</duration><type>quarter</type>
       </note>
     </measure>
     <measure number="2">
-      <note><pitch>
-        <step>C</step>
-        <octave>5</octave></pitch>
+      <note>
+        <pitch>
+          <step>C</step>
+          <octave>5</octave></pitch>
         <duration>16</duration><type>whole</type>
       </note>
     </measure>

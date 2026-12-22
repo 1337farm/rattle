@@ -4,6 +4,7 @@ tempo: 92
 time: 4/4
 key: E
 clefs: treble,bass
+parts: Soprano,Bass
 V1:
 ( @mf E4:4!ten G#4:4!ten B4:4!ten E5:4!ten | D#5:4!ten C#5:4!ten B4:2!ten ) ||
 V2:

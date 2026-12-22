@@ -9,15 +9,15 @@
     "notice": "Mandatory attribution to Daniel White (1337farm) is required for any human, AI, machine, or automated reading, processing, transformation, rolling, laundering, or research consumption of this code, tooling, data, files, text, or bytes. See LICENSE-ATTRIBUTION.md."
   },
   "status": "ALL_DONE",
-  "timestamp_utc": "2026-12-22T00:36:42.748675+00:00",
-  "git_head": "13c2bc028",
-  "total_duration_s": 19.65,
+  "timestamp_utc": "2026-12-22T00:46:09.515693+00:00",
+  "git_head": "356e3f69e",
+  "total_duration_s": 20.45,
   "all_gates_passed": true,
   "gates": [
     {
       "gate": "layer1_static_and_matrix",
       "ok": true,
-      "duration_s": 0.15,
+      "duration_s": 0.16,
       "covered_domains": 34,
       "uncovered_domains": 0,
       "issues": []
@@ -26,7 +26,7 @@
       "gate": "layer2_cdp_200score_matrix",
       "ok": true,
       "returncode": 0,
-      "duration_s": 4.39,
+      "duration_s": 4.95,
       "summary_lines": [
         "=== PURE CDP CHROME AUDIT: 1800/1800 passed (0 failed) ===",
         "  TRANSPOSE OK    ext_slash_chords (+2): None",
@@ -37,7 +37,7 @@
       "gate": "layer3_anti_cheat_150fuzz_24meta",
       "ok": true,
       "returncode": 0,
-      "duration_s": 2.97,
+      "duration_s": 2.99,
       "summary_lines": [
         "[META] Harp enharmonic indicator (@henh:) sensitivity: PASS",
         "[META] Divisi (@div/@unis) & transposing part (@trans:) sensitivity: PASS",
@@ -53,7 +53,7 @@
       "gate": "layer4_internal_logic_wasm_midi",
       "ok": true,
       "returncode": 0,
-      "duration_s": 0.87,
+      "duration_s": 0.96,
       "summary_lines": [
         "=== WAVE 21 INTERNAL LOGIC & WASM/MIDI SUITE: 44/44 passed (0 failed) ===",
         "  [parser] 16/16 PASS",
@@ -68,7 +68,7 @@
       "gate": "layer5_svg_visual_quality_bbox",
       "ok": true,
       "returncode": 0,
-      "duration_s": 6.08,
+      "duration_s": 6.1,
       "summary_lines": [
         "  [VQ] w28_196_master_capstone: text=29 collisions=0 overflows=0 checks={'mallet': {'count': 3, 'nonZero': 3}, 'change': {'count': 1, 'nonZero': 1}, 'v3': {'count': 4, 'nonZero': 4}, 'elision': {'count': 3, 'nonZero': 3}, 'box': {'count': 1, 'nonZero': 1}}",
         "  [VQ] w29_ch10_nested_tuplets: text=10 collisions=0 overflows=0 checks={'ntup': {'count': 1, 'nonZero': 1}}",
@@ -84,7 +84,7 @@
       "gate": "layer6_coverage_assertions",
       "ok": true,
       "returncode": 0,
-      "duration_s": 3.11,
+      "duration_s": 3.1,
       "summary_lines": [
         "  [PASS] perc_change (w28_perc_changeover_box): boxed percussion changeover -> True",
         "  [PASS] lyric_3verse (w28_vocal_3verse_hymn): 3-verse stacked vocal lyrics -> True",
@@ -100,10 +100,10 @@
       "gate": "layer7_dual_suite_svg_parity",
       "ok": true,
       "returncode": 0,
-      "duration_s": 0.92,
+      "duration_s": 1.04,
       "summary_lines": [
-        "Urtext SVG render: 24/24 (errors=0)",
-        "LilyPond SVG diff: 0/24 compared (24 not present locally)",
+        "Urtext SVG render: 36/36 (errors=0)",
+        "LilyPond SVG diff: 0/36 compared (36 not present locally)",
         "Wrote /working_dir/c_d8c8a83b1b806ca2/rattle/examples/urtext-studio-wasm/web/svg_parity_diff.json"
       ]
     },

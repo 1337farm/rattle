@@ -4,6 +4,7 @@ tempo: 104
 time: 3/4
 key: G
 clefs: treble,bass
+parts: Violin,Cello
 V1:
 @f G4:4 B4:4 D5:4 | G5:2 F#5:4 ||
 V2:

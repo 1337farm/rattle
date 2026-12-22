@@ -6,11 +6,11 @@
     "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
     "canonical_hub": "https://github.com/1337farm/licensing"
   },
-  "total_cases": 24,
-  "urtext_rendered": 24,
+  "total_cases": 36,
+  "urtext_rendered": 36,
   "urtext_errors": 0,
   "lilypond_compared": 0,
-  "lilypond_missing": 24,
+  "lilypond_missing": 36,
   "cases": [
     {
       "id": "d01_c_major_scale",
@@ -35,7 +35,7 @@
         },
         "bytes": 16393,
         "note_hits": 8,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 3.00 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.10 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -67,7 +67,7 @@
         },
         "bytes": 8572,
         "note_hits": 5,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 4.60 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.30 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -99,7 +99,7 @@
         },
         "bytes": 7555,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.70 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.20 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -131,7 +131,7 @@
         },
         "bytes": 6172,
         "note_hits": 5,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.70 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.30 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -163,7 +163,7 @@
         },
         "bytes": 6810,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 3.30 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -195,7 +195,7 @@
         },
         "bytes": 14644,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.50 ms",
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.10 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -227,7 +227,7 @@
         },
         "bytes": 14695,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 2.80 ms",
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.30 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -259,7 +259,7 @@
         },
         "bytes": 14779,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.80 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -291,7 +291,7 @@
         },
         "bytes": 16417,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.00 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -323,7 +323,7 @@
         },
         "bytes": 15140,
         "note_hits": 5,
-        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.00 ms",
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.20 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -355,7 +355,7 @@
         },
         "bytes": 8084,
         "note_hits": 3,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.60 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.70 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -387,7 +387,7 @@
         },
         "bytes": 14971,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.60 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -419,7 +419,7 @@
         },
         "bytes": 16312,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.90 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -515,7 +515,7 @@
         },
         "bytes": 17914,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.70 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -643,7 +643,7 @@
         },
         "bytes": 7755,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.70 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -675,7 +675,7 @@
         },
         "bytes": 4871,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 0.80 ms",
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 0.70 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -705,9 +705,9 @@
           "polygon": 0,
           "g": 34
         },
-        "bytes": 23947,
+        "bytes": 23951,
         "note_hits": 12,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 3.40 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.40 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -737,9 +737,9 @@
           "polygon": 4,
           "g": 30
         },
-        "bytes": 23047,
+        "bytes": 23049,
         "note_hits": 9,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.20 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.40 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
@@ -769,9 +769,393 @@
           "polygon": 16,
           "g": 42
         },
-        "bytes": 28718,
+        "bytes": 28722,
         "note_hits": 12,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.60 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.80 ms",
+        "collisions": 0,
+        "overflows": 0,
+        "non_finite": false
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d25_dotted_rhythms_syncopation",
+      "title": "Dotted Rhythms & Syncopation",
+      "expected_notes": 6,
+      "expected_urtext_note_hits": 6,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 10,
+          "line": 10,
+          "rect": 2,
+          "circle": 10,
+          "ellipse": 5,
+          "text": 5,
+          "polygon": 0,
+          "g": 23
+        },
+        "bytes": 16558,
+        "note_hits": 6,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
+        "collisions": 0,
+        "overflows": 0,
+        "non_finite": false
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d26_ties_cross_bar",
+      "title": "Cross-Bar Ties (LilyPond & MusicXML)",
+      "expected_notes": 4,
+      "expected_urtext_note_hits": 4,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 10,
+          "line": 9,
+          "rect": 4,
+          "circle": 5,
+          "ellipse": 0,
+          "text": 5,
+          "polygon": 2,
+          "g": 18
+        },
+        "bytes": 16343,
+        "note_hits": 4,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
+        "collisions": 0,
+        "overflows": 0,
+        "non_finite": false
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d27_accidentals_chromatic",
+      "title": "Chromatic Accidentals & Naturals",
+      "expected_notes": 7,
+      "expected_urtext_note_hits": 7,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 10,
+          "line": 11,
+          "rect": 8,
+          "circle": 8,
+          "ellipse": 6,
+          "text": 5,
+          "polygon": 6,
+          "g": 27
+        },
+        "bytes": 17886,
+        "note_hits": 7,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
+        "collisions": 0,
+        "overflows": 0,
+        "non_finite": false
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d28_rests_mixed_durations",
+      "title": "Mixed Rests & Quarter/Eighth Phrases",
+      "expected_notes": 6,
+      "expected_urtext_note_hits": 3,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 8,
+          "line": 9,
+          "rect": 3,
+          "circle": 4,
+          "ellipse": 2,
+          "text": 5,
+          "polygon": 0,
+          "g": 19
+        },
+        "bytes": 15682,
+        "note_hits": 3,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
+        "collisions": 0,
+        "overflows": 0,
+        "non_finite": false
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d29_chords_triads_block",
+      "title": "Block Triads & Chords",
+      "expected_notes": 12,
+      "expected_urtext_note_hits": 12,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 17,
+          "line": 11,
+          "rect": 2,
+          "circle": 13,
+          "ellipse": 0,
+          "text": 5,
+          "polygon": 0,
+          "g": 25
+        },
+        "bytes": 20610,
+        "note_hits": 12,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
+        "collisions": 0,
+        "overflows": 0,
+        "non_finite": false
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d30_odd_meter_5_4",
+      "title": "Asymmetric Odd Meter (5/4)",
+      "expected_notes": 8,
+      "expected_urtext_note_hits": 8,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 11,
+          "line": 9,
+          "rect": 6,
+          "circle": 9,
+          "ellipse": 6,
+          "text": 5,
+          "polygon": 4,
+          "g": 27
+        },
+        "bytes": 17726,
+        "note_hits": 8,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
+        "collisions": 0,
+        "overflows": 0,
+        "non_finite": false
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d31_sixteenth_beamed_runs",
+      "title": "Beamed Sixteenth-Note Passage",
+      "expected_notes": 7,
+      "expected_urtext_note_hits": 7,
+      "expected_measures": 1,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 8,
+          "line": 9,
+          "rect": 1,
+          "circle": 8,
+          "ellipse": 7,
+          "text": 5,
+          "polygon": 4,
+          "g": 23
+        },
+        "bytes": 16119,
+        "note_hits": 7,
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 0.90 ms",
+        "collisions": 0,
+        "overflows": 0,
+        "non_finite": false
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d32_ornaments_trill_study",
+      "title": "Baroque Trill Ornament Study",
+      "expected_notes": 4,
+      "expected_urtext_note_hits": 4,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 9,
+          "line": 9,
+          "rect": 4,
+          "circle": 5,
+          "ellipse": 0,
+          "text": 6,
+          "polygon": 2,
+          "g": 18
+        },
+        "bytes": 16315,
+        "note_hits": 4,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
+        "collisions": 0,
+        "overflows": 0,
+        "non_finite": false
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d33_hairpins_cresc_dim",
+      "title": "Crescendo & Diminuendo Hairpins",
+      "expected_notes": 6,
+      "expected_urtext_note_hits": 6,
+      "expected_measures": 2,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 10,
+          "line": 10,
+          "rect": 2,
+          "circle": 7,
+          "ellipse": 4,
+          "text": 6,
+          "polygon": 0,
+          "g": 21
+        },
+        "bytes": 16445,
+        "note_hits": 6,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms",
+        "collisions": 0,
+        "overflows": 0,
+        "non_finite": false
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d34_string_quartet_4staff",
+      "title": "String Quartet (4-Staff Score)",
+      "expected_notes": 12,
+      "expected_urtext_note_hits": 12,
+      "expected_measures": 8,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 27,
+          "line": 25,
+          "rect": 13,
+          "circle": 17,
+          "ellipse": 0,
+          "text": 16,
+          "polygon": 8,
+          "g": 42
+        },
+        "bytes": 40596,
+        "note_hits": 12,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.90 ms",
+        "collisions": 0,
+        "overflows": 0,
+        "non_finite": false
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d35_satb_choral_4staff",
+      "title": "SATB Choral Quartet (4-Staff)",
+      "expected_notes": 12,
+      "expected_urtext_note_hits": 12,
+      "expected_measures": 8,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 31,
+          "line": 25,
+          "rect": 5,
+          "circle": 17,
+          "ellipse": 0,
+          "text": 16,
+          "polygon": 0,
+          "g": 41
+        },
+        "bytes": 40712,
+        "note_hits": 12,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.20 ms",
+        "collisions": 0,
+        "overflows": 0,
+        "non_finite": false
+      },
+      "urtext_note_delta": 0,
+      "lilypond": null,
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+    },
+    {
+      "id": "d36_master_4engine_capstone",
+      "title": "4-Engine Master Capstone (Urtext / LP / MusicXML / MEI)",
+      "expected_notes": 12,
+      "expected_urtext_note_hits": 12,
+      "expected_measures": 4,
+      "urtext": {
+        "viewBox": "0 0 86.548 66.000",
+        "viewBox_width": 86.55,
+        "viewBox_height": 66.0,
+        "aspect_ratio": 1.3113,
+        "primitives": {
+          "path": 21,
+          "line": 29,
+          "rect": 10,
+          "circle": 17,
+          "ellipse": 8,
+          "text": 8,
+          "polygon": 8,
+          "g": 39
+        },
+        "bytes": 27672,
+        "note_hits": 12,
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.40 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false

@@ -26,7 +26,8 @@
       "files": {
         "urtext": "d01_c_major_scale.urtext",
         "lilypond": "d01_c_major_scale.ly",
-        "musicxml": "d01_c_major_scale.musicxml"
+        "musicxml": "d01_c_major_scale.musicxml",
+        "mei": "d01_c_major_scale.mei"
       }
     },
     {
@@ -43,7 +44,8 @@
       "files": {
         "urtext": "d02_g_major_bass_clef.urtext",
         "lilypond": "d02_g_major_bass_clef.ly",
-        "musicxml": "d02_g_major_bass_clef.musicxml"
+        "musicxml": "d02_g_major_bass_clef.musicxml",
+        "mei": "d02_g_major_bass_clef.mei"
       }
     },
     {
@@ -60,7 +62,8 @@
       "files": {
         "urtext": "d03_alto_c_clef.urtext",
         "lilypond": "d03_alto_c_clef.ly",
-        "musicxml": "d03_alto_c_clef.musicxml"
+        "musicxml": "d03_alto_c_clef.musicxml",
+        "mei": "d03_alto_c_clef.mei"
       }
     },
     {
@@ -77,7 +80,8 @@
       "files": {
         "urtext": "d04_mezzo_c_clef.urtext",
         "lilypond": "d04_mezzo_c_clef.ly",
-        "musicxml": "d04_mezzo_c_clef.musicxml"
+        "musicxml": "d04_mezzo_c_clef.musicxml",
+        "mei": "d04_mezzo_c_clef.mei"
       }
     },
     {
@@ -94,7 +98,8 @@
       "files": {
         "urtext": "d05_baritone_clef.urtext",
         "lilypond": "d05_baritone_clef.ly",
-        "musicxml": "d05_baritone_clef.musicxml"
+        "musicxml": "d05_baritone_clef.musicxml",
+        "mei": "d05_baritone_clef.mei"
       }
     },
     {
@@ -111,7 +116,8 @@
       "files": {
         "urtext": "d06_diamond_harmonics.urtext",
         "lilypond": "d06_diamond_harmonics.ly",
-        "musicxml": "d06_diamond_harmonics.musicxml"
+        "musicxml": "d06_diamond_harmonics.musicxml",
+        "mei": "d06_diamond_harmonics.mei"
       }
     },
     {
@@ -128,7 +134,8 @@
       "files": {
         "urtext": "d07_ottava_15ma.urtext",
         "lilypond": "d07_ottava_15ma.ly",
-        "musicxml": "d07_ottava_15ma.musicxml"
+        "musicxml": "d07_ottava_15ma.musicxml",
+        "mei": "d07_ottava_15ma.mei"
       }
     },
     {
@@ -145,7 +152,8 @@
       "files": {
         "urtext": "d08_percent_mrep.urtext",
         "lilypond": "d08_percent_mrep.ly",
-        "musicxml": "d08_percent_mrep.musicxml"
+        "musicxml": "d08_percent_mrep.musicxml",
+        "mei": "d08_percent_mrep.mei"
       }
     },
     {
@@ -162,7 +170,8 @@
       "files": {
         "urtext": "d09_vocal_multiverse.urtext",
         "lilypond": "d09_vocal_multiverse.ly",
-        "musicxml": "d09_vocal_multiverse.musicxml"
+        "musicxml": "d09_vocal_multiverse.musicxml",
+        "mei": "d09_vocal_multiverse.mei"
       }
     },
     {
@@ -179,7 +188,8 @@
       "files": {
         "urtext": "d10_nested_tuplet_frame.urtext",
         "lilypond": "d10_nested_tuplet_frame.ly",
-        "musicxml": "d10_nested_tuplet_frame.musicxml"
+        "musicxml": "d10_nested_tuplet_frame.musicxml",
+        "mei": "d10_nested_tuplet_frame.mei"
       }
     },
     {
@@ -196,7 +206,8 @@
       "files": {
         "urtext": "d11_divisi_strings.urtext",
         "lilypond": "d11_divisi_strings.ly",
-        "musicxml": "d11_divisi_strings.musicxml"
+        "musicxml": "d11_divisi_strings.musicxml",
+        "mei": "d11_divisi_strings.mei"
       }
     },
     {
@@ -213,7 +224,8 @@
       "files": {
         "urtext": "d12_contemporary_time_bracket.urtext",
         "lilypond": "d12_contemporary_time_bracket.ly",
-        "musicxml": "d12_contemporary_time_bracket.musicxml"
+        "musicxml": "d12_contemporary_time_bracket.musicxml",
+        "mei": "d12_contemporary_time_bracket.mei"
       }
     },
     {
@@ -230,7 +242,8 @@
       "files": {
         "urtext": "d13_dynamics_levels.urtext",
         "lilypond": "d13_dynamics_levels.ly",
-        "musicxml": "d13_dynamics_levels.musicxml"
+        "musicxml": "d13_dynamics_levels.musicxml",
+        "mei": "d13_dynamics_levels.mei"
       }
     },
     {
@@ -247,7 +260,8 @@
       "files": {
         "urtext": "d14_articulations_staccato_tenuto.urtext",
         "lilypond": "d14_articulations_staccato_tenuto.ly",
-        "musicxml": "d14_articulations_staccato_tenuto.musicxml"
+        "musicxml": "d14_articulations_staccato_tenuto.musicxml",
+        "mei": "d14_articulations_staccato_tenuto.mei"
       }
     },
     {
@@ -264,7 +278,8 @@
       "files": {
         "urtext": "d15_slurred_legato_phrase.urtext",
         "lilypond": "d15_slurred_legato_phrase.ly",
-        "musicxml": "d15_slurred_legato_phrase.musicxml"
+        "musicxml": "d15_slurred_legato_phrase.musicxml",
+        "mei": "d15_slurred_legato_phrase.mei"
       }
     },
     {
@@ -281,7 +296,8 @@
       "files": {
         "urtext": "d16_expressive_capstone.urtext",
         "lilypond": "d16_expressive_capstone.ly",
-        "musicxml": "d16_expressive_capstone.musicxml"
+        "musicxml": "d16_expressive_capstone.musicxml",
+        "mei": "d16_expressive_capstone.mei"
       }
     },
     {
@@ -298,7 +314,8 @@
       "files": {
         "urtext": "d17_compound_6_8_beamed.urtext",
         "lilypond": "d17_compound_6_8_beamed.ly",
-        "musicxml": "d17_compound_6_8_beamed.musicxml"
+        "musicxml": "d17_compound_6_8_beamed.musicxml",
+        "mei": "d17_compound_6_8_beamed.mei"
       }
     },
     {
@@ -315,7 +332,8 @@
       "files": {
         "urtext": "d18_bass_ottava_15mb.urtext",
         "lilypond": "d18_bass_ottava_15mb.ly",
-        "musicxml": "d18_bass_ottava_15mb.musicxml"
+        "musicxml": "d18_bass_ottava_15mb.musicxml",
+        "mei": "d18_bass_ottava_15mb.mei"
       }
     },
     {
@@ -332,7 +350,8 @@
       "files": {
         "urtext": "d19_eb_major_accent_study.urtext",
         "lilypond": "d19_eb_major_accent_study.ly",
-        "musicxml": "d19_eb_major_accent_study.musicxml"
+        "musicxml": "d19_eb_major_accent_study.musicxml",
+        "mei": "d19_eb_major_accent_study.mei"
       }
     },
     {
@@ -349,7 +368,8 @@
       "files": {
         "urtext": "d20_a_major_tenor_clef.urtext",
         "lilypond": "d20_a_major_tenor_clef.ly",
-        "musicxml": "d20_a_major_tenor_clef.musicxml"
+        "musicxml": "d20_a_major_tenor_clef.musicxml",
+        "mei": "d20_a_major_tenor_clef.mei"
       }
     },
     {
@@ -366,7 +386,8 @@
       "files": {
         "urtext": "d21_square_noteheads_chant.urtext",
         "lilypond": "d21_square_noteheads_chant.ly",
-        "musicxml": "d21_square_noteheads_chant.musicxml"
+        "musicxml": "d21_square_noteheads_chant.musicxml",
+        "mei": "d21_square_noteheads_chant.mei"
       }
     },
     {
@@ -383,7 +404,8 @@
       "files": {
         "urtext": "d22_grand_staff_piano_duo.urtext",
         "lilypond": "d22_grand_staff_piano_duo.ly",
-        "musicxml": "d22_grand_staff_piano_duo.musicxml"
+        "musicxml": "d22_grand_staff_piano_duo.musicxml",
+        "mei": "d22_grand_staff_piano_duo.mei"
       }
     },
     {
@@ -400,7 +422,8 @@
       "files": {
         "urtext": "d23_orchestral_violin_cello_duo.urtext",
         "lilypond": "d23_orchestral_violin_cello_duo.ly",
-        "musicxml": "d23_orchestral_violin_cello_duo.musicxml"
+        "musicxml": "d23_orchestral_violin_cello_duo.musicxml",
+        "mei": "d23_orchestral_violin_cello_duo.mei"
       }
     },
     {
@@ -417,7 +440,224 @@
       "files": {
         "urtext": "d24_multistaff_expressive_capstone.urtext",
         "lilypond": "d24_multistaff_expressive_capstone.ly",
-        "musicxml": "d24_multistaff_expressive_capstone.musicxml"
+        "musicxml": "d24_multistaff_expressive_capstone.musicxml",
+        "mei": "d24_multistaff_expressive_capstone.mei"
+      }
+    },
+    {
+      "id": "d25_dotted_rhythms_syncopation",
+      "title": "Dotted Rhythms & Syncopation",
+      "clef": "treble",
+      "staves": 1,
+      "key": "C",
+      "time": "4/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 6,
+      "expected_urtext_note_hits": 6,
+      "files": {
+        "urtext": "d25_dotted_rhythms_syncopation.urtext",
+        "lilypond": "d25_dotted_rhythms_syncopation.ly",
+        "musicxml": "d25_dotted_rhythms_syncopation.musicxml",
+        "mei": "d25_dotted_rhythms_syncopation.mei"
+      }
+    },
+    {
+      "id": "d26_ties_cross_bar",
+      "title": "Cross-Bar Ties (LilyPond & MusicXML)",
+      "clef": "treble",
+      "staves": 1,
+      "key": "G",
+      "time": "4/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 4,
+      "expected_urtext_note_hits": 4,
+      "files": {
+        "urtext": "d26_ties_cross_bar.urtext",
+        "lilypond": "d26_ties_cross_bar.ly",
+        "musicxml": "d26_ties_cross_bar.musicxml",
+        "mei": "d26_ties_cross_bar.mei"
+      }
+    },
+    {
+      "id": "d27_accidentals_chromatic",
+      "title": "Chromatic Accidentals & Naturals",
+      "clef": "treble",
+      "staves": 1,
+      "key": "C",
+      "time": "4/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 7,
+      "expected_urtext_note_hits": 7,
+      "files": {
+        "urtext": "d27_accidentals_chromatic.urtext",
+        "lilypond": "d27_accidentals_chromatic.ly",
+        "musicxml": "d27_accidentals_chromatic.musicxml",
+        "mei": "d27_accidentals_chromatic.mei"
+      }
+    },
+    {
+      "id": "d28_rests_mixed_durations",
+      "title": "Mixed Rests & Quarter/Eighth Phrases",
+      "clef": "treble",
+      "staves": 1,
+      "key": "F",
+      "time": "4/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 6,
+      "expected_urtext_note_hits": 3,
+      "files": {
+        "urtext": "d28_rests_mixed_durations.urtext",
+        "lilypond": "d28_rests_mixed_durations.ly",
+        "musicxml": "d28_rests_mixed_durations.musicxml",
+        "mei": "d28_rests_mixed_durations.mei"
+      }
+    },
+    {
+      "id": "d29_chords_triads_block",
+      "title": "Block Triads & Chords",
+      "clef": "treble",
+      "staves": 1,
+      "key": "C",
+      "time": "4/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 12,
+      "expected_urtext_note_hits": 12,
+      "files": {
+        "urtext": "d29_chords_triads_block.urtext",
+        "lilypond": "d29_chords_triads_block.ly",
+        "musicxml": "d29_chords_triads_block.musicxml",
+        "mei": "d29_chords_triads_block.mei"
+      }
+    },
+    {
+      "id": "d30_odd_meter_5_4",
+      "title": "Asymmetric Odd Meter (5/4)",
+      "clef": "treble",
+      "staves": 1,
+      "key": "D",
+      "time": "5/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 8,
+      "expected_urtext_note_hits": 8,
+      "files": {
+        "urtext": "d30_odd_meter_5_4.urtext",
+        "lilypond": "d30_odd_meter_5_4.ly",
+        "musicxml": "d30_odd_meter_5_4.musicxml",
+        "mei": "d30_odd_meter_5_4.mei"
+      }
+    },
+    {
+      "id": "d31_sixteenth_beamed_runs",
+      "title": "Beamed Sixteenth-Note Passage",
+      "clef": "treble",
+      "staves": 1,
+      "key": "C",
+      "time": "4/4",
+      "measures": 1,
+      "measures_per_staff": 1,
+      "note_count": 7,
+      "expected_urtext_note_hits": 7,
+      "files": {
+        "urtext": "d31_sixteenth_beamed_runs.urtext",
+        "lilypond": "d31_sixteenth_beamed_runs.ly",
+        "musicxml": "d31_sixteenth_beamed_runs.musicxml",
+        "mei": "d31_sixteenth_beamed_runs.mei"
+      }
+    },
+    {
+      "id": "d32_ornaments_trill_study",
+      "title": "Baroque Trill Ornament Study",
+      "clef": "treble",
+      "staves": 1,
+      "key": "G",
+      "time": "4/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 4,
+      "expected_urtext_note_hits": 4,
+      "files": {
+        "urtext": "d32_ornaments_trill_study.urtext",
+        "lilypond": "d32_ornaments_trill_study.ly",
+        "musicxml": "d32_ornaments_trill_study.musicxml",
+        "mei": "d32_ornaments_trill_study.mei"
+      }
+    },
+    {
+      "id": "d33_hairpins_cresc_dim",
+      "title": "Crescendo & Diminuendo Hairpins",
+      "clef": "treble",
+      "staves": 1,
+      "key": "C",
+      "time": "4/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 6,
+      "expected_urtext_note_hits": 6,
+      "files": {
+        "urtext": "d33_hairpins_cresc_dim.urtext",
+        "lilypond": "d33_hairpins_cresc_dim.ly",
+        "musicxml": "d33_hairpins_cresc_dim.musicxml",
+        "mei": "d33_hairpins_cresc_dim.mei"
+      }
+    },
+    {
+      "id": "d34_string_quartet_4staff",
+      "title": "String Quartet (4-Staff Score)",
+      "clef": "treble",
+      "staves": 4,
+      "key": "G",
+      "time": "4/4",
+      "measures": 8,
+      "measures_per_staff": 2,
+      "note_count": 12,
+      "expected_urtext_note_hits": 12,
+      "files": {
+        "urtext": "d34_string_quartet_4staff.urtext",
+        "lilypond": "d34_string_quartet_4staff.ly",
+        "musicxml": "d34_string_quartet_4staff.musicxml",
+        "mei": "d34_string_quartet_4staff.mei"
+      }
+    },
+    {
+      "id": "d35_satb_choral_4staff",
+      "title": "SATB Choral Quartet (4-Staff)",
+      "clef": "treble",
+      "staves": 4,
+      "key": "F",
+      "time": "4/4",
+      "measures": 8,
+      "measures_per_staff": 2,
+      "note_count": 12,
+      "expected_urtext_note_hits": 12,
+      "files": {
+        "urtext": "d35_satb_choral_4staff.urtext",
+        "lilypond": "d35_satb_choral_4staff.ly",
+        "musicxml": "d35_satb_choral_4staff.musicxml",
+        "mei": "d35_satb_choral_4staff.mei"
+      }
+    },
+    {
+      "id": "d36_master_4engine_capstone",
+      "title": "4-Engine Master Capstone (Urtext / LP / MusicXML / MEI)",
+      "clef": "treble",
+      "staves": 2,
+      "key": "D",
+      "time": "4/4",
+      "measures": 4,
+      "measures_per_staff": 2,
+      "note_count": 12,
+      "expected_urtext_note_hits": 12,
+      "files": {
+        "urtext": "d36_master_4engine_capstone.urtext",
+        "lilypond": "d36_master_4engine_capstone.ly",
+        "musicxml": "d36_master_4engine_capstone.musicxml",
+        "mei": "d36_master_4engine_capstone.mei"
       }
     }
   ]

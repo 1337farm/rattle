@@ -4,6 +4,7 @@ tempo: 100
 time: 4/4
 key: C
 clefs: treble,bass
+parts: Right Hand,Left Hand
 V1:
 @mf C5:4 E5:4 G5:4 E5:4 | F5:4 D5:4 C5:2 ||
 V2:

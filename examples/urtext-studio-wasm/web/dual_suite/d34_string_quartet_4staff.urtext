@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: String Quartet (4-Staff Score)
+tempo: 100
+time: 4/4
+key: G
+clefs: treble,treble,alto,bass
+parts: Violin I,Violin II,Viola,Cello
+V1:
+@mf G5:2 F#5:2 | G5:1 ||
+V2:
+B4:2 A4:2 | B4:1 ||
+V3:
+D4:2 D4:2 | D4:1 ||
+V4:
+G2:2 D3:2 | G2:1 ||

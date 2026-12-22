@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: Dotted Rhythms & Syncopation
+tempo: 104
+time: 4/4
+key: C
+clef: treble
+V1:
+C4:4. D4:8 E4:4. F4:8 | G4:2. C5:4 ||

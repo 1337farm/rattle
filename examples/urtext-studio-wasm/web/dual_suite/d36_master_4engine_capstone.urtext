@@ -1,0 +1,11 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: 4-Engine Master Capstone (Urtext / LP / MusicXML / MEI)
+tempo: 96
+time: 4/4
+key: D
+clefs: treble,bass
+parts: Violin,Cello
+V1:
+( @f D5:4.!ten E5:8!ten F#5:4!ten A5:4!ten | G5:2!ten F#5:4!ten D5:4!ten ) ||
+V2:
+D3:2!ten A2:2!ten | G2:4!ten A2:4!ten D2:2!ten ||

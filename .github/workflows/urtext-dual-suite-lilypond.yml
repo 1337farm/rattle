@@ -50,7 +50,10 @@ jobs:
               root = ET.parse(ds / c["files"]["musicxml"]).getroot()
               assert len(root.findall(".//measure")) == c["measures"], f"measure mismatch: {c['id']}"
               assert len(root.findall(".//note")) == c["note_count"], f"note mismatch: {c['id']}"
-          print(f"MusicXML 4.0 structural check passed: {len(manifest['cases'])}/{len(manifest['cases'])}")
+              mei = ET.parse(ds / c["files"]["mei"]).getroot()
+              ns = "{http://www.music-encoding.org/ns/mei}"
+              assert len(mei.findall(f".//{ns}measure")) == c["measures_per_staff"], f"mei measure mismatch: {c['id']}"
+          print(f"MusicXML 4.0 + MEI 5.0 structural check passed: {len(manifest['cases'])}/{len(manifest['cases'])}")
           EOF
 
       - name: Compare Urtext SVGs against LilyPond SVGs

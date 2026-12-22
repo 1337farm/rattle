@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: Mixed Rests & Quarter/Eighth Phrases
+tempo: 100
+time: 4/4
+key: F
+clef: treble
+V1:
+F4:4 r:4 A4:4 r:4 | C5:2 r:2 ||

@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: SATB Choral Quartet (4-Staff)
+tempo: 80
+time: 4/4
+key: F
+clefs: treble,treble,tenor,bass
+parts: Soprano,Alto,Tenor,Bass
+V1:
+@p F5:2 E5:2 | F5:1 ||
+V2:
+A4:2 G4:2 | A4:1 ||
+V3:
+C4:2 C4:2 | C4:1 ||
+V4:
+F2:2 C3:2 | F2:1 ||
