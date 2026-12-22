@@ -115,7 +115,7 @@
         }
         out[i] = s * atk * 0.36;
       }
-      return out;
+      return applyTailFade(out, sampleRate, 32);
     },
   };
 
@@ -143,6 +143,49 @@
         return y;
       },
     };
+  }
+
+  // 1st-order DC blocker (removes waveshaping / feedback-loop DC bias)
+  function applyDcBlock(buf, sampleRate) {
+    const R = Math.max(0.985, Math.min(0.9985, 1 - (2 * Math.PI * 18) / sampleRate));
+    let x1 = 0, y1 = 0;
+    for (let i = 0; i < buf.length; i++) {
+      const x = buf[i];
+      const y = x - x1 + R * y1;
+      x1 = x;
+      y1 = y;
+      buf[i] = y;
+    }
+    return buf;
+  }
+
+  // Smooth tail fade so voices never click at buffer boundary
+  function applyTailFade(buf, sampleRate, ms) {
+    const fade = Math.min(Math.floor(buf.length * 0.25), Math.max(16, Math.floor((ms / 1000) * sampleRate)));
+    const start = buf.length - fade;
+    for (let i = 0; i < fade; i++) {
+      const u = 1 - i / fade;
+      buf[start + i] *= u * u * (3 - 2 * u);
+    }
+    return buf;
+  }
+
+  // Gentle per-voice RMS leveler (keeps adjacent strings/registers balanced without flattening dynamics)
+  function levelVoice(buf, targetRms, maxPeak) {
+    let sumSq = 0, peak = 0;
+    for (let i = 0; i < buf.length; i++) {
+      const v = buf[i];
+      sumSq += v * v;
+      const a = Math.abs(v);
+      if (a > peak) peak = a;
+    }
+    const rms = Math.sqrt(sumSq / Math.max(1, buf.length));
+    if (rms < 1e-6) return buf;
+    const g = Math.min(targetRms / rms, maxPeak / Math.max(peak, 1e-6), 2.8);
+    for (let i = 0; i < buf.length; i++) {
+      buf[i] = clamp(buf[i] * g, -0.98, 0.98);
+    }
+    return buf;
   }
 
   // Subtle chamber early reflections (gives woody acoustic space without washing out articulation)
@@ -220,8 +263,8 @@
         const fk = k * freq;
         if (fk >= nyq) break;
         const comb = Math.abs(Math.sin(Math.PI * k * beta)) + 0.14;
-        // Dark spruce rolloff: warm fundamentals, natural bow-width taper above 1.8 kHz
-        const roll = 1 / Math.pow(k, 1.18 + (fk > 1800 ? 0.35 : 0));
+        // Dark spruce rolloff: warm fundamentals, alive bridge presence (1.8-3.0 kHz) without harshness
+        const roll = 1 / Math.pow(k, 1.02 + (fk > 2600 ? 0.34 : 0));
         // Slight string stiffness dispersion keeps overtones organic (not sterile integer ratios)
         const stiff = Math.sqrt(1 + 0.00004 * k * k);
         harmonics.push({ mult: k * stiff, amp: comb * roll });
@@ -232,7 +275,7 @@
       let lpRosin = 0;
       let lpOut = 0;
       const bowDriftRate = 2 * Math.PI * (1.8 + rng() * 0.9) / sampleRate;
-      const topLpAlpha = clamp((2450 * bright) / sampleRate, 0.09, 0.46);
+      const topLpAlpha = clamp((4100 * bright) / sampleRate, 0.14, 0.68);
 
       for (let i = 0; i < n; i++) {
         const t = i / sampleRate;
@@ -286,7 +329,11 @@
         out[i] = clamp(lpOut * env * bowSwell * 0.95, -0.98, 0.98);
       }
 
-      return applyChamberSpace(out, sampleRate, 0.18, 11.5, 19.3);
+      applyChamberSpace(out, sampleRate, 0.18, 11.5, 19.3);
+      applyDcBlock(out, sampleRate);
+      applyTailFade(out, sampleRate, 28);
+      const targetVlnRms = clamp(0.165 + (vel - 0.7) * 0.045, 0.11, 0.22);
+      return levelVoice(out, targetVlnRms, 0.62);
     },
   };
 
@@ -355,7 +402,7 @@
       const tongueScoopCents = isShort ? -5.0 : -11.0;
       const scoopDecay = sampleRate * 0.024;
       const breathDriftRate = 2 * Math.PI * (2.1 + rng() * 0.7) / sampleRate;
-      const lowRollAlpha = clamp((2080 * bright) / sampleRate, 0.09, 0.40);
+      const lowRollAlpha = clamp((2650 * bright) / sampleRate, 0.12, 0.50);
 
       let phase = rng();
       let vibPhase = rng() * Math.PI * 2;
@@ -418,7 +465,11 @@
         out[i] = clamp(lpOut * env * breathBloom * 0.36, -0.98, 0.98);
       }
 
-      return applyChamberSpace(out, sampleRate, 0.18, 13.1, 22.7);
+      applyChamberSpace(out, sampleRate, 0.18, 13.1, 22.7);
+      applyDcBlock(out, sampleRate);
+      applyTailFade(out, sampleRate, 26);
+      const targetBsnRms = clamp(0.165 + (vel - 0.7) * 0.045, 0.11, 0.22);
+      return levelVoice(out, targetBsnRms, 0.58);
     },
   };
 
@@ -442,10 +493,16 @@
       let lp = 0;
       const bright = clamp(brightness * (0.55 + velocity * 0.45), 0.35, 1.5);
       const exAlpha = clamp(0.28 + 0.32 * bright, 0.2, 0.85);
+      let mean = 0;
       for (let i = 0; i < bufLen; i++) {
         const white = rng() * 2 - 1;
         lp = lp + exAlpha * (white - lp);
         delay[i] = lp;
+        mean += lp;
+      }
+      mean /= Math.max(1, bufLen);
+      for (let i = 0; i < bufLen; i++) {
+        delay[i] -= mean;
       }
       for (let i = bufLen - 1; i >= pluckDelay; i--) {
         delay[i] -= 0.72 * delay[i - pluckDelay];
@@ -454,28 +511,32 @@
       const loss = clamp(0.992 + 0.0055 * clamp(sustainScale, 0.5, 1.5) - (midi > 72 ? 0.002 : 0), 0.985, 0.9985);
       const blend = clamp(0.45 + 0.2 * (1 - clamp(bright, 0.4, 1.2) * 0.4), 0.35, 0.65);
 
-      const bodyW = (2 * Math.PI * 105) / sampleRate;
-      let b1 = 0, b2 = 0;
-      const rBody = 0.985;
-      const cBody = 2 * rBody * Math.cos(bodyW);
-      const r2Body = rBody * rBody;
+      const bodyFilter = makePeakNotch(108, 4.5, 4.8, sampleRate);
+      const airFilter = makePeakNotch(210, 3.8, 2.5, sampleRate);
 
       let ptr = 0;
       let prevSample = 0;
+      const dcR = 0.9975;
+      let dcX = 0, dcY = 0;
       for (let i = 0; i < n; i++) {
         const nextPtr = (ptr + 1) % bufLen;
         const curr = delay[ptr] * (1 - frac) + delay[nextPtr] * frac;
         const filtered = loss * ((1 - blend) * curr + blend * prevSample);
         prevSample = curr;
-        delay[ptr] = filtered;
+        // High-pass DC leak inside loop prevents low-frequency rail drift
+        const dcOut = filtered - dcX + dcR * dcY;
+        dcX = filtered;
+        dcY = dcOut;
+        delay[ptr] = clamp(dcOut, -1.5, 1.5);
         ptr = nextPtr;
 
-        const bodyOut = curr * 0.14 + cBody * b1 - r2Body * b2;
-        b2 = b1;
-        b1 = bodyOut;
-        out[i] = clamp((curr * 0.86 + bodyOut * 0.28) * 0.55, -0.98, 0.98);
+        const body = airFilter.step(bodyFilter.step(curr));
+        out[i] = body * 0.55;
       }
-      return out;
+      applyDcBlock(out, sampleRate);
+      applyTailFade(out, sampleRate, 45);
+      const targetGtrRms = clamp(0.145 + (velocity - 0.7) * 0.04, 0.09, 0.20);
+      return levelVoice(out, targetGtrRms, 0.65);
     },
   };
 
@@ -515,9 +576,10 @@
         let env = 1.0;
         if (i < atkSamples) env = i / atkSamples;
         else if (i > n - relSamples) env = Math.max(0, (n - i) / relSamples);
-        out[i] = lp2 * env * 0.45;
+        out[i] = lp2 * env * 0.85;
       }
-      return out;
+      applyDcBlock(out, sampleRate);
+      return applyTailFade(out, sampleRate, 32);
     },
   };
 
