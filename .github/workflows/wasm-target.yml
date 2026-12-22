@@ -78,11 +78,11 @@ jobs:
 
       - name: Check generic WASM backend proofs (zero holes, zero axioms)
         working-directory: plugins/wasm-backend/specs
-        run: ../../../../../antt/target/release/antt check --no-cache src
+        run: "$GITHUB_WORKSPACE/antt/target/release/antt" check --no-cache src
 
       - name: Check application-specific example proofs (zero holes, zero axioms)
         working-directory: examples/specs
-        run: ../../antt/target/release/antt check --no-cache src
+        run: "$GITHUB_WORKSPACE/antt/target/release/antt" check --no-cache src
 
   verify-and-build-pages:
     name: Verify WASM32/WASM64 + Urtext & Boids in V8 & Build Pages
