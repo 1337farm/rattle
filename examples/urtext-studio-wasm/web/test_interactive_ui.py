@@ -298,6 +298,22 @@ def main() -> int:
                     `parts=${partLabels.slice(0,2).join('+')} s0=${staff0Notes} s1=${staff1Notes} routed=${r0}+${r1} ovOk=${ovOk}`
                 );
 
+                // 14. Custom themed repertoire dropdown replaces native OS select popup
+                const ddBtn = document.getElementById('score-dd-btn');
+                const ddMenu = document.getElementById('score-dd-menu');
+                ddBtn.click();
+                const ddOpened = ddMenu.classList.contains('open') && ddBtn.getAttribute('aria-expanded') === 'true';
+                const ddItems = Array.from(ddMenu.querySelectorAll('.urtext-dd-item'));
+                const duoItem = ddItems.find(el => el.dataset.value === 'violin_bassoon_duo');
+                if (duoItem) duoItem.click();
+                const ddClosed = !ddMenu.classList.contains('open') && ddBtn.getAttribute('aria-expanded') === 'false';
+                const ddSynced = document.getElementById('score-select').value === 'violin_bassoon_duo';
+                add(
+                    'custom_repertoire_dropdown_ui',
+                    Boolean(ddBtn && ddMenu) && ddOpened && ddItems.length === 6 && Boolean(duoItem) && ddClosed && ddSynced,
+                    `items=${ddItems.length} opened=${ddOpened} closed=${ddClosed} synced=${ddSynced}`
+                );
+
                 return out;
             })()""")
 
@@ -318,7 +334,7 @@ def main() -> int:
     if browser_errors:
         print(f"  BROWSER ERRORS: {len(browser_errors)} -> {browser_errors[:3]}")
         return 1
-    return 0 if (len(checks) == 13 and not failed) else 1
+    return 0 if (len(checks) == 14 and not failed) else 1
 
 
 if __name__ == "__main__":

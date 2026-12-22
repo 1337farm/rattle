@@ -9,15 +9,15 @@
     "notice": "Mandatory attribution to Daniel White (1337farm) is required for any human, AI, machine, or automated reading, processing, transformation, rolling, laundering, or research consumption of this code, tooling, data, files, text, or bytes. See LICENSE-ATTRIBUTION.md."
   },
   "status": "ALL_DONE",
-  "timestamp_utc": "2026-12-22T04:03:46.065971+00:00",
-  "git_head": "16bb0cd6c",
-  "total_duration_s": 43.93,
+  "timestamp_utc": "2026-12-22T04:40:53.520279+00:00",
+  "git_head": "640e18c6a",
+  "total_duration_s": 26.49,
   "all_gates_passed": true,
   "gates": [
     {
       "gate": "layer1_static_and_matrix",
       "ok": true,
-      "duration_s": 0.23,
+      "duration_s": 0.15,
       "covered_domains": 34,
       "uncovered_domains": 0,
       "issues": []
@@ -26,7 +26,7 @@
       "gate": "layer2_cdp_200score_matrix",
       "ok": true,
       "returncode": 0,
-      "duration_s": 6.99,
+      "duration_s": 4.69,
       "summary_lines": [
         "=== PURE CDP CHROME AUDIT: 1809/1809 passed (0 failed) ===",
         "  TRANSPOSE OK    ext_slash_chords (+2): None",
@@ -37,7 +37,7 @@
       "gate": "layer3_anti_cheat_150fuzz_24meta",
       "ok": true,
       "returncode": 0,
-      "duration_s": 5.15,
+      "duration_s": 2.96,
       "summary_lines": [
         "[META] Harp enharmonic indicator (@henh:) sensitivity: PASS",
         "[META] Divisi (@div/@unis) & transposing part (@trans:) sensitivity: PASS",
@@ -53,7 +53,7 @@
       "gate": "layer4_internal_logic_wasm_midi",
       "ok": true,
       "returncode": 0,
-      "duration_s": 1.5,
+      "duration_s": 0.88,
       "summary_lines": [
         "=== WAVE 21 INTERNAL LOGIC & WASM/MIDI SUITE: 44/44 passed (0 failed) ===",
         "  [parser] 16/16 PASS",
@@ -68,7 +68,7 @@
       "gate": "layer5_svg_visual_quality_bbox",
       "ok": true,
       "returncode": 0,
-      "duration_s": 8.61,
+      "duration_s": 5.57,
       "summary_lines": [
         "  [VQ] w28_196_master_capstone: text=29 collisions=0 overflows=0 checks={'mallet': {'count': 3, 'nonZero': 3}, 'change': {'count': 1, 'nonZero': 1}, 'v3': {'count': 4, 'nonZero': 4}, 'elision': {'count': 3, 'nonZero': 3}, 'box': {'count': 1, 'nonZero': 1}}",
         "  [VQ] w29_ch10_nested_tuplets: text=10 collisions=0 overflows=0 checks={'ntup': {'count': 1, 'nonZero': 1}}",
@@ -84,7 +84,7 @@
       "gate": "layer6_coverage_assertions",
       "ok": true,
       "returncode": 0,
-      "duration_s": 6.15,
+      "duration_s": 3.23,
       "summary_lines": [
         "  [PASS] perc_change (w28_perc_changeover_box): boxed percussion changeover -> True",
         "  [PASS] lyric_3verse (w28_vocal_3verse_hymn): 3-verse stacked vocal lyrics -> True",
@@ -100,7 +100,7 @@
       "gate": "layer7_dual_suite_svg_parity",
       "ok": true,
       "returncode": 0,
-      "duration_s": 2.02,
+      "duration_s": 1.18,
       "summary_lines": [
         "Urtext SVG render: 36/36 (errors=0)",
         "LilyPond SVG diff: 0/36 compared (36 not present locally)",
@@ -113,7 +113,7 @@
       "gate": "layer8_wasm_sab_kernels",
       "ok": true,
       "returncode": 0,
-      "duration_s": 0.43,
+      "duration_s": 0.19,
       "summary_lines": [
         "  [PASS] [yin_simd] sub_lag_floor_below_fs_over_512_returns_zero_without_nan",
         "  [PASS] [yin_simd] rejects_digital_silence_cleanly",
@@ -129,13 +129,13 @@
       "gate": "layer9_coop_coep_server_pdf_and_browser",
       "ok": true,
       "returncode": 0,
-      "duration_s": 3.23,
+      "duration_s": 1.96,
       "summary_lines": [
         "  [PASS] http_coi_mic_worklet.js: status=200 bytes=1815 ctype=text/javascript; charset=utf-8",
         "  [PASS] http_coi_coi-serviceworker.js: status=200 bytes=1829 ctype=text/javascript; charset=utf-8",
         "  [PASS] http_get_healthz: {\"ok\": true, \"service\": \"urtext-studio-coi\", \"pdf_pool\": {\"warm\": false, \"renders\": 0, \"restarts\": 0, \"max_concurrency\": 2}}",
-        "  [PASS] http_post_render_pdf_letter: status=200 bytes=140087 ms=1518",
-        "  [PASS] http_post_render_pdf_warm_a4_part: status=200 bytes=132868 ms=383 distinct=True",
+        "  [PASS] http_post_render_pdf_letter: status=200 bytes=140087 ms=816",
+        "  [PASS] http_post_render_pdf_warm_a4_part: status=200 bytes=132868 ms=211 distinct=True",
         "  [PASS] http_warm_pdf_pool_reused: {\"warm\": true, \"renders\": 2, \"restarts\": 0, \"max_concurrency\": 2}",
         "  [PASS] http_post_render_pdf_empty_400: status=400",
         "  [INFO] CHROME_HTTP_BLOCKED_BY_SANDBOX_POLICY (managed Chrome URLBlocklist blocks localhost HTTP in this VM; runs full browser + Worker checks in CI & local dev)"
@@ -145,23 +145,23 @@
       "gate": "layer10_interactive_ui_lifecycle",
       "ok": true,
       "returncode": 0,
-      "duration_s": 1.82,
+      "duration_s": 0.98,
       "summary_lines": [
-        "  [PASS] musicxml_4_0_roundtrip: bytes=2517 bars=2",
         "  [PASS] mei_5_0_roundtrip: bytes=1292 bars=2",
         "  [PASS] midi_smf_roundtrip: bytes=146 bars=2",
         "  [PASS] svg_export_and_part_extraction: svgBytes=23362 v2=3 full=9",
         "  [PASS] wysiwyg_edit_and_undo_redo_exact: edited=true undoExact=true svgExact=true redoExact=true",
         "  [PASS] mobile_390px_long_title_no_overflow: vbW=58.0 overflows=0 ",
         "  [PASS] synth_plugin_registry_and_hot_swap: modal-piano:0.145 violin:0.238 bassoon:0.204 karplus-guitar:0.078 bowed-strings:0.040 baroque-organ:0.185",
-        "  [PASS] multi_staff_violin_bassoon_per_part_routing: parts=Violin+Bassoon s0=54 s1=55 routed=violin+bassoon ovOk=true"
+        "  [PASS] multi_staff_violin_bassoon_per_part_routing: parts=Violin+Bassoon s0=54 s1=55 routed=violin+bassoon ovOk=true",
+        "  [PASS] custom_repertoire_dropdown_ui: items=6 opened=true closed=true synced=true"
       ]
     },
     {
       "gate": "layer11_pathological_edge_case_stress",
       "ok": true,
       "returncode": 0,
-      "duration_s": 1.83,
+      "duration_s": 1.09,
       "summary_lines": [
         "=== WAVE 43 PATHOLOGICAL EDGE-CASE STRESS SUITE: 60/60 passed (0 failed) ==="
       ]
@@ -170,7 +170,7 @@
       "gate": "layer12_third_party_interchange_corpus",
       "ok": true,
       "returncode": 0,
-      "duration_s": 1.56,
+      "duration_s": 0.87,
       "summary_lines": [
         "=== WAVE 44 THIRD-PARTY INTERCHANGE CORPUS: 40/40 passed (MusicXML 24/24, MEI 16/16, 0 failed) ==="
       ]
@@ -179,7 +179,7 @@
       "gate": "layer13_blessed_png_ssim_regression",
       "ok": true,
       "returncode": 0,
-      "duration_s": 4.39,
+      "duration_s": 2.71,
       "summary_lines": [
         "=== WAVE 45 BLESSED PNG PIXEL/SSIM VISUAL REGRESSION GATE: 16/16 passed (0 failed) ==="
       ]

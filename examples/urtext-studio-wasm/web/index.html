@@ -141,6 +141,101 @@
   }
   header.topbar::-webkit-scrollbar { display: none; }
 
+  .urtext-dd-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 28px;
+    min-width: 158px;
+    max-width: 245px;
+    padding: 0 9px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text-chrome);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-chrome);
+    border-radius: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .urtext-dd-btn:hover, .urtext-dd-btn[aria-expanded="true"] {
+    border-color: var(--accent);
+    background: #2b251f;
+  }
+  .urtext-dd-btn .dd-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .urtext-dd-btn .dd-caret {
+    font-size: 9px;
+    opacity: 0.75;
+    flex-shrink: 0;
+    transition: transform 0.14s ease;
+  }
+  .urtext-dd-btn[aria-expanded="true"] .dd-caret { transform: rotate(180deg); color: var(--accent); }
+
+  .urtext-dd-menu {
+    position: fixed;
+    z-index: 9999;
+    min-width: 250px;
+    max-width: min(350px, calc(100vw - 16px));
+    max-height: min(360px, calc(100vh - 80px));
+    overflow-y: auto;
+    background: #1c1814;
+    border: 1px solid #4a3f34;
+    border-radius: 8px;
+    padding: 4px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(217, 155, 78, 0.12);
+    display: none;
+  }
+  .urtext-dd-menu.open { display: block; }
+  .urtext-dd-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    text-align: left;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    color: var(--text-chrome);
+    cursor: pointer;
+    line-height: 1.25;
+  }
+  .urtext-dd-item:hover, .urtext-dd-item:focus-visible {
+    background: #2a231c;
+    border-color: rgba(217, 155, 78, 0.32);
+    outline: none;
+  }
+  .urtext-dd-item.active {
+    background: rgba(217, 155, 78, 0.15);
+    border-color: rgba(217, 155, 78, 0.45);
+  }
+  .urtext-dd-item .dd-item-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-chrome);
+    display: block;
+  }
+  .urtext-dd-item .dd-item-sub {
+    font-size: 10.5px;
+    color: var(--text-muted);
+    display: block;
+    margin-top: 2px;
+  }
+  .urtext-dd-item .dd-check {
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
   .bar-group {
     display: flex;
     align-items: center;
@@ -840,7 +935,7 @@
         <div class="brand-mark">𝄞</div>
         <span>Urtext Studio</span>
       </div>
-      <select id="score-select" aria-label="Repertoire Preset">
+      <select id="score-select" aria-label="Repertoire Preset" style="display:none;">
         <option value="bach_prelude">Bach — Prelude in C Major (BWV 846)</option>
         <option value="beethoven_moonlight">Beethoven — Moonlight Sonata (Op. 27/2)</option>
         <option value="mozart_k545">Mozart — Sonata in C Major (K. 545)</option>
@@ -848,6 +943,10 @@
         <option value="tarrega_lagrima">Tárrega — Lágrima (Classical Guitar + TAB)</option>
         <option value="violin_bassoon_duo">Chamber Duo — Violin &amp; Bassoon in G Minor (Multi-Staff)</option>
       </select>
+      <button type="button" id="score-dd-btn" class="urtext-dd-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="score-dd-menu" title="Choose Repertoire Score">
+        <span class="dd-label" id="score-dd-label">Bach — Prelude in C Major</span>
+        <span class="dd-caret" aria-hidden="true">▾</span>
+      </button>
     </div>
 
     <div class="bar-group">
@@ -11958,6 +12057,124 @@ V3:
     }
   }
 
+  // === Wave 48: Custom Themed Repertoire Dropdown (replaces native OS select dialog) ===
+  const PRESET_SUBTITLES = {
+    bach_prelude: 'Piano · Grand Staff · BWV 846',
+    beethoven_moonlight: 'Piano · 3-Voice Grand Staff · Op. 27/2',
+    mozart_k545: 'Piano · Grand Staff · K. 545',
+    petzold_minuet_g: 'Piano · Grand Staff · BWV Anh. 114',
+    tarrega_lagrima: 'Classical Guitar · Standard + 6-String TAB',
+    violin_bassoon_duo: 'Multi-Staff · Solo Violin & Bassoon',
+  };
+  function initCustomScoreDropdown() {
+    const sel = $('score-select');
+    const btn = $('score-dd-btn');
+    const lbl = $('score-dd-label');
+    const menu = $('score-dd-menu');
+    if (!sel || !btn || !lbl || !menu) return;
+
+    const syncLabel = () => {
+      const opt = sel.options[sel.selectedIndex] || sel.options[0];
+      if (opt) lbl.textContent = opt.textContent.replace(/\s*\(Multi-Staff\)\s*/i, '');
+      menu.querySelectorAll('.urtext-dd-item').forEach((item) => {
+        const isAct = item.dataset.value === sel.value;
+        item.classList.toggle('active', isAct);
+        item.setAttribute('aria-selected', isAct ? 'true' : 'false');
+        const chk = item.querySelector('.dd-check');
+        if (chk) chk.textContent = isAct ? '✓' : '';
+      });
+    };
+
+    const renderItems = () => {
+      menu.innerHTML = '';
+      Array.from(sel.options).forEach((opt) => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'urtext-dd-item';
+        item.setAttribute('role', 'option');
+        item.dataset.value = opt.value;
+        const textWrap = document.createElement('span');
+        const t = document.createElement('span');
+        t.className = 'dd-item-title';
+        t.textContent = opt.textContent;
+        const sub = document.createElement('span');
+        sub.className = 'dd-item-sub';
+        sub.textContent = PRESET_SUBTITLES[opt.value] || '';
+        textWrap.appendChild(t);
+        if (sub.textContent) textWrap.appendChild(sub);
+        const chk = document.createElement('span');
+        chk.className = 'dd-check';
+        chk.setAttribute('aria-hidden', 'true');
+        item.appendChild(textWrap);
+        item.appendChild(chk);
+        item.addEventListener('click', (e) => {
+          e.stopPropagation();
+          closeMenu();
+          if (sel.value !== opt.value) {
+            sel.value = opt.value;
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          syncLabel();
+        });
+        menu.appendChild(item);
+      });
+      syncLabel();
+    };
+
+    const positionMenu = () => {
+      const r = btn.getBoundingClientRect();
+      const vw = window.innerWidth || 390;
+      const menuW = Math.min(340, vw - 16);
+      const left = Math.max(8, Math.min(r.left, vw - menuW - 8));
+      menu.style.left = `${left}px`;
+      menu.style.top = `${r.bottom + 5}px`;
+      menu.style.width = `${menuW}px`;
+    };
+
+    const closeMenu = () => {
+      menu.classList.remove('open');
+      btn.setAttribute('aria-expanded', 'false');
+    };
+
+    const openMenu = () => {
+      renderItems();
+      positionMenu();
+      menu.classList.add('open');
+      btn.setAttribute('aria-expanded', 'true');
+      const act = menu.querySelector('.urtext-dd-item.active');
+      if (act) act.scrollIntoView({ block: 'nearest' });
+    };
+
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (menu.classList.contains('open')) closeMenu();
+      else openMenu();
+    });
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openMenu();
+      } else if (e.key === 'Escape') {
+        closeMenu();
+      }
+    });
+    menu.addEventListener('keydown', (e) => {
+      const items = Array.from(menu.querySelectorAll('.urtext-dd-item'));
+      const idx = items.indexOf(document.activeElement);
+      if (e.key === 'Escape') { closeMenu(); btn.focus(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); items[(idx + 1) % items.length]?.focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); items[(idx - 1 + items.length) % items.length]?.focus(); }
+    });
+    document.addEventListener('click', (e) => {
+      if (menu.classList.contains('open') && !menu.contains(e.target) && !btn.contains(e.target)) closeMenu();
+    });
+    window.addEventListener('resize', closeMenu);
+    sel.addEventListener('change', syncLabel);
+
+    renderItems();
+  }
+  initCustomScoreDropdown();
+
   window.__urtextAudit = { runEngraverAudit, ENGRAVER_LAB_SCENARIOS, engraver, parseScoreDSL, parseNotePitch, computeTransposition, KEY_SIGS, DUR_MAP, diatonicToStaffPos, PagePixelGuard, realizeVoiceWithRattleWasm, midiToFreq, solveGuitarFretting, urtextWasm, UrtextIO: window.UrtextIO, UrtextSynth: window.UrtextSynth, undoStack, applyWysiwygEdit, performUndo, performRedo, syncPartDropdown };
 
   // Boot (pure demand-driven logic — zero rAF)
@@ -12006,5 +12223,6 @@ V3:
   });
 })();
 </script>
+<div id="score-dd-menu" class="urtext-dd-menu" role="listbox" aria-label="Repertoire Presets"></div>
 </body>
 </html>
