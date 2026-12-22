@@ -92,7 +92,7 @@ def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str 
         return 1
 
     port = 9291
-    with tempfile.TemporaryDirectory(prefix="urtext_svg_diff_") as profile:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True, prefix="urtext_svg_diff_") as profile:
         proc = subprocess.Popen(
             [
                 chrome,
@@ -140,11 +140,64 @@ def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str 
                     if (!svg) return null;
                     const noteHits = svg.querySelectorAll('.note-hit').length;
                     const statusEl = document.getElementById('dsl-status');
+                    const vb = svg.viewBox && svg.viewBox.baseVal;
+                    const pageW = vb ? vb.width : 85;
+                    const pageH = vb ? vb.height : 110;
+                    const tol = 0.85;
+                    const overflows = [];
+                    const textBoxes = [];
+                    const sctm = svg.getCTM();
+                    for (const t of svg.querySelectorAll('text')) {{
+                        const txt = (t.textContent || '').trim();
+                        if (!txt) continue;
+                        let bb;
+                        try {{ bb = t.getBBox(); }} catch (e) {{ continue; }}
+                        if (bb.width <= 0 || bb.height <= 0) continue;
+                        let x0 = bb.x, y0 = bb.y, x1 = bb.x + bb.width, y1 = bb.y + bb.height;
+                        const ctm = t.getCTM();
+                        if (ctm && sctm) {{
+                            const inv = sctm.inverse().multiply(ctm);
+                            const pts = [[bb.x, bb.y], [bb.x + bb.width, bb.y], [bb.x, bb.y + bb.height], [bb.x + bb.width, bb.y + bb.height]]
+                                .map(([px, py]) => [inv.a * px + inv.c * py + inv.e, inv.b * px + inv.d * py + inv.f]);
+                            x0 = Math.min(...pts.map(p => p[0])); x1 = Math.max(...pts.map(p => p[0]));
+                            y0 = Math.min(...pts.map(p => p[1])); y1 = Math.max(...pts.map(p => p[1]));
+                        }}
+                        if (x0 < -tol || y0 < -tol || x1 > pageW + tol || y1 > pageH + tol) {{
+                            overflows.push({{ txt, x0: +x0.toFixed(2), y0: +y0.toFixed(2), x1: +x1.toFixed(2), y1: +y1.toFixed(2) }});
+                        }}
+                        textBoxes.push({{ txt, x0, y0, x1, y1 }});
+                    }}
+                    const collisions = [];
+                    for (let i = 0; i < textBoxes.length; i++) {{
+                        const a = textBoxes[i];
+                        const ah = a.y1 - a.y0;
+                        const ay0 = a.y0 + ah * 0.20, ay1 = a.y1 - ah * 0.16;
+                        for (let j = i + 1; j < textBoxes.length; j++) {{
+                            const b = textBoxes[j];
+                            const bh = b.y1 - b.y0;
+                            const by0 = b.y0 + bh * 0.20, by1 = b.y1 - bh * 0.16;
+                            if (/^\d+$/.test(a.txt) && /^\d+$/.test(b.txt)) {{
+                                const axc = (a.x0 + a.x1) * 0.5, bxc = (b.x0 + b.x1) * 0.5;
+                                const ayc = (a.y0 + a.y1) * 0.5, byc = (b.y0 + b.y1) * 0.5;
+                                if (Math.abs(axc - bxc) < 0.25 && Math.abs(ayc - byc) >= 1.5) continue;
+                            }}
+                            const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+                            const oy = Math.min(ay1, by1) - Math.max(ay0, by0);
+                            if (ox > 0.25 && oy > 0.25) {{
+                                collisions.push({{ a: a.txt, b: b.txt, ox: +ox.toFixed(2), oy: +oy.toFixed(2) }});
+                            }}
+                        }}
+                    }}
+                    const rawHtml = svg.outerHTML;
+                    const nonFinite = /\bNaN\b|\bInfinity\b|undefined/.test(rawHtml);
                     return {{
-                        svg: svg.outerHTML,
+                        svg: rawHtml,
                         note_hits: noteHits,
                         status: statusEl ? statusEl.textContent.trim() : '',
-                        has_viewbox: svg.hasAttribute('viewBox')
+                        has_viewbox: svg.hasAttribute('viewBox'),
+                        collisions: collisions,
+                        overflows: overflows,
+                        non_finite: nonFinite
                     }};
                 }})()"""
 
@@ -161,6 +214,9 @@ def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str 
                 ur_metrics = parse_svg_metrics(ur_svg)
                 ur_metrics["note_hits"] = payload["note_hits"]
                 ur_metrics["dsl_status"] = payload["status"]
+                ur_metrics["collisions"] = len(payload.get("collisions", []))
+                ur_metrics["overflows"] = len(payload.get("overflows", []))
+                ur_metrics["non_finite"] = bool(payload.get("non_finite", False))
 
                 entry = {
                     "id": cid,
@@ -190,7 +246,13 @@ def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str 
                     entry["lilypond"] = None
                     entry["comparison_status"] = "LILYPOND_SVG_NOT_PRESENT"
 
-                if entry["urtext_note_delta"] != 0 or "⚠" in ur_metrics["dsl_status"]:
+                if (
+                    entry["urtext_note_delta"] != 0
+                    or "⚠" in ur_metrics["dsl_status"]
+                    or ur_metrics["collisions"] > 0
+                    or ur_metrics["overflows"] > 0
+                    or ur_metrics["non_finite"]
+                ):
                     errors += 1
                     entry["status"] = "URTEXT_PARITY_MISMATCH"
                 results.append(entry)

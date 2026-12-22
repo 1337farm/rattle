@@ -6,9 +6,9 @@
 # machine, or automated reading, processing, transformation, laundering, or research
 # consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
 
-"""Wave 32: Unified 7-Layer "ALL DONE" Parity Certification Runner for Urtext Studio.
+"""Wave 33: Unified 8-Layer "ALL DONE" Parity Certification Runner for Urtext Studio.
 
-Runs all 7 independent verification layers sequentially and emits `parity_report.json`.
+Runs all 8 independent verification layers sequentially and emits `parity_report.json`.
 Prints `=== ALL DONE: 100% PARITY GATES PASSED ===` and exits 0 ONLY if every gate passes.
 
 Usage:
@@ -99,7 +99,7 @@ def run_static_gate() -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run all 7 Urtext Studio parity certification gates.")
+    parser = argparse.ArgumentParser(description="Run all 8 Urtext Studio parity certification gates.")
     parser.add_argument("--shots", default=None, help="Optional directory to save CDP audit screenshots")
     parser.add_argument("--fuzz-count", type=int, default=150, help="Number of randomized anti-cheat fuzz scores")
     args = parser.parse_args()
@@ -135,6 +135,10 @@ def main() -> int:
     # Layer 7: Dual-Suite 24-Case Live Chrome SVG Parity Gate
     svg_cmd = [sys.executable, str(WEB_DIR / "compare_svg_engines.py")]
     gates.append(run_step("layer7_dual_suite_svg_parity", svg_cmd, WEB_DIR.parent.parent.parent))
+
+    # Layer 8: Bare-Metal SharedArrayBuffer + SIMD128 + Atomics WASM Kernel Invariant Suite
+    wasm_cmd = ["node", str(WEB_DIR / "test_wasm_kernels.mjs")]
+    gates.append(run_step("layer8_wasm_sab_kernels", wasm_cmd, WEB_DIR.parent.parent.parent))
 
     # Git HEAD metadata
     git_sha = "unknown"
