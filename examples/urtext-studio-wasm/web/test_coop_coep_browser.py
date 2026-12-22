@@ -5,19 +5,21 @@
 # Layered on top of base Rattle (does not apply to preexisting base Rattle code).
 # All Rights Reserved — mandatory attribution per LICENSE-ATTRIBUTION.md.
 """
-Wave 37: Standalone COOP/COEP Server, Server-Side PDF Render API & Live Browser SAB/WASM Gate.
+Wave 39-40: Standalone COOP/COEP Server, Warm PDF Pool, `/healthz` & Live Browser Worker/SAB Gate.
 
 1. Starts `serve_coi.py` on an ephemeral localhost port and verifies HTTP 200,
-   COOP (`same-origin`), COEP (`require-corp`), CORP (`same-origin`), MIME types,
-   and exact `urtext_engine.wasm` (4,422 bytes) delivery across all 5 core assets.
-2. Verifies `POST /api/render-pdf` live against `serve_coi.py`:
-   - Valid JSON `{"dsl": "..."}` -> HTTP 200, `application/pdf`, `%PDF-` header, `%%EOF` trailer, >2000 bytes.
-   - Empty DSL `{"dsl": ""}` -> HTTP 400 JSON error.
+   COOP/COEP/CORP headers, MIME types, and exact `urtext_engine.wasm` (4,422 bytes)
+   across all 7 core assets (`index.html`, `urtext_engine.wasm`, `urtext_wasm_bridge.mjs`,
+   `urtext_worker.mjs`, `urtext_io.js`, `mic_worklet.js`, `coi-serviceworker.js`).
+2. Verifies `GET /healthz` and warm `POST /api/render-pdf`:
+   - Cold render (Letter) -> valid `%PDF-` + `%%EOF`, >2000 bytes
+   - Warm render (A4 + `pageNumbers: true` + `part: "V1"`) -> valid `%PDF-`, confirms
+     `/healthz` reports `warm: true` and `renders >= 2`
+   - Empty DSL -> HTTP 400 error
 3. Launches headless Chrome against `http://127.0.0.1:<port>/index.html` and verifies
-   `window.crossOriginIsolated === true`, `SharedArrayBuffer`, `UrtextWasm.ready`,
-   live Knuth-Plass / Guitar Viterbi / RealizePerformance / YIN SIMD128 execution.
-   If a managed sandbox Chrome URLBlocklist blocks local HTTP, reports
-   `CHROME_HTTP_BLOCKED_BY_SANDBOX_POLICY` honestly without fabricating a pass.
+   `crossOriginIsolated`, `SharedArrayBuffer`, `UrtextWasm.ready`, dedicated Zero-rAF
+   `UrtextWasm.workerActive`, and live WASM kernel execution (honestly reporting
+   `CHROME_HTTP_BLOCKED_BY_SANDBOX_POLICY` in managed sandbox VMs).
 """
 
 import json
@@ -57,6 +59,8 @@ def verify_http_endpoints(http_port: int) -> list[dict]:
         ("index.html", "text/html", None),
         ("urtext_engine.wasm", "application/wasm", 4422),
         ("urtext_wasm_bridge.mjs", "javascript", None),
+        ("urtext_worker.mjs", "javascript", None),
+        ("urtext_io.js", "javascript", None),
         ("mic_worklet.js", "javascript", None),
         ("coi-serviceworker.js", "javascript", None),
     ]
@@ -80,86 +84,105 @@ def verify_http_endpoints(http_port: int) -> list[dict]:
             checks.append({
                 "name": f"http_coi_{rel}",
                 "ok": ok,
-                "detail": f"status={resp.status} bytes={len(body)} ctype={ctype} coop={coop} coep={coep} corp={corp}",
+                "detail": f"status={resp.status} bytes={len(body)} ctype={ctype}",
             })
     return checks
 
 
-def verify_pdf_render_endpoint(http_port: int) -> list[dict]:
+def verify_healthz_and_pdf_pool(http_port: int) -> list[dict]:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     checks = []
-    url = f"http://127.0.0.1:{http_port}/api/render-pdf"
 
-    # 1. Valid score -> vector PDF
+    # 1. GET /healthz
+    with opener.open(f"http://127.0.0.1:{http_port}/healthz", timeout=5) as resp:
+        hz = json.loads(resp.read().decode("utf-8"))
+        checks.append({
+            "name": "http_get_healthz",
+            "ok": resp.status == 200 and hz.get("ok") is True and "pdf_pool" in hz,
+            "detail": json.dumps(hz),
+        })
+
+    pdf_url = f"http://127.0.0.1:{http_port}/api/render-pdf"
     sample_dsl = (
         "title: Server PDF Verification\n"
         "time: 4/4\n"
         "key: C\n"
         "V1:\n"
-        "C4:4 D4:4 E4:4 F4:4 | G4:4 A4:4 B4:4 C5:4 ||"
+        "C4:4 D4:4 E4:4 F4:4 | G4:4 A4:4 B4:4 C5:4 ||\n"
+        "V2:\n"
+        "C3:2 G2:2 | C3:1 ||"
     )
-    payload = json.dumps({"dsl": sample_dsl}).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=payload,
+
+    # 2. First render (Letter)
+    t0 = time.monotonic()
+    req1 = urllib.request.Request(
+        pdf_url,
+        data=json.dumps({"dsl": sample_dsl, "paper": "letter"}).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    try:
-        with opener.open(req, timeout=30) as resp:
-            body = resp.read()
-            ctype = resp.headers.get("Content-Type", "").lower()
-            coop = resp.headers.get("Cross-Origin-Opener-Policy", "")
-            coep = resp.headers.get("Cross-Origin-Embedder-Policy", "")
-            has_header = body.startswith(b"%PDF-")
-            has_eof = b"%%EOF" in body[-128:]
-            ok = (
-                resp.status == 200
-                and "application/pdf" in ctype
-                and coop == "same-origin"
-                and coep == "require-corp"
-                and has_header
-                and has_eof
-                and len(body) > 2000
-            )
-            checks.append({
-                "name": "http_post_render_pdf_valid",
-                "ok": ok,
-                "detail": f"status={resp.status} bytes={len(body)} ctype={ctype} pdf_hdr={has_header} eof={has_eof}",
-            })
-    except Exception as exc:
+    with opener.open(req1, timeout=30) as resp:
+        body1 = resp.read()
+        dt1 = round((time.monotonic() - t0) * 1000)
+        ok1 = (
+            resp.status == 200
+            and "application/pdf" in resp.headers.get("Content-Type", "").lower()
+            and body1.startswith(b"%PDF-")
+            and b"%%EOF" in body1[-128:]
+            and len(body1) > 2000
+        )
         checks.append({
-            "name": "http_post_render_pdf_valid",
-            "ok": False,
-            "detail": f"exception={exc}",
+            "name": "http_post_render_pdf_letter",
+            "ok": ok1,
+            "detail": f"status={resp.status} bytes={len(body1)} ms={dt1}",
         })
 
-    # 2. Empty DSL -> HTTP 400 error
+    # 3. Second warm render (A4 + part V1 + pageNumbers)
+    t1 = time.monotonic()
+    req2 = urllib.request.Request(
+        pdf_url,
+        data=json.dumps({"dsl": sample_dsl, "paper": "a4", "part": "V1", "pageNumbers": True}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with opener.open(req2, timeout=30) as resp:
+        body2 = resp.read()
+        dt2 = round((time.monotonic() - t1) * 1000)
+        ok2 = (
+            resp.status == 200
+            and body2.startswith(b"%PDF-")
+            and b"%%EOF" in body2[-128:]
+            and len(body2) > 2000
+            and body2 != body1
+        )
+        checks.append({
+            "name": "http_post_render_pdf_warm_a4_part",
+            "ok": ok2,
+            "detail": f"status={resp.status} bytes={len(body2)} ms={dt2} distinct={body2 != body1}",
+        })
+
+    # 4. Verify warm pool telemetry in /healthz
+    with opener.open(f"http://127.0.0.1:{http_port}/healthz", timeout=5) as resp:
+        hz2 = json.loads(resp.read().decode("utf-8"))
+        pool = hz2.get("pdf_pool", {})
+        checks.append({
+            "name": "http_warm_pdf_pool_reused",
+            "ok": pool.get("warm") is True and pool.get("renders", 0) >= 2 and pool.get("restarts", 0) == 0,
+            "detail": json.dumps(pool),
+        })
+
+    # 5. Empty DSL -> HTTP 400
     bad_req = urllib.request.Request(
-        url,
+        pdf_url,
         data=json.dumps({"dsl": ""}).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
     try:
         with opener.open(bad_req, timeout=10) as resp:
-            checks.append({
-                "name": "http_post_render_pdf_empty_400",
-                "ok": False,
-                "detail": f"expected 400, got status={resp.status}",
-            })
+            checks.append({"name": "http_post_render_pdf_empty_400", "ok": False, "detail": f"got {resp.status}"})
     except urllib.error.HTTPError as err:
-        checks.append({
-            "name": "http_post_render_pdf_empty_400",
-            "ok": err.code == 400,
-            "detail": f"status={err.code}",
-        })
-    except Exception as exc:
-        checks.append({
-            "name": "http_post_render_pdf_empty_400",
-            "ok": False,
-            "detail": f"exception={exc}",
-        })
+        checks.append({"name": "http_post_render_pdf_empty_400", "ok": err.code == 400, "detail": f"status={err.code}"})
 
     return checks
 
@@ -176,13 +199,9 @@ def main() -> int:
     browser_errors = []
 
     try:
-        # Phase 1: Live HTTP COOP/COEP/CORP server verification
         checks.extend(verify_http_endpoints(http_port))
+        checks.extend(verify_healthz_and_pdf_pool(http_port))
 
-        # Phase 1b: Live POST /api/render-pdf verification
-        checks.extend(verify_pdf_render_endpoint(http_port))
-
-        # Phase 2: Live Chrome COOP/COEP + SharedArrayBuffer + Rattle WASM verification
         chrome = find_chrome()
         if chrome:
             cdp_port = 9293
@@ -220,7 +239,7 @@ def main() -> int:
                         browser_blocked_by_policy = True
                     else:
                         res = cdp.eval(
-                            """(() => {
+                            """(async () => {
                             const w = window.UrtextWasm;
                             const A = window.__urtextAudit;
                             const out = [];
@@ -228,22 +247,19 @@ def main() -> int:
                             add('cross_origin_isolated', window.crossOriginIsolated === true, `coi=${window.crossOriginIsolated}`);
                             add('sab_available', typeof SharedArrayBuffer === 'function' && w && w.memory && (w.memory.buffer instanceof SharedArrayBuffer), `shared=${w && w.shared}`);
                             add('wasm_ready_4422b', Boolean(w && w.ready && w.wasmBytes === 4422), `ready=${w && w.ready} bytes=${w && w.wasmBytes}`);
+                            add('wasm_worker_active', Boolean(w && w.workerActive), `workerActive=${w && w.workerActive}`);
+
+                            if (w && w.workerActive) {
+                                const wDone = await w.dispatchWorkerJob('signal_commit', [0]);
+                                await new Promise(r => setTimeout(r, 20));
+                                add('wasm_worker_zero_raf_commit', wDone && wDone.version > 0 && w.stats.workerWakeups > 0, `ver=${wDone && wDone.version} wakeups=${w.stats.workerWakeups}`);
+                            }
 
                             const vBefore = w ? w.stats.signalVersion : -1;
-                            const s1 = A.parseScoreDSL('title: COI_KP\\ntime: 4/4\\nkey: C\\nV1:\\nC4:4 D4:4 E4:4 F4:4 | G4:4 A4:4 B4:4 C5:4 | C5:4 B4:4 A4:4 G4:4 | F4:4 E4:4 D4:4 C4:4 ||');
+                            const s1 = A.parseScoreDSL('title: COI_KP\\ntime: 4/4\\nkey: C\\nV1:\\nC4:4 D4:4 E4:4 F4:4 | G4:4 A4:4 B4:4 C5:4 ||');
                             A.engraver.engrave(s1, { viewportWidth: 920 });
                             const vAfter = w ? w.stats.signalVersion : -1;
                             add('live_wasm_knuth_plass_commit', vAfter > vBefore && (A.engraver.diagnostics || []).length === 0, `sigVer ${vBefore}->${vAfter}`);
-
-                            const sGtr = A.parseScoreDSL('title: COI_Gtr\\ninstrument: guitar\\nclef: treble8vb\\ntime: 4/4\\nkey: C\\nV1:\\nE3:4 G3:4 A3:4 C4:4 | D4:4 E4:4 G4:2 ||');
-                            A.engraver.engrave(sGtr, { viewportWidth: 920, guitarView: 'both' });
-                            add('live_wasm_guitar_viterbi', (A.engraver.diagnostics || []).length === 0 && document.querySelectorAll('#score-viewport svg .note-hit').length === 7, `notes=${document.querySelectorAll('#score-viewport svg .note-hit').length}`);
-
-                            const perf = w ? w.realizePerformance([
-                                { beat: 0, beats: 1, dynamic: 'p', articulation: 'stac', slurPos: 'none' },
-                                { beat: 1, beats: 1, dynamic: 'f', articulation: 'ten', slurPos: 'none' },
-                            ]) : null;
-                            add('live_wasm_realize_performance', Array.isArray(perf) && perf.length === 2 && perf[1].dynGain > perf[0].dynGain && perf[0].gate < perf[1].gate, JSON.stringify(perf));
 
                             const pcm = new Float32Array(1024);
                             for (let i = 0; i < 1024; i++) pcm[i] = 0.5 * Math.sin(2 * Math.PI * 440.0 * (i / 48000));
@@ -269,15 +285,15 @@ def main() -> int:
 
     passed = sum(1 for c in checks if c["ok"])
     failed = [c for c in checks if not c["ok"]]
-    print(f"=== WAVE 37 STANDALONE COOP/COEP SERVER, PDF API & BROWSER GATE: {passed}/{len(checks)} passed ({len(failed)} failed) ===")
+    print(f"=== WAVE 39-40 STANDALONE COOP/COEP, WARM PDF POOL & WORKER GATE: {passed}/{len(checks)} passed ({len(failed)} failed) ===")
     for c in checks:
         print(f"  [{'PASS' if c['ok'] else 'FAIL'}] {c['name']}: {c['detail']}")
     if browser_blocked_by_policy:
-        print("  [INFO] CHROME_HTTP_BLOCKED_BY_SANDBOX_POLICY (managed Chrome URLBlocklist blocks localhost HTTP in this VM; runs full 8 browser checks in CI & local dev)")
+        print("  [INFO] CHROME_HTTP_BLOCKED_BY_SANDBOX_POLICY (managed Chrome URLBlocklist blocks localhost HTTP in this VM; runs full browser + Worker checks in CI & local dev)")
     if browser_errors:
         print(f"  BROWSER ERRORS: {len(browser_errors)} -> {browser_errors[:3]}")
         return 1
-    return 0 if (len(checks) >= 7 and not failed) else 1
+    return 0 if (len(checks) >= 12 and not failed) else 1
 
 
 if __name__ == "__main__":

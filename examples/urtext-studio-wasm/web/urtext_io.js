@@ -1,0 +1,745 @@
+// Copyright (c) 2026 Daniel White (1337farm)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Canonical licensing hub: https://github.com/1337farm/licensing
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// All Rights Reserved — mandatory attribution per LICENSE-ATTRIBUTION.md.
+//
+// Urtext Studio Interchange (MusicXML 4.0, MEI 5.0, Standard MIDI File, SVG),
+// Part Extraction, and Single-Source-of-Truth WYSIWYG DSL Token Editing.
+// Zero dependencies, zero rAF, works on both file:// and COOP/COEP http://.
+
+(function (global) {
+  'use strict';
+
+  const KEY_FIFTHS = {
+    C: 0, Am: 0, G: 1, Em: 1, D: 2, Bm: 2, A: 3, 'F#m': 3, E: 4, 'C#m': 4,
+    B: 5, 'G#m': 5, 'F#': 6, 'D#m': 6, 'C#': 7, 'A#m': 7,
+    F: -1, Dm: -1, Bb: -2, Gm: -2, Eb: -3, Cm: -3, Ab: -4, Fm: -4,
+    Db: -5, Bbm: -5, Gb: -6, Ebm: -6, Cb: -7, Abm: -7
+  };
+
+  const FIFTHS_TO_MAJOR = {
+    '-7': 'Cb', '-6': 'Gb', '-5': 'Db', '-4': 'Ab', '-3': 'Eb', '-2': 'Bb', '-1': 'F',
+    '0': 'C', '1': 'G', '2': 'D', '3': 'A', '4': 'E', '5': 'B', '6': 'F#', '7': 'C#'
+  };
+
+  const DUR_TO_XML_TYPE = {
+    1: 'whole', 2: 'half', 4: 'quarter', 8: 'eighth', 16: '16th', 32: '32nd', 64: '64th'
+  };
+
+  const XML_TYPE_TO_DUR = {
+    whole: 1, half: 2, quarter: 4, eighth: 8, '16th': 16, '32nd': 32, '64th': 64
+  };
+
+  const DIATONIC_STEPS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+  const STEP_TO_SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+  function xmlEsc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function pitchParts(p) {
+    const step = (p.letter || p.step || 'C').toUpperCase();
+    const octave = typeof p.octave === 'number' ? p.octave : (typeof p.oct === 'number' ? p.oct : 4);
+    let alter = 0;
+    if (typeof p.acc === 'number') alter = p.acc;
+    else if (p.acc === '#' || p.acc === 's') alter = 1;
+    else if (p.acc === '##' || p.acc === 'x') alter = 2;
+    else if (p.acc === 'b') alter = -1;
+    else if (p.acc === 'bb') alter = -2;
+    else if (typeof p.alter === 'number') alter = p.alter;
+    const midi = typeof p.midi === 'number'
+      ? p.midi
+      : (octave + 1) * 12 + (STEP_TO_SEMI[step] || 0) + alter;
+    return { step, alter, octave, midi };
+  }
+
+  function getActiveVoices(score) {
+    const list = [];
+    const defs = [
+      ['V1', score.v1, 'treble'],
+      ['V1b', score.v1b, 'treble'],
+      ['V2', score.v2, 'bass'],
+      ['V2b', score.v2b, 'bass'],
+      ['V3', score.v3, 'treble'],
+      ['V4', score.v4, 'bass']
+    ];
+    for (const [id, voice, fallbackClef] of defs) {
+      if (voice && Array.isArray(voice.measures) && voice.measures.length > 0) {
+        list.push({ id, voice, defaultClef: fallbackClef });
+      }
+    }
+    return list;
+  }
+
+  function exportSVG(containerEl, title) {
+    if (!containerEl) return '';
+    const svgs = Array.from(containerEl.querySelectorAll('svg'));
+    if (svgs.length === 0) return '';
+    if (svgs.length === 1) {
+      const clone = svgs[0].cloneNode(true);
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      return '<?xml version="1.0" encoding="UTF-8"?>\n' + clone.outerHTML;
+    }
+    // Stack multi-page SVGs cleanly into a single standalone SVG document
+    let totalH = 0;
+    let maxW = 0;
+    const parts = [];
+    for (const s of svgs) {
+      const vb = (s.getAttribute('viewBox') || '0 0 85 110').trim().split(/[\s,]+/).map(Number);
+      const w = vb[2] || 85;
+      const h = vb[3] || 110;
+      if (w > maxW) maxW = w;
+      parts.push(`<g transform="translate(0,${totalH.toFixed(2)})">${s.innerHTML}</g>`);
+      totalH += h + 4;
+    }
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${maxW.toFixed(2)} ${totalH.toFixed(2)}" data-title="${xmlEsc(title || 'Urtext Score')}">\n${parts.join('\n')}\n</svg>`;
+  }
+
+  function exportMusicXML(score) {
+    const meta = (score && score.meta) || {};
+    const voices = getActiveVoices(score || {});
+    const divisions = 24;
+    const fifths = KEY_FIFTHS[meta.key] != null ? KEY_FIFTHS[meta.key] : 0;
+    const timeNum = meta.timeNum || 4;
+    const timeDen = meta.timeDen || 4;
+    const measureCount = score.measureCount || (voices[0] ? voices[0].voice.measures.length : 0);
+
+    const out = [];
+    out.push('<?xml version="1.0" encoding="UTF-8"?>');
+    out.push('<score-partwise version="4.0">');
+    out.push(`  <work><work-title>${xmlEsc(meta.title || 'Untitled Score')}</work-title></work>`);
+    if (meta.composer) {
+      out.push(`  <identification><creator type="composer">${xmlEsc(meta.composer)}</creator></identification>`);
+    }
+    out.push('  <part-list>');
+    voices.forEach((v, idx) => {
+      out.push(`    <score-part id="P${idx + 1}"><part-name>${xmlEsc(v.id)}</part-name></score-part>`);
+    });
+    out.push('  </part-list>');
+
+    voices.forEach((v, idx) => {
+      out.push(`  <part id="P${idx + 1}">`);
+      const clefSign = v.defaultClef === 'bass' ? 'F' : 'G';
+      const clefLine = v.defaultClef === 'bass' ? 4 : 2;
+      for (let m = 0; m < measureCount; m++) {
+        out.push(`    <measure number="${m + 1}">`);
+        if (m === 0) {
+          out.push('      <attributes>');
+          out.push(`        <divisions>${divisions}</divisions>`);
+          out.push(`        <key><fifths>${fifths}</fifths></key>`);
+          out.push(`        <time><beats>${timeNum}</beats><beat-type>${timeDen}</beat-type></time>`);
+          out.push(`        <clef><sign>${clefSign}</sign><line>${clefLine}</line></clef>`);
+          out.push('      </attributes>');
+        }
+        const evs = v.voice.measures[m] || [];
+        for (const ev of evs) {
+          if (ev.isSpacer) continue;
+          const durTicks = Math.max(1, Math.round((ev.beats || 1) * divisions));
+          const xmlType = DUR_TO_XML_TYPE[ev.baseDur] || 'quarter';
+          const dots = ev.dotCount || 0;
+          if (ev.isRest || !ev.pitches || ev.pitches.length === 0) {
+            out.push('      <note>');
+            out.push('        <rest/>');
+            out.push(`        <duration>${durTicks}</duration>`);
+            out.push(`        <type>${xmlType}</type>`);
+            for (let d = 0; d < dots; d++) out.push('        <dot/>');
+            out.push('      </note>');
+          } else {
+            ev.pitches.forEach((p, pi) => {
+              const pp = pitchParts(p);
+              out.push('      <note>');
+              if (pi > 0) out.push('        <chord/>');
+              out.push('        <pitch>');
+              out.push(`          <step>${pp.step}</step>`);
+              if (pp.alter !== 0) out.push(`          <alter>${pp.alter}</alter>`);
+              out.push(`          <octave>${pp.octave}</octave>`);
+              out.push('        </pitch>');
+              out.push(`        <duration>${durTicks}</duration>`);
+              out.push(`        <type>${xmlType}</type>`);
+              for (let d = 0; d < dots; d++) out.push('        <dot/>');
+              if (ev.tieOut) out.push('        <tie type="start"/>');
+              out.push('      </note>');
+            });
+          }
+        }
+        out.push('    </measure>');
+      }
+      out.push('  </part>');
+    });
+    out.push('</score-partwise>');
+    return out.join('\n') + '\n';
+  }
+
+  function exportMEI(score) {
+    const meta = (score && score.meta) || {};
+    const voices = getActiveVoices(score || {});
+    const fifths = KEY_FIFTHS[meta.key] != null ? KEY_FIFTHS[meta.key] : 0;
+    const keySig = fifths === 0 ? '0' : (fifths > 0 ? `${fifths}s` : `${Math.abs(fifths)}f`);
+    const timeNum = meta.timeNum || 4;
+    const timeDen = meta.timeDen || 4;
+    const measureCount = score.measureCount || (voices[0] ? voices[0].voice.measures.length : 0);
+
+    const out = [];
+    out.push('<?xml version="1.0" encoding="UTF-8"?>');
+    out.push('<mei xmlns="http://www.music-encoding.org/ns/mei" meiversion="5.0">');
+    out.push('  <meiHead><fileDesc><titleStmt>');
+    out.push(`    <title>${xmlEsc(meta.title || 'Untitled Score')}</title>`);
+    out.push('  </titleStmt><pubStmt/></fileDesc></meiHead>');
+    out.push('  <music><body><mdiv><score>');
+    out.push(`    <scoreDef meter.count="${timeNum}" meter.unit="${timeDen}" key.sig="${keySig}">`);
+    out.push('      <staffGrp>');
+    voices.forEach((v, idx) => {
+      const shape = v.defaultClef === 'bass' ? 'F' : 'G';
+      const line = v.defaultClef === 'bass' ? 4 : 2;
+      out.push(`        <staffDef n="${idx + 1}" lines="5" clef.shape="${shape}" clef.line="${line}" label="${xmlEsc(v.id)}"/>`);
+    });
+    out.push('      </staffGrp>');
+    out.push('    </scoreDef>');
+    out.push('    <section>');
+    for (let m = 0; m < measureCount; m++) {
+      out.push(`      <measure n="${m + 1}">`);
+      voices.forEach((v, idx) => {
+        out.push(`        <staff n="${idx + 1}"><layer n="1">`);
+        const evs = v.voice.measures[m] || [];
+        for (const ev of evs) {
+          if (ev.isSpacer) continue;
+          const dur = ev.baseDur || 4;
+          const dotsAttr = ev.dotCount ? ` dots="${ev.dotCount}"` : '';
+          if (ev.isRest || !ev.pitches || ev.pitches.length === 0) {
+            out.push(`          <rest dur="${dur}"${dotsAttr}/>`);
+          } else if (ev.pitches.length === 1) {
+            const pp = pitchParts(ev.pitches[0]);
+            const acc = pp.alter === 1 ? ' accid="s"' : (pp.alter === -1 ? ' accid="f"' : '');
+            out.push(`          <note pname="${pp.step.toLowerCase()}" oct="${pp.octave}" dur="${dur}"${dotsAttr}${acc}/>`);
+          } else {
+            out.push(`          <chord dur="${dur}"${dotsAttr}>`);
+            for (const p of ev.pitches) {
+              const pp = pitchParts(p);
+              const acc = pp.alter === 1 ? ' accid="s"' : (pp.alter === -1 ? ' accid="f"' : '');
+              out.push(`            <note pname="${pp.step.toLowerCase()}" oct="${pp.octave}"${acc}/>`);
+            }
+            out.push('          </chord>');
+          }
+        }
+        out.push('        </layer></staff>');
+      });
+      out.push('      </measure>');
+    }
+    out.push('    </section>');
+    out.push('  </score></mdiv></body></music>');
+    out.push('</mei>');
+    return out.join('\n') + '\n';
+  }
+
+  function encodeVLQ(val) {
+    let v = Math.max(0, Math.floor(val));
+    const bytes = [v & 0x7F];
+    v >>= 7;
+    while (v > 0) {
+      bytes.unshift((v & 0x7F) | 0x80);
+      v >>= 7;
+    }
+    return bytes;
+  }
+
+  function u32be(n) {
+    return [(n >>> 24) & 0xFF, (n >>> 16) & 0xFF, (n >>> 8) & 0xFF, n & 0xFF];
+  }
+
+  function u16be(n) {
+    return [(n >>> 8) & 0xFF, n & 0xFF];
+  }
+
+  function exportMIDI(score, bpm, realizeFn) {
+    const ppq = 480;
+    const tempoBpm = Math.max(30, Math.min(260, Number(bpm || (score && score.meta && score.meta.tempo) || 90)));
+    const usPerQuarter = Math.round(60000000 / tempoBpm);
+    const voices = getActiveVoices(score || {});
+
+    const tracks = [];
+    // Track 0: Tempo & Time Signature meta track
+    const t0 = [];
+    t0.push(0x00, 0xFF, 0x51, 0x03, (usPerQuarter >>> 16) & 0xFF, (usPerQuarter >>> 8) & 0xFF, usPerQuarter & 0xFF);
+    const timeNum = (score && score.meta && score.meta.timeNum) || 4;
+    const timeDen = (score && score.meta && score.meta.timeDen) || 4;
+    const denPow = Math.max(0, Math.round(Math.log2(timeDen)));
+    t0.push(0x00, 0xFF, 0x58, 0x04, timeNum & 0xFF, denPow & 0xFF, 24, 8);
+    t0.push(0x00, 0xFF, 0x2F, 0x00);
+    tracks.push(t0);
+
+    voices.forEach((v, chIdx) => {
+      const ch = chIdx % 16;
+      const evList = [];
+      const flat = [];
+      for (const m of v.voice.measures) {
+        for (const ev of m) {
+          if (!ev.isRest && !ev.isSpacer && ev.pitches && ev.pitches.length > 0) {
+            flat.push(ev);
+          }
+        }
+      }
+      const perf = typeof realizeFn === 'function' ? realizeFn(flat) : null;
+      flat.forEach((ev, idx) => {
+        const startTick = Math.max(0, Math.round((ev.beat || 0) * ppq));
+        const gate = perf && perf[idx] && perf[idx].gate ? perf[idx].gate : 0.92;
+        const durTicks = Math.max(12, Math.round((ev.beats || 1) * ppq * gate));
+        const gain = perf && perf[idx] && perf[idx].dynGain ? perf[idx].dynGain : 0.72;
+        const vel = Math.max(24, Math.min(127, Math.round(gain * 110)));
+        for (const p of ev.pitches) {
+          const pp = pitchParts(p);
+          const midi = Math.max(0, Math.min(127, pp.midi));
+          evList.push({ tick: startTick, status: 0x90 | ch, d1: midi, d2: vel });
+          evList.push({ tick: startTick + durTicks, status: 0x80 | ch, d1: midi, d2: 0 });
+        }
+      });
+      evList.sort((a, b) => a.tick - b.tick || (a.status & 0xF0) - (b.status & 0xF0));
+      const trk = [];
+      let prevTick = 0;
+      for (const e of evList) {
+        const dt = Math.max(0, e.tick - prevTick);
+        prevTick = e.tick;
+        trk.push(...encodeVLQ(dt), e.status, e.d1, e.d2);
+      }
+      trk.push(0x00, 0xFF, 0x2F, 0x00);
+      tracks.push(trk);
+    });
+
+    const bytes = [];
+    // MThd
+    bytes.push(0x4D, 0x54, 0x68, 0x64, ...u32be(6), ...u16be(1), ...u16be(tracks.length), ...u16be(ppq));
+    for (const trk of tracks) {
+      bytes.push(0x4D, 0x54, 0x72, 0x6B, ...u32be(trk.length), ...trk);
+    }
+    return new Uint8Array(bytes);
+  }
+
+  function importMusicXML(xmlText) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(xmlText, 'application/xml');
+    if (doc.querySelector('parsererror')) {
+      throw new Error('Invalid MusicXML document');
+    }
+    const title = (doc.querySelector('work-title') || doc.querySelector('movement-title'))?.textContent?.trim() || 'Imported MusicXML';
+    const composer = doc.querySelector('creator[type="composer"]')?.textContent?.trim() || '';
+    const fifths = doc.querySelector('attributes key fifths')?.textContent?.trim() || '0';
+    const key = FIFTHS_TO_MAJOR[fifths] || 'C';
+    const beats = doc.querySelector('attributes time beats')?.textContent?.trim() || '4';
+    const beatType = doc.querySelector('attributes time beat-type')?.textContent?.trim() || '4';
+
+    const header = [`title: ${title}`];
+    if (composer) header.push(`composer: ${composer}`);
+    header.push(`time: ${beats}/${beatType}`);
+    header.push(`key: ${key}`);
+
+    const parts = Array.from(doc.querySelectorAll('part'));
+    const voiceNames = ['V1', 'V2', 'V3', 'V4'];
+    const body = [];
+    parts.slice(0, 4).forEach((part, pIdx) => {
+      const mTokens = [];
+      const measures = Array.from(part.querySelectorAll('measure'));
+      for (const m of measures) {
+        const notes = Array.from(m.querySelectorAll('note'));
+        const toks = [];
+        let chordBuf = null;
+        const flushChord = () => {
+          if (!chordBuf) return;
+          if (chordBuf.pitches.length === 1) {
+            toks.push(`${chordBuf.pitches[0]}:${chordBuf.dur}`);
+          } else {
+            toks.push(`[${chordBuf.pitches.join(' ')}]:${chordBuf.dur}`);
+          }
+          chordBuf = null;
+        };
+        for (const n of notes) {
+          const isRest = Boolean(n.querySelector('rest'));
+          const isChord = Boolean(n.querySelector('chord'));
+          const typeStr = n.querySelector('type')?.textContent?.trim() || 'quarter';
+          const baseDur = XML_TYPE_TO_DUR[typeStr] || 4;
+          const dots = n.querySelectorAll('dot').length;
+          const durStr = `${baseDur}${dots === 2 ? '..' : (dots === 1 ? '.' : '')}`;
+          const tieStart = Boolean(n.querySelector('tie[type="start"]'));
+
+          if (isRest) {
+            flushChord();
+            toks.push(`R:${durStr}`);
+            continue;
+          }
+          const step = n.querySelector('pitch step')?.textContent?.trim() || 'C';
+          const alter = parseInt(n.querySelector('pitch alter')?.textContent?.trim() || '0', 10);
+          const octave = n.querySelector('pitch octave')?.textContent?.trim() || '4';
+          const acc = alter === 1 ? '#' : (alter === -1 ? 'b' : (alter === 2 ? '##' : (alter === -2 ? 'bb' : '')));
+          const pitchStr = `${step}${acc}${octave}`;
+          if (isChord && chordBuf) {
+            chordBuf.pitches.push(pitchStr);
+          } else {
+            flushChord();
+            chordBuf = { pitches: [pitchStr], dur: durStr + (tieStart ? '~' : '') };
+          }
+        }
+        flushChord();
+        if (toks.length > 0) mTokens.push(toks.join(' '));
+      }
+      if (mTokens.length > 0) {
+        body.push(`${voiceNames[pIdx]}:\n${mTokens.join(' | ')} ||`);
+      }
+    });
+    return header.join('\n') + '\n' + body.join('\n');
+  }
+
+  function importMEI(meiText) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(meiText, 'application/xml');
+    if (doc.querySelector('parsererror')) {
+      throw new Error('Invalid MEI document');
+    }
+    const title = doc.getElementsByTagNameNS('*', 'title')[0]?.textContent?.trim() || 'Imported MEI';
+    const scoreDef = doc.getElementsByTagNameNS('*', 'scoreDef')[0];
+    const beats = scoreDef?.getAttribute('meter.count') || '4';
+    const beatType = scoreDef?.getAttribute('meter.unit') || '4';
+    const keySig = scoreDef?.getAttribute('key.sig') || '0';
+    let fifths = '0';
+    if (/^\d+s$/i.test(keySig)) fifths = String(parseInt(keySig, 10));
+    else if (/^\d+f$/i.test(keySig)) fifths = String(-parseInt(keySig, 10));
+    const key = FIFTHS_TO_MAJOR[fifths] || 'C';
+
+    const measures = Array.from(doc.getElementsByTagNameNS('*', 'measure'));
+    const staffMap = new Map();
+    for (const m of measures) {
+      const staves = Array.from(m.getElementsByTagNameNS('*', 'staff'));
+      for (const st of staves) {
+        const sn = st.getAttribute('n') || '1';
+        if (!staffMap.has(sn)) staffMap.set(sn, []);
+        const layer = st.getElementsByTagNameNS('*', 'layer')[0] || st;
+        const toks = [];
+        for (const child of Array.from(layer.children)) {
+          const tag = child.localName;
+          const dur = child.getAttribute('dur') || '4';
+          const dots = parseInt(child.getAttribute('dots') || '0', 10);
+          const durStr = `${dur}${dots === 2 ? '..' : (dots === 1 ? '.' : '')}`;
+          if (tag === 'rest') {
+            toks.push(`R:${durStr}`);
+          } else if (tag === 'note') {
+            const pname = (child.getAttribute('pname') || 'c').toUpperCase();
+            const oct = child.getAttribute('oct') || '4';
+            const acc = child.getAttribute('accid') || '';
+            const accSym = acc === 's' ? '#' : (acc === 'f' ? 'b' : '');
+            toks.push(`${pname}${accSym}${oct}:${durStr}`);
+          } else if (tag === 'chord') {
+            const notes = Array.from(child.getElementsByTagNameNS('*', 'note')).map((n) => {
+              const pname = (n.getAttribute('pname') || 'c').toUpperCase();
+              const oct = n.getAttribute('oct') || '4';
+              const acc = n.getAttribute('accid') || '';
+              const accSym = acc === 's' ? '#' : (acc === 'f' ? 'b' : '');
+              return `${pname}${accSym}${oct}`;
+            });
+            if (notes.length > 0) toks.push(`[${notes.join(' ')}]:${durStr}`);
+          }
+        }
+        staffMap.get(sn).push(toks.join(' '));
+      }
+    }
+    const header = [`title: ${title}`, `time: ${beats}/${beatType}`, `key: ${key}`];
+    const voiceNames = ['V1', 'V2', 'V3', 'V4'];
+    const body = [];
+    Array.from(staffMap.entries()).slice(0, 4).forEach(([, mList], idx) => {
+      const nonEmpty = mList.filter(Boolean);
+      if (nonEmpty.length > 0) body.push(`${voiceNames[idx]}:\n${nonEmpty.join(' | ')} ||`);
+    });
+    return header.join('\n') + '\n' + body.join('\n');
+  }
+
+  function midiToPitchToken(midi) {
+    const names = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+    const oct = Math.floor(midi / 12) - 1;
+    return `${names[((midi % 12) + 12) % 12]}${oct}`;
+  }
+
+  function beatsToUrtextDur(beats) {
+    if (beats >= 3.5) return '1';
+    if (beats >= 2.75) return '2.';
+    if (beats >= 1.75) return '2';
+    if (beats >= 1.35) return '4.';
+    if (beats >= 0.75) return '4';
+    if (beats >= 0.375) return '8';
+    return '16';
+  }
+
+  function importMIDI(arrayBuffer) {
+    const data = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
+    if (data.length < 14 || String.fromCharCode(data[0], data[1], data[2], data[3]) !== 'MThd') {
+      throw new Error('Invalid MIDI file header');
+    }
+    const numTracks = (data[10] << 8) | data[11];
+    const ppq = ((data[12] << 8) | data[13]) || 480;
+    let pos = 8 + ((data[4] << 24) | (data[5] << 16) | (data[6] << 8) | data[7]);
+    let bpm = 90;
+    const voiceNotes = [];
+
+    for (let t = 0; t < numTracks && pos + 8 <= data.length; t++) {
+      const tag = String.fromCharCode(data[pos], data[pos + 1], data[pos + 2], data[pos + 3]);
+      const len = (data[pos + 4] << 24) | (data[pos + 5] << 16) | (data[pos + 6] << 8) | data[pos + 7];
+      pos += 8;
+      const end = Math.min(data.length, pos + len);
+      if (tag !== 'MTrk') { pos = end; continue; }
+
+      let tick = 0;
+      let running = 0;
+      const active = new Map();
+      const notes = [];
+      while (pos < end) {
+        let delta = 0;
+        while (pos < end) {
+          const b = data[pos++];
+          delta = (delta << 7) | (b & 0x7F);
+          if (!(b & 0x80)) break;
+        }
+        tick += delta;
+        if (pos >= end) break;
+        let status = data[pos];
+        if (status & 0x80) { running = status; pos++; }
+        else { status = running; }
+
+        if (status === 0xFF) {
+          const metaType = data[pos++];
+          let mlen = 0;
+          while (pos < end) {
+            const b = data[pos++];
+            mlen = (mlen << 7) | (b & 0x7F);
+            if (!(b & 0x80)) break;
+          }
+          if (metaType === 0x51 && mlen === 3 && pos + 3 <= end) {
+            const us = (data[pos] << 16) | (data[pos + 1] << 8) | data[pos + 2];
+            if (us > 0) bpm = Math.round(60000000 / us);
+          }
+          pos += mlen;
+        } else if (status === 0xF0 || status === 0xF7) {
+          let slen = 0;
+          while (pos < end) {
+            const b = data[pos++];
+            slen = (slen << 7) | (b & 0x7F);
+            if (!(b & 0x80)) break;
+          }
+          pos += slen;
+        } else {
+          const hi = status & 0xF0;
+          const d1 = data[pos++];
+          const d2 = (hi === 0xC0 || hi === 0xD0) ? 0 : data[pos++];
+          if (hi === 0x90 && d2 > 0) {
+            active.set(d1, tick);
+          } else if (hi === 0x80 || (hi === 0x90 && d2 === 0)) {
+            if (active.has(d1)) {
+              const st = active.get(d1);
+              active.delete(d1);
+              notes.push({ start: st / ppq, dur: Math.max(0.25, (tick - st) / ppq), midi: d1 });
+            }
+          }
+        }
+      }
+      pos = end;
+      if (notes.length > 0) {
+        notes.sort((a, b) => a.start - b.start || a.midi - b.midi);
+        voiceNotes.push(notes);
+      }
+    }
+
+    const header = [`title: Imported MIDI`, `tempo: ${bpm}`, `time: 4/4`, `key: C`];
+    const voiceNames = ['V1', 'V2', 'V3', 'V4'];
+    const body = [];
+    voiceNotes.slice(0, 4).forEach((notes, vIdx) => {
+      const measures = [];
+      let cur = [];
+      let mBeats = 0;
+      for (const n of notes) {
+        const dStr = beatsToUrtextDur(n.dur);
+        const stepBeats = dStr === '1' ? 4 : (dStr === '2.' ? 3 : (dStr === '2' ? 2 : (dStr === '4.' ? 1.5 : (dStr === '4' ? 1 : (dStr === '8' ? 0.5 : 0.25)))));
+        if (mBeats + stepBeats > 4.01 && cur.length > 0) {
+          measures.push(cur.join(' '));
+          cur = [];
+          mBeats = 0;
+        }
+        cur.push(`${midiToPitchToken(n.midi)}:${dStr}`);
+        mBeats += stepBeats;
+      }
+      if (cur.length > 0) measures.push(cur.join(' '));
+      body.push(`${voiceNames[vIdx]}:\n${measures.join(' | ')} ||`);
+    });
+    return header.join('\n') + '\n' + body.join('\n');
+  }
+
+  function listDslParts(dslText) {
+    const found = [];
+    const seen = new Set();
+    for (const ln of String(dslText || '').split(/\r?\n/)) {
+      const m = ln.trim().match(/^(V1b|V1|V2b|V2|V3|V4)\s*:/i);
+      if (m) {
+        const id = m[1].toUpperCase().replace('B', 'b');
+        if (!seen.has(id)) { seen.add(id); found.push(id); }
+      }
+    }
+    return found;
+  }
+
+  function filterDslByPart(dslText, partId) {
+    if (!partId || partId === 'all') return dslText;
+    const target = partId.toUpperCase().replace('B', 'b');
+    const lines = String(dslText || '').split(/\r?\n/);
+    const out = [];
+    let currentVoice = null;
+    for (const ln of lines) {
+      const trimmed = ln.trim();
+      const vm = trimmed.match(/^(V1b|V1|V2b|V2|V3|V4)\s*:(.*)$/i);
+      if (vm) {
+        currentVoice = vm[1].toUpperCase().replace('B', 'b');
+        if (currentVoice === target) {
+          out.push(`V1:${vm[2]}`);
+        }
+        continue;
+      }
+      if (currentVoice === null) {
+        out.push(ln);
+      } else if (currentVoice === target) {
+        out.push(ln);
+      }
+    }
+    return out.join('\n');
+  }
+
+  function shiftDiatonicPitch(letter, acc, oct, deltaSteps) {
+    const idx = DIATONIC_STEPS.indexOf(letter.toUpperCase());
+    if (idx < 0) return `${letter}${acc}${oct}`;
+    const total = oct * 7 + idx + deltaSteps;
+    const newOct = Math.max(1, Math.min(7, Math.floor(total / 7)));
+    const newIdx = ((total % 7) + 7) % 7;
+    return `${DIATONIC_STEPS[newIdx]}${acc}${newOct}`;
+  }
+
+  /**
+   * Deterministically edit the `noteIdx`-th pitched note or rest token inside `voiceId` in `dslText`.
+   * action: { pitchDelta?: number, accidental?: '#' | 'b' | '', duration?: string, toggleRest?: boolean }
+   */
+  function editNoteTokenInDsl(dslText, voiceId, noteIdx, action) {
+    const targetVoice = (voiceId || 'V1').toUpperCase().replace('B', 'b');
+    const lines = String(dslText || '').split(/\r?\n/);
+    let curVoice = null;
+    let seenIdx = 0;
+    let modified = false;
+
+    const noteRe = /^([A-Ga-g])(#{1,2}|b{1,2})?(\d):(\d+(?:\.\.?|t)?)(.*)$/;
+    const restRe = /^R:(\d+(?:\.\.?|t)?)(.*)$/i;
+
+    for (let li = 0; li < lines.length; li++) {
+      const raw = lines[li];
+      const trimmed = raw.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+
+      let prefix = '';
+      let body = raw;
+      const vm = trimmed.match(/^(V1b|V1|V2b|V2|V3|V4)\s*:(.*)$/i);
+      if (vm) {
+        curVoice = vm[1].toUpperCase().replace('B', 'b');
+        const colonPos = raw.indexOf(':');
+        prefix = raw.slice(0, colonPos + 1);
+        body = raw.slice(colonPos + 1);
+      }
+      if (curVoice !== targetVoice) continue;
+
+      const tokens = body.split(/(\s+)/);
+      for (let ti = 0; ti < tokens.length; ti++) {
+        const tok = tokens[ti];
+        if (!tok || /^\s+$/.test(tok) || tok === '|' || tok === '||' || tok === '|:' || tok === ':|' || tok.startsWith('@') || tok.startsWith('(') || tok.startsWith(')')) {
+          continue;
+        }
+        const nm = tok.match(noteRe);
+        const rm = !nm ? tok.match(restRe) : null;
+        if (!nm && !rm) continue;
+
+        if (seenIdx === noteIdx) {
+          if (nm) {
+            let letter = nm[1].toUpperCase();
+            let acc = nm[2] || '';
+            let oct = parseInt(nm[3], 10);
+            let dur = nm[4];
+            const suffix = nm[5] || '';
+            if (action.toggleRest) {
+              tokens[ti] = `R:${dur}`;
+            } else {
+              if (typeof action.accidental === 'string') acc = action.accidental;
+              if (typeof action.duration === 'string' && action.duration) dur = action.duration;
+              const pitched = typeof action.pitchDelta === 'number' && action.pitchDelta !== 0
+                ? shiftDiatonicPitch(letter, acc, oct, action.pitchDelta)
+                : `${letter}${acc}${oct}`;
+              tokens[ti] = `${pitched}:${dur}${suffix}`;
+            }
+          } else if (rm) {
+            let dur = rm[1];
+            const suffix = rm[2] || '';
+            if (typeof action.duration === 'string' && action.duration) dur = action.duration;
+            if (action.toggleRest) {
+              tokens[ti] = `C4:${dur}${suffix}`;
+            } else {
+              tokens[ti] = `R:${dur}${suffix}`;
+            }
+          }
+          modified = true;
+          break;
+        }
+        seenIdx++;
+      }
+      if (modified) {
+        lines[li] = prefix + tokens.join('');
+        break;
+      }
+    }
+    return { dsl: lines.join('\n'), modified };
+  }
+
+  class UndoRedoStack {
+    constructor(maxDepth = 50) {
+      this._undo = [];
+      this._redo = [];
+      this._max = maxDepth;
+    }
+    push(snapshot) {
+      if (this._undo.length > 0 && this._undo[this._undo.length - 1] === snapshot) return;
+      this._undo.push(snapshot);
+      if (this._undo.length > this._max) this._undo.shift();
+      this._redo.length = 0;
+    }
+    undo(current) {
+      if (this._undo.length === 0) return null;
+      this._redo.push(current);
+      return this._undo.pop();
+    }
+    redo(current) {
+      if (this._redo.length === 0) return null;
+      this._undo.push(current);
+      return this._redo.pop();
+    }
+    canUndo() { return this._undo.length > 0; }
+    canRedo() { return this._redo.length > 0; }
+  }
+
+  const UrtextIO = {
+    exportSVG,
+    exportMusicXML,
+    exportMEI,
+    exportMIDI,
+    importMusicXML,
+    importMEI,
+    importMIDI,
+    listDslParts,
+    filterDslByPart,
+    editNoteTokenInDsl,
+    UndoRedoStack
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = UrtextIO;
+  }
+  global.UrtextIO = UrtextIO;
+})(typeof window !== 'undefined' ? window : globalThis);

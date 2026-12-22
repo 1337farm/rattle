@@ -78,7 +78,7 @@ def strip_comment_lines(dsl_text: str) -> str:
     return "\n".join(ln for ln in dsl_text.splitlines() if not ln.lstrip().startswith("#")).strip()
 
 
-def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str | None, out_json: str) -> int:
+def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str | None, out_json: str, verovio_svg_dir: str | None = None, musescore_svg_dir: str | None = None) -> int:
     manifest_path = os.path.join(dual_suite_dir, "manifest.json")
     manifest = json.loads(open(manifest_path, encoding="utf-8").read())
     cases = manifest["cases"]
@@ -124,6 +124,8 @@ def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str 
             results = []
             errors = 0
             compared_with_lp = 0
+            compared_with_vrv = 0
+            compared_with_ms = 0
 
             for c in cases:
                 cid = c["id"]
@@ -246,6 +248,33 @@ def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str 
                     entry["lilypond"] = None
                     entry["comparison_status"] = "LILYPOND_SVG_NOT_PRESENT"
 
+                # Check for Verovio MEI 5.0 SVG
+                vrv_path = os.path.join(verovio_svg_dir, f"{cid}.svg") if verovio_svg_dir else ""
+                if vrv_path and os.path.isfile(vrv_path):
+                    vrv_metrics = parse_svg_metrics(open(vrv_path, encoding="utf-8").read())
+                    entry["verovio"] = vrv_metrics
+                    entry["verovio_status"] = "COMPARED"
+                    entry["verovio_aspect_ratio_delta"] = round(ur_metrics["aspect_ratio"] - vrv_metrics["aspect_ratio"], 4)
+                    compared_with_vrv += 1
+                else:
+                    entry["verovio"] = None
+                    entry["verovio_status"] = "VEROVIO_SVG_NOT_PRESENT"
+
+                # Check for MuseScore MusicXML SVG
+                ms_path = os.path.join(musescore_svg_dir, f"{cid}.svg") if musescore_svg_dir else ""
+                if ms_path and not os.path.isfile(ms_path):
+                    ms_alt = os.path.join(musescore_svg_dir, f"{cid}-1.svg")
+                    if os.path.isfile(ms_alt):
+                        ms_path = ms_alt
+                if ms_path and os.path.isfile(ms_path):
+                    ms_metrics = parse_svg_metrics(open(ms_path, encoding="utf-8").read())
+                    entry["musescore"] = ms_metrics
+                    entry["musescore_status"] = "COMPARED"
+                    compared_with_ms += 1
+                else:
+                    entry["musescore"] = None
+                    entry["musescore_status"] = "MUSESCORE_SVG_NOT_PRESENT"
+
                 if (
                     entry["urtext_note_delta"] != 0
                     or "⚠" in ur_metrics["dsl_status"]
@@ -278,11 +307,17 @@ def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str 
         "urtext_errors": errors,
         "lilypond_compared": compared_with_lp,
         "lilypond_missing": len(cases) - compared_with_lp,
+        "verovio_compared": compared_with_vrv,
+        "verovio_missing": len(cases) - compared_with_vrv,
+        "musescore_compared": compared_with_ms,
+        "musescore_missing": len(cases) - compared_with_ms,
         "cases": results,
     }
     open(out_json, "w", encoding="utf-8").write(json.dumps(report, indent=2) + "\n")
     print(f"Urtext SVG render: {report['urtext_rendered']}/{report['total_cases']} (errors={errors})")
     print(f"LilyPond SVG diff: {compared_with_lp}/{report['total_cases']} compared ({report['lilypond_missing']} not present locally)")
+    print(f"Verovio SVG diff:  {compared_with_vrv}/{report['total_cases']} compared ({report['verovio_missing']} not present locally)")
+    print(f"MuseScore SVG diff:{compared_with_ms}/{report['total_cases']} compared ({report['musescore_missing']} not present locally)")
     print(f"Wrote {out_json}")
     return 0 if errors == 0 else 1
 
@@ -291,10 +326,12 @@ def main():
     ap = argparse.ArgumentParser(description="Compare Urtext Studio SVGs against LilyPond SVGs for dual_suite/.")
     ap.add_argument("--dual-suite-dir", default=DEFAULT_DUAL_SUITE)
     ap.add_argument("--lilypond-svg-dir", default=DEFAULT_DUAL_SUITE)
+    ap.add_argument("--verovio-svg-dir", default=os.path.join(HERE, "verovio_svgs"))
+    ap.add_argument("--musescore-svg-dir", default=None)
     ap.add_argument("--export-urtext-svg-dir", default=None)
     ap.add_argument("--out", default=DEFAULT_OUT_JSON)
     args = ap.parse_args()
-    sys.exit(run_comparison(args.dual_suite_dir, args.lilypond_svg_dir, args.export_urtext_svg_dir, args.out))
+    sys.exit(run_comparison(args.dual_suite_dir, args.lilypond_svg_dir, args.export_urtext_svg_dir, args.out, args.verovio_svg_dir, args.musescore_svg_dir))
 
 
 if __name__ == "__main__":

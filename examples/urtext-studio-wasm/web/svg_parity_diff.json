@@ -11,6 +11,10 @@
   "urtext_errors": 0,
   "lilypond_compared": 0,
   "lilypond_missing": 36,
+  "verovio_compared": 0,
+  "verovio_missing": 36,
+  "musescore_compared": 0,
+  "musescore_missing": 36,
   "cases": [
     {
       "id": "d01_c_major_scale",
@@ -35,14 +39,18 @@
         },
         "bytes": 16393,
         "note_hits": 8,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.80 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.90 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d02_g_major_bass_clef",
@@ -67,14 +75,18 @@
         },
         "bytes": 8572,
         "note_hits": 5,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.40 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.20 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d03_alto_c_clef",
@@ -106,7 +118,11 @@
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d04_mezzo_c_clef",
@@ -131,14 +147,18 @@
         },
         "bytes": 6172,
         "note_hits": 5,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.20 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.20 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d05_baritone_clef",
@@ -163,14 +183,18 @@
         },
         "bytes": 6810,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.20 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.40 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d06_diamond_harmonics",
@@ -195,14 +219,18 @@
         },
         "bytes": 14644,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.30 ms",
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.50 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d07_ottava_15ma",
@@ -227,14 +255,18 @@
         },
         "bytes": 14695,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.50 ms",
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.30 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d08_percent_mrep",
@@ -259,14 +291,18 @@
         },
         "bytes": 14779,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.50 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.90 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d09_vocal_multiverse",
@@ -291,14 +327,18 @@
         },
         "bytes": 16417,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.40 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d10_nested_tuplet_frame",
@@ -323,14 +363,18 @@
         },
         "bytes": 15140,
         "note_hits": 5,
-        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.70 ms",
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.30 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d11_divisi_strings",
@@ -355,14 +399,18 @@
         },
         "bytes": 8084,
         "note_hits": 3,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.70 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d12_contemporary_time_bracket",
@@ -387,14 +435,18 @@
         },
         "bytes": 14971,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.90 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d13_dynamics_levels",
@@ -419,14 +471,18 @@
         },
         "bytes": 16312,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.20 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d14_articulations_staccato_tenuto",
@@ -451,14 +507,18 @@
         },
         "bytes": 14859,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.20 ms",
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 0.80 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d15_slurred_legato_phrase",
@@ -483,14 +543,18 @@
         },
         "bytes": 15797,
         "note_hits": 5,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.90 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d16_expressive_capstone",
@@ -515,14 +579,18 @@
         },
         "bytes": 17914,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.20 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d17_compound_6_8_beamed",
@@ -547,14 +615,18 @@
         },
         "bytes": 18747,
         "note_hits": 10,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d18_bass_ottava_15mb",
@@ -579,14 +651,18 @@
         },
         "bytes": 8200,
         "note_hits": 3,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d19_eb_major_accent_study",
@@ -618,7 +694,11 @@
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d20_a_major_tenor_clef",
@@ -643,14 +723,18 @@
         },
         "bytes": 7755,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.70 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d21_square_noteheads_chant",
@@ -675,14 +759,18 @@
         },
         "bytes": 4871,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 0.80 ms",
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.20 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d22_grand_staff_piano_duo",
@@ -707,14 +795,18 @@
         },
         "bytes": 23951,
         "note_hits": 12,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.50 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.00 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d23_orchestral_violin_cello_duo",
@@ -739,14 +831,18 @@
         },
         "bytes": 23049,
         "note_hits": 9,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.30 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.40 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d24_multistaff_expressive_capstone",
@@ -778,7 +874,11 @@
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d25_dotted_rhythms_syncopation",
@@ -803,14 +903,18 @@
         },
         "bytes": 16558,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.90 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d26_ties_cross_bar",
@@ -842,7 +946,11 @@
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d27_accidentals_chromatic",
@@ -867,14 +975,18 @@
         },
         "bytes": 17886,
         "note_hits": 7,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.90 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d28_rests_mixed_durations",
@@ -899,14 +1011,18 @@
         },
         "bytes": 15682,
         "note_hits": 3,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.90 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d29_chords_triads_block",
@@ -931,14 +1047,18 @@
         },
         "bytes": 20610,
         "note_hits": 12,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.10 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.80 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d30_odd_meter_5_4",
@@ -963,14 +1083,18 @@
         },
         "bytes": 17726,
         "note_hits": 8,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.10 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d31_sixteenth_beamed_runs",
@@ -995,14 +1119,18 @@
         },
         "bytes": 16119,
         "note_hits": 7,
-        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 1.10 ms",
+        "dsl_status": "\u2713 Engraved 1 bars (1 pages) in 0.90 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d32_ornaments_trill_study",
@@ -1027,14 +1155,18 @@
         },
         "bytes": 16315,
         "note_hits": 4,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.70 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 0.70 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d33_hairpins_cresc_dim",
@@ -1059,14 +1191,18 @@
         },
         "bytes": 16445,
         "note_hits": 6,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.20 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.00 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d34_string_quartet_4staff",
@@ -1091,14 +1227,18 @@
         },
         "bytes": 40596,
         "note_hits": 12,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.00 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.80 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d35_satb_choral_4staff",
@@ -1123,14 +1263,18 @@
         },
         "bytes": 40712,
         "note_hits": 12,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 2.00 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.80 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     },
     {
       "id": "d36_master_4engine_capstone",
@@ -1155,14 +1299,18 @@
         },
         "bytes": 27672,
         "note_hits": 12,
-        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.50 ms",
+        "dsl_status": "\u2713 Engraved 2 bars (1 pages) in 1.60 ms",
         "collisions": 0,
         "overflows": 0,
         "non_finite": false
       },
       "urtext_note_delta": 0,
       "lilypond": null,
-      "comparison_status": "LILYPOND_SVG_NOT_PRESENT"
+      "comparison_status": "LILYPOND_SVG_NOT_PRESENT",
+      "verovio": null,
+      "verovio_status": "VEROVIO_SVG_NOT_PRESENT",
+      "musescore": null,
+      "musescore_status": "MUSESCORE_SVG_NOT_PRESENT"
     }
   ]
 }

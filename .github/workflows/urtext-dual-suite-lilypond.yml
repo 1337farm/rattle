@@ -74,6 +74,7 @@ jobs:
           python3 examples/urtext-studio-wasm/web/compare_svg_engines.py \
             --dual-suite-dir examples/urtext-studio-wasm/web/dual_suite \
             --lilypond-svg-dir examples/urtext-studio-wasm/web/dual_suite \
+            --verovio-svg-dir examples/urtext-studio-wasm/web/verovio_svgs \
             --export-urtext-svg-dir examples/urtext-studio-wasm/web/urtext_dual_svgs \
             --out examples/urtext-studio-wasm/web/svg_parity_diff.json
 

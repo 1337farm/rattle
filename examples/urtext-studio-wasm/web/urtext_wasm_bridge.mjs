@@ -7,6 +7,8 @@
 
 //
 // Zero-dependency ES module bridge for `urtext_engine.wasm` (Rattle wasm32 + SIMD128 + SAB + Atomics).
+// Wave 40: Adds dedicated Zero-rAF Web Worker (`urtext_worker.mjs`) + `Atomics.waitAsync`
+// consumer loop on `ctrl[8]` (`0x20` offSignalState) with mandatory pre-drain `Atomics.store(0)`.
 // Memory layout is 100% machine-checked in `plugins/wasm-backend/specs/src/UrtextMemory.antt`
 // and `SimdVector.antt`.
 
@@ -16,10 +18,17 @@ export class UrtextWasmEngine {
   constructor() {
     this.ready = false;
     this.shared = false;
+    this.workerActive = false;
     this.wasmBytes = 0;
     this.memory = null;
     this.exports = null;
     this.views = null;
+
+    this._worker = null;
+    this._jobSeq = 1;
+    this._pendingJobs = new Map();
+    this._waitLoopRunning = false;
+    this._commitListeners = new Set();
 
     // 5-frame rolling median buffer for bowed-string / guitar vibrato smoothing
     this._hzRing = [];
@@ -36,9 +45,93 @@ export class UrtextWasmEngine {
       yinUs: 0,
       ekfUs: 0,
       signalVersion: 0,
+      workerWakeups: 0,
       micMode: 'analyser',
       audioFrames: 0,
     };
+  }
+
+  onSignalCommit(fn) {
+    if (typeof fn === 'function') this._commitListeners.add(fn);
+    return () => this._commitListeners.delete(fn);
+  }
+
+  _startWaitAsyncConsumer() {
+    if (this._waitLoopRunning || !this.views || typeof Atomics.waitAsync !== 'function') return;
+    this._waitLoopRunning = true;
+    const ctrl = this.views.ctrl;
+    const pump = () => {
+      if (!this._waitLoopRunning) return;
+      const res = Atomics.waitAsync(ctrl, 8, 0);
+      const onWake = () => {
+        if (!this._waitLoopRunning) return;
+        // Mandatory pre-drain store(0) BEFORE reading payload/version (zero-lost-wakeup invariant)
+        Atomics.store(ctrl, 8, 0);
+        const ver = Atomics.load(ctrl, 0);
+        this.stats.signalVersion = ver;
+        this.stats.workerWakeups++;
+        for (const fn of this._commitListeners) {
+          try { fn(ver); } catch (_e) { /* listener error isolated */ }
+        }
+        queueMicrotask(pump);
+      };
+      if (res.async) {
+        res.value.then(onWake);
+      } else {
+        onWake();
+      }
+    };
+    pump();
+  }
+
+  async _initWorker(wasmBytes, workerUrl = './urtext_worker.mjs') {
+    if (typeof Worker === 'undefined' || !this.memory) return false;
+    return new Promise((resolve) => {
+      try {
+        const w = new Worker(workerUrl, { type: 'module' });
+        const timeout = setTimeout(() => resolve(false), 3000);
+        w.onmessage = (ev) => {
+          const msg = ev.data || {};
+          if (msg.type === 'ready') {
+            clearTimeout(timeout);
+            this._worker = w;
+            this.workerActive = true;
+            this._startWaitAsyncConsumer();
+            resolve(true);
+            return;
+          }
+          if (msg.type === 'error' && !this.workerActive) {
+            clearTimeout(timeout);
+            resolve(false);
+            return;
+          }
+          if (msg.type === 'done' && this._pendingJobs.has(msg.id)) {
+            const { res, rej } = this._pendingJobs.get(msg.id);
+            this._pendingJobs.delete(msg.id);
+            if (msg.error) rej(new Error(msg.error));
+            else res(msg);
+          }
+        };
+        w.onerror = () => {
+          clearTimeout(timeout);
+          resolve(false);
+        };
+        w.postMessage({ type: 'init', wasmBytes, memory: this.memory });
+      } catch (_err) {
+        resolve(false);
+      }
+    });
+  }
+
+  dispatchWorkerJob(op, args = []) {
+    if (!this.workerActive || !this._worker) {
+      return Promise.reject(new Error('WASM Worker not active'));
+    }
+    const id = this._jobSeq++;
+    return new Promise((res, rej) => {
+      this._pendingJobs.set(id, { res, rej });
+      this._worker.postMessage({ type: 'job', id, op, args });
+    });
   }
 
   async init(wasmUrl = './urtext_engine.wasm') {
@@ -83,7 +176,8 @@ export class UrtextWasmEngine {
       this.ready = true;
       this.shared = true;
       this.initEkfTempo(100);
-      return { ok: true, bytes: this.wasmBytes };
+      await this._initWorker(bytes);
+      return { ok: true, bytes: this.wasmBytes, workerActive: this.workerActive };
     } catch (err) {
       return { ok: false, reason: String(err) };
     }
@@ -139,6 +233,25 @@ export class UrtextWasmEngine {
     prevBreak.set(this.views.kpPrev.subarray(0, n + 1));
     this.stats.kpUs = Math.round((performance.now() - t0) * 1000);
     this.signalCommit();
+    return prevBreak;
+  }
+
+  /**
+   * Async Worker-offloaded Knuth-Plass DP (Zero-rAF SAB commit).
+   */
+  async solveKnuthPlassAsync(measureModels, contentWidth, preFirstW, preContW) {
+    const n = measureModels.length;
+    if (!this.ready || n === 0 || n > 256) return null;
+    if (!this.workerActive) return this.solveKnuthPlass(measureModels, contentWidth, preFirstW, preContW);
+    const kpIn = this.views.kpIn;
+    for (let i = 0; i < n; i++) {
+      kpIn[i * 2] = measureModels[i].idealW;
+      kpIn[i * 2 + 1] = measureModels[i].minW;
+    }
+    const done = await this.dispatchWorkerJob('solve_knuth_plass', [n, contentWidth, preFirstW, preContW]);
+    const prevBreak = new Int32Array(n + 1);
+    prevBreak.set(this.views.kpPrev.subarray(0, n + 1));
+    this.stats.kpUs = done.us;
     return prevBreak;
   }
 
@@ -236,7 +349,6 @@ export class UrtextWasmEngine {
     if (!this.ready) return null;
     const seq1 = Atomics.load(this.views.ctrl, 4);
     if (seq1 & 1) {
-      // Worklet is mid-write; hold last coherent pitch result
       return this._lastPitchResult;
     }
     const frame = seq1 >>> 1;
@@ -250,7 +362,6 @@ export class UrtextWasmEngine {
     const rms = this.views.pitchTel[2];
     const seq2 = Atomics.load(this.views.ctrl, 4);
     if (seq2 !== seq1) {
-      // Torn read while AudioWorklet updated the PCM window; discard without polluting _hzRing
       return this._lastPitchResult;
     }
     this.stats.yinUs = Math.round((performance.now() - t0) * 1000);

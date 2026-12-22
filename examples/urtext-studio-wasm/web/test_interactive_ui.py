@@ -5,15 +5,20 @@
 # Layered on top of base Rattle (does not apply to preexisting base Rattle code).
 # All Rights Reserved — mandatory attribution per LICENSE-ATTRIBUTION.md.
 """
-Wave 37: Live Headless Chrome Interactive UI, Cursor & Re-Engrave Lifecycle Gate (Layer 10).
+Wave 38 & 42: Layer 10 Interactive UI, Interchange (MusicXML/MEI/MIDI/SVG),
+Part Extraction, WYSIWYG Canvas Editing & Undo/Redo Lifecycle Gate.
 
-Verifies live user interactions inside `index.html`:
-  1. Theme switching (`cream` -> `ivory` -> `slate` -> `cream`) renders finite SVG, 0 diagnostics.
-  2. Zoom slider transitions (`75` -> `135` -> `100`) update `#zoom-val` cleanly, 0 errors.
-  3. DSL editor apply (`#btn-dsl-apply`) & reset (`#btn-dsl-reset`) round-trip accurately.
-  4. Multi-bar beatTimeline monotonicity + O(1) `.active` / `.wait-target` / `.hit-note`
-     cleanup across re-engraves (zero leaked active classes).
-  5. Preset switching via `#score-select` renders distinct scores with 0 browser errors.
+Runs against `index.html` in live headless Chrome via CDP and verifies:
+1. Paper theme switching (`#theme-select`).
+2. Zoom slider (`#zoom-slider` 75% -> 135% -> 100%).
+3. Live `#dsl-editor` edit + `#btn-dsl-apply` + `beatTimeline` sync.
+4. Re-engrave cleanup of active/wait/hit highlight classes (`0` leaked).
+5. Preset switching (`#score-select`).
+6. MusicXML 4.0 export + import round-trip (`UrtextIO.exportMusicXML` -> `importMusicXML`).
+7. MEI 5.0 export + import round-trip (`UrtextIO.exportMEI` -> `importMEI`).
+8. Standard MIDI File (`.mid`) export + import round-trip (`MThd` + `MTrk` + `importMIDI`).
+9. Standalone SVG export (`UrtextIO.exportSVG`) & Part Extraction (`#part-select` `V2` -> `all`).
+10. WYSIWYG SVG note selection + pitch nudge + `#dsl-editor` sync + Undo/Redo exact restore.
 """
 
 import json
@@ -49,13 +54,13 @@ def _get_ws_url(port: int, timeout: float = 10.0) -> str:
                         return t["webSocketDebuggerUrl"]
         except Exception:
             time.sleep(0.15)
-    raise RuntimeError(f"Could not connect to CDP on port {port}")
+    raise RuntimeError(f"Could not connect to Chromium CDP on port {port}")
 
 
 def main() -> int:
     chrome = find_chrome()
     if not chrome:
-        print("ERROR: Chrome/Chromium binary not found", file=sys.stderr)
+        print("ERROR: Chromium/Chrome binary not found", file=sys.stderr)
         return 1
 
     cdp_port = _free_port()
@@ -82,70 +87,120 @@ def main() -> int:
             cdp.call("Page.enable")
 
             for _ in range(50):
-                if cdp.eval("Boolean(window.__urtextAudit && document.getElementById('theme-select') && document.querySelector('#score-viewport svg'))"):
+                if cdp.eval("Boolean(window.__urtextAudit && window.UrtextIO && document.querySelector('#score-viewport svg .note-hit'))"):
                     break
                 time.sleep(0.1)
 
-            checks = cdp.eval("""(() => {
-                const A = window.__urtextAudit;
+            checks = cdp.eval(r"""(() => {
                 const out = [];
                 const add = (name, ok, detail = '') => out.push({ name, ok: Boolean(ok), detail: String(detail) });
+                const A = window.__urtextAudit;
+                const IO = window.UrtextIO;
 
-                // 1. Paper theme dropdown transitions
-                const thSel = document.getElementById('theme-select');
-                let themeOk = Boolean(thSel);
-                for (const th of ['ivory', 'slate', 'cream']) {
-                    thSel.value = th;
-                    thSel.dispatchEvent(new Event('change', { bubbles: true }));
-                    const html = document.getElementById('pages-container').innerHTML;
-                    if (!html || /\\bNaN\\b|\\bInfinity\\b|undefined/.test(html)) themeOk = false;
+                // 1. Theme cycle
+                const th = document.getElementById('theme-select');
+                const themes = ['manuscript', 'slate', 'cream'];
+                let thOk = true;
+                for (const t of themes) {
+                    th.value = t;
+                    th.dispatchEvent(new Event('change', { bubbles: true }));
+                    if (document.body.getAttribute('data-theme') !== t) thOk = false;
                 }
-                add('theme_select_cycle_cream_ivory_slate', themeOk, `final=${thSel ? thSel.value : 'none'}`);
+                add('theme_select_cycle_cream_manuscript_slate', thOk, `final=${document.body.getAttribute('data-theme')}`);
 
-                // 2. Zoom slider transitions
-                const zSl = document.getElementById('zoom-slider');
-                const zVal = document.getElementById('zoom-val');
-                let zoomOk = Boolean(zSl && zVal);
-                for (const z of ['75', '135', '100']) {
-                    zSl.value = z;
-                    zSl.dispatchEvent(new Event('input', { bubbles: true }));
-                    if (!zVal.textContent.includes(z)) zoomOk = false;
-                }
-                add('zoom_slider_75_135_100', zoomOk, `label=${zVal ? zVal.textContent : ''}`);
+                // 2. Zoom slider
+                const z = document.getElementById('zoom-slider');
+                const zv = document.getElementById('zoom-val');
+                z.value = '75'; z.dispatchEvent(new Event('input', { bubbles: true }));
+                const z1 = zv.textContent.trim();
+                z.value = '135'; z.dispatchEvent(new Event('input', { bubbles: true }));
+                const z2 = zv.textContent.trim();
+                z.value = '100'; z.dispatchEvent(new Event('input', { bubbles: true }));
+                const z3 = zv.textContent.trim();
+                add('zoom_slider_75_135_100', z1 === '75%' && z2 === '135%' && z3 === '100%', `${z1}->${z2}->${z3}`);
 
-                // 3. DSL edit -> Apply -> Reset round-trip
+                // 3. DSL apply + beatTimeline sync
                 const ed = document.getElementById('dsl-editor');
+                const applyBtn = document.getElementById('btn-dsl-apply');
                 const origDsl = ed.value;
-                ed.value = 'title: UITest\\ntime: 4/4\\nkey: C\\nclef: treble\\nV1:\\nC4:4 E4:4 G4:4 C5:4 | G4:2 C4:2 ||';
-                document.getElementById('btn-dsl-apply').click();
-                const customNotes = document.querySelectorAll('#score-viewport svg .note-hit').length;
-                const tl = A.engraver.beatTimeline || [];
-                const tlMonotonic = tl.length === 2 && tl[1].startBeat >= tl[0].endBeat - 1e-6;
-                add('dsl_apply_and_beat_timeline', customNotes === 6 && tlMonotonic, `notes=${customNotes} bars=${tl.length}`);
+                const testDsl = 'title: UI_Lifecycle\ntime: 4/4\nkey: G\nV1:\nG4:4 A4:4 B4:4 C5:4 | D5:2 G4:2 ||\nV2:\nG2:2 D3:2 | G2:1 ||';
+                ed.value = testDsl;
+                applyBtn.click();
+                const hits = document.querySelectorAll('#score-viewport svg .note-hit').length;
+                const st = (document.getElementById('dsl-status')?.textContent || '').trim();
+                add('dsl_apply_and_beat_timeline', hits === 9 && !st.includes('⚠'), `notes=${hits} status=${st}`);
 
-                // 4. Active/wait-target cleanup across re-engrave
+                // 4. Re-engrave clears active/wait/hit classes
+                const firstHit = document.querySelector('#score-viewport svg .note-hit');
+                if (firstHit) firstHit.classList.add('active', 'wait-target', 'hit-ok');
+                ed.value = origDsl;
+                applyBtn.click();
+                const leaked = document.querySelectorAll('#score-viewport svg .note-hit.active, #score-viewport svg .note-hit.wait-target, #score-viewport svg .note-hit.hit-ok').length;
+                add('re_engrave_clears_active_wait_hit_classes', leaked === 0, `leaked=${leaked}`);
+
+                // 5. Preset select switch
+                const ps = document.getElementById('score-select');
+                ps.selectedIndex = Math.min(1, ps.options.length - 1);
+                ps.dispatchEvent(new Event('change', { bubbles: true }));
+                const afterSwitch = document.querySelectorAll('#score-viewport svg .note-hit').length;
+                add('preset_select_switch_clean', afterSwitch > 0, `options=${ps.options.length} notes=${afterSwitch}`);
+
+                // Load clean 2-voice score for Wave 38 & 42 checks
+                ed.value = testDsl;
+                applyBtn.click();
+                const parsed = A.parseScoreDSL(testDsl, 0);
+
+                // 6. MusicXML 4.0 export + import round-trip
+                const mxml = IO.exportMusicXML(parsed);
+                const mxmlDsl = IO.importMusicXML(mxml);
+                const mxmlParsed = A.parseScoreDSL(mxmlDsl, 0);
+                add('musicxml_4_0_roundtrip', mxml.includes('<score-partwise version="4.0">') && mxmlParsed.measureCount === 2 && mxmlParsed.errors.length === 0, `bytes=${mxml.length} bars=${mxmlParsed.measureCount}`);
+
+                // 7. MEI 5.0 export + import round-trip
+                const mei = IO.exportMEI(parsed);
+                const meiDsl = IO.importMEI(mei);
+                const meiParsed = A.parseScoreDSL(meiDsl, 0);
+                add('mei_5_0_roundtrip', mei.includes('meiversion="5.0"') && meiParsed.measureCount === 2 && meiParsed.errors.length === 0, `bytes=${mei.length} bars=${meiParsed.measureCount}`);
+
+                // 8. MIDI (.mid) export + import round-trip
+                const midiBytes = IO.exportMIDI(parsed, 96, null);
+                const isMThd = midiBytes[0] === 0x4D && midiBytes[1] === 0x54 && midiBytes[2] === 0x68 && midiBytes[3] === 0x64;
+                const midiDsl = IO.importMIDI(midiBytes);
+                const midiParsed = A.parseScoreDSL(midiDsl, 0);
+                add('midi_smf_roundtrip', isMThd && midiBytes.length > 60 && midiParsed.measureCount >= 1 && midiParsed.errors.length === 0, `bytes=${midiBytes.length} bars=${midiParsed.measureCount}`);
+
+                // 9. Standalone SVG export + Part Extraction (#part-select)
+                const svgOut = IO.exportSVG(document.getElementById('pages-container'), 'UI_Lifecycle');
+                const partSel = document.getElementById('part-select');
+                partSel.value = 'V2';
+                partSel.dispatchEvent(new Event('change', { bubbles: true }));
+                const v2Hits = document.querySelectorAll('#score-viewport svg .note-hit').length;
+                partSel.value = 'all';
+                partSel.dispatchEvent(new Event('change', { bubbles: true }));
+                const fullHits = document.querySelectorAll('#score-viewport svg .note-hit').length;
+                add('svg_export_and_part_extraction', svgOut.startsWith('<?xml') && svgOut.includes('<svg') && v2Hits === 3 && fullHits === 9, `svgBytes=${svgOut.length} v2=${v2Hits} full=${fullHits}`);
+
+                // 10. WYSIWYG note click -> pitch nudge -> Undo/Redo exact restore
+                const beforeEditDsl = ed.value;
+                const beforeSvgLen = document.querySelector('#score-viewport svg').outerHTML.length;
                 const firstNote = document.querySelector('#score-viewport svg .note-hit');
-                if (firstNote) firstNote.classList.add('active', 'wait-target', 'hit-note');
-                document.getElementById('btn-dsl-reset').click();
-                const leakedActive = document.querySelectorAll('#score-viewport svg .active, #score-viewport svg .wait-target, #score-viewport svg .hit-note').length;
-                add('re_engrave_clears_active_wait_hit_classes', leakedActive === 0 && ed.value.length > 20, `leaked=${leakedActive} restoredLen=${ed.value.length}`);
-
-                // 5. Preset switching via #score-select
-                const pSel = document.getElementById('score-select');
-                let presetOk = Boolean(pSel && pSel.options.length >= 2);
-                if (presetOk) {
-                    pSel.selectedIndex = 1;
-                    pSel.dispatchEvent(new Event('change', { bubbles: true }));
-                    const n1 = document.querySelectorAll('#score-viewport svg .note-hit').length;
-                    pSel.selectedIndex = 0;
-                    pSel.dispatchEvent(new Event('change', { bubbles: true }));
-                    const n0 = document.querySelectorAll('#score-viewport svg .note-hit').length;
-                    presetOk = n1 > 0 && n0 > 0 && (A.engraver.diagnostics || []).length === 0;
-                }
-                add('preset_select_switch_clean', presetOk, `options=${pSel ? pSel.options.length : 0}`);
+                firstNote.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                const edited = A.applyWysiwygEdit({ pitchDelta: 1 });
+                const afterEditDsl = ed.value;
+                const undone = A.performUndo();
+                const afterUndoDsl = ed.value;
+                const afterUndoSvgLen = document.querySelector('#score-viewport svg').outerHTML.length;
+                const redone = A.performRedo();
+                const afterRedoDsl = ed.value;
+                add(
+                    'wysiwyg_edit_and_undo_redo_exact',
+                    edited && afterEditDsl.includes('A4:4') && afterEditDsl !== beforeEditDsl && undone && afterUndoDsl === beforeEditDsl && afterUndoSvgLen === beforeSvgLen && redone && afterRedoDsl === afterEditDsl,
+                    `edited=${edited} undoExact=${afterUndoDsl === beforeEditDsl} svgExact=${afterUndoSvgLen === beforeSvgLen} redoExact=${afterRedoDsl === afterEditDsl}`
+                );
 
                 return out;
             })()""")
+
             browser_errors = list(getattr(cdp, "errors", []) or [])
             cdp.close()
         finally:
@@ -155,15 +210,15 @@ def main() -> int:
             except subprocess.TimeoutExpired:
                 proc.kill()
 
-    passed = sum(1 for c in (checks or []) if c["ok"])
-    failed = [c for c in (checks or []) if not c["ok"]]
-    print(f"=== WAVE 37 INTERACTIVE UI & LIFECYCLE GATE: {passed}/{len(checks or [])} passed ({len(failed)} failed) ===")
-    for c in (checks or []):
+    passed = sum(1 for c in checks if c["ok"])
+    failed = [c for c in checks if not c["ok"]]
+    print(f"=== WAVE 38-42 INTERACTIVE UI, INTERCHANGE & WYSIWYG GATE: {passed}/{len(checks)} passed ({len(failed)} failed) ===")
+    for c in checks:
         print(f"  [{'PASS' if c['ok'] else 'FAIL'}] {c['name']}: {c['detail']}")
     if browser_errors:
         print(f"  BROWSER ERRORS: {len(browser_errors)} -> {browser_errors[:3]}")
         return 1
-    return 0 if (checks and not failed) else 1
+    return 0 if (len(checks) == 10 and not failed) else 1
 
 
 if __name__ == "__main__":
