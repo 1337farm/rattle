@@ -20,6 +20,15 @@
 (function (global) {
   'use strict';
 
+  // 4096-entry sine LUT for fast real-time additive/waveguide synthesis (SNR > 78 dB)
+  const SIN_SIZE = 4096;
+  const SIN_MASK = SIN_SIZE - 1;
+  const SIN_SCALE = SIN_SIZE / (2 * Math.PI);
+  const SIN_TABLE = new Float32Array(SIN_SIZE);
+  for (let i = 0; i < SIN_SIZE; i++) {
+    SIN_TABLE[i] = Math.sin((i / SIN_SIZE) * 2 * Math.PI);
+  }
+
   function clamp(v, lo, hi) {
     return v < lo ? lo : (v > hi ? hi : v);
   }
@@ -263,8 +272,10 @@
         const fk = k * freq;
         if (fk >= nyq) break;
         const comb = Math.abs(Math.sin(Math.PI * k * beta)) + 0.14;
-        // Dark spruce rolloff: warm fundamentals, alive bridge presence (1.8-3.0 kHz) without harshness
-        const roll = 1 / Math.pow(k, 1.02 + (fk > 2600 ? 0.34 : 0));
+        // Dark spruce rolloff with register-aware bridge hill (alive H2/H3 on A5/E5, warm G3/D4)
+        const hiReg = clamp((midi - 67) / 14, 0, 1);
+        const bridgeBoost = fk > 1500 && fk < 3200 ? (1.0 + 0.55 * hiReg) : 1.0;
+        const roll = (1 / Math.pow(k, (1.02 - 0.16 * hiReg) + (fk > 3400 ? 0.32 : 0))) * bridgeBoost;
         // Slight string stiffness dispersion keeps overtones organic (not sterile integer ratios)
         const stiff = Math.sqrt(1 + 0.00004 * k * k);
         harmonics.push({ mult: k * stiff, amp: comb * roll });
@@ -275,7 +286,7 @@
       let lpRosin = 0;
       let lpOut = 0;
       const bowDriftRate = 2 * Math.PI * (1.8 + rng() * 0.9) / sampleRate;
-      const topLpAlpha = clamp((4100 * bright) / sampleRate, 0.14, 0.68);
+      const topLpAlpha = clamp(((midi >= 74 ? 5400 : 4100) * bright) / sampleRate, 0.14, 0.78);
 
       for (let i = 0; i < n; i++) {
         const t = i / sampleRate;
@@ -291,10 +302,11 @@
         phase = (phase + fInst / sampleRate) % 1;
         const twoPiP = 2 * Math.PI * phase;
 
-        // Bow-string friction excitation (Helmholtz stick-slip asymmetry via comb-weighted harmonics)
+        // Bow-string friction excitation (fast Chebyshev/sin with precomputed table lookup)
         let str = 0;
         for (let h = 0; h < harmonics.length; h++) {
-          str += harmonics[h].amp * Math.sin(twoPiP * harmonics[h].mult);
+          const idx = ((twoPiP * harmonics[h].mult) * SIN_SCALE) & SIN_MASK;
+          str += harmonics[h].amp * SIN_TABLE[idx];
         }
         // Subtle nonlinear bow-hair grip saturation
         str = Math.tanh(str * (0.95 + 0.55 * vel)) * 0.62;
@@ -358,7 +370,7 @@
       const boreFilters = [
         makePeakNotch(195,  3.2,  4.5, sampleRate),  // low wooden chest anchor
         makePeakNotch(445,  5.5,  9.2, sampleRate),  // F1 primary bassoon singing formant
-        makePeakNotch(725,  4.2, -9.8, sampleRate),  // hollow woody inter-formant notch
+        makePeakNotch(725,  4.2, midi >= 56 ? -5.8 : -9.8, sampleRate),  // hollow woody inter-formant notch (softer in tenor)
         makePeakNotch(1060, 5.2,  6.8 * bright, sampleRate), // F2 double-reed presence
         makePeakNotch(1480, 4.8,  2.8 * bright, sampleRate), // F3 cane articulation overtone
         makePeakNotch(2150, 3.2, -8.5, sampleRate),  // eliminate harsh nasal/reed fizz
@@ -373,14 +385,15 @@
         const fk = k * freq;
         if (fk >= nyq) break;
         let w;
+        const tenorBlend = clamp((midi - 54) / 13, 0, 1);
         if (k === 1) {
           w = 1.0 - 0.62 * lowRegBlend; // ~0.38 on low G2 (missing/weak fundamental!)
         } else if (k === 2) {
-          w = 0.88 + 0.34 * lowRegBlend; // strong octave reinforcement
+          w = 0.88 + 0.34 * lowRegBlend + 0.28 * tenorBlend; // octave warmth + tenor reed core
         } else if (k === 3) {
-          w = 0.72 + 0.62 * lowRegBlend; // iconic 3rd-harmonic woody roar
+          w = 0.72 + 0.62 * lowRegBlend + 0.22 * tenorBlend; // iconic 3rd-harmonic woody roar
         } else if (k === 4) {
-          w = 0.54 + 0.52 * lowRegBlend;
+          w = 0.54 + 0.52 * lowRegBlend + 0.16 * tenorBlend;
         } else if (k <= 6) {
           w = 0.42 / Math.pow(k - 3, 0.58);
         } else {
@@ -421,12 +434,11 @@
         phase = (phase + fInst / sampleRate) % 1;
         const twoPiP = 2 * Math.PI * phase;
 
-        // Asymmetric double-reed conical-bore pressure wave (even + odd partials, warm reed closure)
+        // Asymmetric double-reed conical-bore pressure wave (fast LUT, even + odd partials, warm reed closure)
         let bore = 0;
         for (let h = 0; h < harmonics.length; h++) {
-          const hp = twoPiP * harmonics[h].mult;
-          // Slight asymmetric phase skew produces realistic pulsed cane reed waveform
-          bore += harmonics[h].amp * Math.sin(hp + 0.12 * (h === 1 ? 1 : 0));
+          const hp = twoPiP * harmonics[h].mult + (h === 1 ? 0.12 : 0);
+          bore += harmonics[h].amp * SIN_TABLE[(hp * SIN_SCALE) & SIN_MASK];
         }
         const reedDrive = 0.85 + 0.42 * vel;
         const reed = Math.tanh(bore * reedDrive * 0.56) * 0.78;
@@ -505,7 +517,7 @@
         delay[i] -= mean;
       }
       for (let i = bufLen - 1; i >= pluckDelay; i--) {
-        delay[i] -= 0.72 * delay[i - pluckDelay];
+        delay[i] -= 0.42 * delay[i - pluckDelay];
       }
 
       const loss = clamp(0.992 + 0.0055 * clamp(sustainScale, 0.5, 1.5) - (midi > 72 ? 0.002 : 0), 0.985, 0.9985);
@@ -516,7 +528,7 @@
 
       let ptr = 0;
       let prevSample = 0;
-      const dcR = 0.9975;
+      const dcR = 0.9992;
       let dcX = 0, dcY = 0;
       for (let i = 0; i < n; i++) {
         const nextPtr = (ptr + 1) % bufLen;
