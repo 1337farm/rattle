@@ -991,6 +991,34 @@
     border-color: var(--accent);
     color: var(--accent-hover);
   }
+  .audit-progress-wrap {
+    display: none;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 6px;
+    font-size: 10px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .audit-progress-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--bg-chrome-2);
+    border: 1px solid var(--border-chrome);
+    overflow: hidden;
+  }
+  .audit-progress-bar {
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+    transition: width 80ms linear;
+  }
+  .audit-progress-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
   .mx-list {
     display: flex;
     flex-direction: column;
@@ -1338,6 +1366,13 @@
             <div class="audit-item">✓ 0 engraving issues detected</div>
           </div>
           <div id="audit-scenarios" class="audit-chip-row"></div>
+          <div id="audit-progress" class="audit-progress-wrap" aria-live="polite">
+            <div class="audit-progress-track"><div id="audit-progress-bar" class="audit-progress-bar"></div></div>
+            <div class="audit-progress-meta">
+              <span id="audit-progress-count">0/0 (0%)</span>
+              <span id="audit-progress-time">0 ms</span>
+            </div>
+          </div>
           <div id="audit-sweep-out" class="audit-sweep-out" style="display:none;"></div>
           <div class="panel-title" style="margin-top:4px;"><span>Live Beat &amp; Pitch</span></div>
           <div class="tel-grid">
@@ -12097,6 +12132,7 @@ C3:1 | [C2,G2,C3]:2!sferm [C2,G2,C3]:2!lferm ||`
     const scratch = document.createElement('div');
     const auditEngraver = new UrtextEngraver();
     const results = [];
+    const t0 = performance.now();
     let passedRuns = 0, failedRuns = 0;
     for (const t of targets) {
       for (const w of widths) {
@@ -12120,7 +12156,63 @@ C3:1 | [C2,G2,C3]:2!sferm [C2,G2,C3]:2!lferm ||`
         }
       }
     }
-    return { totalRuns: results.length, passedRuns, failedRuns, results };
+    const elapsedMs = performance.now() - t0;
+    return { totalRuns: results.length, passedRuns, failedRuns, elapsedMs, results };
+  }
+
+  function runEngraverAuditAsync(opts = {}, onProgress = null) {
+    const widths = opts.widths || [390, 768, 1024];
+    const transpositions = opts.transpositions || [-5, 0, 5];
+    const targets = [
+      ...Object.keys(PRESET_SCORES).map(id => ({ id, kind: 'preset', dsl: PRESET_SCORES[id].dsl })),
+      ...ENGRAVER_LAB_SCENARIOS.map(s => ({ id: s.id, kind: 'lab', dsl: s.dsl }))
+    ];
+    const totalRuns = targets.length * widths.length * transpositions.length;
+    const chunkTargets = Math.max(1, opts.chunkTargets || 6);
+    const scratch = document.createElement('div');
+    const auditEngraver = new UrtextEngraver();
+    const results = [];
+    let passedRuns = 0, failedRuns = 0, idx = 0;
+    const t0 = performance.now();
+
+    return new Promise((resolve) => {
+      function step() {
+        const end = Math.min(targets.length, idx + chunkTargets);
+        for (; idx < end; idx++) {
+          const t = targets[idx];
+          for (const w of widths) {
+            for (const tr of transpositions) {
+              const sc = parseScoreDSL(t.dsl, tr);
+              auditEngraver.engrave(sc, {
+                viewportWidth: w, zoom: 1.0, paperTheme: 'cream',
+                overlays: { skylines: false, springs: false, beziers: false, hitboxes: false },
+                activePage: 0, targetContainer: scratch
+              });
+              const issues = auditEngraver.diagnostics.slice();
+              const ok = issues.length === 0 && sc.errors.length === 0;
+              if (ok) passedRuns++; else failedRuns++;
+              results.push({
+                id: t.id, kind: t.kind, width: w, transpose: tr, ok,
+                checked: auditEngraver.pixelGuardStats.checked,
+                nudged: auditEngraver.pixelGuardStats.nudged,
+                residualOverlaps: auditEngraver.pixelGuardStats.residualOverlaps,
+                issues: issues.map(d => ({ code: d.code, page: d.pageIdx + 1, label: d.label }))
+              });
+            }
+          }
+        }
+        const elapsedMs = performance.now() - t0;
+        if (typeof onProgress === 'function') {
+          onProgress({ done: results.length, total: totalRuns, passedRuns, failedRuns, elapsedMs });
+        }
+        if (idx < targets.length) {
+          setTimeout(step, 0);
+        } else {
+          resolve({ totalRuns: results.length, passedRuns, failedRuns, elapsedMs, results });
+        }
+      }
+      setTimeout(step, 0);
+    });
   }
 
   if ($('btn-audit-pill')) {
@@ -12158,27 +12250,74 @@ C3:1 | [C2,G2,C3]:2!sferm [C2,G2,C3]:2!lferm ||`
       chip.className = 'audit-chip';
       chip.textContent = sc.label;
       chip.addEventListener('click', () => {
+        const t0 = performance.now();
         state.presetId = sc.id;
         state.dsl = sc.dsl;
         state.transpose = 0;
         state.currentPage = 0;
         $('dsl-editor').value = sc.dsl;
         reEngrave();
-        showToast(`Loaded Lab: ${sc.label}`);
+        const ms = (performance.now() - t0).toFixed(1);
+        showToast(`Loaded Lab: ${sc.label} (${ms} ms)`);
       });
       row.appendChild(chip);
     }
   }
+  let _auditSweepRunning = false;
   if ($('btn-audit-sweep')) {
-    $('btn-audit-sweep').addEventListener('click', () => {
-      const report = runEngraverAudit();
+    $('btn-audit-sweep').addEventListener('click', async () => {
+      if (_auditSweepRunning) return;
+      _auditSweepRunning = true;
+      const btn = $('btn-audit-sweep');
+      const origLabel = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Running… 0%';
+
+      const progWrap = $('audit-progress');
+      const progBar = $('audit-progress-bar');
+      const progCount = $('audit-progress-count');
+      const progTime = $('audit-progress-time');
+      if (progWrap) progWrap.style.display = 'flex';
+      if (progBar) progBar.style.width = '0%';
+      if (progCount) progCount.textContent = '0/0 (0%)';
+      if (progTime) progTime.textContent = '0 ms';
+
       const out = $('audit-sweep-out');
       out.style.display = 'block';
       out.replaceChildren();
+      const runLine = document.createElement('div');
+      runLine.style.cssText = 'color:var(--text-muted);font-size:10px;';
+      runLine.textContent = 'Running sweep…';
+      out.appendChild(runLine);
+
+      let report;
+      try {
+        report = await runEngraverAuditAsync({}, ({ done, total, elapsedMs }) => {
+          const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+          btn.textContent = `Running… ${pct}%`;
+          if (progBar) progBar.style.width = `${pct}%`;
+          if (progCount) progCount.textContent = `${done.toLocaleString()}/${total.toLocaleString()} (${pct}%)`;
+          if (progTime) progTime.textContent = elapsedMs < 1000 ? `${Math.round(elapsedMs)} ms` : `${(elapsedMs / 1000).toFixed(2)} s`;
+        });
+      } finally {
+        _auditSweepRunning = false;
+        btn.disabled = false;
+        btn.textContent = origLabel;
+      }
+
+      const ms = report.elapsedMs;
+      const timeStr = ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(2)} s`;
+      const rate = ms > 0 ? Math.round((report.totalRuns / ms) * 1000).toLocaleString() : '—';
+      if (progBar) progBar.style.width = '100%';
+      if (progCount) progCount.textContent = `${report.passedRuns.toLocaleString()}/${report.totalRuns.toLocaleString()} (100%)`;
+      if (progTime) progTime.textContent = `${timeStr} · ${rate}/s`;
+
+      out.replaceChildren();
       const hdr = document.createElement('div');
       hdr.style.cssText = 'margin-bottom:4px;font-weight:700;';
-      hdr.textContent = `Sweep: ${report.passedRuns}/${report.totalRuns} passed (${report.failedRuns} failed)`;
+      hdr.textContent = `Sweep: ${report.passedRuns}/${report.totalRuns} passed (${report.failedRuns} failed) in ${timeStr} (${rate}/s)`;
       out.appendChild(hdr);
+      showToast(`Sweep: ${report.passedRuns}/${report.totalRuns} in ${timeStr}`);
       const failing = report.results.filter(r => !r.ok);
       if (failing.length === 0) {
         const passRow = document.createElement('div');
@@ -12776,6 +12915,7 @@ C3:1 | [C2,G2,C3]:2!sferm [C2,G2,C3]:2!lferm ||`
           if (target) {
             chip.title = `Load ${target.kind}: ${tid}`;
             chip.addEventListener('click', () => {
+              const _mxT0 = performance.now();
               state.activePart = 'all';
               state.selectedNote = null;
               if (window.UrtextSynth && typeof window.UrtextSynth.clearPartOverrides === 'function') {
@@ -12795,7 +12935,7 @@ C3:1 | [C2,G2,C3]:2!sferm [C2,G2,C3]:2!lferm ||`
                 if ($('dsl-editor')) $('dsl-editor').value = target.item.dsl;
                 reEngrave();
               }
-              showToast(`Loaded ${tid}`);
+              showToast(`Loaded ${tid} (${(performance.now() - _mxT0).toFixed(1)} ms)`);
             });
           }
           testsWrap.appendChild(chip);
