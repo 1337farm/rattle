@@ -19,8 +19,8 @@
 
 use rattle_wasm_verifier::wasm_opt::{
     analyze_project_build_op, analyze_project_static, analyze_wasm_work_op_extended,
-    analyze_web_static, decode_sab_descriptor, optimize_wasm_bytes, run_cdp_workop_profile,
-    BrowserWorkOp, OptConfig, PlatformWorkOp, SAB_CUSTOM_SECTION_NAME,
+    analyze_web_static, decode_rsab_payload, optimize_wasm_bytes, run_cdp_workop_profile,
+    BrowserWorkOp, OptConfig, PlatformWorkOp, SAB_SECTION_NAME,
 };
 use std::env;
 use std::fs;
@@ -339,16 +339,16 @@ fn main() {
                 }
                 let nlen = nlen as usize;
                 if nlen <= sec.len().saturating_sub(p)
-                    && &sec[p..p + nlen] == SAB_CUSTOM_SECTION_NAME.as_bytes()
+                    && &sec[p..p + nlen] == SAB_SECTION_NAME.as_bytes()
                 {
                     found += 1;
                     let payload = &sec[p + nlen..];
-                    match decode_sab_descriptor(payload) {
+                    match decode_rsab_payload(payload, None) {
                         Ok(slots) => {
                             decoded_slots = slots.len();
                             decoded_total = slots
                                 .iter()
-                                .map(|sl| sl.byte_offset.saturating_add(sl.len.saturating_mul(sl.elem_type.byte_width())))
+                                .map(|sl| sl.byte_offset.saturating_add(sl.len.saturating_mul(sl.elem_type.byte_size())))
                                 .max()
                                 .unwrap_or(0);
                         }
@@ -362,7 +362,7 @@ fn main() {
             i += slen;
         }
         if found != 1 {
-            eprintln!("Expected exactly 1 '{SAB_CUSTOM_SECTION_NAME}' section in {wasm_path}, found {found}");
+            eprintln!("Expected exactly 1 '{SAB_SECTION_NAME}' section in {wasm_path}, found {found}");
             process::exit(1);
         }
         println!("verify_rsab({wasm_path}): OK (sections=1, slots={decoded_slots}, total_bytes={decoded_total})");
