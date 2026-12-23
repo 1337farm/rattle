@@ -1,3 +1,11 @@
+# Copyright (c) 2026 Daniel White (1337farm)
+# SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+# Canonical licensing hub: https://github.com/1337farm/licensing
+# Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+# Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+# machine, or automated reading, processing, transformation, laundering, or research
+# consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
 name: Rattle Compiler Toolchain Bundle
 
 on:
