@@ -34,7 +34,20 @@ export const SAB_LAYOUT = Object.freeze({
   perfInI:  Object.freeze({ offset: 0x1E000, len: 1024 * 6, type: 'i32' }), // aliased view over perfIn
   perfOutF: Object.freeze({ offset: 0x24000, len: 1024 * 7, type: 'f32' }),
   perfOutI: Object.freeze({ offset: 0x24000, len: 1024 * 7, type: 'i32' }), // aliased view over perfOut
-  pgArena:  Object.freeze({ offset: 0x2C000, len: 0x14000,  type: 'u16' }), // 80 KiB PagePixelGuard arena (within 4 pages)
+  pgArena:   Object.freeze({ offset: 0x2C000, len: 0x14000,  type: 'u16' }), // 80 KiB PagePixelGuard arena (within 4 pages)
+  dlHeader:  Object.freeze({ offset: 0x40000, len: 16,       type: 'u32' }),
+  dlKind:    Object.freeze({ offset: 0x40040, len: 4096,     type: 'u8' }),
+  dlLayer:   Object.freeze({ offset: 0x41040, len: 4096,     type: 'u8' }),
+  dlFlags:   Object.freeze({ offset: 0x42040, len: 4096,     type: 'u16' }),
+  dlStyleId: Object.freeze({ offset: 0x44040, len: 4096,     type: 'u16' }),
+  dlX0:      Object.freeze({ offset: 0x46040, len: 4096,     type: 'f32' }),
+  dlY0:      Object.freeze({ offset: 0x4A040, len: 4096,     type: 'f32' }),
+  dlX1:      Object.freeze({ offset: 0x4E040, len: 4096,     type: 'f32' }),
+  dlY1:      Object.freeze({ offset: 0x52040, len: 4096,     type: 'f32' }),
+  dlAux:     Object.freeze({ offset: 0x56040, len: 4096,     type: 'u32' }),
+  dlStrPool: Object.freeze({ offset: 0x5A040, len: 32768,    type: 'u8' }),
+  hitBounds: Object.freeze({ offset: 0x62040, len: 4096,     type: 'f32' }),
+  hitMeta:   Object.freeze({ offset: 0x66040, len: 2048,     type: 'u32' }),
 });
 
 const VIEW_CTORS = Object.freeze({
@@ -50,6 +63,8 @@ const RSAB_ELEM_NAME = Object.freeze(['u8', 'u16', 'i32', 'u32', 'f32', 'f64', '
 const URTEXT_SLOT_KEYS = Object.freeze([
   'ctrl', 'kpIn', 'kpPrev', 'srIn', 'srOut', 'vitIn', 'vitOut',
   'pcmIn', 'pitchTel', 'ekfState', 'perfInF', 'perfInI', 'perfOutF', 'perfOutI', 'pgArena',
+  'dlHeader', 'dlKind', 'dlLayer', 'dlFlags', 'dlStyleId',
+  'dlX0', 'dlY0', 'dlX1', 'dlY1', 'dlAux', 'dlStrPool', 'hitBounds', 'hitMeta',
 ]);
 
 /**
@@ -92,7 +107,10 @@ export function bindSabViews(buf, layout = SAB_LAYOUT) {
     const Ctor = VIEW_CTORS[slot.type];
     if (!Ctor) throw new Error(`Unsupported SAB view type: ${slot.type}`);
     const elemLen = (key === 'pgArena' && slot.type === 'u16' && slot.len === 0x14000) ? (slot.len >> 1) : slot.len;
-    views[key] = new Ctor(buf, slot.offset, elemLen);
+    const byteEnd = slot.offset + elemLen * Ctor.BYTES_PER_ELEMENT;
+    if (byteEnd <= buf.byteLength) {
+      views[key] = new Ctor(buf, slot.offset, elemLen);
+    }
   }
   return views;
 }
@@ -152,6 +170,21 @@ export class UrtextWasmEngine {
     this._heapBuf = buf;
     this.heapEpoch += 1;
     return this.views;
+  }
+
+  /**
+   * Grow shared WebAssembly.Memory up to 8 pages on demand for the DisplayList SoA arena
+   * and immediately rebind all TypedArray views via HEAP_GROWTH_EPOCH.
+   */
+  ensureDisplayListCapacity() {
+    if (!this.memory) return null;
+    const needBytes = 0x68040;
+    const curBytes = this.memory.buffer.byteLength;
+    if (curBytes < needBytes) {
+      const addPages = Math.ceil((needBytes - curBytes) / 65536);
+      this.memory.grow(addPages);
+    }
+    return this.ensureViews();
   }
 
   onSignalCommit(fn) {

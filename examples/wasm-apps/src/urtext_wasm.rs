@@ -1158,8 +1158,22 @@ pub fn emit_urtext_engine_module() -> Vec<u8> {
         SabSlotDesc { id: 12, byte_offset: 0x24000, len: 1024 * 7, elem_type: SabElemType::F32, flags: 0 },
         SabSlotDesc { id: 13, byte_offset: 0x24000, len: 1024 * 7, elem_type: SabElemType::I32, flags: SAB_FLAG_ALIAS },
         SabSlotDesc { id: 14, byte_offset: 0x2C000, len: 0xA000,   elem_type: SabElemType::U16, flags: 0 },
+        // Wave 96 Phase 1.3: Single DisplayList SoA IR + HitIndex arena (pages 4..7, 0x40000..0x68040)
+        SabSlotDesc { id: 15, byte_offset: 0x40000, len: 16,       elem_type: SabElemType::U32, flags: 0 }, // dlHeader
+        SabSlotDesc { id: 16, byte_offset: 0x40040, len: 4096,     elem_type: SabElemType::U8,  flags: 0 }, // dlKind
+        SabSlotDesc { id: 17, byte_offset: 0x41040, len: 4096,     elem_type: SabElemType::U8,  flags: 0 }, // dlLayer
+        SabSlotDesc { id: 18, byte_offset: 0x42040, len: 4096,     elem_type: SabElemType::U16, flags: 0 }, // dlFlags
+        SabSlotDesc { id: 19, byte_offset: 0x44040, len: 4096,     elem_type: SabElemType::U16, flags: 0 }, // dlStyleId
+        SabSlotDesc { id: 20, byte_offset: 0x46040, len: 4096,     elem_type: SabElemType::F32, flags: 0 }, // dlX0
+        SabSlotDesc { id: 21, byte_offset: 0x4A040, len: 4096,     elem_type: SabElemType::F32, flags: 0 }, // dlY0
+        SabSlotDesc { id: 22, byte_offset: 0x4E040, len: 4096,     elem_type: SabElemType::F32, flags: 0 }, // dlX1
+        SabSlotDesc { id: 23, byte_offset: 0x52040, len: 4096,     elem_type: SabElemType::F32, flags: 0 }, // dlY1
+        SabSlotDesc { id: 24, byte_offset: 0x56040, len: 4096,     elem_type: SabElemType::U32, flags: 0 }, // dlAux
+        SabSlotDesc { id: 25, byte_offset: 0x5A040, len: 32768,    elem_type: SabElemType::U8,  flags: 0 }, // dlStrPool
+        SabSlotDesc { id: 26, byte_offset: 0x62040, len: 4096,     elem_type: SabElemType::F32, flags: 0 }, // hitBounds (1024 x 4)
+        SabSlotDesc { id: 27, byte_offset: 0x66040, len: 2048,     elem_type: SabElemType::U32, flags: 0 }, // hitMeta (1024 x 2)
     ];
-    let desc = pack_sab_descriptor(&sab_slots, 4 * 65536).expect("valid urtext RSAB layout");
+    let desc = pack_sab_descriptor(&sab_slots, 8 * 65536).expect("valid urtext 8-page RSAB layout");
     let mut s0 = Vec::with_capacity(SAB_CUSTOM_SECTION_NAME.len() + 1 + desc.len());
     enc_str(SAB_CUSTOM_SECTION_NAME, &mut s0);
     s0.extend_from_slice(&desc);

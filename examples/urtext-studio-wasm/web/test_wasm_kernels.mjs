@@ -371,13 +371,13 @@ test('pixel_guard', 'pg_clear_mark_check_clamping_and_bounds_safety', () => {
 });
 
 test('sab_layout', 'descriptor_non_overlapping_within_4_pages_and_heap_growth_epoch_rebinds', () => {
-  const INITIAL_BYTES = 4 * 65536;
-  const elemBytes = { i32: 4, f32: 4, u16: 2 };
+  const INITIAL_BYTES = 8 * 65536;
+  const elemBytes = { u8: 1, u16: 2, i32: 4, u32: 4, f32: 4 };
   const distinct = [];
   for (const [name, slot] of Object.entries(SAB_LAYOUT)) {
     const byteLen = (name === 'pgArena' && slot.type === 'u16') ? slot.len : slot.len * elemBytes[slot.type];
     const end = slot.offset + byteLen;
-    assert.ok(slot.offset >= 0 && end <= INITIAL_BYTES, `${name} out of 4-page bounds: [${slot.offset}, ${end})`);
+    assert.ok(slot.offset >= 0 && end <= INITIAL_BYTES, `${name} out of 8-page bounds: [${slot.offset}, ${end})`);
     if (name !== 'perfInI' && name !== 'perfOutI') {
       distinct.push({ name, start: slot.offset, end });
     }
@@ -412,7 +412,7 @@ test('sab_layout', 'wasm_rsab_custom_section_decodes_and_matches_all_15_slots', 
   const mod = new WebAssembly.Module(bytes);
   const decoded = decodeSabDescriptor(mod);
   assert.ok(decoded, 'missing rattle_sab_layout RSAB v1 custom section in urtext_engine.wasm');
-  assert.equal(Object.keys(decoded).length, 15, 'expected 15 RSAB slots');
+  assert.equal(Object.keys(decoded).length, 28, 'expected 28 RSAB slots (15 core + 13 DisplayList/HitIndex)');
   for (const [key, fallback] of Object.entries(SAB_LAYOUT)) {
     assert.ok(decoded[key], `missing RSAB slot: ${key}`);
     assert.equal(decoded[key].offset, fallback.offset, `offset mismatch for ${key}`);
@@ -422,6 +422,20 @@ test('sab_layout', 'wasm_rsab_custom_section_decodes_and_matches_all_15_slots', 
   }
   assert.equal(decoded.perfInI.flags & 1, 1, 'perfInI must set SAB_FLAG_ALIAS');
   assert.equal(decoded.perfOutI.flags & 1, 1, 'perfOutI must set SAB_FLAG_ALIAS');
+  // Verify lazy 4->8 page grow binds all DisplayList & HitIndex views via HEAP_GROWTH_EPOCH
+  const eng = new UrtextWasmEngine();
+  eng._layout = decoded;
+  eng.memory = new WebAssembly.Memory({ initial: 4, maximum: 8, shared: true });
+  eng.ensureViews();
+  assert.equal(eng.views.dlHeader, undefined, 'dlHeader must stay unbound at 4 pages');
+  const e0 = eng.heapEpoch;
+  eng.ensureDisplayListCapacity();
+  assert.ok(eng.heapEpoch > e0, 'HEAP_GROWTH_EPOCH must increment on DisplayList growth');
+  assert.equal(eng.views.dlHeader.length, 16);
+  assert.equal(eng.views.dlX0.length, 4096);
+  assert.equal(eng.views.dlStrPool.length, 32768);
+  assert.equal(eng.views.hitBounds.length, 4096);
+  assert.equal(eng.views.hitMeta.length, 2048);
 });
 
 const passed = results.filter((r) => r.ok).length;

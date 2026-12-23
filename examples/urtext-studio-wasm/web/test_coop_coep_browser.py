@@ -8,7 +8,7 @@
 Wave 39-40: Standalone COOP/COEP Server, Warm PDF Pool, `/healthz` & Live Browser Worker/SAB Gate.
 
 1. Starts `serve_coi.py` on an ephemeral localhost port and verifies HTTP 200,
-   COOP/COEP/CORP headers, MIME types, and exact `urtext_engine.wasm` (5,341 bytes)
+   COOP/COEP/CORP headers, MIME types, and exact `urtext_engine.wasm` (5,549 bytes)
    across all 7 core assets (`index.html`, `urtext_engine.wasm`, `urtext_wasm_bridge.mjs`,
    `urtext_worker.mjs`, `urtext_io.js`, `mic_worklet.js`, `coi-serviceworker.js`).
 2. Verifies `GET /healthz` and warm `POST /api/render-pdf`:
@@ -57,7 +57,7 @@ def verify_http_endpoints(http_port: int) -> list[dict]:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     endpoints = [
         ("index.html", "text/html", None),
-        ("urtext_engine.wasm", "application/wasm", 5341),
+        ("urtext_engine.wasm", "application/wasm", 5549),
         ("urtext_wasm_bridge.mjs", "javascript", None),
         ("urtext_worker.mjs", "javascript", None),
         ("urtext_io.js", "javascript", None),
