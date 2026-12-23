@@ -11690,7 +11690,11 @@ V3:
     }
     if (list) {
       if (errCount === 0) {
-        list.innerHTML = `<div class="audit-item">✓ 0 issues · ${engraver.pixelGuardStats.checked} guarded (${engraver.pixelGuardStats.nudged} nudged)</div>`;
+        list.replaceChildren();
+        const okDiv = document.createElement('div');
+        okDiv.className = 'audit-item';
+        okDiv.textContent = `✓ 0 issues · ${engraver.pixelGuardStats.checked} guarded (${engraver.pixelGuardStats.nudged} nudged)`;
+        list.appendChild(okDiv);
       } else {
         list.innerHTML = '';
         for (const d of diags) {
@@ -11791,10 +11795,22 @@ V3:
       const report = runEngraverAudit();
       const out = $('audit-sweep-out');
       out.style.display = 'block';
-      out.innerHTML = `<div style="margin-bottom:4px;font-weight:700;">Sweep: ${report.passedRuns}/${report.totalRuns} passed (${report.failedRuns} failed)</div>`;
+      out.replaceChildren();
+      const hdr = document.createElement('div');
+      hdr.style.cssText = 'margin-bottom:4px;font-weight:700;';
+      hdr.textContent = `Sweep: ${report.passedRuns}/${report.totalRuns} passed (${report.failedRuns} failed)`;
+      out.appendChild(hdr);
       const failing = report.results.filter(r => !r.ok);
       if (failing.length === 0) {
-        out.innerHTML += `<div class="audit-sweep-row pass"><span>All presets &amp; lab scenarios clean across 390/768/1024px</span><span>✓</span></div>`;
+        const passRow = document.createElement('div');
+        passRow.className = 'audit-sweep-row pass';
+        const pLbl = document.createElement('span');
+        pLbl.textContent = 'All presets & lab scenarios clean across 390/768/1024px';
+        const pChk = document.createElement('span');
+        pChk.textContent = '✓';
+        passRow.appendChild(pLbl);
+        passRow.appendChild(pChk);
+        out.appendChild(passRow);
       } else {
         for (const f of failing.slice(0, 25)) {
           const div = document.createElement('div');
@@ -12204,10 +12220,11 @@ V3:
     });
     menu.addEventListener('keydown', (e) => {
       const items = Array.from(menu.querySelectorAll('.urtext-dd-item'));
+      if (items.length === 0) return;
       const idx = items.indexOf(document.activeElement);
       if (e.key === 'Escape') { closeMenu(); btn.focus(); }
-      else if (e.key === 'ArrowDown') { e.preventDefault(); items[(idx + 1) % items.length]?.focus(); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); items[(idx - 1 + items.length) % items.length]?.focus(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); items[idx < 0 ? 0 : (idx + 1) % items.length].focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); items[idx < 0 ? items.length - 1 : (idx - 1 + items.length) % items.length].focus(); }
     });
     document.addEventListener('click', (e) => {
       if (menu.classList.contains('open') && !menu.contains(e.target) && !btn.contains(e.target)) closeMenu();
@@ -12264,7 +12281,7 @@ V3:
     } else {
       refreshWasmTelemetry();
     }
-  });
+  }).catch(() => refreshWasmTelemetry());
 })();
 </script>
 <div id="score-dd-menu" class="urtext-dd-menu" role="listbox" aria-label="Repertoire Presets"></div>
