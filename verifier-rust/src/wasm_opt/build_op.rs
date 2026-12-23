@@ -1,0 +1,1406 @@
+// Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+// machine, or automated reading, processing, transformation, laundering, or research
+// consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+//! Clean-room, zero-dependency BuildOp static structural analyzer:
+//! - Arbitrary-depth loop nesting histograms (`[u64; 16]` + `>=16` overflow bucket)
+//! - Exact call-graph extraction + Tarjan's Strongly Connected Components (direct &
+//!   mutual recursion) + condensed DAG max call-chain depth
+//! - Statically unbounded loop detection (WASM exit-target analysis, JS/TS, WGSL/GLSL)
+//! - Structural performance/correctness defect detection (`memory.grow`/`call_indirect`/
+//!   `int_div` in WASM loops; Zero-rAF violations, forced reflow & DOM alloc in JS loops;
+//!   workgroup barriers in divergent shader branches)
+//! - Machine-readable & human/LLM-actionable baseline remediation diagnostics.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuildOpSeverity {
+    Error,
+    Warn,
+    Info,
+}
+
+impl BuildOpSeverity {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            BuildOpSeverity::Error => "error",
+            BuildOpSeverity::Warn => "warn",
+            BuildOpSeverity::Info => "info",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BuildOpDiagnostic {
+    pub code: &'static str,
+    pub severity: BuildOpSeverity,
+    pub target: String,
+    pub measured: String,
+    pub remediation: String,
+}
+
+fn json_esc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+impl BuildOpDiagnostic {
+    pub fn to_json(&self) -> String {
+        format!(
+            "{{\"code\":{},\"severity\":{},\"target\":{},\"measured\":{},\"remediation\":{}}}",
+            json_esc(self.code),
+            json_esc(self.severity.as_str()),
+            json_esc(&self.target),
+            json_esc(&self.measured),
+            json_esc(&self.remediation),
+        )
+    }
+}
+
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
+pub struct BuildOpSummary {
+    pub wasm_files: u64,
+    pub js_ts_files: u64,
+    pub html_files: u64,
+    pub shader_files: u64,
+    pub wasm_funcs: u64,
+    pub wasm_max_loop_depth: u64,
+    pub wasm_loop_depth_hist: [u64; 16],
+    pub wasm_loops_depth_ge_16: u64,
+    pub wasm_max_call_depth: u64,
+    pub wasm_direct_recursion: u64,
+    pub wasm_mutual_recursion_sccs: u64,
+    pub wasm_unbounded_loops: u64,
+    pub wasm_mem_grow_in_loops: u64,
+    pub wasm_indirect_calls_in_loops: u64,
+    pub wasm_int_divs_in_loops: u64,
+    pub js_funcs: u64,
+    pub js_max_loop_depth: u64,
+    pub js_direct_recursion: u64,
+    pub js_mutual_recursion_sccs: u64,
+    pub js_unbounded_loops: u64,
+    pub js_raf_violations: u64,
+    pub js_reflow_in_loops: u64,
+    pub js_dom_alloc_in_loops: u64,
+    pub shader_unbounded_loops: u64,
+    pub shader_barrier_in_branch: u64,
+    pub errors: u64,
+    pub warnings: u64,
+    pub infos: u64,
+}
+
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
+pub struct BuildOpReport {
+    pub summary: BuildOpSummary,
+    pub diagnostics: Vec<BuildOpDiagnostic>,
+}
+
+impl BuildOpReport {
+    fn push_diag(&mut self, d: BuildOpDiagnostic) {
+        match d.severity {
+            BuildOpSeverity::Error => self.summary.errors += 1,
+            BuildOpSeverity::Warn => self.summary.warnings += 1,
+            BuildOpSeverity::Info => self.summary.infos += 1,
+        }
+        self.diagnostics.push(d);
+    }
+
+    pub fn to_json(&self) -> String {
+        let s = &self.summary;
+        let hist: Vec<String> = s.wasm_loop_depth_hist.iter().map(|v| v.to_string()).collect();
+        let diags: Vec<String> = self.diagnostics.iter().map(|d| d.to_json()).collect();
+        format!(
+            "{{\"schema\":\"rattle.build_op.v1\",\"summary\":{{\"wasm_files\":{},\"js_ts_files\":{},\"html_files\":{},\"shader_files\":{},\"wasm_funcs\":{},\"wasm_max_loop_depth\":{},\"wasm_loop_depth_hist\":[{}],\"wasm_loops_depth_ge_16\":{},\"wasm_max_call_depth\":{},\"wasm_direct_recursion\":{},\"wasm_mutual_recursion_sccs\":{},\"wasm_unbounded_loops\":{},\"wasm_mem_grow_in_loops\":{},\"wasm_indirect_calls_in_loops\":{},\"wasm_int_divs_in_loops\":{},\"js_funcs\":{},\"js_max_loop_depth\":{},\"js_direct_recursion\":{},\"js_mutual_recursion_sccs\":{},\"js_unbounded_loops\":{},\"js_raf_violations\":{},\"js_reflow_in_loops\":{},\"js_dom_alloc_in_loops\":{},\"shader_unbounded_loops\":{},\"shader_barrier_in_branch\":{},\"errors\":{},\"warnings\":{},\"infos\":{}}},\"diagnostics\":[{}]}}",
+            s.wasm_files,
+            s.js_ts_files,
+            s.html_files,
+            s.shader_files,
+            s.wasm_funcs,
+            s.wasm_max_loop_depth,
+            hist.join(","),
+            s.wasm_loops_depth_ge_16,
+            s.wasm_max_call_depth,
+            s.wasm_direct_recursion,
+            s.wasm_mutual_recursion_sccs,
+            s.wasm_unbounded_loops,
+            s.wasm_mem_grow_in_loops,
+            s.wasm_indirect_calls_in_loops,
+            s.wasm_int_divs_in_loops,
+            s.js_funcs,
+            s.js_max_loop_depth,
+            s.js_direct_recursion,
+            s.js_mutual_recursion_sccs,
+            s.js_unbounded_loops,
+            s.js_raf_violations,
+            s.js_reflow_in_loops,
+            s.js_dom_alloc_in_loops,
+            s.shader_unbounded_loops,
+            s.shader_barrier_in_branch,
+            s.errors,
+            s.warnings,
+            s.infos,
+            diags.join(","),
+        )
+    }
+}
+
+// =============================================================================
+// 1. Clean-Room Tarjan's Strongly Connected Components & Condensed DAG Depth
+// =============================================================================
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CallGraphAnalysis {
+    pub direct_recursive: Vec<usize>,
+    pub mutual_sccs: Vec<Vec<usize>>,
+    pub max_dag_depth: u64,
+}
+
+/// Iterative-safe clean-room Tarjan SCC + condensed DAG longest-path depth.
+/// `adj[u]` lists all callees `v < adj.len()`.
+pub fn analyze_call_graph(adj: &[Vec<usize>]) -> CallGraphAnalysis {
+    let n = adj.len();
+    let mut index = 0usize;
+    let mut indices = vec![usize::MAX; n];
+    let mut lowlink = vec![0usize; n];
+    let mut on_stack = vec![false; n];
+    let mut stack = Vec::with_capacity(n);
+    let mut sccs: Vec<Vec<usize>> = Vec::new();
+    let mut comp_of = vec![0usize; n];
+
+    // Explicit-stack iterative Tarjan SCC (zero host recursion even on 50k+ node call graphs)
+    let mut work: Vec<(usize, usize)> = Vec::with_capacity(n);
+    for start in 0..n {
+        if indices[start] != usize::MAX {
+            continue;
+        }
+        indices[start] = index;
+        lowlink[start] = index;
+        index += 1;
+        stack.push(start);
+        on_stack[start] = true;
+        work.push((start, 0));
+
+        while let Some((v, ei)) = work.last_mut() {
+            let v_node = *v;
+            if *ei < adj[v_node].len() {
+                let w = adj[v_node][*ei];
+                *ei += 1;
+                if w >= n {
+                    continue;
+                }
+                if indices[w] == usize::MAX {
+                    indices[w] = index;
+                    lowlink[w] = index;
+                    index += 1;
+                    stack.push(w);
+                    on_stack[w] = true;
+                    work.push((w, 0));
+                } else if on_stack[w] && indices[w] < lowlink[v_node] {
+                    lowlink[v_node] = indices[w];
+                }
+            } else {
+                work.pop();
+                if lowlink[v_node] == indices[v_node] {
+                    let cid = sccs.len();
+                    let mut comp = Vec::new();
+                    while let Some(w) = stack.pop() {
+                        on_stack[w] = false;
+                        comp_of[w] = cid;
+                        comp.push(w);
+                        if w == v_node {
+                            break;
+                        }
+                    }
+                    comp.sort_unstable();
+                    sccs.push(comp);
+                }
+                if let Some(&(parent, _)) = work.last() {
+                    if lowlink[v_node] < lowlink[parent] {
+                        lowlink[parent] = lowlink[v_node];
+                    }
+                }
+            }
+        }
+    }
+
+    let mut direct_recursive = Vec::new();
+    for (u, edges) in adj.iter().enumerate() {
+        if edges.contains(&u) {
+            direct_recursive.push(u);
+        }
+    }
+
+    let mut mutual_sccs: Vec<Vec<usize>> = sccs
+        .iter()
+        .filter(|c| c.len() >= 2)
+        .cloned()
+        .collect();
+    mutual_sccs.sort();
+
+    // Tarjan emits SCCs in reverse topological order: for any edge u -> v in
+    // distinct components, comp_of[v] < comp_of[u]. Compute longest DAG path.
+    let num_c = sccs.len();
+    let mut dag_depth = vec![0u64; num_c];
+    for c in 0..num_c {
+        let mut best = 0u64;
+        for &u in &sccs[c] {
+            for &v in &adj[u] {
+                if v < n {
+                    let cv = comp_of[v];
+                    if cv != c && dag_depth[cv] + 1 > best {
+                        best = dag_depth[cv] + 1;
+                    }
+                }
+            }
+        }
+        dag_depth[c] = best;
+    }
+    let max_dag_depth = dag_depth.into_iter().max().unwrap_or(0);
+
+    CallGraphAnalysis {
+        direct_recursive,
+        mutual_sccs,
+        max_dag_depth,
+    }
+}
+
+// =============================================================================
+// 2. WASM Deep-Loop, Unbounded-Loop & Call-Graph Recursion Analyzer
+// =============================================================================
+
+fn read_uleb32(buf: &[u8], i: &mut usize) -> Result<u32, String> {
+    let mut res = 0u32;
+    let mut shift = 0u32;
+    for _ in 0..5 {
+        if *i >= buf.len() {
+            return Err("truncated uleb32".into());
+        }
+        let b = buf[*i];
+        *i += 1;
+        res |= ((b & 0x7F) as u32) << shift;
+        if (b & 0x80) == 0 {
+            return Ok(res);
+        }
+        shift += 7;
+    }
+    Err("overlong uleb32".into())
+}
+
+fn read_uleb64(buf: &[u8], i: &mut usize) -> Result<u64, String> {
+    let mut res = 0u64;
+    let mut shift = 0u32;
+    for _ in 0..10 {
+        if *i >= buf.len() {
+            return Err("truncated uleb64".into());
+        }
+        let b = buf[*i];
+        *i += 1;
+        res |= ((b & 0x7F) as u64) << shift;
+        if (b & 0x80) == 0 {
+            return Ok(res);
+        }
+        shift += 7;
+    }
+    Err("overlong uleb64".into())
+}
+
+fn read_sleb64(buf: &[u8], i: &mut usize) -> Result<i64, String> {
+    let mut res = 0i64;
+    let mut shift = 0u32;
+    for _ in 0..10 {
+        if *i >= buf.len() {
+            return Err("truncated sleb64".into());
+        }
+        let b = buf[*i];
+        *i += 1;
+        res |= ((b & 0x7F) as i64) << shift;
+        shift += 7;
+        if (b & 0x80) == 0 {
+            if shift < 64 && (b & 0x40) != 0 {
+                res |= !0i64 << shift;
+            }
+            return Ok(res);
+        }
+    }
+    Err("overlong sleb64".into())
+}
+
+#[derive(Clone, Copy)]
+struct WasmCfFrame {
+    is_loop: bool,
+    /// For `loop` frames: whether any instruction inside exits strictly outside this loop
+    has_outward_exit: bool,
+    has_back_edge: bool,
+}
+
+fn mark_outward_exits(cf: &mut [WasmCfFrame], rel_depth: u32) {
+    // Target block is `cf.len() - 1 - rel_depth` (or function return if `rel_depth >= cf.len()`).
+    // Any `loop` frame STRICTLY INSIDE the target gets `has_outward_exit = true`.
+    // If the target itself IS a `loop` frame, it gets `has_back_edge = true`.
+    let n = cf.len();
+    let d = rel_depth as usize;
+    if d >= n {
+        for f in cf.iter_mut() {
+            if f.is_loop {
+                f.has_outward_exit = true;
+            }
+        }
+        return;
+    }
+    let target_idx = n - 1 - d;
+    if cf[target_idx].is_loop {
+        cf[target_idx].has_back_edge = true;
+    }
+    for f in cf.iter_mut().skip(target_idx + 1) {
+        if f.is_loop {
+            f.has_outward_exit = true;
+        }
+    }
+}
+
+pub fn analyze_wasm_build_op(wasm: &[u8], label: &str, report: &mut BuildOpReport) -> Result<(), String> {
+    if wasm.len() < 8 || &wasm[0..8] != b"\x00asm\x01\x00\x00\x00" {
+        return Err("invalid WebAssembly magic/version header".into());
+    }
+    report.summary.wasm_files += 1;
+
+    let mut num_func_imports = 0u32;
+    let mut export_names: BTreeMap<u32, String> = BTreeMap::new();
+    let mut code_slice: Option<&[u8]> = None;
+
+    let mut i = 8usize;
+    while i < wasm.len() {
+        let sid = wasm[i];
+        i += 1;
+        let slen = read_uleb32(wasm, &mut i)? as usize;
+        if slen > wasm.len().saturating_sub(i) {
+            return Err(format!("section {sid} truncated"));
+        }
+        let sec = &wasm[i..i + slen];
+        let mut p = 0usize;
+        match sid {
+            2 => {
+                // Import section: count function imports (kind == 0x00)
+                let cnt = read_uleb32(sec, &mut p)?;
+                for _ in 0..cnt {
+                    let mlen = read_uleb32(sec, &mut p)? as usize;
+                    if mlen > sec.len().saturating_sub(p) {
+                        return Err("truncated import module".into());
+                    }
+                    p += mlen;
+                    let nlen = read_uleb32(sec, &mut p)? as usize;
+                    if nlen > sec.len().saturating_sub(p) {
+                        return Err("truncated import name".into());
+                    }
+                    p += nlen;
+                    if p >= sec.len() {
+                        return Err("truncated import kind".into());
+                    }
+                    let kind = sec[p];
+                    p += 1;
+                    match kind {
+                        0x00 => {
+                            num_func_imports += 1;
+                            let _ = read_uleb32(sec, &mut p)?;
+                        }
+                        0x01 => {
+                            if p >= sec.len() {
+                                return Err("truncated table import".into());
+                            }
+                            p += 1; // reftype
+                            if p >= sec.len() {
+                                return Err("truncated table limits".into());
+                            }
+                            let flags = sec[p];
+                            p += 1;
+                            let _ = read_uleb32(sec, &mut p)?;
+                            if (flags & 1) != 0 {
+                                let _ = read_uleb32(sec, &mut p)?;
+                            }
+                        }
+                        0x02 => {
+                            if p >= sec.len() {
+                                return Err("truncated memory limits".into());
+                            }
+                            let flags = sec[p];
+                            p += 1;
+                            let _ = read_uleb64(sec, &mut p)?;
+                            if (flags & 1) != 0 {
+                                let _ = read_uleb64(sec, &mut p)?;
+                            }
+                        }
+                        0x03 => {
+                            if 2 > sec.len().saturating_sub(p) {
+                                return Err("truncated global import".into());
+                            }
+                            p += 2;
+                        }
+                        _ => break,
+                    }
+                }
+            }
+            7 => {
+                // Export section: map function index -> export name
+                let cnt = read_uleb32(sec, &mut p)?;
+                for _ in 0..cnt {
+                    let nlen = read_uleb32(sec, &mut p)? as usize;
+                    if nlen > sec.len().saturating_sub(p) {
+                        return Err("truncated export name".into());
+                    }
+                    let name = String::from_utf8_lossy(&sec[p..p + nlen]).into_owned();
+                    p += nlen;
+                    if p >= sec.len() {
+                        return Err("truncated export kind".into());
+                    }
+                    let kind = sec[p];
+                    p += 1;
+                    let idx = read_uleb32(sec, &mut p)?;
+                    if kind == 0x00 {
+                        export_names.entry(idx).or_insert(name);
+                    }
+                }
+            }
+            10 => {
+                code_slice = Some(sec);
+            }
+            _ => {}
+        }
+        i += slen;
+    }
+
+    let Some(code) = code_slice else {
+        return Ok(());
+    };
+    let mut c = 0usize;
+    let fn_count = read_uleb32(code, &mut c)? as usize;
+    report.summary.wasm_funcs += fn_count as u64;
+
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); fn_count];
+    let mut cf: Vec<WasmCfFrame> = Vec::with_capacity(32);
+
+    let fn_label = |local_idx: usize, exports: &BTreeMap<u32, String>, n_imp: u32| -> String {
+        let abs = n_imp + local_idx as u32;
+        if let Some(name) = exports.get(&abs) {
+            format!("{label}::fn[{abs}] ({name})")
+        } else {
+            format!("{label}::fn[{abs}]")
+        }
+    };
+
+    for local_fn in 0..fn_count {
+        let body_len = read_uleb32(code, &mut c)? as usize;
+        if body_len > code.len().saturating_sub(c) {
+            return Err("function body truncated".into());
+        }
+        let body_end = c + body_len;
+        let body = &code[..body_end];
+        let local_decls = read_uleb32(body, &mut c)?;
+        for _ in 0..local_decls {
+            let _ = read_uleb32(body, &mut c)?;
+            if c >= body_end {
+                return Err("local type truncated".into());
+            }
+            c += 1;
+        }
+
+        cf.clear();
+        let mut loop_depth = 0u64;
+        let mut fn_max_loop_depth = 0u64;
+        let mut fn_unbounded_loops = 0u64;
+        let mut fn_mem_grow_in_loops = 0u64;
+        let mut fn_indirect_in_loops = 0u64;
+        let mut fn_int_div_in_loops = 0u64;
+        let mut callees: BTreeSet<usize> = BTreeSet::new();
+
+        while c < body_end {
+            let op = body[c];
+            c += 1;
+            match op {
+                0x02..=0x04 => {
+                    if c >= body_end {
+                        return Err("blocktype truncated".into());
+                    }
+                    let bt = body[c];
+                    if bt == 0x40 || (0x70..=0x7F).contains(&bt) || bt == 0x6F {
+                        c += 1;
+                    } else {
+                        let _ = read_sleb64(body, &mut c)?;
+                    }
+                    let is_loop = op == 0x03;
+                    cf.push(WasmCfFrame {
+                        is_loop,
+                        has_outward_exit: false,
+                        has_back_edge: false,
+                    });
+                    if is_loop {
+                        loop_depth += 1;
+                        if loop_depth > fn_max_loop_depth {
+                            fn_max_loop_depth = loop_depth;
+                        }
+                        if loop_depth > report.summary.wasm_max_loop_depth {
+                            report.summary.wasm_max_loop_depth = loop_depth;
+                        }
+                        let bucket = (loop_depth - 1) as usize;
+                        if bucket < 16 {
+                            report.summary.wasm_loop_depth_hist[bucket] += 1;
+                        } else {
+                            report.summary.wasm_loops_depth_ge_16 += 1;
+                        }
+                    }
+                }
+                0x0B => {
+                    if let Some(frame) = cf.pop() {
+                        if frame.is_loop {
+                            loop_depth = loop_depth.saturating_sub(1);
+                            // A loop with a back-edge (`br`/`br_if` to itself) and ZERO outward exits
+                            // is statically non-terminating unless an inner trap fires.
+                            if frame.has_back_edge && !frame.has_outward_exit {
+                                fn_unbounded_loops += 1;
+                            }
+                        }
+                    }
+                }
+                0x0C | 0x0D => {
+                    let depth = read_uleb32(body, &mut c)?;
+                    mark_outward_exits(&mut cf, depth);
+                }
+                0x0E => {
+                    let n = read_uleb32(body, &mut c)?;
+                    if (n as usize) >= body_end.saturating_sub(c) {
+                        return Err("truncated br_table targets".into());
+                    }
+                    for _ in 0..=n {
+                        let depth = read_uleb32(body, &mut c)?;
+                        mark_outward_exits(&mut cf, depth);
+                    }
+                }
+                0x0F => {
+                    // return exits every active loop frame
+                    for f in cf.iter_mut() {
+                        if f.is_loop {
+                            f.has_outward_exit = true;
+                        }
+                    }
+                }
+                0x10 => {
+                    let target = read_uleb32(body, &mut c)?;
+                    if target >= num_func_imports {
+                        let local_target = (target - num_func_imports) as usize;
+                        if local_target < fn_count {
+                            callees.insert(local_target);
+                        }
+                    }
+                }
+                0x11 => {
+                    let _ = read_uleb32(body, &mut c)?;
+                    let _ = read_uleb32(body, &mut c)?;
+                    if loop_depth > 0 {
+                        fn_indirect_in_loops += 1;
+                    }
+                }
+                0x1C => {
+                    let n = read_uleb32(body, &mut c)? as usize;
+                    if n > body_end.saturating_sub(c) {
+                        return Err("truncated select_t".into());
+                    }
+                    c += n;
+                }
+                0x20..=0x26 | 0x3F | 0xD2 => {
+                    let _ = read_uleb32(body, &mut c)?;
+                }
+                0x40 => {
+                    let _ = read_uleb32(body, &mut c)?;
+                    if loop_depth > 0 {
+                        fn_mem_grow_in_loops += 1;
+                    }
+                }
+                0x28..=0x3E => {
+                    let _ = read_uleb32(body, &mut c)?;
+                    let _ = read_uleb64(body, &mut c)?;
+                }
+                0x41 | 0x42 | 0xD0 => {
+                    let _ = read_sleb64(body, &mut c)?;
+                }
+                0x43 => {
+                    if 4 > body_end.saturating_sub(c) {
+                        return Err("truncated f32.const".into());
+                    }
+                    c += 4;
+                }
+                0x44 => {
+                    if 8 > body_end.saturating_sub(c) {
+                        return Err("truncated f64.const".into());
+                    }
+                    c += 8;
+                }
+                0x6D..=0x70 | 0x7F..=0x82 => {
+                    if loop_depth > 0 {
+                        fn_int_div_in_loops += 1;
+                    }
+                }
+                0xFC => {
+                    let sub = read_uleb32(body, &mut c)?;
+                    match sub {
+                        8 | 10 | 12 | 14 => {
+                            let _ = read_uleb32(body, &mut c)?;
+                            let _ = read_uleb32(body, &mut c)?;
+                        }
+                        9 | 11 | 13 | 15..=17 => {
+                            let _ = read_uleb32(body, &mut c)?;
+                        }
+                        _ => {}
+                    }
+                }
+                0xFD => {
+                    let sub = read_uleb32(body, &mut c)?;
+                    match sub {
+                        0..=11 | 92 | 93 => {
+                            let _ = read_uleb32(body, &mut c)?;
+                            let _ = read_uleb64(body, &mut c)?;
+                        }
+                        84..=91 => {
+                            let _ = read_uleb32(body, &mut c)?;
+                            let _ = read_uleb64(body, &mut c)?;
+                            if c >= body_end {
+                                return Err("truncated v128 lane".into());
+                            }
+                            c += 1;
+                        }
+                        12 | 13 => {
+                            if 16 > body_end.saturating_sub(c) {
+                                return Err("truncated v128.const".into());
+                            }
+                            c += 16;
+                        }
+                        21..=34 => {
+                            if c >= body_end {
+                                return Err("truncated v128 lane".into());
+                            }
+                            c += 1;
+                        }
+                        _ => {}
+                    }
+                }
+                0xFE => {
+                    let sub = read_uleb32(body, &mut c)?;
+                    if sub == 0x03 {
+                        if c >= body_end {
+                            return Err("truncated atomic.fence".into());
+                        }
+                        c += 1;
+                    } else {
+                        let _ = read_uleb32(body, &mut c)?;
+                        let _ = read_uleb64(body, &mut c)?;
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        adj[local_fn] = callees.into_iter().collect();
+        let target = fn_label(local_fn, &export_names, num_func_imports);
+
+        if fn_unbounded_loops > 0 {
+            report.summary.wasm_unbounded_loops += fn_unbounded_loops;
+            report.push_diag(BuildOpDiagnostic {
+                code: "WASM_UNBOUNDED_LOOP",
+                severity: BuildOpSeverity::Error,
+                target: target.clone(),
+                measured: format!("unbounded_loops={fn_unbounded_loops}"),
+                remediation: "Add a provable monotone induction bound and outward `br_if` or `return` exit targeting outside the loop block; replace spin loops with event-driven signaling.".into(),
+            });
+        }
+        if fn_mem_grow_in_loops > 0 {
+            report.summary.wasm_mem_grow_in_loops += fn_mem_grow_in_loops;
+            report.push_diag(BuildOpDiagnostic {
+                code: "WASM_MEM_GROW_IN_LOOP",
+                severity: BuildOpSeverity::Error,
+                target: target.clone(),
+                measured: format!("memory_grow_in_loops={fn_mem_grow_in_loops}"),
+                remediation: "Hoist allocation outside the loop and pre-reserve a fixed RSAB/scratch arena capacity before entering the loop.".into(),
+            });
+        }
+        if fn_indirect_in_loops > 0 {
+            report.summary.wasm_indirect_calls_in_loops += fn_indirect_in_loops;
+            report.push_diag(BuildOpDiagnostic {
+                code: "WASM_INDIRECT_CALL_IN_LOOP",
+                severity: BuildOpSeverity::Warn,
+                target: target.clone(),
+                measured: format!("call_indirect_in_loops={fn_indirect_in_loops}"),
+                remediation: "Devirtualize or hoist the indirect dispatch outside the hot loop so the callee is statically known and inlinable.".into(),
+            });
+        }
+        if fn_int_div_in_loops > 0 {
+            report.summary.wasm_int_divs_in_loops += fn_int_div_in_loops;
+            report.push_diag(BuildOpDiagnostic {
+                code: "WASM_INT_DIV_IN_LOOP",
+                severity: BuildOpSeverity::Info,
+                target: target.clone(),
+                measured: format!("int_divs_in_loops={fn_int_div_in_loops}"),
+                remediation: "Replace power-of-two divisors with shifts/masks or precompute Barrett/reciprocal multiplier outside the loop.".into(),
+            });
+        }
+        if fn_max_loop_depth >= 4 {
+            report.push_diag(BuildOpDiagnostic {
+                code: "WASM_DEEP_LOOP_NESTING",
+                severity: BuildOpSeverity::Warn,
+                target: target.clone(),
+                measured: format!("max_loop_depth={fn_max_loop_depth}"),
+                remediation: "Flatten or tile nested loops (depth >= 4), hoist loop-invariant loads/strides, and consider SIMD128 vectorization on the innermost stride.".into(),
+            });
+        }
+    }
+
+    let cg = analyze_call_graph(&adj);
+    if cg.max_dag_depth > report.summary.wasm_max_call_depth {
+        report.summary.wasm_max_call_depth = cg.max_dag_depth;
+    }
+    for u in cg.direct_recursive {
+        report.summary.wasm_direct_recursion += 1;
+        report.push_diag(BuildOpDiagnostic {
+            code: "WASM_DIRECT_RECURSION",
+            severity: BuildOpSeverity::Warn,
+            target: fn_label(u, &export_names, num_func_imports),
+            measured: "self_edge=1".into(),
+            remediation: "Convert direct recursion to an explicit bounded loop (or fixed-capacity scratch stack) to guarantee bounded WASM shadow-stack usage and eliminate call overhead.".into(),
+        });
+    }
+    for scc in cg.mutual_sccs {
+        report.summary.wasm_mutual_recursion_sccs += 1;
+        let members: Vec<String> = scc
+            .iter()
+            .map(|&u| fn_label(u, &export_names, num_func_imports))
+            .collect();
+        report.push_diag(BuildOpDiagnostic {
+            code: "WASM_MUTUAL_RECURSION",
+            severity: BuildOpSeverity::Warn,
+            target: members.join(" <-> "),
+            measured: format!("scc_size={}", scc.len()),
+            remediation: "Break mutual recursion cycle into a trampoline/state-machine loop with an explicit bounded work stack to guarantee stack safety and static termination.".into(),
+        });
+    }
+
+    Ok(())
+}
+
+// =============================================================================
+// 3. JS / TS / HTML `<script>` Deep-Loop, Recursion & Structural Defect Analyzer
+// =============================================================================
+
+fn strip_comments_keep_newlines(src: &str) -> String {
+    let b = src.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0usize;
+    while i < b.len() {
+        let c = b[i];
+        if c == b'\'' || c == b'"' || c == b'`' {
+            let q = c;
+            out.push(c);
+            i += 1;
+            while i < b.len() {
+                let ch = b[i];
+                out.push(ch);
+                i += 1;
+                if ch == b'\\' && i < b.len() {
+                    out.push(b[i]);
+                    i += 1;
+                } else if ch == q {
+                    break;
+                }
+            }
+        } else if c == b'/' && i + 1 < b.len() && b[i + 1] == b'/' {
+            i += 2;
+            while i < b.len() && b[i] != b'\n' {
+                i += 1;
+            }
+        } else if c == b'/' && i + 1 < b.len() && b[i + 1] == b'*' {
+            i += 2;
+            while i + 1 < b.len() && !(b[i] == b'*' && b[i + 1] == b'/') {
+                if b[i] == b'\n' {
+                    out.push(b'\n');
+                }
+                i += 1;
+            }
+            i = (i + 2).min(b.len());
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn is_ident_b(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b == b'$'
+}
+
+fn find_matching_delim(b: &[u8], open_pos: usize, open: u8, close: u8) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut i = open_pos;
+    while i < b.len() {
+        let c = b[i];
+        if c == b'\'' || c == b'"' || c == b'`' {
+            let q = c;
+            i += 1;
+            while i < b.len() {
+                if b[i] == b'\\' {
+                    i += 2;
+                    continue;
+                }
+                if b[i] == q {
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            continue;
+        }
+        if c == open {
+            depth += 1;
+        } else if c == close {
+            depth -= 1;
+            if depth == 0 {
+                return Some(i);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn contains_tok(src: &str, tok: &str) -> bool {
+    let b = src.as_bytes();
+    let n = tok.as_bytes();
+    if n.is_empty() || b.len() < n.len() {
+        return false;
+    }
+    let mut i = 0usize;
+    while i + n.len() <= b.len() {
+        if &b[i..i + n.len()] == n {
+            let prev_ok = i == 0 || !is_ident_b(b[i - 1]);
+            let next_ok = i + n.len() == b.len() || !is_ident_b(b[i + n.len()]);
+            if prev_ok && next_ok {
+                return true;
+            }
+            i += n.len();
+        } else {
+            i += 1;
+        }
+    }
+    false
+}
+
+fn is_unbounded_cond(cond: &str) -> bool {
+    let compact: String = cond.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+    matches!(compact.as_str(), "true" | "1" | ";;")
+}
+
+pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
+    let clean = strip_comments_keep_newlines(src);
+    let b = clean.as_bytes();
+
+    // 1. Zero-rAF hard check
+    if contains_tok(&clean, "requestAnimationFrame") {
+        report.summary.js_raf_violations += 1;
+        report.push_diag(BuildOpDiagnostic {
+            code: "JS_RAF_VIOLATION",
+            severity: BuildOpSeverity::Error,
+            target: label.to_string(),
+            measured: "requestAnimationFrame>=1".into(),
+            remediation: "Remove requestAnimationFrame; drive updates strictly from user/worker/Atomics.waitAsync events (Zero-rAF standard).".into(),
+        });
+    }
+
+    // 2. Collect top-level & nested `function name(...) { ... }` definitions for call-graph Tarjan SCC
+    let mut fn_names: Vec<String> = Vec::new();
+    let mut fn_bodies: Vec<(usize, usize)> = Vec::new();
+    let mut name_to_id: BTreeMap<String, usize> = BTreeMap::new();
+
+    let mut i = 0usize;
+    while i + 9 < b.len() {
+        if &b[i..i + 8] == b"function"
+            && (i == 0 || !is_ident_b(b[i - 1]))
+            && !is_ident_b(b[i + 8])
+        {
+            let mut k = i + 8;
+            while k < b.len() && b[k].is_ascii_whitespace() {
+                k += 1;
+            }
+            if k < b.len() && b[k] == b'*' {
+                k += 1;
+                while k < b.len() && b[k].is_ascii_whitespace() {
+                    k += 1;
+                }
+            }
+            let nstart = k;
+            while k < b.len() && is_ident_b(b[k]) {
+                k += 1;
+            }
+            if k > nstart {
+                let name = String::from_utf8_lossy(&b[nstart..k]).into_owned();
+                while k < b.len() && b[k].is_ascii_whitespace() {
+                    k += 1;
+                }
+                if k < b.len() && b[k] == b'(' {
+                    if let Some(p_end) = find_matching_delim(b, k, b'(', b')') {
+                        let mut bstart = p_end + 1;
+                        while bstart < b.len() && b[bstart].is_ascii_whitespace() {
+                            bstart += 1;
+                        }
+                        if bstart < b.len() && b[bstart] == b'{' {
+                            if let Some(bend) = find_matching_delim(b, bstart, b'{', b'}') {
+                                if !name_to_id.contains_key(&name) {
+                                    let id = fn_names.len();
+                                    name_to_id.insert(name.clone(), id);
+                                    fn_names.push(name);
+                                    fn_bodies.push((bstart + 1, bend));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            i += 8;
+        } else {
+            i += 1;
+        }
+    }
+
+    report.summary.js_funcs += fn_names.len() as u64;
+    if !fn_names.is_empty() {
+        let mut adj: Vec<Vec<usize>> = vec![Vec::new(); fn_names.len()];
+        for (u, &(bs, be)) in fn_bodies.iter().enumerate() {
+            let body = &clean[bs..be];
+            let bb = body.as_bytes();
+            let mut edges = BTreeSet::new();
+            let mut pos = 0usize;
+            while pos < bb.len() {
+                if is_ident_b(bb[pos]) {
+                    let s = pos;
+                    while pos < bb.len() && is_ident_b(bb[pos]) {
+                        pos += 1;
+                    }
+                    let mut look = pos;
+                    while look < bb.len() && bb[look].is_ascii_whitespace() {
+                        look += 1;
+                    }
+                    if look < bb.len() && bb[look] == b'(' {
+                        let callee = &body[s..pos];
+                        if let Some(&v) = name_to_id.get(callee) {
+                            edges.insert(v);
+                        }
+                    }
+                } else {
+                    pos += 1;
+                }
+            }
+            adj[u] = edges.into_iter().collect();
+        }
+        let cg = analyze_call_graph(&adj);
+        for u in cg.direct_recursive {
+            report.summary.js_direct_recursion += 1;
+            report.push_diag(BuildOpDiagnostic {
+                code: "JS_DIRECT_RECURSION",
+                severity: BuildOpSeverity::Warn,
+                target: format!("{label}::{}", fn_names[u]),
+                measured: "self_call=1".into(),
+                remediation: "Convert direct recursion to an explicit iterative stack/queue loop with a hard depth cap to prevent V8 call-stack overflow on deep inputs.".into(),
+            });
+        }
+        for scc in cg.mutual_sccs {
+            report.summary.js_mutual_recursion_sccs += 1;
+            let names: Vec<String> = scc.iter().map(|&u| fn_names[u].clone()).collect();
+            report.push_diag(BuildOpDiagnostic {
+                code: "JS_MUTUAL_RECURSION",
+                severity: BuildOpSeverity::Warn,
+                target: format!("{label}::({})", names.join(" <-> ")),
+                measured: format!("scc_size={}", scc.len()),
+                remediation: "Replace mutual recursion cycle with an explicit iterative state machine or bounded worklist.".into(),
+            });
+        }
+    }
+
+    // 3. Lexical loop-nesting, unbounded loops, forced reflow in loops & DOM alloc in loops
+    let mut brace_is_loop: Vec<bool> = Vec::with_capacity(32);
+    let mut loop_depth = 0u64;
+    let mut file_max_loop_depth = 0u64;
+    let mut pending_loop_brace = false;
+    let mut line = 1u64;
+    let mut reflow_in_loops = 0u64;
+    let mut dom_alloc_in_loops = 0u64;
+
+    let mut pos = 0usize;
+    while pos < b.len() {
+        let c = b[pos];
+        if c == b'\n' {
+            line += 1;
+            pos += 1;
+            continue;
+        }
+        if c == b'\'' || c == b'"' || c == b'`' {
+            let q = c;
+            pos += 1;
+            while pos < b.len() {
+                if b[pos] == b'\n' {
+                    line += 1;
+                }
+                if b[pos] == b'\\' {
+                    pos += 2;
+                    continue;
+                }
+                if b[pos] == q {
+                    pos += 1;
+                    break;
+                }
+                pos += 1;
+            }
+            continue;
+        }
+        if c == b'{' {
+            brace_is_loop.push(pending_loop_brace);
+            if pending_loop_brace {
+                loop_depth += 1;
+                if loop_depth > file_max_loop_depth {
+                    file_max_loop_depth = loop_depth;
+                }
+                if loop_depth > report.summary.js_max_loop_depth {
+                    report.summary.js_max_loop_depth = loop_depth;
+                }
+                pending_loop_brace = false;
+            }
+            pos += 1;
+            continue;
+        }
+        if c == b'}' {
+            if let Some(was_loop) = brace_is_loop.pop() {
+                if was_loop {
+                    loop_depth = loop_depth.saturating_sub(1);
+                }
+            }
+            pos += 1;
+            continue;
+        }
+        if is_ident_b(c) {
+            let s = pos;
+            while pos < b.len() && is_ident_b(b[pos]) {
+                pos += 1;
+            }
+            let tok = &clean[s..pos];
+            match tok {
+                "for" | "while" => {
+                    let mut look = pos;
+                    while look < b.len() && b[look].is_ascii_whitespace() {
+                        look += 1;
+                    }
+                    if look < b.len() && b[look] == b'(' {
+                        if let Some(p_end) = find_matching_delim(b, look, b'(', b')') {
+                            let cond = &clean[look + 1..p_end];
+                            let mut after = p_end + 1;
+                            while after < b.len() && b[after].is_ascii_whitespace() {
+                                after += 1;
+                            }
+                            if after < b.len() && b[after] == b'{' {
+                                pending_loop_brace = true;
+                                if is_unbounded_cond(cond) {
+                                    if let Some(bend) = find_matching_delim(b, after, b'{', b'}') {
+                                        let body = &clean[after + 1..bend];
+                                        if !contains_tok(body, "break")
+                                            && !contains_tok(body, "return")
+                                            && !contains_tok(body, "throw")
+                                        {
+                                            report.summary.js_unbounded_loops += 1;
+                                            report.push_diag(BuildOpDiagnostic {
+                                                code: "JS_UNBOUNDED_LOOP",
+                                                severity: BuildOpSeverity::Error,
+                                                target: format!("{label}:{line}"),
+                                                measured: format!("{tok}({cond}) without break/return/throw"),
+                                                remediation: "Replace unbounded loop condition with an explicit monotone iteration cap and guaranteed exit branch.".into(),
+                                            });
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                "do" => {
+                    let mut look = pos;
+                    while look < b.len() && b[look].is_ascii_whitespace() {
+                        look += 1;
+                    }
+                    if look < b.len() && b[look] == b'{' {
+                        pending_loop_brace = true;
+                    }
+                }
+                "getBoundingClientRect"
+                | "getClientRects"
+                | "getBBox"
+                | "getComputedStyle"
+                | "offsetWidth"
+                | "offsetHeight"
+                | "clientWidth"
+                | "clientHeight"
+                | "scrollWidth"
+                | "scrollHeight" => {
+                    if loop_depth > 0 {
+                        reflow_in_loops += 1;
+                    }
+                }
+                "createElement" | "createElementNS" | "innerHTML" => {
+                    if loop_depth > 0 {
+                        dom_alloc_in_loops += 1;
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+        pos += 1;
+    }
+
+    if reflow_in_loops > 0 {
+        report.summary.js_reflow_in_loops += reflow_in_loops;
+        report.push_diag(BuildOpDiagnostic {
+            code: "JS_FORCED_REFLOW_IN_LOOP",
+            severity: BuildOpSeverity::Warn,
+            target: label.to_string(),
+            measured: format!("reflow_reads_in_loops={reflow_in_loops}"),
+            remediation: "Hoist layout/geometry reads before the loop or separate read and write passes to eliminate forced synchronous layout thrashing.".into(),
+        });
+    }
+    if dom_alloc_in_loops > 0 {
+        report.summary.js_dom_alloc_in_loops += dom_alloc_in_loops;
+        report.push_diag(BuildOpDiagnostic {
+            code: "JS_DOM_ALLOC_IN_LOOP",
+            severity: BuildOpSeverity::Info,
+            target: label.to_string(),
+            measured: format!("dom_alloc_sites_in_loops={dom_alloc_in_loops}"),
+            remediation: "Batch loop DOM insertions via DocumentFragment, hoist invariant SVG <defs>, or replace interactive hit-target nodes with a zero-DOM HitIndex.".into(),
+        });
+    }
+    if file_max_loop_depth >= 4 {
+        report.push_diag(BuildOpDiagnostic {
+            code: "JS_DEEP_LOOP_NESTING",
+            severity: BuildOpSeverity::Warn,
+            target: label.to_string(),
+            measured: format!("max_loop_depth={file_max_loop_depth}"),
+            remediation: "Flatten deep nested JS loops (depth >= 4) or move hot inner numerical kernels into SIMD128 WASM.".into(),
+        });
+    }
+}
+
+// =============================================================================
+// 4. WGSL / GLSL Shader Unbounded-Loop & Divergent-Barrier Analyzer
+// =============================================================================
+
+pub fn analyze_shader_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
+    report.summary.shader_files += 1;
+    let clean = strip_comments_keep_newlines(src);
+    let b = clean.as_bytes();
+    let mut brace_is_branch: Vec<bool> = Vec::new();
+    let mut branch_depth = 0u64;
+    let mut pending_branch = false;
+    let mut line = 1u64;
+
+    let mut pos = 0usize;
+    while pos < b.len() {
+        let c = b[pos];
+        if c == b'\n' {
+            line += 1;
+            pos += 1;
+            continue;
+        }
+        if c == b'{' {
+            brace_is_branch.push(pending_branch);
+            if pending_branch {
+                branch_depth += 1;
+                pending_branch = false;
+            }
+            pos += 1;
+            continue;
+        }
+        if c == b'}' {
+            if let Some(was_br) = brace_is_branch.pop() {
+                if was_br {
+                    branch_depth = branch_depth.saturating_sub(1);
+                }
+            }
+            pos += 1;
+            continue;
+        }
+        if is_ident_b(c) {
+            let s = pos;
+            while pos < b.len() && is_ident_b(b[pos]) {
+                pos += 1;
+            }
+            let tok = &clean[s..pos];
+            match tok {
+                "if" | "switch" => {
+                    pending_branch = true;
+                }
+                "loop" => {
+                    let mut look = pos;
+                    while look < b.len() && b[look].is_ascii_whitespace() {
+                        look += 1;
+                    }
+                    if look < b.len() && b[look] == b'{' {
+                        if let Some(bend) = find_matching_delim(b, look, b'{', b'}') {
+                            let body = &clean[look + 1..bend];
+                            if !contains_tok(body, "break") && !contains_tok(body, "return") {
+                                report.summary.shader_unbounded_loops += 1;
+                                report.push_diag(BuildOpDiagnostic {
+                                    code: "SHADER_UNBOUNDED_LOOP",
+                                    severity: BuildOpSeverity::Error,
+                                    target: format!("{label}:{line}"),
+                                    measured: "wgsl loop without break/return".into(),
+                                    remediation: "Add a bounded induction counter and `break` condition to prevent GPU watchdog TDR hangs.".into(),
+                                });
+                            }
+                        }
+                    }
+                }
+                "while" | "for" => {
+                    let mut look = pos;
+                    while look < b.len() && b[look].is_ascii_whitespace() {
+                        look += 1;
+                    }
+                    if look < b.len() && b[look] == b'(' {
+                        if let Some(p_end) = find_matching_delim(b, look, b'(', b')') {
+                            let cond = &clean[look + 1..p_end];
+                            let mut after = p_end + 1;
+                            while after < b.len() && b[after].is_ascii_whitespace() {
+                                after += 1;
+                            }
+                            if after < b.len() && b[after] == b'{' && is_unbounded_cond(cond) {
+                                if let Some(bend) = find_matching_delim(b, after, b'{', b'}') {
+                                    let body = &clean[after + 1..bend];
+                                    if !contains_tok(body, "break") && !contains_tok(body, "return") {
+                                        report.summary.shader_unbounded_loops += 1;
+                                        report.push_diag(BuildOpDiagnostic {
+                                            code: "SHADER_UNBOUNDED_LOOP",
+                                            severity: BuildOpSeverity::Error,
+                                            target: format!("{label}:{line}"),
+                                            measured: format!("{tok}({cond}) without break/return"),
+                                            remediation: "Bound shader loop iterations by a uniform/compile-time constant to prevent GPU TDR hang.".into(),
+                                        });
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                "workgroupBarrier" | "storageBarrier" | "barrier" | "memoryBarrier" => {
+                    if branch_depth > 0 {
+                        report.summary.shader_barrier_in_branch += 1;
+                        report.push_diag(BuildOpDiagnostic {
+                            code: "SHADER_BARRIER_IN_BRANCH",
+                            severity: BuildOpSeverity::Error,
+                            target: format!("{label}:{line}"),
+                            measured: format!("{tok}() at branch_depth={branch_depth}"),
+                            remediation: "Move workgroup/storage barrier to uniform control flow outside non-uniform `if`/`switch` branches to prevent GPU warp deadlock.".into(),
+                        });
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+        pos += 1;
+    }
+}
+
+// =============================================================================
+// 5. Recursive Project BuildOp Entry Point
+// =============================================================================
+
+fn visit_build_op(path: &Path, report: &mut BuildOpReport) -> Result<(), String> {
+    if path.is_dir() {
+        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+        if matches!(name, ".git" | "node_modules" | "target" | "__pycache__" | ".venv") {
+            return Ok(());
+        }
+        let mut entries: Vec<_> = fs::read_dir(path)
+            .map_err(|e| format!("read_dir {}: {e}", path.display()))?
+            .flatten()
+            .map(|e| e.path())
+            .collect();
+        entries.sort();
+        for p in entries {
+            visit_build_op(&p, report)?;
+        }
+        return Ok(());
+    }
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let label = path.display().to_string();
+    match ext.as_str() {
+        "wasm" => {
+            if let Ok(bytes) = fs::read(path) {
+                analyze_wasm_build_op(&bytes, &label, report)?;
+            }
+        }
+        "js" | "mjs" | "cjs" | "jsx" | "ts" | "tsx" => {
+            if let Ok(txt) = fs::read_to_string(path) {
+                report.summary.js_ts_files += 1;
+                analyze_js_build_op(&txt, &label, report);
+            }
+        }
+        "html" | "htm" => {
+            if let Ok(txt) = fs::read_to_string(path) {
+                report.summary.html_files += 1;
+                let lower = txt.to_ascii_lowercase();
+                let mut pos = 0usize;
+                let mut idx = 0usize;
+                while let Some(rel_open) = lower[pos..].find("<script") {
+                    let open_start = pos + rel_open;
+                    let Some(rel_gt) = lower[open_start..].find('>') else {
+                        break;
+                    };
+                    let body_start = open_start + rel_gt + 1;
+                    let Some(rel_close) = lower[body_start..].find("</script>") else {
+                        break;
+                    };
+                    let body_end = body_start + rel_close;
+                    analyze_js_build_op(&txt[body_start..body_end], &format!("{label}#script[{idx}]"), report);
+                    idx += 1;
+                    pos = body_end + "</script>".len();
+                }
+            }
+        }
+        "wgsl" | "glsl" | "vert" | "frag" | "comp" => {
+            if let Ok(txt) = fs::read_to_string(path) {
+                analyze_shader_build_op(&txt, &label, report);
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+pub fn analyze_project_build_op(root: &Path) -> Result<BuildOpReport, String> {
+    let mut report = BuildOpReport::default();
+    visit_build_op(root, &mut report)?;
+    Ok(report)
+}

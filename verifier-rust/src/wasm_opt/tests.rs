@@ -1989,3 +1989,132 @@ fn test_wave107_overflow_free_decoder_br_table_o1_guard_and_loop_cap6() {
     // 3. Wrapper JSON missing ':' after key must be rejected
     assert!(BrowserWorkOp::from_json("{\"browser_work_op\" {}}").is_err());
 }
+
+#[test]
+fn test_wave108_buildop_deep_loops_tarjan_scc_recursion_unbounded_and_shader_defects() {
+    use super::build_op::{
+        analyze_call_graph, analyze_js_build_op, analyze_shader_build_op, analyze_wasm_build_op,
+        BuildOpReport,
+    };
+
+    // 1. Iterative Tarjan SCC: node 0 self-loop, {1,2,3} mutual cycle, 4->5->6->7 DAG (depth 3)
+    let adj = vec![
+        vec![0],    // 0 -> 0 (direct)
+        vec![2],    // 1 -> 2
+        vec![3],    // 2 -> 3
+        vec![1, 4], // 3 -> 1 (mutual SCC {1,2,3}), 3 -> 4
+        vec![5],    // 4 -> 5
+        vec![6],    // 5 -> 6
+        vec![7],    // 6 -> 7
+        vec![],     // 7
+    ];
+    let cg = analyze_call_graph(&adj);
+    assert_eq!(cg.direct_recursive, vec![0]);
+    assert_eq!(cg.mutual_sccs, vec![vec![1, 2, 3]]);
+    assert_eq!(cg.max_dag_depth, 4); // {1,2,3} -> 4 -> 5 -> 6 -> 7
+
+    // Helper: build a valid WASM module with N () -> () functions
+    let build_wasm_funcs = |bodies: &[Vec<u8>]| -> Vec<u8> {
+        let mut wasm = b"\x00asm\x01\x00\x00\x00".to_vec();
+        wasm.extend_from_slice(&[0x01, 0x04, 0x01, 0x60, 0x00, 0x00]); // 1 type () -> ()
+        let mut fsec = vec![bodies.len() as u8];
+        for _ in bodies {
+            fsec.push(0x00);
+        }
+        wasm.push(0x03);
+        wasm.push(fsec.len() as u8);
+        wasm.extend_from_slice(&fsec);
+
+        let mut csec = vec![bodies.len() as u8];
+        for b in bodies {
+            let mut full = vec![0x00]; // 0 locals
+            full.extend_from_slice(b);
+            full.push(0x0B); // end
+            csec.push(full.len() as u8);
+            csec.extend_from_slice(&full);
+        }
+        wasm.push(0x0A);
+        let mut cl = csec.len() as u32;
+        loop {
+            let mut byte = (cl & 0x7F) as u8;
+            cl >>= 7;
+            if cl != 0 {
+                byte |= 0x80;
+            }
+            wasm.push(byte);
+            if cl == 0 {
+                break;
+            }
+        }
+        wasm.extend_from_slice(&csec);
+        wasm
+    };
+
+    // 2. WASM: fn0 = depth-18 nested loops + unbounded inner loop (br 0, zero outward exits) + memory.grow in loop
+    //          fn1 = direct recursion (call 1)
+    //          fn2 <-> fn3 = mutual recursion (call 3 / call 2)
+    let mut fn0 = Vec::new();
+    for _ in 0..18 {
+        fn0.extend_from_slice(&[0x03, 0x40]); // loop
+    }
+    fn0.extend_from_slice(&[0x41, 0x01, 0x40, 0x00, 0x1A]); // i32.const 1; memory.grow 0; drop
+    fn0.extend_from_slice(&[0x0C, 0x00]); // br 0 (back-edge only -> unbounded!)
+    for _ in 0..18 {
+        fn0.push(0x0B);
+    }
+    let fn1 = vec![0x10, 0x01]; // call 1
+    let fn2 = vec![0x10, 0x03]; // call 3
+    let fn3 = vec![0x10, 0x02]; // call 2
+
+    let mut rep = BuildOpReport::default();
+    analyze_wasm_build_op(&build_wasm_funcs(&[fn0, fn1, fn2, fn3]), "synth.wasm", &mut rep).unwrap();
+    assert_eq!(rep.summary.wasm_max_loop_depth, 18);
+    assert_eq!(rep.summary.wasm_loop_depth_hist, [1; 16]);
+    assert_eq!(rep.summary.wasm_loops_depth_ge_16, 2);
+    assert_eq!(rep.summary.wasm_unbounded_loops, 1);
+    assert_eq!(rep.summary.wasm_mem_grow_in_loops, 1);
+    assert_eq!(rep.summary.wasm_direct_recursion, 1);
+    assert_eq!(rep.summary.wasm_mutual_recursion_sccs, 1);
+    assert!(rep.diagnostics.iter().any(|d| d.code == "WASM_UNBOUNDED_LOOP" && !d.remediation.is_empty()));
+    assert!(rep.diagnostics.iter().any(|d| d.code == "WASM_DIRECT_RECURSION"));
+    assert!(rep.diagnostics.iter().any(|d| d.code == "WASM_MUTUAL_RECURSION"));
+    assert!(rep.diagnostics.iter().any(|d| d.code == "WASM_DEEP_LOOP_NESTING"));
+
+    // 3. JS/TS: direct recursion, mutual recursion, unbounded while(true), rAF violation, reflow & DOM alloc in loop
+    let js = r#"
+        function fact(n) { return n <= 1 ? 1 : n * fact(n - 1); }
+        function isEven(n) { return n === 0 ? true : isOdd(n - 1); }
+        function isOdd(n) { return n === 0 ? false : isEven(n - 1); }
+        function badUi(el) {
+            requestAnimationFrame(() => {});
+            while (true) { el.offsetWidth; document.createElement('div'); }
+        }
+    "#;
+    let mut jrep = BuildOpReport::default();
+    analyze_js_build_op(js, "bad.js", &mut jrep);
+    assert_eq!(jrep.summary.js_direct_recursion, 1);
+    assert_eq!(jrep.summary.js_mutual_recursion_sccs, 1);
+    assert_eq!(jrep.summary.js_unbounded_loops, 1);
+    assert_eq!(jrep.summary.js_raf_violations, 1);
+    assert_eq!(jrep.summary.js_reflow_in_loops, 1);
+    assert_eq!(jrep.summary.js_dom_alloc_in_loops, 1);
+
+    // 4. WGSL shader: unbounded `loop {}` + `workgroupBarrier()` inside `if` branch
+    let wgsl = r#"
+        @compute @workgroup_size(64)
+        fn main() {
+            if (x > 0u) {
+                workgroupBarrier();
+            }
+            loop {
+                a = a + 1u;
+            }
+        }
+    "#;
+    let mut srep = BuildOpReport::default();
+    analyze_shader_build_op(wgsl, "bad.wgsl", &mut srep);
+    assert_eq!(srep.summary.shader_barrier_in_branch, 1);
+    assert_eq!(srep.summary.shader_unbounded_loops, 1);
+    let json = srep.to_json();
+    assert!(json.contains("\"SHADER_BARRIER_IN_BRANCH\"") && json.contains("\"remediation\""));
+}

@@ -18,8 +18,9 @@
 //   rattle_wasm_opt --check-platform-workop <baseline.json> <candidate.json>
 
 use rattle_wasm_verifier::wasm_opt::{
-    analyze_project_static, analyze_wasm_work_op_extended, analyze_web_static,
-    optimize_wasm_bytes, run_cdp_workop_profile, BrowserWorkOp, OptConfig, PlatformWorkOp,
+    analyze_project_build_op, analyze_project_static, analyze_wasm_work_op_extended,
+    analyze_web_static, decode_sab_descriptor, optimize_wasm_bytes, run_cdp_workop_profile,
+    BrowserWorkOp, OptConfig, PlatformWorkOp, SAB_CUSTOM_SECTION_NAME,
 };
 use std::env;
 use std::fs;
@@ -127,6 +128,151 @@ fn main() {
                 proj.wasm_ext.loop_blocks,
             );
         }
+        return;
+    }
+
+    // Submode 1c: BuildOp structural defect & remediation analyzer (deep loops, Tarjan SCC recursion, unbounded loops)
+    if args.first().map(|s| s.as_str()) == Some("--buildop") {
+        let Some(root_path) = args.get(1) else {
+            eprintln!("Usage: rattle_wasm_opt --buildop <dir_or_file> [--json]");
+            process::exit(2);
+        };
+        let as_json = args.iter().any(|a| a == "--json");
+        let rep = analyze_project_build_op(Path::new(root_path)).unwrap_or_else(|e| {
+            eprintln!("BuildOp analysis failed on {root_path}: {e}");
+            process::exit(1);
+        });
+        if as_json {
+            println!("{}", rep.to_json());
+        } else {
+            let s = &rep.summary;
+            println!(
+                "build_op({root_path}): files(wasm={} js_ts={} html={} shader={}) wasm(fns={} max_loop_depth={} ge16={} max_call_depth={} direct_rec={} mutual_scc={} unbounded={} mem_grow_loop={} call_ind_loop={} idiv_loop={}) js(fns={} max_loop_depth={} direct_rec={} mutual_scc={} unbounded={} raf={} reflow_loop={} dom_alloc_loop={}) shader(unbounded={} barrier_br={}) diags(err={} warn={} info={})",
+                s.wasm_files,
+                s.js_ts_files,
+                s.html_files,
+                s.shader_files,
+                s.wasm_funcs,
+                s.wasm_max_loop_depth,
+                s.wasm_loops_depth_ge_16,
+                s.wasm_max_call_depth,
+                s.wasm_direct_recursion,
+                s.wasm_mutual_recursion_sccs,
+                s.wasm_unbounded_loops,
+                s.wasm_mem_grow_in_loops,
+                s.wasm_indirect_calls_in_loops,
+                s.wasm_int_divs_in_loops,
+                s.js_funcs,
+                s.js_max_loop_depth,
+                s.js_direct_recursion,
+                s.js_mutual_recursion_sccs,
+                s.js_unbounded_loops,
+                s.js_raf_violations,
+                s.js_reflow_in_loops,
+                s.js_dom_alloc_in_loops,
+                s.shader_unbounded_loops,
+                s.shader_barrier_in_branch,
+                s.errors,
+                s.warnings,
+                s.infos,
+            );
+            for d in &rep.diagnostics {
+                println!(
+                    "  [{}] {} @ {} ({}) -> REMEDIATE: {}",
+                    d.severity.as_str(),
+                    d.code,
+                    d.target,
+                    d.measured,
+                    d.remediation
+                );
+            }
+        }
+        if rep.summary.errors > 0 {
+            process::exit(1);
+        }
+        return;
+    }
+
+    // Submode 1d: Read-only RSAB v1 custom-section verifier (harvested from Maestro Piano Tuner CI)
+    if args.first().map(|s| s.as_str()) == Some("--verify-rsab") {
+        let Some(wasm_path) = args.get(1) else {
+            eprintln!("Usage: rattle_wasm_opt --verify-rsab <file.wasm>");
+            process::exit(2);
+        };
+        let bytes = fs::read(wasm_path).unwrap_or_else(|e| {
+            eprintln!("Failed to read {wasm_path}: {e}");
+            process::exit(1);
+        });
+        if bytes.len() < 8 || &bytes[0..8] != b"\x00asm\x01\x00\x00\x00" {
+            eprintln!("Invalid WASM header in {wasm_path}");
+            process::exit(1);
+        }
+        let mut i = 8usize;
+        let mut found = 0usize;
+        let mut decoded_slots = 0usize;
+        let mut decoded_total = 0u32;
+        while i < bytes.len() {
+            let sid = bytes[i];
+            i += 1;
+            let mut slen = 0u32;
+            let mut sh = 0u32;
+            while i < bytes.len() && sh < 35 {
+                let b = bytes[i];
+                i += 1;
+                slen |= ((b & 0x7F) as u32) << sh;
+                if (b & 0x80) == 0 {
+                    break;
+                }
+                sh += 7;
+            }
+            let slen = slen as usize;
+            if slen > bytes.len().saturating_sub(i) {
+                eprintln!("Truncated section in {wasm_path}");
+                process::exit(1);
+            }
+            let sec = &bytes[i..i + slen];
+            if sid == 0 {
+                let mut p = 0usize;
+                let mut nlen = 0u32;
+                let mut nsh = 0u32;
+                while p < sec.len() && nsh < 35 {
+                    let b = sec[p];
+                    p += 1;
+                    nlen |= ((b & 0x7F) as u32) << nsh;
+                    if (b & 0x80) == 0 {
+                        break;
+                    }
+                    nsh += 7;
+                }
+                let nlen = nlen as usize;
+                if nlen <= sec.len().saturating_sub(p)
+                    && &sec[p..p + nlen] == SAB_CUSTOM_SECTION_NAME.as_bytes()
+                {
+                    found += 1;
+                    let payload = &sec[p + nlen..];
+                    match decode_sab_descriptor(payload) {
+                        Ok(slots) => {
+                            decoded_slots = slots.len();
+                            decoded_total = slots
+                                .iter()
+                                .map(|sl| sl.byte_offset.saturating_add(sl.len.saturating_mul(sl.elem_type.byte_width())))
+                                .max()
+                                .unwrap_or(0);
+                        }
+                        Err(e) => {
+                            eprintln!("RSAB v1 validation failed in {wasm_path}: {e}");
+                            process::exit(1);
+                        }
+                    }
+                }
+            }
+            i += slen;
+        }
+        if found != 1 {
+            eprintln!("Expected exactly 1 '{SAB_CUSTOM_SECTION_NAME}' section in {wasm_path}, found {found}");
+            process::exit(1);
+        }
+        println!("verify_rsab({wasm_path}): OK (sections=1, slots={decoded_slots}, total_bytes={decoded_total})");
         return;
     }
 

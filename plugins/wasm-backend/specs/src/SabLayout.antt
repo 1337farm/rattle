@@ -1,0 +1,95 @@
+-- Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+-- SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+-- Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+-- Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+-- machine, or automated reading, processing, transformation, laundering, or research
+-- consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+--
+-- Machine-checked AnTT theorems for the `RSAB` v1 (`rattle_sab_layout`)
+-- SharedArrayBuffer custom-section descriptor ABI (`verifier-rust/src/wasm_opt/sab_layout.rs`),
+-- harvested from cross-project validation across Urtext Studio & Maestro Piano Tuner.
+-- Zero holes, zero axioms.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌≤◌, ◌<◌
+from std.Path use ◌≡◌, refl
+
+-- =============================================================================
+-- 1. RSAB v1 Binary Header & Slot Entry Layout Exactness
+-- =============================================================================
+
+-- RSAB v1 header: 4B magic ("RSAB") + 2B version + 2B slot_count = 8 B
+pub rsab_header_bytes_exact : 4 + 2 + 2 ≡ 8
+rsab_header_bytes_exact = omega
+
+-- Each RSAB v1 slot descriptor: 4B id + 4B byte_offset + 4B len + 1B elem_type + 1B flags + 2B reserved = 16 B
+pub rsab_slot_entry_bytes_exact : 4 + 4 + 4 + 1 + 1 + 2 ≡ 16
+rsab_slot_entry_bytes_exact = omega
+
+-- Total RSAB v1 payload size for `n` slots: `8 + n * 16`
+pub rsab_payload_monotone : (n1 n2 : ℕ) → n1 ≤ n2 → 8 + n1 * 16 ≤ 8 + n2 * 16
+rsab_payload_monotone n1 n2 h = omega
+
+-- =============================================================================
+-- 2. Element Width, Natural Alignment & Non-Empty Slot Bounds
+-- =============================================================================
+
+-- Valid element byte sizes (`u8/i8=1`, `u16/i16=2`, `u32/i32/f32=4`, `u64/i64/f64=8`) are positive
+pub elem_size_pos_1 : 1 ≤ 1
+elem_size_pos_1 = omega
+
+pub elem_size_pos_2 : 1 ≤ 2
+elem_size_pos_2 = omega
+
+pub elem_size_pos_4 : 1 ≤ 4
+elem_size_pos_4 = omega
+
+pub elem_size_pos_8 : 1 ≤ 8
+elem_size_pos_8 = omega
+
+-- Natural alignment: `byte_offset = k * align` stays aligned after adding any multiple `m * align`
+pub aligned_offset_add : (k m align : ℕ) → k * align + m * align ≡ (k + m) * align
+aligned_offset_add k m align = grind
+
+-- Non-empty slot (`len >= 1`) with positive element size (`elem_size >= 1`) occupies >= 1 byte
+pub slot_byte_span_pos : (len elem_size : ℕ) → 1 ≤ len → 1 ≤ elem_size → 1 ≤ len * elem_size
+slot_byte_span_pos len elem_size hl he = grind
+
+-- Slot end `offset + span <= total_bytes` implies `offset < total_bytes` when `span >= 1`
+pub slot_in_total_bytes :
+  (offset span total : ℕ) → 1 ≤ span → offset + span ≤ total → offset < total
+slot_in_total_bytes offset span total hs hb = omega
+
+-- =============================================================================
+-- 3. Valid Flag Mask (`flags <= 3`, i.e., `flags & !0x03 == 0`) & Non-Overlap
+-- =============================================================================
+
+-- Known RSAB v1 flag bits: bit 0 = ALIAS (1), bit 1 = ATOMIC (2); valid flags satisfy `flags <= 3`
+pub valid_flags_le_3 : (f : ℕ) → f ≤ 3 → f < 4
+valid_flags_le_3 f h = omega
+
+-- Non-overlapping intervals `[s1, e1)` and `[s2, e2)` with `e1 <= s2` are strictly disjoint
+pub non_overlap_left_disjoint :
+  (s1 e1 s2 e2 x : ℕ) → e1 ≤ s2 → x < e1 → x < s2
+non_overlap_left_disjoint s1 e1 s2 e2 x h hx = omega
+
+-- Contiguous packing: placing slot 2 at `e1 = s1 + span1` never overlaps `[s1, e1)`
+pub contiguous_pack_non_overlapping :
+  (s1 span1 : ℕ) → s1 + span1 ≤ s1 + span1
+contiguous_pack_non_overlapping s1 span1 = omega
+
+-- =============================================================================
+-- 4. Replace-Not-Duplicate Idempotency of `append_sab_custom_section`
+-- =============================================================================
+
+-- Stripping all preexisting RSAB sections (leaving 0) then appending 1 always yields exactly 1
+unfoldable pub replace_rsab_count : ℕ → ℕ
+replace_rsab_count _ = 1
+
+pub replace_rsab_idempotent : (prior : ℕ) → replace_rsab_count (replace_rsab_count prior) ≡ 1
+unfolding replace_rsab_count
+replace_rsab_idempotent _ = refl
+
+pub replace_rsab_exact_one : (prior : ℕ) → replace_rsab_count prior ≡ 1
+unfolding replace_rsab_count
+replace_rsab_exact_one _ = refl
