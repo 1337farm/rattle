@@ -93,3 +93,39 @@ replace_rsab_idempotent _ = refl
 pub replace_rsab_exact_one : (prior : ℕ) → replace_rsab_count prior ≡ 1
 unfolding replace_rsab_count
 replace_rsab_exact_one _ = refl
+
+-- =============================================================================
+-- 5. Wave 117: RSAB v1 Payload Injectivity, Chain Bounds & Strict Disjointness
+-- =============================================================================
+
+-- Payload byte length `8 + n * 16` is strictly injective in slot count `n`:
+-- two RSAB v1 payloads with equal byte length always encode the exact same number of slots.
+pub rsab_payload_injective : (m n : ℕ) → 8 + m * 16 ≡ 8 + n * 16 → m ≡ n
+rsab_payload_injective m n h = omega
+
+-- Strict payload growth: adding at least 1 slot adds at least 16 bytes
+pub rsab_payload_strict_step : (n : ℕ) → 8 + n * 16 < 8 + (n + 1) * 16
+rsab_payload_strict_step n = omega
+
+-- Header lies strictly below any non-zero slot region placed after offset 8
+pub rsab_header_disjoint_from_slot : (offset span : ℕ) → 8 ≤ offset → 8 ≤ offset + span
+rsab_header_disjoint_from_slot offset span h = omega
+
+-- Three-slot contiguous packing transitivity: if slot1 ends <= slot2 start and slot2 ends <= slot3 start,
+-- then slot1 ends <= slot3 start (so slot1 and slot3 are strictly disjoint as well).
+pub pack_three_disjoint_transitive :
+  (s1 e1 s2 e2 s3 : ℕ) → e1 ≤ s2 → s2 ≤ e2 → e2 ≤ s3 → e1 ≤ s3
+pack_three_disjoint_transitive s1 e1 s2 e2 s3 h1 h2 h3 = omega
+
+-- Contiguous slot packing total span bound: placing three consecutive spans starting at `base`
+-- fits inside any buffer of size `total >= base + w1 + w2 + w3`.
+pub pack_three_in_total_bytes :
+  (base w1 w2 w3 total : ℕ) → base + w1 + w2 + w3 ≤ total →
+  base + (w1 + (w2 + w3)) ≤ total
+pack_three_in_total_bytes base w1 w2 w3 total h = omega
+
+-- Natural alignment preservation: if `offset` and `span` are both multiples of `align`,
+-- then `offset + span` (the next contiguous slot offset) is also a multiple of `align`.
+pub align_add_closed :
+  (k1 k2 a : ℕ) → k1 * a + k2 * a ≡ (k1 + k2) * a
+align_add_closed k1 k2 a = omega

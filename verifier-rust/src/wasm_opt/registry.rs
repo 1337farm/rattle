@@ -361,6 +361,34 @@ pub fn check_registry(root: &Path) -> Result<(usize, usize, usize), String> {
         }
     }
 
+    // Verify every `antt://wasm_refinement/<Mod>#<thm>` resolves to a real declaration
+    // when the sibling `plugins/wasm-backend/specs/src` directory is present.
+    let antt_src = root
+        .parent()
+        .map(|p| p.join("plugins").join("wasm-backend").join("specs").join("src"));
+    if let Some(asrc) = antt_src.filter(|p| p.is_dir()) {
+        for meta in packs.values() {
+            for pr in &meta.proof_refs {
+                if let Some(rest) = pr.strip_prefix("antt://wasm_refinement/") {
+                    if let Some((mod_name, thm)) = rest.split_once('#') {
+                        let mpath = asrc.join(format!("{mod_name}.antt"));
+                        let txt = fs::read_to_string(&mpath).map_err(|e| {
+                            format!("{}: proof_ref `{pr}` module missing ({e})", meta.id)
+                        })?;
+                        let decl1 = format!("pub {thm} ");
+                        let decl2 = format!("pub {thm}:");
+                        if !txt.contains(&decl1) && !txt.contains(&decl2) {
+                            return Err(format!(
+                                "{}: proof_ref `{pr}` theorem `{thm}` not found in {}.antt",
+                                meta.id, mod_name
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     Ok((packs.len(), fact_ids.len(), rule_codes.len()))
 }
 
