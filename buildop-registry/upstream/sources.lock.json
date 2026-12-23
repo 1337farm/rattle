@@ -36,6 +36,16 @@
       "branch": "feat/wasm-target",
       "base_commit": "3237c1496",
       "verified_at": "2026-12-23"
+    },
+    "cpython": {
+      "repo": "https://github.com/python/cpython",
+      "ref": "main",
+      "verified_at": "2026-12-23"
+    },
+    "webgpu-dawn": {
+      "repo": "https://dawn.googlesource.com/dawn",
+      "ref": "main",
+      "verified_at": "2026-12-23"
     }
   }
 }

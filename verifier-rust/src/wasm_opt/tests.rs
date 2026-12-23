@@ -2248,3 +2248,63 @@ fn test_audit_iteration_json_depth_and_callsite_precision() {
     analyze_python_build_op("x = eval('1+1')\nexec('pass')\n", "bad.py", &mut prep_bad);
     assert_eq!(prep_bad.summary.python_dynamic_eval, 2);
 }
+
+#[test]
+fn test_wave120_spec_ingest_idl_css_pdl() {
+    use super::cdp_workop::parse_json;
+    use super::spec_ingest::{ingest_spec, render_facts_json, to_snake_case, SpecKind};
+
+    assert_eq!(to_snake_case("LayerTree"), "layer_tree");
+    assert_eq!(to_snake_case("setAutoAttach"), "set_auto_attach");
+    assert_eq!(to_snake_case("CSSStyleSheet"), "css_style_sheet");
+    assert!(SpecKind::parse("unknown").is_err());
+
+    let idl = r#"
+        // [AllowShared] interface FakeComment {}
+        /* [CEReactions] interface FakeBlock {} */
+        [Exposed=(Window, Worker, AudioWorklet), AllowShared, RuntimeEnabled=SharedMem]
+        interface AudioData : EventTarget {
+            readonly attribute unsigned long sampleRate;
+        };
+    "#;
+    let idl_facts = ingest_spec(SpecKind::Idl, idl).expect("idl ok");
+    assert_eq!(idl_facts.len(), 1);
+    assert_eq!(idl_facts[0].id, "blink.idl.audio_data");
+    assert_eq!(idl_facts[0].status, "experimental");
+    assert_eq!(idl_facts[0].cost_class, "sab_zero_copy");
+    assert_eq!(idl_facts[0].exposed_in, vec!["AudioWorklet", "Window", "Worker"]);
+    assert_eq!(idl_facts[0].semantic_hash.len(), 16);
+
+    let css = r#"{
+        // layout + compositor
+        "data": [
+            { "name": "offset-width", "layout_trigger": true, /* comment */ },
+            { "name": "transform", "compositor_only": true, "note": "http://example.com /* keep */", },
+        ],
+    }"#;
+    let css_facts = ingest_spec(SpecKind::CssJson5, css).expect("css ok");
+    assert_eq!(css_facts.len(), 2);
+    assert_eq!(css_facts[0].id, "blink.css.offset_width");
+    assert_eq!(css_facts[0].cost_class, "forced_reflow");
+    assert_eq!(css_facts[1].id, "blink.css.transform");
+    assert_eq!(css_facts[1].cost_class, "compositor_thread");
+    assert!(ingest_spec(SpecKind::CssJson5, "/* unterminated").is_err());
+
+    let pdl = r#"
+        # sample
+        experimental domain LayerTree
+            command snapshotCommandLog
+            deprecated event layerTreeDidChange
+    "#;
+    let pdl_facts = ingest_spec(SpecKind::Pdl, pdl).expect("pdl ok");
+    assert_eq!(pdl_facts.len(), 2);
+    assert_eq!(pdl_facts[0].id, "cdp.layer_tree.layer_tree_did_change");
+    assert_eq!(pdl_facts[0].status, "deprecated");
+    assert_eq!(pdl_facts[1].id, "cdp.layer_tree.snapshot_command_log");
+    assert_eq!(pdl_facts[1].status, "experimental");
+    assert!(ingest_spec(SpecKind::Pdl, "command orphan\n").is_err());
+
+    let rendered = render_facts_json(&pdl_facts);
+    let parsed = parse_json(&rendered).expect("rendered json valid");
+    assert!(parsed.get("facts").is_some());
+}

@@ -10,7 +10,7 @@
 // and verifies mathematical invariants across all 7 exported kernels + UrtextWasmEngine bridge.
 
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
@@ -38,7 +38,7 @@ async function testAsync(group, name, fn) {
   }
 }
 
-const bytes = fs.readFileSync(WASM_PATH);
+const bytes = await readFile(WASM_PATH);
 const memory = new WebAssembly.Memory({ initial: 4, maximum: 8, shared: true });
 const { instance } = await WebAssembly.instantiate(bytes, { env: { memory } });
 const ex = instance.exports;

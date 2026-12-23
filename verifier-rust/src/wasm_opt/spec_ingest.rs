@@ -1,0 +1,646 @@
+// Copyright (c) 2026 Daniel White (1337farm)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+// machine, or automated reading, processing, transformation, laundering, or research
+// consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+//! Zero-dependency offline Spec-AST ingestor emitting deterministic `buildop-registry`
+//! `facts.json` snapshots from WebIDL (`.idl`), CSS (`css_properties.json5`), and
+//! Chrome DevTools Protocol (`.pdl`) source specifications.
+//! Reuses `super::registry::fnv1a_hex` and `super::cdp_workop::parse_json`. Zero `.unwrap()`.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
+
+use super::cdp_workop::{parse_json, JsonVal};
+use super::registry::fnv1a_hex;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpecKind {
+    Idl,
+    CssJson5,
+    Pdl,
+}
+
+impl SpecKind {
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s {
+            "idl" => Ok(Self::Idl),
+            "css-json5" => Ok(Self::CssJson5),
+            "pdl" => Ok(Self::Pdl),
+            other => Err(format!(
+                "unknown spec kind `{other}` (expected idl|css-json5|pdl)"
+            )),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Idl => "idl",
+            Self::CssJson5 => "css-json5",
+            Self::Pdl => "pdl",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IngestedFact {
+    pub id: String,
+    pub status: String,
+    pub since: String,
+    pub exposed_in: Vec<String>,
+    pub cost_class: String,
+    pub semantic_hash: String,
+}
+
+fn json_esc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn jstr<'a>(v: &'a JsonVal, key: &str) -> Option<&'a str> {
+    v.get(key).and_then(|x| x.as_str())
+}
+
+fn jbool(v: &JsonVal, key: &str) -> bool {
+    matches!(v.get(key), Some(JsonVal::Bool(true)))
+}
+
+fn make_fact(
+    id: String,
+    status: &str,
+    since: &str,
+    mut exposed_in: Vec<String>,
+    cost_class: &str,
+) -> IngestedFact {
+    let mut uniq = BTreeSet::new();
+    for e in exposed_in.drain(..) {
+        let t = e.trim();
+        if !t.is_empty() {
+            uniq.insert(t.to_string());
+        }
+    }
+    if uniq.is_empty() {
+        uniq.insert("Window".to_string());
+    }
+    let exposed: Vec<String> = uniq.into_iter().collect();
+    let canonical = format!("{}\x1f{}\x1f{}\x1f{}", id, status, exposed.join(","), cost_class);
+    let semantic_hash = fnv1a_hex(canonical.as_bytes());
+    IngestedFact {
+        id,
+        status: status.to_string(),
+        since: since.to_string(),
+        exposed_in: exposed,
+        cost_class: cost_class.to_string(),
+        semantic_hash,
+    }
+}
+
+pub fn to_snake_case(s: &str) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = String::with_capacity(s.len() + 4);
+    for (i, &ch) in chars.iter().enumerate() {
+        if ch == '-' || ch == ' ' || ch == '.' {
+            if !out.ends_with('_') && !out.is_empty() {
+                out.push('_');
+            }
+            continue;
+        }
+        if ch.is_ascii_uppercase() {
+            let prev_is_lower_or_digit =
+                i > 0 && (chars[i - 1].is_ascii_lowercase() || chars[i - 1].is_ascii_digit());
+            let next_is_lower = i + 1 < chars.len() && chars[i + 1].is_ascii_lowercase();
+            let prev_is_upper = i > 0 && chars[i - 1].is_ascii_uppercase();
+            if i > 0 && !out.ends_with('_') && (prev_is_lower_or_digit || (prev_is_upper && next_is_lower)) {
+                out.push('_');
+            }
+            out.push(ch.to_ascii_lowercase());
+        } else {
+            out.push(ch.to_ascii_lowercase());
+        }
+    }
+    out
+}
+
+fn strip_c_comments(input: &str, allow_single_quote: bool) -> Result<String, String> {
+    let b = input.as_bytes();
+    let n = b.len();
+    let mut out = Vec::with_capacity(n);
+    let mut i = 0usize;
+    let mut quote: u8 = 0;
+
+    while i < n {
+        let c = b[i];
+        if quote != 0 {
+            if c == b'\\' && i + 1 < n {
+                if allow_single_quote && quote == b'\'' && b[i + 1] == b'\'' {
+                    out.push(b'\'');
+                } else {
+                    out.push(b'\\');
+                    out.push(b[i + 1]);
+                }
+                i += 2;
+                continue;
+            }
+            if c == quote {
+                quote = 0;
+                out.push(b'"');
+                i += 1;
+                continue;
+            }
+            if allow_single_quote && quote == b'\'' && c == b'"' {
+                out.push(b'\\');
+                out.push(b'"');
+                i += 1;
+                continue;
+            }
+            out.push(c);
+            i += 1;
+            continue;
+        }
+        if c == b'"' || (allow_single_quote && c == b'\'') {
+            quote = c;
+            out.push(b'"');
+            i += 1;
+            continue;
+        }
+        if c == b'/' && i + 1 < n && b[i + 1] == b'/' {
+            i += 2;
+            while i < n && b[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if c == b'/' && i + 1 < n && b[i + 1] == b'*' {
+            i += 2;
+            let mut closed = false;
+            while i + 1 < n {
+                if b[i] == b'\n' {
+                    out.push(b'\n');
+                }
+                if b[i] == b'*' && b[i + 1] == b'/' {
+                    i += 2;
+                    closed = true;
+                    break;
+                }
+                i += 1;
+            }
+            if !closed {
+                return Err("unterminated block comment".into());
+            }
+            continue;
+        }
+        out.push(c);
+        i += 1;
+    }
+    Ok(String::from_utf8_lossy(&out).into_owned())
+}
+
+fn strip_trailing_commas(input: &str) -> String {
+    let b = input.as_bytes();
+    let n = b.len();
+    let mut out = Vec::with_capacity(n);
+    let mut i = 0usize;
+    let mut in_str = false;
+
+    while i < n {
+        let c = b[i];
+        if in_str {
+            out.push(c);
+            if c == b'\\' && i + 1 < n {
+                out.push(b[i + 1]);
+                i += 2;
+                continue;
+            }
+            if c == b'"' {
+                in_str = false;
+            }
+            i += 1;
+            continue;
+        }
+        if c == b'"' {
+            in_str = true;
+            out.push(c);
+            i += 1;
+            continue;
+        }
+        if c == b',' {
+            let mut j = i + 1;
+            while j < n && b[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if j < n && (b[j] == b'}' || b[j] == b']') {
+                i += 1;
+                continue;
+            }
+        }
+        out.push(c);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+// =============================================================================
+// 1. WebIDL (.idl) Parser
+// =============================================================================
+
+struct IdlExtAttr {
+    name: String,
+    args: Vec<String>,
+}
+
+fn parse_idl_ext_attrs(raw: &str) -> Vec<IdlExtAttr> {
+    let mut attrs = Vec::new();
+    let mut cur = String::new();
+    let mut paren_depth = 0usize;
+    let mut parts = Vec::new();
+
+    for ch in raw.chars() {
+        match ch {
+            '(' => {
+                paren_depth += 1;
+                cur.push(ch);
+            }
+            ')' => {
+                paren_depth = paren_depth.saturating_sub(1);
+                cur.push(ch);
+            }
+            ',' if paren_depth == 0 => {
+                parts.push(cur.trim().to_string());
+                cur.clear();
+            }
+            _ => cur.push(ch),
+        }
+    }
+    if !cur.trim().is_empty() {
+        parts.push(cur.trim().to_string());
+    }
+
+    for part in parts {
+        if let Some((k, v)) = part.split_once('=') {
+            let key = k.trim().to_string();
+            let val = v.trim();
+            let inner = val
+                .strip_prefix('(')
+                .and_then(|s| s.strip_suffix(')'))
+                .unwrap_or(val);
+            let args: Vec<String> = inner
+                .split(',')
+                .map(|x| x.trim().to_string())
+                .filter(|x| !x.is_empty())
+                .collect();
+            attrs.push(IdlExtAttr { name: key, args });
+        } else {
+            let key = part
+                .split_once('(')
+                .map(|(k, _)| k.trim())
+                .unwrap_or(part.trim())
+                .to_string();
+            if !key.is_empty() {
+                attrs.push(IdlExtAttr {
+                    name: key,
+                    args: Vec::new(),
+                });
+            }
+        }
+    }
+    attrs
+}
+
+fn parse_webidl(input: &str) -> Result<Vec<IngestedFact>, String> {
+    let cleaned = strip_c_comments(input, false)
+        .map_err(|e| format!("webidl: {e}"))?;
+    let mut out = Vec::new();
+    let mut pending_attrs: Vec<IdlExtAttr> = Vec::new();
+
+    let b = cleaned.as_bytes();
+    let n = b.len();
+    let mut i = 0usize;
+
+    while i < n {
+        if b[i].is_ascii_whitespace() {
+            i += 1;
+            continue;
+        }
+        if b[i] == b'[' {
+            let start = i + 1;
+            let mut depth = 1usize;
+            i += 1;
+            while i < n && depth > 0 {
+                if b[i] == b'[' {
+                    depth += 1;
+                } else if b[i] == b']' {
+                    depth -= 1;
+                }
+                i += 1;
+            }
+            if depth != 0 {
+                return Err("webidl: unterminated extended attribute '['".into());
+            }
+            let raw = &cleaned[start..i - 1];
+            pending_attrs.extend(parse_idl_ext_attrs(raw));
+            continue;
+        }
+        // Check for `interface`, `partial interface`, or `interface mixin`
+        let rest = &cleaned[i..];
+        let iface_rest = rest
+            .strip_prefix("partial interface ")
+            .or_else(|| rest.strip_prefix("interface mixin "))
+            .or_else(|| rest.strip_prefix("interface "));
+        if let Some(after) = iface_rest {
+            let name_trimmed = after.trim_start();
+            let name_end = name_trimmed
+                .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .unwrap_or(name_trimmed.len());
+            let iface_name = &name_trimmed[..name_end];
+            if !iface_name.is_empty() {
+                let mut exposed = Vec::new();
+                let mut status = "standard";
+                let mut cost_class = "webidl_interface";
+                for a in &pending_attrs {
+                    match a.name.as_str() {
+                        "Exposed" => exposed.extend(a.args.iter().cloned()),
+                        "RuntimeEnabled" => status = "experimental",
+                        "CEReactions" => cost_class = "dom_reaction_overhead",
+                        "AllowShared" => cost_class = "sab_zero_copy",
+                        "Transferable" => cost_class = "zero_copy_transfer",
+                        _ => {}
+                    }
+                }
+                let id = format!("blink.idl.{}", to_snake_case(iface_name));
+                out.push(make_fact(id, status, "WebIDL-2", exposed, cost_class));
+                pending_attrs.clear();
+                // Skip to end of statement (`;` or `{ ... }`)
+                let mut brace_depth = 0usize;
+                while i < n {
+                    if b[i] == b'{' {
+                        brace_depth += 1;
+                    } else if b[i] == b'}' {
+                        brace_depth = brace_depth.saturating_sub(1);
+                        if brace_depth == 0 {
+                            i += 1;
+                            break;
+                        }
+                    } else if b[i] == b';' && brace_depth == 0 {
+                        i += 1;
+                        break;
+                    }
+                    i += 1;
+                }
+                continue;
+            }
+        }
+        // Any other non-whitespace token clears stale attributes only at `;` / `}`
+        if b[i] == b';' || b[i] == b'}' {
+            pending_attrs.clear();
+        }
+        i += 1;
+    }
+
+    Ok(out)
+}
+
+// =============================================================================
+// 2. CSS css_properties.json5 Parser
+// =============================================================================
+
+fn parse_css_json5(input: &str) -> Result<Vec<IngestedFact>, String> {
+    let no_comments = strip_c_comments(input, true)
+        .map_err(|e| format!("css-json5: {e}"))?;
+    let clean = strip_trailing_commas(&no_comments);
+    let root = parse_json(&clean).map_err(|e| format!("css-json5: {e}"))?;
+
+    let items = match &root {
+        JsonVal::Arr(a) => a.as_slice(),
+        JsonVal::Obj(_) => match root.get("data") {
+            Some(JsonVal::Arr(a)) => a.as_slice(),
+            _ => return Err("css-json5: expected top-level array or object with `data` array".into()),
+        },
+        _ => return Err("css-json5: unexpected root JSON value".into()),
+    };
+
+    let mut out = Vec::new();
+    for entry in items {
+        let Some(name) = jstr(entry, "name") else {
+            continue;
+        };
+        let prop = to_snake_case(name);
+        if prop.is_empty() {
+            continue;
+        }
+        let explicit_cost = jstr(entry, "cost_class");
+        let cost_class = if jbool(entry, "layout_trigger")
+            || jbool(entry, "layout_dependent")
+            || explicit_cost == Some("forced_reflow")
+        {
+            "forced_reflow"
+        } else if jbool(entry, "paint_trigger")
+            || jbool(entry, "paint_only")
+            || explicit_cost == Some("paint_invalidation")
+        {
+            "paint_invalidation"
+        } else if jbool(entry, "compositor_only")
+            || jbool(entry, "compositor")
+            || jbool(entry, "is_compositable")
+            || explicit_cost == Some("compositor_thread")
+        {
+            "compositor_thread"
+        } else {
+            "paint_invalidation"
+        };
+
+        let status = if jstr(entry, "status") == Some("deprecated") {
+            "deprecated"
+        } else if jstr(entry, "runtime_flag").is_some() {
+            "experimental"
+        } else {
+            "standard"
+        };
+        let since = if cost_class == "compositor_thread" {
+            "CSS-3"
+        } else {
+            "CSS-2"
+        };
+        out.push(make_fact(
+            format!("blink.css.{prop}"),
+            status,
+            since,
+            vec!["Window".to_string()],
+            cost_class,
+        ));
+    }
+
+    Ok(out)
+}
+
+// =============================================================================
+// 3. CDP .pdl Parser
+// =============================================================================
+
+fn parse_pdl(input: &str) -> Result<Vec<IngestedFact>, String> {
+    let mut out = Vec::new();
+    let mut current_domain: Option<String> = None;
+    let mut domain_exp = false;
+    let mut domain_dep = false;
+    let mut pending_exp = false;
+    let mut pending_dep = false;
+
+    for raw_line in input.lines() {
+        let trimmed = raw_line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if trimmed == "experimental" {
+            pending_exp = true;
+            continue;
+        }
+        if trimmed == "deprecated" {
+            pending_dep = true;
+            continue;
+        }
+
+        let mut line = trimmed;
+        let mut inline_exp = false;
+        let mut inline_dep = false;
+        loop {
+            if let Some(r) = line.strip_prefix("experimental ") {
+                inline_exp = true;
+                line = r.trim_start();
+            } else if let Some(r) = line.strip_prefix("deprecated ") {
+                inline_dep = true;
+                line = r.trim_start();
+            } else {
+                break;
+            }
+        }
+
+        if let Some(rest) = line.strip_prefix("domain ") {
+            let name = rest.split_whitespace().next().unwrap_or("");
+            if !name.is_empty() {
+                current_domain = Some(name.to_string());
+                domain_exp = pending_exp || inline_exp;
+                domain_dep = pending_dep || inline_dep;
+                pending_exp = false;
+                pending_dep = false;
+            }
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("command ") {
+            let Some(ref dom) = current_domain else {
+                return Err(format!("pdl: `command` declared before any `domain`: {trimmed}"));
+            };
+            let name = rest.split_whitespace().next().unwrap_or("");
+            if !name.is_empty() {
+                let is_dep = domain_dep || pending_dep || inline_dep;
+                let is_exp = domain_exp || pending_exp || inline_exp;
+                let status = if is_dep {
+                    "deprecated"
+                } else if is_exp {
+                    "experimental"
+                } else {
+                    "standard"
+                };
+                out.push(make_fact(
+                    format!("cdp.{}.{}", to_snake_case(dom), to_snake_case(name)),
+                    status,
+                    "CDP-1.3",
+                    vec!["Browser".to_string()],
+                    "cdp_command",
+                ));
+            }
+            pending_exp = false;
+            pending_dep = false;
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("event ") {
+            let Some(ref dom) = current_domain else {
+                return Err(format!("pdl: `event` declared before any `domain`: {trimmed}"));
+            };
+            let name = rest.split_whitespace().next().unwrap_or("");
+            if !name.is_empty() {
+                let is_dep = domain_dep || pending_dep || inline_dep;
+                let is_exp = domain_exp || pending_exp || inline_exp;
+                let status = if is_dep {
+                    "deprecated"
+                } else if is_exp {
+                    "experimental"
+                } else {
+                    "standard"
+                };
+                out.push(make_fact(
+                    format!("cdp.{}.{}", to_snake_case(dom), to_snake_case(name)),
+                    status,
+                    "CDP-1.3",
+                    vec!["Browser".to_string()],
+                    "cdp_event",
+                ));
+            }
+            pending_exp = false;
+            pending_dep = false;
+            continue;
+        }
+    }
+
+    Ok(out)
+}
+
+// =============================================================================
+// 4. Public API & Deterministic JSON Renderer
+// =============================================================================
+
+pub fn ingest_spec(kind: SpecKind, input: &str) -> Result<Vec<IngestedFact>, String> {
+    let raw = match kind {
+        SpecKind::Idl => parse_webidl(input)?,
+        SpecKind::CssJson5 => parse_css_json5(input)?,
+        SpecKind::Pdl => parse_pdl(input)?,
+    };
+    let mut map: BTreeMap<String, IngestedFact> = BTreeMap::new();
+    for fact in raw {
+        map.insert(fact.id.clone(), fact);
+    }
+    Ok(map.into_values().collect())
+}
+
+pub fn render_facts_json(facts: &[IngestedFact]) -> String {
+    let mut out = String::from("{\n  \"facts\": [\n");
+    for (idx, f) in facts.iter().enumerate() {
+        let exposed: Vec<String> = f
+            .exposed_in
+            .iter()
+            .map(|e| format!("\"{}\"", json_esc(e)))
+            .collect();
+        out.push_str(&format!(
+            "    {{\n      \"id\": \"{}\",\n      \"status\": \"{}\",\n      \"since\": \"{}\",\n      \"exposed_in\": [{}],\n      \"cost_class\": \"{}\",\n      \"semantic_hash\": \"{}\"\n    }}{}\n",
+            json_esc(&f.id),
+            json_esc(&f.status),
+            json_esc(&f.since),
+            exposed.join(", "),
+            json_esc(&f.cost_class),
+            json_esc(&f.semantic_hash),
+            if idx + 1 < facts.len() { "," } else { "" }
+        ));
+    }
+    out.push_str("  ]\n}\n");
+    out
+}
+
+pub fn ingest_spec_file(kind: SpecKind, path: &Path) -> Result<(usize, String), String> {
+    let txt = fs::read_to_string(path)
+        .map_err(|e| format!("read {}: {e}", path.display()))?;
+    let facts = ingest_spec(kind, &txt)?;
+    let count = facts.len();
+    Ok((count, render_facts_json(&facts)))
+}

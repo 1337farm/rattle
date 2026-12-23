@@ -356,12 +356,33 @@ pub fn check_registry(root: &Path) -> Result<(usize, usize, usize), String> {
             if jstr(f, "status").is_none() {
                 return Err(format!("{}: fact `{fid}` missing string `status`", meta.id));
             }
+            let sh = jstr(f, "semantic_hash")
+                .ok_or_else(|| format!("{}: fact `{fid}` missing string `semantic_hash`", meta.id))?;
+            if sh.len() != 16
+                || !sh.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            {
+                return Err(format!(
+                    "{}: fact `{fid}` invalid `semantic_hash` `{sh}` (expected 16 lowercase hex chars)",
+                    meta.id
+                ));
+            }
         }
         for r in &meta.rules_raw {
             let code = jstr(r, "code")
                 .ok_or_else(|| format!("{}: rule missing string `code`", meta.id))?;
             if !rule_codes.insert(code.to_string()) {
                 return Err(format!("duplicate rule code `{code}` (in `{}`)", meta.id));
+            }
+            let sev = jstr(r, "severity")
+                .ok_or_else(|| format!("{}: rule `{code}` missing string `severity`", meta.id))?;
+            if severity_rank(sev) == 0 {
+                return Err(format!(
+                    "{}: rule `{code}` invalid severity `{sev}` (expected Info|Warn|Error)",
+                    meta.id
+                ));
+            }
+            if jstr(r, "remediation").map(|s| s.trim().is_empty()).unwrap_or(true) {
+                return Err(format!("{}: rule `{code}` missing non-empty `remediation`", meta.id));
             }
         }
     }

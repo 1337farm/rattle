@@ -21,7 +21,7 @@ Shared, versioned, zero-dependency context cache of BuildOp facts, rules, lifecy
 - `upstream/sources.lock.json` — Pinned upstream spec references (provenance only).
 - `schema/` — Declarative contracts for packs, facts, rules, and profiles.
 - `packs/languages/` — Host-agnostic language packs (`wasm`, `ecmascript`, `typescript`, `rust`, `rattle`, `python`, `shaders`).
-- `packs/runtimes/` — Engine/JIT/host packs (`chromium/nonstandard`, `nodejs`).
+- `packs/runtimes/` — Engine/JIT/host packs (`chromium/blink`, `chromium/cdp`, `chromium/nonstandard`, `chromium/v8`, `cpython`, `nodejs`, `webgpu-dawn` — 18 packs, 54 facts, 22 rules total).
 - `packs/contracts/` — Cross-language invariants (`zero-raf`, `rsab-v1`, `workop-abi`, `zero-dep`).
 - `profiles/` — Project compositions pinned deterministically left-to-right.
 

@@ -195,6 +195,57 @@ fn main() {
             }
         }
     }
+    if args.first().map(|s| s.as_str()) == Some("--ingest-spec") {
+        let (Some(kind_s), Some(in_path)) = (args.get(1), args.get(2)) else {
+            eprintln!("Usage: rattle_wasm_opt --ingest-spec <idl|css-json5|pdl> <path> [--out <file>]");
+            std::process::exit(2);
+        };
+        let mut out_path: Option<String> = None;
+        let mut i = 3usize;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--out" => {
+                    out_path = args.get(i + 1).cloned();
+                    i += 2;
+                }
+                _ => i += 1,
+            }
+        }
+        let kind = match rattle_wasm_verifier::wasm_opt::SpecKind::parse(kind_s) {
+            Ok(k) => k,
+            Err(e) => {
+                eprintln!("ingest-spec: FAIL: {e}");
+                std::process::exit(2);
+            }
+        };
+        match rattle_wasm_verifier::wasm_opt::ingest_spec_file(kind, std::path::Path::new(in_path)) {
+            Ok((count, json)) => {
+                if let Some(op) = out_path {
+                    let target = std::path::Path::new(&op);
+                    if let Some(parent) = target.parent() {
+                        if !parent.as_os_str().is_empty() {
+                            if let Err(e) = std::fs::create_dir_all(parent) {
+                                eprintln!("ingest-spec: FAIL create_dir_all: {e}");
+                                std::process::exit(1);
+                            }
+                        }
+                    }
+                    if let Err(e) = std::fs::write(target, json) {
+                        eprintln!("ingest-spec: FAIL write: {e}");
+                        std::process::exit(1);
+                    }
+                    println!("ingested {}: {in_path} -> {op} ({count} facts)", kind.as_str());
+                } else {
+                    print!("{json}");
+                }
+                return;
+            }
+            Err(e) => {
+                eprintln!("ingest-spec: FAIL: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
     if args.first().map(|s| s.as_str()) == Some("--registry-diff") {
         let (old_p, new_p) = match (args.get(1), args.get(2)) {
             (Some(a), Some(b)) => (a, b),

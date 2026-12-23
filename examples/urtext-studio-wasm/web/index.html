@@ -2705,21 +2705,26 @@ V2:
         return cands.length ? cands : [[{ s: 0, fret: Math.max(0, midi - 64 - capo), midi }]];
       }
       const results = [];
-      function backtrack(idx, usedMask, cur) {
-        if (results.length >= 12) return;
-        if (idx === pitches.length) { results.push(cur.slice()); return; }
+      const stack = [{ idx: 0, usedMask: 0, cur: [] }];
+      while (stack.length > 0 && results.length < 12) {
+        const { idx, usedMask, cur } = stack.pop();
+        if (idx === pitches.length) {
+          results.push(cur);
+          continue;
+        }
         const midi = pitches[idx].midi;
-        for (let s = 5; s >= 0; s--) {
+        for (let s = 0; s <= 5; s++) {
           if (usedMask & (1 << s)) continue;
           const fret = midi - (GUITAR_STRINGS[s] + capo);
           if (fret >= 0 && fret <= 14) {
-            cur.push({ s, fret, midi });
-            backtrack(idx + 1, usedMask | (1 << s), cur);
-            cur.pop();
+            stack.push({
+              idx: idx + 1,
+              usedMask: usedMask | (1 << s),
+              cur: cur.concat({ s, fret, midi }),
+            });
           }
         }
       }
-      backtrack(0, 0, []);
       if (results.length === 0) {
         return [pitches.map((p, i) => {
           const s = clamp(5 - i, 0, 5);
@@ -8038,12 +8043,8 @@ V2:
     if (state.waitMode) setWaitTargetAtBeat(beat);
   }
 
-  function interpolateBeatPosition(beat) {
-    return engraver.interpolateBeatPosition(beat);
-  }
-
   function updateCursorAtBeat(beat, allowAutoTurn = true) {
-    const pt = interpolateBeatPosition(beat);
+    const pt = engraver.interpolateBeatPosition(beat);
     if (!pt) return;
 
     if (allowAutoTurn && state.autoTurn && pt.pageIdx !== state.currentPage) {
@@ -8386,20 +8387,14 @@ V2:
     });
 
     // Always test black keys FIRST so they remain strictly on top for taps & glissandos
+    const keyByEl = new Map();
+    for (const k of blackEls) keyByEl.set(k.el, k);
+    for (const k of whiteEls) keyByEl.set(k.el, k);
     const keyAtPoint = (clientX, clientY) => {
-      for (const k of blackEls) {
-        const r = k.el.getBoundingClientRect();
-        if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
-          return k;
-        }
-      }
-      for (const k of whiteEls) {
-        const r = k.el.getBoundingClientRect();
-        if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
-          return k;
-        }
-      }
-      return null;
+      const el = document.elementFromPoint(clientX, clientY);
+      if (!el) return null;
+      const keyEl = el.closest('.k-black, .k-white');
+      return keyEl ? (keyByEl.get(keyEl) || null) : null;
     };
 
     const pressEl = (el) => {

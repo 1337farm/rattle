@@ -469,10 +469,15 @@
   }
 
   function collectMeiLayerTokens(node, toks) {
-    for (const child of Array.from(node.children)) {
+    const stack = Array.from(node.children).reverse();
+    while (stack.length > 0) {
+      const child = stack.pop();
       const tag = child.localName;
       if (tag === 'beam' || tag === 'tuplet' || tag === 'bTrem' || tag === 'fTrem' || tag === 'layer') {
-        collectMeiLayerTokens(child, toks);
+        const nested = child.children;
+        for (let i = nested.length - 1; i >= 0; i--) {
+          stack.push(nested[i]);
+        }
         continue;
       }
       if (tag === 'graceGrp') continue;
