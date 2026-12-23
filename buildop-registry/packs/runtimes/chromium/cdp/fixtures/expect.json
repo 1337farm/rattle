@@ -1,0 +1,14 @@
+{
+  "cases": [
+    {
+      "name": "auto_attach_flattened",
+      "input": "Target.setAutoAttach({autoAttach:true,flatten:true})",
+      "expect_present": "CDP_MULTI_TARGET"
+    },
+    {
+      "name": "main_frame_only",
+      "input": "Tracing.start({})",
+      "expect_absent": "CDP_MULTI_TARGET"
+    }
+  ]
+}

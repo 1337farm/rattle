@@ -1,0 +1,37 @@
+{
+  "facts": [
+    {
+      "id": "v8.trace.gc",
+      "status": "standard",
+      "since": "V8-10",
+      "exposed_in": [
+        "Window",
+        "Worker"
+      ],
+      "cost_class": "gc_pause",
+      "semantic_hash": "853bcbd2c6f0b2cf"
+    },
+    {
+      "id": "v8.trace.wasm",
+      "status": "standard",
+      "since": "V8-10",
+      "exposed_in": [
+        "Window",
+        "Worker"
+      ],
+      "cost_class": "wasm_exec",
+      "semantic_hash": "e29944ef722234c7"
+    },
+    {
+      "id": "v8.trace.ic_stats",
+      "status": "nonstandard",
+      "since": "V8-10",
+      "exposed_in": [
+        "Window",
+        "Worker"
+      ],
+      "cost_class": "inline_cache_deopt",
+      "semantic_hash": "5b76559c1e4f1b7b"
+    }
+  ]
+}

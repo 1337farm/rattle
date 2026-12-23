@@ -1,0 +1,12 @@
+{
+  "rules": [
+    {
+      "code": "CDP_MULTI_TARGET",
+      "severity": "Info",
+      "triggers": [
+        "cdp.target.set_auto_attach"
+      ],
+      "remediation": "Use flattened Target.setAutoAttach so Workers, AudioWorklets, and OOPIFs are included in traces."
+    }
+  ]
+}

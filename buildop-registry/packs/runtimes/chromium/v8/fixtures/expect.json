@@ -1,0 +1,14 @@
+{
+  "cases": [
+    {
+      "name": "v8_gc_trace_enabled",
+      "input": "disabled-by-default-v8.gc",
+      "expect_present": "V8_GC_PRESSURE"
+    },
+    {
+      "name": "zero_alloc_hot_path",
+      "input": "typed_array.subarray()",
+      "expect_absent": "V8_GC_PRESSURE"
+    }
+  ]
+}

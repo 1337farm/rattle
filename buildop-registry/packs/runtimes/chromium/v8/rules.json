@@ -1,0 +1,12 @@
+{
+  "rules": [
+    {
+      "code": "V8_GC_PRESSURE",
+      "severity": "Warn",
+      "triggers": [
+        "v8.trace.gc"
+      ],
+      "remediation": "Eliminate per-event heap allocations in hot paths; reuse typed arrays and SAB slots."
+    }
+  ]
+}

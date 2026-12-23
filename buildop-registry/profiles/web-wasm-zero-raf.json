@@ -10,6 +10,8 @@
     "runtimes/chromium/nonstandard",
     "contracts/zero-raf",
     "contracts/rsab-v1",
-    "contracts/workop-abi"
+    "contracts/workop-abi",
+    "runtimes/chromium/v8",
+    "runtimes/chromium/cdp"
   ]
 }

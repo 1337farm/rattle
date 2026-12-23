@@ -1,0 +1,24 @@
+{
+  "facts": [
+    {
+      "id": "cdp.target.set_auto_attach",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": [
+        "Browser"
+      ],
+      "cost_class": "multi_target_tracing",
+      "semantic_hash": "eca8dbc5ae71ab7f"
+    },
+    {
+      "id": "cdp.layer_tree.snapshot_command_log",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": [
+        "Window"
+      ],
+      "cost_class": "skia_raster_telemetry",
+      "semantic_hash": "ae8c104edc834750"
+    }
+  ]
+}

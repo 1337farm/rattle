@@ -648,7 +648,16 @@ impl WsCdpClient {
             .unwrap_or(JsonVal::Null))
     }
 
+    fn enable_auto_attach(&mut self) {
+        // Attach to Workers, AudioWorklets, and OOPIFs in flattened CDP mode.
+        let _ = self.call(
+            "Target.setAutoAttach",
+            "{\"autoAttach\":true,\"waitForDebuggerOnStart\":false,\"flatten\":true}",
+        );
+    }
+
     fn start_tracing(&mut self, categories: &str) -> Result<(), String> {
+        self.enable_auto_attach();
         self.trace_events.clear();
         self.tracing_complete = false;
         let params = format!(
@@ -1377,7 +1386,7 @@ pub fn run_cdp_workop_profile(
         "{\"callCount\":true,\"detailed\":false}",
     )?;
     let _ = cdp.call("HeapProfiler.startSampling", "{\"samplingInterval\":32768}")?;
-    cdp.start_tracing("devtools.timeline,v8.execute,disabled-by-default-v8.gc")?;
+    cdp.start_tracing("devtools.timeline,v8.execute,v8.wasm,disabled-by-default-v8.gc,disabled-by-default-v8.ic_stats")?;
 
     let heap_pre = cdp.call("Runtime.getHeapUsage", "{}")?;
     let pre = metrics_map(&mut cdp)?;
@@ -1462,7 +1471,7 @@ pub fn run_cdp_workop_profile(
 
     if live_probe {
         let _ = cdp.call("CSS.startRuleUsageTracking", "{}")?;
-        cdp.start_tracing("devtools.timeline,blink,cc,disabled-by-default-v8.gc")?;
+        cdp.start_tracing("devtools.timeline,blink,cc,v8.wasm,disabled-by-default-v8.gc,disabled-by-default-v8.ic_stats")?;
         let pre_b = metrics_map(&mut cdp)?;
         let _ = cdp.eval_js(JS_HOOK_INSTALL, false)?;
         let _ = cdp.eval_js(
