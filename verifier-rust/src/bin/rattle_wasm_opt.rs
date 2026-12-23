@@ -8,21 +8,51 @@
 //
 // Standalone, reusable, application-agnostic Rattle WASM bare-metal optimizer CLI.
 // Usage:
-//   rattle_wasm_opt <input.wasm> <output.wasm>
-//   rattle_wasm_opt --in-place <file.wasm>
+//   rattle_wasm_opt [--slots <manifest>] <input.wasm> <output.wasm>
+//   rattle_wasm_opt [--slots <manifest>] --in-place <file.wasm>
 
+use rattle_wasm_verifier::wasm_opt::sab_layout::{
+    append_sab_custom_section, pack_slots, parse_manifest,
+};
 use rattle_wasm_verifier::wasm_opt::{optimize_wasm_bytes, OptConfig};
 use std::env;
 use std::fs;
 use std::process;
 
 fn main() {
-    let args: Vec<String> = env::args().skip(1).collect();
-    let (in_path, out_path) = match args.as_slice() {
-        [flag, path] if flag == "--in-place" || flag == "-i" => (path.as_str(), path.as_str()),
-        [inp, outp] => (inp.as_str(), outp.as_str()),
+    let raw_args: Vec<String> = env::args().skip(1).collect();
+    let mut slots_path: Option<String> = None;
+    let mut positional: Vec<String> = Vec::new();
+    let mut in_place = false;
+
+    let mut i = 0;
+    while i < raw_args.len() {
+        match raw_args[i].as_str() {
+            "--slots" => {
+                i += 1;
+                if i >= raw_args.len() {
+                    eprintln!("Missing path after --slots");
+                    process::exit(2);
+                }
+                slots_path = Some(raw_args[i].clone());
+            }
+            "--in-place" | "-i" => {
+                in_place = true;
+            }
+            other if other.starts_with('-') => {
+                eprintln!("Unknown flag: {other}");
+                process::exit(2);
+            }
+            other => positional.push(other.to_string()),
+        }
+        i += 1;
+    }
+
+    let (in_path, out_path) = match (in_place, positional.as_slice()) {
+        (true, [path]) => (path.as_str(), path.as_str()),
+        (false, [inp, outp]) => (inp.as_str(), outp.as_str()),
         _ => {
-            eprintln!("Usage: rattle_wasm_opt <input.wasm> <output.wasm> | --in-place <file.wasm>");
+            eprintln!("Usage: rattle_wasm_opt [--slots <manifest>] <input.wasm> <output.wasm> | --in-place <file.wasm>");
             process::exit(2);
         }
     };
@@ -33,10 +63,37 @@ fn main() {
     });
 
     let cfg = OptConfig::default();
-    let (optimized, rep) = optimize_wasm_bytes(&input, &cfg).unwrap_or_else(|e| {
+    let (mut optimized, rep) = optimize_wasm_bytes(&input, &cfg).unwrap_or_else(|e| {
         eprintln!("Optimization failed: {e}");
         process::exit(1);
     });
+
+    let mut slot_summary = String::new();
+    if let Some(sp) = slots_path.as_deref() {
+        let mtext = fs::read_to_string(sp).unwrap_or_else(|e| {
+            eprintln!("Failed to read slots manifest {sp}: {e}");
+            process::exit(1);
+        });
+        let decls = parse_manifest(&mtext).unwrap_or_else(|e| {
+            eprintln!("Invalid slots manifest {sp}: {e}");
+            process::exit(1);
+        });
+        let desc = pack_slots(&decls).unwrap_or_else(|e| {
+            eprintln!("RSAB slot packing failed for {sp}: {e}");
+            process::exit(1);
+        });
+        optimized = append_sab_custom_section(&optimized, &desc.entries).unwrap_or_else(|e| {
+            eprintln!("Failed to append rattle_sab_layout custom section: {e}");
+            process::exit(1);
+        });
+        slot_summary = format!(
+            " | rsab_v1={} slots ({}B packed, pad={}B, +{}B section)",
+            desc.entries.len(),
+            desc.total_bytes,
+            desc.padding_bytes,
+            optimized.len() - rep.output_bytes,
+        );
+    }
 
     fs::write(out_path, &optimized).unwrap_or_else(|e| {
         eprintln!("Failed to write {out_path}: {e}");
@@ -44,7 +101,7 @@ fn main() {
     });
 
     println!(
-        "rattle_wasm_opt: {} -> {} bytes ({:+} B, {:.1}% saved) | memarg_folds={} (simd={}) simd_opt(cf={} id={} sign={} splat={} shuf={} logic={}) consts_pooled={} (zero_init={}) set_get_tee={} dead_locals={} dead_funcs={} types_dedup={} locals_coalesced={} dead_stores={} local_props={} assoc_folds={} self_ops={} cf_folds={} div_p2={} fdiv_p2={} unused_blk={} renum={} (-{}B) intr={}",
+        "rattle_wasm_opt: {} -> {} bytes ({:+} B, {:.1}% saved) | memarg_folds={} (simd={}) simd_opt(cf={} id={} sign={} splat={} shuf={} logic={}) consts_pooled={} (zero_init={}) set_get_tee={} dead_locals={} dead_funcs={} types_dedup={} locals_coalesced={} dead_stores={} local_props={} assoc_folds={} self_ops={} cf_folds={} div_p2={} fdiv_p2={} unused_blk={} renum={} (-{}B) intr={}{}",
         rep.input_bytes,
         rep.output_bytes,
         -rep.bytes_saved(),
@@ -75,5 +132,6 @@ fn main() {
         rep.locals_renumbered,
         rep.renumber_bytes_saved,
         rep.intrinsics_lowered,
+        slot_summary,
     );
 }

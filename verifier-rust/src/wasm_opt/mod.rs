@@ -13,6 +13,7 @@
 mod codec;
 mod ir;
 mod passes;
+pub mod sab_layout;
 mod sections;
 #[cfg(test)]
 mod tests;
@@ -137,7 +138,13 @@ pub fn optimize_wasm_bytes(input: &[u8], cfg: &OptConfig) -> Result<(Vec<u8>, Op
         i += slen;
         if sid == 0 {
             collect_intrinsics_from_name_section(&payload, &mut intrinsic_map);
-            if cfg.strip_custom {
+            let mut npos = 0usize;
+            let is_sab_layout = read_uleb32(&payload, &mut npos)
+                .ok()
+                .and_then(|nlen| payload.get(npos..npos + nlen as usize))
+                .map(|nb| nb == sab_layout::SAB_SECTION_NAME.as_bytes())
+                .unwrap_or(false);
+            if cfg.strip_custom && !is_sab_layout {
                 report.custom_sections_stripped += 1;
                 continue;
             }
