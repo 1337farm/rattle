@@ -494,8 +494,6 @@
   .note-group.active-note .notehead-shape { fill: #d97706 !important; }
   .note-group.wait-target .notehead-shape { fill: #e05a4f !important; }
   .note-group.hit-note .notehead-shape { fill: #2fb380 !important; }
-  .measure-hit { fill: transparent; cursor: pointer; pointer-events: all; -webkit-tap-highlight-color: transparent; }
-  .measure-hit:hover { fill: rgba(200, 138, 59, 0.07); }
   .svg-noninteractive { pointer-events: none; }
 
   /* Floating Note Tooltip */
@@ -4461,6 +4459,7 @@ V2:
         svg.setAttribute('width', String(Math.round(pageW_sp * sp)));
         svg.setAttribute('height', String(Math.round(pageH_sp * sp)));
         svg.setAttribute('shape-rendering', 'geometricPrecision');
+        svg.setAttribute('data-page', String(pageIdx));
         sheet.appendChild(svg);
         pageSvgs.push(svg);
 
@@ -4594,13 +4593,11 @@ V2:
         }, headerG).textContent = `— ${pageIdx + 1} / ${pages.length} —`;
 
         // Strict back-to-front z-order layers:
-        // 1. measureHitLayer (lowest interactive layer — never overlaps notes!)
-        // 2. notationLayer   (staves, clefs, beams, barlines, rests, dynamics — pointer-events: none)
-        // 3. slurLayer       (cubic-Bézier slurs — pointer-events: none)
-        // 4. noteLayer       (interactive noteheads + generous hit targets — strictly ON TOP of measures/slurs!)
-        // 5. overlayLayer    (debug skylines/springs/beziers — pointer-events: none)
-        // 6. cursorLayer     (playhead bar — strictly ON TOP, pointer-events: none)
-        const measureHitLayer = el('g', { class: 'measure-hit-layer' }, svg);
+        // 1. notationLayer   (staves, clefs, beams, barlines, rests, dynamics — pointer-events: none)
+        // 2. slurLayer       (cubic-Bézier slurs — pointer-events: none)
+        // 3. noteLayer       (interactive noteheads + generous hit targets — strictly ON TOP of measures/slurs!)
+        // 4. overlayLayer    (debug skylines/springs/beziers — pointer-events: none)
+        // 5. cursorLayer     (playhead bar — strictly ON TOP, pointer-events: none)
         const notationLayer = el('g', { class: 'notation-layer svg-noninteractive' }, svg);
         const slurLayer = el('g', { class: 'slur-layer svg-noninteractive' }, svg);
         pageSlurLayers.push(slurLayer);
@@ -4828,13 +4825,6 @@ V2:
             const mW = m.minW * rodScale + m.elasticW * springScale;
             const mStartX = mx;
             const mEndX = mx + mW;
-
-            el('rect', {
-              class: 'measure-hit',
-              x: mStartX, y: yStaff1 - 1.5,
-              width: mW, height: (sysBotY - yStaff1) + 3.0,
-              'data-measure': m.mIdx
-            }, measureHitLayer);
 
             this.measureRects.push({
               measureIdx: m.mIdx, pageIdx, x: mStartX, y: yStaff1, w: mW, h: sysBotY - yStaff1,
@@ -7925,11 +7915,22 @@ V2:
     activeNoteIds.clear();
     activeCursorPage = -1;
 
-    container.querySelectorAll('.measure-hit').forEach(rect => {
-      rect.addEventListener('click', () => {
-        const mIdx = parseInt(rect.getAttribute('data-measure'), 10);
-        const mr = engraver.measureRects.find(x => x.measureIdx === mIdx);
-        if (mr) jumpToBeat(mr.startBeat);
+    container.querySelectorAll('svg[data-page]').forEach(svg => {
+      const pageIdx = parseInt(svg.getAttribute('data-page'), 10);
+      svg.addEventListener('click', (e) => {
+        const r = svg.getBoundingClientRect();
+        const vb = svg.viewBox && svg.viewBox.baseVal;
+        if (!vb || r.width <= 0 || r.height <= 0) return;
+        const sx = vb.x + ((e.clientX - r.left) / r.width) * vb.width;
+        const sy = vb.y + ((e.clientY - r.top) / r.height) * vb.height;
+        const rects = engraver.measureRects;
+        for (let i = 0; i < rects.length; i++) {
+          const mr = rects[i];
+          if (mr.pageIdx === pageIdx && sx >= mr.x && sx <= mr.x + mr.w && sy >= mr.y - 1.5 && sy <= mr.y + mr.h + 1.5) {
+            jumpToBeat(mr.startBeat);
+            return;
+          }
+        }
       });
     });
 

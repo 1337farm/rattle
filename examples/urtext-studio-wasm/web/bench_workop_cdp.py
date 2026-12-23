@@ -91,8 +91,13 @@ def run_isolated_round(chrome: str, port: int) -> dict:
                 "Runtime.evaluate",
                 {
                     "expression": (
-                        "(() => { const r = window.__urtextAudit.runEngraverAudit(); "
-                        "return { passed: r.passedRuns, total: r.totalRuns, elapsedMs: r.elapsedMs }; })()"
+                        "(() => { "
+                        "const _orig = document.createElementNS.bind(document); "
+                        "const _tags = Object.create(null); let _ops = 0; "
+                        "document.createElementNS = (ns, tag) => { _ops++; _tags[tag] = (_tags[tag] || 0) + 1; return _orig(ns, tag); }; "
+                        "const r = window.__urtextAudit.runEngraverAudit(); "
+                        "document.createElementNS = _orig; "
+                        "return { passed: r.passedRuns, total: r.totalRuns, elapsedMs: r.elapsedMs, domAllocOps: _ops, domTags: _tags }; })()"
                     ),
                     "returnByValue": True,
                 },
@@ -114,8 +119,10 @@ def run_isolated_round(chrome: str, port: int) -> dict:
                 "total": val.get("total", 0),
                 "elapsedMs": float(val.get("elapsedMs", 0.0)),
                 "work_op_dom": {
+                    "alloc_ops": int(val.get("domAllocOps", 0)),
                     "alloc_bytes": heap_delta,
                     "domain": [recalc_delta, layout_delta, nodes_delta, listeners_delta],
+                    "tags": val.get("domTags", {}),
                 },
                 "raw_post": {
                     "RecalcStyleCount": int(post.get("RecalcStyleCount", 0)),
@@ -149,7 +156,7 @@ def main() -> int:
         print(
             f"  round {idx + 1}/{args.rounds}: {r['passed']}/{r['total']} "
             f"({r['elapsedMs']:.1f} ms, {rate:.0f}/s) | "
-            f"WorkOp.dom[recalc={d[0]} layout={d[1]} nodes={d[2]:+d} listeners={d[3]:+d}] "
+            f"WorkOp.dom[ops={r['work_op_dom']['alloc_ops']} recalc={d[0]} layout={d[1]} nodes={d[2]:+d} listeners={d[3]:+d}] "
             f"heap_delta={r['work_op_dom']['alloc_bytes']} B"
         )
 
@@ -158,6 +165,7 @@ def main() -> int:
     med_layout = int(statistics.median(r["work_op_dom"]["domain"][1] for r in rounds))
     med_nodes = int(statistics.median(r["work_op_dom"]["domain"][2] for r in rounds))
     med_listeners = int(statistics.median(r["work_op_dom"]["domain"][3] for r in rounds))
+    med_ops = int(statistics.median(r["work_op_dom"]["alloc_ops"] for r in rounds))
     med_heap = int(statistics.median(r["work_op_dom"]["alloc_bytes"] for r in rounds))
     total = rounds[0]["total"]
     med_rate = (total / (med_ms / 1000.0)) if med_ms > 0 else 0.0
@@ -169,6 +177,7 @@ def main() -> int:
         "median_elapsed_ms": round(med_ms, 2),
         "median_tests_per_sec": round(med_rate, 1),
         "median_work_op_dom": {
+            "alloc_ops": med_ops,
             "alloc_bytes": med_heap,
             "domain": [med_recalc, med_layout, med_nodes, med_listeners],
             "domain_labels": ["RecalcStyleCount", "LayoutCount", "Nodes", "JSEventListeners"],
@@ -177,7 +186,7 @@ def main() -> int:
     }
     print(
         f"MEDIAN ({args.rounds} isolated rounds): {med_ms:.1f} ms ({med_rate:.0f}/s) | "
-        f"WorkOp.dom[recalc={med_recalc} layout={med_layout} nodes={med_nodes:+d} listeners={med_listeners:+d}] "
+        f"WorkOp.dom[ops={med_ops} recalc={med_recalc} layout={med_layout} nodes={med_nodes:+d} listeners={med_listeners:+d}] "
         f"heap_delta={med_heap} B"
     )
     if args.json:
