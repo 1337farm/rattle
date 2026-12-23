@@ -773,12 +773,13 @@
     }
 
     register(plugin) {
-      if (!plugin || !plugin.id || typeof plugin.renderVoice !== 'function') {
+      const pid = plugin && plugin.id != null ? String(plugin.id).trim() : '';
+      if (!pid || typeof plugin.renderVoice !== 'function') {
         throw new Error('Synth plugin requires { id, name, renderVoice(params) }');
       }
-      this._plugins.set(plugin.id, {
-        id: String(plugin.id),
-        name: String(plugin.name || plugin.id),
+      this._plugins.set(pid, {
+        id: pid,
+        name: String(plugin.name || pid),
         category: String(plugin.category || 'custom'),
         renderVoice: plugin.renderVoice,
       });
@@ -789,6 +790,7 @@
 
     unregister(id) {
       const ok = this._plugins.delete(id);
+      if (!ok) return false;
       if (this._activeId === id) this._activeId = 'auto';
       for (const [si, pid] of this._partOverrides.entries()) {
         if (pid === id) this._partOverrides.delete(si);
@@ -842,6 +844,7 @@
     }
 
     clearPartOverrides() {
+      if (this._partOverrides.size === 0) return;
       this._partOverrides.clear();
       this._emit();
     }
