@@ -773,13 +773,30 @@ pub fn analyze_wasm_build_op(wasm: &[u8], label: &str, report: &mut BuildOpRepor
                     }
                 }
                 0xFB => {
-                    // WASM GC prefix: count struct/array allocations in loops.
+                    // WASM GC prefix: decode exact immediate arities & count allocs in loops.
                     let sub = read_uleb32(body, &mut c)?;
-                    if matches!(sub, 0..=7) {
-                        let _ = read_uleb32(body, &mut c)?;
-                        if loop_depth > 0 {
-                            report.summary.wasm_gc_alloc_in_loops += 1;
+                    match sub {
+                        0 | 1 | 6 | 7 => {
+                            let _ = read_uleb32(body, &mut c)?;
+                            if loop_depth > 0 {
+                                report.summary.wasm_gc_alloc_in_loops += 1;
+                            }
                         }
+                        8..=10 => {
+                            let _ = read_uleb32(body, &mut c)?;
+                            let _ = read_uleb32(body, &mut c)?;
+                            if loop_depth > 0 {
+                                report.summary.wasm_gc_alloc_in_loops += 1;
+                            }
+                        }
+                        2..=5 | 17 => {
+                            let _ = read_uleb32(body, &mut c)?;
+                            let _ = read_uleb32(body, &mut c)?;
+                        }
+                        11..=14 | 16 => {
+                            let _ = read_uleb32(body, &mut c)?;
+                        }
+                        _ => {}
                     }
                 }
                 0xFC => {

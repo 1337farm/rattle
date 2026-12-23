@@ -211,6 +211,30 @@ fn is_ident(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_' || b == b'$'
 }
 
+fn is_call_site(src: &str, name: &str) -> bool {
+    let sb = src.as_bytes();
+    let nb = name.as_bytes();
+    if nb.is_empty() || nb.len() > sb.len() {
+        return false;
+    }
+    let mut i = 0usize;
+    while i + nb.len() <= sb.len() {
+        if &sb[i..i + nb.len()] == nb {
+            let before_ok = i == 0 || !is_ident(sb[i - 1]);
+            let after = i + nb.len();
+            if before_ok {
+                let is_call = (after < sb.len() && sb[after] == b'(')
+                    || (after + 1 < sb.len() && sb[after] == b':' && sb[after + 1] == b':');
+                if is_call {
+                    return true;
+                }
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
 fn contains_tok(src: &str, tok: &str) -> bool {
     let sb = src.as_bytes();
     let tb = tok.as_bytes();
@@ -349,7 +373,11 @@ fn analyze_brace_lang(
         }
         tp = pos + "#[cfg(test)]".len();
     }
-    let in_test = |pos: usize| test_ranges.iter().any(|&(s, e)| pos >= s && pos <= e);
+    let is_test_file = !is_rattle
+        && (label.ends_with("tests.rs")
+            || label.ends_with("_test.rs")
+            || label.contains("/tests/"));
+    let in_test = |pos: usize| is_test_file || test_ranges.iter().any(|&(s, e)| pos >= s && pos <= e);
 
     // Collect `fn name(...) { ... }` definitions and bodies.
     let mut funcs: Vec<(String, usize, usize)> = Vec::new();
@@ -403,13 +431,8 @@ fn analyze_brace_lang(
         let body = &masked[*start..*end];
         let mut callees = BTreeSet::new();
         for (callee_name, &callee_idx) in &name_to_idx {
-            if contains_tok(body, callee_name) {
-                // Quick call-site guard: name followed by `(` or `::`.
-                let pat1 = format!("{callee_name}(");
-                let pat2 = format!("{callee_name}::");
-                if body.contains(&pat1) || body.contains(&pat2) {
-                    callees.insert(callee_idx);
-                }
+            if is_call_site(body, callee_name) {
+                callees.insert(callee_idx);
             }
         }
         adj[idx] = callees.into_iter().collect();
@@ -669,8 +692,7 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
             .join("\n");
         let mut callees = BTreeSet::new();
         for (cname, &cidx) in &name_to_idx {
-            let pat = format!("{cname}(");
-            if body.contains(&pat) && contains_tok(&body, cname) {
+            if is_call_site(&body, cname) {
                 callees.insert(cidx);
             }
         }
