@@ -41,4 +41,8 @@ test("FrameGovernor demotes on sustained pressure, compensates overshoot, and ho
   const rmGov = createFrameGovernor({ initialHz: 120, reducedMotion: true });
   assert.equal(rmGov.targetHz, 60);
   assert.equal(rmGov.record(0.1, 8.0, 99999), 60);
+
+  ovGov.reset();
+  assert.equal(ovGov.emaWorkMs, 0);
+  assert.equal(ovGov.emaOvershootMs, 0);
 });

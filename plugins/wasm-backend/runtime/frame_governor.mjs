@@ -120,5 +120,14 @@ export function createFrameGovernor({ initialHz = 90, reducedMotion = false } = 
       lastDelay = clamped;
       return clamped;
     },
+
+    reset() {
+      lastChangeMs = -Infinity;
+      lastDelay = budget;
+      emaWork = 0;
+      emaOvershoot = 0;
+      slowCount = 0;
+      promoteStreak = 0;
+    },
   };
 }
