@@ -17,6 +17,9 @@
 //   rattle_wasm_opt --check-browser-workop <baseline.json> <candidate.json>
 //   rattle_wasm_opt --check-platform-workop <baseline.json> <candidate.json>
 
+use rattle_wasm_verifier::wasm_opt::sab_layout::{
+    append_sab_custom_section, pack_slots, parse_manifest,
+};
 use rattle_wasm_verifier::wasm_opt::{
     analyze_project_build_op, analyze_project_static, analyze_wasm_work_op_extended,
     analyze_web_static, decode_rsab_payload, optimize_wasm_bytes, run_cdp_workop_profile,
@@ -594,18 +597,31 @@ fn main() {
     }
 
     // Default mode: WASM optimizer
-    let work_op_json = args.iter().any(|a| a == "--work-op-json");
-    let positional: Vec<&str> = args
-        .iter()
-        .filter(|a| a.as_str() != "--work-op-json")
-        .map(|s| s.as_str())
-        .collect();
+    let mut work_op_json = false;
+    let mut slots_path: Option<&str> = None;
+    let mut positional: Vec<&str> = Vec::new();
+    let mut idx = 0usize;
+    while idx < args.len() {
+        match args[idx].as_str() {
+            "--work-op-json" => work_op_json = true,
+            "--slots" => {
+                idx += 1;
+                let Some(sp) = args.get(idx) else {
+                    eprintln!("Missing path after --slots");
+                    process::exit(2);
+                };
+                slots_path = Some(sp.as_str());
+            }
+            other => positional.push(other),
+        }
+        idx += 1;
+    }
 
     let (in_path, out_path) = match positional.as_slice() {
         [flag, path] if *flag == "--in-place" || *flag == "-i" => (*path, *path),
         [inp, outp] => (*inp, *outp),
         _ => {
-            eprintln!("Usage: rattle_wasm_opt <input.wasm> <output.wasm> [--work-op-json] | --in-place <file.wasm> | --analyze-web <file.html> [--json] | --analyze-project <dir> [--json] | --profile-cdp <index.html> [--calibrate-model] [--json <out.json>] | --check-browser-workop <base.json> <cand.json> | --check-platform-workop <base.json> <cand.json>");
+            eprintln!("Usage: rattle_wasm_opt [--slots <manifest>] <input.wasm> <output.wasm> [--work-op-json] | --in-place <file.wasm> | --analyze-web <file.html> [--json] | --analyze-project <dir> [--json] | --profile-cdp <index.html> [--calibrate-model] [--json <out.json>] | --check-browser-workop <base.json> <cand.json> | --check-platform-workop <base.json> <cand.json>");
             process::exit(2);
         }
     };
@@ -616,10 +632,29 @@ fn main() {
     });
 
     let cfg = OptConfig::default();
-    let (optimized, rep) = optimize_wasm_bytes(&input, &cfg).unwrap_or_else(|e| {
+    let (mut optimized, rep) = optimize_wasm_bytes(&input, &cfg).unwrap_or_else(|e| {
         eprintln!("Optimization failed: {e}");
         process::exit(1);
     });
+
+    if let Some(sp) = slots_path {
+        let manifest_text = fs::read_to_string(sp).unwrap_or_else(|e| {
+            eprintln!("Failed to read slots manifest {sp}: {e}");
+            process::exit(1);
+        });
+        let decls = parse_manifest(&manifest_text).unwrap_or_else(|e| {
+            eprintln!("Invalid slots manifest {sp}: {e}");
+            process::exit(1);
+        });
+        let desc = pack_slots(&decls).unwrap_or_else(|e| {
+            eprintln!("Failed to pack RSAB v1 slots from {sp}: {e}");
+            process::exit(1);
+        });
+        optimized = append_sab_custom_section(&optimized, &desc.entries).unwrap_or_else(|e| {
+            eprintln!("Failed to attach RSAB v1 custom section: {e}");
+            process::exit(1);
+        });
+    }
 
     fs::write(out_path, &optimized).unwrap_or_else(|e| {
         eprintln!("Failed to write {out_path}: {e}");
