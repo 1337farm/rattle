@@ -152,7 +152,7 @@ jobs:
 
       - name: Run standalone Rattle DOM & SAB runtime tests (Node.js)
         if: env.RUN_RUNTIME == 'true'
-        run: node --test plugins/wasm-backend/runtime/dom_runtime.test.mjs plugins/wasm-backend/runtime/rsab_runtime.test.mjs
+        run: node --test plugins/wasm-backend/runtime/dom_runtime.test.mjs plugins/wasm-backend/runtime/rsab_runtime.test.mjs plugins/wasm-backend/runtime/frame_governor.test.mjs
 
       - name: Run generic Rattle WASM verifier & optimizer tests in V8
         if: env.RUN_RUST == 'true'
