@@ -400,6 +400,7 @@ def render_dsl_and_inspect(cdp: SimpleCDP, dsl: str) -> dict:
         featherRit: document.querySelectorAll('#score-viewport svg polygon[data-beam-style="feather-rit"]').length,
         pedNotches: document.querySelectorAll('#score-viewport svg path[data-ped-notches]').length,
         polygons: document.querySelectorAll('#score-viewport svg polygon').length,
+        beamCount: document.querySelectorAll('#score-viewport svg polygon').length + Array.from(document.querySelectorAll('#score-viewport svg path[data-beam-count]')).reduce((a, p) => a + (parseInt(p.getAttribute('data-beam-count'), 10) || 0), 0),
         paths: document.querySelectorAll('#score-viewport svg path').length,
         lines: document.querySelectorAll('#score-viewport svg line').length,
         hasTr: allTexts.includes('tr'),
@@ -609,8 +610,8 @@ V1:
         beam_34 = beam_68.replace("time: 6/8", "time: 3/4")
         r_b68 = render_dsl_and_inspect(cdp, beam_68)
         r_b34 = render_dsl_and_inspect(cdp, beam_34)
-        if not r_b68.get("ok") or not r_b34.get("ok") or r_b68["polygons"] != 2 or r_b34["polygons"] != 3:
-            failures.append(f"META[metric_beaming_68_vs_34]: 6/8_beams={r_b68.get('polygons')} (exp 2), 3/4_beams={r_b34.get('polygons')} (exp 3)")
+        if not r_b68.get("ok") or not r_b34.get("ok") or r_b68["beamCount"] != 2 or r_b34["beamCount"] != 3:
+            failures.append(f"META[metric_beaming_68_vs_34]: 6/8_beams={r_b68.get('beamCount')} (exp 2), 3/4_beams={r_b34.get('beamCount')} (exp 3)")
         else:
             print("[META] Metric beaming sensitivity (6/8 = 2 groups [3+3] vs 3/4 = 3 groups [2+2+2]): PASS")
 

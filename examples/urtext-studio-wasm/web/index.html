@@ -4584,8 +4584,46 @@ V2:
               }
             };
           };
+          // Wave 100: Batch plain beams & beamed stems into 1 <path fill="..." fill-rule="nonzero"> per fill per system
+          const createFillBatcher = () => {
+            const groups = new Map();
+            return {
+              addQuad(x0, y0, x1, y1, x2, y2, x3, y3, fill, isBeam = false) {
+                let g = groups.get(fill);
+                if (!g) { g = { d: '', beams: 0 }; groups.set(fill, g); }
+                g.d += 'M' + f3(x0) + ' ' + f3(y0) + 'L' + f3(x1) + ' ' + f3(y1) + 'L' + f3(x2) + ' ' + f3(y2) + 'L' + f3(x3) + ' ' + f3(y3) + 'Z';
+                if (isBeam) g.beams++;
+              },
+              addStem(noteX, noteY, tipY, stemDir, baseDur, sw, fill) {
+                const isHalf = baseDur === 2;
+                const xMax = isHalf ? HEAD_HALF.xMax : HEAD_SOLID.xMax;
+                const yTan = isHalf ? HEAD_HALF.yTan : HEAD_SOLID.yTan;
+                const embed = isHalf ? 0.08 : 0.16;
+                if (stemDir === -1) {
+                  const xOut = noteX + xMax, xIn = xOut - sw;
+                  const yStartOut = noteY + yTan, yStartIn = yStartOut + embed;
+                  this.addQuad(xOut, yStartOut, xOut, tipY, xIn, tipY, xIn, yStartIn, fill);
+                  return xOut;
+                } else {
+                  const xOut = noteX - xMax, xIn = xOut + sw;
+                  const yStartOut = noteY - yTan, yStartIn = yStartOut - embed;
+                  this.addQuad(xOut, yStartOut, xOut, tipY, xIn, tipY, xIn, yStartIn, fill);
+                  return xOut;
+                }
+              },
+              flush(parent) {
+                for (const [fill, g] of groups) {
+                  const attrs = { d: g.d, fill, 'fill-rule': 'nonzero' };
+                  if (g.beams > 0) attrs['data-beam-count'] = String(g.beams);
+                  el('path', attrs, parent);
+                }
+                groups.clear();
+              }
+            };
+          };
           const staffLineBatch = createLineBatcher();
           const barLineBatch = createLineBatcher();
+          const sysFillBatch = createFillBatcher();
 
           // Draw Staff Lines & stamp into direct pixel guard
           const drawFiveLineStaff = (sy, clefName = score.meta.clef) => {
@@ -4855,7 +4893,7 @@ V2:
                       const anchorNote = item.ev.layoutNotes[0];
                       const hy = evSy(item.ev) + (8 - evPos(item.ev, anchorNote.pos)) * 0.5;
                       const ndir = hy < ty ? 1 : -1;
-                      GLYPHS.stem(sysG, ix, hy, ty, ndir, item.ev.baseDur, stemW, ink);
+                      sysFillBatch.addStem(ix, hy, ty, ndir, item.ev.baseDur, stemW, ink);
                     }
                     const halfBt = beamThick * 0.5;
                     el('polygon', {
@@ -4951,17 +4989,20 @@ V2:
                       beamedTipY.set(item.ev.id, ty);
                       const anchorNote = dir === -1 ? item.ev.layoutNotes[0] : item.ev.layoutNotes[item.ev.layoutNotes.length - 1];
                       const hy = sy + (8 - anchorNote.pos) * 0.5;
-                      GLYPHS.stem(sysG, ix, hy, ty, dir, item.ev.baseDur, stemW, ink);
+                      sysFillBatch.addStem(ix, hy, ty, dir, item.ev.baseDur, stemW, ink);
                     }
 
                     // Primary beam polygon (flush with outer stem edges)
                     const bt = -beamThick * dir; // extends inward toward noteheads
-                    const polyAttrs = {
-                      points: `${f3(xOutFirst)},${f3(y0)} ${f3(xOutLast)},${f3(y1)} ${f3(xOutLast)},${f3(y1 + bt)} ${f3(xOutFirst)},${f3(y0 + bt)}`,
-                      fill: ink
-                    };
-                    if (feather) polyAttrs['data-beam-style'] = 'feather-' + feather;
-                    el('polygon', polyAttrs, sysG);
+                    if (feather) {
+                      el('polygon', {
+                        points: `${f3(xOutFirst)},${f3(y0)} ${f3(xOutLast)},${f3(y1)} ${f3(xOutLast)},${f3(y1 + bt)} ${f3(xOutFirst)},${f3(y0 + bt)}`,
+                        fill: ink,
+                        'data-beam-style': 'feather-' + feather
+                      }, sysG);
+                    } else {
+                      sysFillBatch.addQuad(xOutFirst, y0, xOutLast, y1, xOutLast, y1 + bt, xOutFirst, y0 + bt, ink, true);
+                    }
                     pageGuard.addSegment(xOutFirst, y0 + bt * 0.5, xOutLast, y1 + bt * 0.5, beamThick * 0.5, 'beam');
 
                     if (feather) {
@@ -4998,12 +5039,15 @@ V2:
                               : (sxA + (i === grp.length - 1 || subDivBreakNext ? -0.88 : 0.88));
                             const syA = y0 + slope * (sxA - xOutFirst) + btOff;
                             const syB = y0 + slope * (sxB - xOutFirst) + btOff;
-                            const pAttr = {
-                              points: `${f3(sxA)},${f3(syA)} ${f3(sxB)},${f3(syB)} ${f3(sxB)},${f3(syB + bt * 0.86)} ${f3(sxA)},${f3(syA + bt * 0.86)}`,
-                              fill: ink
-                            };
-                            if (bl.dur >= 32) pAttr['data-beam-level'] = String(bl.dur);
-                            el('polygon', pAttr, sysG);
+                            if (bl.dur >= 32) {
+                              el('polygon', {
+                                points: `${f3(sxA)},${f3(syA)} ${f3(sxB)},${f3(syB)} ${f3(sxB)},${f3(syB + bt * 0.86)} ${f3(sxA)},${f3(syA + bt * 0.86)}`,
+                                fill: ink,
+                                'data-beam-level': String(bl.dur)
+                              }, sysG);
+                            } else {
+                              sysFillBatch.addQuad(sxA, syA, sxB, syB, sxB, syB + bt * 0.86, sxA, syA + bt * 0.86, ink, true);
+                            }
                           }
                         }
                       }
@@ -5222,13 +5266,13 @@ V2:
                     if (nPos < 0) {
                       for (let lp = -2; lp >= nPos; lp -= 2) {
                         const ly = curSy + (8 - lp) * 0.5;
-                        el('line', { x1: nx - ledLeftExt, y1: ly, x2: nx + ledExt, y2: ly, stroke: staffColor, 'stroke-width': ledgerLineW }, ng);
+                        barLineBatch.add(nx - ledLeftExt, ly, nx + ledExt, ly, staffColor, ledgerLineW);
                         pageGuard.addSegment(nx - ledLeftExt, ly, nx + ledExt, ly, ledgerLineW * 0.5, 'ledger');
                       }
                     } else if (nPos > 8) {
                       for (let lp = 10; lp <= nPos; lp += 2) {
                         const ly = curSy + (8 - lp) * 0.5;
-                        el('line', { x1: nx - ledLeftExt, y1: ly, x2: nx + ledExt, y2: ly, stroke: staffColor, 'stroke-width': ledgerLineW }, ng);
+                        barLineBatch.add(nx - ledLeftExt, ly, nx + ledExt, ly, staffColor, ledgerLineW);
                         pageGuard.addSegment(nx - ledLeftExt, ly, nx + ledExt, ly, ledgerLineW * 0.5, 'ledger');
                       }
                     }
@@ -5461,12 +5505,12 @@ V2:
                     if (g.pos < 0) {
                       for (let lp = -2; lp >= g.pos; lp -= 2) {
                         const ly = sy + (8 - lp) * 0.5;
-                        el('line', { x1: gx - 0.55, y1: ly, x2: gx + 0.55, y2: ly, stroke: staffColor, 'stroke-width': ledgerLineW * 0.85 }, ng);
+                        barLineBatch.add(gx - 0.55, ly, gx + 0.55, ly, staffColor, ledgerLineW * 0.85);
                       }
                     } else if (g.pos > 8) {
                       for (let lp = 10; lp <= g.pos; lp += 2) {
                         const ly = sy + (8 - lp) * 0.5;
-                        el('line', { x1: gx - 0.55, y1: ly, x2: gx + 0.55, y2: ly, stroke: staffColor, 'stroke-width': ledgerLineW * 0.85 }, ng);
+                        barLineBatch.add(gx - 0.55, ly, gx + 0.55, ly, staffColor, ledgerLineW * 0.85);
                       }
                     }
                     if (g.drawAcc !== null) {
@@ -5879,6 +5923,7 @@ V2:
             mx = mEndX;
           }
           barLineBatch.flush(sysG);
+          sysFillBatch.flush(sysG);
 
           // Defer measure numbers & dynamics/hairpins until PASS 7 (after Pass 6 slurs are rasterized!)
           if (sysIdx > 0) {
