@@ -2336,3 +2336,44 @@ fn test_wave121_py_blocking_precision() {
         "bare open() in loop must still trigger PY_BLOCKING_IN_LOOP"
     );
 }
+
+#[test]
+fn test_wave122_ingest_to_diff_roundtrip() {
+    use super::registry::diff_built_specs;
+    use super::spec_ingest::{ingest_spec, render_facts_json, SpecKind};
+
+    let base_pdl = "domain Target\n  command setAutoAttach\n";
+    let base_json = render_facts_json(&ingest_spec(SpecKind::Pdl, base_pdl).expect("base pdl"));
+
+    // 1. Comments/whitespace only -> recommended_bump: none
+    let reformatted_pdl = "# comment\n\ndomain Target\n    command setAutoAttach\n";
+    let reformatted_json =
+        render_facts_json(&ingest_spec(SpecKind::Pdl, reformatted_pdl).expect("reformatted pdl"));
+    let diff_none = diff_built_specs(&base_json, &reformatted_json).expect("diff none");
+    assert!(diff_none.contains("\"recommended_bump\":\"none\""), "got: {diff_none}");
+
+    // 2. Adding a command -> recommended_bump: minor
+    let added_pdl = "domain Target\n  command setAutoAttach\n  command attachToTarget\n";
+    let added_json = render_facts_json(&ingest_spec(SpecKind::Pdl, added_pdl).expect("added pdl"));
+    let diff_minor = diff_built_specs(&base_json, &added_json).expect("diff minor");
+    assert!(diff_minor.contains("\"recommended_bump\":\"minor\""), "got: {diff_minor}");
+    assert!(diff_minor.contains("cdp.target.attach_to_target"), "got: {diff_minor}");
+
+    // 3. Status change -> lifecycle[]
+    let dep_pdl = "domain Target\n  deprecated command setAutoAttach\n";
+    let dep_json = render_facts_json(&ingest_spec(SpecKind::Pdl, dep_pdl).expect("dep pdl"));
+    let diff_life = diff_built_specs(&base_json, &dep_json).expect("diff lifecycle");
+    assert!(diff_life.contains("\"id\":\"cdp.target.set_auto_attach\",\"from\":\"standard\",\"to\":\"deprecated\""), "got: {diff_life}");
+
+    // 4. WebIDL semantic cost_class change -> breaking[] (major)
+    let idl_a = render_facts_json(
+        &ingest_spec(SpecKind::Idl, "[Exposed=Window]\ninterface Foo {};\n").expect("idl a"),
+    );
+    let idl_b = render_facts_json(
+        &ingest_spec(SpecKind::Idl, "[Exposed=Window, CEReactions]\ninterface Foo {};\n")
+            .expect("idl b"),
+    );
+    let diff_major = diff_built_specs(&idl_a, &idl_b).expect("diff major");
+    assert!(diff_major.contains("\"recommended_bump\":\"major\""), "got: {diff_major}");
+    assert!(diff_major.contains("\"breaking\":[\"blink.idl.foo\"]"), "got: {diff_major}");
+}
