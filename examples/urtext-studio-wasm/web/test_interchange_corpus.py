@@ -419,7 +419,7 @@ def main() -> int:
                         btn.click();
                         const svg = document.querySelector('#score-viewport svg');
                         const status = (document.getElementById('dsl-status')?.textContent || '').trim();
-                        const noteHits = document.querySelectorAll('#score-viewport svg .note-hit').length;
+                        const noteHits = Array.from(document.querySelectorAll('#score-viewport svg .note-group')).reduce((a, g) => a + ((g.getAttribute('data-midi') || '').split(',').filter(Boolean).length || 1), 0);
                         const nonFinite = !svg || /\\bNaN\\b|\\bInfinity\\b|undefined/.test(svg.outerHTML);
                         const parsed = A.parseScoreDSL(dsl, 0);
                         const reExport = item.fmt === 'musicxml' ? IO.exportMusicXML(parsed) : IO.exportMEI(parsed);

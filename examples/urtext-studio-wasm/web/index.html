@@ -489,7 +489,7 @@
 
   /* Interactive SVG Highlight States & Layer Pointer Discipline */
   .note-group { cursor: pointer; pointer-events: all; -webkit-tap-highlight-color: transparent; }
-  .note-hit { fill: transparent; pointer-events: all; }
+  .note-group.selected-edit .notehead-shape { fill: #2563eb !important; }
   .note-group:hover .notehead-shape { fill: var(--accent) !important; }
   .note-group.active-note .notehead-shape { fill: #d97706 !important; }
   .note-group.wait-target .notehead-shape { fill: #e05a4f !important; }
@@ -3586,6 +3586,7 @@ V2:
     constructor() {
       this.noteCoords = new Map();
       this.measureRects = [];
+      this.noteHits = [];
       this.beatTimeline = [];
       this.pixelGuardStats = { checked: 0, nudged: 0, residualOverlaps: 0 };
       this.diagnostics = [];
@@ -3644,6 +3645,7 @@ V2:
       const t0 = performance.now();
       this.noteCoords.clear();
       this.measureRects = [];
+      this.noteHits = [];
       this.beatTimeline = [];
       this.pixelGuardStats = { checked: 0, nudged: 0, residualOverlaps: 0 };
       this.diagnostics = [];
@@ -5233,6 +5235,7 @@ V2:
                   continue;
                 }
 
+                const hitVoiceId = (['V1', 'V2', 'V1b', 'V3', 'V4', 'V2b'][ev.voiceIdx] || 'V1');
                 const ng = el('g', {
                   class: 'note-group',
                   'data-note-id': ev.id,
@@ -5240,7 +5243,9 @@ V2:
                   'data-midi': ev.pitches.map(p => p.midi).join(','),
                   'data-names': ev.pitches.map(p => p.spelledName).join(' + '),
                   'data-measure': m.mIdx + 1,
-                  'data-staff': String(staffIdx)
+                  'data-staff': String(staffIdx),
+                  'data-voice': hitVoiceId,
+                  'data-voice-note-idx': String(ev.voiceNoteIdx != null ? ev.voiceNoteIdx : '')
                 }, noteLayer);
 
                 const evX = col.x + (ev.voiceDx || 0);
@@ -5352,8 +5357,7 @@ V2:
                       GLYPHS.notehead(ng, ev.baseDur, nx, ny, ink);
                     }
                     pageGuard.addEllipse(nx, ny, headHalfW, 0.46, 'note');
-                    const hitVoiceId = (['V1', 'V2', 'V1b', 'V3', 'V4', 'V2b'][ev.voiceIdx] || 'V1');
-                    el('circle', { class: 'note-hit', cx: f3(nx), cy: f3(ny), r: 0.86, 'data-voice': hitVoiceId, 'data-voice-note-idx': String(ev.voiceNoteIdx != null ? ev.voiceNoteIdx : '') }, ng);
+                    this.noteHits.push({ pageIdx, x: nx, y: ny, r2: 0.7396, el: ng });
 
                     const nDots = ev.dotCount || (ev.dotted ? 1 : 0);
                     if (nDots > 0) {
@@ -7890,6 +7894,17 @@ V2:
         if (!vb || r.width <= 0 || r.height <= 0) return;
         const sx = vb.x + ((e.clientX - r.left) / r.width) * vb.width;
         const sy = vb.y + ((e.clientY - r.top) / r.height) * vb.height;
+        const nhits = engraver.noteHits;
+        for (let i = 0; i < nhits.length; i++) {
+          const nh = nhits[i];
+          if (nh.pageIdx === pageIdx) {
+            const dx = sx - nh.x, dy = sy - nh.y;
+            if (dx * dx + dy * dy <= nh.r2) {
+              nh.el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              return;
+            }
+          }
+        }
         const rects = engraver.measureRects;
         for (let i = 0; i < rects.length; i++) {
           const mr = rects[i];
@@ -12522,12 +12537,12 @@ C3:1 | [C2,G2,C3]:2!sferm [C2,G2,C3]:2!lferm ||`
     });
     // Wave 42: Direct SVG click-to-select note for WYSIWYG keyboard editing
     $('score-viewport').addEventListener('click', (e) => {
-      const hit = e.target && e.target.closest ? e.target.closest('.note-hit') : null;
+      const hit = e.target && e.target.closest ? e.target.closest('.note-group') : null;
       if (!hit) return;
       const vId = hit.getAttribute('data-voice') || 'V1';
       const rawIdx = hit.getAttribute('data-voice-note-idx');
       const vNoteIdx = rawIdx !== null && rawIdx !== '' ? parseInt(rawIdx, 10) : -1;
-      const allHits = Array.from($('score-viewport').querySelectorAll('.note-hit'));
+      const allHits = Array.from($('score-viewport').querySelectorAll('.note-group'));
       if (vNoteIdx >= 0) {
         allHits.forEach(el => el.classList.remove('selected-edit'));
         allHits.forEach(el => {
@@ -12576,7 +12591,7 @@ C3:1 | [C2,G2,C3]:2!sferm [C2,G2,C3]:2!lferm ||`
       if (fullRes.modified) state.fullDsl = fullRes.dsl;
     }
     applyDslWithUndo(res.dsl, 'Edited note');
-    const hits = $('score-viewport').querySelectorAll('.note-hit');
+    const hits = $('score-viewport').querySelectorAll('.note-group');
     const selVoice = state.selectedNote.voiceId;
     const selIdx = String(state.selectedNote.noteIdx);
     hits.forEach(el => {
@@ -12596,7 +12611,7 @@ C3:1 | [C2,G2,C3]:2!sferm [C2,G2,C3]:2!lferm ||`
     }
     if (!state.selectedNote || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === 'Escape') {
-      document.querySelectorAll('.note-hit.selected-edit').forEach(el => el.classList.remove('selected-edit'));
+      document.querySelectorAll('.note-group.selected-edit').forEach(el => el.classList.remove('selected-edit'));
       state.selectedNote = null;
       return;
     }

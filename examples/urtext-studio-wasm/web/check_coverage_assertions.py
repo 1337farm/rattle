@@ -77,7 +77,7 @@ LIVE_ASSERTIONS = [
     ("mrep2", "w25_two_bar_mrep2", "document.querySelectorAll(\"#score-viewport svg [data-measure-repeat='2']\").length >= 1", "two-bar repeat"),
     ("head_diamond", "w25_diamond_harmonics", "document.querySelectorAll(\"#score-viewport svg [data-notehead='diamond']\").length >= 1", "diamond noteheads"),
     ("head_square", "w25_square_noteheads", "document.querySelectorAll(\"#score-viewport svg [data-notehead='square']\").length >= 1", "square noteheads"),
-    ("voice_v2b", "w23_bach_4voice_fugue_v2b", "document.querySelectorAll('#score-viewport svg .note-hit').length >= 10", "4-voice grand-staff polyphony"),
+    ("voice_v2b", "w23_bach_4voice_fugue_v2b", "document.querySelectorAll('#score-viewport svg .note-group').length >= 10", "4-voice grand-staff polyphony"),
     ("groups", "w23_piano_trio_groups", "document.querySelectorAll(\"#score-viewport svg [data-sub-bracket], #score-viewport svg [data-orch-bracket]\").length >= 1", "system bracket/brace"),
     ("perc_mallet", "w28_perc_mallet_pictograms", "document.querySelectorAll(\"#score-viewport svg [data-mallet]\").length >= 5", "5 percussion mallet pictograms"),
     ("perc_change", "w28_perc_changeover_box", "document.querySelectorAll(\"#score-viewport svg [data-perc-change]\").length >= 2", "boxed percussion changeover"),

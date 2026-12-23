@@ -87,7 +87,7 @@ def main() -> int:
             cdp.call("Page.enable")
 
             for _ in range(50):
-                if cdp.eval("Boolean(window.__urtextAudit && window.UrtextIO && document.querySelector('#score-viewport svg .note-hit'))"):
+                if cdp.eval("Boolean(window.__urtextAudit && window.UrtextIO && document.querySelector('#score-viewport svg .note-group'))"):
                     break
                 time.sleep(0.1)
 
@@ -126,23 +126,23 @@ def main() -> int:
                 const testDsl = 'title: UI_Lifecycle\ntime: 4/4\nkey: G\nV1:\nG4:4 A4:4 B4:4 C5:4 | D5:2 G4:2 ||\nV2:\nG2:2 D3:2 | G2:1 ||';
                 ed.value = testDsl;
                 applyBtn.click();
-                const hits = document.querySelectorAll('#score-viewport svg .note-hit').length;
+                const hits = document.querySelectorAll('#score-viewport svg .note-group').length;
                 const st = (document.getElementById('dsl-status')?.textContent || '').trim();
                 add('dsl_apply_and_beat_timeline', hits === 9 && !st.includes('⚠'), `notes=${hits} status=${st}`);
 
                 // 4. Re-engrave clears active/wait/hit classes
-                const firstHit = document.querySelector('#score-viewport svg .note-hit');
+                const firstHit = document.querySelector('#score-viewport svg .note-group');
                 if (firstHit) firstHit.classList.add('active', 'wait-target', 'hit-ok');
                 ed.value = origDsl;
                 applyBtn.click();
-                const leaked = document.querySelectorAll('#score-viewport svg .note-hit.active, #score-viewport svg .note-hit.wait-target, #score-viewport svg .note-hit.hit-ok').length;
+                const leaked = document.querySelectorAll('#score-viewport svg .note-group.active, #score-viewport svg .note-group.wait-target, #score-viewport svg .note-group.hit-ok').length;
                 add('re_engrave_clears_active_wait_hit_classes', leaked === 0, `leaked=${leaked}`);
 
                 // 5. Preset select switch
                 const ps = document.getElementById('score-select');
                 ps.selectedIndex = Math.min(1, ps.options.length - 1);
                 ps.dispatchEvent(new Event('change', { bubbles: true }));
-                const afterSwitch = document.querySelectorAll('#score-viewport svg .note-hit').length;
+                const afterSwitch = document.querySelectorAll('#score-viewport svg .note-group').length;
                 add('preset_select_switch_clean', afterSwitch > 0, `options=${ps.options.length} notes=${afterSwitch}`);
 
                 // Load clean 2-voice score for Wave 38 & 42 checks
@@ -174,16 +174,16 @@ def main() -> int:
                 const partSel = document.getElementById('part-select');
                 partSel.value = 'V2';
                 partSel.dispatchEvent(new Event('change', { bubbles: true }));
-                const v2Hits = document.querySelectorAll('#score-viewport svg .note-hit').length;
+                const v2Hits = document.querySelectorAll('#score-viewport svg .note-group').length;
                 partSel.value = 'all';
                 partSel.dispatchEvent(new Event('change', { bubbles: true }));
-                const fullHits = document.querySelectorAll('#score-viewport svg .note-hit').length;
+                const fullHits = document.querySelectorAll('#score-viewport svg .note-group').length;
                 add('svg_export_and_part_extraction', svgOut.startsWith('<?xml') && svgOut.includes('<svg') && v2Hits === 3 && fullHits === 9, `svgBytes=${svgOut.length} v2=${v2Hits} full=${fullHits}`);
 
                 // 10. WYSIWYG note click -> pitch nudge -> Undo/Redo exact restore
                 const beforeEditDsl = ed.value;
                 const beforeSvgLen = document.querySelector('#score-viewport svg').outerHTML.length;
-                const firstNote = document.querySelector('#score-viewport svg .note-hit');
+                const firstNote = document.querySelector('#score-viewport svg .note-group');
                 firstNote.dispatchEvent(new MouseEvent('click', { bubbles: true }));
                 const edited = A.applyWysiwygEdit({ pitchDelta: 1 });
                 const afterEditDsl = ed.value;

@@ -140,7 +140,7 @@ def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str 
                     btn.click();
                     const svg = document.querySelector('#score-viewport svg');
                     if (!svg) return null;
-                    const noteHits = svg.querySelectorAll('.note-hit').length;
+                    const noteHits = Array.from(svg.querySelectorAll('.note-group')).reduce((a, g) => a + ((g.getAttribute('data-midi') || '').split(',').filter(Boolean).length || 1), 0);
                     const statusEl = document.getElementById('dsl-status');
                     const vb = svg.viewBox && svg.viewBox.baseVal;
                     const pageW = vb ? vb.width : 85;

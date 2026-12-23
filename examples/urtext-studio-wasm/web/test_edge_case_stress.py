@@ -185,7 +185,7 @@ def main() -> int:
                     const status = (document.getElementById('dsl-status')?.textContent || '').trim();
                     const html1 = svg.outerHTML;
                     const nonFinite = /\\bNaN\\b|\\bInfinity\\b|undefined/.test(html1);
-                    const noteHits = svgs.reduce((acc, s) => acc + s.querySelectorAll('.note-hit').length, 0);
+                    const noteHits = svgs.reduce((acc, s) => acc + s.querySelectorAll('.note-group').length, 0);
 
                     // getBBox() overflow & text collision check on page 1
                     const vb = svg.viewBox && svg.viewBox.baseVal;
