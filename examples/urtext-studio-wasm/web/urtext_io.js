@@ -557,7 +557,8 @@
       throw new Error('Invalid MIDI file header');
     }
     const numTracks = (data[10] << 8) | data[11];
-    const ppq = ((data[12] << 8) | data[13]) || 480;
+    const rawDiv = (data[12] << 8) | data[13];
+    const ppq = (rawDiv > 0 && !(rawDiv & 0x8000)) ? rawDiv : 480;
     let pos = 8 + (((data[4] << 24) | (data[5] << 16) | (data[6] << 8) | data[7]) >>> 0);
     let bpm = 90;
     const voiceNotes = [];
@@ -575,24 +576,30 @@
       const notes = [];
       while (pos < end) {
         let delta = 0;
-        while (pos < end) {
+        for (let vi = 0; vi < 4 && pos < end; vi++) {
           const b = data[pos++];
-          delta = (delta << 7) | (b & 0x7F);
+          delta = delta * 128 + (b & 0x7F);
           if (!(b & 0x80)) break;
         }
         tick += delta;
         if (pos >= end) break;
         let status = data[pos];
-        if (status & 0x80) { running = status; pos++; }
-        else { status = running; }
+        if (status & 0x80) {
+          pos++;
+          if (status < 0xF0) running = status;
+          else if (status < 0xF8) running = 0;
+        } else {
+          status = running;
+        }
+        if (status < 0x80) break;
 
         if (status === 0xFF) {
           if (pos >= end) break;
           const metaType = data[pos++];
           let mlen = 0;
-          while (pos < end) {
+          for (let vi = 0; vi < 4 && pos < end; vi++) {
             const b = data[pos++];
-            mlen = (mlen << 7) | (b & 0x7F);
+            mlen = mlen * 128 + (b & 0x7F);
             if (!(b & 0x80)) break;
           }
           if (mlen < 0 || pos + mlen > end) break;
@@ -603,12 +610,15 @@
           pos += mlen;
         } else if (status === 0xF0 || status === 0xF7) {
           let slen = 0;
-          while (pos < end) {
+          for (let vi = 0; vi < 4 && pos < end; vi++) {
             const b = data[pos++];
-            slen = (slen << 7) | (b & 0x7F);
+            slen = slen * 128 + (b & 0x7F);
             if (!(b & 0x80)) break;
           }
+          if (slen < 0 || pos + slen > end) break;
           pos += slen;
+        } else if (status >= 0xF8) {
+          continue;
         } else {
           const hi = status & 0xF0;
           const need = (hi === 0xC0 || hi === 0xD0) ? 1 : 2;
@@ -626,6 +636,10 @@
           }
         }
       }
+      for (const [d1, st] of active.entries()) {
+        notes.push({ start: st / ppq, dur: Math.max(0.25, (tick - st) / ppq), midi: d1 });
+      }
+      active.clear();
       pos = end;
       if (notes.length > 0) {
         notes.sort((a, b) => a.start - b.start || a.midi - b.midi);
