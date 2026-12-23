@@ -615,18 +615,28 @@ fn add_wasm_ext(dst: &mut WasmExtendedStats, src: WasmExtendedStats) {
     dst.weighted_simd_ops = dst.weighted_simd_ops.saturating_add(src.weighted_simd_ops);
 }
 
-fn visit_project_path(path: &Path, out: &mut StaticProjectWorkOp) -> Result<(), String> {
-    if path.is_dir() {
-        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-        if matches!(name, ".git" | "node_modules" | "target" | "__pycache__" | ".venv") {
-            return Ok(());
+fn visit_project_path(root: &Path, out: &mut StaticProjectWorkOp) -> Result<(), String> {
+    let mut stack = vec![root.to_path_buf()];
+    let mut entries: Vec<std::path::PathBuf> = Vec::new();
+    while let Some(path) = stack.pop() {
+        if path.is_dir() {
+            let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            if matches!(name, ".git" | "node_modules" | "target" | "__pycache__" | ".venv") {
+                continue;
+            }
+            entries.clear();
+            for entry in fs::read_dir(&path)
+                .map_err(|e| format!("read_dir {}: {e}", path.display()))?
+                .flatten()
+            {
+                entries.push(entry.path());
+            }
+            entries.sort();
+            for p in entries.iter().rev() {
+                stack.push(p.clone());
+            }
+            continue;
         }
-        let entries = fs::read_dir(path).map_err(|e| format!("read_dir {}: {e}", path.display()))?;
-        for entry in entries.flatten() {
-            visit_project_path(&entry.path(), out)?;
-        }
-        return Ok(());
-    }
     let ext = path
         .extension()
         .and_then(|s| s.to_str())
@@ -677,6 +687,7 @@ fn visit_project_path(path: &Path, out: &mut StaticProjectWorkOp) -> Result<(), 
             }
         }
         _ => {}
+        }
     }
     Ok(())
 }

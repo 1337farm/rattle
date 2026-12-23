@@ -2192,3 +2192,59 @@ fn test_wave113_audit_regressions_br_if_masking_rust_py_and_registry_diff() {
     assert!(diff.contains("\"recommended_bump\":\"major\""));
     assert!(diff.contains("\"rule:R1\""));
 }
+
+#[test]
+fn test_audit_iteration_json_depth_and_callsite_precision() {
+    use super::build_op::BuildOpReport;
+    use super::build_op_ext::{analyze_python_build_op, analyze_rust_build_op};
+    use super::cdp_workop::parse_json;
+
+    // 1. JsonParser enforces MAX_JSON_DEPTH (128) cleanly without stack overflow.
+    let deep = format!("{}{}", "[".repeat(130), "]".repeat(130));
+    let err = parse_json(&deep).expect_err("deeply nested JSON must fail cleanly");
+    assert!(err.contains("depth limit"), "unexpected error: {err}");
+
+    let ok_nested = format!("{}{}", "[".repeat(64), "]".repeat(64));
+    assert!(parse_json(&ok_nested).is_ok());
+
+    // 2. Rust call-site scanner ignores `s.as_str()` and `TcpStream::connect()`,
+    //    while still flagging `self.foo()` and `Self::bar()`.
+    let mut rrep = BuildOpReport::default();
+    analyze_rust_build_op(
+        "impl X {\n\
+           fn as_str(&self, s: &String) -> &str { s.as_str() }\n\
+           fn connect() { TcpStream::connect(\"127.0.0.1:80\"); }\n\
+           fn self_rec(&self) { self.self_rec(); }\n\
+           fn assoc_rec() { Self::assoc_rec(); }\n\
+         }\n",
+        "prec.rs",
+        &mut rrep,
+    );
+    assert_eq!(
+        rrep.summary.rust_direct_recursion, 2,
+        "expected only self_rec and assoc_rec to be flagged, got {:?}",
+        rrep.diagnostics
+    );
+
+    // 3. Python frontend ignores `super().__init__()`, `self._ws.close()`, `def eval()`,
+    //    and `cdp.eval(...)`, while still flagging bare `eval(...)` / `exec(...)`.
+    let mut prep = BuildOpReport::default();
+    analyze_python_build_op(
+        "class A:\n\
+           def __init__(self):\n\
+               super().__init__()\n\
+           def close(self):\n\
+               self._ws.close()\n\
+           def eval(self, expr):\n\
+               return expr\n\
+         cdp.eval('1+1')\n",
+        "clean.py",
+        &mut prep,
+    );
+    assert_eq!(prep.summary.python_direct_recursion, 0);
+    assert_eq!(prep.summary.python_dynamic_eval, 0);
+
+    let mut prep_bad = BuildOpReport::default();
+    analyze_python_build_op("x = eval('1+1')\nexec('pass')\n", "bad.py", &mut prep_bad);
+    assert_eq!(prep_bad.summary.python_dynamic_eval, 2);
+}

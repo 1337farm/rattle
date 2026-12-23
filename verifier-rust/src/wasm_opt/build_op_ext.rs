@@ -220,7 +220,19 @@ fn is_call_site(src: &str, name: &str) -> bool {
     let mut i = 0usize;
     while i + nb.len() <= sb.len() {
         if &sb[i..i + nb.len()] == nb {
-            let before_ok = i == 0 || !is_ident(sb[i - 1]);
+            let before_ok = if i == 0 {
+                true
+            } else if is_ident(sb[i - 1]) {
+                false
+            } else if sb[i - 1] == b'.' {
+                // Only treat `self.<name>(` as a direct self-call; ignore `other.<name>(` / `super().<name>(`.
+                i >= 5 && &sb[i - 5..i] == b"self." && (i == 5 || !is_ident(sb[i - 6]))
+            } else if i >= 2 && sb[i - 2] == b':' && sb[i - 1] == b':' {
+                // Only treat `Self::<name>(` as a self-call; ignore `TcpStream::connect(`.
+                i >= 6 && &sb[i - 6..i] == b"Self::" && (i == 6 || !is_ident(sb[i - 7]))
+            } else {
+                true
+            };
             let after = i + nb.len();
             if before_ok {
                 let is_call = (after < sb.len() && sb[after] == b'(')
@@ -228,6 +240,29 @@ fn is_call_site(src: &str, name: &str) -> bool {
                 if is_call {
                     return true;
                 }
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
+fn contains_bare_py_call(line: &str, name: &str) -> bool {
+    let trimmed = line.trim_start();
+    if trimmed.starts_with("def ") || trimmed.starts_with("async def ") {
+        return false;
+    }
+    let sb = trimmed.as_bytes();
+    let nb = name.as_bytes();
+    if nb.is_empty() || nb.len() + 1 > sb.len() {
+        return false;
+    }
+    let mut i = 0usize;
+    while i + nb.len() < sb.len() {
+        if &sb[i..i + nb.len()] == nb && sb[i + nb.len()] == b'(' {
+            let before_ok = i == 0 || (!is_ident(sb[i - 1]) && sb[i - 1] != b'.');
+            if before_ok {
+                return true;
             }
         }
         i += 1;
@@ -732,7 +767,7 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
             continue;
         }
         let indent = lines[li].len().saturating_sub(trimmed.len());
-        if trimmed.contains("eval(") || trimmed.contains("exec(") {
+        if contains_bare_py_call(trimmed, "eval") || contains_bare_py_call(trimmed, "exec") {
             dyn_eval += 1;
         }
         if trimmed.starts_with("while True:") || trimmed.starts_with("for ") || trimmed.starts_with("while ") {

@@ -80,9 +80,12 @@ impl JsonVal {
     }
 }
 
+const MAX_JSON_DEPTH: usize = 128;
+
 struct JsonParser<'a> {
     b: &'a [u8],
     i: usize,
+    depth: usize,
 }
 
 impl<'a> JsonParser<'a> {
@@ -224,53 +227,92 @@ impl<'a> JsonParser<'a> {
     }
 
     fn parse_arr(&mut self) -> Result<JsonVal, String> {
+        if self.depth >= MAX_JSON_DEPTH {
+            return Err(format!("JSON nesting depth limit ({MAX_JSON_DEPTH}) exceeded"));
+        }
+        self.depth += 1;
         self.i += 1; // '['
         let mut items = Vec::new();
         self.skip_ws();
         if self.b.get(self.i) == Some(&b']') {
             self.i += 1;
+            self.depth -= 1;
             return Ok(JsonVal::Arr(items));
         }
         loop {
-            items.push(self.parse_val()?);
+            let val = self.parse_val();
+            let v = match val {
+                Ok(v) => v,
+                Err(e) => {
+                    self.depth -= 1;
+                    return Err(e);
+                }
+            };
+            items.push(v);
             self.skip_ws();
             match self.b.get(self.i) {
                 Some(&b',') => self.i += 1,
                 Some(&b']') => {
                     self.i += 1;
+                    self.depth -= 1;
                     return Ok(JsonVal::Arr(items));
                 }
-                _ => return Err("expected ',' or ']' in JSON array".into()),
+                _ => {
+                    self.depth -= 1;
+                    return Err("expected ',' or ']' in JSON array".into());
+                }
             }
         }
     }
 
     fn parse_obj(&mut self) -> Result<JsonVal, String> {
+        if self.depth >= MAX_JSON_DEPTH {
+            return Err(format!("JSON nesting depth limit ({MAX_JSON_DEPTH}) exceeded"));
+        }
+        self.depth += 1;
         self.i += 1; // '{'
         let mut entries = Vec::new();
         self.skip_ws();
         if self.b.get(self.i) == Some(&b'}') {
             self.i += 1;
+            self.depth -= 1;
             return Ok(JsonVal::Obj(entries));
         }
         loop {
             self.skip_ws();
-            let k = self.parse_str()?;
+            let k = match self.parse_str() {
+                Ok(k) => k,
+                Err(e) => {
+                    self.depth -= 1;
+                    return Err(e);
+                }
+            };
             self.skip_ws();
             if self.b.get(self.i) != Some(&b':') {
+                self.depth -= 1;
                 return Err("expected ':' in JSON object".into());
             }
             self.i += 1;
-            let v = self.parse_val()?;
+            let v = match self.parse_val() {
+                Ok(v) => v,
+                Err(e) => {
+                    self.depth -= 1;
+                    return Err(e);
+                }
+            };
             entries.push((k, v));
             self.skip_ws();
             match self.b.get(self.i) {
                 Some(&b',') => self.i += 1,
                 Some(&b'}') => {
                     self.i += 1;
+                    self.depth -= 1;
                     return Ok(JsonVal::Obj(entries));
                 }
-                _ => return Err("expected ',' or '}' in JSON object".into()),
+                _ => {
+                    self.depth -= 1;
+                    return Err("expected ',' or '}' in JSON object".into());
+                }
             }
         }
     }
@@ -280,6 +322,7 @@ pub fn parse_json(s: &str) -> Result<JsonVal, String> {
     let mut p = JsonParser {
         b: s.as_bytes(),
         i: 0,
+        depth: 0,
     };
     let val = p.parse_val()?;
     p.skip_ws();

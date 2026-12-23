@@ -1475,23 +1475,28 @@ pub fn analyze_shader_build_op(src: &str, label: &str, report: &mut BuildOpRepor
 // 5. Recursive Project BuildOp Entry Point
 // =============================================================================
 
-fn visit_build_op(path: &Path, report: &mut BuildOpReport) -> Result<(), String> {
-    if path.is_dir() {
-        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-        if matches!(name, ".git" | "node_modules" | "target" | "__pycache__" | ".venv") {
-            return Ok(());
+fn visit_build_op(root: &Path, report: &mut BuildOpReport) -> Result<(), String> {
+    let mut stack = vec![root.to_path_buf()];
+    let mut entries: Vec<std::path::PathBuf> = Vec::new();
+    while let Some(path) = stack.pop() {
+        if path.is_dir() {
+            let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            if matches!(name, ".git" | "node_modules" | "target" | "__pycache__" | ".venv") {
+                continue;
+            }
+            entries.clear();
+            for entry in fs::read_dir(&path)
+                .map_err(|e| format!("read_dir {}: {e}", path.display()))?
+                .flatten()
+            {
+                entries.push(entry.path());
+            }
+            entries.sort();
+            for p in entries.iter().rev() {
+                stack.push(p.clone());
+            }
+            continue;
         }
-        let mut entries: Vec<_> = fs::read_dir(path)
-            .map_err(|e| format!("read_dir {}: {e}", path.display()))?
-            .flatten()
-            .map(|e| e.path())
-            .collect();
-        entries.sort();
-        for p in entries {
-            visit_build_op(&p, report)?;
-        }
-        return Ok(());
-    }
     let ext = path
         .extension()
         .and_then(|s| s.to_str())
@@ -1553,6 +1558,7 @@ fn visit_build_op(path: &Path, report: &mut BuildOpReport) -> Result<(), String>
             }
         }
         _ => {}
+        }
     }
     Ok(())
 }

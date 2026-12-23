@@ -79,25 +79,37 @@ struct PackMeta {
     overrides_raw: Vec<JsonVal>,
 }
 
-fn discover_pack_dirs(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
-    if !dir.is_dir() {
-        return Ok(());
-    }
-    if dir.join("pack.json").is_file() {
-        out.push(dir.to_path_buf());
-    }
-    let mut entries: Vec<PathBuf> = fs::read_dir(dir)
-        .map_err(|e| format!("read_dir {}: {e}", dir.display()))?
-        .flatten()
-        .map(|e| e.path())
-        .collect();
-    entries.sort();
-    for p in entries {
-        if p.is_dir() {
-            let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
-            if name != "fixtures" && name != "diffs" && name != "cache" && name != "dist" {
-                discover_pack_dirs(&p, out)?;
+fn discover_pack_dirs(root: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+    let mut stack = vec![root.to_path_buf()];
+    let mut entries: Vec<PathBuf> = Vec::new();
+    let mut visited: usize = 0;
+    while let Some(dir) = stack.pop() {
+        if !dir.is_dir() {
+            continue;
+        }
+        visited += 1;
+        if visited > 16_384 {
+            return Err("registry directory scan limit (16384) exceeded".into());
+        }
+        if dir.join("pack.json").is_file() {
+            out.push(dir.clone());
+        }
+        entries.clear();
+        for entry in fs::read_dir(&dir)
+            .map_err(|e| format!("read_dir {}: {e}", dir.display()))?
+            .flatten()
+        {
+            let p = entry.path();
+            if p.is_dir() {
+                let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                if name != "fixtures" && name != "diffs" && name != "cache" && name != "dist" {
+                    entries.push(p);
+                }
             }
+        }
+        entries.sort();
+        for p in entries.iter().rev() {
+            stack.push(p.clone());
         }
     }
     Ok(())
@@ -267,30 +279,64 @@ fn topo_resolve(
     Ok(order)
 }
 
-fn json_val_to_string(v: &JsonVal) -> String {
-    match v {
-        JsonVal::Null => "null".into(),
-        JsonVal::Bool(b) => if *b { "true" } else { "false" }.into(),
-        JsonVal::Num(n) => {
-            if n.fract() == 0.0 {
-                format!("{}", *n as i64)
-            } else {
-                format!("{n}")
+fn json_val_to_string(root: &JsonVal) -> String {
+    enum Frame<'a> {
+        Val(&'a JsonVal),
+        Raw(&'static str),
+        Key(&'a str),
+    }
+    let mut out = String::new();
+    let mut stack = vec![Frame::Val(root)];
+    while let Some(frame) = stack.pop() {
+        match frame {
+            Frame::Raw(s) => out.push_str(s),
+            Frame::Key(k) => {
+                out.push('"');
+                out.push_str(&json_esc(k));
+                out.push_str("\":");
             }
-        }
-        JsonVal::Str(s) => format!("\"{}\"", json_esc(s)),
-        JsonVal::Arr(a) => {
-            let parts: Vec<String> = a.iter().map(json_val_to_string).collect();
-            format!("[{}]", parts.join(","))
-        }
-        JsonVal::Obj(pairs) => {
-            let parts: Vec<String> = pairs
-                .iter()
-                .map(|(k, val)| format!("\"{}\":{}", json_esc(k), json_val_to_string(val)))
-                .collect();
-            format!("{{{}}}", parts.join(","))
+            Frame::Val(v) => match v {
+                JsonVal::Null => out.push_str("null"),
+                JsonVal::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+                JsonVal::Num(n) => {
+                    if n.is_finite() && n.fract() == 0.0 && n.abs() < 9_007_199_254_740_992.0 {
+                        out.push_str(&format!("{}", *n as i64));
+                    } else if n.is_finite() {
+                        out.push_str(&format!("{n}"));
+                    } else {
+                        out.push_str("null");
+                    }
+                }
+                JsonVal::Str(s) => {
+                    out.push('"');
+                    out.push_str(&json_esc(s));
+                    out.push('"');
+                }
+                JsonVal::Arr(a) => {
+                    out.push('[');
+                    stack.push(Frame::Raw("]"));
+                    for (idx, item) in a.iter().enumerate().rev() {
+                        stack.push(Frame::Val(item));
+                        if idx > 0 {
+                            stack.push(Frame::Raw(","));
+                        }
+                    }
+                }
+                JsonVal::Obj(pairs) => {
+                    out.push('{');
+                    stack.push(Frame::Raw("}"));
+                    for (idx, (k, val)) in pairs.iter().enumerate().rev() {
+                        stack.push(Frame::Val(val));
+                        stack.push(Frame::Key(k));
+                        if idx > 0 {
+                            stack.push(Frame::Raw(","));
+                        }
+                    }
+                }
+            },
         }
     }
+    out
 }
 
 pub fn check_registry(root: &Path) -> Result<(usize, usize, usize), String> {
