@@ -964,9 +964,9 @@ fn count_ident_calls(src: &str, ident: &str) -> u64 {
     count
 }
 
-fn scan_css_block(css: &str, out: &mut StaticWebWorkOp) {
-    // Strip /* ... */ comments
-    let mut clean = String::with_capacity(css.len());
+pub(crate) fn scan_css_block(css: &str, out: &mut StaticWebWorkOp) {
+    // Strip /* ... */ comments on raw UTF-8 bytes so multi-byte sequences (>= 0x80) are preserved verbatim
+    let mut clean_bytes = Vec::with_capacity(css.len());
     let b = css.as_bytes();
     let mut i = 0usize;
     while i < b.len() {
@@ -977,10 +977,11 @@ fn scan_css_block(css: &str, out: &mut StaticWebWorkOp) {
             }
             i = (i + 2).min(b.len());
         } else {
-            clean.push(b[i] as char);
+            clean_bytes.push(b[i]);
             i += 1;
         }
     }
+    let clean = String::from_utf8_lossy(&clean_bytes);
 
     let mut depth = 0usize;
     let mut buf = String::new();
@@ -1047,23 +1048,23 @@ fn scan_css_block(css: &str, out: &mut StaticWebWorkOp) {
     }
 }
 
-fn scan_js_block(js: &str, out: &mut StaticWebWorkOp) {
-    // Strip JS comments (`// ...` and `/* ... */`) while keeping string literals intact
+pub(crate) fn scan_js_block(js: &str, out: &mut StaticWebWorkOp) {
+    // Strip JS comments (`// ...` and `/* ... */`) on raw UTF-8 bytes so multi-byte glyphs stay intact
     let b = js.as_bytes();
-    let mut code = String::with_capacity(js.len());
+    let mut code_bytes = Vec::with_capacity(js.len());
     let mut i = 0usize;
     while i < b.len() {
         let c = b[i];
         if c == b'\'' || c == b'"' || c == b'`' {
             let q = c;
-            code.push(c as char);
+            code_bytes.push(c);
             i += 1;
             while i < b.len() {
                 let ch = b[i];
-                code.push(ch as char);
+                code_bytes.push(ch);
                 i += 1;
                 if ch == b'\\' && i < b.len() {
-                    code.push(b[i] as char);
+                    code_bytes.push(b[i]);
                     i += 1;
                 } else if ch == q {
                     break;
@@ -1081,10 +1082,11 @@ fn scan_js_block(js: &str, out: &mut StaticWebWorkOp) {
             }
             i = (i + 2).min(b.len());
         } else {
-            code.push(c as char);
+            code_bytes.push(c);
             i += 1;
         }
     }
+    let code = String::from_utf8_lossy(&code_bytes);
 
     out.js_create_element_ns += count_ident_calls(&code, "createElementNS");
     out.js_create_element += count_ident_calls(&code, "createElement");

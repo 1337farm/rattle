@@ -58,7 +58,9 @@ impl JsonVal {
 
     pub fn as_u64(&self) -> Option<u64> {
         match self {
-            JsonVal::Num(n) if *n >= 0.0 => Some(*n as u64),
+            JsonVal::Num(n) if n.is_finite() && *n >= 0.0 && *n <= (u64::MAX as f64) => {
+                Some(*n as u64)
+            }
             _ => None,
         }
     }
@@ -164,6 +166,24 @@ impl<'a> JsonParser<'a> {
                         let code = u32::from_str_radix(hex, 16)
                             .map_err(|_| "invalid hex in \\u")?;
                         self.i += 4;
+                        if (0xD800..=0xDBFF).contains(&code)
+                            && self.i + 6 <= self.b.len()
+                            && self.b[self.i] == b'\\'
+                            && self.b[self.i + 1] == b'u'
+                        {
+                            let lo_hex = std::str::from_utf8(&self.b[self.i + 2..self.i + 6])
+                                .map_err(|_| "invalid utf8 in low surrogate \\u")?;
+                            if let Ok(lo) = u32::from_str_radix(lo_hex, 16) {
+                                if (0xDC00..=0xDFFF).contains(&lo) {
+                                    self.i += 6;
+                                    let cp = 0x10000 + ((code - 0xD800) << 10) + (lo - 0xDC00);
+                                    if let Some(ch) = char::from_u32(cp) {
+                                        out.push(ch);
+                                    }
+                                    continue;
+                                }
+                            }
+                        }
                         if let Some(ch) = char::from_u32(code) {
                             out.push(ch);
                         }
@@ -261,7 +281,12 @@ pub fn parse_json(s: &str) -> Result<JsonVal, String> {
         b: s.as_bytes(),
         i: 0,
     };
-    p.parse_val()
+    let val = p.parse_val()?;
+    p.skip_ws();
+    if p.i != p.b.len() {
+        return Err(format!("trailing bytes in JSON at offset {}", p.i));
+    }
+    Ok(val)
 }
 
 pub fn json_escape(s: &str) -> String {
@@ -494,6 +519,20 @@ impl WsCdpClient {
                 len = u64::from_be_bytes([
                     ext[0], ext[1], ext[2], ext[3], ext[4], ext[5], ext[6], ext[7],
                 ]);
+                // RFC 6455 section 5.2: MSB of 64-bit payload length MUST be 0
+                if (len & (1u64 << 63)) != 0 {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "Invalid RFC 6455 64-bit length (MSB set)",
+                    ));
+                }
+            }
+            const MAX_WS_FRAME_BYTES: u64 = 256 * 1024 * 1024;
+            if len > MAX_WS_FRAME_BYTES {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "WebSocket frame exceeds 256 MiB safety cap",
+                ));
             }
             let mask = if masked {
                 let m = self.read_exact_buffered(4)?;
@@ -519,7 +558,7 @@ impl WsCdpClient {
                         "WebSocket closed",
                     ));
                 }
-                _ => {
+                0x0 | 0x1 => {
                     message.extend_from_slice(&payload);
                     if fin {
                         return String::from_utf8(message).map_err(|_| {
@@ -529,6 +568,9 @@ impl WsCdpClient {
                             )
                         });
                     }
+                }
+                _ => {
+                    // Ignore unexpected binary/reserved frames without corrupting text reassembly
                 }
             }
         }
@@ -662,6 +704,11 @@ pub fn fit_ridge_loocv(x: &[Vec<f64>], y: &[f64]) -> Option<RidgeFit> {
         return None;
     }
     let p = x[0].len();
+    if x.iter().any(|r| r.len() != p)
+        || x.iter().flatten().chain(y.iter()).any(|v| !v.is_finite())
+    {
+        return None;
+    }
     let mut means = vec![0.0f64; p];
     let mut stds = vec![1.0f64; p];
     for j in 1..p {

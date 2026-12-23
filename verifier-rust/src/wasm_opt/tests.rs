@@ -1867,3 +1867,59 @@ fn test_platform_work_op_256b_shader_and_project_static_scan() {
     let pj = proj.to_json();
     assert!(pj.contains("\"platform_sinks\"") && pj.contains("\"shader\"") && pj.contains("\"wasm_extended\""));
 }
+
+#[test]
+fn test_wave106_audit_remediations_utf8_surrogates_direct_scan_and_ridge_guards() {
+    use super::cdp_workop::{fit_ridge_loocv, parse_json, JsonVal};
+    use super::platform_workop::analyze_project_static;
+    use super::work_op::analyze_web_static;
+    use std::path::Path;
+
+    // 1. JSON parser: reject trailing garbage, decode UTF-16 surrogate pair (\uD834\uDD1E = U+1D11E '𝄞'), finite u64 guard
+    assert!(parse_json("123 trailing").is_err());
+    assert!(parse_json("{\"a\":1} extra").is_err());
+    let clef = parse_json(r#"{"clef":"\uD834\uDD1E","ok":true}"#).unwrap();
+    assert_eq!(clef.get("clef").and_then(|v| v.as_str()), Some("\u{1D11E}"));
+    assert_eq!(JsonVal::Num(f64::INFINITY).as_u64(), None);
+    assert_eq!(JsonVal::Num(f64::NAN).as_u64(), None);
+    assert_eq!(JsonVal::Num(-1.0).as_u64(), None);
+    assert_eq!(JsonVal::Num(42.0).as_u64(), Some(42));
+
+    // 2. Direct project scan: zero phantom HTML nodes from .js/.css files
+    let single_html =
+        analyze_web_static(&std::fs::read_to_string("../examples/urtext-studio-wasm/web/index.html").unwrap());
+    let proj = analyze_project_static(Path::new("../examples/urtext-studio-wasm/web")).unwrap();
+    assert_eq!(
+        proj.web.html_elements, single_html.html_elements,
+        "direct .js/.css scan must not add phantom HTML nodes"
+    );
+
+    // 3. Multi-byte UTF-8 musical glyphs + literal "</script>" in JS + HTML prose false-positive isolation
+    let tmp = std::env::temp_dir().join("rattle_w106_audit_test");
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    std::fs::write(
+        tmp.join("page.html"),
+        "<html><body><p>Worker fetch caches localStorage</p><script>const s = '𝄞♩♭♯'; // AudioContext\n</script></body></html>",
+    )
+    .unwrap();
+    std::fs::write(
+        tmp.join("app.js"),
+        "const tag = '</script>'; const g = '𝄞'; const c = document.createElement('div');\n",
+    )
+    .unwrap();
+    let p_tmp = analyze_project_static(&tmp).unwrap();
+    assert_eq!(p_tmp.web.html_elements, 4, "exact 4 HTML tags (html,body,p,script), zero from app.js");
+    assert_eq!(p_tmp.web.js_create_element, 1, "literal '</script>' in app.js must not truncate JS scan");
+    assert_eq!(p_tmp.platform_sinks.worker_and_atomics_sinks, 0, "HTML prose must not trigger JS sinks");
+    assert_eq!(p_tmp.platform_sinks.net_and_stream_sinks, 0, "HTML prose must not trigger net sinks");
+    assert_eq!(p_tmp.platform_sinks.storage_and_idb_sinks, 0, "HTML prose must not trigger storage sinks");
+    assert_eq!(p_tmp.platform_sinks.audio_sinks, 0, "commented AudioContext must not trigger audio sinks");
+    let _ = std::fs::remove_dir_all(&tmp);
+
+    // 4. Ridge solver guards: reject ragged matrices and non-finite inputs cleanly (zero panic)
+    let ragged = vec![vec![1.0, 2.0], vec![1.0], vec![1.0, 4.0]];
+    assert!(fit_ridge_loocv(&ragged, &[1.0, 2.0, 3.0]).is_none());
+    let with_nan = vec![vec![1.0, f64::NAN], vec![1.0, 2.0], vec![1.0, 3.0]];
+    assert!(fit_ridge_loocv(&with_nan, &[1.0, 2.0, 3.0]).is_none());
+}

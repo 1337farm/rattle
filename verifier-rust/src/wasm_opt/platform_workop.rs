@@ -13,8 +13,8 @@
 //! `.wasm`, `.wgsl`/`.glsl`).
 
 use super::work_op::{
-    analyze_wasm_work_op_extended, analyze_web_static, StaticWebWorkOp, WasmExtendedStats, WorkOp,
-    WorkOpVerdict,
+    analyze_wasm_work_op_extended, analyze_web_static, scan_css_block, scan_js_block,
+    StaticWebWorkOp, WasmExtendedStats, WorkOp, WorkOpVerdict,
 };
 use std::fs;
 use std::path::Path;
@@ -399,21 +399,22 @@ fn is_ident_b(b: u8) -> bool {
 }
 
 fn strip_c_like_comments(src: &str) -> String {
+    // Operate on raw UTF-8 bytes so multi-byte characters (>= 0x80) are preserved verbatim
     let b = src.as_bytes();
-    let mut out = String::with_capacity(src.len());
+    let mut out = Vec::with_capacity(src.len());
     let mut i = 0usize;
     while i < b.len() {
         let c = b[i];
         if c == b'\'' || c == b'"' || c == b'`' {
             let q = c;
-            out.push(c as char);
+            out.push(c);
             i += 1;
             while i < b.len() {
                 let ch = b[i];
-                out.push(ch as char);
+                out.push(ch);
                 i += 1;
                 if ch == b'\\' && i < b.len() {
-                    out.push(b[i] as char);
+                    out.push(b[i]);
                     i += 1;
                 } else if ch == q {
                     break;
@@ -431,11 +432,30 @@ fn strip_c_like_comments(src: &str) -> String {
             }
             i = (i + 2).min(b.len());
         } else {
-            out.push(c as char);
+            out.push(c);
             i += 1;
         }
     }
-    out
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn scan_html_script_platform_sinks(html: &str, out: &mut StaticPlatformSinks) {
+    let lower = html.to_ascii_lowercase();
+    let mut pos = 0usize;
+    while let Some(rel_open) = lower[pos..].find("<script") {
+        let open_start = pos + rel_open;
+        let Some(rel_gt) = lower[open_start..].find('>') else {
+            break;
+        };
+        let body_start = open_start + rel_gt + 1;
+        let Some(rel_close) = lower[body_start..].find("</script>") else {
+            break;
+        };
+        let body_end = body_start + rel_close;
+        let clean = strip_c_like_comments(&html[body_start..body_end]);
+        scan_js_ts_platform_sinks(&clean, out, false);
+        pos = body_end + "</script>".len();
+    }
 }
 
 fn count_tok(src: &str, tok: &str) -> u64 {
@@ -600,22 +620,19 @@ fn visit_project_path(path: &Path, out: &mut StaticProjectWorkOp) -> Result<(), 
             if let Ok(txt) = fs::read_to_string(path) {
                 out.html_files += 1;
                 add_web(&mut out.web, analyze_web_static(&txt));
-                let clean = strip_c_like_comments(&txt);
-                scan_js_ts_platform_sinks(&clean, &mut out.platform_sinks, false);
+                scan_html_script_platform_sinks(&txt, &mut out.platform_sinks);
             }
         }
         "css" => {
             if let Ok(txt) = fs::read_to_string(path) {
                 out.css_files += 1;
-                let wrapped = format!("<style>{txt}</style>");
-                add_web(&mut out.web, analyze_web_static(&wrapped));
+                scan_css_block(&txt, &mut out.web);
             }
         }
         "js" | "mjs" | "cjs" | "jsx" | "ts" | "tsx" => {
             if let Ok(txt) = fs::read_to_string(path) {
                 out.js_ts_files += 1;
-                let wrapped = format!("<script>{txt}</script>");
-                add_web(&mut out.web, analyze_web_static(&wrapped));
+                scan_js_block(&txt, &mut out.web);
                 let clean = strip_c_like_comments(&txt);
                 let is_ts = matches!(ext.as_str(), "ts" | "tsx");
                 scan_js_ts_platform_sinks(&clean, &mut out.platform_sinks, is_ts);
