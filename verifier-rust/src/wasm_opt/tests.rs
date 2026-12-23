@@ -1478,3 +1478,81 @@ fn test_strip_custom_preserves_rattle_sab_layout_and_replaces_without_duplicatio
     let decoded2 = decode_rsab_payload(&secs2[0], Some(d2.total_bytes)).unwrap();
     assert_eq!(decoded2, d2.entries);
 }
+
+#[test]
+fn test_wave9_bool_norm_cleanup() {
+    use super::passes::bool_norm_cleanup_pass;
+    // 1. i32.const 0; i32.eq -> i32.eqz (-2 B, -1 op)
+    let mut r = OptReport::default();
+    let mut insns = vec![
+        Insn::U32(0x20, 0),
+        Insn::I32Const(0),
+        Insn::Simple(0x46),
+        Insn::Simple(0x0B),
+    ];
+    assert!(bool_norm_cleanup_pass(&mut insns, &mut r));
+    assert_eq!(insns, vec![Insn::U32(0x20, 0), Insn::Simple(0x45), Insn::Simple(0x0B)]);
+    assert_eq!(r.eqz_rewrites, 1);
+
+    // 2. <bool_prod>; i32.const 0; i32.ne -> <bool_prod> (-3 B, -2 ops)
+    let mut r2 = OptReport::default();
+    let mut insns2 = vec![
+        Insn::U32(0x20, 0),
+        Insn::U32(0x20, 1),
+        Insn::Simple(0x48), // i32.lt_s (bool producer)
+        Insn::I32Const(0),
+        Insn::Simple(0x47), // i32.ne
+        Insn::Simple(0x0B),
+    ];
+    assert!(bool_norm_cleanup_pass(&mut insns2, &mut r2));
+    assert_eq!(
+        insns2,
+        vec![Insn::U32(0x20, 0), Insn::U32(0x20, 1), Insn::Simple(0x48), Insn::Simple(0x0B)]
+    );
+
+    // 3. <bool_prod>; i32.eqz; i32.eqz -> <bool_prod> (-2 B, -2 ops)
+    let mut r3 = OptReport::default();
+    let mut insns3 = vec![
+        Insn::U32(0x20, 0),
+        Insn::Simple(0x45), // i32.eqz (bool producer)
+        Insn::Simple(0x45),
+        Insn::Simple(0x45),
+        Insn::Simple(0x0B),
+    ];
+    assert!(bool_norm_cleanup_pass(&mut insns3, &mut r3));
+    assert_eq!(insns3, vec![Insn::U32(0x20, 0), Insn::Simple(0x45), Insn::Simple(0x0B)]);
+
+    // 4. i32.const 0; i32.ne; select -> select (-3 B, -2 ops) for ANY i32
+    let mut r4 = OptReport::default();
+    let mut insns4 = vec![
+        Insn::U32(0x20, 0),
+        Insn::U32(0x20, 1),
+        Insn::U32(0x20, 2),
+        Insn::I32Const(0),
+        Insn::Simple(0x47),
+        Insn::Simple(0x1B),
+        Insn::Simple(0x0B),
+    ];
+    assert!(bool_norm_cleanup_pass(&mut insns4, &mut r4));
+    assert_eq!(
+        insns4,
+        vec![
+            Insn::U32(0x20, 0),
+            Insn::U32(0x20, 1),
+            Insn::U32(0x20, 2),
+            Insn::Simple(0x1B),
+            Insn::Simple(0x0B),
+        ]
+    );
+
+    // 5. Soundness guard: non-bool i32 followed by eqz; eqz must NOT be removed
+    let mut r5 = OptReport::default();
+    let mut insns5 = vec![
+        Insn::U32(0x20, 0),
+        Insn::Simple(0x45),
+        Insn::Simple(0x45),
+        Insn::Simple(0x0B),
+    ];
+    assert!(!bool_norm_cleanup_pass(&mut insns5, &mut r5));
+    assert_eq!(insns5.len(), 4);
+}

@@ -556,3 +556,42 @@ global_const_pool_profitable _ _ _ h = h
 -- and strictly shrinks code size (eliminates the 2-insn copy plus frees local slot L).
 pub immutable_global_copy_prop_shrinks : (body_len : ℕ) → body_len < body_len + 4
 immutable_global_copy_prop_shrinks body_len = omega
+
+-- §19. Wave 9: Boolean Normalization & Redundant Comparison Elimination
+
+-- `i32.const 0; i32.eq` is identical to `i32.eqz` (saves 2 bytes and 1 op).
+pub const_zero_eq_to_eqz_shrinks : (k : ℕ) → k + 1 < k + 3
+const_zero_eq_to_eqz_shrinks k = omega
+
+-- For any boolean value (0 or 1), `i32.const 0; i32.ne` is the identity function.
+pub bool_ne_zero_elim_zero : wasm_select 0 1 (wasm_eqz 0) ≡ 0
+unfolding wasm_select wasm_eqz
+bool_ne_zero_elim_zero = refl
+
+pub bool_ne_zero_elim_one : wasm_select 0 1 (wasm_eqz 1) ≡ 1
+unfolding wasm_select wasm_eqz
+bool_ne_zero_elim_one = refl
+
+pub bool_ne_zero_shrinks : (k : ℕ) → k < k + 3
+bool_ne_zero_shrinks k = omega
+
+-- For any boolean value (0 or 1), `i32.eqz; i32.eqz` cancels out.
+pub bool_double_eqz_zero : wasm_eqz (wasm_eqz 0) ≡ 0
+unfolding wasm_eqz
+bool_double_eqz_zero = refl
+
+pub bool_double_eqz_one : wasm_eqz (wasm_eqz 1) ≡ 1
+unfolding wasm_eqz
+bool_double_eqz_one = refl
+
+pub bool_double_eqz_shrinks : (k : ℕ) → k < k + 2
+bool_double_eqz_shrinks k = omega
+
+-- Before `br_if`, `if`, or `select`, `i32.const 0; i32.ne` is redundant for any `i32`.
+pub ne_zero_before_branch_zero : (a b : ℕ) → wasm_select a b (wasm_eqz (wasm_eqz 0)) ≡ wasm_select a b 0
+unfolding wasm_select wasm_eqz
+ne_zero_before_branch_zero a b = refl
+
+pub ne_zero_before_branch_nonzero : (a b k : ℕ) → wasm_select a b (wasm_eqz (wasm_eqz (suc k))) ≡ wasm_select a b (suc k)
+unfolding wasm_select wasm_eqz
+ne_zero_before_branch_nonzero a b k = refl

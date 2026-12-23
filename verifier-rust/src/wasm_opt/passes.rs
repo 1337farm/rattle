@@ -2407,3 +2407,73 @@ pub(super) fn pure_drop_cleanup_pass(insns: &mut Vec<Insn>, report: &mut OptRepo
     }
     changed
 }
+
+/// Wave 9 (`BytecodeOpt.antt` §19):
+/// Boolean normalization & redundant comparison elimination:
+/// - `i32.const 0; i32.eq` -> `i32.eqz` (-2 B, -1 op)
+/// - `i32.const 0; i32.ne; (br_if | if | select)` -> `(br_if | if | select)` (-3 B, -2 ops)
+/// - `<bool_prod>; i32.const 0; i32.ne` -> `<bool_prod>` (-3 B, -2 ops)
+/// - `<bool_prod>; i32.eqz; i32.eqz` -> `<bool_prod>` (-2 B, -2 ops)
+pub(super) fn bool_norm_cleanup_pass(insns: &mut Vec<Insn>, report: &mut OptReport) -> bool {
+    fn is_bool_prod(op: &Insn) -> bool {
+        matches!(
+            op,
+            Insn::Simple(0x45 | 0x50 | 0x46..=0x4F | 0x51..=0x5A | 0x5B..=0x60 | 0x61..=0x66)
+        )
+    }
+
+    let mut changed = false;
+    let mut i = 0usize;
+    while i < insns.len() {
+        // `i32.const 0; i32.ne; (br_if | if | select)` -> `(br_if | if | select)`
+        if i + 2 < insns.len()
+            && matches!(insns[i], Insn::I32Const(0))
+            && matches!(insns[i + 1], Insn::Simple(0x47))
+            && matches!(
+                insns[i + 2],
+                Insn::U32(0x0D, _) | Insn::Block(0x04, _) | Insn::Simple(0x1B)
+            )
+        {
+            insns.drain(i..i + 2);
+            report.eqz_rewrites += 1;
+            changed = true;
+            i = i.saturating_sub(1);
+            continue;
+        }
+        // `<bool_prod>; i32.const 0; i32.ne` -> `<bool_prod>`
+        if i + 2 < insns.len()
+            && is_bool_prod(&insns[i])
+            && matches!(insns[i + 1], Insn::I32Const(0))
+            && matches!(insns[i + 2], Insn::Simple(0x47))
+        {
+            insns.drain(i + 1..i + 3);
+            report.eqz_rewrites += 1;
+            changed = true;
+            continue;
+        }
+        // `<bool_prod>; i32.eqz; i32.eqz` -> `<bool_prod>`
+        if i + 2 < insns.len()
+            && is_bool_prod(&insns[i])
+            && matches!(insns[i + 1], Insn::Simple(0x45))
+            && matches!(insns[i + 2], Insn::Simple(0x45))
+        {
+            insns.drain(i + 1..i + 3);
+            report.eqz_rewrites += 1;
+            changed = true;
+            continue;
+        }
+        // `i32.const 0; i32.eq` -> `i32.eqz`
+        if i + 1 < insns.len()
+            && matches!(insns[i], Insn::I32Const(0))
+            && matches!(insns[i + 1], Insn::Simple(0x46))
+        {
+            insns[i] = Insn::Simple(0x45);
+            insns.remove(i + 1);
+            report.eqz_rewrites += 1;
+            changed = true;
+            continue;
+        }
+        i += 1;
+    }
+    changed
+}
