@@ -103,6 +103,32 @@ pub struct BuildOpSummary {
     pub js_dom_alloc_in_loops: u64,
     pub shader_unbounded_loops: u64,
     pub shader_barrier_in_branch: u64,
+    pub wasm_tail_calls: u64,
+    pub wasm_gc_alloc_in_loops: u64,
+    pub chrome_only_apis: u64,
+    pub node_sync_io: u64,
+    pub rust_files: u64,
+    pub rust_funcs: u64,
+    pub rust_direct_recursion: u64,
+    pub rust_mutual_recursion_sccs: u64,
+    pub rust_unbounded_loops: u64,
+    pub rust_unsafe_blocks: u64,
+    pub rust_panic_calls: u64,
+    pub rust_alloc_in_loops: u64,
+    pub rust_await_in_loops: u64,
+    pub rattle_files: u64,
+    pub rattle_funcs: u64,
+    pub rattle_direct_recursion: u64,
+    pub rattle_mutual_recursion_sccs: u64,
+    pub rattle_unbounded_loops: u64,
+    pub rattle_unsafe_blocks: u64,
+    pub rattle_contracts: u64,
+    pub python_files: u64,
+    pub python_funcs: u64,
+    pub python_direct_recursion: u64,
+    pub python_mutual_recursion_sccs: u64,
+    pub python_unbounded_loops: u64,
+    pub python_dynamic_eval: u64,
     pub errors: u64,
     pub warnings: u64,
     pub infos: u64,
@@ -115,7 +141,7 @@ pub struct BuildOpReport {
 }
 
 impl BuildOpReport {
-    fn push_diag(&mut self, d: BuildOpDiagnostic) {
+    pub(super) fn push_diag(&mut self, d: BuildOpDiagnostic) {
         match d.severity {
             BuildOpSeverity::Error => self.summary.errors += 1,
             BuildOpSeverity::Warn => self.summary.warnings += 1,
@@ -129,7 +155,7 @@ impl BuildOpReport {
         let hist: Vec<String> = s.wasm_loop_depth_hist.iter().map(|v| v.to_string()).collect();
         let diags: Vec<String> = self.diagnostics.iter().map(|d| d.to_json()).collect();
         format!(
-            "{{\"schema\":\"rattle.build_op.v1\",\"summary\":{{\"wasm_files\":{},\"js_ts_files\":{},\"html_files\":{},\"shader_files\":{},\"wasm_funcs\":{},\"wasm_max_loop_depth\":{},\"wasm_loop_depth_hist\":[{}],\"wasm_loops_depth_ge_16\":{},\"wasm_max_call_depth\":{},\"wasm_direct_recursion\":{},\"wasm_mutual_recursion_sccs\":{},\"wasm_unbounded_loops\":{},\"wasm_mem_grow_in_loops\":{},\"wasm_indirect_calls_in_loops\":{},\"wasm_int_divs_in_loops\":{},\"js_funcs\":{},\"js_max_loop_depth\":{},\"js_direct_recursion\":{},\"js_mutual_recursion_sccs\":{},\"js_unbounded_loops\":{},\"js_raf_violations\":{},\"js_reflow_in_loops\":{},\"js_dom_alloc_in_loops\":{},\"shader_unbounded_loops\":{},\"shader_barrier_in_branch\":{},\"errors\":{},\"warnings\":{},\"infos\":{}}},\"diagnostics\":[{}]}}",
+            "{{\"schema\":\"rattle.build_op.v2\",\"summary\":{{\"wasm_files\":{},\"js_ts_files\":{},\"html_files\":{},\"shader_files\":{},\"wasm_funcs\":{},\"wasm_max_loop_depth\":{},\"wasm_loop_depth_hist\":[{}],\"wasm_loops_depth_ge_16\":{},\"wasm_max_call_depth\":{},\"wasm_direct_recursion\":{},\"wasm_mutual_recursion_sccs\":{},\"wasm_unbounded_loops\":{},\"wasm_mem_grow_in_loops\":{},\"wasm_indirect_calls_in_loops\":{},\"wasm_int_divs_in_loops\":{},\"wasm_tail_calls\":{},\"wasm_gc_alloc_in_loops\":{},\"js_funcs\":{},\"js_max_loop_depth\":{},\"js_direct_recursion\":{},\"js_mutual_recursion_sccs\":{},\"js_unbounded_loops\":{},\"js_raf_violations\":{},\"js_reflow_in_loops\":{},\"js_dom_alloc_in_loops\":{},\"chrome_only_apis\":{},\"node_sync_io\":{},\"shader_unbounded_loops\":{},\"shader_barrier_in_branch\":{},\"rust_files\":{},\"rust_funcs\":{},\"rust_direct_recursion\":{},\"rust_mutual_recursion_sccs\":{},\"rust_unbounded_loops\":{},\"rust_unsafe_blocks\":{},\"rust_panic_calls\":{},\"rust_alloc_in_loops\":{},\"rust_await_in_loops\":{},\"rattle_files\":{},\"rattle_funcs\":{},\"rattle_direct_recursion\":{},\"rattle_mutual_recursion_sccs\":{},\"rattle_unbounded_loops\":{},\"rattle_unsafe_blocks\":{},\"rattle_contracts\":{},\"python_files\":{},\"python_funcs\":{},\"python_direct_recursion\":{},\"python_mutual_recursion_sccs\":{},\"python_unbounded_loops\":{},\"python_dynamic_eval\":{},\"errors\":{},\"warnings\":{},\"infos\":{}}},\"diagnostics\":[{}]}}",
             s.wasm_files,
             s.js_ts_files,
             s.html_files,
@@ -145,6 +171,8 @@ impl BuildOpReport {
             s.wasm_mem_grow_in_loops,
             s.wasm_indirect_calls_in_loops,
             s.wasm_int_divs_in_loops,
+            s.wasm_tail_calls,
+            s.wasm_gc_alloc_in_loops,
             s.js_funcs,
             s.js_max_loop_depth,
             s.js_direct_recursion,
@@ -153,8 +181,32 @@ impl BuildOpReport {
             s.js_raf_violations,
             s.js_reflow_in_loops,
             s.js_dom_alloc_in_loops,
+            s.chrome_only_apis,
+            s.node_sync_io,
             s.shader_unbounded_loops,
             s.shader_barrier_in_branch,
+            s.rust_files,
+            s.rust_funcs,
+            s.rust_direct_recursion,
+            s.rust_mutual_recursion_sccs,
+            s.rust_unbounded_loops,
+            s.rust_unsafe_blocks,
+            s.rust_panic_calls,
+            s.rust_alloc_in_loops,
+            s.rust_await_in_loops,
+            s.rattle_files,
+            s.rattle_funcs,
+            s.rattle_direct_recursion,
+            s.rattle_mutual_recursion_sccs,
+            s.rattle_unbounded_loops,
+            s.rattle_unsafe_blocks,
+            s.rattle_contracts,
+            s.python_files,
+            s.python_funcs,
+            s.python_direct_recursion,
+            s.python_mutual_recursion_sccs,
+            s.python_unbounded_loops,
+            s.python_dynamic_eval,
             s.errors,
             s.warnings,
             s.infos,
@@ -349,13 +401,18 @@ struct WasmCfFrame {
     is_loop: bool,
     /// For `loop` frames: whether any instruction inside exits strictly outside this loop
     has_outward_exit: bool,
-    has_back_edge: bool,
+    /// Unconditional `br` back-edge targeting this loop (`0x0C`)
+    has_uncond_back_edge: bool,
+    /// Conditional `br_if` back-edge targeting this loop (`0x0D`): falls through `end` when false
+    has_cond_back_edge: bool,
+    /// Inner `unreachable` (`0x00`) trap/dead-code tail
+    has_unreachable: bool,
 }
 
-fn mark_outward_exits(cf: &mut [WasmCfFrame], rel_depth: u32) {
+fn mark_outward_exits(cf: &mut [WasmCfFrame], rel_depth: u32, is_conditional: bool) {
     // Target block is `cf.len() - 1 - rel_depth` (or function return if `rel_depth >= cf.len()`).
     // Any `loop` frame STRICTLY INSIDE the target gets `has_outward_exit = true`.
-    // If the target itself IS a `loop` frame, it gets `has_back_edge = true`.
+    // If the target itself IS a `loop` frame, record unconditional `br` vs conditional `br_if`.
     let n = cf.len();
     let d = rel_depth as usize;
     if d >= n {
@@ -368,7 +425,11 @@ fn mark_outward_exits(cf: &mut [WasmCfFrame], rel_depth: u32) {
     }
     let target_idx = n - 1 - d;
     if cf[target_idx].is_loop {
-        cf[target_idx].has_back_edge = true;
+        if is_conditional {
+            cf[target_idx].has_cond_back_edge = true;
+        } else {
+            cf[target_idx].has_uncond_back_edge = true;
+        }
     }
     for f in cf.iter_mut().skip(target_idx + 1) {
         if f.is_loop {
@@ -549,7 +610,9 @@ pub fn analyze_wasm_build_op(wasm: &[u8], label: &str, report: &mut BuildOpRepor
                     cf.push(WasmCfFrame {
                         is_loop,
                         has_outward_exit: false,
-                        has_back_edge: false,
+                        has_uncond_back_edge: false,
+                        has_cond_back_edge: false,
+                        has_unreachable: false,
                     });
                     if is_loop {
                         loop_depth += 1;
@@ -571,17 +634,48 @@ pub fn analyze_wasm_build_op(wasm: &[u8], label: &str, report: &mut BuildOpRepor
                     if let Some(frame) = cf.pop() {
                         if frame.is_loop {
                             loop_depth = loop_depth.saturating_sub(1);
-                            // A loop with a back-edge (`br`/`br_if` to itself) and ZERO outward exits
-                            // is statically non-terminating unless an inner trap fires.
-                            if frame.has_back_edge && !frame.has_outward_exit {
+                            // Conservative zero-false-positive rule: a WASM loop is statically
+                            // unbounded only with an unconditional `br 0` back-edge, zero outward
+                            // exits, zero conditional `br_if 0` fallthroughs, and no `unreachable`.
+                            if frame.has_uncond_back_edge
+                                && !frame.has_outward_exit
+                                && !frame.has_cond_back_edge
+                                && !frame.has_unreachable
+                            {
                                 fn_unbounded_loops += 1;
                             }
                         }
                     }
                 }
-                0x0C | 0x0D => {
+                0x00 => {
+                    for f in cf.iter_mut() {
+                        if f.is_loop {
+                            f.has_unreachable = true;
+                        }
+                    }
+                }
+                0x08 => {
+                    let _ = read_uleb32(body, &mut c)?;
+                    for f in cf.iter_mut() {
+                        if f.is_loop {
+                            f.has_outward_exit = true;
+                        }
+                    }
+                }
+                0x0A => {
+                    for f in cf.iter_mut() {
+                        if f.is_loop {
+                            f.has_outward_exit = true;
+                        }
+                    }
+                }
+                0x0C => {
                     let depth = read_uleb32(body, &mut c)?;
-                    mark_outward_exits(&mut cf, depth);
+                    mark_outward_exits(&mut cf, depth, false);
+                }
+                0x0D => {
+                    let depth = read_uleb32(body, &mut c)?;
+                    mark_outward_exits(&mut cf, depth, true);
                 }
                 0x0E => {
                     let n = read_uleb32(body, &mut c)?;
@@ -590,7 +684,7 @@ pub fn analyze_wasm_build_op(wasm: &[u8], label: &str, report: &mut BuildOpRepor
                     }
                     for _ in 0..=n {
                         let depth = read_uleb32(body, &mut c)?;
-                        mark_outward_exits(&mut cf, depth);
+                        mark_outward_exits(&mut cf, depth, true);
                     }
                 }
                 0x0F => {
@@ -615,6 +709,27 @@ pub fn analyze_wasm_build_op(wasm: &[u8], label: &str, report: &mut BuildOpRepor
                     let _ = read_uleb32(body, &mut c)?;
                     if loop_depth > 0 {
                         fn_indirect_in_loops += 1;
+                    }
+                }
+                0x12 => {
+                    // WASM tail call (`return_call`): bounded-stack, NOT added to recursion edges.
+                    let _ = read_uleb32(body, &mut c)?;
+                    report.summary.wasm_tail_calls += 1;
+                    for f in cf.iter_mut() {
+                        if f.is_loop {
+                            f.has_outward_exit = true;
+                        }
+                    }
+                }
+                0x13 => {
+                    // WASM indirect tail call (`return_call_indirect`)
+                    let _ = read_uleb32(body, &mut c)?;
+                    let _ = read_uleb32(body, &mut c)?;
+                    report.summary.wasm_tail_calls += 1;
+                    for f in cf.iter_mut() {
+                        if f.is_loop {
+                            f.has_outward_exit = true;
+                        }
                     }
                 }
                 0x1C => {
@@ -655,6 +770,16 @@ pub fn analyze_wasm_build_op(wasm: &[u8], label: &str, report: &mut BuildOpRepor
                 0x6D..=0x70 | 0x7F..=0x82 => {
                     if loop_depth > 0 {
                         fn_int_div_in_loops += 1;
+                    }
+                }
+                0xFB => {
+                    // WASM GC prefix: count struct/array allocations in loops.
+                    let sub = read_uleb32(body, &mut c)?;
+                    if matches!(sub, 0..=7) {
+                        let _ = read_uleb32(body, &mut c)?;
+                        if loop_depth > 0 {
+                            report.summary.wasm_gc_alloc_in_loops += 1;
+                        }
                     }
                 }
                 0xFC => {
@@ -915,7 +1040,8 @@ fn is_unbounded_cond(cond: &str) -> bool {
 }
 
 pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
-    let clean = strip_comments_keep_newlines(src);
+    let clean = super::build_op_ext::mask_non_code_keep_newlines(src, true);
+    super::build_op_ext::scan_js_extra_facts(&clean, label, report);
     let b = clean.as_bytes();
 
     // 1. Zero-rAF hard check
@@ -1392,6 +1518,21 @@ fn visit_build_op(path: &Path, report: &mut BuildOpReport) -> Result<(), String>
         "wgsl" | "glsl" | "vert" | "frag" | "comp" => {
             if let Ok(txt) = fs::read_to_string(path) {
                 analyze_shader_build_op(&txt, &label, report);
+            }
+        }
+        "rs" => {
+            if let Ok(txt) = fs::read_to_string(path) {
+                super::build_op_ext::analyze_rust_build_op(&txt, &label, report);
+            }
+        }
+        "rt" => {
+            if let Ok(txt) = fs::read_to_string(path) {
+                super::build_op_ext::analyze_rattle_build_op(&txt, &label, report);
+            }
+        }
+        "py" => {
+            if let Ok(txt) = fs::read_to_string(path) {
+                super::build_op_ext::analyze_python_build_op(&txt, &label, report);
             }
         }
         _ => {}

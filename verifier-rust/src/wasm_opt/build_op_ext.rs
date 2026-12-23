@@ -1,0 +1,770 @@
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Attribution & License: https://github.com/1337farm/licensing
+//
+// Clean-room, zero-dependency daily-driver BuildOp frontends for:
+//   - Rust (.rs)
+//   - Rattle (.rt)
+//   - Python (.py)
+//   - JS/TS/Node.js string/template/regex masking + Chrome-only API facts
+//
+// All frontends emit into the shared BuildOpReport and reuse the iterative
+// Tarjan SCC call-graph analyzer from build_op.rs. Zero `.unwrap()`.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::build_op::{analyze_call_graph, BuildOpDiagnostic, BuildOpReport, BuildOpSeverity};
+
+// =============================================================================
+// 1. State-Machine Lexer Masker (Comments, Strings, Template Raw Text, Regex)
+// =============================================================================
+
+/// Masks comments and string literals with spaces while preserving `\n` so
+/// line numbers remain exact and string literals never trigger token checks.
+/// For JS/TS, also masks raw template-literal segments (keeping `${ ... }`
+/// expressions live) and simple regex literals.
+pub fn mask_non_code_keep_newlines(src: &str, is_js: bool) -> String {
+    let b = src.as_bytes();
+    let n = b.len();
+    let mut out = vec![b' '; n];
+    let mut i = 0usize;
+    // Track `${ ... }` nesting inside template literals for JS/TS.
+    let mut tpl_brace_stack: Vec<usize> = Vec::new();
+    let mut last_non_ws: u8 = b';';
+
+    while i < n {
+        let ch = b[i];
+        if ch == b'\n' {
+            out[i] = b'\n';
+            i += 1;
+            continue;
+        }
+        // Line comment `//`
+        if ch == b'/' && i + 1 < n && b[i + 1] == b'/' {
+            i += 2;
+            while i < n && b[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        // Block comment `/* ... */`
+        if ch == b'/' && i + 1 < n && b[i + 1] == b'*' {
+            i += 2;
+            while i + 1 < n && !(b[i] == b'*' && b[i + 1] == b'/') {
+                if b[i] == b'\n' {
+                    out[i] = b'\n';
+                }
+                i += 1;
+            }
+            i = (i + 2).min(n);
+            continue;
+        }
+        // Single- or double-quoted string literal
+        if ch == b'\'' || ch == b'"' {
+            // Avoid mistaking Rust lifetimes (`'a`) for char literals.
+            if !is_js && ch == b'\'' {
+                let is_char_lit = (i + 2 < n && b[i + 2] == b'\'')
+                    || (i + 3 < n && b[i + 1] == b'\\' && b[i + 3] == b'\'');
+                if !is_char_lit {
+                    out[i] = ch;
+                    last_non_ws = ch;
+                    i += 1;
+                    continue;
+                }
+            }
+            let quote = ch;
+            i += 1;
+            while i < n {
+                if b[i] == b'\\' && i + 1 < n {
+                    if b[i + 1] == b'\n' {
+                        out[i + 1] = b'\n';
+                    }
+                    i += 2;
+                    continue;
+                }
+                if b[i] == b'\n' {
+                    out[i] = b'\n';
+                }
+                if b[i] == quote {
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            last_non_ws = b'"';
+            continue;
+        }
+        // JS/TS template literal `` `...${expr}...` ``
+        if is_js && ch == b'`' {
+            i += 1;
+            while i < n {
+                if b[i] == b'\\' && i + 1 < n {
+                    if b[i + 1] == b'\n' {
+                        out[i + 1] = b'\n';
+                    }
+                    i += 2;
+                    continue;
+                }
+                if b[i] == b'\n' {
+                    out[i] = b'\n';
+                }
+                if b[i] == b'`' {
+                    i += 1;
+                    last_non_ws = b'"';
+                    break;
+                }
+                if b[i] == b'$' && i + 1 < n && b[i + 1] == b'{' {
+                    out[i] = b' ';
+                    out[i + 1] = b' ';
+                    tpl_brace_stack.push(1);
+                    last_non_ws = b'(';
+                    i += 2;
+                    break;
+                }
+                i += 1;
+            }
+            continue;
+        }
+        // Track braces inside active `${ ... }` template expression.
+        if is_js && !tpl_brace_stack.is_empty() {
+            if ch == b'{' {
+                if let Some(top) = tpl_brace_stack.last_mut() {
+                    *top += 1;
+                }
+            } else if ch == b'}' {
+                if let Some(top) = tpl_brace_stack.last_mut() {
+                    *top -= 1;
+                    if *top == 0 {
+                        tpl_brace_stack.pop();
+                        // Resume scanning template literal raw segment until `` ` `` or next `${`.
+                        i += 1;
+                        while i < n {
+                            if b[i] == b'\\' && i + 1 < n {
+                                if b[i + 1] == b'\n' {
+                                    out[i + 1] = b'\n';
+                                }
+                                i += 2;
+                                continue;
+                            }
+                            if b[i] == b'\n' {
+                                out[i] = b'\n';
+                            }
+                            if b[i] == b'`' {
+                                i += 1;
+                                last_non_ws = b'"';
+                                break;
+                            }
+                            if b[i] == b'$' && i + 1 < n && b[i + 1] == b'{' {
+                                tpl_brace_stack.push(1);
+                                last_non_ws = b'(';
+                                i += 2;
+                                break;
+                            }
+                            i += 1;
+                        }
+                        continue;
+                    }
+                }
+            }
+        }
+        // JS/TS regex literal heuristic: `/` after expression-starting punctuator.
+        if is_js
+            && ch == b'/'
+            && matches!(
+                last_non_ws,
+                b'(' | b'[' | b'{' | b',' | b';' | b':' | b'=' | b'!' | b'&' | b'|' | b'?' | b'~'
+                    | b'+' | b'-' | b'*' | b'%' | b'<' | b'>' | b'^'
+            )
+        {
+            i += 1;
+            let mut in_class = false;
+            while i < n && b[i] != b'\n' {
+                if b[i] == b'\\' && i + 1 < n {
+                    i += 2;
+                    continue;
+                }
+                if b[i] == b'[' {
+                    in_class = true;
+                } else if b[i] == b']' {
+                    in_class = false;
+                } else if b[i] == b'/' && !in_class {
+                    i += 1;
+                    while i < n && b[i].is_ascii_alphabetic() {
+                        i += 1;
+                    }
+                    break;
+                }
+                i += 1;
+            }
+            last_non_ws = b'"';
+            continue;
+        }
+        out[i] = ch;
+        if !ch.is_ascii_whitespace() {
+            last_non_ws = ch;
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn is_ident(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b == b'$'
+}
+
+fn contains_tok(src: &str, tok: &str) -> bool {
+    let sb = src.as_bytes();
+    let tb = tok.as_bytes();
+    if tb.is_empty() || tb.len() > sb.len() {
+        return false;
+    }
+    let mut i = 0usize;
+    while i + tb.len() <= sb.len() {
+        if &sb[i..i + tb.len()] == tb {
+            let before_ok = i == 0 || !is_ident(sb[i - 1]);
+            let after_pos = i + tb.len();
+            let after_ok = after_pos >= sb.len() || !is_ident(sb[after_pos]);
+            if before_ok && after_ok {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
+fn find_matching_brace(b: &[u8], open_pos: usize) -> Option<usize> {
+    if open_pos >= b.len() || b[open_pos] != b'{' {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut i = open_pos;
+    while i < b.len() {
+        match b[i] {
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+// =============================================================================
+// 2. Chrome-Only Non-Standard & Node.js API Detection (Spec Fact Hooks)
+// =============================================================================
+
+const CHROME_ONLY_APIS: &[(&str, &str)] = &[
+    ("navigator.hid", "WebHID (Chromium-only hardware IPC API)"),
+    ("navigator.usb", "WebUSB (Chromium-only hardware IPC API)"),
+    ("navigator.serial", "WebSerial (Chromium-only hardware IPC API)"),
+    ("navigator.bluetooth", "WebBluetooth (Chromium-only IPC API)"),
+    ("navigator.nfc", "WebNFC (Chromium-only mobile IPC API)"),
+    ("navigator.ml", "WebNN (Chromium experimental ML/GPU API)"),
+    ("showOpenFilePicker", "File System Access picker (Chromium-only)"),
+    ("showSaveFilePicker", "File System Access picker (Chromium-only)"),
+    ("documentPictureInPicture", "Document PiP (Chromium-only window API)"),
+    ("getScreenDetails", "Window Management (Chromium-only multi-screen API)"),
+    ("PressureObserver", "Compute Pressure (Chromium-only telemetry API)"),
+    ("LanguageModel", "Chrome Built-in AI Prompt API (Chromium-only)"),
+    ("performance.memory", "V8 heap memory (Chromium non-standard)"),
+];
+
+const NODE_SYNC_IO_IN_LOOP: &[&str] = &[
+    "readFileSync",
+    "writeFileSync",
+    "appendFileSync",
+    "statSync",
+    "readdirSync",
+    "execSync",
+    "spawnSync",
+];
+
+pub fn scan_js_extra_facts(masked: &str, label: &str, report: &mut BuildOpReport) {
+    let mut chrome_hits = Vec::new();
+    for &(sym, desc) in CHROME_ONLY_APIS {
+        if masked.contains(sym) {
+            chrome_hits.push(format!("{sym} ({desc})"));
+        }
+    }
+    if !chrome_hits.is_empty() {
+        report.summary.chrome_only_apis += chrome_hits.len() as u64;
+        report.push_diag(BuildOpDiagnostic {
+            code: "CHROME_ONLY_API",
+            severity: BuildOpSeverity::Info,
+            target: label.to_string(),
+            measured: format!("apis={}", chrome_hits.join("; ")),
+            remediation: "Guard Chromium-only APIs with feature detection and document non-standard fallback behavior for cross-browser portability.".into(),
+        });
+    }
+    for sym in NODE_SYNC_IO_IN_LOOP {
+        if contains_tok(masked, sym) {
+            report.summary.node_sync_io += 1;
+            report.push_diag(BuildOpDiagnostic {
+                code: "NODE_SYNC_IO",
+                severity: BuildOpSeverity::Warn,
+                target: label.to_string(),
+                measured: format!("api={sym}"),
+                remediation: format!("Replace synchronous `{sym}` with async fs/promises or worker-thread I/O to avoid blocking the Node.js event loop."),
+            });
+        }
+    }
+}
+
+// =============================================================================
+// 3. Rust (.rs) & Rattle (.rt) Clean-Room Static BuildOp Frontend
+// =============================================================================
+
+fn analyze_brace_lang(
+    src: &str,
+    label: &str,
+    is_rattle: bool,
+    report: &mut BuildOpReport,
+) {
+    if is_rattle {
+        report.summary.rattle_files += 1;
+    } else {
+        report.summary.rust_files += 1;
+    }
+    let masked = mask_non_code_keep_newlines(src, false);
+    let b = masked.as_bytes();
+    let n = b.len();
+
+    // Trim `#[cfg(test)] mod tests { ... }` region heuristically for unwrap/panic checks.
+    let mut test_ranges: Vec<(usize, usize)> = Vec::new();
+    let mut tp = 0usize;
+    while let Some(rel) = masked[tp..].find("#[cfg(test)]") {
+        let pos = tp + rel;
+        if let Some(open_rel) = masked[pos..].find('{') {
+            let open = pos + open_rel;
+            if let Some(close) = find_matching_brace(b, open) {
+                test_ranges.push((pos, close));
+                tp = close + 1;
+                continue;
+            }
+        }
+        tp = pos + "#[cfg(test)]".len();
+    }
+    let in_test = |pos: usize| test_ranges.iter().any(|&(s, e)| pos >= s && pos <= e);
+
+    // Collect `fn name(...) { ... }` definitions and bodies.
+    let mut funcs: Vec<(String, usize, usize)> = Vec::new();
+    let mut i = 0usize;
+    while i + 3 < n {
+        if &b[i..i + 2] == b"fn"
+            && (i == 0 || !is_ident(b[i - 1]))
+            && i + 2 < n
+            && b[i + 2].is_ascii_whitespace()
+        {
+            let mut j = i + 2;
+            while j < n && b[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            let name_start = j;
+            while j < n && is_ident(b[j]) {
+                j += 1;
+            }
+            let name = String::from_utf8_lossy(&b[name_start..j]).into_owned();
+            if !name.is_empty() && !in_test(i) {
+                // Find body `{` before any `;` (skip trait signatures).
+                let mut k = j;
+                while k < n && b[k] != b'{' && b[k] != b';' {
+                    k += 1;
+                }
+                if k < n && b[k] == b'{' {
+                    if let Some(close) = find_matching_brace(b, k) {
+                        funcs.push((name, k + 1, close));
+                        i = close + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+
+    if is_rattle {
+        report.summary.rattle_funcs += funcs.len() as u64;
+    } else {
+        report.summary.rust_funcs += funcs.len() as u64;
+    }
+
+    // Build call graph across discovered functions.
+    let mut name_to_idx: BTreeMap<&str, usize> = BTreeMap::new();
+    for (idx, (name, _, _)) in funcs.iter().enumerate() {
+        name_to_idx.entry(name.as_str()).or_insert(idx);
+    }
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); funcs.len()];
+    for (idx, (_, start, end)) in funcs.iter().enumerate() {
+        let body = &masked[*start..*end];
+        let mut callees = BTreeSet::new();
+        for (callee_name, &callee_idx) in &name_to_idx {
+            if contains_tok(body, callee_name) {
+                // Quick call-site guard: name followed by `(` or `::`.
+                let pat1 = format!("{callee_name}(");
+                let pat2 = format!("{callee_name}::");
+                if body.contains(&pat1) || body.contains(&pat2) {
+                    callees.insert(callee_idx);
+                }
+            }
+        }
+        adj[idx] = callees.into_iter().collect();
+    }
+
+    let cg = analyze_call_graph(&adj);
+    for &idx in &cg.direct_recursive {
+        if is_rattle {
+            report.summary.rattle_direct_recursion += 1;
+        } else {
+            report.summary.rust_direct_recursion += 1;
+        }
+        report.push_diag(BuildOpDiagnostic {
+            code: if is_rattle { "RATTLE_DIRECT_RECURSION" } else { "RUST_DIRECT_RECURSION" },
+            severity: BuildOpSeverity::Warn,
+            target: format!("{label}::{}", funcs[idx].0),
+            measured: "direct_self_recursion=true".into(),
+            remediation: "Convert self-recursion to an explicit bounded loop with a monotone termination measure or fixed-capacity stack.".into(),
+        });
+    }
+    for scc in &cg.mutual_sccs {
+        if is_rattle {
+            report.summary.rattle_mutual_recursion_sccs += 1;
+        } else {
+            report.summary.rust_mutual_recursion_sccs += 1;
+        }
+        let members: Vec<&str> = scc.iter().map(|&idx| funcs[idx].0.as_str()).collect();
+        report.push_diag(BuildOpDiagnostic {
+            code: if is_rattle { "RATTLE_MUTUAL_RECURSION" } else { "RUST_MUTUAL_RECURSION" },
+            severity: BuildOpSeverity::Warn,
+            target: label.to_string(),
+            measured: format!("scc_size={} members=[{}]", scc.len(), members.join(", ")),
+            remediation: "Break mutual recursion into a tagged state-machine loop with an explicit step budget.".into(),
+        });
+    }
+
+    // Per-function / file structural checks (unsafe, unwrap/expect/panic, loop checks, contracts).
+    let mut unsafe_count = 0u64;
+    let mut panic_count = 0u64;
+    let mut unbounded_loops = 0u64;
+    let mut alloc_in_loops = 0u64;
+    let mut await_in_loops = 0u64;
+    let mut rattle_contracts = 0u64;
+
+    let mut p = 0usize;
+    while p < n {
+        if !in_test(p) {
+            if b[p] == b'u' && p + 6 <= n && &b[p..p + 6] == b"unsafe"
+                && (p == 0 || !is_ident(b[p - 1]))
+                && (p + 6 == n || !is_ident(b[p + 6]))
+            {
+                unsafe_count += 1;
+                p += 6;
+                continue;
+            }
+            if is_rattle && ((b[p] == b'r' && p + 8 <= n && &b[p..p + 8] == b"requires")
+                || (b[p] == b'e' && p + 7 <= n && &b[p..p + 7] == b"ensures"))
+                && (p == 0 || !is_ident(b[p - 1]))
+            {
+                rattle_contracts += 1;
+            }
+            if !is_rattle
+                && ((b[p] == b'.' && p + 8 <= n && &b[p..p + 8] == b".unwrap(")
+                    || (b[p] == b'.' && p + 8 <= n && &b[p..p + 8] == b".expect(")
+                    || (b[p] == b'p' && p + 7 <= n && &b[p..p + 7] == b"panic!("))
+            {
+                panic_count += 1;
+            }
+            // Check `loop { ... }` blocks for missing break/return and hot-loop patterns.
+            if b[p] == b'l'
+                && p + 4 <= n
+                && &b[p..p + 4] == b"loop"
+                && (p == 0 || !is_ident(b[p - 1]))
+                && (p + 4 == n || !is_ident(b[p + 4]))
+            {
+                let mut k = p + 4;
+                while k < n && b[k].is_ascii_whitespace() {
+                    k += 1;
+                }
+                if k < n && b[k] == b'{' {
+                    if let Some(close) = find_matching_brace(b, k) {
+                        let lbody = &masked[k + 1..close];
+                        if !contains_tok(lbody, "break") && !contains_tok(lbody, "return") {
+                            unbounded_loops += 1;
+                        }
+                        for pat in ["Vec::new", "String::from", ".to_string(", ".clone(", "format!(", "Box::new"] {
+                            if lbody.contains(pat) {
+                                alloc_in_loops += 1;
+                            }
+                        }
+                        if lbody.contains(".await") {
+                            await_in_loops += 1;
+                        }
+                    }
+                }
+            }
+            // Also scan `for` / `while` bodies for loop allocations and `.await`.
+            let is_for = b[p] == b'f'
+                && p + 3 <= n
+                && &b[p..p + 3] == b"for"
+                && (p == 0 || !is_ident(b[p - 1]))
+                && (p + 3 == n || !is_ident(b[p + 3]));
+            let is_while = b[p] == b'w'
+                && p + 5 <= n
+                && &b[p..p + 5] == b"while"
+                && (p == 0 || !is_ident(b[p - 1]))
+                && (p + 5 == n || !is_ident(b[p + 5]));
+            if is_for || is_while {
+                let mut k = p + if is_for { 3 } else { 5 };
+                while k < n && b[k] != b'{' && b[k] != b';' {
+                    k += 1;
+                }
+                if k < n && b[k] == b'{' {
+                    if let Some(close) = find_matching_brace(b, k) {
+                        let lbody = &masked[k + 1..close];
+                        for pat in ["Vec::new", "String::from", ".to_string(", ".clone(", "format!(", "Box::new"] {
+                            if lbody.contains(pat) {
+                                alloc_in_loops += 1;
+                            }
+                        }
+                        if lbody.contains(".await") {
+                            await_in_loops += 1;
+                        }
+                    }
+                }
+            }
+        }
+        p += 1;
+    }
+
+    if is_rattle {
+        report.summary.rattle_unsafe_blocks += unsafe_count;
+        report.summary.rattle_unbounded_loops += unbounded_loops;
+        report.summary.rattle_contracts += rattle_contracts;
+    } else {
+        report.summary.rust_unsafe_blocks += unsafe_count;
+        report.summary.rust_panic_calls += panic_count;
+        report.summary.rust_unbounded_loops += unbounded_loops;
+        report.summary.rust_alloc_in_loops += alloc_in_loops;
+        report.summary.rust_await_in_loops += await_in_loops;
+    }
+
+    if unsafe_count > 0 {
+        report.push_diag(BuildOpDiagnostic {
+            code: if is_rattle { "RATTLE_UNSAFE" } else { "RUST_UNSAFE" },
+            severity: BuildOpSeverity::Info,
+            target: label.to_string(),
+            measured: format!("unsafe_occurrences={unsafe_count}"),
+            remediation: if is_rattle {
+                "Verify every `unsafe` block discharges its Rattle/AnTT proof obligations."
+            } else {
+                "Isolate `unsafe` behind audited minimal FFI wrappers with explicit safety invariants."
+            }.into(),
+        });
+    }
+    if panic_count > 0 {
+        report.push_diag(BuildOpDiagnostic {
+            code: "RUST_PANIC_SITE",
+            severity: BuildOpSeverity::Warn,
+            target: label.to_string(),
+            measured: format!("panic_sites={panic_count}"),
+            remediation: "Replace `.unwrap()`/`.expect()`/`panic!()` in non-test code with typed `Result` propagation (`?`) or saturating bounds.".into(),
+        });
+    }
+    if unbounded_loops > 0 {
+        report.push_diag(BuildOpDiagnostic {
+            code: if is_rattle { "RATTLE_UNBOUNDED_LOOP" } else { "RUST_UNBOUNDED_LOOP" },
+            severity: BuildOpSeverity::Error,
+            target: label.to_string(),
+            measured: format!("unbounded_loops={unbounded_loops}"),
+            remediation: "Add a reachable `break`/`return` guarded by a monotone bound or replace the spin loop with event-driven signaling.".into(),
+        });
+    }
+    if alloc_in_loops > 0 && !is_rattle {
+        report.push_diag(BuildOpDiagnostic {
+            code: "RUST_ALLOC_IN_LOOP",
+            severity: BuildOpSeverity::Warn,
+            target: label.to_string(),
+            measured: format!("alloc_sites={alloc_in_loops}"),
+            remediation: "Hoist reusable buffers outside the loop and call `.clear()` or borrow slices instead of cloning/allocating per iteration.".into(),
+        });
+    }
+    if await_in_loops > 0 && !is_rattle {
+        report.push_diag(BuildOpDiagnostic {
+            code: "RUST_AWAIT_IN_LOOP",
+            severity: BuildOpSeverity::Warn,
+            target: label.to_string(),
+            measured: format!("await_sites={await_in_loops}"),
+            remediation: "Batch independent futures outside the loop rather than serializing `.await` calls per iteration.".into(),
+        });
+    }
+}
+
+pub fn analyze_rust_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
+    analyze_brace_lang(src, label, false, report);
+}
+
+pub fn analyze_rattle_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
+    analyze_brace_lang(src, label, true, report);
+}
+
+// =============================================================================
+// 4. Python (.py) Clean-Room Indentation-Aware BuildOp Frontend
+// =============================================================================
+
+pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
+    report.summary.python_files += 1;
+    let mut funcs: Vec<(String, usize, usize, usize)> = Vec::new(); // (name, indent, start_line, end_line)
+    let lines: Vec<&str> = src.lines().collect();
+
+    let mut i = 0usize;
+    while i < lines.len() {
+        let raw = lines[i];
+        let trimmed = raw.trim_start();
+        let indent = raw.len().saturating_sub(trimmed.len());
+        let def_rest = if let Some(r) = trimmed.strip_prefix("async def ") {
+            Some(r)
+        } else {
+            trimmed.strip_prefix("def ")
+        };
+        if let Some(rest) = def_rest {
+            let name_end = rest
+                .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .unwrap_or(rest.len());
+            let name = &rest[..name_end];
+            if !name.is_empty() {
+                let mut end = i + 1;
+                while end < lines.len() {
+                    let lt = lines[end].trim();
+                    if !lt.is_empty() && !lt.starts_with('#') {
+                        let li = lines[end].len().saturating_sub(lines[end].trim_start().len());
+                        if li <= indent {
+                            break;
+                        }
+                    }
+                    end += 1;
+                }
+                funcs.push((name.to_string(), indent, i + 1, end));
+            }
+        }
+        i += 1;
+    }
+
+    report.summary.python_funcs += funcs.len() as u64;
+
+    let mut name_to_idx: BTreeMap<&str, usize> = BTreeMap::new();
+    for (idx, (name, _, _, _)) in funcs.iter().enumerate() {
+        name_to_idx.entry(name.as_str()).or_insert(idx);
+    }
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); funcs.len()];
+    for (idx, (_, _, s, e)) in funcs.iter().enumerate() {
+        let body = lines[*s..*e]
+            .iter()
+            .filter(|l| !l.trim_start().starts_with('#'))
+            .copied()
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut callees = BTreeSet::new();
+        for (cname, &cidx) in &name_to_idx {
+            let pat = format!("{cname}(");
+            if body.contains(&pat) && contains_tok(&body, cname) {
+                callees.insert(cidx);
+            }
+        }
+        adj[idx] = callees.into_iter().collect();
+    }
+
+    let cg = analyze_call_graph(&adj);
+    for &idx in &cg.direct_recursive {
+        report.summary.python_direct_recursion += 1;
+        report.push_diag(BuildOpDiagnostic {
+            code: "PY_DIRECT_RECURSION",
+            severity: BuildOpSeverity::Warn,
+            target: format!("{label}::{}", funcs[idx].0),
+            measured: "direct_self_recursion=true".into(),
+            remediation: "Convert recursion to an explicit iterative loop/stack to avoid Python's recursion limit and per-frame overhead.".into(),
+        });
+    }
+    for scc in &cg.mutual_sccs {
+        report.summary.python_mutual_recursion_sccs += 1;
+        let members: Vec<&str> = scc.iter().map(|&idx| funcs[idx].0.as_str()).collect();
+        report.push_diag(BuildOpDiagnostic {
+            code: "PY_MUTUAL_RECURSION",
+            severity: BuildOpSeverity::Warn,
+            target: label.to_string(),
+            measured: format!("scc_size={} members=[{}]", scc.len(), members.join(", ")),
+            remediation: "Replace mutually recursive Python functions with an explicit worklist loop.".into(),
+        });
+    }
+
+    let mut unbounded = 0u64;
+    let mut dyn_eval = 0u64;
+    let mut block_in_loop = 0u64;
+
+    for li in 0..lines.len() {
+        let trimmed = lines[li].trim_start();
+        if trimmed.starts_with('#') {
+            continue;
+        }
+        let indent = lines[li].len().saturating_sub(trimmed.len());
+        if trimmed.contains("eval(") || trimmed.contains("exec(") {
+            dyn_eval += 1;
+        }
+        if trimmed.starts_with("while True:") || trimmed.starts_with("for ") || trimmed.starts_with("while ") {
+            let mut end = li + 1;
+            let mut has_exit = false;
+            while end < lines.len() {
+                let lt = lines[end].trim();
+                if !lt.is_empty() && !lt.starts_with('#') {
+                    let li2 = lines[end].len().saturating_sub(lines[end].trim_start().len());
+                    if li2 <= indent {
+                        break;
+                    }
+                    if contains_tok(lt, "break") || contains_tok(lt, "return") || contains_tok(lt, "raise") {
+                        has_exit = true;
+                    }
+                    if lt.contains("subprocess.run(") || lt.contains("time.sleep(") || lt.contains("open(") {
+                        block_in_loop += 1;
+                    }
+                }
+                end += 1;
+            }
+            if trimmed.starts_with("while True:") && !has_exit {
+                unbounded += 1;
+            }
+        }
+    }
+
+    report.summary.python_unbounded_loops += unbounded;
+    report.summary.python_dynamic_eval += dyn_eval;
+    if unbounded > 0 {
+        report.push_diag(BuildOpDiagnostic {
+            code: "PY_UNBOUNDED_LOOP",
+            severity: BuildOpSeverity::Error,
+            target: label.to_string(),
+            measured: format!("unbounded_while_true={unbounded}"),
+            remediation: "Add a reachable `break`, `return`, or bounded iteration count to `while True:`.".into(),
+        });
+    }
+    if dyn_eval > 0 {
+        report.push_diag(BuildOpDiagnostic {
+            code: "PY_DYNAMIC_EVAL",
+            severity: BuildOpSeverity::Warn,
+            target: label.to_string(),
+            measured: format!("eval_exec_sites={dyn_eval}"),
+            remediation: "Remove dynamic `eval()`/`exec()` in favor of explicit dispatch or `ast.literal_eval()`.".into(),
+        });
+    }
+    if block_in_loop > 0 {
+        report.push_diag(BuildOpDiagnostic {
+            code: "PY_BLOCKING_IN_LOOP",
+            severity: BuildOpSeverity::Warn,
+            target: label.to_string(),
+            measured: format!("blocking_sites={block_in_loop}"),
+            remediation: "Hoist repeated file/subprocess/sleep operations outside hot loops or batch work.".into(),
+        });
+    }
+}

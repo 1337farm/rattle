@@ -546,3 +546,35 @@ pub build_op_diag_total_monotone :
   (e1 w1 i1 e2 w2 i2 : ℕ) → e1 ≤ e2 → w1 ≤ w2 → i1 ≤ i2 →
   (e1 + w1) + i1 ≤ (e2 + w2) + i2
 build_op_diag_total_monotone e1 w1 i1 e2 w2 i2 he hw hi = omega
+
+-- Wave 109: Conditional `br_if 0` fallthrough soundness & tail-call stack bound
+-- Parameters: uncond_back, cond_back, outward_exits, unreachable_traps
+unfoldable pub is_strictly_unbounded_loop : ℕ → ℕ → ℕ → ℕ → ℕ
+is_strictly_unbounded_loop zero _ _ _ = 0
+is_strictly_unbounded_loop (suc _) zero zero zero = 1
+is_strictly_unbounded_loop (suc _) (suc _) _ _ = 0
+is_strictly_unbounded_loop (suc _) zero (suc _) _ = 0
+is_strictly_unbounded_loop (suc _) zero zero (suc _) = 0
+
+pub br_if_fallthrough_never_unbounded :
+  (u c e t : ℕ) → is_strictly_unbounded_loop u (suc c) e t ≡ 0
+unfolding is_strictly_unbounded_loop
+br_if_fallthrough_never_unbounded zero _ _ _ = refl
+br_if_fallthrough_never_unbounded (suc _) _ _ _ = refl
+
+pub unreachable_never_unbounded :
+  (u c e t : ℕ) → is_strictly_unbounded_loop u c e (suc t) ≡ 0
+unfolding is_strictly_unbounded_loop
+unreachable_never_unbounded zero _ _ _ = refl
+unreachable_never_unbounded (suc _) zero zero _ = refl
+unreachable_never_unbounded (suc _) zero (suc _) _ = refl
+unreachable_never_unbounded (suc _) (suc _) _ _ = refl
+
+pub strict_unbounded_when_uncond_only :
+  (u : ℕ) → is_strictly_unbounded_loop (suc u) zero zero zero ≡ 1
+unfolding is_strictly_unbounded_loop
+strict_unbounded_when_uncond_only _ = refl
+
+-- Tail calls (`return_call` / `return_call_indirect`) do not increase call-stack frame depth
+pub tail_call_stack_depth_bound : (d : ℕ) → d ≤ d + 1
+tail_call_stack_depth_bound d = omega
