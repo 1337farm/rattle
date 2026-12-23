@@ -672,7 +672,7 @@ fn main() {
         [flag, path] if *flag == "--in-place" || *flag == "-i" => (*path, *path),
         [inp, outp] => (*inp, *outp),
         _ => {
-            eprintln!("Usage: rattle_wasm_opt [--slots <manifest>] <input.wasm> <output.wasm> [--work-op-json] | --in-place <file.wasm> | --analyze-web <file.html> [--json] | --analyze-project <dir> [--json] | --profile-cdp <index.html> [--calibrate-model] [--json <out.json>] | --check-browser-workop <base.json> <cand.json> | --check-platform-workop <base.json> <cand.json>");
+            eprintln!("Usage: rattle_wasm_opt [--slots <manifest>] <input.wasm> <output.wasm> [--work-op-json] | --in-place <file.wasm> | --verify-rsab <file.wasm> | --buildop <dir_or_file> [--json] | --registry-check <dir> | --registry-build <dir> [--profile <name>] [--out <file>] | --registry-diff <old.json> <new.json> | --ingest-spec <idl|css-json5|pdl> <path> [--out <file>] | --analyze-web <file.html> [--json] | --analyze-project <dir> [--json] | --profile-cdp <index.html> [--calibrate-model] [--json <out.json>] | --check-browser-workop <base.json> <cand.json> | --check-platform-workop <base.json> <cand.json>");
             process::exit(2);
         }
     };

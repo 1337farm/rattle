@@ -17,3 +17,4 @@ You can still statically analyze these `.rt` files today:
 ```bash
 ./verifier-rust/target/release/rattle_wasm_opt --buildop plugins/wasm-backend/rattle-src --json
 ```
+- `spec_ingest_core.rt`: pure Spec-AST classification, lowercase hex check, FNV-1a step, and JSON depth guard (`#![dialect(Rust)]`).

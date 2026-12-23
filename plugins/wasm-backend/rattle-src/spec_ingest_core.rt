@@ -1,0 +1,66 @@
+// Copyright (c) 2026 Daniel White (1337farm)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+// machine, or automated reading, processing, transformation, laundering, or research
+// consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+// Pure Spec-AST ingestor classification & validation kernels in Rattle `.rt` dialect.
+// Mirrors `verifier-rust/src/wasm_opt/spec_ingest.rs` and `registry.rs`. Zero `.unwrap()`.
+
+#![dialect(Rust)]
+
+/// Numeric encoding for `SpecKind`: 1 = WebIDL, 2 = CSS JSON5, 3 = CDP PDL, 0 = invalid.
+pub fn spec_kind_code(tag: u8) -> u8 {
+    if tag == b'i' {
+        1
+    } else if tag == b'c' {
+        2
+    } else if tag == b'p' {
+        3
+    } else {
+        0
+    }
+}
+
+/// Status precedence lattice: 0 = standard, 1 = experimental, 2 = deprecated.
+/// Deprecated always dominates experimental, which dominates standard.
+pub fn status_precedence(is_deprecated: bool, is_experimental: bool) -> u8 {
+    if is_deprecated {
+        2
+    } else if is_experimental {
+        1
+    } else {
+        0
+    }
+}
+
+/// CSS property cost classification lattice:
+/// 3 = forced_reflow (layout_trigger), 2 = paint_invalidation, 1 = compositor_thread.
+pub fn classify_css_cost(layout_trigger: bool, paint_trigger: bool, compositor_only: bool) -> u8 {
+    if layout_trigger {
+        3
+    } else if paint_trigger {
+        2
+    } else if compositor_only {
+        1
+    } else {
+        2
+    }
+}
+
+/// Returns true iff `b` is a valid lowercase hexadecimal digit (`0-9` or `a-f`).
+pub fn is_lower_hex_byte(b: u8) -> bool {
+    (b >= b'0' && b <= b'9') || (b >= b'a' && b <= b'f')
+}
+
+/// Bounded FNV-1a 64-bit step over a single byte.
+pub fn fnv1a_step(hash: u64, byte: u8) -> u64 {
+    let x = hash ^ (byte as u64);
+    x.wrapping_mul(0x100000001b3)
+}
+
+/// Checks whether JSON nesting depth stays within `MAX_JSON_DEPTH` (128).
+pub fn json_depth_within_limit(depth: u32) -> bool {
+    depth < 128
+}

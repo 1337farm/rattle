@@ -15,7 +15,7 @@
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌≤◌, ◌<◌
 from std.List use List, [], ◌∷◌
-from std.Path use ◌≡◌, refl
+from std.Path use ◌≡◌, refl, ap
 
 -- =============================================================================
 -- 1. Frozen ABI & Cache-Line Layout Laws
@@ -578,3 +578,24 @@ strict_unbounded_when_uncond_only _ = refl
 -- Tail calls (`return_call` / `return_call_indirect`) do not increase call-stack frame depth
 pub tail_call_stack_depth_bound : (d : ℕ) → d ≤ d + 1
 tail_call_stack_depth_bound d = omega
+
+-- Wave 123: Semver bump lattice & JSON nesting depth cap invariants
+unfoldable pub semver_bump_max : ℕ → ℕ → ℕ
+semver_bump_max zero b = b
+semver_bump_max (suc a) zero = suc a
+semver_bump_max (suc a) (suc b) = suc (semver_bump_max a b)
+
+pub semver_bump_max_idempotent : (a : ℕ) → semver_bump_max a a ≡ a
+unfolding semver_bump_max
+semver_bump_max_idempotent zero = refl
+semver_bump_max_idempotent (suc a) = ap suc (semver_bump_max_idempotent a)
+
+pub semver_bump_max_commutative : (a b : ℕ) → semver_bump_max a b ≡ semver_bump_max b a
+unfolding semver_bump_max
+semver_bump_max_commutative zero zero = refl
+semver_bump_max_commutative zero (suc b) = refl
+semver_bump_max_commutative (suc a) zero = refl
+semver_bump_max_commutative (suc a) (suc b) = ap suc (semver_bump_max_commutative a b)
+
+pub json_depth_cap_monotone : (d : ℕ) → d ≤ 128 → d + 1 ≤ 129
+json_depth_cap_monotone d h = omega
