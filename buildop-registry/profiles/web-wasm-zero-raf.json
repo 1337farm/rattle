@@ -7,6 +7,7 @@
     "languages/ecmascript",
     "languages/typescript",
     "languages/shaders",
+    "runtimes/chromium/blink",
     "runtimes/chromium/nonstandard",
     "contracts/zero-raf",
     "contracts/rsab-v1",

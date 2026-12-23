@@ -5,6 +5,7 @@
   "packs": [
     "languages/wasm",
     "languages/ecmascript",
+    "runtimes/chromium/blink",
     "runtimes/chromium/nonstandard",
     "runtimes/nodejs",
     "contracts/zero-raf",

@@ -1,0 +1,78 @@
+{
+  "facts": [
+    {
+      "id": "blink.css.layout_trigger",
+      "status": "standard",
+      "since": "CSS-2",
+      "exposed_in": [
+        "Window"
+      ],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "c5fb41216b84b6b3"
+    },
+    {
+      "id": "blink.css.paint_trigger",
+      "status": "standard",
+      "since": "CSS-2",
+      "exposed_in": [
+        "Window"
+      ],
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "735dc7b75e911cd4"
+    },
+    {
+      "id": "blink.css.compositor_only",
+      "status": "standard",
+      "since": "CSS-3",
+      "exposed_in": [
+        "Window"
+      ],
+      "cost_class": "compositor_thread",
+      "semantic_hash": "ebd56b4bec463824"
+    },
+    {
+      "id": "blink.idl.ce_reactions",
+      "status": "standard",
+      "since": "WebIDL-2",
+      "exposed_in": [
+        "Window"
+      ],
+      "cost_class": "dom_reaction_overhead",
+      "semantic_hash": "527d8ea5da34e6f2"
+    },
+    {
+      "id": "blink.idl.allow_shared",
+      "status": "standard",
+      "since": "WebIDL-2",
+      "exposed_in": [
+        "Window",
+        "Worker",
+        "AudioWorklet"
+      ],
+      "cost_class": "sab_zero_copy",
+      "semantic_hash": "3e8df5d09ca70012"
+    },
+    {
+      "id": "blink.idl.transferable",
+      "status": "standard",
+      "since": "WebIDL-2",
+      "exposed_in": [
+        "Window",
+        "Worker"
+      ],
+      "cost_class": "zero_copy_transfer",
+      "semantic_hash": "ee0a51d1c3ff44c6"
+    },
+    {
+      "id": "blink.security.coop_coep",
+      "status": "standard",
+      "since": "M88",
+      "exposed_in": [
+        "Window",
+        "Worker"
+      ],
+      "cost_class": "cross_origin_isolation_sab",
+      "semantic_hash": "eaed8125cc43ec31"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "rules": [
+    {
+      "code": "JS_REFLOW_IN_LOOP",
+      "severity": "Warn",
+      "triggers": [
+        "blink.css.layout_trigger"
+      ],
+      "remediation": "Batch layout reads (getBoundingClientRect/offsetWidth) before writes to eliminate forced synchronous reflow inside loops."
+    },
+    {
+      "code": "SAB_MISSING_COOP_COEP",
+      "severity": "Error",
+      "triggers": [
+        "blink.security.coop_coep"
+      ],
+      "remediation": "Serve Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp so SharedArrayBuffer is enabled."
+    }
+  ]
+}
