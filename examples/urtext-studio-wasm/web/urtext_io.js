@@ -423,7 +423,7 @@
             }
             const step = (n.querySelector('pitch step')?.textContent?.trim() || 'C').toUpperCase();
             const alterRaw = parseFloat(n.querySelector('pitch alter')?.textContent?.trim() || '0');
-            const alter = Math.round(alterRaw);
+            const alter = Number.isFinite(alterRaw) ? Math.round(alterRaw) : 0;
             const octave = n.querySelector('pitch octave')?.textContent?.trim() || '4';
             const acc = alter === 1 ? '#' : (alter === -1 ? 'b' : (alter >= 2 ? '##' : (alter <= -2 ? 'bb' : '')));
             const pitchStr = `${step}${acc}${octave}`;
@@ -436,6 +436,10 @@
           }
           flushChord();
           staffMeasureMap.get(st).push(toks.length > 0 ? toks.join(' ') : 'r:1');
+        }
+        const restPad = `r:${beatType === '4' && beats === '4' ? '1' : '2'}`;
+        for (const [trackedSt, list] of staffMeasureMap.entries()) {
+          if (!staffNotes.has(trackedSt)) list.push(restPad);
         }
       }
       for (const [, mList] of Array.from(staffMeasureMap.entries()).sort((a, b) => Number(a[0]) - Number(b[0]))) {
@@ -504,21 +508,27 @@
 
     const measures = Array.from(doc.getElementsByTagNameNS('*', 'measure'));
     const staffMap = new Map();
-    for (const m of measures) {
+    for (let mi = 0; mi < measures.length; mi++) {
+      const m = measures[mi];
       const staves = Array.from(m.getElementsByTagNameNS('*', 'staff'));
+      const seenStaves = new Set();
       for (const st of staves) {
         const sn = st.getAttribute('n') || '1';
-        if (!staffMap.has(sn)) staffMap.set(sn, []);
+        seenStaves.add(sn);
+        if (!staffMap.has(sn)) staffMap.set(sn, new Array(mi).fill('r:1'));
         const layer = st.getElementsByTagNameNS('*', 'layer')[0] || st;
         const toks = [];
         collectMeiLayerTokens(layer, toks);
         staffMap.get(sn).push(toks.length > 0 ? toks.join(' ') : 'r:1');
       }
+      for (const [trackedSn, list] of staffMap.entries()) {
+        if (!seenStaves.has(trackedSn)) list.push('r:1');
+      }
     }
     const header = [`title: ${title}`, `time: ${beats}/${beatType}`, `key: ${key}`];
     const voiceNames = ['V1', 'V2', 'V3', 'V4'];
     const body = [];
-    Array.from(staffMap.entries()).slice(0, 4).forEach(([, mList], idx) => {
+    Array.from(staffMap.entries()).sort((a, b) => Number(a[0]) - Number(b[0])).slice(0, 4).forEach(([, mList], idx) => {
       const nonEmpty = mList.filter(Boolean);
       if (nonEmpty.length > 0) body.push(`${voiceNames[idx]}:\n${nonEmpty.join(' | ')} ||`);
     });
