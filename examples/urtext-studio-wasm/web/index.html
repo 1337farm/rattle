@@ -4647,6 +4647,27 @@ V2:
             systemBounds.set(`${sysIdx}_${si}`, { startX: marginX + pre.width, endX: sysEndX, pageIdx });
           }
 
+          // Wave 97: Batch system staff lines, join bars & barlines into 1 <path> per (stroke, width)
+          const createLineBatcher = () => {
+            const groups = new Map();
+            return {
+              add(x1, y1, x2, y2, stroke, width) {
+                const key = stroke + '|' + width;
+                let g = groups.get(key);
+                if (!g) { g = { stroke, width, d: '' }; groups.set(key, g); }
+                g.d += 'M' + f3(x1) + ' ' + f3(y1) + 'L' + f3(x2) + ' ' + f3(y2);
+              },
+              flush(parent) {
+                for (const g of groups.values()) {
+                  el('path', { d: g.d, fill: 'none', stroke: g.stroke, 'stroke-width': g.width }, parent);
+                }
+                groups.clear();
+              }
+            };
+          };
+          const staffLineBatch = createLineBatcher();
+          const barLineBatch = createLineBatcher();
+
           // Draw Staff Lines & stamp into direct pixel guard
           const drawFiveLineStaff = (sy, clefName = score.meta.clef) => {
             if (clefName === 'perc1') {
@@ -4655,7 +4676,7 @@ V2:
               return;
             }
             for (let l = 0; l < 5; l++) {
-              el('line', { x1: marginX, y1: sy + l, x2: sysEndX, y2: sy + l, stroke: staffColor, 'stroke-width': staffLineW }, sysG);
+              staffLineBatch.add(marginX, sy + l, sysEndX, sy + l, staffColor, staffLineW);
               pageGuard.addSegment(marginX, sy + l, sysEndX, sy + l, staffLineW * 0.5, 'staff');
             }
           };
@@ -4663,7 +4684,7 @@ V2:
           if (isOrch) {
             for (let si = 0; si < numStaves; si++) drawFiveLineStaff(yStaves[si], staffClefs[si]);
             const topY0 = yStaves[0], botY0 = yStaves[numStaves - 1] + staffH;
-            el('line', { x1: marginX, y1: topY0, x2: marginX, y2: botY0, stroke: staffColor, 'stroke-width': thinBarW }, sysG);
+            staffLineBatch.add(marginX, topY0, marginX, botY0, staffColor, thinBarW);
             if (Array.isArray(score.meta.groups) && score.meta.groups.length > 0) {
               for (const g of score.meta.groups) {
                 if (g.start < 0 || g.end >= numStaves || g.start > g.end) continue;
@@ -4697,17 +4718,18 @@ V2:
           } else if (showStd) drawFiveLineStaff(yStaff1);
           if (isGrand) {
             drawFiveLineStaff(yStaff2);
-            el('line', { x1: marginX, y1: yStaff1, x2: marginX, y2: yStaff2 + staffH, stroke: staffColor, 'stroke-width': thinBarW }, sysG);
+            staffLineBatch.add(marginX, yStaff1, marginX, yStaff2 + staffH, staffColor, thinBarW);
             GLYPHS.pianoBrace(sysG, marginX - 0.35, yStaff1, yStaff2 + staffH, ink);
           } else if (showTab) {
             const ty0 = guitarView === 'both' ? yStaff2 : yStaff1;
             for (let s = 0; s < 6; s++) {
-              el('line', { x1: marginX, y1: ty0 + s * tabSp, x2: sysEndX, y2: ty0 + s * tabSp, stroke: staffColor, 'stroke-width': staffLineW }, sysG);
+              staffLineBatch.add(marginX, ty0 + s * tabSp, sysEndX, ty0 + s * tabSp, staffColor, staffLineW);
             }
             if (guitarView === 'both') {
-              el('line', { x1: marginX, y1: yStaff1, x2: marginX, y2: ty0 + tabH, stroke: staffColor, 'stroke-width': thinBarW }, sysG);
+              staffLineBatch.add(marginX, yStaff1, marginX, ty0 + tabH, staffColor, thinBarW);
             }
           }
+          staffLineBatch.flush(sysG);
 
           // Draw Synchronized Preamble (Clef, Key Signature, Time Signature)
           const drawClef = (clef, sy) => {
@@ -5914,8 +5936,8 @@ V2:
             if (mMeta.startRepeat) {
               const xThick = mStartX + finalBarW * 0.5;
               const xThin = mStartX + finalBarW + 0.34 + thinBarW * 0.5;
-              el('line', { x1: xThick, y1: yStaff1, x2: xThick, y2: sysBotY, stroke: ink, 'stroke-width': finalBarW }, sysG);
-              el('line', { x1: xThin, y1: yStaff1, x2: xThin, y2: sysBotY, stroke: staffColor, 'stroke-width': thinBarW }, sysG);
+              barLineBatch.add(xThick, yStaff1, xThick, sysBotY, ink, finalBarW);
+              barLineBatch.add(xThin, yStaff1, xThin, sysBotY, staffColor, thinBarW);
               drawRepeatDots(xThin + 0.44);
               pageGuard.addRect(mStartX, yStaff1, xThin + 0.72, sysBotY, 'clef');
             }
@@ -5930,20 +5952,21 @@ V2:
             if (mMeta.endRepeat) {
               const xThick = mEndX - finalBarW * 0.5;
               const xThin = mEndX - finalBarW - 0.34 - thinBarW * 0.5;
-              el('line', { x1: xThin, y1: yStaff1, x2: xThin, y2: sysBotY, stroke: staffColor, 'stroke-width': thinBarW }, sysG);
-              el('line', { x1: xThick, y1: yStaff1, x2: xThick, y2: sysBotY, stroke: ink, 'stroke-width': finalBarW }, sysG);
+              barLineBatch.add(xThin, yStaff1, xThin, sysBotY, staffColor, thinBarW);
+              barLineBatch.add(xThick, yStaff1, xThick, sysBotY, ink, finalBarW);
               drawRepeatDots(xThin - 0.44);
               pageGuard.addRect(xThin - 0.72, yStaff1, mEndX, sysBotY, 'clef');
             } else if (isFinal || mMeta.doubleBar) {
               const xThick = mEndX - finalBarW * 0.5;
               const xThin = mEndX - finalBarW - 0.36 - thinBarW * 0.5;
-              el('line', { x1: xThin, y1: yStaff1, x2: xThin, y2: sysBotY, stroke: staffColor, 'stroke-width': thinBarW }, sysG);
-              el('line', { x1: xThick, y1: yStaff1, x2: xThick, y2: sysBotY, stroke: ink, 'stroke-width': isFinal ? finalBarW : thinBarW }, sysG);
+              barLineBatch.add(xThin, yStaff1, xThin, sysBotY, staffColor, thinBarW);
+              barLineBatch.add(xThick, yStaff1, xThick, sysBotY, ink, isFinal ? finalBarW : thinBarW);
             } else {
-              el('line', { x1: mEndX, y1: yStaff1, x2: mEndX, y2: sysBotY, stroke: staffColor, 'stroke-width': thinBarW }, sysG);
+              barLineBatch.add(mEndX, yStaff1, mEndX, sysBotY, staffColor, thinBarW);
             }
             mx = mEndX;
           }
+          barLineBatch.flush(sysG);
 
           // Defer measure numbers & dynamics/hairpins until PASS 7 (after Pass 6 slurs are rasterized!)
           if (sysIdx > 0) {
