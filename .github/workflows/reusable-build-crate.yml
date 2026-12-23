@@ -1,0 +1,199 @@
+name: Reusable Rattle Crate Build
+
+on:
+  workflow_call:
+    inputs:
+      crate_name:
+        description: "Rattle crate name (e.g. gh_broker)"
+        required: true
+        type: string
+      crate_path:
+        description: "Path in caller repository containing src/lib.rt and BUILD.bazel"
+        required: false
+        default: "rattle"
+        type: string
+      crate_deps:
+        description: "Comma-separated library dependencies appended after lib.rt (e.g. core,std)"
+        required: false
+        default: "core,std"
+        type: string
+      rattle_repo:
+        description: "GitHub repository containing the Rattle fork"
+        required: false
+        default: "1337farm/rattle"
+        type: string
+      rattle_ref:
+        description: "Branch, tag, or commit of the Rattle fork"
+        required: false
+        default: "feat/wasm-target"
+        type: string
+      toolchain_release_tag:
+        description: "Release tag on rattle_repo hosting rattle-toolchain-linux-x86_64.tar.gz"
+        required: false
+        default: "rattle-compiler-latest"
+        type: string
+      unproved:
+        description: "Build with --unproved (fast compile without proof checks)"
+        required: false
+        default: true
+        type: boolean
+      run_verified_bazel:
+        description: "Also attempt verified Bazel build (bazel build //<crate>:<crate>)"
+        required: false
+        default: true
+        type: boolean
+      allow_bootstrap:
+        description: "Fall back to bootstrapping Rattle if no prebuilt toolchain release/cache exists"
+        required: false
+        default: false
+        type: boolean
+      artifact_name:
+        description: "Uploaded artifact name (defaults to <crate_name>-rattle-linux-x86_64)"
+        required: false
+        default: ""
+        type: string
+      runner_label:
+        description: "GitHub Actions runner label"
+        required: false
+        default: "ubuntu-latest"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-crate:
+    runs-on: ${{ inputs.runner_label }}
+    timeout-minutes: 360
+    steps:
+      - name: Checkout caller repository
+        uses: actions/checkout@v4
+        with:
+          path: caller_src
+
+      - name: Checkout Rattle fork
+        env:
+          RATTLE_REPO: ${{ inputs.rattle_repo }}
+          RATTLE_REF: ${{ inputs.rattle_ref }}
+        run: |
+          git clone --depth 1 -b "$RATTLE_REF" "https://github.com/${RATTLE_REPO}.git" rattle_ws
+          git -C rattle_ws rev-parse --short HEAD
+
+      - name: Try downloading prebuilt Rattle toolchain release
+        id: prebuilt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RATTLE_REPO: ${{ inputs.rattle_repo }}
+          RELEASE_TAG: ${{ inputs.toolchain_release_tag }}
+        run: |
+          if [ -z "$RELEASE_TAG" ]; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p toolchain_dl
+          if gh release download "$RELEASE_TAG" \
+            --repo "$RATTLE_REPO" \
+            --pattern "rattle-toolchain-linux-x86_64.tar.gz*" \
+            --dir toolchain_dl 2>/dev/null; then
+            (cd toolchain_dl && sha256sum -c rattle-toolchain-linux-x86_64.tar.gz.sha256)
+            tar -C toolchain_dl -xzf toolchain_dl/rattle-toolchain-linux-x86_64.tar.gz
+            mkdir -p rattle_ws/rattle/build
+            cp toolchain_dl/rattle-toolchain/rattle rattle_ws/rattle/build/rattle
+            chmod +x rattle_ws/rattle/build/rattle
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "Using prebuilt Rattle toolchain from release '${RELEASE_TAG}'."
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No prebuilt toolchain found for release '${RELEASE_TAG}'."
+          fi
+
+      - name: Restore cached Rattle compiler (when no release downloaded)
+        id: cache-rattle
+        if: steps.prebuilt.outputs.found != 'true'
+        uses: actions/cache@v4
+        with:
+          path: rattle_ws/rattle/build/rattle
+          key: rattle-compiler-${{ inputs.rattle_ref }}-${{ hashFiles('rattle_ws/rattle/bootstrap.sh', 'rattle_ws/rattle/bootstrap/steps.sh', 'rattle_ws/antt/rust-toolchain.toml') }}
+          restore-keys: |
+            rattle-compiler-${{ inputs.rattle_ref }}-
+            rattle-compiler-
+
+      - name: Fail fast when no toolchain available and bootstrap disabled
+        if: steps.prebuilt.outputs.found != 'true' && steps.cache-rattle.outputs.cache-hit != 'true' && inputs.allow_bootstrap != true
+        run: |
+          echo "::error::No prebuilt Rattle toolchain release ('${{ inputs.toolchain_release_tag }}') or cache found, and allow_bootstrap is false."
+          echo "::error::Run 'Rattle Compiler Toolchain Bundle' workflow in ${{ inputs.rattle_repo }} with publish_release=true first, or pass allow_bootstrap=true."
+          exit 1
+
+      - name: Install pinned nightly toolchain & bootstrap Rattle (fallback)
+        if: steps.prebuilt.outputs.found != 'true' && steps.cache-rattle.outputs.cache-hit != 'true' && inputs.allow_bootstrap == true
+        run: |
+          rustup toolchain install nightly-2026-08-15 --profile minimal --component clippy,rustfmt
+          rustup target add --toolchain nightly-2026-08-15 x86_64-unknown-linux-musl
+          (cd rattle_ws/rattle && ./bootstrap.sh)
+
+      - name: Install Bazelisk (when building stdlib or running verified build)
+        if: steps.prebuilt.outputs.found != 'true' || inputs.run_verified_bazel == true
+        run: |
+          if ! command -v bazel >/dev/null 2>&1; then
+            curl -fsSL https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64 -o /usr/local/bin/bazel
+            chmod +x /usr/local/bin/bazel
+          fi
+          bazel --version
+
+      - name: Prepare stdlib .rti outputs
+        id: stdlib
+        run: |
+          if [ "${{ steps.prebuilt.outputs.found }}" = "true" ]; then
+            echo "rti_dir=$(pwd)/toolchain_dl/rattle-toolchain/lib" >> "$GITHUB_OUTPUT"
+          else
+            (cd rattle_ws/rattle && bazel build --output_groups=code //library/{core,os,access,heap,global,alloc,std})
+            mkdir -p toolchain_stdlib
+            for c in core os access heap global alloc std; do
+              cp "rattle_ws/rattle/bazel-bin/library/${c}/${c}.rti" "toolchain_stdlib/${c}.rti"
+            done
+            echo "rti_dir=$(pwd)/toolchain_stdlib" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Stage caller crate inside Rattle workspace
+        env:
+          CRATE_NAME: ${{ inputs.crate_name }}
+          CRATE_PATH: ${{ inputs.crate_path }}
+        run: |
+          rm -rf "rattle_ws/rattle/${CRATE_NAME}"
+          cp -r "caller_src/${CRATE_PATH}" "rattle_ws/rattle/${CRATE_NAME}"
+
+      - name: Build crate with Rattle compiler
+        env:
+          CRATE_NAME: ${{ inputs.crate_name }}
+          CRATE_DEPS: ${{ inputs.crate_deps }}
+          RTI_DIR: ${{ steps.stdlib.outputs.rti_dir }}
+          UNPROVED: ${{ inputs.unproved }}
+        working-directory: rattle_ws/rattle
+        run: |
+          EXTRA_FLAGS=""
+          if [ "$UNPROVED" = "true" ]; then
+            EXTRA_FLAGS="--unproved"
+          fi
+          build/rattle build ${EXTRA_FLAGS} --crate-name "$CRATE_NAME" --output "build/${CRATE_NAME}" \
+            --library-crates core,os,access,heap,global,alloc,std \
+            $(for c in core os access heap global alloc std; do echo "${c}=${RTI_DIR}/${c}.rti"; done) \
+            "${CRATE_NAME}=${CRATE_NAME}/src/lib.rt,${CRATE_DEPS}"
+          file "build/${CRATE_NAME}"
+
+      - name: Upload compiled Rattle crate binary
+        if: always() && hashFiles(format('rattle_ws/rattle/build/{0}', inputs.crate_name)) != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name || format('{0}-rattle-linux-x86_64', inputs.crate_name) }}
+          path: rattle_ws/rattle/build/${{ inputs.crate_name }}
+          retention-days: 30
+
+      - name: Run verified Bazel build (proof check)
+        if: inputs.run_verified_bazel == true
+        continue-on-error: true
+        env:
+          CRATE_NAME: ${{ inputs.crate_name }}
+        working-directory: rattle_ws/rattle
+        run: |
+          bazel build "//${CRATE_NAME}:${CRATE_NAME}"
