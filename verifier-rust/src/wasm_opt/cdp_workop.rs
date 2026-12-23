@@ -10,6 +10,7 @@
 //! CSS -> LayoutNG -> Paint/Skia -> Compositor/Raster), and weighted Ridge
 //! LOO-CV calibrator. Zero external crates, zero Python.
 
+use super::platform_workop::PlatformWorkOp;
 use super::work_op::{analyze_wasm_work_op, BrowserWorkOp};
 use std::collections::BTreeMap;
 use std::fs;
@@ -916,6 +917,141 @@ const JS_HOOK_TEARDOWN: &str = r#"
 })();
 "#;
 
+
+const JS_PLATFORM_HOOK_INSTALL: &str = r#"
+(() => {
+  if (window.__platWorkOpActive) return;
+  window.__platWorkOpActive = true;
+  const p = {
+    c2dDraw: 0, c2dRead: 0, glDraw: 0, glState: 0, glBytes: 0, glStall: 0,
+    gpuCmd: 0, gpuBytes: 0, gpuSync: 0, wasmRt: 0, atomics: 0, workerIpc: 0,
+    audioOps: 0, midiOps: 0, serOps: 0, timerOps: 0, shadowOps: 0, obsOps: 0,
+    evDispOps: 0, svgGeomOps: 0, cssomOps: 0, waapiOps: 0, reflowGetOps: 0,
+    fontOps: 0, fetchOps: 0, rtNetOps: 0, streamOps: 0, storageOps: 0,
+    idbOps: 0, cacheOps: 0, cryptoOps: 0, mediaOps: 0
+  };
+  const rest = [];
+  const wrap = (obj, k, fn) => {
+    if (!obj || typeof obj[k] !== 'function') return;
+    const orig = obj[k];
+    rest.push(() => { obj[k] = orig; });
+    obj[k] = function(...a) { fn.apply(this, a); return orig.apply(this, a); };
+  };
+  const wrapGet = (proto, k, fn) => {
+    if (!proto) return;
+    const d = Object.getOwnPropertyDescriptor(proto, k);
+    if (!d || !d.get || !d.configurable) return;
+    rest.push(() => Object.defineProperty(proto, k, d));
+    Object.defineProperty(proto, k, {
+      configurable: true, enumerable: d.enumerable, set: d.set,
+      get() { fn(); return d.get.call(this); }
+    });
+  };
+  // Canvas 2D
+  if (window.CanvasRenderingContext2D) {
+    const P = CanvasRenderingContext2D.prototype;
+    for (const k of ['fillRect','strokeRect','clearRect','fill','stroke','drawImage','fillText','strokeText','measureText','save','restore']) wrap(P, k, () => p.c2dDraw++);
+    for (const k of ['getImageData','putImageData']) wrap(P, k, () => p.c2dRead++);
+  }
+  if (window.HTMLCanvasElement) {
+    for (const k of ['toDataURL','toBlob']) wrap(HTMLCanvasElement.prototype, k, () => p.c2dRead++);
+  }
+  // WebGL / WebGL2
+  for (const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
+    if (!C) continue;
+    const P = C.prototype;
+    for (const k of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced']) wrap(P, k, () => p.glDraw++);
+    for (const k of ['useProgram','bindBuffer','bindTexture','bindVertexArray','compileShader','linkProgram']) wrap(P, k, () => p.glState++);
+    for (const k of ['bufferData','bufferSubData']) wrap(P, k, (...a) => { p.glState++; const d = a[1]; p.glBytes += (d && d.byteLength) ? d.byteLength : (typeof d === 'number' ? d : 0); });
+    for (const k of ['texImage2D','texSubImage2D']) wrap(P, k, () => p.glState++);
+    for (const k of ['readPixels','finish','flush']) wrap(P, k, () => p.glStall++);
+  }
+  // WebGPU
+  if (window.GPUDevice) {
+    for (const k of ['createBuffer','createTexture','createRenderPipeline','createComputePipeline']) wrap(GPUDevice.prototype, k, () => p.gpuCmd++);
+  }
+  if (window.GPUQueue) {
+    wrap(GPUQueue.prototype, 'submit', () => p.gpuCmd++);
+    wrap(GPUQueue.prototype, 'writeBuffer', (...a) => { p.gpuCmd++; const d = a[2]; p.gpuBytes += (d && d.byteLength) ? d.byteLength : 0; });
+    wrap(GPUQueue.prototype, 'onSubmittedWorkDone', () => p.gpuSync++);
+  }
+  if (window.GPURenderPassEncoder) { for (const k of ['draw','drawIndexed']) wrap(GPURenderPassEncoder.prototype, k, () => p.gpuCmd++); }
+  if (window.GPUComputePassEncoder) wrap(GPUComputePassEncoder.prototype, 'dispatchWorkgroups', () => p.gpuCmd++);
+  if (window.GPUBuffer) wrap(GPUBuffer.prototype, 'mapAsync', () => p.gpuSync++);
+  // WASM Runtime & Atomics & Workers
+  if (window.WebAssembly) {
+    for (const k of ['compile','compileStreaming','instantiate','instantiateStreaming']) wrap(WebAssembly, k, () => p.wasmRt++);
+    if (WebAssembly.Memory) wrap(WebAssembly.Memory.prototype, 'grow', () => p.wasmRt++);
+  }
+  if (window.Atomics) {
+    for (const k of ['wait','waitAsync','notify','load','store','add','sub','compareExchange']) wrap(Atomics, k, () => p.atomics++);
+  }
+  if (window.Worker) wrap(Worker.prototype, 'postMessage', () => p.workerIpc++);
+  if (window.MessagePort) wrap(MessagePort.prototype, 'postMessage', () => p.workerIpc++);
+  if (window.BroadcastChannel) wrap(BroadcastChannel.prototype, 'postMessage', () => p.workerIpc++);
+  // Audio & MIDI
+  if (window.BaseAudioContext) {
+    for (const k of ['createOscillator','createGain','createBiquadFilter','createBufferSource','decodeAudioData']) wrap(BaseAudioContext.prototype, k, () => p.audioOps++);
+  }
+  if (navigator && navigator.requestMIDIAccess) wrap(navigator, 'requestMIDIAccess', () => p.midiOps++);
+  // Serialization & Timers
+  wrap(JSON, 'parse', () => p.serOps++);
+  wrap(JSON, 'stringify', () => p.serOps++);
+  if (window.structuredClone) wrap(window, 'structuredClone', () => p.serOps++);
+  if (window.TextEncoder) wrap(TextEncoder.prototype, 'encode', () => p.serOps++);
+  if (window.TextDecoder) wrap(TextDecoder.prototype, 'decode', () => p.serOps++);
+  wrap(window, 'setTimeout', () => p.timerOps++);
+  wrap(window, 'setInterval', () => p.timerOps++);
+  if (window.queueMicrotask) wrap(window, 'queueMicrotask', () => p.timerOps++);
+  // Extended DOM / Observers / SVG Geom / CSSOM / WAAPI / Forced Reflow Getters / Fonts
+  wrap(Element.prototype, 'attachShadow', () => p.shadowOps++);
+  if (window.customElements) wrap(customElements, 'define', () => p.shadowOps++);
+  if (window.DOMParser) wrap(DOMParser.prototype, 'parseFromString', () => p.shadowOps++);
+  for (const O of [window.MutationObserver, window.ResizeObserver, window.IntersectionObserver, window.PerformanceObserver]) {
+    if (O) wrap(O.prototype, 'observe', () => p.obsOps++);
+  }
+  wrap(EventTarget.prototype, 'dispatchEvent', () => p.evDispOps++);
+  wrap(EventTarget.prototype, 'removeEventListener', () => p.evDispOps++);
+  if (window.SVGGeometryElement) {
+    for (const k of ['getTotalLength','getPointAtLength']) wrap(SVGGeometryElement.prototype, k, () => p.svgGeomOps++);
+  }
+  if (window.SVGTextContentElement) wrap(SVGTextContentElement.prototype, 'getComputedTextLength', () => p.svgGeomOps++);
+  wrap(window, 'getComputedStyle', () => p.cssomOps++);
+  wrap(window, 'matchMedia', () => p.cssomOps++);
+  if (window.CSSStyleSheet) { for (const k of ['insertRule','deleteRule','replaceSync']) wrap(CSSStyleSheet.prototype, k, () => p.cssomOps++); }
+  wrap(Element.prototype, 'animate', () => p.waapiOps++);
+  if (window.HTMLElement) {
+    for (const k of ['offsetWidth','offsetHeight']) wrapGet(HTMLElement.prototype, k, () => p.reflowGetOps++);
+  }
+  for (const k of ['clientWidth','clientHeight','scrollWidth','scrollHeight','scrollTop','scrollLeft']) wrapGet(Element.prototype, k, () => p.reflowGetOps++);
+  if (window.FontFace) wrap(FontFace.prototype, 'load', () => p.fontOps++);
+  // Network, Streams, Storage, IDB, Cache/OPFS, Crypto, Media/Codecs
+  if (window.fetch) wrap(window, 'fetch', () => p.fetchOps++);
+  if (window.XMLHttpRequest) wrap(XMLHttpRequest.prototype, 'send', () => p.fetchOps++);
+  if (window.WebSocket) wrap(WebSocket.prototype, 'send', () => p.rtNetOps++);
+  if (window.Storage) { for (const k of ['getItem','setItem','removeItem']) wrap(Storage.prototype, k, () => p.storageOps++); }
+  if (window.IDBFactory) wrap(IDBFactory.prototype, 'open', () => p.idbOps++);
+  if (window.IDBDatabase) wrap(IDBDatabase.prototype, 'transaction', () => p.idbOps++);
+  if (window.CacheStorage) { for (const k of ['open','match']) wrap(CacheStorage.prototype, k, () => p.cacheOps++); }
+  if (window.SubtleCrypto) { for (const k of ['digest','encrypt','decrypt','sign','verify']) wrap(SubtleCrypto.prototype, k, () => p.cryptoOps++); }
+  if (window.crypto) wrap(window.crypto, 'getRandomValues', () => p.cryptoOps++);
+  if (window.createImageBitmap) wrap(window, 'createImageBitmap', () => p.mediaOps++);
+  if (window.HTMLMediaElement) wrap(HTMLMediaElement.prototype, 'play', () => p.mediaOps++);
+  window.__platWorkOpState = p;
+  window.__platWorkOpRestore = rest;
+})();
+"#;
+
+const JS_PLATFORM_HOOK_TEARDOWN: &str = r#"
+(() => {
+  if (!window.__platWorkOpActive) return null;
+  const p = window.__platWorkOpState;
+  for (const fn of (window.__platWorkOpRestore || []).reverse()) { try { fn(); } catch (_) {} }
+  window.__platWorkOpActive = false;
+  return p;
+})();
+"#;
+
 const JS_RIDGE_SAMPLES: &str = r#"
 (() => {
   const A = window.__urtextAudit;
@@ -1096,6 +1232,7 @@ pub struct CdpProfileReport {
     pub total: u64,
     pub elapsed_ms: f64,
     pub browser_work_op: BrowserWorkOp,
+    pub platform_work_op: PlatformWorkOp,
     pub css_rules_used: u64,
     pub layout_objects_delta: i64,
     pub layer_tree_layers: u64,
@@ -1191,10 +1328,12 @@ pub fn run_cdp_workop_profile(
     let heap_pre = cdp.call("Runtime.getHeapUsage", "{}")?;
     let pre = metrics_map(&mut cdp)?;
     let _ = cdp.eval_js(JS_HOOK_INSTALL, false)?;
+    let _ = cdp.eval_js(JS_PLATFORM_HOOK_INSTALL, false)?;
     let audit_val = cdp.eval_js(
         "(() => { const r = window.__urtextAudit.runEngraverAudit(); return { passed: r.passedRuns, total: r.totalRuns, elapsedMs: r.elapsedMs }; })()",
         false,
     )?;
+    let plat_a = cdp.eval_js(JS_PLATFORM_HOOK_TEARDOWN, false)?;
     let hook_a = cdp.eval_js(JS_HOOK_TEARDOWN, false)?;
     let post = metrics_map(&mut cdp)?;
     let heap_post = cdp.call("Runtime.getHeapUsage", "{}")?;
@@ -1401,11 +1540,49 @@ pub fn run_cdp_workop_profile(
         raster_task_ops,
     };
 
+
+    let g = |k: &str| plat_a.get(k).and_then(|v| v.as_u64()).unwrap_or(0);
+    let platform_work_op = PlatformWorkOp {
+        canvas2d_draw_ops: g("c2dDraw"),
+        canvas2d_readback_ops: g("c2dRead"),
+        webgl_draw_ops: g("glDraw"),
+        webgl_state_ops: g("glState"),
+        webgl_upload_bytes: g("glBytes"),
+        webgl_stall_ops: g("glStall"),
+        webgpu_cmd_ops: g("gpuCmd"),
+        webgpu_upload_bytes: g("gpuBytes"),
+        webgpu_sync_ops: g("gpuSync"),
+        wasm_runtime_ops: g("wasmRt"),
+        atomics_ops: g("atomics"),
+        worker_ipc_ops: g("workerIpc"),
+        audio_node_ops: g("audioOps"),
+        midi_ops: g("midiOps"),
+        serialization_ops: g("serOps"),
+        timer_and_microtask_ops: g("timerOps"),
+        shadow_and_custom_el_ops: g("shadowOps"),
+        observer_ops: g("obsOps"),
+        event_dispatch_ops: g("evDispOps"),
+        svg_geom_read_ops: g("svgGeomOps"),
+        cssom_sheet_ops: g("cssomOps"),
+        waapi_animation_ops: g("waapiOps"),
+        reflow_getter_ops: g("reflowGetOps"),
+        font_load_ops: g("fontOps"),
+        fetch_and_xhr_ops: g("fetchOps"),
+        realtime_net_ops: g("rtNetOps"),
+        stream_ops: g("streamOps"),
+        web_storage_sync_ops: g("storageOps"),
+        indexeddb_ops: g("idbOps"),
+        cache_and_opfs_ops: g("cacheOps"),
+        crypto_ops: g("cryptoOps"),
+        media_codec_ops: g("mediaOps"),
+    };
+
     Ok(CdpProfileReport {
         passed,
         total,
         elapsed_ms,
         browser_work_op,
+        platform_work_op,
         css_rules_used,
         layout_objects_delta,
         layer_tree_layers,

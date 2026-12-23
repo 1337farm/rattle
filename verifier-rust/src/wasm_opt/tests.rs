@@ -1779,3 +1779,91 @@ fn test_clean_room_cdp_ws_accept_json_and_ridge_loocv() {
     assert!(fit.r2 > 0.9999, "expected R2 > 0.9999, got {}", fit.r2);
     assert!(fit.loo_mape_pct < 0.5, "expected LOO MAPE < 0.5%, got {}", fit.loo_mape_pct);
 }
+
+#[test]
+fn test_platform_work_op_256b_shader_and_project_static_scan() {
+    use super::platform_workop::{analyze_project_static, analyze_shader_static, PlatformWorkOp};
+    use super::work_op::{WorkOp, WorkOpVerdict};
+    use std::path::Path;
+
+    // 1. Frozen 256-byte #[repr(C)] layout, Pareto verdicts, saturating projection, JSON codec
+    assert_eq!(core::mem::size_of::<PlatformWorkOp>(), PlatformWorkOp::BYTE_SIZE);
+    assert_eq!(core::mem::align_of::<PlatformWorkOp>(), 8);
+    let mut base = PlatformWorkOp::default();
+    base.webgl_draw_ops = 120;
+    base.webgpu_cmd_ops = 48;
+    base.webgl_upload_bytes = 65_536;
+    base.webgpu_upload_bytes = 131_072;
+    base.audio_node_ops = 14;
+    base.reflow_getter_ops = 9;
+    base.indexeddb_ops = 5;
+
+    let mut cand = base;
+    cand.webgl_draw_ops = 90;
+    assert_eq!(cand.compare(&base), WorkOpVerdict::Dominates);
+    assert!(cand.dominates(&base));
+    assert!(cand.non_regressing(&base));
+    assert_eq!(base.compare(&cand), WorkOpVerdict::Regressed);
+    assert_eq!(base.compare(&base), WorkOpVerdict::Equal);
+
+    let mut trade = cand;
+    trade.reflow_getter_ops = 12;
+    assert_eq!(trade.compare(&base), WorkOpVerdict::Tradeoff);
+
+    // JSON round-trip (direct and wrapped) + negative rejection
+    let j = cand.to_json();
+    assert_eq!(PlatformWorkOp::from_json(&j).unwrap(), cand);
+    let wrapped = format!("{{\"schema\":\"rattle.full_work_op.v3\",\"platform_work_op\":{j}}}");
+    assert_eq!(PlatformWorkOp::from_json(&wrapped).unwrap(), cand);
+    assert!(PlatformWorkOp::from_json("{\"webgl_draw_ops\":-1}").is_err());
+
+    // Projection into frozen 96-byte WorkOp saturates cleanly without overflow
+    let mut max_p = PlatformWorkOp::default();
+    max_p.webgl_upload_bytes = u64::MAX;
+    max_p.webgpu_upload_bytes = 42;
+    max_p.webgpu_cmd_ops = u64::MAX;
+    max_p.webgl_draw_ops = 7;
+    let proj: WorkOp = max_p.to_work_op();
+    assert_eq!(proj.alloc_bytes, u64::MAX);
+    assert_eq!(proj.domain[0], u64::MAX);
+
+    // 2. Static WGSL shader analyzer (ignores comments, counts entry points, loops, textures, barriers, transcendentals)
+    let wgsl = r#"
+        // sin(x) in comment must be ignored
+        /* for (var k = 0; k < 10; k++) { workgroupBarrier(); } */
+        @compute @workgroup_size(64)
+        fn cs_main(@builtin(global_invocation_id) id: vec3<u32>) {
+            for (var i: u32 = 0u; i < 8u; i = i + 1u) {
+                if (i > 2u) {
+                    let s = textureLoad(tex0, vec2<i32>(0, 0), 0);
+                    let v = sin(s.x) + sqrt(s.y);
+                    workgroupBarrier();
+                }
+            }
+        }
+        @fragment
+        fn fs_main() -> @location(0) vec4<f32> {
+            return textureSample(tex1, samp, vec2<f32>(0.5, 0.5));
+        }
+    "#;
+    let sh = analyze_shader_static(wgsl);
+    assert_eq!(sh.shader_files, 1);
+    assert_eq!(sh.entry_points, 2);
+    assert_eq!(sh.loops, 1);
+    assert_eq!(sh.branches, 1);
+    assert_eq!(sh.texture_ops, 2);
+    assert_eq!(sh.barrier_ops, 1);
+    assert_eq!(sh.transcendental_ops, 2);
+
+    // 3. Recursive static project scan on Urtext Studio web directory
+    let proj = analyze_project_static(Path::new("../examples/urtext-studio-wasm/web")).unwrap();
+    assert!(proj.html_files >= 1);
+    assert!(proj.js_ts_files >= 1);
+    assert!(proj.wasm_files >= 1);
+    assert_eq!(proj.web.js_raf_calls, 0, "Zero-rAF project invariant violated!");
+    assert!(proj.platform_sinks.audio_sinks > 0);
+    assert!(proj.platform_sinks.worker_and_atomics_sinks > 0);
+    assert!(proj.wasm_ext.total_insns >= 2390);
+    let pj = proj.to_json();
+    assert!(pj.contains("\"platform_sinks\"") && pj.contains("\"shader\"") && pj.contains("\"wasm_extended\""));
+}

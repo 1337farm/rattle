@@ -12,12 +12,14 @@
 //   rattle_wasm_opt <input.wasm> <output.wasm> [--work-op-json]
 //   rattle_wasm_opt --in-place <file.wasm> [--work-op-json]
 //   rattle_wasm_opt --analyze-web <index.html> [--json]
+//   rattle_wasm_opt --analyze-project <dir_or_file> [--json]
 //   rattle_wasm_opt --profile-cdp <index.html> [--port P] [--no-live-probe] [--calibrate-model] [--json <out.json>]
 //   rattle_wasm_opt --check-browser-workop <baseline.json> <candidate.json>
+//   rattle_wasm_opt --check-platform-workop <baseline.json> <candidate.json>
 
 use rattle_wasm_verifier::wasm_opt::{
-    analyze_wasm_work_op_extended, analyze_web_static, optimize_wasm_bytes, run_cdp_workop_profile,
-    BrowserWorkOp, OptConfig,
+    analyze_project_static, analyze_wasm_work_op_extended, analyze_web_static,
+    optimize_wasm_bytes, run_cdp_workop_profile, BrowserWorkOp, OptConfig, PlatformWorkOp,
 };
 use std::env;
 use std::fs;
@@ -71,7 +73,64 @@ fn main() {
         return;
     }
 
-    // Submode 2: Clean-room pure-Rust 7-layer Chromium CDP + Skia + Ridge profiler (zero Python)
+    // Submode 1b: Recursive zero-execution project scanner (HTML/SVG/CSS/JS/TS/WASM/WGSL/GLSL)
+    if args.first().map(|s| s.as_str()) == Some("--analyze-project") {
+        let Some(root_path) = args.get(1) else {
+            eprintln!("Usage: rattle_wasm_opt --analyze-project <dir_or_file> [--json]");
+            process::exit(2);
+        };
+        let as_json = args.iter().any(|a| a == "--json");
+        let proj = analyze_project_static(Path::new(root_path)).unwrap_or_else(|e| {
+            eprintln!("Failed to scan {root_path}: {e}");
+            process::exit(1);
+        });
+        if as_json {
+            println!("{}", proj.to_json());
+        } else {
+            let ps = &proj.platform_sinks;
+            let sh = &proj.shader;
+            println!(
+                "static_project_work_op({root_path}): files(html={} css={} js_ts={} wasm={} shader={}) web(nodes={} css_rules={} js_el={} raf={} forced_layout={}) sinks(ts={} c2d={} webgl={} webgpu={} audio={} midi={} worker_atomics={} obs_shadow={} reflow={} net={} storage={} crypto_codec={}) shader(entries={} br={} loops={} tex={} bar={} trans={}) wasm(insns={} br={} mem={} fp={} simd={} loops={})",
+                proj.html_files,
+                proj.css_files,
+                proj.js_ts_files,
+                proj.wasm_files,
+                sh.shader_files,
+                proj.web.html_elements,
+                proj.web.css_rules,
+                proj.web.js_el_calls,
+                proj.web.js_raf_calls,
+                proj.web.js_forced_layout_reads,
+                ps.ts_type_decls,
+                ps.canvas2d_sinks,
+                ps.webgl_sinks,
+                ps.webgpu_sinks,
+                ps.audio_sinks,
+                ps.midi_sinks,
+                ps.worker_and_atomics_sinks,
+                ps.observer_and_shadow_sinks,
+                ps.reflow_getter_sinks,
+                ps.net_and_stream_sinks,
+                ps.storage_and_idb_sinks,
+                ps.crypto_and_codec_sinks,
+                sh.entry_points,
+                sh.branches,
+                sh.loops,
+                sh.texture_ops,
+                sh.barrier_ops,
+                sh.transcendental_ops,
+                proj.wasm_ext.total_insns,
+                proj.wasm_op.branches,
+                proj.wasm_op.mem_ops,
+                proj.wasm_op.fp_ops,
+                proj.wasm_ext.simd_ops,
+                proj.wasm_ext.loop_blocks,
+            );
+        }
+        return;
+    }
+
+    // Submode 2: Clean-room pure-Rust 7-layer Chromium CDP + Skia + Platform + Ridge profiler
     if args.first().map(|s| s.as_str()) == Some("--profile-cdp") {
         let Some(html_path) = args.get(1) else {
             eprintln!("Usage: rattle_wasm_opt --profile-cdp <index.html> [--port P] [--no-live-probe] [--calibrate-model] [--json <out.json>]");
@@ -104,6 +163,7 @@ fn main() {
                 process::exit(1);
             });
         let b = &rep.browser_work_op;
+        let p = &rep.platform_work_op;
         let rate = if rep.elapsed_ms > 0.0 {
             (rep.total as f64) / (rep.elapsed_ms / 1000.0)
         } else {
@@ -135,6 +195,41 @@ fn main() {
             b.compositor_commit_ops,
             b.raster_task_ops,
         );
+        println!(
+            "  platform_work_op(256B): gpu[c2d={}/rb={} gl={}/st={}/up={}B/stall={} gpu={}/up={}B/sync={}] rt[wasm={} atom={} ipc={} aud={} midi={} ser={} tmr={}] dom+[shd={} obs={} ev={} svgg={} cssom={} waapi={} refl={} font={}] io[net={}/rt={}/strm={} stor={}/idb={}/opfs={} cryp={} cod={}]",
+            p.canvas2d_draw_ops,
+            p.canvas2d_readback_ops,
+            p.webgl_draw_ops,
+            p.webgl_state_ops,
+            p.webgl_upload_bytes,
+            p.webgl_stall_ops,
+            p.webgpu_cmd_ops,
+            p.webgpu_upload_bytes,
+            p.webgpu_sync_ops,
+            p.wasm_runtime_ops,
+            p.atomics_ops,
+            p.worker_ipc_ops,
+            p.audio_node_ops,
+            p.midi_ops,
+            p.serialization_ops,
+            p.timer_and_microtask_ops,
+            p.shadow_and_custom_el_ops,
+            p.observer_ops,
+            p.event_dispatch_ops,
+            p.svg_geom_read_ops,
+            p.cssom_sheet_ops,
+            p.waapi_animation_ops,
+            p.reflow_getter_ops,
+            p.font_load_ops,
+            p.fetch_and_xhr_ops,
+            p.realtime_net_ops,
+            p.stream_ops,
+            p.web_storage_sync_ops,
+            p.indexeddb_ops,
+            p.cache_and_opfs_ops,
+            p.crypto_ops,
+            p.media_codec_ops,
+        );
         if live_probe {
             let top_str: Vec<String> = rep
                 .skia_top
@@ -158,11 +253,12 @@ fn main() {
         }
         if let Some(outp) = json_out {
             let wrapped = format!(
-                "{{\"schema\":\"rattle.browser_work_op.v2\",\"passed\":{},\"total\":{},\"elapsed_ms\":{:.2},\"browser_work_op\":{}}}\n",
+                "{{\"schema\":\"rattle.full_work_op.v3\",\"passed\":{},\"total\":{},\"elapsed_ms\":{:.2},\"browser_work_op\":{},\"platform_work_op\":{}}}\n",
                 rep.passed,
                 rep.total,
                 rep.elapsed_ms,
-                b.to_json()
+                b.to_json(),
+                p.to_json()
             );
             fs::write(&outp, wrapped).unwrap_or_else(|e| {
                 eprintln!("Failed to write {outp}: {e}");
@@ -215,6 +311,49 @@ fn main() {
         return;
     }
 
+    // Submode 3b: Hard Pareto ratchet over 256-byte PlatformWorkOp JSON snapshots
+    if args.first().map(|s| s.as_str()) == Some("--check-platform-workop") {
+        let (Some(base_path), Some(cand_path)) = (args.get(1), args.get(2)) else {
+            eprintln!("Usage: rattle_wasm_opt --check-platform-workop <baseline.json> <candidate.json>");
+            process::exit(2);
+        };
+        let base_str = fs::read_to_string(base_path).unwrap_or_else(|e| {
+            eprintln!("Failed to read {base_path}: {e}");
+            process::exit(1);
+        });
+        let cand_str = fs::read_to_string(cand_path).unwrap_or_else(|e| {
+            eprintln!("Failed to read {cand_path}: {e}");
+            process::exit(1);
+        });
+        let base = PlatformWorkOp::from_json(&base_str).unwrap_or_else(|e| {
+            eprintln!("Invalid baseline PlatformWorkOp JSON ({base_path}): {e}");
+            process::exit(1);
+        });
+        let cand = PlatformWorkOp::from_json(&cand_str).unwrap_or_else(|e| {
+            eprintln!("Invalid candidate PlatformWorkOp JSON ({cand_path}): {e}");
+            process::exit(1);
+        });
+        let verdict = cand.compare(&base);
+        let proj_verdict = cand.to_work_op().compare(&base.to_work_op());
+        println!(
+            "platform_work_op verdict={} (96B_projected={})",
+            verdict.as_str(),
+            proj_verdict.as_str()
+        );
+        let bw = base.to_words();
+        let cw = cand.to_words();
+        for i in 0..32 {
+            if cw[i] != bw[i] {
+                let delta = cw[i] as i128 - bw[i] as i128;
+                println!("  {:<24} {} -> {} ({:+})", PlatformWorkOp::FIELD_NAMES[i], bw[i], cw[i], delta);
+            }
+        }
+        if !verdict.is_non_regressing() {
+            process::exit(1);
+        }
+        return;
+    }
+
     // Default mode: WASM optimizer
     let work_op_json = args.iter().any(|a| a == "--work-op-json");
     let positional: Vec<&str> = args
@@ -227,7 +366,7 @@ fn main() {
         [flag, path] if *flag == "--in-place" || *flag == "-i" => (*path, *path),
         [inp, outp] => (*inp, *outp),
         _ => {
-            eprintln!("Usage: rattle_wasm_opt <input.wasm> <output.wasm> [--work-op-json] | --in-place <file.wasm> | --analyze-web <file.html> [--json] | --profile-cdp <index.html> [--calibrate-model] [--json <out.json>] | --check-browser-workop <base.json> <cand.json>");
+            eprintln!("Usage: rattle_wasm_opt <input.wasm> <output.wasm> [--work-op-json] | --in-place <file.wasm> | --analyze-web <file.html> [--json] | --analyze-project <dir> [--json] | --profile-cdp <index.html> [--calibrate-model] [--json <out.json>] | --check-browser-workop <base.json> <cand.json> | --check-platform-workop <base.json> <cand.json>");
             process::exit(2);
         }
     };

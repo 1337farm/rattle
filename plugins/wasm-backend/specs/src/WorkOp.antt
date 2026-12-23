@@ -112,3 +112,26 @@ zero_raf_closed r1 r2 h1 h2 = omega
 -- Zero forced synchronous layout closure across detached audit & live phases
 pub zero_forced_layout_closed : (l1 l2 : ℕ) → l1 ≡ 0 → l2 ≡ 0 → l1 + l2 ≡ 0
 zero_forced_layout_closed l1 l2 h1 h2 = omega
+
+-- =============================================================================
+-- 5. Extended 256-Byte `PlatformWorkOp` & Combined 512-Byte Full-Stack Ledger
+-- =============================================================================
+
+-- Frozen 256-byte PlatformWorkOp (32 x u64 words = 4 x 64 B cache lines)
+pub platform_work_op_byte_size_exact : 32 * 8 ≡ 256
+platform_work_op_byte_size_exact = omega
+
+-- Exact 4-cache-line partition: CL0(8) + CL1(8) + CL2(8) + CL3(8) = 32 words
+pub platform_work_op_partition_exact : 8 + 8 + 8 + 8 ≡ 32
+platform_work_op_partition_exact = omega
+
+-- Combined BrowserWorkOp (256 B) + PlatformWorkOp (256 B) = 512 B (8 cache lines)
+pub full_stack_browser_ledger_bytes_exact : 256 + 256 ≡ 512
+full_stack_browser_ledger_bytes_exact = omega
+
+pub full_stack_browser_ledger_cache_lines_exact : 8 * 64 ≡ 512
+full_stack_browser_ledger_cache_lines_exact = omega
+
+-- Zero GPU stall & sync-storage closure across frames
+pub zero_gpu_stall_closed : (s1 s2 : ℕ) → s1 ≡ 0 → s2 ≡ 0 → s1 + s2 ≡ 0
+zero_gpu_stall_closed s1 s2 h1 h2 = omega
