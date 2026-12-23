@@ -311,8 +311,10 @@ export class UrtextWasmEngine {
       const base = i * 24;
       const limit = Math.min(12, cands.length);
       for (let j = 0; j < limit; j++) {
-        vitIn[base + j * 2] = localCostFn(cands[j]);
-        vitIn[base + j * 2 + 1] = avgFretFn(cands[j]);
+        const lc = localCostFn(cands[j]);
+        const af = avgFretFn(cands[j]);
+        vitIn[base + j * 2] = Number.isFinite(lc) ? lc : SENTINEL_UNUSED;
+        vitIn[base + j * 2 + 1] = Number.isFinite(af) ? af : 0.0;
       }
       for (let j = limit; j < 12; j++) {
         vitIn[base + j * 2] = SENTINEL_UNUSED;
@@ -368,7 +370,7 @@ export class UrtextWasmEngine {
    * with lock-free seqlock torn-read detection on `ctrl[4]`.
    */
   detectPitchYinFromSab(sampleRate, threshold = 0.14) {
-    if (!this.ready) return null;
+    if (!this.ready || !(Number.isFinite(sampleRate) && sampleRate > 0)) return null;
     const seq1 = Atomics.load(this.views.ctrl, 4);
     if (seq1 & 1) {
       return this._lastPitchResult;
@@ -396,7 +398,7 @@ export class UrtextWasmEngine {
    * Live SIMD128 YIN fundamental pitch detector (fallback path copying from AnalyserNode).
    */
   detectPitchYin(pcmFloat32, sampleRate, threshold = 0.14) {
-    if (!this.ready || !pcmFloat32 || pcmFloat32.length < 1024) return null;
+    if (!this.ready || !pcmFloat32 || pcmFloat32.length < 1024 || !(Number.isFinite(sampleRate) && sampleRate > 0)) return null;
     this.stats.micMode = 'analyser';
     this.views.pcmIn.set(pcmFloat32.subarray(0, 1024));
     return this._runYinOnSab(sampleRate, threshold);
@@ -407,11 +409,13 @@ export class UrtextWasmEngine {
    */
   initEkfTempo(nominalBpm = 100, slewMax = 0.08) {
     if (!this.ready) return;
-    const clamped = Math.max(30, Math.min(260, nominalBpm || 100));
+    const rawBpm = Number.isFinite(nominalBpm) && nominalBpm > 0 ? nominalBpm : 100;
+    const clamped = Math.max(30, Math.min(260, rawBpm));
+    const safeSlew = Number.isFinite(slewMax) ? Math.max(0.01, Math.min(0.5, slewMax)) : 0.08;
     this.views.ekfState[0] = clamped;
     this.views.ekfState[1] = 16.0;
     this.views.ekfState[2] = clamped;
-    this.views.ekfState[3] = slewMax;
+    this.views.ekfState[3] = safeSlew;
   }
 
   /**
