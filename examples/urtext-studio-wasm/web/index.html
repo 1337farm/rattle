@@ -12692,15 +12692,28 @@ C3:1 | [C2,G2,C3]:2!sferm [C2,G2,C3]:2!lferm ||`
   let parityMatrixFilter = 'all';
   let parityMatrixQuery = '';
 
+  let _matrixTargetMap = null;
+  function getMatrixTargetMap() {
+    if (_matrixTargetMap) return _matrixTargetMap;
+    const map = new Map();
+    if (typeof PRESET_SCORES !== 'undefined' && PRESET_SCORES) {
+      for (const [k, v] of Object.entries(PRESET_SCORES)) {
+        map.set(k, { kind: 'preset', item: v });
+      }
+    }
+    if (typeof ENGRAVER_LAB_SCENARIOS !== 'undefined' && Array.isArray(ENGRAVER_LAB_SCENARIOS)) {
+      for (const sc of ENGRAVER_LAB_SCENARIOS) {
+        if (sc && sc.id && !map.has(sc.id)) {
+          map.set(sc.id, { kind: 'lab', item: sc });
+        }
+      }
+    }
+    _matrixTargetMap = map;
+    return map;
+  }
+
   function findMatrixTarget(testId) {
-    if (typeof PRESET_SCORES !== 'undefined' && PRESET_SCORES[testId]) {
-      return { kind: 'preset', item: PRESET_SCORES[testId] };
-    }
-    if (typeof ENGRAVER_LAB_SCENARIOS !== 'undefined') {
-      const sc = ENGRAVER_LAB_SCENARIOS.find(s => s.id === testId);
-      if (sc) return { kind: 'lab', item: sc };
-    }
-    return null;
+    return getMatrixTargetMap().get(testId) || null;
   }
 
   function renderParityMatrix() {
@@ -12727,7 +12740,7 @@ C3:1 | [C2,G2,C3]:2!sferm [C2,G2,C3]:2!lferm ||`
       $('mx-count-line').textContent = `Showing ${filtered.length} of ${cats.length} categories · ${totalTests} linked test refs · ${st.internal_logic_tests || 44} internal tests`;
     }
 
-    list.innerHTML = '';
+    const frag = document.createDocumentFragment();
     for (const c of filtered) {
       const card = document.createElement('div');
       card.className = 'mx-card';
@@ -12763,13 +12776,25 @@ C3:1 | [C2,G2,C3]:2!sferm [C2,G2,C3]:2!lferm ||`
           if (target) {
             chip.title = `Load ${target.kind}: ${tid}`;
             chip.addEventListener('click', () => {
-              state.presetId = target.item.id;
-              state.dsl = target.item.dsl;
-              state.transpose = 0;
-              state.currentPage = 0;
-              if ($('dsl-editor')) $('dsl-editor').value = target.item.dsl;
-              if (target.kind === 'preset' && $('preset-select')) $('preset-select').value = target.item.id;
-              reEngrave();
+              state.activePart = 'all';
+              state.selectedNote = null;
+              if (window.UrtextSynth && typeof window.UrtextSynth.clearPartOverrides === 'function') {
+                window.UrtextSynth.clearPartOverrides();
+              }
+              state.fullDsl = target.item.dsl;
+              syncPartDropdown(target.item.dsl);
+              if (target.kind === 'preset' && typeof loadPreset === 'function' && PRESET_SCORES[tid]) {
+                if ($('score-select')) $('score-select').value = tid;
+                loadPreset(tid);
+              } else {
+                state.presetId = target.item.id;
+                state.dsl = target.item.dsl;
+                state.transpose = 0;
+                state.currentPage = 0;
+                if ($('tr-val')) $('tr-val').textContent = '0';
+                if ($('dsl-editor')) $('dsl-editor').value = target.item.dsl;
+                reEngrave();
+              }
               showToast(`Loaded ${tid}`);
             });
           }
@@ -12777,8 +12802,9 @@ C3:1 | [C2,G2,C3]:2!sferm [C2,G2,C3]:2!lferm ||`
         }
         card.appendChild(testsWrap);
       }
-      list.appendChild(card);
+      frag.appendChild(card);
     }
+    list.replaceChildren(frag);
   }
 
   async function loadParityMatrixLive() {
@@ -12816,7 +12842,7 @@ C3:1 | [C2,G2,C3]:2!sferm [C2,G2,C3]:2!lferm ||`
   }
   if ($('mx-filters')) {
     $('mx-filters').addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-mx-status]');
+      const btn = e.target && typeof e.target.closest === 'function' ? e.target.closest('button[data-mx-status]') : null;
       if (!btn) return;
       parityMatrixFilter = btn.dataset.mxStatus;
       $('mx-filters').querySelectorAll('button[data-mx-status]').forEach(b => b.classList.remove('active'));

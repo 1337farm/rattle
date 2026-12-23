@@ -54,9 +54,11 @@ def run_static_gate() -> dict:
     issues = []
 
     # 1. Zero requestAnimationFrame / redrawRaf across web/
+    raf_ok = True
     for f in list(WEB_DIR.glob("*.html")) + list(WEB_DIR.glob("*.js")) + list(WEB_DIR.glob("*.mjs")):
         txt = f.read_text(encoding="utf-8", errors="ignore")
         if re.search(r"\brequestAnimationFrame\b|\bredrawRaf\b", txt):
+            raf_ok = False
             issues.append(f"Forbidden rAF found in {f.name}")
 
     # 2. JS syntax check via node --check
@@ -85,7 +87,9 @@ def run_static_gate() -> dict:
     dt = round(time.monotonic() - t0, 2)
     ok = len(issues) == 0
     print(f"\n--- [Layer 1: Static, Zero-rAF, JS Syntax & Parity Matrix] {'PASS' if ok else 'FAIL'} ({dt}s) ---")
-    print(f"  Zero rAF: OK | JS Syntax: OK | Parity Matrix Covered Domains: {covered_count} (0 uncovered)")
+    js_status = "OK" if node_res.returncode == 0 else "FAIL"
+    raf_status = "OK" if raf_ok else "FAIL"
+    print(f"  Zero rAF: {raf_status} | JS Syntax: {js_status} | Parity Matrix Covered Domains: {covered_count} ({len(uncovered)} uncovered)")
     for iss in issues:
         print(f"  FAIL: {iss}")
     return {
