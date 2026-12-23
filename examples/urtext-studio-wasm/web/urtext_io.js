@@ -687,9 +687,9 @@
   function shiftDiatonicPitch(letter, acc, oct, deltaSteps) {
     const idx = DIATONIC_STEPS.indexOf(letter.toUpperCase());
     if (idx < 0) return `${letter}${acc}${oct}`;
-    const total = oct * 7 + idx + deltaSteps;
-    const newOct = Math.max(1, Math.min(7, Math.floor(total / 7)));
-    const newIdx = ((total % 7) + 7) % 7;
+    const total = Math.max(7, Math.min(55, oct * 7 + idx + deltaSteps));
+    const newOct = Math.floor(total / 7);
+    const newIdx = total % 7;
     return `${DIATONIC_STEPS[newIdx]}${acc}${newOct}`;
   }
 
@@ -762,7 +762,7 @@
                 : `${letter}${acc}${oct}`;
               tokens[ti] = `${leadParen}${pitched}:${dur}${suffix}${trailParen}`;
             }
-            modified = true;
+            modified = tokens[ti] !== tok;
           } else if (cm) {
             let dur = cm[2];
             const suffix = cm[3] || '';
@@ -785,7 +785,7 @@
               });
               tokens[ti] = `${leadParen}[${parts.join(',')}]:${dur}${suffix}${trailParen}`;
             }
-            modified = true;
+            modified = tokens[ti] !== tok;
           } else if (rm) {
             const kind = rm[1];
             let dur = rm[2];
