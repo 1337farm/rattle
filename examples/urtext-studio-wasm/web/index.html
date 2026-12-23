@@ -7146,7 +7146,14 @@ V2:
           try { this.micWorkletNode.disconnect(); } catch (_) {}
           this.micWorkletNode = null;
         }
-        if (this.micStream) this.micStream.getTracks().forEach(t => t.stop());
+        if (this.micSource) {
+          try { this.micSource.disconnect(); } catch (_) {}
+          this.micSource = null;
+        }
+        if (this.micStream) {
+          this.micStream.getTracks().forEach(t => t.stop());
+          this.micStream = null;
+        }
         this.micActive = false;
         return false;
       }
