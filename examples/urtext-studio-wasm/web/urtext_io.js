@@ -39,7 +39,8 @@
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
   }
 
   function pitchParts(p) {
@@ -91,8 +92,8 @@
     const parts = [];
     for (const s of svgs) {
       const vb = (s.getAttribute('viewBox') || '0 0 85 110').trim().split(/[\s,]+/).map(Number);
-      const w = vb[2] || 85;
-      const h = vb[3] || 110;
+      const w = Number.isFinite(vb[2]) && vb[2] > 0 ? vb[2] : 85;
+      const h = Number.isFinite(vb[3]) && vb[3] > 0 ? vb[3] : 110;
       if (w > maxW) maxW = w;
       parts.push(`<g transform="translate(0,${totalH.toFixed(2)})">${s.innerHTML}</g>`);
       totalH += h + 4;
@@ -285,7 +286,10 @@
           }
         }
       }
-      const perf = typeof realizeFn === 'function' ? realizeFn(flat) : null;
+      let perf = null;
+      if (typeof realizeFn === 'function') {
+        try { const res = realizeFn(flat); if (Array.isArray(res) && res.length === flat.length) perf = res; } catch (_e) { perf = null; }
+      }
       flat.forEach((ev, idx) => {
         const startTick = Math.max(0, Math.round((ev.beat || 0) * ppq));
         const gate = perf && perf[idx] && perf[idx].gate ? perf[idx].gate : 0.92;
