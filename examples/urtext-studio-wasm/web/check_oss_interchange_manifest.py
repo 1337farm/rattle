@@ -5,7 +5,7 @@
 # Layered on top of base Rattle (does not apply to preexisting base Rattle code).
 # All Rights Reserved — mandatory attribution per LICENSE-ATTRIBUTION.md.
 """
-Wave 94: Strict zero-wildcard validator for `oss_interchange_manifest.json`
+Wave 94-95: Strict zero-wildcard validator for `oss_interchange_manifest.json`
 (pinned MuseScore 4c62bbc + OSMD 3bfed9f MusicXML & MEI interchange corpus).
 """
 
@@ -16,16 +16,14 @@ from pathlib import Path
 MANIFEST_PATH = Path(__file__).with_name("oss_interchange_manifest.json")
 
 
-def main() -> int:
+def validate() -> tuple[list[str], dict]:
     data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    errors: list[str] = []
     if data.get("schema") != "urtext.oss_interchange_manifest.v1":
-        print(f"FAIL: unexpected schema {data.get('schema')}", file=sys.stderr)
-        return 1
+        errors.append(f"unexpected schema {data.get('schema')}")
 
     sources = data.get("sources", {})
     grand_total = 0
-    errors = []
-
     for name, src in sources.items():
         if not src.get("commit") or not src.get("repo"):
             errors.append(f"{name}: missing repo or pinned commit")
@@ -44,12 +42,21 @@ def main() -> int:
     if grand_total != expected_total:
         errors.append(f"totals.grand_total mismatch: declared={expected_total} actual={grand_total}")
 
+    summary = {
+        "schema": data.get("schema"),
+        "totals": data.get("totals", {}),
+        "commits": {k: v.get("commit") for k, v in sources.items()},
+    }
+    return errors, summary
+
+
+def main() -> int:
+    errors, summary = validate()
     if errors:
         for e in errors[:20]:
             print(f"FAIL: {e}", file=sys.stderr)
         return 1
-
-    t = data["totals"]
+    t = summary["totals"]
     print(
         f"OSS INTERCHANGE MANIFEST OK: {t['grand_total']} exact paths "
         f"(musescore musicxml={t['musescore_musicxml']} mei={t['musescore_mei']} | "

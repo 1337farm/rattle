@@ -219,12 +219,33 @@ def main() -> int:
     except Exception as e:
         lp_ledger_errors.append(f"check_lp226_ledger failed: {e}")
 
+    # Strict pinned OSS MusicXML/MEI interchange manifest validation
+    oss_errors = []
+    try:
+        import check_oss_interchange_manifest
+        oss_errors, oss_summary = check_oss_interchange_manifest.validate()
+        ot = oss_summary.get("totals", {})
+        if ot:
+            print(
+                f"OSS Interchange Manifest (MS {oss_summary['commits'].get('musescore')} + "
+                f"OSMD {oss_summary['commits'].get('opensheetmusicdisplay')}): "
+                f"{ot['grand_total']} exact paths (musicxml={ot['musescore_musicxml'] + ot['osmd_musicxml']}, "
+                f"mei={ot['musescore_mei']}, 0 wildcards)"
+            )
+            report["oss_interchange_manifest"] = oss_summary
+        if oss_errors:
+            print(f"OSS INTERCHANGE MANIFEST ERRORS ({len(oss_errors)}):")
+            for err in oss_errors[:10]:
+                print(f"  - {err}")
+    except Exception as e:
+        oss_errors.append(f"check_oss_interchange_manifest failed: {e}")
+
     if args.json:
         out_path = Path(args.json)
         out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(f"\nWrote JSON variance report: {out_path}")
 
-    return 1 if lp_ledger_errors else 0
+    return 1 if (lp_ledger_errors or oss_errors) else 0
 
 
 if __name__ == "__main__":
