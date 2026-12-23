@@ -258,7 +258,8 @@
 
   function exportMIDI(score, bpm, realizeFn) {
     const ppq = 480;
-    const tempoBpm = Math.max(30, Math.min(260, Number(bpm || (score && score.meta && score.meta.tempo) || 90)));
+    const rawBpm = Number(bpm || (score && score.meta && score.meta.tempo) || 90);
+    const tempoBpm = Math.max(30, Math.min(260, Number.isFinite(rawBpm) ? rawBpm : 90));
     const usPerQuarter = Math.round(60000000 / tempoBpm);
     const voices = getActiveVoices(score || {});
 
@@ -268,7 +269,7 @@
     t0.push(0x00, 0xFF, 0x51, 0x03, (usPerQuarter >>> 16) & 0xFF, (usPerQuarter >>> 8) & 0xFF, usPerQuarter & 0xFF);
     const timeNum = (score && score.meta && score.meta.timeNum) || 4;
     const timeDen = (score && score.meta && score.meta.timeDen) || 4;
-    const denPow = Math.max(0, Math.round(Math.log2(timeDen)));
+    const denPow = Math.max(0, Math.round(Math.log2(Math.max(1, Number(timeDen) || 4))));
     t0.push(0x00, 0xFF, 0x58, 0x04, timeNum & 0xFF, denPow & 0xFF, 24, 8);
     t0.push(0x00, 0xFF, 0x2F, 0x00);
     tracks.push(t0);
@@ -293,7 +294,7 @@
         const vel = Math.max(24, Math.min(127, Math.round(gain * 110)));
         for (const p of ev.pitches) {
           const pp = pitchParts(p);
-          const midi = Math.max(0, Math.min(127, pp.midi));
+          const midi = Math.max(0, Math.min(127, Math.round(Number.isFinite(pp.midi) ? pp.midi : 60)));
           evList.push({ tick: startTick, status: 0x90 | ch, d1: midi, d2: vel });
           evList.push({ tick: startTick + durTicks, status: 0x80 | ch, d1: midi, d2: 0 });
         }
