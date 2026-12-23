@@ -2118,3 +2118,74 @@ fn test_wave108_buildop_deep_loops_tarjan_scc_recursion_unbounded_and_shader_def
     let json = srep.to_json();
     assert!(json.contains("\"SHADER_BARRIER_IN_BRANCH\"") && json.contains("\"remediation\""));
 }
+
+#[test]
+fn test_wave113_audit_regressions_br_if_masking_rust_py_and_registry_diff() {
+    use super::build_op::{analyze_js_build_op, analyze_wasm_build_op, BuildOpReport};
+    use super::build_op_ext::{analyze_python_build_op, analyze_rattle_build_op, analyze_rust_build_op};
+    use super::registry::diff_built_specs;
+
+    // 1. WASM `loop { br_if 0 } end` (LLVM do-while fallthrough) MUST NOT trigger WASM_UNBOUNDED_LOOP
+    let wasm_br_if = vec![
+        0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+        0x01, 0x04, 0x01, 0x60, 0x00, 0x00, // type () -> ()
+        0x03, 0x02, 0x01, 0x00, // 1 func
+        0x0a, 0x0b, 0x01, 0x09, 0x00, // code: 1 body, 0 locals
+        0x03, 0x40, // loop void
+        0x41, 0x00, // i32.const 0
+        0x0d, 0x00, // br_if 0 (conditional fallthrough!)
+        0x0b,       // end loop
+        0x0b,       // end func
+    ];
+    let mut rep_ok = BuildOpReport::default();
+    assert!(analyze_wasm_build_op(&wasm_br_if, "llvm_loop.wasm", &mut rep_ok).is_ok());
+    assert_eq!(rep_ok.summary.wasm_unbounded_loops, 0);
+
+    // 2. WASM `loop { br 0 } end` (unconditional back-edge, zero exits) MUST trigger WASM_UNBOUNDED_LOOP
+    let wasm_uncond = vec![
+        0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+        0x01, 0x04, 0x01, 0x60, 0x00, 0x00,
+        0x03, 0x02, 0x01, 0x00,
+        0x0a, 0x09, 0x01, 0x07, 0x00,
+        0x03, 0x40,
+        0x0c, 0x00, // br 0 (unconditional!)
+        0x0b,
+        0x0b,
+    ];
+    let mut rep_bad = BuildOpReport::default();
+    assert!(analyze_wasm_build_op(&wasm_uncond, "spin.wasm", &mut rep_bad).is_ok());
+    assert_eq!(rep_bad.summary.wasm_unbounded_loops, 1);
+
+    // 3. JS string literal containing `requestAnimationFrame` MUST NOT trigger JS_RAF_VIOLATION
+    let mut jrep = BuildOpReport::default();
+    analyze_js_build_op(
+        "const hook = \"window.requestAnimationFrame\"; navigator.hid.requestDevice({});",
+        "bench.mjs",
+        &mut jrep,
+    );
+    assert_eq!(jrep.summary.js_raf_violations, 0);
+    assert_eq!(jrep.summary.chrome_only_apis, 1);
+
+    // 4. Rust (.rs), Rattle (.rt), Python (.py) frontends
+    let mut rrep = BuildOpReport::default();
+    analyze_rust_build_op("fn a(x: Option<u32>) { x.unwrap(); loop {} }", "lib.rs", &mut rrep);
+    assert_eq!(rrep.summary.rust_panic_calls, 1);
+    assert_eq!(rrep.summary.rust_unbounded_loops, 1);
+
+    let mut rtrep = BuildOpReport::default();
+    analyze_rattle_build_op("fn f() { loop { break; } }", "ok.rt", &mut rtrep);
+    assert_eq!(rtrep.summary.rattle_funcs, 1);
+    assert_eq!(rtrep.summary.rattle_unbounded_loops, 0);
+
+    let mut prep = BuildOpReport::default();
+    analyze_python_build_op("def rec():\n    return rec()\nwhile True:\n    x = 1\n", "a.py", &mut prep);
+    assert_eq!(prep.summary.python_direct_recursion, 1);
+    assert_eq!(prep.summary.python_unbounded_loops, 1);
+
+    // 5. Registry diff detects rule severity escalation as major/breaking
+    let old_s = r#"{"facts":[],"rules":[{"code":"R1","severity":"Warn","triggers":[],"remediation":"a"}]}"#;
+    let new_s = r#"{"facts":[],"rules":[{"code":"R1","severity":"Error","triggers":[],"remediation":"a"}]}"#;
+    let diff = diff_built_specs(old_s, new_s).expect("diff ok");
+    assert!(diff.contains("\"recommended_bump\":\"major\""));
+    assert!(diff.contains("\"rule:R1\""));
+}

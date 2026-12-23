@@ -6,7 +6,7 @@
 // consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
 //
 // Clean-room, zero-dependency BuildOp Registry v2 checker, builder, and semantic
-// spec differ. Reuses `cdp_workop::parse_json`. Zero `.unwrap()`.
+// spec differ. Reuses `cdp_workop::parse_json`. Zero `.unwrap()`, zero warnings.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -56,15 +56,22 @@ fn jarr<'a>(v: &'a JsonVal, key: &str) -> &'a [JsonVal] {
     }
 }
 
+fn severity_rank(s: &str) -> u8 {
+    match s {
+        "Info" => 1,
+        "Warn" => 2,
+        "Error" => 3,
+        _ => 0,
+    }
+}
+
 #[derive(Clone, Debug)]
 struct PackMeta {
     id: String,
     axis: String,
     version: String,
-    license: String,
     extends: Vec<String>,
     proof_refs: Vec<String>,
-    dir: PathBuf,
     content_hash: String,
     approx_tokens: u64,
     facts_raw: Vec<JsonVal>,
@@ -88,7 +95,7 @@ fn discover_pack_dirs(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> 
     for p in entries {
         if p.is_dir() {
             let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
-            if name != "fixtures" && name != "diffs" && name != "cache" {
+            if name != "fixtures" && name != "diffs" && name != "cache" && name != "dist" {
                 discover_pack_dirs(&p, out)?;
             }
         }
@@ -111,8 +118,7 @@ fn load_pack(dir: &Path) -> Result<PackMeta, String> {
         .ok_or_else(|| format!("{id}: missing string `version`"))?
         .to_string();
     let license = jstr(&pv, "license")
-        .ok_or_else(|| format!("{id}: missing string `license`"))?
-        .to_string();
+        .ok_or_else(|| format!("{id}: missing string `license`"))?;
     if license != REQUIRED_LICENSE {
         return Err(format!("{id}: license `{license}` != `{REQUIRED_LICENSE}`"));
     }
@@ -130,6 +136,11 @@ fn load_pack(dir: &Path) -> Result<PackMeta, String> {
             _ => None,
         })
         .collect();
+    for pr in &proof_refs {
+        if !pr.starts_with("antt://") {
+            return Err(format!("{id}: proof_ref `{pr}` must use logical `antt://` URI"));
+        }
+    }
 
     let facts_txt = fs::read_to_string(dir.join("facts.json"))
         .map_err(|e| format!("{id}: missing facts.json: {e}"))?;
@@ -176,7 +187,10 @@ fn load_pack(dir: &Path) -> Result<PackMeta, String> {
     }
     let fx_txt = fs::read_to_string(&fixture_path)
         .map_err(|e| format!("{id}: read fixtures/expect.json: {e}"))?;
-    let _ = parse_json(&fx_txt).map_err(|e| format!("{id}/fixtures/expect.json: {e}"))?;
+    let fx_val = parse_json(&fx_txt).map_err(|e| format!("{id}/fixtures/expect.json: {e}"))?;
+    if jarr(&fx_val, "cases").is_empty() {
+        return Err(format!("{id}: fixtures/expect.json must contain at least 1 case"));
+    }
 
     let mut hash_buf = Vec::new();
     hash_buf.extend_from_slice(pack_txt.as_bytes());
@@ -191,10 +205,8 @@ fn load_pack(dir: &Path) -> Result<PackMeta, String> {
         id,
         axis,
         version,
-        license,
         extends,
         proof_refs,
-        dir: dir.to_path_buf(),
         content_hash,
         approx_tokens,
         facts_raw,
@@ -221,7 +233,7 @@ fn topo_resolve(
     wanted: &[String],
     packs: &BTreeMap<String, PackMeta>,
 ) -> Result<Vec<String>, String> {
-    let mut state: BTreeMap<String, u8> = BTreeMap::new(); // 0=unvisited, 1=visiting, 2=done
+    let mut state: BTreeMap<String, u8> = BTreeMap::new();
     let mut order = Vec::new();
 
     fn dfs(
@@ -308,7 +320,23 @@ pub fn check_registry(root: &Path) -> Result<(usize, usize, usize), String> {
         }
     }
 
-    // Validate every profile JSON references known packs cleanly.
+    // Verify every rule's `triggers` reference an actually declared fact id.
+    for meta in packs.values() {
+        for r in &meta.rules_raw {
+            let code = jstr(r, "code").unwrap_or("?");
+            for trig in jarr(r, "triggers") {
+                if let JsonVal::Str(tid) = trig {
+                    if !fact_ids.contains(tid) {
+                        return Err(format!(
+                            "{}: rule `{code}` references undeclared trigger fact `{tid}`",
+                            meta.id
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
     let profiles_dir = root.join("profiles");
     if profiles_dir.is_dir() {
         let mut profs: Vec<PathBuf> = fs::read_dir(&profiles_dir)
@@ -385,8 +413,13 @@ fn render_profile_spec(
         .map(|s| format!("\"{}\"", json_esc(s)))
         .collect();
     let body_hash = fnv1a_hex(
-        format!("{}\n{}\n{}", pack_entries.join(","), facts_vec.join(","), rules_vec.join(","))
-            .as_bytes(),
+        format!(
+            "{}\n{}\n{}",
+            pack_entries.join(","),
+            facts_vec.join(","),
+            rules_vec.join(",")
+        )
+        .as_bytes(),
     );
 
     format!(
@@ -409,7 +442,6 @@ pub fn build_registry(
     let packs = load_all_packs(root)?;
     let _ = check_registry(root)?;
 
-    // Write INDEX.json only during full builds (no single-profile --out override).
     let mut written = Vec::new();
     if out_override.is_none() {
         let mut idx_rows = Vec::new();
@@ -475,7 +507,8 @@ pub fn build_registry(
         };
         if let Some(parent) = out_path.parent() {
             if !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+                fs::create_dir_all(parent)
+                    .map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
             }
         }
         fs::write(&out_path, rendered).map_err(|e| format!("write {}: {e}", out_path.display()))?;
@@ -485,7 +518,7 @@ pub fn build_registry(
 }
 
 /// Computes a structured delta (`breaking`, `lifecycle`, `added`, `metadata`)
-/// between two built `buildop.spec.v1` JSON files.
+/// across BOTH `facts[]` and `rules[]` between two built `buildop.spec.v1` JSON files.
 pub fn diff_built_specs(old_json: &str, new_json: &str) -> Result<String, String> {
     let ov = parse_json(old_json).map_err(|e| format!("parse old spec: {e}"))?;
     let nv = parse_json(new_json).map_err(|e| format!("parse new spec: {e}"))?;
@@ -500,6 +533,19 @@ pub fn diff_built_specs(old_json: &str, new_json: &str) -> Result<String, String
     for f in jarr(&nv, "facts") {
         if let Some(id) = jstr(f, "id") {
             new_facts.insert(id.to_string(), f);
+        }
+    }
+
+    let mut old_rules: BTreeMap<String, &JsonVal> = BTreeMap::new();
+    let mut new_rules: BTreeMap<String, &JsonVal> = BTreeMap::new();
+    for r in jarr(&ov, "rules") {
+        if let Some(code) = jstr(r, "code") {
+            old_rules.insert(code.to_string(), r);
+        }
+    }
+    for r in jarr(&nv, "rules") {
+        if let Some(code) = jstr(r, "code") {
+            new_rules.insert(code.to_string(), r);
         }
     }
 
@@ -534,6 +580,27 @@ pub fn diff_built_specs(old_json: &str, new_json: &str) -> Result<String, String
     for id in old_facts.keys() {
         if !new_facts.contains_key(id) {
             breaking.push(format!("\"{}\"", json_esc(id)));
+        }
+    }
+
+    for (code, &nr) in &new_rules {
+        let rid = format!("rule:{code}");
+        match old_rules.get(code) {
+            None => added.push(format!("\"{}\"", json_esc(&rid))),
+            Some(&or) => {
+                let osev = severity_rank(jstr(or, "severity").unwrap_or(""));
+                let nsev = severity_rank(jstr(nr, "severity").unwrap_or(""));
+                if nsev > osev {
+                    breaking.push(format!("\"{}\"", json_esc(&rid)));
+                } else if json_val_to_string(or) != json_val_to_string(nr) {
+                    metadata.push(format!("\"{}\"", json_esc(&rid)));
+                }
+            }
+        }
+    }
+    for code in old_rules.keys() {
+        if !new_rules.contains_key(code) {
+            breaking.push(format!("\"rule:{}\"", json_esc(code)));
         }
     }
 
