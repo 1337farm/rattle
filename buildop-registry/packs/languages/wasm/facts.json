@@ -1,0 +1,54 @@
+{
+  "facts": [
+    {
+      "id": "wasm.op.0x0C.br",
+      "status": "standard",
+      "since": "1.0",
+      "exposed_in": [
+        "WASM"
+      ],
+      "cost_class": "unconditional_branch",
+      "semantic_hash": "8f84dec4938be892"
+    },
+    {
+      "id": "wasm.op.0x0D.br_if",
+      "status": "standard",
+      "since": "1.0",
+      "exposed_in": [
+        "WASM"
+      ],
+      "cost_class": "conditional_branch_fallthrough",
+      "semantic_hash": "019a3f9174e6f4fa"
+    },
+    {
+      "id": "wasm.op.0x12.return_call",
+      "status": "standard",
+      "since": "2.0",
+      "exposed_in": [
+        "WASM"
+      ],
+      "cost_class": "bounded_tail_call",
+      "semantic_hash": "57dc4920dd9c7faf"
+    },
+    {
+      "id": "wasm.op.0xFB.gc_alloc",
+      "status": "standard",
+      "since": "3.0",
+      "exposed_in": [
+        "WASM"
+      ],
+      "cost_class": "gc_heap_alloc",
+      "semantic_hash": "bd88d5c85843d89d"
+    },
+    {
+      "id": "wasm.op.0x40.memory_grow",
+      "status": "standard",
+      "since": "1.0",
+      "exposed_in": [
+        "WASM"
+      ],
+      "cost_class": "linear_memory_realloc",
+      "semantic_hash": "912060f7ddf7626a"
+    }
+  ]
+}

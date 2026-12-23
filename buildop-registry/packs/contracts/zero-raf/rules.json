@@ -1,0 +1,12 @@
+{
+  "rules": [
+    {
+      "code": "JS_RAF_VIOLATION",
+      "severity": "Error",
+      "triggers": [
+        "contract.zero_raf.banned_call"
+      ],
+      "remediation": "Remove requestAnimationFrame; drive updates strictly from user/worker/Atomics.waitAsync events."
+    }
+  ]
+}

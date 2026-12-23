@@ -1,0 +1,14 @@
+{
+  "facts": [
+    {
+      "id": "rattle.contract.requires_ensures",
+      "status": "standard",
+      "since": "0.1",
+      "exposed_in": [
+        "Rattle"
+      ],
+      "cost_class": "proof_obligation",
+      "semantic_hash": "2ea07fb18b51088e"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "cases": [
+    {
+      "name": "empty_cargo_deps",
+      "input": "[dependencies]",
+      "expect_absent": "EXT_DEP_VIOLATION"
+    }
+  ]
+}

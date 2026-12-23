@@ -1,0 +1,12 @@
+{
+  "schema": "buildop.pack.v1",
+  "id": "languages/typescript",
+  "axis": "language",
+  "version": "1.0.0",
+  "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+  "attribution_url": "https://github.com/1337farm/licensing",
+  "extends": [
+    "languages/ecmascript"
+  ],
+  "proof_refs": []
+}

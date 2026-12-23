@@ -1,0 +1,14 @@
+{
+  "cases": [
+    {
+      "name": "sync_read_flagged",
+      "input": "fs.readFileSync('a')",
+      "expect_present": "NODE_SYNC_IO"
+    },
+    {
+      "name": "async_read_ok",
+      "input": "await fs.promises.readFile('a')",
+      "expect_absent": "NODE_SYNC_IO"
+    }
+  ]
+}

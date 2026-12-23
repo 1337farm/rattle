@@ -1,0 +1,9 @@
+{
+  "schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "buildop.profile.v1",
+  "type": "object",
+  "required": [
+    "name",
+    "packs"
+  ]
+}

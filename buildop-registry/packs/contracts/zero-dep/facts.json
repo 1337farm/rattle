@@ -1,0 +1,14 @@
+{
+  "facts": [
+    {
+      "id": "contract.zero_dep.empty_deps",
+      "status": "standard",
+      "since": "1.0",
+      "exposed_in": [
+        "Native"
+      ],
+      "cost_class": "supply_chain_policy",
+      "semantic_hash": "c1858bf2b11d85ca"
+    }
+  ]
+}

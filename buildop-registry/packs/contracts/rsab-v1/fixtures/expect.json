@@ -1,0 +1,9 @@
+{
+  "cases": [
+    {
+      "name": "rsab_header_size",
+      "input": "8B header + 16B slot entry",
+      "expect_absent": "RSAB_MISMATCH"
+    }
+  ]
+}

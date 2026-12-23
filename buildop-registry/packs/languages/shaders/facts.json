@@ -1,0 +1,14 @@
+{
+  "facts": [
+    {
+      "id": "shader.op.workgroup_barrier",
+      "status": "standard",
+      "since": "WGSL-1.0",
+      "exposed_in": [
+        "WebGPU"
+      ],
+      "cost_class": "barrier_divergence",
+      "semantic_hash": "9299ed8be23f32c9"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "rules": [
+    {
+      "code": "NODE_SYNC_IO",
+      "severity": "Warn",
+      "triggers": [
+        "node.api.sync_fs"
+      ],
+      "remediation": "Replace synchronous fs/child_process calls with async fs/promises or worker threads."
+    }
+  ]
+}

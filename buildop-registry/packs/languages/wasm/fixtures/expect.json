@@ -1,0 +1,14 @@
+{
+  "cases": [
+    {
+      "name": "llvm_br_if_0_fallthrough",
+      "input": "loop { br_if 0 } end",
+      "expect_absent": "WASM_UNBOUNDED_LOOP"
+    },
+    {
+      "name": "uncond_br_0_no_exit",
+      "input": "loop { br 0 } end",
+      "expect_present": "WASM_UNBOUNDED_LOOP"
+    }
+  ]
+}

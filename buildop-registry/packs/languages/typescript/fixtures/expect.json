@@ -1,0 +1,9 @@
+{
+  "cases": [
+    {
+      "name": "inherits_ecmascript",
+      "input": "const x: number = 1;",
+      "expect_absent": "JS_RAF_VIOLATION"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "cases": [
+    {
+      "name": "while_true_no_exit",
+      "input": "while True:\n    x = 1",
+      "expect_present": "PY_UNBOUNDED_LOOP"
+    },
+    {
+      "name": "while_true_with_break",
+      "input": "while True:\n    break",
+      "expect_absent": "PY_UNBOUNDED_LOOP"
+    }
+  ]
+}

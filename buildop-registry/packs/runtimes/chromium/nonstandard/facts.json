@@ -1,0 +1,78 @@
+{
+  "facts": [
+    {
+      "id": "blink.api.navigator.hid",
+      "status": "nonstandard",
+      "since": "M89",
+      "exposed_in": [
+        "Window"
+      ],
+      "cost_class": "ipc_permission",
+      "semantic_hash": "8a70c3d598f4d6cf"
+    },
+    {
+      "id": "blink.api.navigator.usb",
+      "status": "nonstandard",
+      "since": "M61",
+      "exposed_in": [
+        "Window",
+        "Worker"
+      ],
+      "cost_class": "ipc_permission",
+      "semantic_hash": "27d78399770443fb"
+    },
+    {
+      "id": "blink.api.navigator.serial",
+      "status": "nonstandard",
+      "since": "M89",
+      "exposed_in": [
+        "Window",
+        "Worker"
+      ],
+      "cost_class": "ipc_permission",
+      "semantic_hash": "27d78399770443fb"
+    },
+    {
+      "id": "blink.api.navigator.bluetooth",
+      "status": "nonstandard",
+      "since": "M56",
+      "exposed_in": [
+        "Window"
+      ],
+      "cost_class": "ipc_permission",
+      "semantic_hash": "8a70c3d598f4d6cf"
+    },
+    {
+      "id": "blink.api.navigator.ml",
+      "status": "experimental",
+      "since": "M119",
+      "exposed_in": [
+        "Window",
+        "Worker"
+      ],
+      "cost_class": "gpu_ml_inference",
+      "semantic_hash": "8d5fb60235fff627"
+    },
+    {
+      "id": "blink.api.LanguageModel",
+      "status": "experimental",
+      "since": "M131",
+      "exposed_in": [
+        "Window"
+      ],
+      "cost_class": "on_device_llm",
+      "semantic_hash": "b26b37b462df6541"
+    },
+    {
+      "id": "blink.api.performance.memory",
+      "status": "nonstandard",
+      "since": "M7",
+      "exposed_in": [
+        "Window",
+        "Worker"
+      ],
+      "cost_class": "v8_telemetry",
+      "semantic_hash": "b8c3c7bfa1ad0d12"
+    }
+  ]
+}

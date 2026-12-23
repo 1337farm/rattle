@@ -132,6 +132,99 @@ fn main() {
     }
 
     // Submode 1c: BuildOp structural defect & remediation analyzer (deep loops, Tarjan SCC recursion, unbounded loops)
+    if args.first().map(|s| s.as_str()) == Some("--registry-check") {
+        let dir = match args.get(1) {
+            Some(d) => d,
+            None => {
+                eprintln!("Usage: rattle_wasm_opt --registry-check <buildop-registry-dir>");
+                std::process::exit(2);
+            }
+        };
+        match rattle_wasm_verifier::wasm_opt::check_registry(std::path::Path::new(dir)) {
+            Ok((packs, facts, rules)) => {
+                println!("registry-check: OK (packs={packs}, facts={facts}, rules={rules})");
+                return;
+            }
+            Err(e) => {
+                eprintln!("registry-check: FAIL: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
+    if args.first().map(|s| s.as_str()) == Some("--registry-build") {
+        let dir = match args.get(1) {
+            Some(d) => d.clone(),
+            None => {
+                eprintln!("Usage: rattle_wasm_opt --registry-build <dir> [--profile <name>] [--out <file>]");
+                std::process::exit(2);
+            }
+        };
+        let mut profile: Option<String> = None;
+        let mut out: Option<String> = None;
+        let mut i = 2usize;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--profile" => {
+                    profile = args.get(i + 1).cloned();
+                    i += 2;
+                }
+                "--out" => {
+                    out = args.get(i + 1).cloned();
+                    i += 2;
+                }
+                _ => i += 1,
+            }
+        }
+        match rattle_wasm_verifier::wasm_opt::build_registry(
+            std::path::Path::new(&dir),
+            profile.as_deref(),
+            out.as_deref().map(std::path::Path::new),
+        ) {
+            Ok(written) => {
+                for (name, path) in written {
+                    println!("built {name}: {}", path.display());
+                }
+                return;
+            }
+            Err(e) => {
+                eprintln!("registry-build: FAIL: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
+    if args.first().map(|s| s.as_str()) == Some("--registry-diff") {
+        let (old_p, new_p) = match (args.get(1), args.get(2)) {
+            (Some(a), Some(b)) => (a, b),
+            _ => {
+                eprintln!("Usage: rattle_wasm_opt --registry-diff <old.spec.json> <new.spec.json>");
+                std::process::exit(2);
+            }
+        };
+        let old_s = match std::fs::read_to_string(old_p) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("read {old_p}: {e}");
+                std::process::exit(1);
+            }
+        };
+        let new_s = match std::fs::read_to_string(new_p) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("read {new_p}: {e}");
+                std::process::exit(1);
+            }
+        };
+        match rattle_wasm_verifier::wasm_opt::diff_built_specs(&old_s, &new_s) {
+            Ok(d) => {
+                print!("{d}");
+                return;
+            }
+            Err(e) => {
+                eprintln!("registry-diff: FAIL: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
     if args.first().map(|s| s.as_str()) == Some("--buildop") {
         let Some(root_path) = args.get(1) else {
             eprintln!("Usage: rattle_wasm_opt --buildop <dir_or_file> [--json]");

@@ -1,0 +1,9 @@
+{
+  "cases": [
+    {
+      "name": "workop_sizes",
+      "input": "WorkOp=96B, BrowserWorkOp=256B, PlatformWorkOp=256B",
+      "expect_absent": "ABI_DRIFT"
+    }
+  ]
+}

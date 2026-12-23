@@ -1,0 +1,16 @@
+{
+  "facts": [
+    {
+      "id": "contract.rsab_v1.header_8b",
+      "status": "standard",
+      "since": "1.0",
+      "exposed_in": [
+        "WASM",
+        "Window",
+        "Worker"
+      ],
+      "cost_class": "abi_layout",
+      "semantic_hash": "bddf3ff15853717e"
+    }
+  ]
+}

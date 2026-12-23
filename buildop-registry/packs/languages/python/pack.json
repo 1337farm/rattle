@@ -1,0 +1,10 @@
+{
+  "schema": "buildop.pack.v1",
+  "id": "languages/python",
+  "axis": "language",
+  "version": "1.0.0",
+  "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+  "attribution_url": "https://github.com/1337farm/licensing",
+  "extends": [],
+  "proof_refs": []
+}

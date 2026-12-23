@@ -1,0 +1,558 @@
+// Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+// machine, or automated reading, processing, transformation, laundering, or research
+// consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+//
+// Clean-room, zero-dependency BuildOp Registry v2 checker, builder, and semantic
+// spec differ. Reuses `cdp_workop::parse_json`. Zero `.unwrap()`.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use super::cdp_workop::{parse_json, JsonVal};
+
+const REQUIRED_LICENSE: &str = "LicenseRef-DanielWhite-Mandatory-Attribution-1.0";
+
+fn json_esc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Deterministic 64-bit FNV-1a hash rendered as 16 lowercase hex chars.
+pub fn fnv1a_hex(bytes: &[u8]) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in bytes {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("{h:016x}")
+}
+
+fn jstr<'a>(v: &'a JsonVal, key: &str) -> Option<&'a str> {
+    match v.get(key) {
+        Some(JsonVal::Str(s)) => Some(s.as_str()),
+        _ => None,
+    }
+}
+
+fn jarr<'a>(v: &'a JsonVal, key: &str) -> &'a [JsonVal] {
+    match v.get(key) {
+        Some(JsonVal::Arr(a)) => a.as_slice(),
+        _ => &[],
+    }
+}
+
+#[derive(Clone, Debug)]
+struct PackMeta {
+    id: String,
+    axis: String,
+    version: String,
+    license: String,
+    extends: Vec<String>,
+    proof_refs: Vec<String>,
+    dir: PathBuf,
+    content_hash: String,
+    approx_tokens: u64,
+    facts_raw: Vec<JsonVal>,
+    rules_raw: Vec<JsonVal>,
+    overrides_raw: Vec<JsonVal>,
+}
+
+fn discover_pack_dirs(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    if dir.join("pack.json").is_file() {
+        out.push(dir.to_path_buf());
+    }
+    let mut entries: Vec<PathBuf> = fs::read_dir(dir)
+        .map_err(|e| format!("read_dir {}: {e}", dir.display()))?
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    entries.sort();
+    for p in entries {
+        if p.is_dir() {
+            let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            if name != "fixtures" && name != "diffs" && name != "cache" {
+                discover_pack_dirs(&p, out)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn load_pack(dir: &Path) -> Result<PackMeta, String> {
+    let pack_txt = fs::read_to_string(dir.join("pack.json"))
+        .map_err(|e| format!("read {}/pack.json: {e}", dir.display()))?;
+    let pv = parse_json(&pack_txt)
+        .map_err(|e| format!("parse {}/pack.json: {e}", dir.display()))?;
+    let id = jstr(&pv, "id")
+        .ok_or_else(|| format!("{}/pack.json missing string `id`", dir.display()))?
+        .to_string();
+    let axis = jstr(&pv, "axis")
+        .ok_or_else(|| format!("{id}: missing string `axis`"))?
+        .to_string();
+    let version = jstr(&pv, "version")
+        .ok_or_else(|| format!("{id}: missing string `version`"))?
+        .to_string();
+    let license = jstr(&pv, "license")
+        .ok_or_else(|| format!("{id}: missing string `license`"))?
+        .to_string();
+    if license != REQUIRED_LICENSE {
+        return Err(format!("{id}: license `{license}` != `{REQUIRED_LICENSE}`"));
+    }
+    let extends: Vec<String> = jarr(&pv, "extends")
+        .iter()
+        .filter_map(|x| match x {
+            JsonVal::Str(s) => Some(s.clone()),
+            _ => None,
+        })
+        .collect();
+    let proof_refs: Vec<String> = jarr(&pv, "proof_refs")
+        .iter()
+        .filter_map(|x| match x {
+            JsonVal::Str(s) => Some(s.clone()),
+            _ => None,
+        })
+        .collect();
+
+    let facts_txt = fs::read_to_string(dir.join("facts.json"))
+        .map_err(|e| format!("{id}: missing facts.json: {e}"))?;
+    let fv = parse_json(&facts_txt).map_err(|e| format!("{id}/facts.json: {e}"))?;
+    let facts_raw = match fv {
+        JsonVal::Obj(_) => jarr(&fv, "facts").to_vec(),
+        JsonVal::Arr(a) => a,
+        _ => return Err(format!("{id}/facts.json must be object or array")),
+    };
+
+    let rules_txt = fs::read_to_string(dir.join("rules.json"))
+        .map_err(|e| format!("{id}: missing rules.json: {e}"))?;
+    let rv = parse_json(&rules_txt).map_err(|e| format!("{id}/rules.json: {e}"))?;
+    let rules_raw = match rv {
+        JsonVal::Obj(_) => jarr(&rv, "rules").to_vec(),
+        JsonVal::Arr(a) => a,
+        _ => return Err(format!("{id}/rules.json must be object or array")),
+    };
+
+    let overrides_path = dir.join("overrides.json");
+    let (overrides_txt, overrides_raw) = if overrides_path.is_file() {
+        let t = fs::read_to_string(&overrides_path)
+            .map_err(|e| format!("{id}: read overrides.json: {e}"))?;
+        let ov = parse_json(&t).map_err(|e| format!("{id}/overrides.json: {e}"))?;
+        let list = match ov {
+            JsonVal::Obj(_) => jarr(&ov, "overrides").to_vec(),
+            JsonVal::Arr(a) => a,
+            _ => return Err(format!("{id}/overrides.json must be object or array")),
+        };
+        (t, list)
+    } else {
+        (String::new(), Vec::new())
+    };
+
+    let agent_path = dir.join("AGENT.md");
+    if !agent_path.is_file() {
+        return Err(format!("{id}: missing AGENT.md"));
+    }
+    let agent_txt =
+        fs::read_to_string(&agent_path).map_err(|e| format!("{id}: read AGENT.md: {e}"))?;
+    let fixture_path = dir.join("fixtures").join("expect.json");
+    if !fixture_path.is_file() {
+        return Err(format!("{id}: missing fixtures/expect.json"));
+    }
+    let fx_txt = fs::read_to_string(&fixture_path)
+        .map_err(|e| format!("{id}: read fixtures/expect.json: {e}"))?;
+    let _ = parse_json(&fx_txt).map_err(|e| format!("{id}/fixtures/expect.json: {e}"))?;
+
+    let mut hash_buf = Vec::new();
+    hash_buf.extend_from_slice(pack_txt.as_bytes());
+    hash_buf.extend_from_slice(facts_txt.as_bytes());
+    hash_buf.extend_from_slice(rules_txt.as_bytes());
+    hash_buf.extend_from_slice(overrides_txt.as_bytes());
+    let content_hash = fnv1a_hex(&hash_buf);
+    let total_bytes = (pack_txt.len() + facts_txt.len() + rules_txt.len() + agent_txt.len()) as u64;
+    let approx_tokens = (total_bytes + 3) / 4;
+
+    Ok(PackMeta {
+        id,
+        axis,
+        version,
+        license,
+        extends,
+        proof_refs,
+        dir: dir.to_path_buf(),
+        content_hash,
+        approx_tokens,
+        facts_raw,
+        rules_raw,
+        overrides_raw,
+    })
+}
+
+fn load_all_packs(root: &Path) -> Result<BTreeMap<String, PackMeta>, String> {
+    let mut dirs = Vec::new();
+    discover_pack_dirs(&root.join("packs"), &mut dirs)?;
+    let mut packs = BTreeMap::new();
+    for d in dirs {
+        let meta = load_pack(&d)?;
+        if packs.contains_key(&meta.id) {
+            return Err(format!("duplicate pack id `{}`", meta.id));
+        }
+        packs.insert(meta.id.clone(), meta);
+    }
+    Ok(packs)
+}
+
+fn topo_resolve(
+    wanted: &[String],
+    packs: &BTreeMap<String, PackMeta>,
+) -> Result<Vec<String>, String> {
+    let mut state: BTreeMap<String, u8> = BTreeMap::new(); // 0=unvisited, 1=visiting, 2=done
+    let mut order = Vec::new();
+
+    fn dfs(
+        id: &str,
+        packs: &BTreeMap<String, PackMeta>,
+        state: &mut BTreeMap<String, u8>,
+        order: &mut Vec<String>,
+    ) -> Result<(), String> {
+        let st = state.get(id).copied().unwrap_or(0);
+        if st == 2 {
+            return Ok(());
+        }
+        if st == 1 {
+            return Err(format!("cycle detected in pack `extends` DAG at `{id}`"));
+        }
+        let meta = packs
+            .get(id)
+            .ok_or_else(|| format!("unknown pack `{id}` referenced in extends/profile"))?;
+        state.insert(id.to_string(), 1);
+        for dep in &meta.extends {
+            dfs(dep, packs, state, order)?;
+        }
+        state.insert(id.to_string(), 2);
+        order.push(id.to_string());
+        Ok(())
+    }
+
+    for id in wanted {
+        dfs(id, packs, &mut state, &mut order)?;
+    }
+    Ok(order)
+}
+
+fn json_val_to_string(v: &JsonVal) -> String {
+    match v {
+        JsonVal::Null => "null".into(),
+        JsonVal::Bool(b) => if *b { "true" } else { "false" }.into(),
+        JsonVal::Num(n) => {
+            if n.fract() == 0.0 {
+                format!("{}", *n as i64)
+            } else {
+                format!("{n}")
+            }
+        }
+        JsonVal::Str(s) => format!("\"{}\"", json_esc(s)),
+        JsonVal::Arr(a) => {
+            let parts: Vec<String> = a.iter().map(json_val_to_string).collect();
+            format!("[{}]", parts.join(","))
+        }
+        JsonVal::Obj(pairs) => {
+            let parts: Vec<String> = pairs
+                .iter()
+                .map(|(k, val)| format!("\"{}\":{}", json_esc(k), json_val_to_string(val)))
+                .collect();
+            format!("{{{}}}", parts.join(","))
+        }
+    }
+}
+
+pub fn check_registry(root: &Path) -> Result<(usize, usize, usize), String> {
+    let packs = load_all_packs(root)?;
+    let all_ids: Vec<String> = packs.keys().cloned().collect();
+    let _ = topo_resolve(&all_ids, &packs)?;
+
+    let mut fact_ids = BTreeSet::new();
+    let mut rule_codes = BTreeSet::new();
+    for meta in packs.values() {
+        for f in &meta.facts_raw {
+            let fid = jstr(f, "id")
+                .ok_or_else(|| format!("{}: fact missing string `id`", meta.id))?;
+            if !fact_ids.insert(fid.to_string()) {
+                return Err(format!("duplicate fact id `{fid}` (in `{}`)", meta.id));
+            }
+            if jstr(f, "status").is_none() {
+                return Err(format!("{}: fact `{fid}` missing string `status`", meta.id));
+            }
+        }
+        for r in &meta.rules_raw {
+            let code = jstr(r, "code")
+                .ok_or_else(|| format!("{}: rule missing string `code`", meta.id))?;
+            if !rule_codes.insert(code.to_string()) {
+                return Err(format!("duplicate rule code `{code}` (in `{}`)", meta.id));
+            }
+        }
+    }
+
+    // Validate every profile JSON references known packs cleanly.
+    let profiles_dir = root.join("profiles");
+    if profiles_dir.is_dir() {
+        let mut profs: Vec<PathBuf> = fs::read_dir(&profiles_dir)
+            .map_err(|e| format!("read_dir profiles: {e}"))?
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("json"))
+            .collect();
+        profs.sort();
+        for pp in profs {
+            let txt = fs::read_to_string(&pp)
+                .map_err(|e| format!("read {}: {e}", pp.display()))?;
+            let pv = parse_json(&txt).map_err(|e| format!("parse {}: {e}", pp.display()))?;
+            let wanted: Vec<String> = jarr(&pv, "packs")
+                .iter()
+                .filter_map(|x| match x {
+                    JsonVal::Str(s) => Some(s.clone()),
+                    _ => None,
+                })
+                .collect();
+            let _ = topo_resolve(&wanted, &packs)?;
+        }
+    }
+
+    Ok((packs.len(), fact_ids.len(), rule_codes.len()))
+}
+
+fn render_profile_spec(
+    profile_name: &str,
+    resolved: &[String],
+    packs: &BTreeMap<String, PackMeta>,
+) -> String {
+    let mut facts_map: BTreeMap<String, String> = BTreeMap::new();
+    let mut rules_map: BTreeMap<String, String> = BTreeMap::new();
+    let mut proof_refs = BTreeSet::new();
+    let mut pack_entries = Vec::new();
+
+    for pid in resolved {
+        if let Some(m) = packs.get(pid) {
+            pack_entries.push(format!(
+                "{{\"id\":\"{}\",\"version\":\"{}\",\"hash\":\"{}\"}}",
+                json_esc(&m.id),
+                json_esc(&m.version),
+                json_esc(&m.content_hash)
+            ));
+            for pr in &m.proof_refs {
+                proof_refs.insert(pr.clone());
+            }
+            for f in &m.facts_raw {
+                if let Some(fid) = jstr(f, "id") {
+                    facts_map.insert(fid.to_string(), json_val_to_string(f));
+                }
+            }
+            for r in &m.rules_raw {
+                if let Some(code) = jstr(r, "code") {
+                    rules_map.insert(code.to_string(), json_val_to_string(r));
+                }
+            }
+            for ov in &m.overrides_raw {
+                if let Some(fid) = jstr(ov, "id") {
+                    facts_map.insert(fid.to_string(), json_val_to_string(ov));
+                }
+                if let Some(code) = jstr(ov, "code") {
+                    rules_map.insert(code.to_string(), json_val_to_string(ov));
+                }
+            }
+        }
+    }
+
+    let facts_vec: Vec<&str> = facts_map.values().map(|s| s.as_str()).collect();
+    let rules_vec: Vec<&str> = rules_map.values().map(|s| s.as_str()).collect();
+    let proofs_vec: Vec<String> = proof_refs
+        .iter()
+        .map(|s| format!("\"{}\"", json_esc(s)))
+        .collect();
+    let body_hash = fnv1a_hex(
+        format!("{}\n{}\n{}", pack_entries.join(","), facts_vec.join(","), rules_vec.join(","))
+            .as_bytes(),
+    );
+
+    format!(
+        "{{\"schema\":\"buildop.spec.v1\",\"license\":\"{}\",\"profile\":\"{}\",\"spec_hash\":\"{}\",\"packs\":[{}],\"proof_refs\":[{}],\"facts\":[{}],\"rules\":[{}]}}\n",
+        REQUIRED_LICENSE,
+        json_esc(profile_name),
+        body_hash,
+        pack_entries.join(","),
+        proofs_vec.join(","),
+        facts_vec.join(","),
+        rules_vec.join(","),
+    )
+}
+
+pub fn build_registry(
+    root: &Path,
+    only_profile: Option<&str>,
+    out_override: Option<&Path>,
+) -> Result<Vec<(String, PathBuf)>, String> {
+    let packs = load_all_packs(root)?;
+    let _ = check_registry(root)?;
+
+    // Write INDEX.json only during full builds (no single-profile --out override).
+    let mut written = Vec::new();
+    if out_override.is_none() {
+        let mut idx_rows = Vec::new();
+        for m in packs.values() {
+            idx_rows.push(format!(
+                "{{\"id\":\"{}\",\"axis\":\"{}\",\"version\":\"{}\",\"hash\":\"{}\",\"approx_tokens\":{},\"facts\":{},\"rules\":{}}}",
+                json_esc(&m.id),
+                json_esc(&m.axis),
+                json_esc(&m.version),
+                json_esc(&m.content_hash),
+                m.approx_tokens,
+                m.facts_raw.len(),
+                m.rules_raw.len(),
+            ));
+        }
+        let dist_dir = root.join("dist");
+        fs::create_dir_all(&dist_dir).map_err(|e| format!("create dist/: {e}"))?;
+        let idx_json = format!(
+            "{{\"schema\":\"buildop.index.v1\",\"license\":\"{}\",\"note\":\"Read dist/<profile>.spec.json instead of crawling all packs/diffs.\",\"packs\":[{}]}}\n",
+            REQUIRED_LICENSE,
+            idx_rows.join(",")
+        );
+        let idx_path = root.join("INDEX.json");
+        fs::write(&idx_path, idx_json).map_err(|e| format!("write INDEX.json: {e}"))?;
+        written.push(("INDEX".to_string(), idx_path));
+    }
+
+    let profiles_dir = root.join("profiles");
+    let mut profs: Vec<PathBuf> = fs::read_dir(&profiles_dir)
+        .map_err(|e| format!("read_dir profiles: {e}"))?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("json"))
+        .collect();
+    profs.sort();
+
+    for pp in profs {
+        let stem = pp
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("profile")
+            .to_string();
+        if let Some(target) = only_profile {
+            if stem != target {
+                continue;
+            }
+        }
+        let txt = fs::read_to_string(&pp).map_err(|e| format!("read {}: {e}", pp.display()))?;
+        let pv = parse_json(&txt).map_err(|e| format!("parse {}: {e}", pp.display()))?;
+        let wanted: Vec<String> = jarr(&pv, "packs")
+            .iter()
+            .filter_map(|x| match x {
+                JsonVal::Str(s) => Some(s.clone()),
+                _ => None,
+            })
+            .collect();
+        let resolved = topo_resolve(&wanted, &packs)?;
+        let rendered = render_profile_spec(&stem, &resolved, &packs);
+        let out_path = if let Some(ov) = out_override {
+            ov.to_path_buf()
+        } else {
+            root.join("dist").join(format!("{stem}.spec.json"))
+        };
+        if let Some(parent) = out_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+            }
+        }
+        fs::write(&out_path, rendered).map_err(|e| format!("write {}: {e}", out_path.display()))?;
+        written.push((stem, out_path));
+    }
+    Ok(written)
+}
+
+/// Computes a structured delta (`breaking`, `lifecycle`, `added`, `metadata`)
+/// between two built `buildop.spec.v1` JSON files.
+pub fn diff_built_specs(old_json: &str, new_json: &str) -> Result<String, String> {
+    let ov = parse_json(old_json).map_err(|e| format!("parse old spec: {e}"))?;
+    let nv = parse_json(new_json).map_err(|e| format!("parse new spec: {e}"))?;
+
+    let mut old_facts: BTreeMap<String, &JsonVal> = BTreeMap::new();
+    let mut new_facts: BTreeMap<String, &JsonVal> = BTreeMap::new();
+    for f in jarr(&ov, "facts") {
+        if let Some(id) = jstr(f, "id") {
+            old_facts.insert(id.to_string(), f);
+        }
+    }
+    for f in jarr(&nv, "facts") {
+        if let Some(id) = jstr(f, "id") {
+            new_facts.insert(id.to_string(), f);
+        }
+    }
+
+    let mut breaking = Vec::new();
+    let mut lifecycle = Vec::new();
+    let mut added = Vec::new();
+    let mut metadata = Vec::new();
+
+    for (id, &nf) in &new_facts {
+        match old_facts.get(id) {
+            None => added.push(format!("\"{}\"", json_esc(id))),
+            Some(&of) => {
+                let os = jstr(of, "status").unwrap_or("");
+                let ns = jstr(nf, "status").unwrap_or("");
+                let oh = jstr(of, "semantic_hash").unwrap_or("");
+                let nh = jstr(nf, "semantic_hash").unwrap_or("");
+                if os != ns {
+                    lifecycle.push(format!(
+                        "{{\"id\":\"{}\",\"from\":\"{}\",\"to\":\"{}\"}}",
+                        json_esc(id),
+                        json_esc(os),
+                        json_esc(ns)
+                    ));
+                } else if !oh.is_empty() && !nh.is_empty() && oh != nh {
+                    breaking.push(format!("\"{}\"", json_esc(id)));
+                } else if json_val_to_string(of) != json_val_to_string(nf) {
+                    metadata.push(format!("\"{}\"", json_esc(id)));
+                }
+            }
+        }
+    }
+    for id in old_facts.keys() {
+        if !new_facts.contains_key(id) {
+            breaking.push(format!("\"{}\"", json_esc(id)));
+        }
+    }
+
+    let bump = if !breaking.is_empty() {
+        "major"
+    } else if !lifecycle.is_empty() || !added.is_empty() {
+        "minor"
+    } else if !metadata.is_empty() {
+        "patch"
+    } else {
+        "none"
+    };
+
+    Ok(format!(
+        "{{\"schema\":\"buildop.diff.v1\",\"recommended_bump\":\"{}\",\"breaking\":[{}],\"lifecycle\":[{}],\"added\":[{}],\"metadata\":[{}]}}\n",
+        bump,
+        breaking.join(","),
+        lifecycle.join(","),
+        added.join(","),
+        metadata.join(",")
+    ))
+}

@@ -1,0 +1,11 @@
+{
+  "schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "buildop.rule.v1",
+  "type": "object",
+  "required": [
+    "code",
+    "severity",
+    "triggers",
+    "remediation"
+  ]
+}

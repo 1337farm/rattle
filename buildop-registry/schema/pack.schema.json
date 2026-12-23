@@ -1,0 +1,13 @@
+{
+  "schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "buildop.pack.v1",
+  "type": "object",
+  "required": [
+    "id",
+    "axis",
+    "version",
+    "license",
+    "extends",
+    "proof_refs"
+  ]
+}

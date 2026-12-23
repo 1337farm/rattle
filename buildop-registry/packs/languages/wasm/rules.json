@@ -1,0 +1,20 @@
+{
+  "rules": [
+    {
+      "code": "WASM_UNBOUNDED_LOOP",
+      "severity": "Error",
+      "triggers": [
+        "wasm.op.0x0C.br"
+      ],
+      "remediation": "Add a provable induction bound and outward br_if/return exit; never flag conditional br_if 0 fallthrough."
+    },
+    {
+      "code": "WASM_MEM_GROW_IN_LOOP",
+      "severity": "Warn",
+      "triggers": [
+        "wasm.op.0x40.memory_grow"
+      ],
+      "remediation": "Pre-reserve linear memory pages outside hot loops."
+    }
+  ]
+}

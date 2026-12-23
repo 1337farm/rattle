@@ -1,0 +1,41 @@
+{
+  "schema": "buildop.sources.v1",
+  "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+  "attribution_url": "https://github.com/1337farm/licensing",
+  "sources": {
+    "wasm-spec": {
+      "repo": "https://github.com/WebAssembly/spec",
+      "ref": "main",
+      "verified_at": "2026-12-23"
+    },
+    "chromium-blink": {
+      "repo": "https://chromium.googlesource.com/chromium/src",
+      "paths": [
+        "third_party/blink/renderer/bindings/IDLExtendedAttributes.md",
+        "third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom",
+        "third_party/blink/renderer/core/css/css_properties.json5"
+      ],
+      "ref": "HEAD",
+      "verified_at": "2026-12-23"
+    },
+    "cdp": {
+      "repo": "https://github.com/ChromeDevTools/devtools-protocol",
+      "paths": [
+        "pdl/browser_protocol.pdl",
+        "pdl/js_protocol.pdl"
+      ],
+      "ref": "master",
+      "verified_at": "2026-12-23"
+    },
+    "rust": {
+      "version": "1.100.1",
+      "verified_at": "2026-12-23"
+    },
+    "rattle": {
+      "repo": "1337farm/rattle",
+      "branch": "feat/wasm-target",
+      "base_commit": "3237c1496",
+      "verified_at": "2026-12-23"
+    }
+  }
+}

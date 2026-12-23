@@ -1,0 +1,14 @@
+{
+  "cases": [
+    {
+      "name": "bare_raf_fails",
+      "input": "requestAnimationFrame(tick)",
+      "expect_present": "JS_RAF_VIOLATION"
+    },
+    {
+      "name": "string_raf_passes",
+      "input": "const k = 'window.requestAnimationFrame';",
+      "expect_absent": "JS_RAF_VIOLATION"
+    }
+  ]
+}

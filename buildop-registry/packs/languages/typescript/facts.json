@@ -1,0 +1,16 @@
+{
+  "facts": [
+    {
+      "id": "ts.syntax.type_annotation",
+      "status": "standard",
+      "since": "TS1",
+      "exposed_in": [
+        "Window",
+        "Worker",
+        "Node"
+      ],
+      "cost_class": "erased_at_runtime",
+      "semantic_hash": "425e918a388b9f0d"
+    }
+  ]
+}

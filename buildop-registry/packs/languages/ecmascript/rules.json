@@ -1,0 +1,20 @@
+{
+  "rules": [
+    {
+      "code": "JS_DIRECT_RECURSION",
+      "severity": "Warn",
+      "triggers": [
+        "js.syntax.loop_unbounded"
+      ],
+      "remediation": "Convert self-recursion to an explicit bounded loop/stack."
+    },
+    {
+      "code": "JS_MUTUAL_RECURSION",
+      "severity": "Warn",
+      "triggers": [
+        "js.syntax.loop_unbounded"
+      ],
+      "remediation": "Break mutual recursion into a state-machine loop with a step budget."
+    }
+  ]
+}

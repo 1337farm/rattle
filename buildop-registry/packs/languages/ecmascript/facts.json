@@ -1,0 +1,28 @@
+{
+  "facts": [
+    {
+      "id": "js.syntax.string_literal",
+      "status": "standard",
+      "since": "ES1",
+      "exposed_in": [
+        "Window",
+        "Worker",
+        "Node"
+      ],
+      "cost_class": "non_executable_data",
+      "semantic_hash": "844101e976de6a48"
+    },
+    {
+      "id": "js.syntax.loop_unbounded",
+      "status": "standard",
+      "since": "ES1",
+      "exposed_in": [
+        "Window",
+        "Worker",
+        "Node"
+      ],
+      "cost_class": "unbounded_control_flow",
+      "semantic_hash": "ecfd32959321bb42"
+    }
+  ]
+}

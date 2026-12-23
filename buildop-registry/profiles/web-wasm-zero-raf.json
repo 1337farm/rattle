@@ -1,0 +1,15 @@
+{
+  "schema": "buildop.profile.v1",
+  "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+  "name": "web-wasm-zero-raf",
+  "packs": [
+    "languages/wasm",
+    "languages/ecmascript",
+    "languages/typescript",
+    "languages/shaders",
+    "runtimes/chromium/nonstandard",
+    "contracts/zero-raf",
+    "contracts/rsab-v1",
+    "contracts/workop-abi"
+  ]
+}

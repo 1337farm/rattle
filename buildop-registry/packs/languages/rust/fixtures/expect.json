@@ -1,0 +1,14 @@
+{
+  "cases": [
+    {
+      "name": "unwrap_in_non_test",
+      "input": "fn f(x: Option<u32>){ x.unwrap(); }",
+      "expect_present": "RUST_PANIC_SITE"
+    },
+    {
+      "name": "no_unwrap",
+      "input": "fn f(x: Option<u32>) -> Option<u32> { x }",
+      "expect_absent": "RUST_PANIC_SITE"
+    }
+  ]
+}

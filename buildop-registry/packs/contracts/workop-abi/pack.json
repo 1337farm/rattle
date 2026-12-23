@@ -1,0 +1,14 @@
+{
+  "schema": "buildop.pack.v1",
+  "id": "contracts/workop-abi",
+  "axis": "contract",
+  "version": "1.0.0",
+  "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+  "attribution_url": "https://github.com/1337farm/licensing",
+  "extends": [
+    "languages/wasm"
+  ],
+  "proof_refs": [
+    "antt://wasm_refinement/WorkOp#sat_add_monotone"
+  ]
+}

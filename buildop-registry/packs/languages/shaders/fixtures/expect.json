@@ -1,0 +1,14 @@
+{
+  "cases": [
+    {
+      "name": "barrier_uniform",
+      "input": "workgroupBarrier();",
+      "expect_absent": "SHADER_BARRIER_IN_BRANCH"
+    },
+    {
+      "name": "barrier_in_if",
+      "input": "if (tid > 0u) { workgroupBarrier(); }",
+      "expect_present": "SHADER_BARRIER_IN_BRANCH"
+    }
+  ]
+}

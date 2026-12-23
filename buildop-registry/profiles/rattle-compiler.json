@@ -1,0 +1,12 @@
+{
+  "schema": "buildop.profile.v1",
+  "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+  "name": "rattle-compiler",
+  "packs": [
+    "languages/rattle",
+    "languages/rust",
+    "languages/wasm",
+    "contracts/zero-dep",
+    "contracts/workop-abi"
+  ]
+}

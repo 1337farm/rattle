@@ -1,0 +1,14 @@
+{
+  "cases": [
+    {
+      "name": "webhid_detected",
+      "input": "navigator.hid.requestDevice({})",
+      "expect_present": "CHROME_ONLY_API"
+    },
+    {
+      "name": "standard_fetch",
+      "input": "fetch('/')",
+      "expect_absent": "CHROME_ONLY_API"
+    }
+  ]
+}

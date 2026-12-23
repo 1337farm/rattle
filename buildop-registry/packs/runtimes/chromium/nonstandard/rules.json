@@ -1,0 +1,18 @@
+{
+  "rules": [
+    {
+      "code": "CHROME_ONLY_API",
+      "severity": "Info",
+      "triggers": [
+        "blink.api.navigator.hid",
+        "blink.api.navigator.usb",
+        "blink.api.navigator.serial",
+        "blink.api.navigator.bluetooth",
+        "blink.api.navigator.ml",
+        "blink.api.LanguageModel",
+        "blink.api.performance.memory"
+      ],
+      "remediation": "Guard Chromium-only APIs with feature detection and provide fallback paths."
+    }
+  ]
+}

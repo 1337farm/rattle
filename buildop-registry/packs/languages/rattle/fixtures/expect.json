@@ -1,0 +1,14 @@
+{
+  "cases": [
+    {
+      "name": "rattle_unbounded_loop",
+      "input": "fn f() { loop {} }",
+      "expect_present": "RATTLE_UNBOUNDED_LOOP"
+    },
+    {
+      "name": "rattle_bounded_loop",
+      "input": "fn f() { loop { break; } }",
+      "expect_absent": "RATTLE_UNBOUNDED_LOOP"
+    }
+  ]
+}

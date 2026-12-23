@@ -1,0 +1,14 @@
+{
+  "cases": [
+    {
+      "name": "raf_in_string_masked",
+      "input": "const s = \"window.requestAnimationFrame\";",
+      "expect_absent": "JS_RAF_VIOLATION"
+    },
+    {
+      "name": "direct_rec",
+      "input": "function f(){ return f(); }",
+      "expect_present": "JS_DIRECT_RECURSION"
+    }
+  ]
+}

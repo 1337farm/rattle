@@ -1,0 +1,14 @@
+{
+  "facts": [
+    {
+      "id": "contract.zero_raf.banned_call",
+      "status": "standard",
+      "since": "1.0",
+      "exposed_in": [
+        "Window"
+      ],
+      "cost_class": "polling_violation",
+      "semantic_hash": "f09f6b3b2b8978b0"
+    }
+  ]
+}

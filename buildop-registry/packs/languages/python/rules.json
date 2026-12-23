@@ -1,0 +1,20 @@
+{
+  "rules": [
+    {
+      "code": "PY_UNBOUNDED_LOOP",
+      "severity": "Error",
+      "triggers": [
+        "py.op.dynamic_eval"
+      ],
+      "remediation": "Add a reachable break, return, or bounded range to while True:."
+    },
+    {
+      "code": "PY_DYNAMIC_EVAL",
+      "severity": "Warn",
+      "triggers": [
+        "py.op.dynamic_eval"
+      ],
+      "remediation": "Replace eval()/exec() with explicit dispatch or ast.literal_eval()."
+    }
+  ]
+}

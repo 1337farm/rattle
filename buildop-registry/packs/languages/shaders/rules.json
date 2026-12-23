@@ -1,0 +1,12 @@
+{
+  "rules": [
+    {
+      "code": "SHADER_BARRIER_IN_BRANCH",
+      "severity": "Error",
+      "triggers": [
+        "shader.op.workgroup_barrier"
+      ],
+      "remediation": "Move workgroupBarrier() out of non-uniform conditional branches."
+    }
+  ]
+}

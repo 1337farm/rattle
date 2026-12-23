@@ -1,0 +1,12 @@
+{
+  "rules": [
+    {
+      "code": "RATTLE_UNBOUNDED_LOOP",
+      "severity": "Error",
+      "triggers": [
+        "rattle.contract.requires_ensures"
+      ],
+      "remediation": "Add a reachable break/return with a monotone termination measure."
+    }
+  ]
+}

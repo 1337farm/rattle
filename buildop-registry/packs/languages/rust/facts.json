@@ -1,0 +1,37 @@
+{
+  "facts": [
+    {
+      "id": "rust.op.panic_site",
+      "status": "standard",
+      "since": "1.0",
+      "exposed_in": [
+        "Native",
+        "WASM"
+      ],
+      "cost_class": "abort_or_unwind",
+      "semantic_hash": "373f30705f7e789c"
+    },
+    {
+      "id": "rust.op.loop_alloc",
+      "status": "standard",
+      "since": "1.0",
+      "exposed_in": [
+        "Native",
+        "WASM"
+      ],
+      "cost_class": "heap_alloc_in_loop",
+      "semantic_hash": "916de74bee2179a8"
+    },
+    {
+      "id": "rust.op.await_in_loop",
+      "status": "standard",
+      "since": "1.39",
+      "exposed_in": [
+        "Native",
+        "WASM"
+      ],
+      "cost_class": "serialized_async_io",
+      "semantic_hash": "a5fdcfcea7375073"
+    }
+  ]
+}

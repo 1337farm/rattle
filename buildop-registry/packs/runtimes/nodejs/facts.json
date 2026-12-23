@@ -1,0 +1,14 @@
+{
+  "facts": [
+    {
+      "id": "node.api.sync_fs",
+      "status": "standard",
+      "since": "Node-0.1",
+      "exposed_in": [
+        "Node"
+      ],
+      "cost_class": "event_loop_blocker",
+      "semantic_hash": "651ab3f49dc7a847"
+    }
+  ]
+}

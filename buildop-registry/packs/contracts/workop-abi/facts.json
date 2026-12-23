@@ -1,0 +1,15 @@
+{
+  "facts": [
+    {
+      "id": "contract.workop_abi.96b_256b_256b",
+      "status": "standard",
+      "since": "1.0",
+      "exposed_in": [
+        "WASM",
+        "Native"
+      ],
+      "cost_class": "abi_layout",
+      "semantic_hash": "8b7d42798b5d4fd8"
+    }
+  ]
+}

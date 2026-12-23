@@ -17,11 +17,13 @@ pub mod sab_layout;
 mod sections;
 pub mod build_op;
 pub mod build_op_ext;
+pub mod registry;
 pub mod cdp_workop;
 pub mod platform_workop;
 pub mod work_op;
 
 pub use sab_layout::{decode_sab_descriptor, pack_sab_descriptor, SabElemType, SabSlotDesc, SAB_CUSTOM_SECTION_NAME, SAB_FLAG_ALIAS};
+pub use registry::{build_registry, check_registry, diff_built_specs};
 pub use build_op_ext::{analyze_python_build_op, analyze_rattle_build_op, analyze_rust_build_op, mask_non_code_keep_newlines};
 pub use build_op::{analyze_call_graph, analyze_js_build_op, analyze_project_build_op, analyze_shader_build_op, analyze_wasm_build_op, BuildOpDiagnostic, BuildOpReport, BuildOpSeverity, BuildOpSummary, CallGraphAnalysis};
 pub use cdp_workop::{fit_ridge_loocv, parse_json, run_cdp_workop_profile, ws_accept_key, CdpProfileReport, RidgeFit};

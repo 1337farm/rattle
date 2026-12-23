@@ -1,0 +1,14 @@
+{
+  "facts": [
+    {
+      "id": "py.op.dynamic_eval",
+      "status": "standard",
+      "since": "3.0",
+      "exposed_in": [
+        "CPython"
+      ],
+      "cost_class": "dynamic_code_exec",
+      "semantic_hash": "2fa8c64e7be9ad20"
+    }
+  ]
+}

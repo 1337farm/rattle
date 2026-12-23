@@ -1,0 +1,28 @@
+{
+  "rules": [
+    {
+      "code": "RUST_PANIC_SITE",
+      "severity": "Warn",
+      "triggers": [
+        "rust.op.panic_site"
+      ],
+      "remediation": "Replace .unwrap()/.expect()/panic!() in non-test code with typed Result propagation."
+    },
+    {
+      "code": "RUST_ALLOC_IN_LOOP",
+      "severity": "Warn",
+      "triggers": [
+        "rust.op.loop_alloc"
+      ],
+      "remediation": "Hoist reusable Vec/String buffers outside loops and call .clear()."
+    },
+    {
+      "code": "RUST_AWAIT_IN_LOOP",
+      "severity": "Warn",
+      "triggers": [
+        "rust.op.await_in_loop"
+      ],
+      "remediation": "Batch independent futures outside the loop."
+    }
+  ]
+}
