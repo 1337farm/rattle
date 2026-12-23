@@ -278,15 +278,32 @@ impl PlatformWorkOp {
     pub fn from_json(input: &str) -> Result<Self, String> {
         let trimmed = input.trim();
         let slice = if let Some(idx) = trimmed.find("\"platform_work_op\"") {
-            let after = &trimmed[idx + "\"platform_work_op\"".len()..];
-            let brace_start = after
-                .find('{')
-                .ok_or_else(|| "missing '{' after platform_work_op".to_string())?;
-            let sub = &after[brace_start..];
+            let after = trimmed[idx + "\"platform_work_op\"".len()..].trim_start();
+            let after = after
+                .strip_prefix(':')
+                .ok_or_else(|| "missing ':' after platform_work_op".to_string())?
+                .trim_start();
+            if !after.starts_with('{') {
+                return Err("missing '{' after platform_work_op".into());
+            }
+            let sub = after;
             let mut depth = 0usize;
+            let mut in_str = false;
+            let mut esc = false;
             let mut end = None;
             for (pos, ch) in sub.char_indices() {
+                if in_str {
+                    if esc {
+                        esc = false;
+                    } else if ch == '\\' {
+                        esc = true;
+                    } else if ch == '"' {
+                        in_str = false;
+                    }
+                    continue;
+                }
                 match ch {
+                    '"' => in_str = true,
                     '{' => depth += 1,
                     '}' => {
                         depth -= 1;

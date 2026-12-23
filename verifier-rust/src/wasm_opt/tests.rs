@@ -1923,3 +1923,69 @@ fn test_wave106_audit_remediations_utf8_surrogates_direct_scan_and_ridge_guards(
     let with_nan = vec![vec![1.0, f64::NAN], vec![1.0, 2.0], vec![1.0, 3.0]];
     assert!(fit_ridge_loocv(&with_nan, &[1.0, 2.0, 3.0]).is_none());
 }
+
+#[test]
+fn test_wave107_overflow_free_decoder_br_table_o1_guard_and_loop_cap6() {
+    use super::work_op::{analyze_wasm_work_op_extended, BrowserWorkOp};
+
+    // Helper: wrap a single function body inside a valid WASM module
+    let wrap_body = |insns: &[u8]| -> Vec<u8> {
+        let mut wasm = b"\x00asm\x01\x00\x00\x00".to_vec();
+        wasm.extend_from_slice(&[0x01, 0x04, 0x01, 0x60, 0x00, 0x00]); // Type () -> ()
+        wasm.extend_from_slice(&[0x03, 0x02, 0x01, 0x00]); // Function 0 -> type 0
+        let mut body = vec![0x00]; // 0 local decls
+        body.extend_from_slice(insns);
+        body.push(0x0B); // end
+        let mut code = vec![0x01]; // 1 body
+        // ULEB32 body len
+        let mut bl = body.len() as u32;
+        loop {
+            let mut b = (bl & 0x7F) as u8;
+            bl >>= 7;
+            if bl != 0 {
+                b |= 0x80;
+            }
+            code.push(b);
+            if bl == 0 {
+                break;
+            }
+        }
+        code.extend_from_slice(&body);
+        wasm.push(0x0A); // Code section
+        let mut cl = code.len() as u32;
+        loop {
+            let mut b = (cl & 0x7F) as u8;
+            cl >>= 7;
+            if cl != 0 {
+                b |= 0x80;
+            }
+            wasm.push(b);
+            if cl == 0 {
+                break;
+            }
+        }
+        wasm.extend_from_slice(&code);
+        wasm
+    };
+
+    // 1. Crafted br_table with n = 0x0FFF_FFFF (268M targets) must fail in O(1), not loop
+    let crafted_br_table = wrap_body(&[0x0E, 0xFF, 0xFF, 0xFF, 0x7F, 0x00]);
+    assert!(analyze_wasm_work_op_extended(&crafted_br_table).is_err());
+
+    // 2. Depth-8 nested loop caps weight at 10^6 = 1_000_000 (exact match to WorkOp.antt Section 8)
+    let mut nested = Vec::new();
+    for _ in 0..8 {
+        nested.extend_from_slice(&[0x03, 0x40]); // loop void
+    }
+    nested.extend_from_slice(&[0x28, 0x02, 0x00]); // 1 x i32.load
+    for _ in 0..8 {
+        nested.push(0x0B); // end loop
+    }
+    let (op, ext) = analyze_wasm_work_op_extended(&wrap_body(&nested)).unwrap();
+    assert_eq!(op.mem_ops, 1);
+    assert_eq!(ext.max_loop_depth, 8);
+    assert_eq!(ext.weighted_mem_ops, 1_000_000);
+
+    // 3. Wrapper JSON missing ':' after key must be rejected
+    assert!(BrowserWorkOp::from_json("{\"browser_work_op\" {}}").is_err());
+}

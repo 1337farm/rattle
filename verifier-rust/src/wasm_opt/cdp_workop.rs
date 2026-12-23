@@ -1009,7 +1009,8 @@ const JS_PLATFORM_HOOK_INSTALL: &str = r#"
     const P = C.prototype;
     for (const k of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced']) wrap(P, k, () => p.glDraw++);
     for (const k of ['useProgram','bindBuffer','bindTexture','bindVertexArray','compileShader','linkProgram']) wrap(P, k, () => p.glState++);
-    for (const k of ['bufferData','bufferSubData']) wrap(P, k, (...a) => { p.glState++; const d = a[1]; p.glBytes += (d && d.byteLength) ? d.byteLength : (typeof d === 'number' ? d : 0); });
+    wrap(P, 'bufferData', (...a) => { p.glState++; const d = a[1]; p.glBytes += (d && d.byteLength) ? d.byteLength : (typeof d === 'number' ? d : 0); });
+    wrap(P, 'bufferSubData', (...a) => { p.glState++; const d = a[2]; p.glBytes += (d && d.byteLength) ? d.byteLength : 0; });
     for (const k of ['texImage2D','texSubImage2D']) wrap(P, k, () => p.glState++);
     for (const k of ['readPixels','finish','flush']) wrap(P, k, () => p.glStall++);
   }
@@ -1076,14 +1077,20 @@ const JS_PLATFORM_HOOK_INSTALL: &str = r#"
   if (window.fetch) wrap(window, 'fetch', () => p.fetchOps++);
   if (window.XMLHttpRequest) wrap(XMLHttpRequest.prototype, 'send', () => p.fetchOps++);
   if (window.WebSocket) wrap(WebSocket.prototype, 'send', () => p.rtNetOps++);
+  if (window.RTCPeerConnection) wrap(RTCPeerConnection.prototype, 'createDataChannel', () => p.rtNetOps++);
+  if (window.ReadableStream) { for (const k of ['getReader','pipeTo','pipeThrough']) wrap(ReadableStream.prototype, k, () => p.streamOps++); }
+  if (window.WritableStream) wrap(WritableStream.prototype, 'getWriter', () => p.streamOps++);
   if (window.Storage) { for (const k of ['getItem','setItem','removeItem']) wrap(Storage.prototype, k, () => p.storageOps++); }
   if (window.IDBFactory) wrap(IDBFactory.prototype, 'open', () => p.idbOps++);
   if (window.IDBDatabase) wrap(IDBDatabase.prototype, 'transaction', () => p.idbOps++);
   if (window.CacheStorage) { for (const k of ['open','match']) wrap(CacheStorage.prototype, k, () => p.cacheOps++); }
+  if (window.StorageManager) wrap(StorageManager.prototype, 'getDirectory', () => p.cacheOps++);
   if (window.SubtleCrypto) { for (const k of ['digest','encrypt','decrypt','sign','verify']) wrap(SubtleCrypto.prototype, k, () => p.cryptoOps++); }
   if (window.crypto) wrap(window.crypto, 'getRandomValues', () => p.cryptoOps++);
   if (window.createImageBitmap) wrap(window, 'createImageBitmap', () => p.mediaOps++);
   if (window.HTMLMediaElement) wrap(HTMLMediaElement.prototype, 'play', () => p.mediaOps++);
+  for (const C of [window.VideoEncoder, window.AudioEncoder]) { if (C) wrap(C.prototype, 'encode', () => p.mediaOps++); }
+  for (const C of [window.VideoDecoder, window.AudioDecoder]) { if (C) wrap(C.prototype, 'decode', () => p.mediaOps++); }
   window.__platWorkOpState = p;
   window.__platWorkOpRestore = rest;
 })();

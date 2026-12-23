@@ -432,15 +432,32 @@ impl BrowserWorkOp {
     pub fn from_json(input: &str) -> Result<Self, String> {
         let trimmed = input.trim();
         let slice = if let Some(idx) = trimmed.find("\"browser_work_op\"") {
-            let after = &trimmed[idx + "\"browser_work_op\"".len()..];
-            let brace_start = after
-                .find('{')
-                .ok_or_else(|| "missing '{' after browser_work_op".to_string())?;
-            let sub = &after[brace_start..];
+            let after = trimmed[idx + "\"browser_work_op\"".len()..].trim_start();
+            let after = after
+                .strip_prefix(':')
+                .ok_or_else(|| "missing ':' after browser_work_op".to_string())?
+                .trim_start();
+            if !after.starts_with('{') {
+                return Err("missing '{' after browser_work_op".into());
+            }
+            let sub = after;
             let mut depth = 0usize;
+            let mut in_str = false;
+            let mut esc = false;
             let mut end = None;
             for (pos, ch) in sub.char_indices() {
+                if in_str {
+                    if esc {
+                        esc = false;
+                    } else if ch == '\\' {
+                        esc = true;
+                    } else if ch == '"' {
+                        in_str = false;
+                    }
+                    continue;
+                }
                 match ch {
+                    '"' => in_str = true,
                     '{' => depth += 1,
                     '}' => {
                         depth -= 1;
@@ -536,7 +553,7 @@ pub fn analyze_wasm_work_op_extended(wasm: &[u8]) -> Result<(WorkOp, WasmExtende
         let sid = wasm[i];
         i += 1;
         let slen = read_uleb32(wasm, &mut i)? as usize;
-        if i + slen > wasm.len() {
+        if slen > wasm.len().saturating_sub(i) {
             return Err(format!("section {sid} truncated"));
         }
         let end = i + slen;
@@ -544,10 +561,10 @@ pub fn analyze_wasm_work_op_extended(wasm: &[u8]) -> Result<(WorkOp, WasmExtende
             let fn_count = read_uleb32(wasm, &mut i)?;
             for _ in 0..fn_count {
                 let body_len = read_uleb32(wasm, &mut i)? as usize;
-                let body_end = i + body_len;
-                if body_end > end {
+                if body_len > end.saturating_sub(i) {
                     return Err("function body truncated".into());
                 }
+                let body_end = i + body_len;
                 let body = &wasm[..body_end];
                 let local_decls = read_uleb32(body, &mut i)?;
                 for _ in 0..local_decls {
@@ -565,7 +582,7 @@ pub fn analyze_wasm_work_op_extended(wasm: &[u8]) -> Result<(WorkOp, WasmExtende
                     let b = body[i];
                     i += 1;
                     ext.total_insns += 1;
-                    let w = 10u64.saturating_pow(loop_depth.min(9));
+                    let w = 10u64.saturating_pow(loop_depth.min(6));
 
                     match b {
                         0x02..=0x04 => {
@@ -608,6 +625,9 @@ pub fn analyze_wasm_work_op_extended(wasm: &[u8]) -> Result<(WorkOp, WasmExtende
                             op.branches += 1;
                             ext.weighted_branches = ext.weighted_branches.saturating_add(w);
                             let n = read_uleb32(body, &mut i)?;
+                            if (n as usize) >= body_end.saturating_sub(i) {
+                                return Err("truncated br_table targets".into());
+                            }
                             for _ in 0..=n {
                                 let _ = read_uleb32(body, &mut i)?;
                             }
@@ -626,7 +646,7 @@ pub fn analyze_wasm_work_op_extended(wasm: &[u8]) -> Result<(WorkOp, WasmExtende
                         0x1C => {
                             // select_t
                             let n = read_uleb32(body, &mut i)? as usize;
-                            if i + n > body_end {
+                            if n > body_end.saturating_sub(i) {
                                 return Err("truncated select_t immediates".into());
                             }
                             i += n;
@@ -669,13 +689,13 @@ pub fn analyze_wasm_work_op_extended(wasm: &[u8]) -> Result<(WorkOp, WasmExtende
                             let _ = read_sleb64(body, &mut i)?;
                         }
                         0x43 => {
-                            if i + 4 > body_end {
+                            if 4 > body_end.saturating_sub(i) {
                                 return Err("truncated f32.const".into());
                             }
                             i += 4;
                         }
                         0x44 => {
-                            if i + 8 > body_end {
+                            if 8 > body_end.saturating_sub(i) {
                                 return Err("truncated f64.const".into());
                             }
                             i += 8;
@@ -778,7 +798,7 @@ pub fn analyze_wasm_work_op_extended(wasm: &[u8]) -> Result<(WorkOp, WasmExtende
                                 }
                                 12 | 13 => {
                                     // v128.const / i8x16.shuffle (16-byte immediate)
-                                    if i + 16 > body_end {
+                                    if 16 > body_end.saturating_sub(i) {
                                         return Err("truncated v128.const/shuffle immediate".into());
                                     }
                                     i += 16;
