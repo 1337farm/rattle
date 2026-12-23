@@ -61,6 +61,7 @@ export function createFrameGovernor({ initialHz = 90, reducedMotion = false } = 
     slowCount = 0;
     promoteStreak = 0;
     emaOvershoot = 0;
+    lastDelay = budget;
   }
 
   return {
