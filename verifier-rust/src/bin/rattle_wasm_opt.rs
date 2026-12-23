@@ -12,7 +12,7 @@
 //   rattle_wasm_opt [--slots <manifest>] --in-place <file.wasm>
 
 use rattle_wasm_verifier::wasm_opt::sab_layout::{
-    append_sab_custom_section, pack_slots, parse_manifest,
+    append_sab_custom_section, pack_slots, parse_manifest, strip_sab_custom_sections,
 };
 use rattle_wasm_verifier::wasm_opt::{optimize_wasm_bytes, OptConfig};
 use std::env;
@@ -82,7 +82,11 @@ fn main() {
             eprintln!("RSAB slot packing failed for {sp}: {e}");
             process::exit(1);
         });
-        optimized = append_sab_custom_section(&optimized, &desc.entries).unwrap_or_else(|e| {
+        let stripped = strip_sab_custom_sections(&optimized).unwrap_or_else(|e| {
+            eprintln!("Failed to strip prior rattle_sab_layout custom section: {e}");
+            process::exit(1);
+        });
+        optimized = append_sab_custom_section(&stripped, &desc.entries).unwrap_or_else(|e| {
             eprintln!("Failed to append rattle_sab_layout custom section: {e}");
             process::exit(1);
         });
@@ -91,7 +95,7 @@ fn main() {
             desc.entries.len(),
             desc.total_bytes,
             desc.padding_bytes,
-            optimized.len() - rep.output_bytes,
+            optimized.len() - stripped.len(),
         );
     }
 

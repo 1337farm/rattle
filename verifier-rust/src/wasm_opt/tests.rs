@@ -1405,3 +1405,76 @@ fn test_wave8_immutable_global_copy_prop_eliminates_prologue() {
     assert!(rep.dead_locals_removed >= 1, "expected local slot freed, got {:?}", rep);
     assert!(opt.len() < wasm.len(), "expected strict shrink: {} vs {}", opt.len(), wasm.len());
 }
+
+#[test]
+fn test_strip_custom_preserves_rattle_sab_layout_and_replaces_without_duplication() {
+    use super::sab_layout::{
+        append_sab_custom_section, decode_rsab_payload, pack_slots, parse_manifest,
+        SAB_SECTION_NAME,
+    };
+
+    // Minimal valid WASM module: () -> i32 returning 7
+    let mut raw = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
+    let push_sec = |id: u8, body: &[u8], out: &mut Vec<u8>| {
+        out.push(id);
+        write_uleb32(body.len() as u32, out);
+        out.extend_from_slice(body);
+    };
+    push_sec(1, &[1, 0x60, 0, 1, 0x7F], &mut raw);
+    push_sec(3, &[1, 0], &mut raw);
+    push_sec(7, &[1, 1, b'f', 0x00, 0], &mut raw);
+    push_sec(10, &[1, 4, 0, 0x41, 7, 0x0B], &mut raw);
+    // Add an unrelated custom section ("producers") that MUST be stripped
+    let mut prod_body = Vec::new();
+    let prod_name = b"producers";
+    write_uleb32(prod_name.len() as u32, &mut prod_body);
+    prod_body.extend_from_slice(prod_name);
+    prod_body.extend_from_slice(b"dummy");
+    push_sec(0, &prod_body, &mut raw);
+
+    // Attach initial RSAB v1 custom section (2 slots)
+    let m1 = parse_manifest("1 stats f32 12\n2 bell i32 1 atomic\n").unwrap();
+    let d1 = pack_slots(&m1).unwrap();
+    let with_rsab = append_sab_custom_section(&raw, &d1.entries).unwrap();
+
+    // Optimize with strip_custom = true: must strip "producers" and preserve "rattle_sab_layout"
+    let (opt, rep) = optimize_wasm_bytes(&with_rsab, &OptConfig::default()).expect("opt failed");
+    assert_eq!(rep.custom_sections_stripped, 1, "expected only non-RSAB custom section stripped");
+
+    let extract_rsab_sections = |bytes: &[u8]| -> Vec<Vec<u8>> {
+        let mut found = Vec::new();
+        let mut i = 8usize;
+        while i < bytes.len() {
+            let sid = bytes[i];
+            i += 1;
+            let slen = read_uleb32(bytes, &mut i).unwrap() as usize;
+            let payload = &bytes[i..i + slen];
+            i += slen;
+            if sid == 0 {
+                let mut p = 0usize;
+                let nlen = read_uleb32(payload, &mut p).unwrap() as usize;
+                let name = &payload[p..p + nlen];
+                if name == SAB_SECTION_NAME.as_bytes() {
+                    found.push(payload[p + nlen..].to_vec());
+                } else {
+                    panic!("unexpected custom section survived strip_custom: {:?}", std::str::from_utf8(name));
+                }
+            }
+        }
+        found
+    };
+
+    let secs1 = extract_rsab_sections(&opt);
+    assert_eq!(secs1.len(), 1, "expected exactly 1 preserved rattle_sab_layout section");
+    let decoded1 = decode_rsab_payload(&secs1[0], Some(d1.total_bytes)).unwrap();
+    assert_eq!(decoded1, d1.entries);
+
+    // Re-running append_sab_custom_section with a smaller manifest must REPLACE, not duplicate
+    let m2 = parse_manifest("99 bell i32 1 atomic\n").unwrap();
+    let d2 = pack_slots(&m2).unwrap();
+    let replaced = append_sab_custom_section(&opt, &d2.entries).unwrap();
+    let secs2 = extract_rsab_sections(&replaced);
+    assert_eq!(secs2.len(), 1, "re-running --slots must replace rather than duplicate rattle_sab_layout");
+    let decoded2 = decode_rsab_payload(&secs2[0], Some(d2.total_bytes)).unwrap();
+    assert_eq!(decoded2, d2.entries);
+}

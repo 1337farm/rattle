@@ -13,7 +13,7 @@
 //!   `(id: u32, byte_offset: u32, len: u32, elem_type: u8, flags: u8, reserved: u16)`
 //! - Embedded as WASM custom section `"rattle_sab_layout"` (preserved when `strip_custom = true`).
 
-use super::codec::write_uleb32;
+use super::codec::{read_uleb32, write_uleb32};
 use std::collections::HashSet;
 
 pub const SAB_SECTION_NAME: &str = "rattle_sab_layout";
@@ -21,6 +21,7 @@ pub const RSAB_MAGIC: &[u8; 4] = b"RSAB";
 pub const RSAB_VERSION: u16 = 1;
 pub const SAB_FLAG_ALIAS: u8 = 0x01;
 pub const SAB_FLAG_ATOMIC: u8 = 0x02;
+pub const SAB_FLAGS_KNOWN_MASK: u8 = SAB_FLAG_ALIAS | SAB_FLAG_ATOMIC;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -225,10 +226,30 @@ pub fn pack_slots(decls: &[SabSlotDecl]) -> Result<SabDescriptor, String> {
     Ok(desc)
 }
 
-/// Validate alignment, `max_bytes`, and non-overlap (respecting `SAB_FLAG_ALIAS = 0x01`).
+/// Validate uniqueness, flags/reserved, alignment, `max_bytes`, and non-overlap (respecting `SAB_FLAG_ALIAS = 0x01`).
 pub fn validate_entries(entries: &[SabEntry], max_bytes: Option<u32>) -> Result<(), String> {
+    let mut seen_ids = HashSet::with_capacity(entries.len());
     let mut ranges: Vec<(u32, u32, u32)> = Vec::new();
     for e in entries {
+        if !seen_ids.insert(e.id) {
+            return Err(format!("duplicate RSAB slot id {}", e.id));
+        }
+        if e.len == 0 {
+            return Err(format!("RSAB slot {} len must be >= 1", e.id));
+        }
+        if (e.flags & !SAB_FLAGS_KNOWN_MASK) != 0 {
+            return Err(format!(
+                "RSAB slot {} has unknown flag bits 0x{:02x}",
+                e.id,
+                e.flags & !SAB_FLAGS_KNOWN_MASK
+            ));
+        }
+        if e.reserved != 0 {
+            return Err(format!(
+                "RSAB slot {} has non-zero reserved field {}",
+                e.id, e.reserved
+            ));
+        }
         let align = e.elem_type.byte_size();
         if e.byte_offset % align != 0 {
             return Err(format!(
@@ -328,11 +349,43 @@ pub fn decode_rsab_payload(bytes: &[u8], max_bytes: Option<u32>) -> Result<Vec<S
     Ok(entries)
 }
 
-/// Append a WASM custom section (`id = 0`, name = `"rattle_sab_layout"`) to a valid WASM binary.
-pub fn append_sab_custom_section(wasm: &[u8], entries: &[SabEntry]) -> Result<Vec<u8>, String> {
+/// Remove any existing `"rattle_sab_layout"` custom sections from a valid WASM binary.
+pub fn strip_sab_custom_sections(wasm: &[u8]) -> Result<Vec<u8>, String> {
     if wasm.len() < 8 || &wasm[0..8] != b"\x00asm\x01\x00\x00\x00" {
         return Err("invalid WebAssembly magic/version header".into());
     }
+    let mut out = Vec::with_capacity(wasm.len());
+    out.extend_from_slice(&wasm[0..8]);
+    let mut i = 8usize;
+    while i < wasm.len() {
+        let sec_start = i;
+        let sid = wasm[i];
+        i += 1;
+        let slen = read_uleb32(wasm, &mut i)? as usize;
+        if i + slen > wasm.len() {
+            return Err(format!("section {sid} truncated"));
+        }
+        let payload = &wasm[i..i + slen];
+        i += slen;
+        if sid == 0 {
+            let mut npos = 0usize;
+            let is_sab_layout = read_uleb32(payload, &mut npos)
+                .ok()
+                .and_then(|nlen| payload.get(npos..npos + nlen as usize))
+                .map(|nb| nb == SAB_SECTION_NAME.as_bytes())
+                .unwrap_or(false);
+            if is_sab_layout {
+                continue;
+            }
+        }
+        out.extend_from_slice(&wasm[sec_start..i]);
+    }
+    Ok(out)
+}
+
+/// Append (replacing any preexisting) WASM custom section (`id = 0`, name = `"rattle_sab_layout"`).
+pub fn append_sab_custom_section(wasm: &[u8], entries: &[SabEntry]) -> Result<Vec<u8>, String> {
+    let base = strip_sab_custom_sections(wasm)?;
     let name_bytes = SAB_SECTION_NAME.as_bytes();
     let payload = encode_rsab_payload(entries);
 
@@ -341,8 +394,8 @@ pub fn append_sab_custom_section(wasm: &[u8], entries: &[SabEntry]) -> Result<Ve
     sec_body.extend_from_slice(name_bytes);
     sec_body.extend_from_slice(&payload);
 
-    let mut out = Vec::with_capacity(wasm.len() + sec_body.len() + 6);
-    out.extend_from_slice(wasm);
+    let mut out = Vec::with_capacity(base.len() + sec_body.len() + 6);
+    out.extend_from_slice(&base);
     out.push(0); // custom section id
     write_uleb32(sec_body.len() as u32, &mut out);
     out.extend_from_slice(&sec_body);
@@ -384,5 +437,32 @@ mod tests {
             SabEntry { id: 2, byte_offset: 8, len: 4, elem_type: SabElemType::I32, flags: 0, reserved: 0 },
         ];
         assert!(validate_entries(&bad, Some(32)).is_err());
+    }
+
+    #[test]
+    fn rsab_v1_rejects_duplicate_ids_unknown_flags_and_nonzero_reserved() {
+        let dup = vec![
+            SabEntry { id: 7, byte_offset: 0, len: 1, elem_type: SabElemType::I32, flags: 0, reserved: 0 },
+            SabEntry { id: 7, byte_offset: 4, len: 1, elem_type: SabElemType::I32, flags: 0, reserved: 0 },
+        ];
+        assert!(validate_entries(&dup, Some(8)).is_err());
+        assert!(decode_rsab_payload(&encode_rsab_payload(&dup), Some(8)).is_err());
+
+        let bad_flag = vec![
+            SabEntry { id: 1, byte_offset: 0, len: 1, elem_type: SabElemType::I32, flags: 0x04, reserved: 0 },
+        ];
+        assert!(validate_entries(&bad_flag, Some(4)).is_err());
+        assert!(decode_rsab_payload(&encode_rsab_payload(&bad_flag), Some(4)).is_err());
+
+        let bad_res = vec![
+            SabEntry { id: 1, byte_offset: 0, len: 1, elem_type: SabElemType::I32, flags: 0, reserved: 1 },
+        ];
+        assert!(validate_entries(&bad_res, Some(4)).is_err());
+        assert!(decode_rsab_payload(&encode_rsab_payload(&bad_res), Some(4)).is_err());
+
+        let zero_len = vec![
+            SabEntry { id: 1, byte_offset: 0, len: 0, elem_type: SabElemType::I32, flags: 0, reserved: 0 },
+        ];
+        assert!(validate_entries(&zero_len, Some(4)).is_err());
     }
 }
