@@ -170,8 +170,20 @@ for (const [id, midi] of tests) {
   S.playNote(mockCtx, {}, new Set(), { midi: 64, durSec: 0.30, instrument: 'modal-piano', time: 0, volume: 0.7, opts: { gate: 1.0 } });
   const newestKey = Array.from(S._bufferCache.keys()).pop();
   assert.strictEqual(newestKey, keys[0], 'Cache hit must refresh LRU recency');
+  // Verify Wave 73 finite/positive/envelope-ordering guards & getPartOverride check
+  assert.strictEqual(S.playNote(mockCtx, {}, new Set(), { midi: NaN, durSec: 0.4, instrument: 'violin', time: 0 }), false);
+  assert.strictEqual(S.playNote(mockCtx, {}, new Set(), { midi: 60, durSec: 0, instrument: 'violin', time: 0 }), false);
+  assert.strictEqual(S.playNote(mockCtx, {}, new Set(), { midi: 60, durSec: 0.4, instrument: 'violin', time: Infinity }), false);
+  const gBefore = gainEvents.length;
+  assert.strictEqual(S.playNote(mockCtx, {}, new Set(), { midi: 60, durSec: 0.01, instrument: 'modal-piano', time: 1.0, opts: { gate: 0.1, releaseSec: 0 } }), true);
+  const ordEv = gainEvents[gBefore];
+  for (let i = 1; i < ordEv.length; i++) {
+    assert(ordEv[i][2] >= ordEv[i - 1][2], `Envelope time went backward: ${ordEv[i - 1][2]} -> ${ordEv[i][2]}`);
+  }
+  assert.strictEqual(S.getPartOverride(-1), 'auto');
+  assert.strictEqual(S.getPartOverride('bad'), 'auto');
   S._bufferCache.clear();
-  console.log('playNote       cache/fpDrop/LRU/ceiling | PASS (isolated keys, fpDrop hold, O(1) LRU, durBucket ceil)');
+  console.log('playNote       cache/fpDrop/LRU/ceiling | PASS (isolated keys, fpDrop hold, O(1) LRU, durBucket ceil, guards)');
 }
 
 console.log(`\n=== SYNTH ACOUSTIC GATE: ${tests.length - failures}/${tests.length} passed (${failures} failures) ===`);
