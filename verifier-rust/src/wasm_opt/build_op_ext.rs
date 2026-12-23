@@ -783,7 +783,7 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
                     if contains_tok(lt, "break") || contains_tok(lt, "return") || contains_tok(lt, "raise") {
                         has_exit = true;
                     }
-                    if lt.contains("subprocess.run(") || lt.contains("time.sleep(") || lt.contains("open(") {
+                    if lt.contains("subprocess.run(") || lt.contains("time.sleep(") || contains_bare_py_call(lt, "open") {
                         block_in_loop += 1;
                     }
                 }

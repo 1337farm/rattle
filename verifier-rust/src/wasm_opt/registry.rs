@@ -126,6 +126,9 @@ fn load_pack(dir: &Path) -> Result<PackMeta, String> {
     let axis = jstr(&pv, "axis")
         .ok_or_else(|| format!("{id}: missing string `axis`"))?
         .to_string();
+    if !matches!(axis.as_str(), "language" | "runtime" | "contract") {
+        return Err(format!("{id}: invalid `axis` `{axis}` (expected language|runtime|contract)"));
+    }
     let version = jstr(&pv, "version")
         .ok_or_else(|| format!("{id}: missing string `version`"))?
         .to_string();
@@ -200,8 +203,25 @@ fn load_pack(dir: &Path) -> Result<PackMeta, String> {
     let fx_txt = fs::read_to_string(&fixture_path)
         .map_err(|e| format!("{id}: read fixtures/expect.json: {e}"))?;
     let fx_val = parse_json(&fx_txt).map_err(|e| format!("{id}/fixtures/expect.json: {e}"))?;
-    if jarr(&fx_val, "cases").is_empty() {
+    let cases = jarr(&fx_val, "cases");
+    if cases.is_empty() {
         return Err(format!("{id}: fixtures/expect.json must contain at least 1 case"));
+    }
+    for (ci, case) in cases.iter().enumerate() {
+        let cname = jstr(case, "name").unwrap_or("");
+        if cname.trim().is_empty() {
+            return Err(format!("{id}: fixtures/expect.json cases[{ci}] missing non-empty `name`"));
+        }
+        if jstr(case, "input").is_none() {
+            return Err(format!("{id}: fixtures/expect.json case `{cname}` missing string `input`"));
+        }
+        let has_present = jstr(case, "expect_present").map(|s| !s.trim().is_empty()).unwrap_or(false);
+        let has_absent = jstr(case, "expect_absent").map(|s| !s.trim().is_empty()).unwrap_or(false);
+        if !has_present && !has_absent {
+            return Err(format!(
+                "{id}: fixtures/expect.json case `{cname}` must specify `expect_present` or `expect_absent`"
+            ));
+        }
     }
 
     let mut hash_buf = Vec::new();

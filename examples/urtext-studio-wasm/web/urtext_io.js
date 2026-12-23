@@ -395,19 +395,16 @@
           for (const [, list] of staffMeasureMap.entries()) list.push(restTok);
           continue;
         }
-        for (const [st, notes] of staffNotes.entries()) {
-          if (!staffMeasureMap.has(st)) {
-            staffMeasureMap.set(st, new Array(mi).fill('r:1'));
-          }
+        const formatXmlStaffTokens = (notes) => {
           const toks = [];
           let chordBuf = null;
           const flushChord = () => {
             if (!chordBuf) return;
-            if (chordBuf.pitches.length === 1) {
-              toks.push(`${chordBuf.pitches[0]}:${chordBuf.dur}`);
-            } else {
-              toks.push(`[${chordBuf.pitches.join(',')}]:${chordBuf.dur}`);
-            }
+            toks.push(
+              chordBuf.pitches.length === 1
+                ? `${chordBuf.pitches[0]}:${chordBuf.dur}`
+                : `[${chordBuf.pitches.join(',')}]:${chordBuf.dur}`,
+            );
             chordBuf = null;
           };
           for (const n of notes) {
@@ -445,7 +442,13 @@
             }
           }
           flushChord();
-          staffMeasureMap.get(st).push(toks.length > 0 ? toks.join(' ') : 'r:1');
+          return toks.length > 0 ? toks.join(' ') : 'r:1';
+        };
+        for (const [st, notes] of staffNotes.entries()) {
+          if (!staffMeasureMap.has(st)) {
+            staffMeasureMap.set(st, new Array(mi).fill('r:1'));
+          }
+          staffMeasureMap.get(st).push(formatXmlStaffTokens(notes));
         }
         const restPad = `r:${beatType === '4' && beats === '4' ? '1' : '2'}`;
         for (const [trackedSt, list] of staffMeasureMap.entries()) {

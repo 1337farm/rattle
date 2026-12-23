@@ -2308,3 +2308,31 @@ fn test_wave120_spec_ingest_idl_css_pdl() {
     let parsed = parse_json(&rendered).expect("rendered json valid");
     assert!(parsed.get("facts").is_some());
 }
+
+#[test]
+fn test_wave121_py_blocking_precision() {
+    use super::build_op::BuildOpReport;
+    use super::build_op_ext::analyze_python_build_op;
+
+    let mut clean = BuildOpReport::default();
+    analyze_python_build_op(
+        "for u in urls:\n    data = urllib.request.urlopen(u)\n",
+        "net.py",
+        &mut clean,
+    );
+    assert!(
+        clean.diagnostics.iter().all(|d| d.code != "PY_BLOCKING_IN_LOOP"),
+        "urlopen() should not match bare open()"
+    );
+
+    let mut bad = BuildOpReport::default();
+    analyze_python_build_op(
+        "for p in paths:\n    f = open(p)\n",
+        "io.py",
+        &mut bad,
+    );
+    assert!(
+        bad.diagnostics.iter().any(|d| d.code == "PY_BLOCKING_IN_LOOP"),
+        "bare open() in loop must still trigger PY_BLOCKING_IN_LOOP"
+    );
+}
