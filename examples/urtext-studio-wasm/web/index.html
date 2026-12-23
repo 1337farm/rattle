@@ -11799,7 +11799,12 @@ V3:
         for (const f of failing.slice(0, 25)) {
           const div = document.createElement('div');
           div.className = 'audit-sweep-row fail';
-          div.innerHTML = `<span>${f.id} @${f.width}px tr=${f.transpose}</span><span>${f.issues[0]?.code || 'ERR'}</span>`;
+          const lblSpan = document.createElement('span');
+          lblSpan.textContent = `${f.id} @${f.width}px tr=${f.transpose}`;
+          const codeSpan = document.createElement('span');
+          codeSpan.textContent = f.issues[0]?.code || 'ERR';
+          div.appendChild(lblSpan);
+          div.appendChild(codeSpan);
           div.addEventListener('click', () => {
             const lab = ENGRAVER_LAB_SCENARIOS.find(s => s.id === f.id);
             state.dsl = lab ? lab.dsl : PRESET_SCORES[f.id].dsl;
@@ -11824,8 +11829,17 @@ V3:
     if (!sel || !window.UrtextIO) return;
     const parts = window.UrtextIO.listDslParts(dslText);
     const prev = state.activePart || 'all';
-    sel.innerHTML = '<option value="all">Full Score</option>' +
-      parts.map(pt => `<option value="${pt}">${pt}</option>`).join('');
+    sel.replaceChildren();
+    const allOpt = document.createElement('option');
+    allOpt.value = 'all';
+    allOpt.textContent = 'Full Score';
+    sel.appendChild(allOpt);
+    for (const pt of parts) {
+      const opt = document.createElement('option');
+      opt.value = pt;
+      opt.textContent = pt;
+      sel.appendChild(opt);
+    }
     sel.value = (prev !== 'all' && parts.includes(prev)) ? prev : 'all';
     state.activePart = sel.value;
   }
@@ -12015,7 +12029,7 @@ V3:
       if (e.shiftKey) performRedo(); else performUndo();
       return;
     }
-    if (!state.selectedNote) return;
+    if (!state.selectedNote || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === 'Escape') {
       document.querySelectorAll('.note-hit.selected-edit').forEach(el => el.classList.remove('selected-edit'));
       state.selectedNote = null;
@@ -12038,6 +12052,7 @@ V3:
   if ($('score-select')) {
     $('score-select').addEventListener('change', () => {
       state.activePart = 'all';
+      state.selectedNote = null;
       if (window.UrtextSynth && typeof window.UrtextSynth.clearPartOverrides === 'function') {
         window.UrtextSynth.clearPartOverrides();
       }
@@ -12060,8 +12075,17 @@ V3:
     if (!sel || !window.UrtextSynth) return;
     const active = window.UrtextSynth.getActive();
     const plugins = window.UrtextSynth.list();
-    sel.innerHTML = '<option value="auto">Auto (Per-Part)</option>' +
-      plugins.map(pl => `<option value="${pl.id}">${pl.name}</option>`).join('');
+    sel.replaceChildren();
+    const autoOpt = document.createElement('option');
+    autoOpt.value = 'auto';
+    autoOpt.textContent = 'Auto (Per-Part)';
+    sel.appendChild(autoOpt);
+    for (const pl of plugins) {
+      const opt = document.createElement('option');
+      opt.value = pl.id;
+      opt.textContent = pl.name;
+      sel.appendChild(opt);
+    }
     sel.value = active;
   }
   if (window.UrtextSynth) {
