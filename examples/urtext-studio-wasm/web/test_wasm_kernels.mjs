@@ -375,7 +375,7 @@ test('sab_layout', 'descriptor_non_overlapping_within_4_pages_and_heap_growth_ep
   const elemBytes = { u8: 1, u16: 2, i32: 4, u32: 4, f32: 4 };
   const distinct = [];
   for (const [name, slot] of Object.entries(SAB_LAYOUT)) {
-    const byteLen = (name === 'pgArena' && slot.type === 'u16') ? slot.len : slot.len * elemBytes[slot.type];
+    const byteLen = slot.len * elemBytes[slot.type];
     const end = slot.offset + byteLen;
     assert.ok(slot.offset >= 0 && end <= INITIAL_BYTES, `${name} out of 8-page bounds: [${slot.offset}, ${end})`);
     if (name !== 'perfInI' && name !== 'perfOutI') {
@@ -417,8 +417,7 @@ test('sab_layout', 'wasm_rsab_custom_section_decodes_and_matches_all_15_slots', 
     assert.ok(decoded[key], `missing RSAB slot: ${key}`);
     assert.equal(decoded[key].offset, fallback.offset, `offset mismatch for ${key}`);
     assert.equal(decoded[key].type, fallback.type, `type mismatch for ${key}`);
-    const expectedLen = key === 'pgArena' ? (fallback.len >> 1) : fallback.len;
-    assert.equal(decoded[key].len, expectedLen, `len mismatch for ${key}`);
+    assert.equal(decoded[key].len, fallback.len, `len mismatch for ${key}`);
   }
   assert.equal(decoded.perfInI.flags & 1, 1, 'perfInI must set SAB_FLAG_ALIAS');
   assert.equal(decoded.perfOutI.flags & 1, 1, 'perfOutI must set SAB_FLAG_ALIAS');

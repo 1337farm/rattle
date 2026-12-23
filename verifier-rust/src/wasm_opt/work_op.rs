@@ -29,9 +29,29 @@ pub struct WorkOp {
     pub domain: [u64; 4],
 }
 
-const _: [(); 96] = [(); core::mem::size_of::<WorkOp>()];
+const _: () = assert!(core::mem::size_of::<WorkOp>() == WorkOp::BYTE_SIZE);
+const _: () = assert!(core::mem::align_of::<WorkOp>() == 8);
 
 impl WorkOp {
+    /// Frozen cross-repo byte size of the `#[repr(C)]` `WorkOp` ledger.
+    pub const BYTE_SIZE: usize = 96;
+
+    /// Returns `true` iff `self` Pareto-dominates `other` (`<=` on every word, `<` on at least one).
+    pub fn dominates(&self, other: &Self) -> bool {
+        let a = self.to_words();
+        let b = other.to_words();
+        let mut strictly_less = false;
+        for i in 0..12 {
+            if a[i] > b[i] {
+                return false;
+            }
+            if a[i] < b[i] {
+                strictly_less = true;
+            }
+        }
+        strictly_less
+    }
+
     /// Returns the 12 `u64` words in exact `#[repr(C)]` memory order.
     pub fn to_words(&self) -> [u64; 12] {
         [

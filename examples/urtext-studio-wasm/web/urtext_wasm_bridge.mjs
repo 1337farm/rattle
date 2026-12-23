@@ -34,7 +34,7 @@ export const SAB_LAYOUT = Object.freeze({
   perfInI:  Object.freeze({ offset: 0x1E000, len: 1024 * 6, type: 'i32' }), // aliased view over perfIn
   perfOutF: Object.freeze({ offset: 0x24000, len: 1024 * 7, type: 'f32' }),
   perfOutI: Object.freeze({ offset: 0x24000, len: 1024 * 7, type: 'i32' }), // aliased view over perfOut
-  pgArena:   Object.freeze({ offset: 0x2C000, len: 0x14000,  type: 'u16' }), // 80 KiB PagePixelGuard arena (within 4 pages)
+  pgArena:   Object.freeze({ offset: 0x2C000, len: 0xA000,   type: 'u16' }), // 80 KiB (40,960 u16 elements) PagePixelGuard arena (within 4 pages)
   dlHeader:  Object.freeze({ offset: 0x40000, len: 16,       type: 'u32' }),
   dlKind:    Object.freeze({ offset: 0x40040, len: 4096,     type: 'u8' }),
   dlLayer:   Object.freeze({ offset: 0x41040, len: 4096,     type: 'u8' }),
@@ -106,10 +106,9 @@ export function bindSabViews(buf, layout = SAB_LAYOUT) {
     const slot = layout[key];
     const Ctor = VIEW_CTORS[slot.type];
     if (!Ctor) throw new Error(`Unsupported SAB view type: ${slot.type}`);
-    const elemLen = (key === 'pgArena' && slot.type === 'u16' && slot.len === 0x14000) ? (slot.len >> 1) : slot.len;
-    const byteEnd = slot.offset + elemLen * Ctor.BYTES_PER_ELEMENT;
+    const byteEnd = slot.offset + slot.len * Ctor.BYTES_PER_ELEMENT;
     if (byteEnd <= buf.byteLength) {
-      views[key] = new Ctor(buf, slot.offset, elemLen);
+      views[key] = new Ctor(buf, slot.offset, slot.len);
     }
   }
   return views;

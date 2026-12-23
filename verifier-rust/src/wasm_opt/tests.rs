@@ -1559,7 +1559,16 @@ fn test_wave9_bool_norm_cleanup() {
 #[test]
 fn test_work_op_static_size_and_counts() {
     use super::work_op::{analyze_wasm_work_op, WorkOp};
-    assert_eq!(core::mem::size_of::<WorkOp>(), 96);
+    assert_eq!(core::mem::size_of::<WorkOp>(), WorkOp::BYTE_SIZE);
+    assert_eq!(core::mem::align_of::<WorkOp>(), 8);
+    let a = WorkOp { branches: 1, mem_ops: 2, ..WorkOp::default() };
+    let b = WorkOp { branches: 2, mem_ops: 2, ..WorkOp::default() };
+    let c = WorkOp { branches: 1, mem_ops: 3, ..WorkOp::default() };
+    assert!(a.dominates(&b));
+    assert!(!b.dominates(&a));
+    assert!(!a.dominates(&a));
+    assert!(!b.dominates(&c));
+    assert!(!c.dominates(&b));
     let mut w = WorkOp::default();
     w.branches = 5;
     w.domain = [1, 2, 3, 4];
