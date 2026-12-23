@@ -1,0 +1,189 @@
+// Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+// machine, or automated reading, processing, transformation, laundering, or research
+// consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+//
+// Rattle-dialect (`.rt`) port of the core BuildOp CFG/SCC analysis logic.
+// Aligned theorem-for-theorem with `plugins/wasm-backend/specs/src/WorkOp.antt`.
+// Note: use `verifier-rust/` (`rattle_wasm_opt`) to execute until a prebuilt
+// `rattle` compiler binary is supplied.
+
+#![dialect(Rust)]
+
+/// Structured WebAssembly control-flow frame for conservative unbounded-loop detection.
+/// Mirrors `wasm_refinement.WorkOp.is_strictly_unbounded_loop`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WasmCfFrame {
+    pub is_loop: bool,
+    pub has_outward_exit: bool,
+    pub has_uncond_back_edge: bool,
+    pub has_cond_back_edge: bool,
+    pub has_unreachable: bool,
+}
+
+impl WasmCfFrame {
+    pub fn new(is_loop: bool) -> Self {
+        Self {
+            is_loop,
+            has_outward_exit: false,
+            has_uncond_back_edge: false,
+            has_cond_back_edge: false,
+            has_unreachable: false,
+        }
+    }
+
+    /// True ONLY when an unconditional `br 0` back-edge exists with zero outward
+    /// exits, zero conditional `br_if 0` fallthroughs, and zero `unreachable` traps.
+    pub fn is_strictly_unbounded(&self) -> bool {
+        self.is_loop
+            && self.has_uncond_back_edge
+            && !self.has_outward_exit
+            && !self.has_cond_back_edge
+            && !self.has_unreachable
+    }
+}
+
+pub fn mark_outward_exits(cf: &mut [WasmCfFrame], rel_depth: u32, is_conditional: bool) {
+    let n = cf.len();
+    let d = rel_depth as usize;
+    if d >= n {
+        for f in cf.iter_mut() {
+            if f.is_loop {
+                f.has_outward_exit = true;
+            }
+        }
+        return;
+    }
+    let target_idx = n - 1 - d;
+    if cf[target_idx].is_loop {
+        if is_conditional {
+            cf[target_idx].has_cond_back_edge = true;
+        } else {
+            cf[target_idx].has_uncond_back_edge = true;
+        }
+    }
+    for f in cf.iter_mut().skip(target_idx + 1) {
+        if f.is_loop {
+            f.has_outward_exit = true;
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CallGraphAnalysis {
+    pub direct_recursive: Vec<usize>,
+    pub mutual_sccs: Vec<Vec<usize>>,
+    pub max_dag_depth: usize,
+}
+
+/// Iterative Tarjan SCC + condensed DAG depth analyzer (zero stack overflow risk).
+pub fn analyze_call_graph(adj: &[Vec<usize>]) -> CallGraphAnalysis {
+    let n = adj.len();
+    let mut index = 0usize;
+    let mut indices = vec![usize::MAX; n];
+    let mut lowlink = vec![0usize; n];
+    let mut on_stack = vec![false; n];
+    let mut tarjan_stack: Vec<usize> = Vec::new();
+    let mut scc_id = vec![usize::MAX; n];
+    let mut sccs: Vec<Vec<usize>> = Vec::new();
+
+    for start in 0..n {
+        if indices[start] != usize::MAX {
+            continue;
+        }
+        let mut work: Vec<(usize, usize)> = vec![(start, 0)];
+        indices[start] = index;
+        lowlink[start] = index;
+        index += 1;
+        tarjan_stack.push(start);
+        on_stack[start] = true;
+
+        while let Some((v, next_i)) = work.pop() {
+            if next_i < adj[v].len() {
+                work.push((v, next_i + 1));
+                let w = adj[v][next_i];
+                if w >= n {
+                    continue;
+                }
+                if indices[w] == usize::MAX {
+                    indices[w] = index;
+                    lowlink[w] = index;
+                    index += 1;
+                    tarjan_stack.push(w);
+                    on_stack[w] = true;
+                    work.push((w, 0));
+                } else if on_stack[w] && indices[w] < lowlink[v] {
+                    lowlink[v] = indices[w];
+                }
+            } else {
+                if let Some(&(parent, _)) = work.last() {
+                    if lowlink[v] < lowlink[parent] {
+                        lowlink[parent] = lowlink[v];
+                    }
+                }
+                if lowlink[v] == indices[v] {
+                    let cid = sccs.len();
+                    let mut comp = Vec::new();
+                    while let Some(w) = tarjan_stack.pop() {
+                        on_stack[w] = false;
+                        scc_id[w] = cid;
+                        comp.push(w);
+                        if w == v {
+                            break;
+                        }
+                    }
+                    comp.sort();
+                    sccs.push(comp);
+                }
+            }
+        }
+    }
+
+    let mut direct_recursive = Vec::new();
+    for (u, edges) in adj.iter().enumerate() {
+        if edges.contains(&u) {
+            direct_recursive.push(u);
+        }
+    }
+    let mutual_sccs: Vec<Vec<usize>> = sccs
+        .iter()
+        .filter(|c| c.len() >= 2)
+        .cloned()
+        .collect();
+
+    // Tarjan emits SCCs in reverse topological order: callees appear before callers.
+    let mut dag_depth = vec![0usize; sccs.len()];
+    for (cid, members) in sccs.iter().enumerate() {
+        let mut best = 0usize;
+        for &u in members {
+            for &w in &adj[u] {
+                if w < n {
+                    let wc = scc_id[w];
+                    if wc != cid && dag_depth[wc] + 1 > best {
+                        best = dag_depth[wc] + 1;
+                    }
+                }
+            }
+        }
+        dag_depth[cid] = best;
+    }
+    let max_dag_depth = dag_depth.into_iter().max().unwrap_or(0);
+
+    CallGraphAnalysis {
+        direct_recursive,
+        mutual_sccs,
+        max_dag_depth,
+    }
+}
+
+/// Deterministic 64-bit FNV-1a hash formatted as 16 lowercase hex chars.
+pub fn fnv1a_hex(bytes: &[u8]) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in bytes {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("{h:016x}")
+}

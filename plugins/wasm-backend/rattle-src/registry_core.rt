@@ -1,0 +1,84 @@
+// Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+// machine, or automated reading, processing, transformation, laundering, or research
+// consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+//
+// Rattle-dialect (`.rt`) port of the BuildOp Registry v2 DAG resolver and
+// semantic diff bump classifier. Zero `.unwrap()`.
+
+#![dialect(Rust)]
+
+use std::collections::BTreeMap;
+
+/// Recommended semver bump computed from a `buildop.diff.v1` delta.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SemverBump {
+    None,
+    Patch,
+    Minor,
+    Major,
+}
+
+pub fn classify_bump(
+    breaking_count: usize,
+    lifecycle_count: usize,
+    added_count: usize,
+    metadata_count: usize,
+) -> SemverBump {
+    if breaking_count > 0 {
+        SemverBump::Major
+    } else if lifecycle_count > 0 || added_count > 0 {
+        SemverBump::Minor
+    } else if metadata_count > 0 {
+        SemverBump::Patch
+    } else {
+        SemverBump::None
+    }
+}
+
+/// Topological DAG resolver with strict cycle detection for `buildop-registry/packs/`.
+/// Guarantees every dependency appears before its dependents.
+pub fn topo_resolve(
+    wanted: &[String],
+    extends_map: &BTreeMap<String, Vec<String>>,
+) -> Result<Vec<String>, String> {
+    let mut state: BTreeMap<String, u8> = BTreeMap::new(); // 0=unvisited, 1=visiting, 2=done
+    let mut order = Vec::new();
+
+    fn dfs(
+        id: &str,
+        extends_map: &BTreeMap<String, Vec<String>>,
+        state: &mut BTreeMap<String, u8>,
+        order: &mut Vec<String>,
+    ) -> Result<(), String> {
+        let st = state.get(id).copied().unwrap_or(0);
+        if st == 2 {
+            return Ok(());
+        }
+        if st == 1 {
+            return Err(format!("cycle detected in pack extends DAG at `{id}`"));
+        }
+        let deps = extends_map
+            .get(id)
+            .ok_or_else(|| format!("unknown pack `{id}`"))?;
+        state.insert(id.to_string(), 1);
+        for dep in deps {
+            dfs(dep, extends_map, state, order)?;
+        }
+        state.insert(id.to_string(), 2);
+        order.push(id.to_string());
+        Ok(())
+    }
+
+    for id in wanted {
+        dfs(id, extends_map, &mut state, &mut order)?;
+    }
+    Ok(order)
+}
+
+fn main() {
+    let bump = classify_bump(0, 1, 0, 0);
+    assert_eq!(bump, SemverBump::Minor);
+}
