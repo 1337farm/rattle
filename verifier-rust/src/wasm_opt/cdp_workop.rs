@@ -85,7 +85,6 @@ const MAX_JSON_DEPTH: usize = 128;
 struct JsonParser<'a> {
     b: &'a [u8],
     i: usize,
-    depth: usize,
 }
 
 impl<'a> JsonParser<'a> {
@@ -96,40 +95,132 @@ impl<'a> JsonParser<'a> {
     }
 
     fn parse_val(&mut self) -> Result<JsonVal, String> {
-        self.skip_ws();
-        if self.i >= self.b.len() {
-            return Err("unexpected EOF in JSON".into());
+        enum Frame {
+            Arr(Vec<JsonVal>),
+            Obj { entries: Vec<(String, JsonVal)>, key: String },
         }
-        match self.b[self.i] {
-            b'n' => {
-                if self.b[self.i..].starts_with(b"null") {
-                    self.i += 4;
-                    Ok(JsonVal::Null)
-                } else {
-                    Err("invalid null token".into())
+
+        let mut stack: Vec<Frame> = Vec::new();
+        let mut expect_value = true;
+        let mut completed: Option<JsonVal> = None;
+
+        loop {
+            if expect_value {
+                self.skip_ws();
+                if self.i >= self.b.len() {
+                    return Err("unexpected EOF in JSON".into());
+                }
+                let val = match self.b[self.i] {
+                    b'n' => {
+                        if self.b[self.i..].starts_with(b"null") {
+                            self.i += 4;
+                            JsonVal::Null
+                        } else {
+                            return Err("invalid null token".into());
+                        }
+                    }
+                    b't' => {
+                        if self.b[self.i..].starts_with(b"true") {
+                            self.i += 4;
+                            JsonVal::Bool(true)
+                        } else {
+                            return Err("invalid true token".into());
+                        }
+                    }
+                    b'f' => {
+                        if self.b[self.i..].starts_with(b"false") {
+                            self.i += 5;
+                            JsonVal::Bool(false)
+                        } else {
+                            return Err("invalid false token".into());
+                        }
+                    }
+                    b'"' => JsonVal::Str(self.parse_str()?),
+                    b'-' | b'0'..=b'9' => self.parse_num()?,
+                    b'[' => {
+                        if stack.len() >= MAX_JSON_DEPTH {
+                            return Err(format!("JSON nesting depth limit ({MAX_JSON_DEPTH}) exceeded"));
+                        }
+                        self.i += 1;
+                        self.skip_ws();
+                        if self.b.get(self.i) == Some(&b']') {
+                            self.i += 1;
+                            JsonVal::Arr(Vec::new())
+                        } else {
+                            stack.push(Frame::Arr(Vec::new()));
+                            continue;
+                        }
+                    }
+                    b'{' => {
+                        if stack.len() >= MAX_JSON_DEPTH {
+                            return Err(format!("JSON nesting depth limit ({MAX_JSON_DEPTH}) exceeded"));
+                        }
+                        self.i += 1;
+                        self.skip_ws();
+                        if self.b.get(self.i) == Some(&b'}') {
+                            self.i += 1;
+                            JsonVal::Obj(Vec::new())
+                        } else {
+                            let k = self.parse_str()?;
+                            self.skip_ws();
+                            if self.b.get(self.i) != Some(&b':') {
+                                return Err("expected ':' in JSON object".into());
+                            }
+                            self.i += 1;
+                            stack.push(Frame::Obj { entries: Vec::new(), key: k });
+                            continue;
+                        }
+                    }
+                    c => return Err(format!("unexpected JSON byte: {}", c as char)),
+                };
+                completed = Some(val);
+                expect_value = false;
+            }
+
+            let val = completed.take().ok_or_else(|| "internal JSON parser state error".to_string())?;
+            let Some(frame) = stack.pop() else {
+                return Ok(val);
+            };
+            self.skip_ws();
+            match frame {
+                Frame::Arr(mut items) => {
+                    items.push(val);
+                    match self.b.get(self.i) {
+                        Some(&b',') => {
+                            self.i += 1;
+                            stack.push(Frame::Arr(items));
+                            expect_value = true;
+                        }
+                        Some(&b']') => {
+                            self.i += 1;
+                            completed = Some(JsonVal::Arr(items));
+                        }
+                        _ => return Err("expected ',' or ']' in JSON array".into()),
+                    }
+                }
+                Frame::Obj { mut entries, key } => {
+                    entries.push((key, val));
+                    match self.b.get(self.i) {
+                        Some(&b',') => {
+                            self.i += 1;
+                            self.skip_ws();
+                            let next_key = self.parse_str()?;
+                            self.skip_ws();
+                            if self.b.get(self.i) != Some(&b':') {
+                                return Err("expected ':' in JSON object".into());
+                            }
+                            self.i += 1;
+                            stack.push(Frame::Obj { entries, key: next_key });
+                            expect_value = true;
+                        }
+                        Some(&b'}') => {
+                            self.i += 1;
+                            completed = Some(JsonVal::Obj(entries));
+                        }
+                        _ => return Err("expected ',' or '}' in JSON object".into()),
+                    }
                 }
             }
-            b't' => {
-                if self.b[self.i..].starts_with(b"true") {
-                    self.i += 4;
-                    Ok(JsonVal::Bool(true))
-                } else {
-                    Err("invalid true token".into())
-                }
-            }
-            b'f' => {
-                if self.b[self.i..].starts_with(b"false") {
-                    self.i += 5;
-                    Ok(JsonVal::Bool(false))
-                } else {
-                    Err("invalid false token".into())
-                }
-            }
-            b'"' => self.parse_str().map(JsonVal::Str),
-            b'[' => self.parse_arr(),
-            b'{' => self.parse_obj(),
-            b'-' | b'0'..=b'9' => self.parse_num(),
-            c => Err(format!("unexpected JSON byte: {}", c as char)),
         }
     }
 
@@ -226,103 +317,12 @@ impl<'a> JsonParser<'a> {
         Ok(JsonVal::Num(n))
     }
 
-    fn parse_arr(&mut self) -> Result<JsonVal, String> {
-        if self.depth >= MAX_JSON_DEPTH {
-            return Err(format!("JSON nesting depth limit ({MAX_JSON_DEPTH}) exceeded"));
-        }
-        self.depth += 1;
-        self.i += 1; // '['
-        let mut items = Vec::new();
-        self.skip_ws();
-        if self.b.get(self.i) == Some(&b']') {
-            self.i += 1;
-            self.depth -= 1;
-            return Ok(JsonVal::Arr(items));
-        }
-        loop {
-            let val = self.parse_val();
-            let v = match val {
-                Ok(v) => v,
-                Err(e) => {
-                    self.depth -= 1;
-                    return Err(e);
-                }
-            };
-            items.push(v);
-            self.skip_ws();
-            match self.b.get(self.i) {
-                Some(&b',') => self.i += 1,
-                Some(&b']') => {
-                    self.i += 1;
-                    self.depth -= 1;
-                    return Ok(JsonVal::Arr(items));
-                }
-                _ => {
-                    self.depth -= 1;
-                    return Err("expected ',' or ']' in JSON array".into());
-                }
-            }
-        }
-    }
-
-    fn parse_obj(&mut self) -> Result<JsonVal, String> {
-        if self.depth >= MAX_JSON_DEPTH {
-            return Err(format!("JSON nesting depth limit ({MAX_JSON_DEPTH}) exceeded"));
-        }
-        self.depth += 1;
-        self.i += 1; // '{'
-        let mut entries = Vec::new();
-        self.skip_ws();
-        if self.b.get(self.i) == Some(&b'}') {
-            self.i += 1;
-            self.depth -= 1;
-            return Ok(JsonVal::Obj(entries));
-        }
-        loop {
-            self.skip_ws();
-            let k = match self.parse_str() {
-                Ok(k) => k,
-                Err(e) => {
-                    self.depth -= 1;
-                    return Err(e);
-                }
-            };
-            self.skip_ws();
-            if self.b.get(self.i) != Some(&b':') {
-                self.depth -= 1;
-                return Err("expected ':' in JSON object".into());
-            }
-            self.i += 1;
-            let v = match self.parse_val() {
-                Ok(v) => v,
-                Err(e) => {
-                    self.depth -= 1;
-                    return Err(e);
-                }
-            };
-            entries.push((k, v));
-            self.skip_ws();
-            match self.b.get(self.i) {
-                Some(&b',') => self.i += 1,
-                Some(&b'}') => {
-                    self.i += 1;
-                    self.depth -= 1;
-                    return Ok(JsonVal::Obj(entries));
-                }
-                _ => {
-                    self.depth -= 1;
-                    return Err("expected ',' or '}' in JSON object".into());
-                }
-            }
-        }
-    }
 }
 
 pub fn parse_json(s: &str) -> Result<JsonVal, String> {
     let mut p = JsonParser {
         b: s.as_bytes(),
         i: 0,
-        depth: 0,
     };
     let val = p.parse_val()?;
     p.skip_ws();

@@ -2377,3 +2377,26 @@ fn test_wave122_ingest_to_diff_roundtrip() {
     assert!(diff_major.contains("\"recommended_bump\":\"major\""), "got: {diff_major}");
     assert!(diff_major.contains("\"breaking\":[\"blink.idl.foo\"]"), "got: {diff_major}");
 }
+
+#[test]
+fn test_wave125_json_parser_iterative_edge_cases() {
+    use super::cdp_workop::{parse_json, JsonVal};
+
+    // Mixed empty & nested containers
+    let v = parse_json(r#"{"a":[],"b":{},"c":[1,{"d":[true,false,null,"ok"]}],"sym":"\uD834\uDD1E"}"#)
+        .expect("mixed json ok");
+    assert_eq!(v.get("sym").and_then(|x| x.as_str()), Some("𝄞"));
+    assert!(matches!(v.get("a"), Some(JsonVal::Arr(a)) if a.is_empty()));
+    assert!(matches!(v.get("b"), Some(JsonVal::Obj(o)) if o.is_empty()));
+
+    // Boundary depth 128 OK, 129 rejected
+    let ok128 = format!("{}{}", "[".repeat(128), "]".repeat(128));
+    assert!(parse_json(&ok128).is_ok());
+    let bad129 = format!("{}{}", "[".repeat(129), "]".repeat(129));
+    assert!(parse_json(&bad129).is_err());
+
+    // Malformed payloads rejected cleanly
+    for bad in ["[1,]", "{\"a\":1,}", "[1", "{\"a\":1", "{\"a\" 1}", "tru", "nul"] {
+        assert!(parse_json(bad).is_err(), "expected error for: {bad}");
+    }
+}
