@@ -1137,6 +1137,33 @@ pub fn emit_urtext_engine_module() -> Vec<u8> {
         s10.extend_from_slice(&body);
     }
     section(10, &s10, &mut out);
+
+    // Custom Section 0: canonical RSAB v1 slot-descriptor table (preserved by rattle_wasm_opt)
+    use rattle_wasm_verifier::wasm_opt::{
+        pack_sab_descriptor, SabElemType, SabSlotDesc, SAB_CUSTOM_SECTION_NAME, SAB_FLAG_ALIAS,
+    };
+    let sab_slots = [
+        SabSlotDesc { id: 0,  byte_offset: 0x0000,  len: 16,       elem_type: SabElemType::I32, flags: 0 },
+        SabSlotDesc { id: 1,  byte_offset: 0x0100,  len: 512,      elem_type: SabElemType::F32, flags: 0 },
+        SabSlotDesc { id: 2,  byte_offset: 0x1140,  len: 257,      elem_type: SabElemType::I32, flags: 0 },
+        SabSlotDesc { id: 3,  byte_offset: 0x1600,  len: 1024,     elem_type: SabElemType::F32, flags: 0 },
+        SabSlotDesc { id: 4,  byte_offset: 0x2600,  len: 512,      elem_type: SabElemType::F32, flags: 0 },
+        SabSlotDesc { id: 5,  byte_offset: 0x3000,  len: 512 * 24, elem_type: SabElemType::F32, flags: 0 },
+        SabSlotDesc { id: 6,  byte_offset: 0x1B000, len: 512,      elem_type: SabElemType::I32, flags: 0 },
+        SabSlotDesc { id: 7,  byte_offset: 0x1C000, len: 1024,     elem_type: SabElemType::F32, flags: 0 },
+        SabSlotDesc { id: 8,  byte_offset: 0x1D800, len: 16,       elem_type: SabElemType::F32, flags: 0 },
+        SabSlotDesc { id: 9,  byte_offset: 0x1D840, len: 16,       elem_type: SabElemType::F32, flags: 0 },
+        SabSlotDesc { id: 10, byte_offset: 0x1E000, len: 1024 * 6, elem_type: SabElemType::F32, flags: 0 },
+        SabSlotDesc { id: 11, byte_offset: 0x1E000, len: 1024 * 6, elem_type: SabElemType::I32, flags: SAB_FLAG_ALIAS },
+        SabSlotDesc { id: 12, byte_offset: 0x24000, len: 1024 * 7, elem_type: SabElemType::F32, flags: 0 },
+        SabSlotDesc { id: 13, byte_offset: 0x24000, len: 1024 * 7, elem_type: SabElemType::I32, flags: SAB_FLAG_ALIAS },
+        SabSlotDesc { id: 14, byte_offset: 0x2C000, len: 0xA000,   elem_type: SabElemType::U16, flags: 0 },
+    ];
+    let desc = pack_sab_descriptor(&sab_slots, 4 * 65536).expect("valid urtext RSAB layout");
+    let mut s0 = Vec::with_capacity(SAB_CUSTOM_SECTION_NAME.len() + 1 + desc.len());
+    enc_str(SAB_CUSTOM_SECTION_NAME, &mut s0);
+    s0.extend_from_slice(&desc);
+    section(0, &s0, &mut out);
     out
 }
 

@@ -1606,3 +1606,33 @@ fn test_sab_layout_pack_decode_alignment_and_overlap_checks() {
     let bad_bound = vec![SabSlotDesc { id: 3, byte_offset: 0x0100, len: 64, elem_type: SabElemType::F32, flags: 0 }];
     assert!(pack_sab_descriptor(&bad_bound, 0x0180).is_err());
 }
+
+#[test]
+fn test_rattle_sab_layout_custom_section_preserved_while_other_custom_stripped() {
+    use super::sab_layout::{decode_sab_descriptor, pack_sab_descriptor, SabElemType, SabSlotDesc, SAB_CUSTOM_SECTION_NAME};
+    let mut raw = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
+    // Dummy custom section (should be stripped)
+    let dummy_name = b"dummy_meta";
+    let dummy_len = 1 + dummy_name.len() + 2;
+    raw.push(0);
+    raw.push(dummy_len as u8);
+    raw.push(dummy_name.len() as u8);
+    raw.extend_from_slice(dummy_name);
+    raw.extend_from_slice(&[1, 2]);
+    // RSAB custom section (must be preserved)
+    let slots = [SabSlotDesc { id: 0, byte_offset: 0, len: 16, elem_type: SabElemType::I32, flags: 0 }];
+    let desc = pack_sab_descriptor(&slots, 65536).unwrap();
+    let name = SAB_CUSTOM_SECTION_NAME.as_bytes();
+    let sec_len = 1 + name.len() + desc.len();
+    raw.push(0);
+    raw.push(sec_len as u8);
+    raw.push(name.len() as u8);
+    raw.extend_from_slice(name);
+    raw.extend_from_slice(&desc);
+
+    let (opt, rep) = optimize_wasm_bytes(&raw, &OptConfig::default()).unwrap();
+    assert_eq!(rep.custom_sections_stripped, 1);
+    assert!(opt.windows(name.len()).any(|w| w == name));
+    assert!(!opt.windows(dummy_name.len()).any(|w| w == dummy_name));
+    assert_eq!(decode_sab_descriptor(&desc).unwrap(), slots);
+}

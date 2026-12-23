@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import { SAB_LAYOUT, UrtextWasmEngine } from './urtext_wasm_bridge.mjs';
+import { SAB_LAYOUT, UrtextWasmEngine, decodeSabDescriptor } from './urtext_wasm_bridge.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WASM_PATH = path.join(__dirname, 'urtext_engine.wasm');
@@ -406,6 +406,22 @@ test('sab_layout', 'descriptor_non_overlapping_within_4_pages_and_heap_growth_ep
   eng.ensureViews();
   assert.equal(eng.heapEpoch, epoch1 + 1, 'epoch must increment after memory.grow');
   assert.equal(eng.views.ekfState[0], 123.5, 'data must survive shared memory growth');
+});
+
+test('sab_layout', 'wasm_rsab_custom_section_decodes_and_matches_all_15_slots', () => {
+  const mod = new WebAssembly.Module(bytes);
+  const decoded = decodeSabDescriptor(mod);
+  assert.ok(decoded, 'missing rattle_sab_layout RSAB v1 custom section in urtext_engine.wasm');
+  assert.equal(Object.keys(decoded).length, 15, 'expected 15 RSAB slots');
+  for (const [key, fallback] of Object.entries(SAB_LAYOUT)) {
+    assert.ok(decoded[key], `missing RSAB slot: ${key}`);
+    assert.equal(decoded[key].offset, fallback.offset, `offset mismatch for ${key}`);
+    assert.equal(decoded[key].type, fallback.type, `type mismatch for ${key}`);
+    const expectedLen = key === 'pgArena' ? (fallback.len >> 1) : fallback.len;
+    assert.equal(decoded[key].len, expectedLen, `len mismatch for ${key}`);
+  }
+  assert.equal(decoded.perfInI.flags & 1, 1, 'perfInI must set SAB_FLAG_ALIAS');
+  assert.equal(decoded.perfOutI.flags & 1, 1, 'perfOutI must set SAB_FLAG_ALIAS');
 });
 
 const passed = results.filter((r) => r.ok).length;

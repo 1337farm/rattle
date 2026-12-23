@@ -38,10 +38,52 @@ export const SAB_LAYOUT = Object.freeze({
 });
 
 const VIEW_CTORS = Object.freeze({
-  i32: Int32Array,
+  u8: Uint8Array,
   u16: Uint16Array,
+  i32: Int32Array,
+  u32: Uint32Array,
   f32: Float32Array,
+  f64: Float64Array,
 });
+
+const RSAB_ELEM_NAME = Object.freeze(['u8', 'u16', 'i32', 'u32', 'f32', 'f64', 'u64']);
+const URTEXT_SLOT_KEYS = Object.freeze([
+  'ctrl', 'kpIn', 'kpPrev', 'srIn', 'srOut', 'vitIn', 'vitOut',
+  'pcmIn', 'pitchTel', 'ekfState', 'perfInF', 'perfInI', 'perfOutF', 'perfOutI', 'pgArena',
+]);
+
+/**
+ * Decodes the `rattle_sab_layout` (RSAB v1) custom section emitted by `rattle_wasm_opt` /
+ * `urtext_wasm.rs` so JS binds SAB views directly from the compiled WASM binary.
+ */
+export function decodeSabDescriptor(moduleOrSectionBytes, slotKeys = URTEXT_SLOT_KEYS) {
+  let raw = moduleOrSectionBytes;
+  if (typeof WebAssembly !== 'undefined' && moduleOrSectionBytes instanceof WebAssembly.Module) {
+    const secs = WebAssembly.Module.customSections(moduleOrSectionBytes, 'rattle_sab_layout');
+    if (!secs || secs.length === 0) return null;
+    raw = secs[0];
+  }
+  const dv = raw instanceof DataView ? raw : new DataView(raw instanceof ArrayBuffer ? raw : raw.buffer, raw.byteOffset || 0, raw.byteLength);
+  if (dv.byteLength < 8) return null;
+  if (dv.getUint8(0) !== 0x52 || dv.getUint8(1) !== 0x53 || dv.getUint8(2) !== 0x41 || dv.getUint8(3) !== 0x42) return null; // "RSAB"
+  if (dv.getUint16(4, true) !== 1) return null;
+  const count = dv.getUint16(6, true);
+  if (dv.byteLength !== 8 + count * 16) return null;
+  const out = {};
+  for (let i = 0; i < count; i++) {
+    const o = 8 + i * 16;
+    const id = dv.getUint32(o, true);
+    const offset = dv.getUint32(o + 4, true);
+    const len = dv.getUint32(o + 8, true);
+    const type = RSAB_ELEM_NAME[dv.getUint8(o + 12)];
+    const flags = dv.getUint8(o + 13);
+    const key = slotKeys[id];
+    if (key && type) {
+      out[key] = Object.freeze({ offset, len, type, flags });
+    }
+  }
+  return Object.freeze(out);
+}
 
 export function bindSabViews(buf, layout = SAB_LAYOUT) {
   const views = {};
@@ -49,7 +91,7 @@ export function bindSabViews(buf, layout = SAB_LAYOUT) {
     const slot = layout[key];
     const Ctor = VIEW_CTORS[slot.type];
     if (!Ctor) throw new Error(`Unsupported SAB view type: ${slot.type}`);
-    const elemLen = slot.type === 'u16' && key === 'pgArena' ? (slot.len >> 1) : slot.len;
+    const elemLen = (key === 'pgArena' && slot.type === 'u16' && slot.len === 0x14000) ? (slot.len >> 1) : slot.len;
     views[key] = new Ctor(buf, slot.offset, elemLen);
   }
   return views;
@@ -225,7 +267,10 @@ export class UrtextWasmEngine {
 
       // 4 initial pages (256 KiB), max 8 pages (512 KiB) — proved in UrtextMemory.antt
       this.memory = new WebAssembly.Memory({ initial: 4, maximum: 8, shared: true });
-      const { instance } = await WebAssembly.instantiate(bytes, {
+      const mod = await WebAssembly.compile(bytes);
+      const binLayout = decodeSabDescriptor(mod);
+      if (binLayout) this._layout = binLayout;
+      const instance = await WebAssembly.instantiate(mod, {
         env: { memory: this.memory },
       });
 
