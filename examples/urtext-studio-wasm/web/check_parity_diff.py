@@ -195,12 +195,36 @@ def main() -> int:
         for dom, tid in dangling_pm_tests[:15]:
             print(f"  - {tid} ({dom})")
 
+    # Strict 1-to-1 pinned LilyPond stable/2.26 ledger validation
+    lp_ledger_errors = []
+    lp_ledger_summary = {}
+    try:
+        import check_lp226_ledger
+        lp_ledger_errors, lp_ledger_summary = check_lp226_ledger.validate()
+        lc = lp_ledger_summary.get("counts", {})
+        if lc:
+            in_scope = lc["total_ly"] - lc["out_of_scope"]
+            pct = (100.0 * lc["mapped"] / in_scope) if in_scope else 0.0
+            print(
+                f"LP226 Exact Ledger ({lp_ledger_summary.get('upstream_commit')}): "
+                f"{lc['mapped']} mapped / {lc['partial']} partial / {lc['missing']} missing / "
+                f"{lc['out_of_scope']} out-of-scope = {lc['total_ly']} total "
+                f"({pct:.2f}% in-scope mapped, verified_svg={lc['verified_svg']})"
+            )
+            report["lp226_exact_ledger"] = lp_ledger_summary
+        if lp_ledger_errors:
+            print(f"LP226 LEDGER ERRORS ({len(lp_ledger_errors)}):")
+            for err in lp_ledger_errors[:10]:
+                print(f"  - {err}")
+    except Exception as e:
+        lp_ledger_errors.append(f"check_lp226_ledger failed: {e}")
+
     if args.json:
         out_path = Path(args.json)
         out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(f"\nWrote JSON variance report: {out_path}")
 
-    return 0
+    return 1 if lp_ledger_errors else 0
 
 
 if __name__ == "__main__":

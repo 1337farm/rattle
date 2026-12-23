@@ -20,10 +20,16 @@ https://github.com/1337farm/licensing
    - Managed sandbox VMs enforce a Chrome `URLBlocklist` that blocks `http://127.0.0.1` navigation.
    - `test_coop_coep_browser.py` and `bench_zero_raf_browser.py` detect and report this explicitly; the Python HTTP/COOP/COEP server and PDF pool tests still pass locally, and full browser + `SharedArrayBuffer` Worker checks execute in GitHub Actions CI and local dev.
 
-## Live `Run Sweep` Benchmark (Wave 86 Baseline)
+## Live `Run Sweep` Benchmark (Wave 88 Baseline)
 Measured via headless Chrome (`--allow-file-access-from-files`) on the 202-score × 3-width (`390`/`768`/`1024`) × 3-transposition (`-5`/`0`/`+5`) matrix (`1,818` full engraves, `0` browser errors):
-- **Async UI (`#btn-audit-sweep` with live progress bar):** `1818/1818 passed (0 failed)` in **`4.50 s` (`404/s`)** (`~0.58 s` overhead for `setTimeout(0)` paint yields).
-- **Sync `runEngraverAudit()`:** **`3,919.1 ms` (`~464/s`)**, averaging **`~2.2 ms`** per full score engrave.
+- **Async UI (`#btn-audit-sweep` with live progress bar):** `1818/1818 passed (0 failed)` in **`3.03 s` (`600/s`)** (down from `4.50 s` / `404/s` in Wave 86).
+- **Sync `runEngraverAudit()`:** **`3,345.7 ms` (`~543/s`)** (down from `3,919.1 ms`–`4,116.4 ms` in Wave 86).
+
+## Pinned LilyPond `stable/2.26` Exact Ledger (`check_lp226_ledger.py`)
+- **`lp226_manifest.json`:** Immutable snapshot of all **`2,248`** `.ly` files under `input/regression/` in `lilypond/lilypond` `stable/2.26` (`a637a26`). Never hand-edited.
+- **`lp226_ledger.json`:** Exact 1-to-1 status map (zero wildcards, zero invented names, zero omissions) validated automatically by `check_lp226_ledger.py` and `check_parity_diff.py`:
+  - `mapped`: **`17`** (`0.77%` of `2,219` in-scope) | `partial`: **`0`** | `missing`: **`2,202`** | `out_of_scope`: **`29`** | `verified_svg`: **`0`**
+  - `legacy_non_verbatim_parity_matrix_refs`: **`55`** legacy descriptive labels retained for audit.
 
 ## Exact Parity Counts (Wave 85–86 Baseline)
 | Benchmark / Reference | Urtext Studio | Target / Reference | Status / Gap |
