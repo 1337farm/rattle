@@ -292,9 +292,12 @@
       }
       flat.forEach((ev, idx) => {
         const startTick = Math.max(0, Math.round((ev.beat || 0) * ppq));
-        const gate = perf && perf[idx] && perf[idx].gate ? perf[idx].gate : 0.92;
-        const durTicks = Math.max(12, Math.round((ev.beats || 1) * ppq * gate));
-        const gain = perf && perf[idx] && perf[idx].dynGain ? perf[idx].dynGain : 0.72;
+        const rawGate = perf && perf[idx] && Number.isFinite(perf[idx].gate) && perf[idx].gate > 0 ? perf[idx].gate : 0.92;
+        const gate = Math.max(0.05, Math.min(1.5, rawGate));
+        const rawBeats = Number.isFinite(ev.beats) && ev.beats > 0 ? ev.beats : 1;
+        const durTicks = Math.max(12, Math.round(rawBeats * ppq * gate));
+        const rawGain = perf && perf[idx] && Number.isFinite(perf[idx].dynGain) && perf[idx].dynGain > 0 ? perf[idx].dynGain : 0.72;
+        const gain = Math.max(0.05, Math.min(1.5, rawGain));
         const vel = Math.max(24, Math.min(127, Math.round(gain * 110)));
         for (const p of ev.pitches) {
           const pp = pitchParts(p);
@@ -547,6 +550,7 @@
   }
 
   function beatsToUrtextDur(beats) {
+    if (!Number.isFinite(beats) || beats <= 0) return '4';
     if (beats >= 3.5) return '1';
     if (beats >= 2.75) return '2.';
     if (beats >= 1.75) return '2';
