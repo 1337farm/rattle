@@ -1555,4 +1555,54 @@ fn test_wave9_bool_norm_cleanup() {
     ];
     assert!(!bool_norm_cleanup_pass(&mut insns5, &mut r5));
     assert_eq!(insns5.len(), 4);
+
+#[test]
+fn test_work_op_static_size_and_counts() {
+    use super::work_op::{analyze_wasm_work_op, WorkOp};
+    assert_eq!(core::mem::size_of::<WorkOp>(), 96);
+    let mut w = WorkOp::default();
+    w.branches = 5;
+    w.domain = [1, 2, 3, 4];
+    assert_eq!(w.to_words(), [5, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4]);
+
+    let urtext_wasm = std::fs::read("../examples/urtext-studio-wasm/web/urtext_engine.wasm").unwrap();
+    let op = analyze_wasm_work_op(&urtext_wasm).unwrap();
+    assert_eq!(op.branches, 59);
+    assert_eq!(op.mem_ops, 92);
+    assert_eq!(op.int_divs, 0);
+    assert_eq!(op.fp_ops, 138);
+    assert_eq!(op.fp_trans, 10);
+    assert_eq!(op.calls, 0);
+    assert_eq!(op.alloc_ops, 0);
+}
+
+#[test]
+fn test_sab_layout_pack_decode_alignment_and_overlap_checks() {
+    use super::sab_layout::{
+        decode_sab_descriptor, pack_sab_descriptor, SabElemType, SabSlotDesc, SAB_FLAG_ALIAS,
+    };
+    let slots = vec![
+        SabSlotDesc { id: 0, byte_offset: 0x0000, len: 16, elem_type: SabElemType::I32, flags: 0 },
+        SabSlotDesc { id: 1, byte_offset: 0x0100, len: 512, elem_type: SabElemType::F32, flags: 0 },
+        SabSlotDesc { id: 2, byte_offset: 0x0100, len: 512, elem_type: SabElemType::I32, flags: SAB_FLAG_ALIAS },
+        SabSlotDesc { id: 3, byte_offset: 0x2C000, len: 0xA000, elem_type: SabElemType::U16, flags: 0 },
+    ];
+    let packed = pack_sab_descriptor(&slots, 4 * 65536).unwrap();
+    assert_eq!(packed.len(), 8 + 4 * 16);
+    assert_eq!(decode_sab_descriptor(&packed).unwrap(), slots);
+
+    // Reject unaligned
+    let bad_align = vec![SabSlotDesc { id: 9, byte_offset: 2, len: 4, elem_type: SabElemType::F32, flags: 0 }];
+    assert!(pack_sab_descriptor(&bad_align, 65536).is_err());
+
+    // Reject overlap without SAB_FLAG_ALIAS
+    let bad_overlap = vec![
+        SabSlotDesc { id: 1, byte_offset: 0x0100, len: 8, elem_type: SabElemType::F32, flags: 0 },
+        SabSlotDesc { id: 2, byte_offset: 0x0110, len: 8, elem_type: SabElemType::F32, flags: 0 },
+    ];
+    assert!(pack_sab_descriptor(&bad_overlap, 65536).is_err());
+
+    // Reject overflow past max_bytes
+    let bad_bound = vec![SabSlotDesc { id: 3, byte_offset: 0x0100, len: 64, elem_type: SabElemType::F32, flags: 0 }];
+    assert!(pack_sab_descriptor(&bad_bound, 0x0180).is_err());
 }

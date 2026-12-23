@@ -14,7 +14,7 @@
 use rattle_wasm_verifier::wasm_opt::sab_layout::{
     append_sab_custom_section, pack_slots, parse_manifest, strip_sab_custom_sections,
 };
-use rattle_wasm_verifier::wasm_opt::{optimize_wasm_bytes, OptConfig};
+use rattle_wasm_verifier::wasm_opt::{analyze_wasm_work_op, optimize_wasm_bytes, OptConfig};
 use std::env;
 use std::fs;
 use std::process;
@@ -138,4 +138,10 @@ fn main() {
         rep.intrinsics_lowered,
         slot_summary,
     );
+    if let Ok(wop) = analyze_wasm_work_op(&optimized) {
+        println!(
+            "work_op(static): br={} mem={} idiv={} fp={} fpt={} call={} grow={}",
+            wop.branches, wop.mem_ops, wop.int_divs, wop.fp_ops, wop.fp_trans, wop.calls, wop.alloc_ops
+        );
+    }
 }

@@ -15,6 +15,10 @@ mod ir;
 mod passes;
 pub mod sab_layout;
 mod sections;
+pub mod work_op;
+
+pub use sab_layout::{decode_sab_descriptor, pack_sab_descriptor, SabElemType, SabSlotDesc, SAB_CUSTOM_SECTION_NAME, SAB_FLAG_ALIAS};
+pub use work_op::{analyze_wasm_work_op, WorkOp};
 #[cfg(test)]
 mod tests;
 
