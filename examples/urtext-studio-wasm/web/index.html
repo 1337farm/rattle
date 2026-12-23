@@ -12048,6 +12048,7 @@ V3:
   }
 
   function triggerBlobDownload(data, filename, mime) {
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return false;
     const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -12106,26 +12107,31 @@ V3:
 
   if ($('btn-export-go')) {
     $('btn-export-go').addEventListener('click', () => {
-      const fmt = $('export-format') ? $('export-format').value : 'svg';
-      const dsl = $('dsl-editor').value;
-      const score = parseScoreDSL(dsl, state.transpose || 0);
-      const baseName = (score.meta.title || 'urtext_score').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'urtext_score';
-      if (fmt === 'svg') {
-        const svgStr = window.UrtextIO.exportSVG($('pages-container'), score.meta.title);
-        triggerBlobDownload(svgStr, `${baseName}.svg`, 'image/svg+xml;charset=utf-8');
-        showToast(`Exported ${baseName}.svg`);
-      } else if (fmt === 'musicxml') {
-        const xmlStr = window.UrtextIO.exportMusicXML(score);
-        triggerBlobDownload(xmlStr, `${baseName}.musicxml`, 'application/vnd.recordare.musicxml+xml;charset=utf-8');
-        showToast(`Exported ${baseName}.musicxml`);
-      } else if (fmt === 'mei') {
-        const meiStr = window.UrtextIO.exportMEI(score);
-        triggerBlobDownload(meiStr, `${baseName}.mei`, 'application/mei+xml;charset=utf-8');
-        showToast(`Exported ${baseName}.mei`);
-      } else if (fmt === 'midi') {
-        const midiBytes = window.UrtextIO.exportMIDI(score, state.bpm, (evs) => urtextWasm.ready ? urtextWasm.realizePerformance(evs) : null);
-        triggerBlobDownload(midiBytes, `${baseName}.mid`, 'audio/midi');
-        showToast(`Exported ${baseName}.mid`);
+      try {
+        const fmt = $('export-format') ? $('export-format').value : 'svg';
+        const dsl = $('dsl-editor').value;
+        const score = parseScoreDSL(dsl, state.transpose || 0);
+        const baseName = (score.meta.title || 'urtext_score').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'urtext_score';
+        if (fmt === 'svg') {
+          const svgStr = window.UrtextIO.exportSVG($('pages-container'), score.meta.title);
+          if (!svgStr) throw new Error('No rendered SVG available to export');
+          triggerBlobDownload(svgStr, `${baseName}.svg`, 'image/svg+xml;charset=utf-8');
+          showToast(`Exported ${baseName}.svg`);
+        } else if (fmt === 'musicxml') {
+          const xmlStr = window.UrtextIO.exportMusicXML(score);
+          triggerBlobDownload(xmlStr, `${baseName}.musicxml`, 'application/vnd.recordare.musicxml+xml;charset=utf-8');
+          showToast(`Exported ${baseName}.musicxml`);
+        } else if (fmt === 'mei') {
+          const meiStr = window.UrtextIO.exportMEI(score);
+          triggerBlobDownload(meiStr, `${baseName}.mei`, 'application/mei+xml;charset=utf-8');
+          showToast(`Exported ${baseName}.mei`);
+        } else if (fmt === 'midi') {
+          const midiBytes = window.UrtextIO.exportMIDI(score, state.bpm, (evs) => urtextWasm.ready ? urtextWasm.realizePerformance(evs) : null);
+          triggerBlobDownload(midiBytes, `${baseName}.mid`, 'audio/midi');
+          showToast(`Exported ${baseName}.mid`);
+        }
+      } catch (err) {
+        showToast(`Export failed: ${err && err.message ? err.message : err}`);
       }
     });
   }
