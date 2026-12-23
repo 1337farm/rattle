@@ -59,8 +59,10 @@ class CoopCoepHandler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+        self.send_header("Cross-Origin-Resource-Policy", "cross-origin")
         super().end_headers()
 
+socketserver.TCPServer.allow_reuse_address = True
 with socketserver.TCPServer(("127.0.0.1", 8080), CoopCoepHandler) as httpd:
     print("Serving with COOP/COEP headers at http://127.0.0.1:8080")
     httpd.serve_forever()
