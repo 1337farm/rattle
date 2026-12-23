@@ -1441,11 +1441,14 @@ import { urtextWasm } from './urtext_wasm_bridge.mjs?v=8';
   function f3(v, fallback = 0) { return num(v, fallback).toFixed(3); }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
-  function el(tag, attrs = {}, parent = null) {
+  function el(tag, attrs, parent = null) {
     const node = document.createElementNS(SVG_NS, tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (v !== undefined && v !== null) {
-        node.setAttribute(k, typeof v === 'number' ? f3(v) : String(v));
+    if (attrs) {
+      for (const k in attrs) {
+        const v = attrs[k];
+        if (v !== undefined && v !== null) {
+          node.setAttribute(k, typeof v === 'number' ? f3(v) : String(v));
+        }
       }
     }
     if (parent) parent.appendChild(node);
@@ -3376,11 +3379,17 @@ V2:
   const PG_LAYER_NAMES = Object.entries(PG_LAYER);
 
   class PagePixelGuard {
-    constructor(widthSp, heightSp, res = 4) {
+    constructor(widthSp, heightSp, res = 4, pool = null) {
       this.res = res;
       this.w = Math.max(1, Math.ceil(widthSp * res));
       this.h = Math.max(1, Math.ceil(heightSp * res));
-      this.grid = new Uint16Array(this.w * this.h);
+      const need = this.w * this.h;
+      if (pool && pool.length >= need) {
+        this.grid = pool.subarray(0, need);
+        this.grid.fill(0);
+      } else {
+        this.grid = new Uint16Array(need);
+      }
       this.outlines = [];
     }
 
@@ -4467,7 +4476,14 @@ V2:
           el('rect', { x: 0, y: 0, width: pageW_sp, height: pageH_sp, fill: '#8a7356', opacity: '0.045', filter: `url(#grain-${pageIdx})` }, bgLayer);
         }
 
-        const pageGuard = new PagePixelGuard(pageW_sp, pageH_sp, 4);
+        if (!this._pgPool) this._pgPool = [];
+        const _pgNeed = Math.max(1, Math.ceil(pageW_sp * 4)) * Math.max(1, Math.ceil(pageH_sp * 4));
+        let _pgBuf = this._pgPool[pageIdx];
+        if (!_pgBuf || _pgBuf.length < _pgNeed) {
+          _pgBuf = new Uint16Array(_pgNeed);
+          this._pgPool[pageIdx] = _pgBuf;
+        }
+        const pageGuard = new PagePixelGuard(pageW_sp, pageH_sp, 4, _pgBuf);
         pageGuards.push(pageGuard);
 
         // Refined Urtext Title Block (Page 1) & Running Header (Pages 2+) — auto-fit for narrow/mobile viewports
