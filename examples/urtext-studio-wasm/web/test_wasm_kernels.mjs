@@ -344,6 +344,31 @@ await testAsync('zero_raf_protocol', 'worker_threads_waitAsync_pre_drain_store0_
   assert.ok(wakes >= 1 && wakes <= TARGET_COMMITS, `unexpected wake count: ${wakes}`);
 });
 
+test('pixel_guard', 'pg_clear_mark_check_clamping_and_bounds_safety', () => {
+  const BASE = 0x2C000;
+  const W = 16, H = 12, CELLS = W * H;
+  assert.equal(ex.pg_clear(BASE, CELLS), CELLS);
+  assert.equal(ex.pg_check_rect(BASE, W, H, 0, 0, W - 1, H - 1, 0xFFFF), 0);
+
+  // Mark layer 0x0002 at [2..4] x [3..5] (9 cells)
+  const marked = ex.pg_mark_rect(BASE, W, H, 2, 3, 4, 5, 0x0002);
+  assert.equal(marked, 9);
+  assert.equal(ex.pg_check_rect(BASE, W, H, 4, 5, 6, 7, 0x0002), 1);
+  assert.equal(ex.pg_check_rect(BASE, W, H, 4, 5, 6, 7, 0x0004), 0);
+  assert.equal(ex.pg_check_rect(BASE, W, H, 5, 6, 10, 10, 0x0002), 0);
+
+  // Clamping out-of-bounds rect & invalid pointers
+  assert.equal(ex.pg_mark_rect(BASE, W, H, -5, -5, 1, 1, 0x0008), 4);
+  assert.equal(ex.pg_check_rect(BASE, W, H, 0, 0, 0, 0, 0x0008), 1);
+  assert.equal(ex.pg_mark_rect(BASE, W, H, 6, 6, 4, 4, 0x0001), 0); // empty rect
+  assert.equal(ex.pg_clear(-1, CELLS), 0);
+  assert.equal(ex.pg_clear(memory.buffer.byteLength, CELLS), 0);
+  assert.equal(ex.pg_mark_rect(memory.buffer.byteLength - 4, W, H, 0, 0, 1, 1, 1), 0);
+  assert.equal(ex.pg_check_rect(memory.buffer.byteLength - 4, W, H, 0, 0, 1, 1, 1), 0);
+  assert.equal(ex.pg_clear(BASE, CELLS), CELLS);
+  assert.equal(ex.pg_check_rect(BASE, W, H, 0, 0, W - 1, H - 1, 0xFFFF), 0);
+});
+
 const passed = results.filter((r) => r.ok).length;
 const failed = results.filter((r) => !r.ok);
 console.log(`=== WAVE 33 BARE-METAL WASM + SAB KERNEL SUITE: ${passed}/${results.length} passed (${failed.length} failed) ===`);

@@ -46,6 +46,7 @@ pub fn emit_urtext_engine_module() -> Vec<u8> {
         (vec![ValType::I32, ValType::F32, ValType::F32], vec![ValType::F32]),
         (vec![ValType::F32, ValType::F32, ValType::I32, ValType::F32], vec![ValType::F32]),
         (vec![ValType::I32], vec![ValType::I32]),
+        (vec![ValType::I32, ValType::I32, ValType::I32, ValType::I32, ValType::I32, ValType::I32, ValType::I32, ValType::I32], vec![ValType::I32]),
     ];
     let mut s1 = Vec::new();
     uleb32(types.len() as u32, &mut s1);
@@ -71,9 +72,12 @@ pub fn emit_urtext_engine_module() -> Vec<u8> {
 
     // Section 3: Function
     let mut s3 = Vec::new();
-    uleb32(7, &mut s3);
+    uleb32(10, &mut s3);
     for tidx in 0..6u32 { uleb32(tidx, &mut s3); }
     uleb32(5, &mut s3); // Func 6: realize_performance_events(n: i32) -> i32
+    uleb32(2, &mut s3); // Func 7: pg_clear(base_ptr: i32, cells: i32) -> i32
+    uleb32(6, &mut s3); // Func 8: pg_mark_rect(base_ptr, w, h, x0, y0, x1, y1, mask) -> i32
+    uleb32(6, &mut s3); // Func 9: pg_check_rect(base_ptr, w, h, x0, y0, x1, y1, mask) -> i32
     section(3, &s3, &mut out);
 
     // Section 7: Export
@@ -85,6 +89,9 @@ pub fn emit_urtext_engine_module() -> Vec<u8> {
         ("ekf_tempo_step", 4),
         ("signal_commit", 5),
         ("realize_performance_events", 6),
+        ("pg_clear", 7),
+        ("pg_mark_rect", 8),
+        ("pg_check_rect", 9),
     ];
     let mut s7 = Vec::new();
     uleb32(exports.len() as u32, &mut s7);
@@ -975,6 +982,133 @@ pub fn emit_urtext_engine_module() -> Vec<u8> {
     f6.end();
     f6.local_get(0);
 
+    // -------------------------------------------------------------------------
+    // Func 7: pg_clear(base_ptr: i32, cells: i32) -> i32
+    // Zeroes `cells` u16 entries starting at `base_ptr` via bulk memory.fill.
+    // Returns 0 on invalid bounds, else `cells`.
+    // Locals: 0=base_ptr, 1=cells, 2=byte_len, 3=mem_bytes
+    // -------------------------------------------------------------------------
+    let mut f7 = Code::default();
+    f7.local_get(0); f7.i32_const(0); f7.op(0x48); // base_ptr < 0
+    f7.local_get(1); f7.i32_const(0); f7.op(0x4C); // cells <= 0
+    f7.op(0x72); // i32.or
+    f7.if_void(); f7.i32_const(0); f7.op(0x0F); f7.end();
+    f7.local_get(1); f7.i32_const(1); f7.op(0x74); f7.local_set(2); // cells * 2
+    f7.op(0x3F); f7.b.push(0x00); f7.i32_const(16); f7.op(0x74); f7.local_set(3); // memory.size << 16
+    f7.local_get(0); f7.local_get(2); f7.op(0x6A); f7.local_get(3); f7.op(0x4B); // (base+len) > mem (unsigned)
+    f7.if_void(); f7.i32_const(0); f7.op(0x0F); f7.end();
+    // memory.fill(dst=base_ptr, val=0, size=byte_len)
+    f7.local_get(0); f7.i32_const(0); f7.local_get(2);
+    f7.op(0xFC); f7.b.push(0x0B); f7.b.push(0x00);
+    f7.local_get(1);
+
+    // -------------------------------------------------------------------------
+    // Func 8: pg_mark_rect(base_ptr, w, h, x0, y0, x1, y1, mask) -> marked_count
+    // Clamps inclusive rect [x0..x1] x [y0..y1] into [0..w-1] x [0..h-1] and ORs u16 mask.
+    // Params: 0=base, 1=w, 2=h, 3=x0, 4=y0, 5=x1, 6=y1, 7=mask
+    // Extra i32 locals: 8=py, 9=px, 10=row_ptr, 11=addr, 12=count, 13=mem_bytes
+    // -------------------------------------------------------------------------
+    let mut f8 = Code::default();
+    f8.local_get(0); f8.i32_const(0); f8.op(0x48);
+    f8.local_get(1); f8.i32_const(0); f8.op(0x4C); f8.op(0x72);
+    f8.local_get(2); f8.i32_const(0); f8.op(0x4C); f8.op(0x72);
+    f8.if_void(); f8.i32_const(0); f8.op(0x0F); f8.end();
+    // Check base + w*h*2 <= mem_bytes
+    f8.op(0x3F); f8.b.push(0x00); f8.i32_const(16); f8.op(0x74); f8.local_set(13);
+    f8.local_get(0);
+    f8.local_get(1); f8.local_get(2); f8.op(0x6C); f8.i32_const(1); f8.op(0x74); f8.op(0x6A);
+    f8.local_get(13); f8.op(0x4B);
+    f8.if_void(); f8.i32_const(0); f8.op(0x0F); f8.end();
+    // Clamp x0, x1, y0, y1
+    f8.local_get(3); f8.i32_const(0); f8.op(0x48); f8.if_void(); f8.i32_const(0); f8.local_set(3); f8.end();
+    f8.local_get(4); f8.i32_const(0); f8.op(0x48); f8.if_void(); f8.i32_const(0); f8.local_set(4); f8.end();
+    f8.local_get(5); f8.local_get(1); f8.i32_const(1); f8.op(0x6B); f8.op(0x4A);
+    f8.if_void(); f8.local_get(1); f8.i32_const(1); f8.op(0x6B); f8.local_set(5); f8.end();
+    f8.local_get(6); f8.local_get(2); f8.i32_const(1); f8.op(0x6B); f8.op(0x4A);
+    f8.if_void(); f8.local_get(2); f8.i32_const(1); f8.op(0x6B); f8.local_set(6); f8.end();
+    // Empty rect guard
+    f8.local_get(3); f8.local_get(5); f8.op(0x4A);
+    f8.local_get(4); f8.local_get(6); f8.op(0x4A); f8.op(0x72);
+    f8.if_void(); f8.i32_const(0); f8.op(0x0F); f8.end();
+    f8.i32_const(0); f8.local_set(12);
+    f8.local_get(4); f8.local_set(8);
+    f8.block_void();
+      f8.loop_void();
+        f8.local_get(8); f8.local_get(6); f8.op(0x4A); f8.br_if(1);
+        f8.local_get(0);
+        f8.local_get(8); f8.local_get(1); f8.op(0x6C); f8.i32_const(1); f8.op(0x74); f8.op(0x6A);
+        f8.local_set(10); // row_ptr = base + (py * w) * 2
+        f8.local_get(3); f8.local_set(9);
+        f8.block_void();
+          f8.loop_void();
+            f8.local_get(9); f8.local_get(5); f8.op(0x4A); f8.br_if(1);
+            f8.local_get(10); f8.local_get(9); f8.i32_const(1); f8.op(0x74); f8.op(0x6A); f8.local_set(11);
+            // grid[cell] |= mask (u16)
+            f8.local_get(11);
+            f8.local_get(11); f8.op(0x2F); f8.b.push(0x01); f8.b.push(0x00); // i32.load16_u align=1 offset=0
+            f8.local_get(7); f8.op(0x72);
+            f8.op(0x3B); f8.b.push(0x01); f8.b.push(0x00); // i32.store16 align=1 offset=0
+            f8.local_get(12); f8.i32_const(1); f8.op(0x6A); f8.local_set(12);
+            f8.local_get(9); f8.i32_const(1); f8.op(0x6A); f8.local_set(9);
+            f8.br(0);
+          f8.end();
+        f8.end();
+        f8.local_get(8); f8.i32_const(1); f8.op(0x6A); f8.local_set(8);
+        f8.br(0);
+      f8.end();
+    f8.end();
+    f8.local_get(12);
+
+    // -------------------------------------------------------------------------
+    // Func 9: pg_check_rect(base_ptr, w, h, x0, y0, x1, y1, mask) -> 0|1
+    // Early-returns 1 on first cell where (grid[cell] & mask) != 0, else 0.
+    // Params: 0=base, 1=w, 2=h, 3=x0, 4=y0, 5=x1, 6=y1, 7=mask
+    // Extra i32 locals: 8=py, 9=px, 10=row_ptr, 11=addr, 12=mem_bytes
+    // -------------------------------------------------------------------------
+    let mut f9 = Code::default();
+    f9.local_get(0); f9.i32_const(0); f9.op(0x48);
+    f9.local_get(1); f9.i32_const(0); f9.op(0x4C); f9.op(0x72);
+    f9.local_get(2); f9.i32_const(0); f9.op(0x4C); f9.op(0x72);
+    f9.if_void(); f9.i32_const(0); f9.op(0x0F); f9.end();
+    f9.op(0x3F); f9.b.push(0x00); f9.i32_const(16); f9.op(0x74); f9.local_set(12);
+    f9.local_get(0);
+    f9.local_get(1); f9.local_get(2); f9.op(0x6C); f9.i32_const(1); f9.op(0x74); f9.op(0x6A);
+    f9.local_get(12); f9.op(0x4B);
+    f9.if_void(); f9.i32_const(0); f9.op(0x0F); f9.end();
+    f9.local_get(3); f9.i32_const(0); f9.op(0x48); f9.if_void(); f9.i32_const(0); f9.local_set(3); f9.end();
+    f9.local_get(4); f9.i32_const(0); f9.op(0x48); f9.if_void(); f9.i32_const(0); f9.local_set(4); f9.end();
+    f9.local_get(5); f9.local_get(1); f9.i32_const(1); f9.op(0x6B); f9.op(0x4A);
+    f9.if_void(); f9.local_get(1); f9.i32_const(1); f9.op(0x6B); f9.local_set(5); f9.end();
+    f9.local_get(6); f9.local_get(2); f9.i32_const(1); f9.op(0x6B); f9.op(0x4A);
+    f9.if_void(); f9.local_get(2); f9.i32_const(1); f9.op(0x6B); f9.local_set(6); f9.end();
+    f9.local_get(3); f9.local_get(5); f9.op(0x4A);
+    f9.local_get(4); f9.local_get(6); f9.op(0x4A); f9.op(0x72);
+    f9.if_void(); f9.i32_const(0); f9.op(0x0F); f9.end();
+    f9.local_get(4); f9.local_set(8);
+    f9.block_void();
+      f9.loop_void();
+        f9.local_get(8); f9.local_get(6); f9.op(0x4A); f9.br_if(1);
+        f9.local_get(0);
+        f9.local_get(8); f9.local_get(1); f9.op(0x6C); f9.i32_const(1); f9.op(0x74); f9.op(0x6A);
+        f9.local_set(10);
+        f9.local_get(3); f9.local_set(9);
+        f9.block_void();
+          f9.loop_void();
+            f9.local_get(9); f9.local_get(5); f9.op(0x4A); f9.br_if(1);
+            f9.local_get(10); f9.local_get(9); f9.i32_const(1); f9.op(0x74); f9.op(0x6A); f9.local_set(11);
+            f9.local_get(11); f9.op(0x2F); f9.b.push(0x01); f9.b.push(0x00);
+            f9.local_get(7); f9.op(0x71); // i32.and
+            f9.if_void(); f9.i32_const(1); f9.op(0x0F); f9.end();
+            f9.local_get(9); f9.i32_const(1); f9.op(0x6A); f9.local_set(9);
+            f9.br(0);
+          f9.end();
+        f9.end();
+        f9.local_get(8); f9.i32_const(1); f9.op(0x6A); f9.local_set(8);
+        f9.br(0);
+      f9.end();
+    f9.end();
+    f9.i32_const(0);
+
     // Section 10: Code
     let bodies: Vec<(Vec<(u32, ValType)>, Code)> = vec![
         (vec![(4, ValType::I32), (8, ValType::F64)], f0),
@@ -984,6 +1118,9 @@ pub fn emit_urtext_engine_module() -> Vec<u8> {
         (vec![(7, ValType::F32)], f4),
         (vec![(1, ValType::I32)], f5),
         (vec![(11, ValType::I32), (17, ValType::F32)], f6),
+        (vec![(2, ValType::I32)], f7),
+        (vec![(6, ValType::I32)], f8),
+        (vec![(5, ValType::I32)], f9),
     ];
     let mut s10 = Vec::new();
     uleb32(bodies.len() as u32, &mut s10);

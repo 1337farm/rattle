@@ -486,6 +486,30 @@ export class UrtextWasmEngine {
   }
 
   /**
+   * Zero a PagePixelGuard u16 grid inside shared WASM linear memory via bulk memory.fill.
+   */
+  pgClear(basePtr, cells) {
+    if (!this.ready || typeof this.exports.pg_clear !== 'function') return 0;
+    return this.exports.pg_clear(basePtr | 0, cells | 0);
+  }
+
+  /**
+   * Mark an inclusive integer rectangle with a u16 bitmask in WASM linear memory.
+   */
+  pgMarkRect(basePtr, w, h, x0, y0, x1, y1, mask) {
+    if (!this.ready || typeof this.exports.pg_mark_rect !== 'function') return 0;
+    return this.exports.pg_mark_rect(basePtr | 0, w | 0, h | 0, x0 | 0, y0 | 0, x1 | 0, y1 | 0, mask | 0);
+  }
+
+  /**
+   * Early-exit collision probe against a u16 bitmask in WASM linear memory (returns 0|1).
+   */
+  pgCheckRect(basePtr, w, h, x0, y0, x1, y1, mask) {
+    if (!this.ready || typeof this.exports.pg_check_rect !== 'function') return 0;
+    return this.exports.pg_check_rect(basePtr | 0, w | 0, h | 0, x0 | 0, y0 | 0, x1 | 0, y1 | 0, mask | 0);
+  }
+
+  /**
    * Cleanly tear down worker thread, waitAsync loop, and pending promises.
    */
   dispose() {
