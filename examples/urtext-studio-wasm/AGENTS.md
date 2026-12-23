@@ -1,0 +1,26 @@
+<!--
+SPDX-FileCopyrightText: 2026 Daniel White (1337farm)
+SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+https://github.com/1337farm/licensing
+-->
+# Urtext Studio WASM — Agent Instructions
+
+Scoped agent guidelines for `examples/urtext-studio-wasm/`.
+**Do not modify** upstream base Rattle (`3237c1496`, Apache-2.0) files at the repo root: `rattle/`, `antt/`, `x86-model/`, `LICENSE`, `README.md`, `AGENTS.md`, `CLAUDE.md`.
+
+## Mandatory Invariants
+- **Licensing header:** Every new or modified file under `examples/urtext-studio-wasm/` must carry `LicenseRef-DanielWhite-Mandatory-Attribution-1.0` referencing `https://github.com/1337farm/licensing`.
+- **Zero `requestAnimationFrame`:** Never introduce `requestAnimationFrame` or `redrawRaf` anywhere in `examples/urtext-studio-wasm/web/*.{html,js,mjs}` (including comments). Use `setTimeout(0)` chunking for UI progress yields.
+- **No secrets:** Never echo, log, commit, or write GitHub PATs or credentials to disk or `.git/config`.
+
+## Headless Chrome / CDP Testing Workarounds
+- **`file://` `<script type="module">` restriction:** Always pass `--allow-file-access-from-files` when launching headless Chrome against `file://.../examples/urtext-studio-wasm/web/index.html` (matches `run_audit_cdp.py`, `check_visual_quality.py`, `check_coverage_assertions.py`, `test_interactive_ui.py`, `compare_svg_engines.py`, and other CDP harnesses).
+- **Managed VM `localhost` HTTP block (`CHROME_HTTP_BLOCKED_BY_SANDBOX_POLICY`):** Sandbox VMs may enforce a Chrome `URLBlocklist` blocking `http://127.0.0.1` navigation. This only prevents live browser COOP/COEP + `SharedArrayBuffer` Worker checks in `test_coop_coep_browser.py` and `bench_zero_raf_browser.py`; those HTTP server endpoints still execute locally, and the full browser Worker checks run in GitHub Actions CI and local dev.
+- **Synchronous vs. async audit runner:** Keep `window.__urtextAudit.runEngraverAudit()` synchronous for automated CDP callers (`elapsedMs` is included as an additive field). UI button `#btn-audit-sweep` uses chunked `runEngraverAuditAsync()` (`setTimeout(0)`) for live progress updates without blocking the main thread.
+
+## Verification Command
+Run the full 14-layer gate from repo root:
+```bash
+python3 examples/urtext-studio-wasm/web/run_all_done.py
+```
+See `examples/urtext-studio-wasm/TESTING.md` for current parity counts and benchmark baselines.
