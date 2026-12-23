@@ -1913,6 +1913,7 @@ V2:
       let pendingTransPart = null;
       let pendingTimeBracket = null;
       let pendingPageTurn = false;
+      let voiceNoteIdx = 0;
       let pendingExpr = null;
       let slurActive = false;
       let slurNoteIds = [];
@@ -2159,7 +2160,7 @@ V2:
 
           const id = `n_${++noteIdCounter}`;
           const ev = {
-            id, voiceIdx, isRest, isSpacer, pitches, durKey,
+            id, voiceIdx, voiceNoteIdx: voiceNoteIdx++, isRest, isSpacer, pitches, durKey,
             baseDur: parseInt(durKey, 10),
             dotted: durKey.endsWith('.'),
             doubleDotted: durKey.endsWith('..'),
@@ -4976,7 +4977,8 @@ V2:
                       GLYPHS.notehead(ng, ev.baseDur, nx, ny, ink);
                     }
                     pageGuard.addEllipse(nx, ny, headHalfW, 0.46, 'note');
-                    el('circle', { class: 'note-hit', cx: f3(nx), cy: f3(ny), r: 0.86 }, ng);
+                    const hitVoiceId = (['V1', 'V2', 'V1b', 'V3', 'V4', 'V2b'][ev.voiceIdx] || 'V1');
+                    el('circle', { class: 'note-hit', cx: f3(nx), cy: f3(ny), r: 0.86, 'data-voice': hitVoiceId, 'data-voice-note-idx': String(ev.voiceNoteIdx != null ? ev.voiceNoteIdx : '') }, ng);
 
                     const nDots = ev.dotCount || (ev.dotted ? 1 : 0);
                     if (nDots > 0) {
@@ -11993,12 +11995,18 @@ V3:
     $('score-viewport').addEventListener('click', (e) => {
       const hit = e.target && e.target.closest ? e.target.closest('.note-hit') : null;
       if (!hit) return;
+      const vId = hit.getAttribute('data-voice') || 'V1';
+      const rawIdx = hit.getAttribute('data-voice-note-idx');
+      const vNoteIdx = rawIdx !== null && rawIdx !== '' ? parseInt(rawIdx, 10) : -1;
       const allHits = Array.from($('score-viewport').querySelectorAll('.note-hit'));
-      const idx = allHits.indexOf(hit);
-      if (idx >= 0) {
+      if (vNoteIdx >= 0) {
         allHits.forEach(el => el.classList.remove('selected-edit'));
-        hit.classList.add('selected-edit');
-        state.selectedNote = { voiceId: 'V1', noteIdx: idx };
+        allHits.forEach(el => {
+          if (el.getAttribute('data-voice') === vId && el.getAttribute('data-voice-note-idx') === String(vNoteIdx)) {
+            el.classList.add('selected-edit');
+          }
+        });
+        state.selectedNote = { voiceId: vId, noteIdx: vNoteIdx };
       }
     }, true);
   }
@@ -12010,6 +12018,7 @@ V3:
     state.dsl = prev;
     if (state.activePart === 'all') state.fullDsl = prev;
     reEngrave();
+    state.selectedNote = null;
     showToast('Undid last edit');
     return true;
   }
@@ -12021,6 +12030,7 @@ V3:
     state.dsl = next;
     if (state.activePart === 'all') state.fullDsl = next;
     reEngrave();
+    state.selectedNote = null;
     showToast('Redid edit');
     return true;
   }
@@ -12034,7 +12044,13 @@ V3:
     if (!res.modified) return false;
     applyDslWithUndo(res.dsl, 'Edited note');
     const hits = $('score-viewport').querySelectorAll('.note-hit');
-    if (hits[state.selectedNote.noteIdx]) hits[state.selectedNote.noteIdx].classList.add('selected-edit');
+    const selVoice = state.selectedNote.voiceId;
+    const selIdx = String(state.selectedNote.noteIdx);
+    hits.forEach(el => {
+      if (el.getAttribute('data-voice') === selVoice && el.getAttribute('data-voice-note-idx') === selIdx) {
+        el.classList.add('selected-edit');
+      }
+    });
     return true;
   }
 

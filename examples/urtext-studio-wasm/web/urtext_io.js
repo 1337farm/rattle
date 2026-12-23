@@ -704,8 +704,10 @@
     let seenIdx = 0;
     let modified = false;
 
-    const noteRe = /^([A-Ga-g])(#{1,2}|b{1,2})?(\d):(\d+(?:\.\.?|t)?)(.*)$/;
-    const restRe = /^R:(\d+(?:\.\.?|t)?)(.*)$/i;
+    const singlePitchRe = /^([A-Ga-g])(##|bb|[#bnx])?(-?\d)$/;
+    const noteRe = /^([A-Ga-g])(##|bb|[#bnx])?(-?\d):(\d+(?:\.\.|\.|t)?)(.*)$/;
+    const chordRe = /^\[([^\]]+)\]:(\d+(?:\.\.|\.|t)?)(.*)$/;
+    const restRe = /^([rs]):(\d+(?:\.\.|\.|t)?)(.*)$/i;
 
     for (let li = 0; li < lines.length; li++) {
       const raw = lines[li];
@@ -726,41 +728,77 @@
       const tokens = body.split(/(\s+)/);
       for (let ti = 0; ti < tokens.length; ti++) {
         const tok = tokens[ti];
-        if (!tok || /^\s+$/.test(tok) || tok === '|' || tok === '||' || tok === '|:' || tok === ':|' || tok.startsWith('@') || tok.startsWith('(') || tok.startsWith(')')) {
+        if (!tok || /^\s+$/.test(tok) || tok === '|' || tok === '||' || tok === '|:' || tok === ':|' || tok === '(' || tok === ')' || tok.startsWith('@')) {
           continue;
         }
-        const nm = tok.match(noteRe);
-        const rm = !nm ? tok.match(restRe) : null;
-        if (!nm && !rm) continue;
+        const leadMatch = tok.match(/^(\(+)/);
+        const trailMatch = tok.match(/(\)+)$/);
+        const leadParen = leadMatch ? leadMatch[1] : '';
+        const trailParen = trailMatch ? trailMatch[1] : '';
+        const core = tok.slice(leadParen.length, tok.length - trailParen.length);
+        if (!core || core.startsWith('@')) continue;
+
+        const nm = core.match(noteRe);
+        const cm = !nm ? core.match(chordRe) : null;
+        const rm = (!nm && !cm) ? core.match(restRe) : null;
+        if (!nm && !cm && !rm) continue;
 
         if (seenIdx === noteIdx) {
           if (nm) {
             let letter = nm[1].toUpperCase();
             let acc = nm[2] || '';
+            if (acc === 'x') acc = '##';
+            else if (acc === 'n') acc = '';
             let oct = parseInt(nm[3], 10);
             let dur = nm[4];
             const suffix = nm[5] || '';
             if (action.toggleRest) {
-              tokens[ti] = `r:${dur}`;
+              tokens[ti] = `${leadParen}r:${dur}${trailParen}`;
             } else {
               if (typeof action.accidental === 'string') acc = action.accidental;
               if (typeof action.duration === 'string' && action.duration) dur = action.duration;
               const pitched = typeof action.pitchDelta === 'number' && action.pitchDelta !== 0
                 ? shiftDiatonicPitch(letter, acc, oct, action.pitchDelta)
                 : `${letter}${acc}${oct}`;
-              tokens[ti] = `${pitched}:${dur}${suffix}`;
+              tokens[ti] = `${leadParen}${pitched}:${dur}${suffix}${trailParen}`;
             }
-          } else if (rm) {
-            let dur = rm[1];
-            const suffix = rm[2] || '';
-            if (typeof action.duration === 'string' && action.duration) dur = action.duration;
+            modified = true;
+          } else if (cm) {
+            let dur = cm[2];
+            const suffix = cm[3] || '';
             if (action.toggleRest) {
-              tokens[ti] = `C4:${dur}${suffix}`;
+              tokens[ti] = `${leadParen}r:${dur}${trailParen}`;
             } else {
-              tokens[ti] = `r:${dur}${suffix}`;
+              if (typeof action.duration === 'string' && action.duration) dur = action.duration;
+              const parts = cm[1].split(',').map(p => {
+                const pm = p.trim().match(singlePitchRe);
+                if (!pm) return p.trim();
+                const letter = pm[1].toUpperCase();
+                let acc = pm[2] || '';
+                if (acc === 'x') acc = '##';
+                else if (acc === 'n') acc = '';
+                const oct = parseInt(pm[3], 10);
+                if (typeof action.accidental === 'string') acc = action.accidental;
+                return (typeof action.pitchDelta === 'number' && action.pitchDelta !== 0)
+                  ? shiftDiatonicPitch(letter, acc, oct, action.pitchDelta)
+                  : `${letter}${acc}${oct}`;
+              });
+              tokens[ti] = `${leadParen}[${parts.join(',')}]:${dur}${suffix}${trailParen}`;
+            }
+            modified = true;
+          } else if (rm) {
+            const kind = rm[1];
+            let dur = rm[2];
+            const suffix = rm[3] || '';
+            const hasDur = typeof action.duration === 'string' && action.duration && action.duration !== dur;
+            if (action.toggleRest) {
+              tokens[ti] = `${leadParen}C4:${dur}${suffix}${trailParen}`;
+              modified = true;
+            } else if (hasDur) {
+              tokens[ti] = `${leadParen}${kind}:${action.duration}${suffix}${trailParen}`;
+              modified = true;
             }
           }
-          modified = true;
           break;
         }
         seenIdx++;
