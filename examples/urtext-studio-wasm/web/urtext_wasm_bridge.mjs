@@ -260,8 +260,10 @@ export class UrtextWasmEngine {
       if (!this.workerActive) return this.solveKnuthPlass(measureModels, contentWidth, preFirstW, preContW);
       const kpIn = this.views.kpIn;
       for (let i = 0; i < n; i++) {
-        kpIn[i * 2] = measureModels[i].idealW;
-        kpIn[i * 2 + 1] = measureModels[i].minW;
+        const ideal = measureModels[i] && Number.isFinite(measureModels[i].idealW) ? measureModels[i].idealW : 10;
+        const minW = measureModels[i] && Number.isFinite(measureModels[i].minW) ? measureModels[i].minW : 6;
+        kpIn[i * 2] = ideal;
+        kpIn[i * 2 + 1] = minW;
       }
       const done = await this.dispatchWorkerJob('solve_knuth_plass', [n, contentWidth, preFirstW, preContW]);
       const prevBreak = new Int32Array(n + 1);
@@ -285,8 +287,8 @@ export class UrtextWasmEngine {
     const t0 = performance.now();
     const srIn = this.views.srIn;
     for (let i = 0; i < n; i++) {
-      srIn[i * 2] = cols[i].idealGap;
-      srIn[i * 2 + 1] = cols[i].minRod;
+      srIn[i * 2] = cols[i] && Number.isFinite(cols[i].idealGap) ? cols[i].idealGap : 2;
+      srIn[i * 2 + 1] = cols[i] && Number.isFinite(cols[i].minRod) ? cols[i].minRod : 1;
     }
     const finalW = this.exports.solve_spring_rod(n, targetW, leftPad, rightPad);
     const xs = new Float32Array(n);
@@ -485,6 +487,8 @@ export class UrtextWasmEngine {
   dispose() {
     this._waitLoopRunning = false;
     this.workerActive = false;
+    this.ready = false;
+    this._kpQueue = Promise.resolve();
     if (this._worker) {
       try { this._worker.terminate(); } catch (_e) { /* ignore */ }
       this._worker = null;
