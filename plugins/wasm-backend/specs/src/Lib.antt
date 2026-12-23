@@ -17,3 +17,4 @@ pub mod ControlFlow
 pub mod DomAbi
 pub mod BytecodeOpt
 pub mod SimdVector
+pub mod WorkOp

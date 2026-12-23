@@ -6,20 +6,22 @@
 // consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
 
 //
-// Standalone, reusable, application-agnostic Rattle WASM bare-metal optimizer
-// & full-stack WorkOp analysis CLI.
+// Standalone, reusable, zero-dependency Rattle WASM bare-metal optimizer
+// & full-stack WorkOp analysis CLI (zero Python, zero external crates).
 // Usage:
 //   rattle_wasm_opt <input.wasm> <output.wasm> [--work-op-json]
 //   rattle_wasm_opt --in-place <file.wasm> [--work-op-json]
 //   rattle_wasm_opt --analyze-web <index.html> [--json]
+//   rattle_wasm_opt --profile-cdp <index.html> [--port P] [--no-live-probe] [--calibrate-model] [--json <out.json>]
 //   rattle_wasm_opt --check-browser-workop <baseline.json> <candidate.json>
 
 use rattle_wasm_verifier::wasm_opt::{
-    analyze_wasm_work_op_extended, analyze_web_static, optimize_wasm_bytes, BrowserWorkOp,
-    OptConfig,
+    analyze_wasm_work_op_extended, analyze_web_static, optimize_wasm_bytes, run_cdp_workop_profile,
+    BrowserWorkOp, OptConfig,
 };
 use std::env;
 use std::fs;
+use std::path::Path;
 use std::process;
 
 fn main() {
@@ -69,7 +71,108 @@ fn main() {
         return;
     }
 
-    // Submode 2: Hard Pareto ratchet over 256-byte BrowserWorkOp JSON snapshots
+    // Submode 2: Clean-room pure-Rust 7-layer Chromium CDP + Skia + Ridge profiler (zero Python)
+    if args.first().map(|s| s.as_str()) == Some("--profile-cdp") {
+        let Some(html_path) = args.get(1) else {
+            eprintln!("Usage: rattle_wasm_opt --profile-cdp <index.html> [--port P] [--no-live-probe] [--calibrate-model] [--json <out.json>]");
+            process::exit(2);
+        };
+        let mut port: u16 = 9360;
+        let mut live_probe = true;
+        let mut calibrate_model = false;
+        let mut json_out: Option<String> = None;
+        let mut i = 2usize;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--no-live-probe" => live_probe = false,
+                "--calibrate-model" => calibrate_model = true,
+                "--port" if i + 1 < args.len() => {
+                    port = args[i + 1].parse().unwrap_or(9360);
+                    i += 1;
+                }
+                "--json" if i + 1 < args.len() => {
+                    json_out = Some(args[i + 1].clone());
+                    i += 1;
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        let rep = run_cdp_workop_profile(Path::new(html_path), port, live_probe, calibrate_model)
+            .unwrap_or_else(|e| {
+                eprintln!("CDP profile failed: {e}");
+                process::exit(1);
+            });
+        let b = &rep.browser_work_op;
+        let rate = if rep.elapsed_ms > 0.0 {
+            (rep.total as f64) / (rep.elapsed_ms / 1000.0)
+        } else {
+            0.0
+        };
+        println!(
+            "rattle_cdp_workop: {}/{} ({:.1} ms, {:.0}/s) | L1[js_fn={} gc={}/{} raf={}] L2[svg={} attr={} ({}B) tree={} text={} q={} ev={}] L3-6[css={}/{} lay={} sync={} paint={} skia={} cc={} rast={}]",
+            rep.passed,
+            rep.total,
+            rep.elapsed_ms,
+            rate,
+            b.js_func_calls,
+            b.js_gc_minor_ops,
+            b.js_gc_major_ops,
+            b.raf_ops,
+            b.svg_alloc_ops,
+            b.dom_attr_ops,
+            b.dom_attr_bytes,
+            b.dom_tree_ops,
+            b.dom_text_ops,
+            b.dom_query_ops,
+            b.dom_listener_ops,
+            b.css_recalc_ops,
+            b.css_style_ops,
+            b.layout_count,
+            b.layout_forced_sync_ops,
+            b.paint_ops,
+            b.skia_command_ops,
+            b.compositor_commit_ops,
+            b.raster_task_ops,
+        );
+        if live_probe {
+            let top_str: Vec<String> = rep
+                .skia_top
+                .iter()
+                .map(|(k, v)| format!("{k}:{v}"))
+                .collect();
+            println!(
+                "  live_probe(#pages-container): css_rules_used={} layout_objs={:+} layers={} skia_cmds={} top=[{}]",
+                rep.css_rules_used,
+                rep.layout_objects_delta,
+                rep.layer_tree_layers,
+                b.skia_command_ops,
+                top_str.join(", "),
+            );
+        }
+        if let (Some(rd), Some(ra)) = (&rep.ridge_dom, &rep.ridge_attr) {
+            println!(
+                "  tier1_ridge(pure-rust): dom_ops(R2={:.5}, LOO_MAPE={:.2}%, lam={}) attr_ops(R2={:.5}, LOO_MAPE={:.2}%, lam={})",
+                rd.r2, rd.loo_mape_pct, rd.lambda, ra.r2, ra.loo_mape_pct, ra.lambda
+            );
+        }
+        if let Some(outp) = json_out {
+            let wrapped = format!(
+                "{{\"schema\":\"rattle.browser_work_op.v2\",\"passed\":{},\"total\":{},\"elapsed_ms\":{:.2},\"browser_work_op\":{}}}\n",
+                rep.passed,
+                rep.total,
+                rep.elapsed_ms,
+                b.to_json()
+            );
+            fs::write(&outp, wrapped).unwrap_or_else(|e| {
+                eprintln!("Failed to write {outp}: {e}");
+                process::exit(1);
+            });
+        }
+        return;
+    }
+
+    // Submode 3: Hard Pareto ratchet over 256-byte BrowserWorkOp JSON snapshots
     if args.first().map(|s| s.as_str()) == Some("--check-browser-workop") {
         let (Some(base_path), Some(cand_path)) = (args.get(1), args.get(2)) else {
             eprintln!("Usage: rattle_wasm_opt --check-browser-workop <baseline.json> <candidate.json>");
@@ -124,7 +227,7 @@ fn main() {
         [flag, path] if *flag == "--in-place" || *flag == "-i" => (*path, *path),
         [inp, outp] => (*inp, *outp),
         _ => {
-            eprintln!("Usage: rattle_wasm_opt <input.wasm> <output.wasm> [--work-op-json] | --in-place <file.wasm> | --analyze-web <file.html> [--json] | --check-browser-workop <base.json> <cand.json>");
+            eprintln!("Usage: rattle_wasm_opt <input.wasm> <output.wasm> [--work-op-json] | --in-place <file.wasm> | --analyze-web <file.html> [--json] | --profile-cdp <index.html> [--calibrate-model] [--json <out.json>] | --check-browser-workop <base.json> <cand.json>");
             process::exit(2);
         }
     };

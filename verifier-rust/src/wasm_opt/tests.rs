@@ -1745,3 +1745,37 @@ fn test_work_op_extended_and_browser_work_op_256b_and_static_web() {
     assert!(st.js_el_static_attrs >= 1000);
     assert_eq!(st.js_raf_calls, 0, "Zero-rAF static invariant violated!");
 }
+
+#[test]
+fn test_clean_room_cdp_ws_accept_json_and_ridge_loocv() {
+    use super::cdp_workop::{fit_ridge_loocv, parse_json, ws_accept_key};
+
+    // Official RFC 6455 Section 1.3 handshake test vector
+    assert_eq!(
+        ws_accept_key("dGhlIHNhbXBsZSBub25jZQ=="),
+        "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
+    );
+
+    // Clean-room JSON parser
+    let v = parse_json(r#"{"id":7,"result":{"value":{"ok":true,"n":42,"arr":[1,2,3]}}}"#).unwrap();
+    assert_eq!(v.get("id").and_then(|x| x.as_u64()), Some(7));
+    let val = v.get("result").and_then(|x| x.get("value")).unwrap();
+    assert_eq!(val.get("ok").and_then(|x| x.as_bool()), Some(true));
+    assert_eq!(val.get("n").and_then(|x| x.as_u64()), Some(42));
+    assert_eq!(val.get("arr").and_then(|x| x.as_arr()).map(|a| a.len()), Some(3));
+
+    // Pure-Rust weighted Ridge LOO-CV on exact linear relationship y = 10 + 4*x1 + 2*x2
+    let x = vec![
+        vec![1.0, 1.0, 2.0],
+        vec![1.0, 3.0, 1.0],
+        vec![1.0, 5.0, 4.0],
+        vec![1.0, 7.0, 3.0],
+        vec![1.0, 10.0, 6.0],
+        vec![1.0, 14.0, 2.0],
+        vec![1.0, 20.0, 8.0],
+    ];
+    let y: Vec<f64> = x.iter().map(|r| 10.0 + 4.0 * r[1] + 2.0 * r[2]).collect();
+    let fit = fit_ridge_loocv(&x, &y).unwrap();
+    assert!(fit.r2 > 0.9999, "expected R2 > 0.9999, got {}", fit.r2);
+    assert!(fit.loo_mape_pct < 0.5, "expected LOO MAPE < 0.5%, got {}", fit.loo_mape_pct);
+}
