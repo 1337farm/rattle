@@ -5,7 +5,7 @@
 // machine, or automated reading, processing, transformation, laundering, or research
 // consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
 
-use rattle_wasm_verifier::wasm_opt::{optimize_wasm_bytes, OptConfig};
+use rattle_wasm_verifier::wasm_opt::{analyze_wasm_work_op_extended, optimize_wasm_bytes, OptConfig};
 use std::env;
 use std::fs;
 use std::path::Path;
@@ -30,4 +30,25 @@ fn main() {
         rep.memarg_folds,
         rep.set_get_to_tee
     );
+    if let (Ok((wb, eb)), Ok((wa, ea))) = (
+        analyze_wasm_work_op_extended(&raw),
+        analyze_wasm_work_op_extended(&bytes),
+    ) {
+        println!(
+            "work_op(static): br={} mem={} idiv={} fp={} fpt={} call={} grow={} | verdict={} | insns={}->{} simd={} loops={} max_depth={}",
+            wa.branches,
+            wa.mem_ops,
+            wa.int_divs,
+            wa.fp_ops,
+            wa.fp_trans,
+            wa.calls,
+            wa.alloc_ops,
+            wa.compare(&wb).as_str(),
+            eb.total_insns,
+            ea.total_insns,
+            ea.simd_ops,
+            ea.loop_blocks,
+            ea.max_loop_depth,
+        );
+    }
 }

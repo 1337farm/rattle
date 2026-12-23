@@ -1645,3 +1645,103 @@ fn test_rattle_sab_layout_custom_section_preserved_while_other_custom_stripped()
     assert!(!opt.windows(dummy_name.len()).any(|w| w == dummy_name));
     assert_eq!(decode_sab_descriptor(&desc).unwrap(), slots);
 }
+
+#[test]
+fn test_work_op_decoder_bugfixes_atomic_fence_and_fc_tables() {
+    use super::work_op::analyze_wasm_work_op_extended;
+    // Helper: wrap a single function body inside a minimal valid WASM module
+    fn wrap_body(body_ops: &[u8]) -> Vec<u8> {
+        let mut m = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
+        let mut func_body = vec![0x00]; // 0 local decls
+        func_body.extend_from_slice(body_ops);
+        func_body.push(0x0B); // end
+        let mut code_sec = vec![0x01]; // 1 function
+        code_sec.push(func_body.len() as u8);
+        code_sec.extend_from_slice(&func_body);
+        m.push(10); // Code section id
+        m.push(code_sec.len() as u8);
+        m.extend_from_slice(&code_sec);
+        m
+    }
+
+    // 1. 0xFE 0x03 0x00 (atomic.fence: NO memarg) followed by i32.div_s (0x6D) + br 0 (0x0C 0x00)
+    let m1 = wrap_body(&[0xFE, 0x03, 0x00, 0x6D, 0x0C, 0x00]);
+    let (op1, ext1) = analyze_wasm_work_op_extended(&m1).unwrap();
+    assert_eq!(op1.mem_ops, 1);
+    assert_eq!(op1.int_divs, 1);
+    assert_eq!(op1.branches, 1);
+    assert_eq!(ext1.atomic_ops, 1);
+
+    // 2. 0xFC 12 (table.init, 2 immediates) + 0xFC 14 (table.copy, 2 immediates) + f32.sqrt (0x91)
+    let m2 = wrap_body(&[0xFC, 12, 0x00, 0x00, 0xFC, 14, 0x00, 0x00, 0x91]);
+    let (op2, ext2) = analyze_wasm_work_op_extended(&m2).unwrap();
+    assert_eq!(op2.fp_trans, 1);
+    assert_eq!(ext2.table_ops, 2);
+
+    // 3. Truncated v128.const (0xFD 12 + only 4 bytes) must return Err, not silently clamp
+    let m3 = wrap_body(&[0xFD, 12, 1, 2, 3, 4]);
+    assert!(analyze_wasm_work_op_extended(&m3).is_err());
+}
+
+#[test]
+fn test_work_op_extended_and_browser_work_op_256b_and_static_web() {
+    use super::work_op::{
+        analyze_wasm_work_op_extended, analyze_web_static, BrowserWorkOp, WorkOp, WorkOpVerdict,
+    };
+
+    // Extended scan on urtext_engine.wasm keeps scalar WorkOp identical & captures SIMD/loops
+    let urtext_wasm =
+        std::fs::read("../examples/urtext-studio-wasm/web/urtext_engine.wasm").unwrap();
+    let (op, ext) = analyze_wasm_work_op_extended(&urtext_wasm).unwrap();
+    assert_eq!(op.branches, 59);
+    assert_eq!(op.mem_ops, 92);
+    assert_eq!(op.fp_ops, 138);
+    assert_eq!(op.fp_trans, 10);
+    assert_eq!(ext.total_insns, 2390);
+    assert_eq!(ext.local_ops + ext.global_ops, 999);
+    assert!(ext.simd_ops > 0);
+    assert!(ext.loop_blocks > 0);
+    assert!(ext.max_loop_depth >= 1);
+    assert!(ext.weighted_mem_ops >= op.mem_ops);
+
+    // BrowserWorkOp frozen 256-byte #[repr(C)] layout + Pareto verdicts + projection + JSON
+    assert_eq!(core::mem::size_of::<BrowserWorkOp>(), BrowserWorkOp::BYTE_SIZE);
+    assert_eq!(core::mem::align_of::<BrowserWorkOp>(), 8);
+    let mut base = BrowserWorkOp::from_work_op(&op);
+    base.svg_alloc_ops = 262_824;
+    base.dom_attr_ops = 1_100_000;
+    base.skia_command_ops = 713;
+    let mut cand = base;
+    cand.svg_alloc_ops = 219_003;
+    assert_eq!(cand.compare(&base), WorkOpVerdict::Dominates);
+    assert!(cand.dominates(&base));
+    assert!(cand.non_regressing(&base));
+    assert_eq!(base.compare(&cand), WorkOpVerdict::Regressed);
+    assert_eq!(base.compare(&base), WorkOpVerdict::Equal);
+    let mut trade = cand;
+    trade.skia_command_ops = 800;
+    assert_eq!(trade.compare(&base), WorkOpVerdict::Tradeoff);
+
+    // JSON round-trip & rejection of invalid inputs
+    let j = cand.to_json();
+    assert_eq!(BrowserWorkOp::from_json(&j).unwrap(), cand);
+    let wrapped = format!("{{\"schema\":\"v2\",\"browser_work_op\":{j}}}");
+    assert_eq!(BrowserWorkOp::from_json(&wrapped).unwrap(), cand);
+    assert!(BrowserWorkOp::from_json("{\"svg_alloc_ops\":-1}").is_err());
+
+    // Projection into 96-byte WorkOp preserves L0 & saturates cleanly
+    let mut max_b = BrowserWorkOp::default();
+    max_b.svg_alloc_ops = u64::MAX;
+    max_b.html_alloc_ops = 10;
+    let proj: WorkOp = max_b.to_work_op();
+    assert_eq!(proj.domain[1], u64::MAX);
+
+    // Zero-execution static HTML/CSS/JS analyzer on Urtext Studio index.html
+    let html = std::fs::read_to_string("../examples/urtext-studio-wasm/web/index.html").unwrap();
+    let st = analyze_web_static(&html);
+    assert!(st.html_elements >= 250);
+    assert!(st.css_rules >= 100);
+    assert!(st.js_el_calls >= 250);
+    assert!(st.js_el_static_attrs >= 1000);
+    assert_eq!(st.js_raf_calls, 0, "Zero-rAF static invariant violated!");
+}

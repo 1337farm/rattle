@@ -18,7 +18,7 @@ mod sections;
 pub mod work_op;
 
 pub use sab_layout::{decode_sab_descriptor, pack_sab_descriptor, SabElemType, SabSlotDesc, SAB_CUSTOM_SECTION_NAME, SAB_FLAG_ALIAS};
-pub use work_op::{analyze_wasm_work_op, WorkOp};
+pub use work_op::{analyze_wasm_work_op, analyze_wasm_work_op_extended, analyze_web_static, BrowserWorkOp, StaticWebWorkOp, WasmExtendedStats, WorkOp, WorkOpVerdict};
 #[cfg(test)]
 mod tests;
 
