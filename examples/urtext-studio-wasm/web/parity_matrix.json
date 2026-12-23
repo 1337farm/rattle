@@ -13,9 +13,9 @@
     "LilyPond v2.26 Input Regression Test Suite (collated-files.html)"
   ],
   "automated_cdp_status": {
-    "scores": 184,
-    "presets": 5,
-    "lab_scenarios": 179,
+    "scores": 202,
+    "presets": 6,
+    "lab_scenarios": 196,
     "widths": [
       390,
       768,
@@ -26,9 +26,9 @@
       0,
       5
     ],
-    "total_matrix_runs": 1656,
+    "total_matrix_runs": 1818,
     "dom_assertions": 66,
-    "internal_logic_tests": 36,
+    "internal_logic_tests": 44,
     "anti_cheat_verifier": "check_anti_cheat.py (static + 150 fuzz across 16 families w/ getBBox overflow check + 16 metamorphic + deterministic idempotency)",
     "master_runner": "run_all_done.py (5-layer certification gate emitting parity_report.json)",
     "visual_quality_gate": "check_visual_quality.py (18 live headless Chrome SVG getBBox scenarios)"
@@ -507,6 +507,16 @@
         "w29_ch14_harp_reflow_enh",
         "w29_ch19_divisi_transpose",
         "w29_ch20_time_bracket_vs"
+      ]
+    },
+    {
+      "domain": "Wave 30: LilyPond v2.26 articulations (rtie, arpUp/arpDown, snap, sferm, lferm) & full 69-bar Moonlight Mvt I",
+      "lp_ref": "repeat-tie.ly, arpeggio-arrow-*.ly, articulation-*.ly, fermata-*.ly",
+      "gould": "p.114, p.128, p.131, p.190",
+      "status": "covered",
+      "tests": [
+        "w30_lp226_articulations",
+        "beethoven_moonlight"
       ]
     },
     {
