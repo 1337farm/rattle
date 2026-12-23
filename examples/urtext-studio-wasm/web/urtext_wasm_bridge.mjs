@@ -14,6 +14,47 @@
 
 const SENTINEL_UNUSED = 1e20;
 
+/**
+ * Canonical SharedArrayBuffer layout descriptor (aligned with UrtextMemory.antt).
+ * Kept in one table so future binary-emitted descriptors from `rattle_wasm_opt`
+ * drop straight into `bindSabViews(buf, descriptor)` without touching call sites.
+ */
+export const SAB_LAYOUT = Object.freeze({
+  ctrl:     Object.freeze({ offset: 0x0000,  len: 16,       type: 'i32' }),
+  kpIn:     Object.freeze({ offset: 0x0100,  len: 512,      type: 'f32' }), // 256 x [idealW, minW]
+  kpPrev:   Object.freeze({ offset: 0x1140,  len: 257,      type: 'i32' }), // 257 x i32
+  srIn:     Object.freeze({ offset: 0x1600,  len: 1024,     type: 'f32' }), // 512 x [idealGap, minRod]
+  srOut:    Object.freeze({ offset: 0x2600,  len: 512,      type: 'f32' }), // 512 x f32
+  vitIn:    Object.freeze({ offset: 0x3000,  len: 512 * 24, type: 'f32' }), // 512 x 12 x [localCost, avgFret]
+  vitOut:   Object.freeze({ offset: 0x1B000, len: 512,      type: 'i32' }), // 512 x i32
+  pcmIn:    Object.freeze({ offset: 0x1C000, len: 1024,     type: 'f32' }), // 1024 x f32
+  pitchTel: Object.freeze({ offset: 0x1D800, len: 16,       type: 'f32' }), // [f0_hz, conf, rms, tau_star]
+  ekfState: Object.freeze({ offset: 0x1D840, len: 16,       type: 'f32' }), // [bpm_est, variance, nominal_bpm, slew_max]
+  perfInF:  Object.freeze({ offset: 0x1E000, len: 1024 * 6, type: 'f32' }),
+  perfInI:  Object.freeze({ offset: 0x1E000, len: 1024 * 6, type: 'i32' }), // aliased view over perfIn
+  perfOutF: Object.freeze({ offset: 0x24000, len: 1024 * 7, type: 'f32' }),
+  perfOutI: Object.freeze({ offset: 0x24000, len: 1024 * 7, type: 'i32' }), // aliased view over perfOut
+  pgArena:  Object.freeze({ offset: 0x2C000, len: 0x14000,  type: 'u16' }), // 80 KiB PagePixelGuard arena (within 4 pages)
+});
+
+const VIEW_CTORS = Object.freeze({
+  i32: Int32Array,
+  u16: Uint16Array,
+  f32: Float32Array,
+});
+
+export function bindSabViews(buf, layout = SAB_LAYOUT) {
+  const views = {};
+  for (const key of Object.keys(layout)) {
+    const slot = layout[key];
+    const Ctor = VIEW_CTORS[slot.type];
+    if (!Ctor) throw new Error(`Unsupported SAB view type: ${slot.type}`);
+    const elemLen = slot.type === 'u16' && key === 'pgArena' ? (slot.len >> 1) : slot.len;
+    views[key] = new Ctor(buf, slot.offset, elemLen);
+  }
+  return views;
+}
+
 export class UrtextWasmEngine {
   constructor() {
     this.ready = false;
@@ -23,6 +64,9 @@ export class UrtextWasmEngine {
     this.memory = null;
     this.exports = null;
     this.views = null;
+    this.heapEpoch = 0;
+    this._heapBuf = null;
+    this._layout = SAB_LAYOUT;
 
     this._worker = null;
     this._jobSeq = 1;
@@ -50,6 +94,22 @@ export class UrtextWasmEngine {
       micMode: 'analyser',
       audioFrames: 0,
     };
+  }
+
+  /**
+   * HEAP_GROWTH_EPOCH lazy TypedArray rebind: zero allocation when buffer identity
+   * is unchanged; safely rebinds all SAB views if shared WebAssembly.Memory grows.
+   */
+  ensureViews() {
+    if (!this.memory) return null;
+    const buf = this.memory.buffer;
+    if (this.views && this._heapBuf === buf && this._heapBuf.byteLength === buf.byteLength) {
+      return this.views;
+    }
+    this.views = bindSabViews(buf, this._layout);
+    this._heapBuf = buf;
+    this.heapEpoch += 1;
+    return this.views;
   }
 
   onSignalCommit(fn) {
@@ -170,23 +230,7 @@ export class UrtextWasmEngine {
       });
 
       this.exports = instance.exports;
-      const buf = this.memory.buffer;
-      this.views = {
-        ctrl: new Int32Array(buf, 0x0000, 16),
-        kpIn: new Float32Array(buf, 0x0100, 512),       // 256 x [idealW, minW]
-        kpPrev: new Int32Array(buf, 0x1140, 257),       // 257 x i32
-        srIn: new Float32Array(buf, 0x1600, 1024),      // 512 x [idealGap, minRod]
-        srOut: new Float32Array(buf, 0x2600, 512),      // 512 x f32
-        vitIn: new Float32Array(buf, 0x3000, 512 * 24), // 512 x 12 x [localCost, avgFret]
-        vitOut: new Int32Array(buf, 0x1B000, 512),      // 512 x i32
-        pcmIn: new Float32Array(buf, 0x1C000, 1024),    // 1024 x f32
-        pitchTel: new Float32Array(buf, 0x1D800, 16),   // [f0_hz, conf, rms, tau_star]
-        ekfState: new Float32Array(buf, 0x1D840, 16),   // [bpm_est, variance, nominal_bpm, slew_max]
-        perfInF: new Float32Array(buf, 0x1E000, 1024 * 6),
-        perfInI: new Int32Array(buf, 0x1E000, 1024 * 6),
-        perfOutF: new Float32Array(buf, 0x24000, 1024 * 7),
-        perfOutI: new Int32Array(buf, 0x24000, 1024 * 7),
-      };
+      this.ensureViews();
       this.ready = true;
       this.shared = true;
       this.initEkfTempo(100);
@@ -214,9 +258,9 @@ export class UrtextWasmEngine {
         channelCount: 1,
         processorOptions: {
           sab: this.memory.buffer,
-          pcmOffset: 0x1C000,
-          pcmLen: 1024,
-          ctrlOffset: 0x0000,
+          pcmOffset: this._layout.pcmIn.offset,
+          pcmLen: this._layout.pcmIn.len,
+          ctrlOffset: this._layout.ctrl.offset,
         },
       });
       mediaStreamSource.connect(node);
@@ -237,7 +281,7 @@ export class UrtextWasmEngine {
     if (!this.ready || n === 0 || n > 256) return null;
 
     const t0 = performance.now();
-    const kpIn = this.views.kpIn;
+    const kpIn = this.ensureViews().kpIn;
     for (let i = 0; i < n; i++) {
       kpIn[i * 2] = measureModels[i].idealW;
       kpIn[i * 2 + 1] = measureModels[i].minW;
@@ -258,7 +302,7 @@ export class UrtextWasmEngine {
     if (!this.ready || n === 0 || n > 256) return Promise.resolve(null);
     const run = async () => {
       if (!this.workerActive) return this.solveKnuthPlass(measureModels, contentWidth, preFirstW, preContW);
-      const kpIn = this.views.kpIn;
+      const kpIn = this.ensureViews().kpIn;
       for (let i = 0; i < n; i++) {
         const ideal = measureModels[i] && Number.isFinite(measureModels[i].idealW) ? measureModels[i].idealW : 10;
         const minW = measureModels[i] && Number.isFinite(measureModels[i].minW) ? measureModels[i].minW : 6;
@@ -285,7 +329,7 @@ export class UrtextWasmEngine {
     if (!this.ready || n === 0 || n > 512) return null;
 
     const t0 = performance.now();
-    const srIn = this.views.srIn;
+    const srIn = this.ensureViews().srIn;
     for (let i = 0; i < n; i++) {
       srIn[i * 2] = cols[i] && Number.isFinite(cols[i].idealGap) ? cols[i].idealGap : 2;
       srIn[i * 2 + 1] = cols[i] && Number.isFinite(cols[i].minRod) ? cols[i].minRod : 1;
@@ -305,7 +349,7 @@ export class UrtextWasmEngine {
     if (!this.ready || n === 0 || n > 512) return null;
 
     const t0 = performance.now();
-    const vitIn = this.views.vitIn;
+    const vitIn = this.ensureViews().vitIn;
     for (let i = 0; i < n; i++) {
       const cands = allCands[i];
       const base = i * 24;
@@ -371,7 +415,8 @@ export class UrtextWasmEngine {
    */
   detectPitchYinFromSab(sampleRate, threshold = 0.14) {
     if (!this.ready || !(Number.isFinite(sampleRate) && sampleRate > 0)) return null;
-    const seq1 = Atomics.load(this.views.ctrl, 4);
+    const views = this.ensureViews();
+    const seq1 = Atomics.load(views.ctrl, 4);
     if (seq1 & 1) {
       return this._lastPitchResult;
     }
@@ -400,7 +445,7 @@ export class UrtextWasmEngine {
   detectPitchYin(pcmFloat32, sampleRate, threshold = 0.14) {
     if (!this.ready || !pcmFloat32 || pcmFloat32.length < 1024 || !(Number.isFinite(sampleRate) && sampleRate > 0)) return null;
     this.stats.micMode = 'analyser';
-    this.views.pcmIn.set(pcmFloat32.subarray(0, 1024));
+    this.ensureViews().pcmIn.set(pcmFloat32.subarray(0, 1024));
     return this._runYinOnSab(sampleRate, threshold);
   }
 
@@ -412,10 +457,11 @@ export class UrtextWasmEngine {
     const rawBpm = Number.isFinite(nominalBpm) && nominalBpm > 0 ? nominalBpm : 100;
     const clamped = Math.max(30, Math.min(260, rawBpm));
     const safeSlew = Number.isFinite(slewMax) ? Math.max(0.01, Math.min(0.5, slewMax)) : 0.08;
-    this.views.ekfState[0] = clamped;
-    this.views.ekfState[1] = 16.0;
-    this.views.ekfState[2] = clamped;
-    this.views.ekfState[3] = safeSlew;
+    const ekfState = this.ensureViews().ekfState;
+    ekfState[0] = clamped;
+    ekfState[1] = 16.0;
+    ekfState[2] = clamped;
+    ekfState[3] = safeSlew;
   }
 
   /**
@@ -443,8 +489,9 @@ export class UrtextWasmEngine {
     const ART_CODE = { stac: 1, port: 2, acc: 3, ten: 4, marc: 5, ferm: 6 };
     const SLUR_CODE = { none: 0, start: 1, mid: 2, end: 3 };
 
-    const inF = this.views.perfInF;
-    const inI = this.views.perfInI;
+    const views = this.ensureViews();
+    const inF = views.perfInF;
+    const inI = views.perfInI;
     for (let i = 0; i < n; i++) {
       const ev = events[i];
       const b = i * 6;
@@ -457,8 +504,8 @@ export class UrtextWasmEngine {
     }
 
     const outN = this.exports.realize_performance_events(n);
-    const outF = this.views.perfOutF;
-    const outI = this.views.perfOutI;
+    const outF = views.perfOutF;
+    const outI = views.perfOutI;
     const results = new Array(outN);
     for (let i = 0; i < outN; i++) {
       const o = i * 7;

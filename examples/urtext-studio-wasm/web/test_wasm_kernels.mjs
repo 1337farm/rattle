@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
+import { SAB_LAYOUT, UrtextWasmEngine } from './urtext_wasm_bridge.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WASM_PATH = path.join(__dirname, 'urtext_engine.wasm');
@@ -367,6 +368,44 @@ test('pixel_guard', 'pg_clear_mark_check_clamping_and_bounds_safety', () => {
   assert.equal(ex.pg_check_rect(memory.buffer.byteLength - 4, W, H, 0, 0, 1, 1, 1), 0);
   assert.equal(ex.pg_clear(BASE, CELLS), CELLS);
   assert.equal(ex.pg_check_rect(BASE, W, H, 0, 0, W - 1, H - 1, 0xFFFF), 0);
+});
+
+test('sab_layout', 'descriptor_non_overlapping_within_4_pages_and_heap_growth_epoch_rebinds', () => {
+  const INITIAL_BYTES = 4 * 65536;
+  const elemBytes = { i32: 4, f32: 4, u16: 2 };
+  const distinct = [];
+  for (const [name, slot] of Object.entries(SAB_LAYOUT)) {
+    const byteLen = (name === 'pgArena' && slot.type === 'u16') ? slot.len : slot.len * elemBytes[slot.type];
+    const end = slot.offset + byteLen;
+    assert.ok(slot.offset >= 0 && end <= INITIAL_BYTES, `${name} out of 4-page bounds: [${slot.offset}, ${end})`);
+    if (name !== 'perfInI' && name !== 'perfOutI') {
+      distinct.push({ name, start: slot.offset, end });
+    }
+  }
+  distinct.sort((a, b) => a.start - b.start);
+  for (let i = 1; i < distinct.length; i++) {
+    assert.ok(
+      distinct[i].start >= distinct[i - 1].end,
+      `SAB_LAYOUT overlap: ${distinct[i - 1].name} [${distinct[i - 1].start},${distinct[i - 1].end}) vs ${distinct[i].name} [${distinct[i].start},${distinct[i].end})`
+    );
+  }
+
+  // Verify HEAP_GROWTH_EPOCH stays stable when unchanged and rebinds on memory.grow(1)
+  const growMem = new WebAssembly.Memory({ initial: 4, maximum: 8, shared: true });
+  const eng = new UrtextWasmEngine();
+  eng.memory = growMem;
+  eng.ensureViews();
+  const epoch1 = eng.heapEpoch;
+  assert.equal(epoch1, 1);
+  eng.views.ekfState[0] = 123.5;
+  eng.ensureViews();
+  assert.equal(eng.heapEpoch, epoch1, 'epoch must not increment when buffer unchanged');
+  const prevLen = growMem.buffer.byteLength;
+  growMem.grow(1);
+  assert.equal(growMem.buffer.byteLength, prevLen + 65536);
+  eng.ensureViews();
+  assert.equal(eng.heapEpoch, epoch1 + 1, 'epoch must increment after memory.grow');
+  assert.equal(eng.views.ekfState[0], 123.5, 'data must survive shared memory growth');
 });
 
 const passed = results.filter((r) => r.ok).length;
