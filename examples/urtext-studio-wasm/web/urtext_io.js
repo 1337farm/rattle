@@ -97,7 +97,8 @@
       parts.push(`<g transform="translate(0,${totalH.toFixed(2)})">${s.innerHTML}</g>`);
       totalH += h + 4;
     }
-    return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${maxW.toFixed(2)} ${totalH.toFixed(2)}" data-title="${xmlEsc(title || 'Urtext Score')}">\n${parts.join('\n')}\n</svg>`;
+    const finalH = Math.max(0, totalH - 4);
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${maxW.toFixed(2)} ${finalH.toFixed(2)}" data-title="${xmlEsc(title || 'Urtext Score')}">\n${parts.join('\n')}\n</svg>`;
   }
 
   function exportMusicXML(score) {
@@ -665,18 +666,33 @@
     const lines = String(dslText || '').split(/\r?\n/);
     const out = [];
     let currentVoice = null;
+    let isGrandLayout = false;
+    let hasClefHeader = false;
+    let insertedVoice = false;
     for (const ln of lines) {
       const trimmed = ln.trim();
       const vm = trimmed.match(/^(V1b|V1|V2b|V2|V3|V4)\s*:(.*)$/i);
       if (vm) {
         currentVoice = vm[1].toUpperCase().replace('B', 'b');
         if (currentVoice === target) {
+          if (!insertedVoice && isGrandLayout && !hasClefHeader && (target === 'V2' || target === 'V2b')) {
+            out.push('clef: bass');
+          }
           out.push(`V1:${vm[2]}`);
+          insertedVoice = true;
         }
         continue;
       }
       if (currentVoice === null) {
-        out.push(ln);
+        if (/^layout\s*:\s*grand/i.test(trimmed)) {
+          isGrandLayout = true;
+          out.push('layout: single');
+        } else if (/^layout\s*:/i.test(trimmed) && !/^layout\s*:\s*single/i.test(trimmed)) {
+          out.push('layout: single');
+        } else {
+          if (/^clef\s*:/i.test(trimmed)) hasClefHeader = true;
+          out.push(ln);
+        }
       } else if (currentVoice === target) {
         out.push(ln);
       }

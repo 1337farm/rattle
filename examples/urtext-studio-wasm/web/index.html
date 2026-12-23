@@ -12227,6 +12227,10 @@ V3:
     if (!state.selectedNote) return false;
     const res = window.UrtextIO.editNoteTokenInDsl($('dsl-editor').value, state.selectedNote.voiceId, state.selectedNote.noteIdx, action);
     if (!res.modified) return false;
+    if (state.activePart && state.activePart !== 'all' && state.fullDsl) {
+      const fullRes = window.UrtextIO.editNoteTokenInDsl(state.fullDsl, state.activePart, state.selectedNote.noteIdx, action);
+      if (fullRes.modified) state.fullDsl = fullRes.dsl;
+    }
     applyDslWithUndo(res.dsl, 'Edited note');
     const hits = $('score-viewport').querySelectorAll('.note-hit');
     const selVoice = state.selectedNote.voiceId;
