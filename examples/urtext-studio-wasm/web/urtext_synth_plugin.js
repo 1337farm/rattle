@@ -836,7 +836,9 @@
     }
 
     getPartOverride(staffIdx) {
-      return this._partOverrides.get(Number(staffIdx)) || 'auto';
+      const idx = Number(staffIdx);
+      if (!Number.isInteger(idx) || idx < 0) return 'auto';
+      return this._partOverrides.get(idx) || 'auto';
     }
 
     clearPartOverrides() {
@@ -925,14 +927,16 @@
         : this.resolvePlugin(instrument);
       if (!plugin || !ctx) return false;
 
-      const sampleRate = ctx.sampleRate || 44100;
+      if (!Number.isFinite(midi) || !Number.isFinite(durSec) || !Number.isFinite(time) || durSec <= 0) return false;
+      const safeVol = Number.isFinite(volume) ? volume : 0.72;
+      const sampleRate = Number.isFinite(ctx.sampleRate) && ctx.sampleRate > 0 ? ctx.sampleRate : 44100;
       const chordSize = Math.max(1, opts.chordSize || 1);
-      const gate = opts.gate != null ? opts.gate : 0.90;
-      const brightness = opts.brightness != null ? opts.brightness : 1.0;
-      const sustainScale = opts.sustainScale != null ? opts.sustainScale : 1.0;
+      const gate = Number.isFinite(opts.gate) ? clamp(opts.gate, 0.05, 1.5) : 0.90;
+      const brightness = Number.isFinite(opts.brightness) ? opts.brightness : 1.0;
+      const sustainScale = Number.isFinite(opts.sustainScale) ? opts.sustainScale : 1.0;
       const safeDur = Math.max(gate < 0.55 ? 0.06 : 0.1, durSec * gate);
 
-      const velClamped = clamp(volume, 0.1, 1.4);
+      const velClamped = clamp(safeVol, 0.1, 1.4);
       const velBucket = Math.round(velClamped * 5);
       const durBucket = Math.min(20, Math.max(1, Math.ceil(safeDur * 4)));
       const renderDur = durBucket < 20 ? Math.max(safeDur, durBucket * 0.25) : safeDur;
@@ -957,6 +961,7 @@
           sustainScale,
           fpDrop: Boolean(fpFlag),
         });
+        if (!pcm || pcm.length === 0) return false;
         audioBuf = ctx.createBuffer(1, pcm.length, sampleRate);
         audioBuf.getChannelData(0).set(pcm);
         if (this._bufferCache.size >= this._maxCache) {
@@ -971,16 +976,17 @@
       const gain = ctx.createGain();
       const chordNorm = 1 / Math.pow(chordSize, 0.28);
       const lowLift = midi < 62 ? 1 + clamp((62 - midi) / 34, 0, 1) * 0.7 : 1.0;
-      const effGain = clamp(volume * chordNorm * lowLift * 0.85, 0.04, 1.6);
+      const effGain = clamp(safeVol * chordNorm * lowLift * 0.85, 0.04, 1.6);
 
-      const rel = opts.releaseSec != null ? opts.releaseSec : 0.14;
-      const tEnd = time + safeDur + rel;
+      const rel = Number.isFinite(opts.releaseSec) ? Math.max(0.02, opts.releaseSec) : 0.14;
+      const holdTime = time + Math.max(0.02, safeDur);
+      const tEnd = holdTime + rel;
       const holdGain = fpFlag ? effGain * 0.28 : effGain;
       gain.gain.setValueAtTime(effGain, time);
       if (fpFlag) {
-        gain.gain.exponentialRampToValueAtTime(Math.max(0.001, holdGain), time + Math.min(0.12, safeDur * 0.5));
+        gain.gain.exponentialRampToValueAtTime(Math.max(0.001, holdGain), time + Math.min(0.12, Math.max(0.01, safeDur * 0.5)));
       }
-      gain.gain.setValueAtTime(Math.max(0.001, holdGain), Math.max(time + 0.02, time + safeDur));
+      gain.gain.setValueAtTime(Math.max(0.001, holdGain), holdTime);
       gain.gain.exponentialRampToValueAtTime(0.0002, tEnd);
       gain.gain.linearRampToValueAtTime(0, tEnd + 0.01);
 
