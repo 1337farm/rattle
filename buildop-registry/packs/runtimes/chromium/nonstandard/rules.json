@@ -8,7 +8,13 @@
         "blink.api.navigator.usb",
         "blink.api.navigator.serial",
         "blink.api.navigator.bluetooth",
+        "blink.api.navigator.nfc",
         "blink.api.navigator.ml",
+        "blink.api.showOpenFilePicker",
+        "blink.api.showSaveFilePicker",
+        "blink.api.documentPictureInPicture",
+        "blink.api.getScreenDetails",
+        "blink.api.PressureObserver",
         "blink.api.LanguageModel",
         "blink.api.performance.memory"
       ],

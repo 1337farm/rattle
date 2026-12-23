@@ -43,6 +43,16 @@
       "semantic_hash": "8a70c3d598f4d6cf"
     },
     {
+      "id": "blink.api.navigator.nfc",
+      "status": "nonstandard",
+      "since": "M89",
+      "exposed_in": [
+        "Window"
+      ],
+      "cost_class": "ipc_permission",
+      "semantic_hash": "8a70c3d598f4d6cf"
+    },
+    {
       "id": "blink.api.navigator.ml",
       "status": "experimental",
       "since": "M119",
@@ -52,6 +62,57 @@
       ],
       "cost_class": "gpu_ml_inference",
       "semantic_hash": "8d5fb60235fff627"
+    },
+    {
+      "id": "blink.api.showOpenFilePicker",
+      "status": "nonstandard",
+      "since": "M86",
+      "exposed_in": [
+        "Window"
+      ],
+      "cost_class": "fs_permission_ipc",
+      "semantic_hash": "144016bdeff3f450"
+    },
+    {
+      "id": "blink.api.showSaveFilePicker",
+      "status": "nonstandard",
+      "since": "M86",
+      "exposed_in": [
+        "Window"
+      ],
+      "cost_class": "fs_permission_ipc",
+      "semantic_hash": "144016bdeff3f450"
+    },
+    {
+      "id": "blink.api.documentPictureInPicture",
+      "status": "nonstandard",
+      "since": "M116",
+      "exposed_in": [
+        "Window"
+      ],
+      "cost_class": "window_lifecycle",
+      "semantic_hash": "fe7bce78eb52e87f"
+    },
+    {
+      "id": "blink.api.getScreenDetails",
+      "status": "nonstandard",
+      "since": "M100",
+      "exposed_in": [
+        "Window"
+      ],
+      "cost_class": "multi_screen_ipc",
+      "semantic_hash": "66a63855748b982b"
+    },
+    {
+      "id": "blink.api.PressureObserver",
+      "status": "experimental",
+      "since": "M125",
+      "exposed_in": [
+        "Window",
+        "Worker"
+      ],
+      "cost_class": "system_telemetry",
+      "semantic_hash": "5187f92c691d2926"
     },
     {
       "id": "blink.api.LanguageModel",
