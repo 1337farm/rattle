@@ -16,12 +16,17 @@ class UrtextMicSabProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
     const opts = (options && options.processorOptions) || {};
-    this.pcm = opts.sab
-      ? new Float32Array(opts.sab, opts.pcmOffset || 0x1C000, opts.pcmLen || 1024)
-      : null;
-    this.ctrl = opts.sab
-      ? new Int32Array(opts.sab, opts.ctrlOffset || 0x0000, 16)
-      : null;
+    this.pcm = null;
+    this.ctrl = null;
+    if (opts.sab) {
+      try {
+        this.pcm = new Float32Array(opts.sab, opts.pcmOffset || 0x1C000, opts.pcmLen || 1024);
+        this.ctrl = new Int32Array(opts.sab, opts.ctrlOffset || 0x0000, 16);
+      } catch (_e) {
+        this.pcm = null;
+        this.ctrl = null;
+      }
+    }
   }
 
   process(inputs) {

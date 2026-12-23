@@ -13,6 +13,10 @@ let exportsObj = null;
 self.onmessage = async (ev) => {
   const msg = ev.data || {};
   if (msg.type === 'init') {
+    if (!msg.wasmBytes || !msg.memory) {
+      self.postMessage({ type: 'error', error: 'Missing wasmBytes or memory in worker init' });
+      return;
+    }
     try {
       const { instance } = await WebAssembly.instantiate(msg.wasmBytes, {
         env: { memory: msg.memory },
@@ -59,7 +63,9 @@ self.onmessage = async (ev) => {
         default:
           throw new Error(`Unknown WASM worker op: ${msg.op}`);
       }
-      const version = msg.op === 'signal_commit' ? result : exportsObj.signal_commit(0);
+      const version = msg.op === 'signal_commit'
+        ? result
+        : (typeof exportsObj.signal_commit === 'function' ? exportsObj.signal_commit(0) : 0);
       const us = Math.round((performance.now() - t0) * 1000);
       self.postMessage({ type: 'done', id: msg.id, result, version, us });
     } catch (err) {
