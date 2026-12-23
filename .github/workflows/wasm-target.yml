@@ -13,6 +13,7 @@ on:
     paths:
       - "plugins/wasm-backend/**"
       - "verifier-rust/**"
+      - "buildop-registry/**"
       - "examples/specs/**"
       - "examples/wasm-apps/**"
       - "examples/wasm-dom-showcase/**"
@@ -26,6 +27,7 @@ on:
     paths:
       - "plugins/wasm-backend/**"
       - "verifier-rust/**"
+      - "buildop-registry/**"
       - "examples/specs/**"
       - "examples/wasm-apps/**"
       - "examples/wasm-dom-showcase/**"
@@ -76,6 +78,7 @@ jobs:
               - "examples/specs/**"
             rust:
               - "verifier-rust/**"
+      - "buildop-registry/**"
               - "examples/wasm-apps/**"
               - "examples/urtext-studio-wasm/src/**"
               - "scripts/build-wasm-target.sh"
@@ -163,6 +166,14 @@ jobs:
         if: env.RUN_RUST == 'true'
         working-directory: examples/wasm-apps
         run: cargo test --release -- --nocapture
+
+      - name: Verify BuildOp registry, AnTT proof_refs, and dogfood BuildOp checks
+        if: env.RUN_RUST == 'true'
+        run: |
+          (cd verifier-rust && cargo build --release --bin rattle_wasm_opt)
+          ./verifier-rust/target/release/rattle_wasm_opt --registry-check buildop-registry
+          ./verifier-rust/target/release/rattle_wasm_opt --buildop plugins/wasm-backend/rattle-src
+          ./verifier-rust/target/release/rattle_wasm_opt --buildop examples/urtext-studio-wasm/web
 
       - name: Stage GitHub Pages artifact (rebuild WASM only when Rust sources changed)
         run: |

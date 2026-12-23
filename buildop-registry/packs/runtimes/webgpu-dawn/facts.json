@@ -1,0 +1,59 @@
+{
+  "facts": [
+    {
+      "id": "dawn.wgsl.non_uniform_barrier",
+      "status": "standard",
+      "since": "WebGPU-1.0",
+      "exposed_in": [
+        "Window",
+        "Worker"
+      ],
+      "cost_class": "gpu_deadlock_risk",
+      "semantic_hash": "1228c5936f3f48f8"
+    },
+    {
+      "id": "dawn.wgsl.unbounded_loop",
+      "status": "standard",
+      "since": "WebGPU-1.0",
+      "exposed_in": [
+        "Window",
+        "Worker"
+      ],
+      "cost_class": "tdr_hang_risk",
+      "semantic_hash": "7872c0c83974716c"
+    },
+    {
+      "id": "dawn.buffer.map_async_sync_stall",
+      "status": "standard",
+      "since": "WebGPU-1.0",
+      "exposed_in": [
+        "Window",
+        "Worker"
+      ],
+      "cost_class": "pipeline_stall",
+      "semantic_hash": "b8575a081fac32dc"
+    },
+    {
+      "id": "dawn.pipeline.creation_in_frame",
+      "status": "standard",
+      "since": "WebGPU-1.0",
+      "exposed_in": [
+        "Window",
+        "Worker"
+      ],
+      "cost_class": "shader_compile_jank",
+      "semantic_hash": "064cebfc0b7160c3"
+    },
+    {
+      "id": "dawn.bind_group.per_draw_alloc",
+      "status": "standard",
+      "since": "WebGPU-1.0",
+      "exposed_in": [
+        "Window",
+        "Worker"
+      ],
+      "cost_class": "driver_cpu_overhead",
+      "semantic_hash": "6649bcdc5644677f"
+    }
+  ]
+}

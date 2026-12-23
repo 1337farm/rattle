@@ -1,0 +1,20 @@
+{
+  "rules": [
+    {
+      "code": "SHADER_UNBOUNDED_LOOP",
+      "severity": "Error",
+      "triggers": [
+        "dawn.wgsl.unbounded_loop"
+      ],
+      "remediation": "Bound WGSL/GLSL loops with a provably monotone counter and reachable break to prevent GPU TDR hangs."
+    },
+    {
+      "code": "DAWN_BIND_GROUP_PER_DRAW",
+      "severity": "Warn",
+      "triggers": [
+        "dawn.bind_group.per_draw_alloc"
+      ],
+      "remediation": "Pre-allocate and reuse GPUBindGroup objects outside the draw loop instead of creating them per draw call."
+    }
+  ]
+}

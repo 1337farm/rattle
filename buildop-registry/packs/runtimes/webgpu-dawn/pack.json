@@ -1,0 +1,14 @@
+{
+  "schema": "buildop.pack.v1",
+  "id": "runtimes/webgpu-dawn",
+  "axis": "runtime",
+  "version": "1.0.0",
+  "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+  "attribution_url": "https://github.com/1337farm/licensing",
+  "extends": [
+    "languages/shaders"
+  ],
+  "proof_refs": [
+    "antt://wasm_refinement/WorkOp#br_if_fallthrough_never_unbounded"
+  ]
+}

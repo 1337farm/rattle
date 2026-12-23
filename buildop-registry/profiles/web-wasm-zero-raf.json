@@ -13,6 +13,7 @@
     "contracts/rsab-v1",
     "contracts/workop-abi",
     "runtimes/chromium/v8",
-    "runtimes/chromium/cdp"
+    "runtimes/chromium/cdp",
+    "runtimes/webgpu-dawn"
   ]
 }

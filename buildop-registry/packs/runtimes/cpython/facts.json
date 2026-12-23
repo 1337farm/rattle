@@ -1,0 +1,54 @@
+{
+  "facts": [
+    {
+      "id": "cpython.gil.cpu_bound_thread",
+      "status": "standard",
+      "since": "CPython-3.x",
+      "exposed_in": [
+        "CPython"
+      ],
+      "cost_class": "gil_contention",
+      "semantic_hash": "80868b52dd956d98"
+    },
+    {
+      "id": "cpython.eval.dynamic_code",
+      "status": "standard",
+      "since": "CPython-3.x",
+      "exposed_in": [
+        "CPython"
+      ],
+      "cost_class": "security_and_deopt",
+      "semantic_hash": "fd9c105b7aef9e01"
+    },
+    {
+      "id": "cpython.io.blocking_call",
+      "status": "standard",
+      "since": "CPython-3.x",
+      "exposed_in": [
+        "CPython"
+      ],
+      "cost_class": "event_loop_stall",
+      "semantic_hash": "a1d5ffe3ea10f60c"
+    },
+    {
+      "id": "cpython.recursion.stack_limit",
+      "status": "standard",
+      "since": "CPython-3.x",
+      "exposed_in": [
+        "CPython"
+      ],
+      "cost_class": "recursion_error_risk",
+      "semantic_hash": "ae50dfc1eb4df817"
+    },
+    {
+      "id": "cpython.bytecode.frame_alloc",
+      "status": "standard",
+      "since": "CPython-3.x",
+      "exposed_in": [
+        "CPython"
+      ],
+      "cost_class": "per_call_overhead",
+      "semantic_hash": "272d8bc183b5bdfd"
+    }
+  ]
+}

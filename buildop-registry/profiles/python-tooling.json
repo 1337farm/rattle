@@ -3,6 +3,7 @@
   "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
   "name": "python-tooling",
   "packs": [
-    "languages/python"
+    "languages/python",
+    "runtimes/cpython"
   ]
 }

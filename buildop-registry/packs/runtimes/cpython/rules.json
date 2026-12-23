@@ -1,0 +1,20 @@
+{
+  "rules": [
+    {
+      "code": "PY_DIRECT_RECURSION",
+      "severity": "Warn",
+      "triggers": [
+        "cpython.recursion.stack_limit"
+      ],
+      "remediation": "Convert recursion to an explicit iterative loop/stack to avoid CPython's recursion limit and per-frame overhead."
+    },
+    {
+      "code": "PY_BLOCKING_IN_LOOP",
+      "severity": "Warn",
+      "triggers": [
+        "cpython.io.blocking_call"
+      ],
+      "remediation": "Hoist repeated file, subprocess, or sleep calls outside hot loops or batch work to avoid stalling execution."
+    }
+  ]
+}

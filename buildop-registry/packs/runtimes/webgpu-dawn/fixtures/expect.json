@@ -1,0 +1,14 @@
+{
+  "cases": [
+    {
+      "name": "unbounded_wgsl_loop",
+      "input": "loop { x = x + 1u; }",
+      "expect_present": "SHADER_UNBOUNDED_LOOP"
+    },
+    {
+      "name": "bounded_wgsl_for",
+      "input": "for (var i = 0u; i < 64u; i = i + 1u) { x = x + 1u; }",
+      "expect_absent": "SHADER_UNBOUNDED_LOOP"
+    }
+  ]
+}

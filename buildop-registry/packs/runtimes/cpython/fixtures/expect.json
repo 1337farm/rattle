@@ -1,0 +1,14 @@
+{
+  "cases": [
+    {
+      "name": "direct_recursion",
+      "input": "def f(n):\n    return f(n - 1)\n",
+      "expect_present": "PY_DIRECT_RECURSION"
+    },
+    {
+      "name": "iterative_loop",
+      "input": "def f(n):\n    while n > 0:\n        n -= 1\n",
+      "expect_absent": "PY_DIRECT_RECURSION"
+    }
+  ]
+}
