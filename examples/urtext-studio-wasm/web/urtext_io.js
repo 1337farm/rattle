@@ -44,6 +44,7 @@
   }
 
   function pitchParts(p) {
+    if (!p || typeof p !== 'object') return { step: 'C', alter: 0, octave: 4, midi: 60 };
     const step = (p.letter || p.step || 'C').toUpperCase();
     const octave = typeof p.octave === 'number' ? p.octave : (typeof p.oct === 'number' ? p.oct : 4);
     let alter = 0;
@@ -138,10 +139,11 @@
           out.push(`        <clef><sign>${clefSign}</sign><line>${clefLine}</line></clef>`);
           out.push('      </attributes>');
         }
-        const evs = v.voice.measures[m] || [];
+        const evs = Array.isArray(v.voice.measures[m]) ? v.voice.measures[m] : [];
         for (const ev of evs) {
-          if (ev.isSpacer) continue;
-          const durTicks = Math.max(1, Math.round((ev.beats || 1) * divisions));
+          if (!ev || ev.isSpacer) continue;
+          const rawBeats = Number.isFinite(ev.beats) && ev.beats > 0 ? ev.beats : 1;
+          const durTicks = Math.max(1, Math.round(rawBeats * divisions));
           const xmlType = DUR_TO_XML_TYPE[ev.baseDur] || 'quarter';
           const dots = ev.dotCount || 0;
           if (ev.isRest || !ev.pitches || ev.pitches.length === 0) {
