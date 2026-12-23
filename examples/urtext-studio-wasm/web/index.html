@@ -2900,6 +2900,20 @@ V2:
   const HEAD_HALF  = { a: 0.665, b: 0.475, xMax: 0.642, yTan: -0.116 };
   const HEAD_WHOLE = { rx: 0.78, ry: 0.48 };
 
+  const ACC_SHARP_D = 'M -0.24 -1.10 h 0.11 v 2.26 h -0.11 Z M 0.14 -1.20 h 0.11 v 2.26 h -0.11 Z M -0.42 -0.22 L 0.42 -0.50 L 0.42 -0.20 L -0.42 0.08 Z M -0.42 0.44 L 0.42 0.16 L 0.42 0.46 L -0.42 0.74 Z';
+  const ACC_FLAT_D = 'M -0.30 -1.42 L -0.16 -1.42 L -0.16 -0.16 C 0.04 -0.38, 0.38 -0.32, 0.40 0.04 C 0.42 0.42, 0.04 0.74, -0.30 0.98 Z M -0.16 0.04 L -0.16 0.68 C 0.02 0.52, 0.18 0.32, 0.16 0.08 C 0.14 -0.10, -0.02 -0.10, -0.16 0.04 Z';
+  const ACC_NAT_D = 'M -0.24 -1.16 h 0.11 v 1.66 h -0.11 Z M 0.13 -0.50 h 0.11 v 1.66 h -0.11 Z M -0.24 -0.22 L 0.24 -0.48 L 0.24 -0.20 L -0.24 0.06 Z M -0.24 0.32 L 0.24 0.06 L 0.24 0.34 L -0.24 0.60 Z';
+  const ACC_DBL_SHARP_D = 'M -0.42 -0.42 L -0.14 -0.42 L 0 -0.16 L 0.14 -0.42 L 0.42 -0.42 L 0.42 -0.14 L 0.16 0 L 0.42 0.14 L 0.42 0.42 L 0.14 0.42 L 0 0.16 L -0.14 0.42 L -0.42 0.42 L -0.42 0.14 L -0.16 0 L -0.42 -0.14 Z';
+  const ACC_DBL_FLAT_D = 'M -0.26 -1.36 L -0.13 -1.36 L -0.13 -0.16 C 0.04 -0.36, 0.34 -0.30, 0.36 0.04 C 0.38 0.40, 0.04 0.68, -0.26 0.92 Z M -0.13 0.04 L -0.13 0.64 C 0.02 0.48, 0.16 0.30, 0.14 0.08 C 0.12 -0.08, -0.02 -0.08, -0.13 0.04 Z';
+  const NH_WHOLE_D = 'M 0 -0.48 C 0.46 -0.48, 0.78 -0.26, 0.78 0 C 0.78 0.26, 0.46 0.48, 0 0.48 C -0.46 0.48, -0.78 0.26, -0.78 0 C -0.78 -0.26, -0.46 -0.48, 0 -0.48 Z M -0.14 -0.34 C 0.12 -0.42, 0.40 -0.22, 0.38 0.04 C 0.36 0.30, 0.08 0.42, -0.18 0.30 C -0.42 0.18, -0.40 -0.24, -0.14 -0.34 Z';
+  const NH_HALF_D = 'M 0 -0.475 C 0.39 -0.475, 0.665 -0.26, 0.665 0 C 0.665 0.26, 0.39 0.475, 0 0.475 C -0.39 0.475, -0.665 0.26, -0.665 0 C -0.665 -0.26, -0.39 -0.475, 0 -0.475 Z M 0.025 -0.240 C -0.265 -0.220, -0.475 -0.070, -0.468 0.050 C -0.462 0.170, -0.240 0.260, -0.025 0.240 C 0.265 0.220, 0.475 0.070, 0.468 -0.050 C 0.462 -0.170, 0.240 -0.260, 0.025 -0.240 Z';
+  const FLAG_D_8  = 'M 0 0 C 0.18 0.46, 0.90 0.84, 0.94 1.60 C 0.96 2.02, 0.76 2.40, 0.52 2.66 C 0.64 2.28, 0.74 1.94, 0.66 1.54 C 0.58 1.06, 0.20 0.76, 0 0.54 Z';
+  const FLAG_D_16 = FLAG_D_8  + ' M 0 0.74 C 0.18 1.18, 0.86 1.54, 0.90 2.26 C 0.92 2.62, 0.74 2.94, 0.54 3.16 C 0.64 2.82, 0.72 2.52, 0.64 2.18 C 0.56 1.74, 0.20 1.46, 0 1.24 Z';
+  const FLAG_D_32 = FLAG_D_16 + ' M 0 1.44 C 0.18 1.88, 0.84 2.24, 0.88 2.92 C 0.90 3.26, 0.72 3.56, 0.52 3.76 C 0.62 3.44, 0.70 3.14, 0.62 2.82 C 0.54 2.40, 0.20 2.12, 0 1.92 Z';
+  const FLAG_D_64 = FLAG_D_32 + ' M 0 2.12 C 0.18 2.54, 0.82 2.88, 0.86 3.54 C 0.88 3.86, 0.70 4.14, 0.52 4.32 C 0.62 4.02, 0.68 3.74, 0.60 3.44 C 0.52 3.04, 0.20 2.78, 0 2.58 Z';
+  const REST_4_D  = 'M -0.16 -1.42 L 0.36 -0.70 C 0.10 -0.44, -0.06 -0.18, 0.06 0.06 L 0.42 0.54 C 0.14 0.42, -0.12 0.50, -0.16 0.72 C -0.20 0.96, -0.02 1.18, 0.20 1.36 L 0.10 1.48 C -0.26 1.26, -0.52 0.92, -0.42 0.54 C -0.34 0.22, -0.06 0.12, 0.14 0.20 L -0.32 -0.40 C -0.06 -0.68, 0.08 -0.98, -0.26 -1.32 Z';
+  const REST_8_D  = 'M 0.32 -0.78 L -0.16 1.08 L -0.34 1.08 L 0.12 -0.54 C -0.06 -0.42, -0.26 -0.40, -0.40 -0.54 C -0.54 -0.68, -0.50 -0.92, -0.30 -1.00 C -0.12 -1.08, 0.06 -0.92, 0.06 -0.72 C 0.18 -0.72, 0.26 -0.76, 0.32 -0.78 Z';
+  const REST_16_D = 'M 0.42 -0.94 L -0.26 1.56 L -0.44 1.56 L 0.00 -0.04 C -0.16 0.08, -0.38 0.08, -0.50 -0.06 C -0.64 -0.20, -0.60 -0.44, -0.42 -0.52 C -0.22 -0.60, -0.06 -0.44, -0.06 -0.24 C 0.04 -0.24, 0.12 -0.28, 0.16 -0.30 L 0.24 -0.66 C 0.06 -0.54, -0.16 -0.54, -0.28 -0.68 C -0.42 -0.80, -0.38 -1.04, -0.18 -1.12 C 0.00 -1.20, 0.18 -1.04, 0.18 -0.86 C 0.28 -0.86, 0.36 -0.90, 0.42 -0.94 Z';
   const GLYPHS = {
     // 1. Refined Hand-Engraved Treble G-Clef (origin: xLeft, yStaffTop; octaveShift = -1 for 8vb, +1 for 8va)
     trebleClef(g, xLeft, yStaffTop, ink, octaveShift = false) {
@@ -3035,91 +3049,51 @@ V2:
       }, grp);
     },
 
-    // 4. All 5 Calligraphic Accidentals in `sp`
+    // 4. All 5 Calligraphic Accidentals in `sp` (Wave 99: flattened single-path glyphs, zero <g> wrappers)
     accidental(g, type, x, y, ink) {
-      const grp = el('g', { transform: `translate(${f3(x)}, ${f3(y)})` }, g);
-      if (type === 1) { // Sharp
-        el('rect', { x: -0.24, y: -1.10, width: 0.11, height: 2.26, fill: ink }, grp);
-        el('rect', { x:  0.14, y: -1.20, width: 0.11, height: 2.26, fill: ink }, grp);
-        el('polygon', { points: '-0.42,-0.22 0.42,-0.50 0.42,-0.20 -0.42,0.08', fill: ink }, grp);
-        el('polygon', { points: '-0.42,0.44 0.42,0.16 0.42,0.46 -0.42,0.74', fill: ink }, grp);
-      } else if (type === -1) { // Flat
-        el('path', {
-          d: `M -0.30 -1.42 L -0.16 -1.42 L -0.16 -0.16
-              C 0.04 -0.38, 0.38 -0.32, 0.40 0.04
-              C 0.42 0.42, 0.04 0.74, -0.30 0.98 Z
-              M -0.16 0.04 L -0.16 0.68
-              C 0.02 0.52, 0.18 0.32, 0.16 0.08
-              C 0.14 -0.10, -0.02 -0.10, -0.16 0.04 Z`,
-          fill: ink, 'fill-rule': 'evenodd'
-        }, grp);
-      } else if (type === 0) { // Natural
-        el('rect', { x: -0.24, y: -1.16, width: 0.11, height: 1.66, fill: ink }, grp);
-        el('rect', { x:  0.13, y: -0.50, width: 0.11, height: 1.66, fill: ink }, grp);
-        el('polygon', { points: '-0.24,-0.22 0.24,-0.48 0.24,-0.20 -0.24,0.06', fill: ink }, grp);
-        el('polygon', { points: '-0.24,0.32 0.24,0.06 0.24,0.34 -0.24,0.60', fill: ink }, grp);
-      } else if (type === 2) { // Double Sharp
-        el('path', {
-          d: `M -0.42 -0.42 L -0.14 -0.42 L 0 -0.16 L 0.14 -0.42 L 0.42 -0.42 L 0.42 -0.14
-              L 0.16 0 L 0.42 0.14 L 0.42 0.42 L 0.14 0.42 L 0 0.16 L -0.14 0.42
-              L -0.42 0.42 L -0.42 0.14 L -0.16 0 L -0.42 -0.14 Z`,
-          fill: ink
-        }, grp);
-      } else if (type === -2) { // Double Flat
-        for (const dx of [-0.26, 0.22]) {
-          el('path', {
-            transform: `translate(${dx}, 0)`,
-            d: `M -0.26 -1.36 L -0.13 -1.36 L -0.13 -0.16
-                C 0.04 -0.36, 0.34 -0.30, 0.36 0.04
-                C 0.38 0.40, 0.04 0.68, -0.26 0.92 Z
-                M -0.13 0.04 L -0.13 0.64
-                C 0.02 0.48, 0.16 0.30, 0.14 0.08
-                C 0.12 -0.08, -0.02 -0.08, -0.13 0.04 Z`,
-            fill: ink, 'fill-rule': 'evenodd'
-          }, grp);
-        }
+      if (type === 1) {
+        el('path', { transform: `translate(${f3(x)}, ${f3(y)})`, d: ACC_SHARP_D, fill: ink, 'fill-rule': 'nonzero' }, g);
+      } else if (type === -1) {
+        el('path', { transform: `translate(${f3(x)}, ${f3(y)})`, d: ACC_FLAT_D, fill: ink, 'fill-rule': 'evenodd' }, g);
+      } else if (type === 0) {
+        el('path', { transform: `translate(${f3(x)}, ${f3(y)})`, d: ACC_NAT_D, fill: ink, 'fill-rule': 'nonzero' }, g);
+      } else if (type === 2) {
+        el('path', { transform: `translate(${f3(x)}, ${f3(y)})`, d: ACC_DBL_SHARP_D, fill: ink }, g);
+      } else if (type === -2) {
+        el('path', { transform: `translate(${f3(x - 0.26)}, ${f3(y)})`, d: ACC_DBL_FLAT_D, fill: ink, 'fill-rule': 'evenodd' }, g);
+        el('path', { transform: `translate(${f3(x + 0.22)}, ${f3(y)})`, d: ACC_DBL_FLAT_D, fill: ink, 'fill-rule': 'evenodd' }, g);
       }
     },
 
-    // 5. Mathematically Exact Tilted Noteheads (Solid, Hollow Half, Whole)
+    // 5. Mathematically Exact Tilted Noteheads (Wave 99: direct transform on shape, zero <g> wrapper for dur >= 1)
     notehead(g, baseDur, x, y, ink) {
-      const grp = el('g', { transform: `translate(${f3(x)}, ${f3(y)})` }, g);
       if (baseDur === 0) {
         // Breve (double whole note): whole notehead flanked by Gould double vertical bars
-        grp.setAttribute('data-notehead', 'breve');
-        el('path', {
-          class: 'notehead-shape',
-          d: `M 0 -0.48 C 0.46 -0.48, 0.78 -0.26, 0.78 0 C 0.78 0.26, 0.46 0.48, 0 0.48 C -0.46 0.48, -0.78 0.26, -0.78 0 C -0.78 -0.26, -0.46 -0.48, 0 -0.48 Z
-              M -0.14 -0.34 C 0.12 -0.42, 0.40 -0.22, 0.38 0.04 C 0.36 0.30, 0.08 0.42, -0.18 0.30 C -0.42 0.18, -0.40 -0.24, -0.14 -0.34 Z`,
-          fill: ink, 'fill-rule': 'evenodd'
-        }, grp);
+        const grp = el('g', { transform: `translate(${f3(x)}, ${f3(y)})`, 'data-notehead': 'breve' }, g);
+        el('path', { class: 'notehead-shape', d: NH_WHOLE_D, fill: ink, 'fill-rule': 'evenodd' }, grp);
         el('rect', { x: -1.02, y: -0.74, width: 0.14, height: 1.48, fill: ink }, grp);
         el('rect', { x: 0.88, y: -0.74, width: 0.14, height: 1.48, fill: ink }, grp);
       } else if (baseDur === 1) {
-        // Whole note: rx = 0.78, ry = 0.48 with tilted (+22 deg) inner oval cutout
         el('path', {
           class: 'notehead-shape',
-          d: `M 0 -0.48 C 0.46 -0.48, 0.78 -0.26, 0.78 0 C 0.78 0.26, 0.46 0.48, 0 0.48 C -0.46 0.48, -0.78 0.26, -0.78 0 C -0.78 -0.26, -0.46 -0.48, 0 -0.48 Z
-              M -0.14 -0.34 C 0.12 -0.42, 0.40 -0.22, 0.38 0.04 C 0.36 0.30, 0.08 0.42, -0.18 0.30 C -0.42 0.18, -0.40 -0.24, -0.14 -0.34 Z`,
+          transform: `translate(${f3(x)}, ${f3(y)})`,
+          d: NH_WHOLE_D,
           fill: ink, 'fill-rule': 'evenodd'
-        }, grp);
+        }, g);
       } else if (baseDur === 2) {
-        // Hollow half note: outer a=0.665, b=0.475 @ -22 deg; inner a=0.48, b=0.24 @ -28 deg
         el('path', {
           class: 'notehead-shape',
-          transform: 'rotate(-22)',
-          d: `M 0 -0.475 C 0.39 -0.475, 0.665 -0.26, 0.665 0 C 0.665 0.26, 0.39 0.475, 0 0.475 C -0.39 0.475, -0.665 0.26, -0.665 0 C -0.665 -0.26, -0.39 -0.475, 0 -0.475 Z
-              M 0.025 -0.240 C -0.265 -0.220, -0.475 -0.070, -0.468 0.050 C -0.462 0.170, -0.240 0.260, -0.025 0.240 C 0.265 0.220, 0.475 0.070, 0.468 -0.050 C 0.462 -0.170, 0.240 -0.260, 0.025 -0.240 Z`,
+          transform: `translate(${f3(x)}, ${f3(y)}) rotate(-22)`,
+          d: NH_HALF_D,
           fill: ink, 'fill-rule': 'evenodd'
-        }, grp);
+        }, g);
       } else {
-        // Solid notehead: a = 0.635, b = 0.455 @ -22 deg
         el('ellipse', {
           class: 'notehead-shape',
           cx: 0, cy: 0, rx: HEAD_SOLID.a, ry: HEAD_SOLID.b,
-          transform: 'rotate(-22)',
+          transform: `translate(${f3(x)}, ${f3(y)}) rotate(-22)`,
           fill: ink
-        }, grp);
+        }, g);
       }
     },
 
@@ -3156,97 +3130,45 @@ V2:
       }
     },
 
-    // 7. Refined Calligraphic Flags (8th, 16th) anchored cleanly to outer stem tip
+    // 7. Refined Calligraphic Flags (Wave 99: merged single <path>, zero <g> wrapper)
     flag(g, baseDur, stemDir, xOut, tipY, sw, ink) {
-      // stemDir = -1 (UP) -> flag hangs downward (+y) from right edge
-      // stemDir = +1 (DOWN) -> flag sweeps upward (-y) from right side of left stem
       const xBase = stemDir === -1 ? (xOut - sw) : xOut;
       const syScale = stemDir === -1 ? 1 : -1;
-      const grp = el('g', {
-        transform: `translate(${f3(xBase)}, ${f3(tipY)}) scale(1, ${syScale})`
-      }, g);
+      const d = baseDur >= 64 ? FLAG_D_64 : baseDur >= 32 ? FLAG_D_32 : baseDur >= 16 ? FLAG_D_16 : FLAG_D_8;
       el('path', {
-        d: `M 0 0 C 0.18 0.46, 0.90 0.84, 0.94 1.60 C 0.96 2.02, 0.76 2.40, 0.52 2.66
-            C 0.64 2.28, 0.74 1.94, 0.66 1.54 C 0.58 1.06, 0.20 0.76, 0 0.54 Z`,
+        transform: `translate(${f3(xBase)}, ${f3(tipY)}) scale(1, ${syScale})`,
+        d,
         fill: ink, 'fill-rule': 'nonzero'
-      }, grp);
-      if (baseDur >= 16) {
-        el('path', {
-          d: `M 0 0.74 C 0.18 1.18, 0.86 1.54, 0.90 2.26 C 0.92 2.62, 0.74 2.94, 0.54 3.16
-              C 0.64 2.82, 0.72 2.52, 0.64 2.18 C 0.56 1.74, 0.20 1.46, 0 1.24 Z`,
-          fill: ink, 'fill-rule': 'nonzero'
-        }, grp);
-      }
-      if (baseDur >= 32) {
-        el('path', {
-          d: `M 0 1.44 C 0.18 1.88, 0.84 2.24, 0.88 2.92 C 0.90 3.26, 0.72 3.56, 0.52 3.76
-              C 0.62 3.44, 0.70 3.14, 0.62 2.82 C 0.54 2.40, 0.20 2.12, 0 1.92 Z`,
-          fill: ink, 'fill-rule': 'nonzero'
-        }, grp);
-      }
-      if (baseDur >= 64) {
-        el('path', {
-          d: `M 0 2.12 C 0.18 2.54, 0.82 2.88, 0.86 3.54 C 0.88 3.86, 0.70 4.14, 0.52 4.32
-              C 0.62 4.02, 0.68 3.74, 0.60 3.44 C 0.52 3.04, 0.20 2.78, 0 2.58 Z`,
-          fill: ink, 'fill-rule': 'nonzero'
-        }, grp);
-      }
+      }, g);
     },
 
-    // 8. Refined Calligraphic Rests in `sp`
+    // 8. Refined Calligraphic Rests in `sp` (Wave 99: direct placement, zero <g> wrapper)
     rest(g, baseDur, x, staffTop, ink, dotCount = 0) {
       const midY = staffTop + 2.0;
-      const grp = el('g', { transform: `translate(${f3(x)}, ${f3(midY)})` }, g);
       if (baseDur === 0) {
-        el('rect', { x: -0.34, y: -1.0, width: 0.68, height: 1.0, fill: ink, 'data-rest': 'breve' }, grp);
+        el('rect', { x: f3(x - 0.34), y: f3(midY - 1.0), width: 0.68, height: 1.0, fill: ink, 'data-rest': 'breve' }, g);
       } else if (baseDur === 1) {
-        el('rect', { x: -0.56, y: -1.0, width: 1.12, height: 0.46, fill: ink }, grp);
+        el('rect', { x: f3(x - 0.56), y: f3(midY - 1.0), width: 1.12, height: 0.46, fill: ink }, g);
       } else if (baseDur === 2) {
-        el('rect', { x: -0.56, y: -0.46, width: 1.12, height: 0.46, fill: ink }, grp);
+        el('rect', { x: f3(x - 0.56), y: f3(midY - 0.46), width: 1.12, height: 0.46, fill: ink }, g);
       } else if (baseDur === 4) {
-        el('path', {
-          d: `M -0.16 -1.42 L 0.36 -0.70 C 0.10 -0.44, -0.06 -0.18, 0.06 0.06
-              L 0.42 0.54 C 0.14 0.42, -0.12 0.50, -0.16 0.72
-              C -0.20 0.96, -0.02 1.18, 0.20 1.36 L 0.10 1.48
-              C -0.26 1.26, -0.52 0.92, -0.42 0.54 C -0.34 0.22, -0.06 0.12, 0.14 0.20
-              L -0.32 -0.40 C -0.06 -0.68, 0.08 -0.98, -0.26 -1.32 Z`,
-          fill: ink, 'fill-rule': 'nonzero'
-        }, grp);
+        el('path', { transform: `translate(${f3(x)}, ${f3(midY)})`, d: REST_4_D, fill: ink, 'fill-rule': 'nonzero' }, g);
       } else if (baseDur === 8) {
-        el('path', {
-          d: `M 0.32 -0.78 L -0.16 1.08 L -0.34 1.08 L 0.12 -0.54
-              C -0.06 -0.42, -0.26 -0.40, -0.40 -0.54
-              C -0.54 -0.68, -0.50 -0.92, -0.30 -1.00
-              C -0.12 -1.08, 0.06 -0.92, 0.06 -0.72
-              C 0.18 -0.72, 0.26 -0.76, 0.32 -0.78 Z`,
-          fill: ink, 'fill-rule': 'nonzero'
-        }, grp);
+        el('path', { transform: `translate(${f3(x)}, ${f3(midY)})`, d: REST_8_D, fill: ink, 'fill-rule': 'nonzero' }, g);
       } else {
-        el('path', {
-          d: `M 0.42 -0.94 L -0.26 1.56 L -0.44 1.56 L 0.00 -0.04
-              C -0.16 0.08, -0.38 0.08, -0.50 -0.06
-              C -0.64 -0.20, -0.60 -0.44, -0.42 -0.52
-              C -0.22 -0.60, -0.06 -0.44, -0.06 -0.24
-              C 0.04 -0.24, 0.12 -0.28, 0.16 -0.30
-              L 0.24 -0.66
-              C 0.06 -0.54, -0.16 -0.54, -0.28 -0.68
-              C -0.42 -0.80, -0.38 -1.04, -0.18 -1.12
-              C 0.00 -1.20, 0.18 -1.04, 0.18 -0.86
-              C 0.28 -0.86, 0.36 -0.90, 0.42 -0.94 Z`,
-          fill: ink, 'fill-rule': 'nonzero'
-        }, grp);
+        el('path', { transform: `translate(${f3(x)}, ${f3(midY)})`, d: REST_16_D, fill: ink, 'fill-rule': 'nonzero' }, g);
       }
       if (baseDur >= 32) {
-        el('circle', { cx: -0.44, cy: 0.72, r: 0.24, fill: ink }, grp);
-        el('line', { x1: -0.42, y1: 0.72, x2: 0.04, y2: 0.54, stroke: ink, 'stroke-width': 0.16 }, grp);
+        el('circle', { cx: f3(x - 0.44), cy: f3(midY + 0.72), r: 0.24, fill: ink }, g);
+        el('line', { x1: f3(x - 0.42), y1: f3(midY + 0.72), x2: f3(x + 0.04), y2: f3(midY + 0.54), stroke: ink, 'stroke-width': 0.16 }, g);
       }
       if (baseDur >= 64) {
-        el('circle', { cx: -0.54, cy: 1.38, r: 0.22, fill: ink }, grp);
-        el('line', { x1: -0.52, y1: 1.38, x2: -0.08, y2: 1.22, stroke: ink, 'stroke-width': 0.15 }, grp);
+        el('circle', { cx: f3(x - 0.54), cy: f3(midY + 1.38), r: 0.22, fill: ink }, g);
+        el('line', { x1: f3(x - 0.52), y1: f3(midY + 1.38), x2: f3(x - 0.08), y2: f3(midY + 1.22), stroke: ink, 'stroke-width': 0.15 }, g);
       }
       const nDots = typeof dotCount === 'number' ? dotCount : (dotCount ? 1 : 0);
       for (let di = 0; di < nDots; di++) {
-        el('circle', { cx: f3(0.92 + di * 0.48), cy: -0.5, r: 0.175, fill: ink }, grp);
+        el('circle', { cx: f3(x + 0.92 + di * 0.48), cy: f3(midY - 0.5), r: 0.175, fill: ink }, g);
       }
     },
 

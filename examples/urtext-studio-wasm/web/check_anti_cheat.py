@@ -574,7 +574,7 @@ V1:
 
         # M5: Key-signature change sensitivity (key: C -> key: D changes SVG geometry while preserving note count)
         r_key_d = render_dsl_and_inspect(cdp, base_dsl.replace("key: C", "key: D"))
-        if not r_key_d.get("ok") or r_key_d["noteCount"] != r_base["noteCount"] or r_key_d["polygons"] <= r_base["polygons"]:
+        if not r_key_d.get("ok") or r_key_d["noteCount"] != r_base["noteCount"] or (r_key_d["polygons"] + r_key_d["paths"]) <= (r_base["polygons"] + r_base["paths"]):
             failures.append(f"META[keysig_sensitivity]: base_paths={r_base.get('paths')} keyD={r_key_d}")
         else:
             print("[META] Key-signature sensitivity (C -> D preserves notes, updates key sig): PASS")
