@@ -29,9 +29,9 @@
     "total_matrix_runs": 1818,
     "dom_assertions": 66,
     "internal_logic_tests": 44,
-    "anti_cheat_verifier": "check_anti_cheat.py (static + 150 fuzz across 16 families w/ getBBox overflow check + 16 metamorphic + deterministic idempotency)",
+    "anti_cheat_verifier": "check_anti_cheat.py (static + 150 fuzz across 16 families w/ getBBox overflow check + 24 metamorphic + deterministic idempotency)",
     "master_runner": "run_all_done.py (14-layer certification gate emitting parity_report.json)",
-    "visual_quality_gate": "check_visual_quality.py (34 live headless Chrome SVG getBBox scenarios)"
+    "visual_quality_gate": "check_visual_quality.py (35 live headless Chrome SVG getBBox scenarios)"
   },
   "categories": [
     {
@@ -498,7 +498,7 @@
       ]
     },
     {
-      "domain": "Wave 29: Gould 100% \u2014 Ch.10 nested tuplets, Ch.14 harp enharmonics, Ch.19 divisi/unis & transposing parts, Ch.20 time brackets & V.S. turn cues",
+      "domain": "Wave 29: Gould 100% — Ch.10 nested tuplets, Ch.14 harp enharmonics, Ch.19 divisi/unis & transposing parts, Ch.20 time brackets & V.S. turn cues",
       "lp_ref": "tuplet-nest.ly, harp-pedal.ly, divisi.ly, transposition.ly, time-bracket.ly",
       "gould": "p.206, 351, 488, 512, 521, 643",
       "status": "covered",

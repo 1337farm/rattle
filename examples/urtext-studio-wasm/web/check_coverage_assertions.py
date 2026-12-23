@@ -88,6 +88,7 @@ LIVE_ASSERTIONS = [
     ("harp_enh", "w29_ch14_harp_reflow_enh", "document.querySelectorAll(\"#score-viewport svg [data-harp-enh]\").length >= 1", "Ch.14 harp enharmonic indicator"),
     ("divisi_trans", "w29_ch19_divisi_transpose", "document.querySelectorAll(\"#score-viewport svg [data-divisi]\").length >= 1 && document.querySelectorAll(\"#score-viewport svg [data-trans-part]\").length >= 2", "Ch.19 divisi & transposing part badges"),
     ("time_bracket_vs", "w29_ch20_time_bracket_vs", "document.querySelectorAll(\"#score-viewport svg [data-time-bracket='5s']\").length >= 1 && document.querySelectorAll(\"#score-viewport svg [data-page-turn='VS']\").length >= 1", "Ch.20 time bracket & V.S. turn cue"),
+    ("lp226_articulations", "w30_lp226_articulations", "['rtie','arpUp','arpDown','snap','sferm','lferm'].every(a => document.querySelectorAll(`#score-viewport svg [data-articulation='${a}']`).length >= 1)", "Wave 30 LilyPond v2.26 articulations (rtie/arpUp/arpDown/snap/sferm/lferm)"),
 ]
 
 

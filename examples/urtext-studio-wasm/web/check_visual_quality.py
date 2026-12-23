@@ -65,6 +65,7 @@ VISUAL_SCENARIOS = [
     ("w29_ch14_harp_reflow_enh", {"henh": "[data-harp-enh]"}),
     ("w29_ch19_divisi_transpose", {"divisi": "[data-divisi]", "trans": "[data-trans-part]"}),
     ("w29_ch20_time_bracket_vs", {"tbr": "[data-time-bracket='5s']", "vs": "[data-page-turn='VS']", "divisi": "[data-divisi]"}),
+    ("w30_lp226_articulations", {"rtie": "[data-articulation='rtie']", "arpUp": "[data-articulation='arpUp']", "arpDown": "[data-articulation='arpDown']", "snap": "[data-articulation='snap']", "sferm": "[data-articulation='sferm']", "lferm": "[data-articulation='lferm']"}),
 ]
 
 
