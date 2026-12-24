@@ -2478,12 +2478,10 @@
               maxMarkY = yStaff2 - 0.5;
               tryBidirectional = true;
             } else {
-              const dynLeadX = dm.dynamic && dm.dynamic.length > 2 ? 0.85 : 0.72;
-              const dynTargetX = dm.colX - dynLeadX;
               const sNotes = renderedNotesByStaff.get(`${sysIdx}_${dm.staffIdx}`) || [];
               let localBot = dm.sy + staffH + 1.35;
               for (const nb of sNotes) {
-                if (Math.abs(nb.x - dynTargetX) <= 1.8) localBot = Math.max(localBot, nb.fullMaxY + 1.05);
+                if (Math.abs(nb.x - dm.colX) <= 1.8) localBot = Math.max(localBot, nb.fullMaxY + 1.05);
               }
               preferredMarkY = Math.max(dm.sy + staffH + 1.75, localBot);
               minMarkY = dm.sy + staffH + 1.15;
@@ -3549,8 +3547,7 @@
         const pg = pageGuards[task.pageIdx];
         const { dm } = task;
         let markY = task.preferredMarkY;
-        const dynLeadX = dm.dynamic && dm.dynamic.length > 2 ? 0.85 : 0.72;
-        const baseDynX = dm.dynamic ? (dm.colX - dynLeadX) : dm.colX;
+        const baseDynX = dm.colX;
         let dynX = baseDynX;
         if (dm.dynamic) {
           let res = pg.resolveTextY(dm.dynamic, dynX, task.preferredMarkY, 1.55, 'middle', true, {
