@@ -2400,3 +2400,66 @@ fn test_wave125_json_parser_iterative_edge_cases() {
         assert!(parse_json(bad).is_err(), "expected error for: {bad}");
     }
 }
+
+#[test]
+fn test_wave126_registry_rejects_bad_axis_hash_and_severity() {
+    use super::registry::check_registry;
+    use std::fs;
+    use std::path::PathBuf;
+
+    let base = PathBuf::from(format!("/tmp/rattle_w126_reg_{}", std::process::id()));
+    let write_pack = |axis: &str, hash: &str, sev: &str, rem: &str, expect_key: &str| {
+        let pdir = base.join("packs/languages/sample");
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(pdir.join("fixtures")).expect("mkdir");
+        fs::write(
+            pdir.join("pack.json"),
+            format!(
+                r#"{{"schema":"buildop.pack.v1","id":"languages/sample","axis":"{axis}","version":"1.0.0","license":"LicenseRef-DanielWhite-Mandatory-Attribution-1.0","attribution_url":"https://github.com/1337farm/licensing","extends":[],"proof_refs":[]}}"#
+            ),
+        ).expect("write pack");
+        fs::write(
+            pdir.join("facts.json"),
+            format!(
+                r#"{{"facts":[{{"id":"s.f1","status":"standard","since":"1","exposed_in":["Window"],"cost_class":"c","semantic_hash":"{hash}"}}]}}"#
+            ),
+        ).expect("write facts");
+        fs::write(
+            pdir.join("rules.json"),
+            format!(
+                r#"{{"rules":[{{"code":"S_R1","severity":"{sev}","triggers":["s.f1"],"remediation":"{rem}"}}]}}"#
+            ),
+        ).expect("write rules");
+        fs::write(pdir.join("AGENT.md"), "# sample\n").expect("write agent");
+        fs::write(
+            pdir.join("fixtures/expect.json"),
+            format!(r#"{{"cases":[{{"name":"c1","input":"x",{expect_key}}}]}}"#),
+        ).expect("write fixtures");
+    };
+
+    // Valid baseline passes
+    write_pack("language", "0123456789abcdef", "Warn", "fix it", r#""expect_present":"S_R1""#);
+    assert!(check_registry(&base).is_ok());
+
+    // Invalid axis rejected
+    write_pack("invalid_axis", "0123456789abcdef", "Warn", "fix it", r#""expect_present":"S_R1""#);
+    assert!(check_registry(&base).expect_err("bad axis").contains("axis"));
+
+    // Invalid semantic_hash (uppercase / short) rejected
+    write_pack("language", "0123456789ABCDEF", "Warn", "fix it", r#""expect_present":"S_R1""#);
+    assert!(check_registry(&base).expect_err("bad hash").contains("semantic_hash"));
+
+    // Invalid severity rejected
+    write_pack("language", "0123456789abcdef", "Fatal", "fix it", r#""expect_present":"S_R1""#);
+    assert!(check_registry(&base).expect_err("bad sev").contains("severity"));
+
+    // Empty remediation rejected
+    write_pack("language", "0123456789abcdef", "Warn", "  ", r#""expect_present":"S_R1""#);
+    assert!(check_registry(&base).expect_err("empty rem").contains("remediation"));
+
+    // Missing expect_present/expect_absent rejected
+    write_pack("language", "0123456789abcdef", "Warn", "fix it", r#""note":"none""#);
+    assert!(check_registry(&base).expect_err("missing expect").contains("expect_present"));
+
+    let _ = fs::remove_dir_all(&base);
+}
