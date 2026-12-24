@@ -11,6 +11,8 @@ on:
     branches:
       - feat/wasm-target
     paths:
+      - "examples/urtext-studio-wasm/web/index.html"
+      - "examples/urtext-studio-wasm/web/parity_matrix.json"
       - "examples/urtext-studio-wasm/web/dual_suite/**"
       - "examples/urtext-studio-wasm/web/generate_dual_suite.py"
       - "examples/urtext-studio-wasm/web/compare_svg_engines.py"
