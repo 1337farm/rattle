@@ -522,13 +522,105 @@ fn classify_css_extra_field(name: &str) -> Option<&'static str> {
     }
 }
 
-fn classify_css_direct<'a>(entry: &'a JsonVal, name: &str) -> &'static str {
+fn classify_invalidate_token(tok: &str) -> Option<&'static str> {
+    match tok {
+        "layout" | "reshape" | "border-width" | "inset" | "stroke" | "gap-decorations"
+        | "scrollbar-style" => Some("forced_reflow"),
+        "paint" | "visual-overflow" | "border-visual" | "border-image" | "border-radius"
+        | "border-shape" | "background" | "color" | "currentcolor" | "mask"
+        | "text-decoration" | "border-outline-visited-color" | "outline" | "background-color"
+        | "box-paint-property" | "accent-color" | "clip" | "filter-data" | "scrollbar-color"
+        | "z-index" => Some("paint_invalidation"),
+        "compositing" | "transform-other" | "transform-data" | "transform-property"
+        | "has-transform" | "opacity" | "clip-path" | "blend-mode" => Some("compositor_thread"),
+        _ => None,
+    }
+}
+
+fn best_cost_from_invalidate(arr: &[JsonVal]) -> Option<&'static str> {
+    let mut best: Option<&'static str> = None;
+    let mut best_rank: u8 = 0;
+    for x in arr {
+        if let Some(tok) = x.as_str() {
+            if let Some(c) = classify_invalidate_token(tok) {
+                let r = css_cost_rank(c);
+                if r > best_rank {
+                    best_rank = r;
+                    best = Some(c);
+                }
+            }
+        }
+    }
+    best
+}
+
+fn parse_extra_fields_map(input: &str) -> Result<std::collections::BTreeMap<String, &'static str>, String> {
+    let no_comments = strip_c_comments(input, true)
+        .map_err(|e| format!("extra-fields-json5: {e}"))?;
+    let no_commas = strip_trailing_commas(&no_comments);
+    let clean = quote_json5_keys(&no_commas);
+    let root = parse_json(&clean).map_err(|e| format!("extra-fields-json5: {e}"))?;
+
+    let items = match &root {
+        JsonVal::Arr(a) => a.as_slice(),
+        JsonVal::Obj(_) => match root.get("data") {
+            Some(JsonVal::Arr(a)) => a.as_slice(),
+            _ => return Ok(std::collections::BTreeMap::new()),
+        },
+        _ => return Ok(std::collections::BTreeMap::new()),
+    };
+
+    let mut map = std::collections::BTreeMap::new();
+    for entry in items {
+        let Some(name) = jstr(entry, "name") else {
+            continue;
+        };
+        if let Some(inv) = entry.get("invalidate").and_then(|v| v.as_arr()) {
+            if let Some(cost) = best_cost_from_invalidate(inv) {
+                map.insert(name.to_owned(), cost);
+            }
+        }
+    }
+    Ok(map)
+}
+
+fn classify_stored_on_extra_field(
+    entry: &JsonVal,
+    extra_map: &std::collections::BTreeMap<String, &'static str>,
+) -> Option<&'static str> {
+    let mut best: Option<&'static str> = None;
+    let mut best_rank: u8 = 0;
+    match entry.get("stored_on_extra_field") {
+        Some(JsonVal::Str(s)) => {
+            if let Some(&c) = extra_map.get(s.as_str()) {
+                return Some(c);
+            }
+        }
+        Some(JsonVal::Arr(arr)) => {
+            for item in arr {
+                if let Some(s) = item.as_str() {
+                    if let Some(&c) = extra_map.get(s) {
+                        let r = css_cost_rank(c);
+                        if r > best_rank {
+                            best_rank = r;
+                            best = Some(c);
+                        }
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    best
+}
+
+fn classify_css_direct(
+    entry: &JsonVal,
+    name: &str,
+    extra_map: Option<&std::collections::BTreeMap<String, &'static str>>,
+) -> &'static str {
     let explicit_cost = jstr(entry, "cost_class");
     let inv = entry.get("invalidate").and_then(|v| v.as_arr());
-    let has_inv = |needle: &str| -> bool {
-        inv.map(|arr| arr.iter().any(|x| x.as_str() == Some(needle)))
-            .unwrap_or(false)
-    };
     if jbool(entry, "compositor_only")
         || jbool(entry, "compositor")
         || jbool(entry, "is_compositable")
@@ -536,55 +628,38 @@ fn classify_css_direct<'a>(entry: &'a JsonVal, name: &str) -> &'static str {
         || explicit_cost == Some("compositor_thread")
     {
         "compositor_thread"
-    } else if jbool(entry, "layout_trigger")
-        || explicit_cost == Some("forced_reflow")
-        || has_inv("layout")
-        || has_inv("reshape")
-        || has_inv("border-width")
-        || has_inv("inset")
-        || has_inv("stroke")
-        || has_inv("gap-decorations")
-        || has_inv("scrollbar-style")
-    {
+    } else if jbool(entry, "layout_trigger") || explicit_cost == Some("forced_reflow") {
         "forced_reflow"
     } else if jbool(entry, "paint_trigger")
         || jbool(entry, "paint_only")
         || explicit_cost == Some("paint_invalidation")
-        || has_inv("paint")
-        || has_inv("visual-overflow")
-        || has_inv("border-visual")
-        || has_inv("border-image")
-        || has_inv("border-radius")
-        || has_inv("border-shape")
-        || has_inv("background")
-        || has_inv("color")
-        || has_inv("currentcolor")
-        || has_inv("mask")
-        || has_inv("text-decoration")
-        || has_inv("border-outline-visited-color")
-        || has_inv("outline")
-        || has_inv("background-color")
-        || has_inv("box-paint-property")
-        || has_inv("accent-color")
-        || has_inv("clip")
-        || has_inv("filter-data")
-        || has_inv("scrollbar-color")
-        || has_inv("z-index")
     {
         "paint_invalidation"
-    } else if has_inv("compositing")
-        || has_inv("transform-other")
-        || has_inv("transform-data")
-        || has_inv("transform-property")
-        || has_inv("has-transform")
-        || has_inv("opacity")
-        || has_inv("clip-path")
-        || has_inv("blend-mode")
-    {
-        "compositor_thread"
+    } else if let Some(arr) = inv {
+        if arr.is_empty() {
+            "no_visual_diff"
+        } else if let Some(c) = best_cost_from_invalidate(arr) {
+            c
+        } else if let Some(extra) = classify_css_extra_field(name) {
+            extra
+        } else if let Some(fk) = extra_map.and_then(|m| classify_stored_on_extra_field(entry, m)) {
+            fk
+        } else if jbool(entry, "is_descriptor")
+            || (jbool(entry, "valid_for_page_context")
+                && matches!(entry.get("computable"), Some(JsonVal::Bool(false))))
+        {
+            "descriptor_only"
+        } else {
+            "unspecified"
+        }
     } else if let Some(extra) = classify_css_extra_field(name) {
         extra
-    } else if jbool(entry, "is_descriptor") {
+    } else if let Some(fk) = extra_map.and_then(|m| classify_stored_on_extra_field(entry, m)) {
+        fk
+    } else if jbool(entry, "is_descriptor")
+        || (jbool(entry, "valid_for_page_context")
+            && matches!(entry.get("computable"), Some(JsonVal::Bool(false))))
+    {
         "descriptor_only"
     } else {
         "unspecified"
@@ -592,6 +667,13 @@ fn classify_css_direct<'a>(entry: &'a JsonVal, name: &str) -> &'static str {
 }
 
 fn parse_css_json5(input: &str) -> Result<Vec<IngestedFact>, String> {
+    parse_css_json5_with_extra_fields(input, None)
+}
+
+fn parse_css_json5_with_extra_fields(
+    input: &str,
+    extra_map: Option<&std::collections::BTreeMap<String, &'static str>>,
+) -> Result<Vec<IngestedFact>, String> {
     let no_comments = strip_c_comments(input, true)
         .map_err(|e| format!("css-json5: {e}"))?;
     let no_commas = strip_trailing_commas(&no_comments);
@@ -628,7 +710,7 @@ fn parse_css_json5(input: &str) -> Result<Vec<IngestedFact>, String> {
         if prop.is_empty() {
             continue;
         }
-        let cost = classify_css_direct(entry, name);
+        let cost = classify_css_direct(entry, name, extra_map);
         let status = if jstr(entry, "status") == Some("deprecated") {
             "deprecated"
         } else if jstr(entry, "runtime_flag").is_some() {
@@ -654,10 +736,6 @@ fn parse_css_json5(input: &str) -> Result<Vec<IngestedFact>, String> {
         metas.push(CssMeta { prop, status, cost, refs, lpg_name, longhands });
     }
 
-    // Bounded fixed-point resolution over relational links:
-    // alias_for / surrogate_for / visited_property_for / alternative_of,
-    // logical_property_group peers (+ shorthand named by group), and `longhands`.
-    // Cycle-safe and strictly monotonic (never downgrades an already classified property).
     for _pass in 0..8 {
         let mut changed = false;
         let len = metas.len();
@@ -942,12 +1020,25 @@ fn expand_pdl_includes(path: &Path, raw: &str) -> Result<String, String> {
 pub fn ingest_spec_file(kind: SpecKind, path: &Path) -> Result<(usize, String), String> {
     let txt = fs::read_to_string(path)
         .map_err(|e| format!("read {}: {e}", path.display()))?;
-    let expanded = if kind == SpecKind::Pdl {
-        expand_pdl_includes(path, &txt)?
+    let facts = if kind == SpecKind::Pdl {
+        let expanded = expand_pdl_includes(path, &txt)?;
+        ingest_spec(kind, &expanded)?
+    } else if kind == SpecKind::CssJson5 {
+        let extra_map = match path.parent().map(|p| p.join("computed_style_extra_fields.json5")) {
+            Some(ep) if ep.is_file() => {
+                let etxt = fs::read_to_string(&ep)
+                    .map_err(|e| format!("read {}: {e}", ep.display()))?;
+                Some(parse_extra_fields_map(&etxt)?)
+            }
+            _ => None,
+        };
+        let mut list = parse_css_json5_with_extra_fields(&txt, extra_map.as_ref())?;
+        list.sort_by(|a, b| a.id.cmp(&b.id));
+        list.dedup_by(|a, b| a.id == b.id);
+        list
     } else {
-        txt
+        ingest_spec(kind, &txt)?
     };
-    let facts = ingest_spec(kind, &expanded)?;
     let count = facts.len();
     Ok((count, render_facts_json(&facts)))
 }

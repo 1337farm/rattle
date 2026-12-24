@@ -11,16 +11,17 @@
       "raw_sha256": "fee709f548ae9f91a1aece91ac23fb0c078ba56d6b24e6996354ea33b17d0491",
       "extra_fields_url": "https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/core/style/computed_style_extra_fields.json5",
       "extra_fields_raw_sha256": "a10ddd3f53287c17ad504d25df2df7d4bd027fc9693367f3343a8ada782555f0",
-      "output_sha256": "78e51f0cbff8d7fe799753333a4b8158f6124175a91b8105a69a1bc4fa3f8890",
+      "output_sha256": "6d01c30755cd34542d223a0d3955eb0db9de7b767377f37dc9d4cbaf123c9c24",
       "fact_count": 837,
       "by_cost_class": {
         "compositor_thread": 30,
-        "descriptor_only": 33,
-        "forced_reflow": 389,
-        "no_visual_diff": 37,
+        "descriptor_only": 34,
+        "forced_reflow": 399,
+        "no_visual_diff": 39,
         "paint_invalidation": 241,
-        "unspecified": 107
-      }
+        "unspecified": 94
+      },
+      "needs_cpp_check_count": 94
     },
     "chromium-cdp-browser.spec.json": {
       "source_url": "https://raw.githubusercontent.com/ChromeDevTools/devtools-protocol/master/pdl/browser_protocol.pdl",

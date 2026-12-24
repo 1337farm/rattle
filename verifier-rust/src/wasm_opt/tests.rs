@@ -3467,3 +3467,31 @@ fn test_wave146_diff_built_specs_independent_fields() {
     assert!(diff.contains(r#""changed_semantic_hash":1"#), "got: {diff}");
     assert!(diff.contains(r#""cost_class_changes":[{"id":"blink.css.foo","from":"paint_invalidation","to":"compositor_thread"}]"#), "got: {diff}");
 }
+
+#[test]
+fn test_wave147_css_relational_lpg_refs_and_no_visual_rank() {
+    use super::spec_ingest::{ingest_spec, SpecKind};
+
+    let json5 = r#"{
+        data: [
+            { name: "margin-left", invalidate: ["layout"], logical_property_group: { name: "margin" } },
+            { name: "margin-inline-start", logical_property_group: { name: "margin" } },
+            { name: "contain-intrinsic-size", invalidate: ["layout"] },
+            { name: "contain-intrinsic-inline-size", logical_property_group: { name: "contain-intrinsic-size" } },
+            { name: "-webkit-writing-mode", surrogate_for: "writing-mode" },
+            { name: "writing-mode", invalidate: ["layout"] },
+            { name: "-internal-visited-fill", visited_property_for: "fill" },
+            { name: "fill", invalidate: ["paint"] },
+            { name: "animation", longhands: ["animation-name", "animation-duration"] },
+            { name: "animation-name" },
+            { name: "animation-duration" },
+        ],
+    }"#;
+    let facts = ingest_spec(SpecKind::CssJson5, json5).expect("wave147 css json5 parse");
+    let by_id = |k: &str| facts.iter().find(|f| f.id == k).map(|f| f.cost_class.as_str());
+    assert_eq!(by_id("blink.css.margin_inline_start"), Some("forced_reflow"));
+    assert_eq!(by_id("blink.css.contain_intrinsic_inline_size"), Some("forced_reflow"));
+    assert_eq!(by_id("blink.css.webkit_writing_mode"), Some("forced_reflow"));
+    assert_eq!(by_id("blink.css.internal_visited_fill"), Some("paint_invalidation"));
+    assert_eq!(by_id("blink.css.animation"), Some("no_visual_diff"));
+}
