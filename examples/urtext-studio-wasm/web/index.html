@@ -3124,7 +3124,7 @@ D3:2.`
   const FLAG_D_16 = FLAG_D_8  + ' M 0 0.74 C 0.18 1.18, 0.86 1.54, 0.90 2.26 C 0.92 2.62, 0.74 2.94, 0.54 3.16 C 0.64 2.82, 0.72 2.52, 0.64 2.18 C 0.56 1.74, 0.20 1.46, 0 1.24 Z';
   const FLAG_D_32 = FLAG_D_16 + ' M 0 1.44 C 0.18 1.88, 0.84 2.24, 0.88 2.92 C 0.90 3.26, 0.72 3.56, 0.52 3.76 C 0.62 3.44, 0.70 3.14, 0.62 2.82 C 0.54 2.40, 0.20 2.12, 0 1.92 Z';
   const FLAG_D_64 = FLAG_D_32 + ' M 0 2.12 C 0.18 2.54, 0.82 2.88, 0.86 3.54 C 0.88 3.86, 0.70 4.14, 0.52 4.32 C 0.62 4.02, 0.68 3.74, 0.60 3.44 C 0.52 3.04, 0.20 2.78, 0 2.58 Z';
-  const REST_4_D  = 'M -0.16 -1.42 L 0.36 -0.70 C 0.10 -0.44, -0.06 -0.18, 0.06 0.06 L 0.42 0.54 C 0.14 0.42, -0.12 0.50, -0.16 0.72 C -0.20 0.96, -0.02 1.18, 0.20 1.36 L 0.10 1.48 C -0.26 1.26, -0.52 0.92, -0.42 0.54 C -0.34 0.22, -0.06 0.12, 0.14 0.20 L -0.32 -0.40 C -0.06 -0.68, 0.08 -0.98, -0.26 -1.32 Z';
+  const REST_4_D  = 'M -0.18 -1.46 L 0.40 -0.70 C 0.18 -0.46, 0.06 -0.20, 0.20 0.04 L 0.50 0.48 C 0.22 0.32, -0.14 0.36, -0.22 0.64 C -0.29 0.90, -0.08 1.16, 0.18 1.36 L 0.08 1.48 C -0.28 1.28, -0.56 0.94, -0.46 0.52 C -0.38 0.22, -0.14 0.12, 0.06 0.18 L -0.36 -0.36 C -0.08 -0.62, 0.04 -0.92, -0.30 -1.34 Z';
   const REST_8_D  = 'M 0.32 -0.78 L -0.16 1.08 L -0.34 1.08 L 0.12 -0.54 C -0.06 -0.42, -0.26 -0.40, -0.40 -0.54 C -0.54 -0.68, -0.50 -0.92, -0.30 -1.00 C -0.12 -1.08, 0.06 -0.92, 0.06 -0.72 C 0.18 -0.72, 0.26 -0.76, 0.32 -0.78 Z';
   const REST_16_D = 'M 0.42 -0.94 L -0.26 1.56 L -0.44 1.56 L 0.00 -0.04 C -0.16 0.08, -0.38 0.08, -0.50 -0.06 C -0.64 -0.20, -0.60 -0.44, -0.42 -0.52 C -0.22 -0.60, -0.06 -0.44, -0.06 -0.24 C 0.04 -0.24, 0.12 -0.28, 0.16 -0.30 L 0.24 -0.66 C 0.06 -0.54, -0.16 -0.54, -0.28 -0.68 C -0.42 -0.80, -0.38 -1.04, -0.18 -1.12 C 0.00 -1.20, 0.18 -1.04, 0.18 -0.86 C 0.28 -0.86, 0.36 -0.90, 0.42 -0.94 Z';
   const GLYPHS = {
@@ -6229,14 +6229,16 @@ D3:2.`
               maxMarkY = yStaff2 - 0.5;
               tryBidirectional = true;
             } else {
+              const dynLeadX = dm.dynamic && dm.dynamic.length > 2 ? 0.85 : 0.72;
+              const dynTargetX = dm.colX - dynLeadX;
               const sNotes = renderedNotesByStaff.get(`${sysIdx}_${dm.staffIdx}`) || [];
-              let localBot = dm.sy + staffH + 1.5;
+              let localBot = dm.sy + staffH + 1.35;
               for (const nb of sNotes) {
-                if (Math.abs(nb.x - dm.colX) <= 3.8) localBot = Math.max(localBot, nb.fullMaxY + 1.65);
+                if (Math.abs(nb.x - dynTargetX) <= 1.8) localBot = Math.max(localBot, nb.fullMaxY + 1.05);
               }
-              preferredMarkY = Math.max(dm.sy + staffH + 2.5, localBot + 0.8);
-              minMarkY = dm.sy + staffH + 1.2;
-              maxMarkY = pageH_sp - 3.0;
+              preferredMarkY = Math.max(dm.sy + staffH + 1.75, localBot);
+              minMarkY = dm.sy + staffH + 1.15;
+              maxMarkY = Math.min(pageH_sp - 3.0, Math.max(dm.sy + staffH + 4.8, localBot + 1.4));
             }
             let dynDir = 1;
             if (dm.hasMultiVerse) {
@@ -7298,15 +7300,17 @@ D3:2.`
         const pg = pageGuards[task.pageIdx];
         const { dm } = task;
         let markY = task.preferredMarkY;
-        let dynX = dm.colX;
+        const dynLeadX = dm.dynamic && dm.dynamic.length > 2 ? 0.85 : 0.72;
+        const baseDynX = dm.dynamic ? (dm.colX - dynLeadX) : dm.colX;
+        let dynX = baseDynX;
         if (dm.dynamic) {
           let res = pg.resolveTextY(dm.dynamic, dynX, task.preferredMarkY, 1.55, 'middle', true, {
             dir: task.dynDir || 1, minY: task.minMarkY, maxY: task.maxMarkY, padSp: 0.35, haloPx: 1,
             tryBidirectional: task.tryBidirectional
           });
           if (res.residualOverlaps > 0) {
-            for (const dx of [0.9, -0.9, 1.35, -1.35, 1.8, -1.8, 2.25]) {
-              const candX = dm.colX + dx;
+            for (const dx of [-0.45, 0.45, -0.9, 0.9, -1.35, 1.35, -1.8, 1.8]) {
+              const candX = baseDynX + dx;
               const cand = pg.resolveTextY(dm.dynamic, candX, task.preferredMarkY, 1.55, 'middle', true, {
                 dir: task.dynDir || 1, minY: task.minMarkY, maxY: task.maxMarkY, padSp: 0.35, haloPx: 1,
                 tryBidirectional: task.tryBidirectional

@@ -2478,14 +2478,16 @@
               maxMarkY = yStaff2 - 0.5;
               tryBidirectional = true;
             } else {
+              const dynLeadX = dm.dynamic && dm.dynamic.length > 2 ? 0.85 : 0.72;
+              const dynTargetX = dm.colX - dynLeadX;
               const sNotes = renderedNotesByStaff.get(`${sysIdx}_${dm.staffIdx}`) || [];
-              let localBot = dm.sy + staffH + 1.5;
+              let localBot = dm.sy + staffH + 1.35;
               for (const nb of sNotes) {
-                if (Math.abs(nb.x - dm.colX) <= 3.8) localBot = Math.max(localBot, nb.fullMaxY + 1.65);
+                if (Math.abs(nb.x - dynTargetX) <= 1.8) localBot = Math.max(localBot, nb.fullMaxY + 1.05);
               }
-              preferredMarkY = Math.max(dm.sy + staffH + 2.5, localBot + 0.8);
-              minMarkY = dm.sy + staffH + 1.2;
-              maxMarkY = pageH_sp - 3.0;
+              preferredMarkY = Math.max(dm.sy + staffH + 1.75, localBot);
+              minMarkY = dm.sy + staffH + 1.15;
+              maxMarkY = Math.min(pageH_sp - 3.0, Math.max(dm.sy + staffH + 4.8, localBot + 1.4));
             }
             let dynDir = 1;
             if (dm.hasMultiVerse) {
@@ -3547,15 +3549,17 @@
         const pg = pageGuards[task.pageIdx];
         const { dm } = task;
         let markY = task.preferredMarkY;
-        let dynX = dm.colX;
+        const dynLeadX = dm.dynamic && dm.dynamic.length > 2 ? 0.85 : 0.72;
+        const baseDynX = dm.dynamic ? (dm.colX - dynLeadX) : dm.colX;
+        let dynX = baseDynX;
         if (dm.dynamic) {
           let res = pg.resolveTextY(dm.dynamic, dynX, task.preferredMarkY, 1.55, 'middle', true, {
             dir: task.dynDir || 1, minY: task.minMarkY, maxY: task.maxMarkY, padSp: 0.35, haloPx: 1,
             tryBidirectional: task.tryBidirectional
           });
           if (res.residualOverlaps > 0) {
-            for (const dx of [0.9, -0.9, 1.35, -1.35, 1.8, -1.8, 2.25]) {
-              const candX = dm.colX + dx;
+            for (const dx of [-0.45, 0.45, -0.9, 0.9, -1.35, 1.35, -1.8, 1.8]) {
+              const candX = baseDynX + dx;
               const cand = pg.resolveTextY(dm.dynamic, candX, task.preferredMarkY, 1.55, 'middle', true, {
                 dir: task.dynDir || 1, minY: task.minMarkY, maxY: task.maxMarkY, padSp: 0.35, haloPx: 1,
                 tryBidirectional: task.tryBidirectional
