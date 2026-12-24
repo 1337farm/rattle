@@ -606,6 +606,24 @@
       ]
     },
     {
+      "domain": "Wave 36: LilyPond v2.26 confirming scenarios (accidentals, arpeggios, barlines, beams, chords, hairpins, lyrics, rests, slurs, ties)",
+      "lp_ref": "accidental-*.ly, arpeggio-*.ly, bar-line-*.ly, beam-*.ly, chord-names-*.ly, hairpin-*.ly, lyric-*.ly, rest-*.ly, slur-*.ly, tie-*.ly",
+      "gould": "Core parity",
+      "status": "covered",
+      "tests": [
+        "w36_accidental_caut_tie_spacing",
+        "w36_arpeggio_down_collision",
+        "w36_barline_caesura_segno_repeat",
+        "w36_beam_collision_grace_rest",
+        "w36_chord_names_rests_grand",
+        "w36_hairpin_clef_rest_barline",
+        "w36_lyric_extender_hyphen_grace",
+        "w36_rest_collision_beam_dir",
+        "w36_slur_script_rest_tie",
+        "w36_tie_chord_trill_grace"
+      ]
+    },
+    {
       "domain": "Explicitly out-of-scope LilyPond-only historical & Guile/Scheme internals",
       "lp_ref": "gregorian, mensural, kievan, guile-scheme-macros",
       "gould": "N/A",
