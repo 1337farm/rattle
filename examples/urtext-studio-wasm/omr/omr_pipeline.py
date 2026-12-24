@@ -653,6 +653,164 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
     return all_notes
 
 
+
+_SHARPS_TO_KEY = {0: "C", 1: "G", 2: "D", 3: "A", 4: "E", 5: "B"}
+_VALID_METERS = {"2/4", "3/4", "4/4", "2/2", "3/2", "3/8", "6/8", "9/8", "12/8"}
+
+
+def _ocr_single_digit(patch_bin_inv: np.ndarray) -> str:
+    """OCR a single digit from an inverted binary crop using Tesseract psm 10."""
+    if pytesseract is None or patch_bin_inv.size == 0:
+        return ""
+    ys, xs = np.where(patch_bin_inv > 0)
+    if len(xs) < 6:
+        return ""
+    x0, x1 = int(xs.min()), int(xs.max()) + 1
+    y0, y1 = int(ys.min()), int(ys.max()) + 1
+    tight = 255 - patch_bin_inv[y0:y1, x0:x1]
+    padded = cv2.copyMakeBorder(tight, 18, 18, 18, 18, cv2.BORDER_CONSTANT, value=255)
+    try:
+        raw = pytesseract.image_to_string(
+            padded,
+            config="--psm 10 -c tessedit_char_whitelist=1234689",
+        ).strip()
+        return raw[0] if raw and raw[0].isdigit() else ""
+    except Exception:
+        return ""
+
+
+def detect_time_signature(no_staff: np.ndarray, staves: List[StaffInfo]) -> Tuple[str, Optional[float]]:
+    """
+    Detect time signature (e.g. '3/4', '4/4', '6/8') on Staff 0 via Tesseract.
+    Returns (meter_str, center_x_or_None).
+    """
+    if not staves:
+        return "4/4", None
+    st = staves[0]
+    sp = st.staff_space
+    h, w = no_staff.shape
+    y0 = max(0, int(round(st.y_lines[0] - 0.15 * sp)))
+    y_mid = int(round(st.y_lines[2]))
+    y1 = min(h, int(round(st.y_lines[-1] + 0.15 * sp)))
+    x0 = max(0, int(round(st.x_start + 3.2 * sp)))
+    x1 = min(w, int(round(st.x_start + 9.2 * sp)))
+    if x1 <= x0 or y1 <= y0:
+        return "4/4", None
+
+    # Locate the rightmost tall stacked-digit column cluster before measure 1 content
+    band = no_staff[y0:y1, x0:x1]
+    col_sum = np.sum(band > 0, axis=0)
+    active = col_sum > max(2, int(sp * 0.25))
+    padded = np.concatenate(([False], active, [False]))
+    diffs = np.diff(padded.astype(np.int8))
+    starts = np.where(diffs == 1)[0]
+    ends = np.where(diffs == -1)[0]
+    cands = []
+    for s, e in zip(starts, ends):
+        cw = e - s
+        if sp * 0.45 <= cw <= sp * 1.85:
+            sub = band[:, s:e]
+            top_ink = int(np.sum(sub[: max(1, y_mid - y0), :] > 0))
+            bot_ink = int(np.sum(sub[max(1, y_mid - y0) :, :] > 0))
+            if top_ink > sp * 1.2 and bot_ink > sp * 1.2:
+                cands.append((x0 + s, x0 + e, top_ink + bot_ink))
+    if not cands:
+        return "4/4", None
+    # The time signature is the rightmost stacked-digit glyph in the preamble
+    tx0, tx1, _ = cands[-1]
+    pad_x = max(2, int(sp * 0.15))
+    top_patch = no_staff[y0:y_mid, max(0, tx0 - pad_x) : min(w, tx1 + pad_x)]
+    bot_patch = no_staff[y_mid:y1, max(0, tx0 - pad_x) : min(w, tx1 + pad_x)]
+    num = _ocr_single_digit(top_patch)
+    den = _ocr_single_digit(bot_patch)
+    meter = f"{num}/{den}"
+    if meter in _VALID_METERS:
+        return meter, 0.5 * (tx0 + tx1)
+    return "4/4", 0.5 * (tx0 + tx1)
+
+
+def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], time_sig_x: Optional[float]) -> str:
+    """Count sharp (#) symbols in Staff 0 preamble between clef and time signature."""
+    if not staves:
+        return "C"
+    st = staves[0]
+    sp = st.staff_space
+    h, w = no_staff.shape
+    y0 = max(0, int(round(st.y_lines[0] - 0.9 * sp)))
+    y1 = min(h, int(round(st.y_lines[-1] + 0.9 * sp)))
+    x0 = max(0, int(round(st.x_start + 2.8 * sp)))
+    x1 = int(round(time_sig_x - 0.55 * sp)) if time_sig_x else int(round(st.x_start + 6.0 * sp))
+    x1 = min(w, max(x0, x1))
+    if x1 <= x0 + int(sp * 0.4):
+        return "C"
+    # Close tiny gaps left by staff-line removal so each sharp stays 1 connected component
+    patch = cv2.dilate(no_staff[y0:y1, x0:x1], np.ones((3, 1), dtype=np.uint8), iterations=1)
+    num, _, stats, _ = cv2.connectedComponentsWithStats(patch, connectivity=8)
+    sharps = 0
+    for lbl in range(1, num):
+        bw = int(stats[lbl, cv2.CC_STAT_WIDTH])
+        bh = int(stats[lbl, cv2.CC_STAT_HEIGHT])
+        area = int(stats[lbl, cv2.CC_STAT_AREA])
+        if sp * 0.48 <= bw <= sp * 1.45 and sp * 1.65 <= bh <= sp * 3.35:
+            fill = area / max(1.0, float(bw * bh))
+            if 0.18 <= fill <= 0.62:
+                sharps += 1
+    return _SHARPS_TO_KEY.get(sharps, "C")
+
+
+def detect_quarter_rests(no_staff: np.ndarray, staves: List[StaffInfo], existing_notes: List[DetectedNote], mode: str) -> List[DetectedNote]:
+    """Detect engraved quarter rests (zigzag vertical silhouette spanning ~2.2-3.4 sp)."""
+    h, w = no_staff.shape
+    rests: List[DetectedNote] = []
+    for st in staves:
+        sp = st.staff_space
+        if sp < 4.0:
+            continue
+        y0 = max(0, int(round(st.y_lines[0] - 0.3 * sp)))
+        y1 = min(h, int(round(st.y_lines[-1] + 0.3 * sp)))
+        x0 = max(0, st.x_start)
+        x1 = min(w, st.x_end + 1)
+        band = cv2.morphologyEx(no_staff[y0:y1, x0:x1], cv2.MORPH_CLOSE, np.ones((3, 3), dtype=np.uint8))
+        num, _, stats, centroids = cv2.connectedComponentsWithStats(band, connectivity=8)
+        ex_pts = [(n.x, n.y) for n in existing_notes if n.staff_index == st.index]
+        for lbl in range(1, num):
+            bw = int(stats[lbl, cv2.CC_STAT_WIDTH])
+            bh = int(stats[lbl, cv2.CC_STAT_HEIGHT])
+            area = int(stats[lbl, cv2.CC_STAT_AREA])
+            if not (sp * 0.52 <= bw <= sp * 1.42 and sp * 2.15 <= bh <= sp * 3.45):
+                continue
+            fill = area / max(1.0, float(bw * bh))
+            if not (0.16 <= fill <= 0.50):
+                continue
+            cx = float(x0 + centroids[lbl][0])
+            cy = float(y0 + centroids[lbl][1])
+            if cx < st.x_start + sp * (5.2 if st.index > 0 else 7.6):
+                continue
+            if any(abs(cx - bx) <= sp * 0.45 for bx in st.barlines_x):
+                continue
+            if any(abs(cx - ex) < sp * 0.85 for ex, _ in ex_pts):
+                continue
+            m_idx = sum(1 for bx in st.barlines_x if cx > bx)
+            conf = 0.86 if mode == "engraved" else (0.76 if mode == "camera" else 0.62)
+            rests.append(
+                DetectedNote(
+                    staff_index=st.index,
+                    measure_index=m_idx,
+                    x=round(cx, 1),
+                    y=round(cy, 1),
+                    pitch="r",
+                    duration="4",
+                    filled=True,
+                    has_stem=False,
+                    confidence=conf,
+                    diatonic_offset=0,
+                    dotted=False,
+                    beamed=False,
+                )
+            )
+    return rests
+
+
 def ocr_title_header(gray: np.ndarray, staves: List[StaffInfo]) -> str:
     """Optionally read the score title above the first staff via Tesseract."""
     if pytesseract is None or not staves:
@@ -672,14 +830,14 @@ def ocr_title_header(gray: np.ndarray, staves: List[StaffInfo]) -> str:
     return "Scanned Score (OMR Draft)"
 
 
-def emit_dsl(title: str, clef: str, staves: List[StaffInfo], notes: List[DetectedNote], mode: str, key_sig: str = "C") -> str:
+def emit_dsl(title: str, clef: str, staves: List[StaffInfo], notes: List[DetectedNote], mode: str, key_sig: str = "C", time_sig: str = "4/4") -> str:
     """Emit loadable Urtext Studio DSL with barlines and review warning comments."""
     lines = [
         f"title: {title}",
-        f"subtitle: OMR v1 Draft ({mode} mode — verify pitches, accidentals, beams & rhythms)",
+        f"subtitle: OMR v3 Draft ({mode} mode — verify pitches, accidentals, beams & rhythms)",
         "composer: Unknown (Scanned)",
         f"clef: {clef}",
-        "time: 4/4",
+        f"time: {time_sig or '4/4'}",
         f"key: {key_sig or 'C'}",
         "",
         "V1:",
@@ -751,9 +909,14 @@ def run_omr(
     staves, line_h = detect_staves(bin_inv, mode)
     no_staff = remove_staves(bin_inv, staves, line_h, mode)
     detect_barlines(no_staff, staves)
-    notes = detect_notes(no_staff, staves, clef, mode, key_sig=key_sig)
+    time_sig, time_sig_x = detect_time_signature(no_staff, staves)
+    eff_key = detect_key_signature_auto(no_staff, staves, time_sig_x) if (not key_sig or key_sig == "auto") else key_sig
+    notes = detect_notes(no_staff, staves, clef, mode, key_sig=eff_key)
+    rests = detect_quarter_rests(no_staff, staves, notes, mode)
+    notes.extend(rests)
+    notes.sort(key=lambda n: (n.staff_index, n.x, n.y))
     title = ocr_title_header(gray_proc, staves)
-    dsl = emit_dsl(title, clef, staves, notes, mode, key_sig=key_sig or 'C')
+    dsl = emit_dsl(title, clef, staves, notes, mode, key_sig=eff_key, time_sig=time_sig)
 
     if overlay_path:
         draw_debug_overlay(gray_proc, staves, notes, overlay_path)
@@ -771,7 +934,8 @@ def run_omr(
         "image": os.path.abspath(image_path),
         "mode": mode,
         "clef": clef,
-        "key_sig": key_sig,
+        "key_sig": eff_key,
+        "time_sig": time_sig,
         "title": title,
         "image_size": [int(gray.shape[1]), int(gray.shape[0])],
         "skew_angle_deg": skew_deg,
