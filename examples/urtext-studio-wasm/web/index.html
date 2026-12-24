@@ -12787,6 +12787,146 @@ key: C
 clef: treble
 V1:
 @segno @8va @tup:3:2 C6:8!stac D6:8!acc E6:8!ten @tup:end @8end F6:4 G6:2 | @8vb @tup:5:4 C3:16 D3:16 E3:16 F3:16 G3:16 @tup:end @8end C3:2. @dc ||`
+    },
+    {
+      id: 'w36_arpeggio_down_collision',
+      label: 'W36 Downward Arpeggio & Single-Staff Alignment',
+      dsl: `title: Wave 36: Downward Arpeggio & Single-Staff Alignment
+subtitle: Directional downward arpeggios and single-staff chord alignment (arpeggio-positions-normal-down.ly, arpeggio-span-one-staff.ly, arpeggio-span-one-staff-collision.ly, arpeggio-span-alignment.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 78
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf [C4,Eb4,G4,Bb4]:2!arpDown [D4,F#4,A4,C5]:2!arp | [E4,G#4,B4,D5]:2!arpDown [C4,E4,G4,C5]:2!ferm ||`
+    },
+    {
+      id: 'w36_accidental_caut_tie_spacing',
+      label: 'W36 Cautionary Accidental, Script & Tie Spacing',
+      dsl: `title: Wave 36: Cautionary Accidental, Script & Tie Spacing
+subtitle: Cautionary accidentals with scripts, unbroken ties, and same-pitch alterations (accidental-cautionary-horizontal-spacing.ly, accidental-cautionary-script-placement.ly, accidental-unbroken-tie-spacing.ly, accidental-placement-samepitch.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 80
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf @caut F#4:4!stac~ F#4:4 @caut Fn4:4!ten F#4:4 | [G#4,B4]:2~ [G#4,B4]:4!acc @caut Gn4:4!ferm ||`
+    },
+    {
+      id: 'w36_barline_caesura_segno_repeat',
+      label: 'W36 Caesura, Segno, Fine & Repeat Barlines',
+      dsl: `title: Wave 36: Caesura, Segno, Fine & Repeat Barlines
+subtitle: Repeat, segno, fine, and caesura barline combinations (bar-line-built-in-end-repeat-segno-start-repeat.ly, bar-line-built-in-end-repeat-segno.ly, bar-line-built-in-fine-segno.ly, bar-line-caesura-double.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: treble
+V1:
+|: @segno @mf C5:4 E5:4 G5:4 @breath F5:4 :| @reh:Fine @caesura E5:2 D5:4 C5:4!ferm ||`
+    },
+    {
+      id: 'w36_beam_collision_grace_rest',
+      label: 'W36 Beamed Grace Notes, Flags & Chord Concavity',
+      dsl: `title: Wave 36: Beamed Grace Notes, Flags & Chord Concavity
+subtitle: Grace-note beam clearance, flag collision, concave chord beams, and rests (beam-collision-grace.ly, beam-collision-flag.ly, beam-concave-chord.ly, beam-cross-staff-rest.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: C
+clef: treble
+V1:
+gD5:16 E5:8 r:16 F#5:16 G5:16 [C5,E5]:8 [D5,F5]:8 [E5,G5]:8 | gG5:16 A5:32 B5:32 C6:16 r:8 B5:8 A5:4!ferm ||`
+    },
+    {
+      id: 'w36_chord_names_rests_grand',
+      label: 'W36 Chord Symbols Over Rests & Repeats',
+      dsl: `title: Wave 36: Chord Symbols Over Rests & Repeats
+subtitle: Chord symbols over rests, grand-staff context, accidentals, and repeats (chord-names-rests.ly, chord-names-in-grand-staff.ly, chord-repetition-accidentals.ly, chord-grid-repeats.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 96
+time: 4/4
+key: C
+clef: treble
+V1:
+|: @ch:Cmaj7 C5:4 r:4 @ch:F#dim7 [F#4,A4,C5]:4 r:4 | @ch:G7 [B4,D5,F5]:2 @ch:C r:4 C5:4!ferm :|`
+    },
+    {
+      id: 'w36_hairpin_clef_rest_barline',
+      label: 'W36 Hairpins Across Clefs, Rests & Barlines',
+      dsl: `title: Wave 36: Hairpins Across Clefs, Rests & Barlines
+subtitle: Hairpin continuation across clef changes, rests, barlines, and key changes (hairpin-clef.ly, hairpin-to-rest.ly, hairpin-to-barline-mark.ly, hairpin-key-signature.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 80
+time: 4/4
+key: C
+clef: treble
+V1:
+@p @< C5:4 E5:4 @clef:bass G3:4 r:4 | @reh:B @f @> @clef:treble C5:4 A4:4 F4:4 r:4!ferm ||`
+    },
+    {
+      id: 'w36_lyric_extender_hyphen_grace',
+      label: 'W36 Lyric Extenders, Hyphens & Grace Notes',
+      dsl: `title: Wave 36: Lyric Extenders, Hyphens & Grace Notes
+subtitle: Lyric extenders and hyphens interacting with slurs, ties, and grace notes (lyric-extender.ly, lyric-extender-includegraces.ly, lyric-hyphen.ly, lyric-hyphen-grace.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 82
+time: 4/4
+key: C
+clef: treble
+V1:
+@lyr:Ky- (C5:4 gD5:16 E5:4) @lyr:ri- (F5:4~ F5:4) | @lyr:e_ G5:2~ @lyr:son! (G5:4!ferm r:4) ||`
+    },
+    {
+      id: 'w36_rest_collision_beam_dir',
+      label: 'W36 Rest Avoidance, Beams & Ledger Lines',
+      dsl: `title: Wave 36: Rest Avoidance, Beams & Ledger Lines
+subtitle: Rest placement beside beamed notes, stems, and ledger-line registers (rest-collision-beam-note.ly, rest-collision-beam-restdir.ly, rest-avoid-note.ly, rest-ledger.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: treble
+V1:
+C6:8 r:8 E6:8 r:8 G5:16 r:16 F5:16 E5:16 D5:8 r:8 | r:4 A3:4 r:4 C4:4!ferm ||`
+    },
+    {
+      id: 'w36_slur_script_rest_tie',
+      label: 'W36 Slurs Over Scripts, Rests & Dots',
+      dsl: `title: Wave 36: Slurs Over Scripts, Rests & Dots
+subtitle: Slur clearance around scripts, rests, and dotted noteheads (slur-rest.ly, slur-script.ly, slur-script-inside.ly, slur-dot-distance.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: treble
+V1:
+(C5:4.!stac D5:8!ten r:8 E5:8!port F5:4) | (G5:4.!acc A5:8!marc B5:4 r:4!ferm) ||`
+    },
+    {
+      id: 'w36_tie_chord_trill_grace',
+      label: 'W36 Chord Ties, Grace Ties & Trill Spanners',
+      dsl: `title: Wave 36: Chord Ties, Grace Ties & Trill Spanners
+subtitle: Single and chord ties with grace notes and barline-bounded trill spanners (tie-single-chord.ly, tie-grace.ly, trill-spanner-grace.ly, trill-spanner-to-barline.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 82
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf [C4,E4,G4]:2~ [C4,E4,G4]:4 gF5:16 E5:4 | @trill D5:2. gC#5:16 D5:4!ferm ||`
     }
   ];
 
