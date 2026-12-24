@@ -12218,6 +12218,138 @@ key: F
 clef: treble
 V1:
 @trans:Bb @clef:bass @cue:Vcl. F3:4 @cue G3:4 @cue A3:4 @cue Bb3:4 | @clef:treble @mf F5:2 C5:2 ||`
+    },
+    {
+      id: 'w32_accidental_fingering_collision',
+      label: 'W32 Accidental vs Fingering Collision',
+      dsl: `title: Wave 32: Accidental vs Fingering Collision
+subtitle: Double sharps/flats and cautionary naturals paired with ^1-^5 fingerings (accidental-fingering-collision.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 76
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf C#5:4^1 F##4:4^2 Ebb5:4^3 @caut Fn5:4^4 | Bb4:4^5 Bn4:4^2 Ab4:4^3 G#4:4^1 ||
+V2:
+C3:2^5 G2:2^1 | F2:2^4 G2:2^2 ||`
+    },
+    {
+      id: 'w32_script_accidental_collision',
+      label: 'W32 Articulation Script vs Accidental Collision',
+      dsl: `title: Wave 32: Script vs Accidental Collision
+subtitle: Articulations over altered and cautionary notes (script-accidental-collision.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 80
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf F#5:4!stac Bb5:4!ten C#6:4!acc @caut Fn5:4!marc | [D#5,A#5]:2!ferm [Eb5,Gb5]:2!acc ||`
+    },
+    {
+      id: 'w32_beam_collision_accidentals',
+      label: 'W32 Beamed Accidentals & Beam Breaks',
+      dsl: `title: Wave 32: Beam Collision Accidentals & Breaks
+subtitle: Dense altered 8th/16th beams and rest-induced beam breaks (beam-collision-accidentals.ly, beam-break.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: C
+clef: treble
+V1:
+C#4:8 F##4:8 Ab4:8 Bn4:8 r:8 Db5:16 E#5:16 G#5:8 | Bb4:16 B4:16 C#5:16 Dn5:16 r:8 F#5:8 G#5:8 A#5:8 ||`
+    },
+    {
+      id: 'w32_dynamics_hairpin_barbreak',
+      label: 'W32 Broken Hairpins & Cross-Staff Dynamics',
+      dsl: `title: Wave 32: Hairpin Barline Break & Cross-Staff Stem Avoidance
+subtitle: Hairpins/crescendo spanning barlines and dynamics clearing cross-staff stems (dynamics-broken-hairpin.ly, dynamics-avoid-cross-staff-stem.ly, hairpin-barline-break.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: grand
+V1:
+@p @< C4:4 E4:4 G4:4 B4:4 | @f @> C5:4 B4:4 G4:4 E4:4 | @p @cresc @xstaff:down C3:8 E4:8 G4:8 @xstaff:up C5:8 @f @endspan E5:2 ||
+V2:
+C3:1 | G2:1 | C3:2 G2:2 ||`
+    },
+    {
+      id: 'w32_repeat_dc_coda_fine',
+      label: 'W32 D.C. al Coda & D.C. al Fine',
+      dsl: `title: Wave 32: D.C. al Coda and D.C. al Fine Navigation
+subtitle: Explicit @dc, @coda, and @fine repeat navigation marks (repeat-dc-al-coda.ly, repeat-dc-al-fine.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 100
+time: 4/4
+key: C
+clef: treble
+V1:
+|: C5:4 D5:4 E5:4 F5:4 | G5:2 E5:2 @fine :| [1. A5:2 G5:2 @coda C6:2 @dc || [2. G5:2 C5:2!ferm ||`
+    },
+    {
+      id: 'w32_slur_dot_tie_collisions',
+      label: 'W32 Slur vs Dots & Tie vs Accidental',
+      dsl: `title: Wave 32: Slur-Dot & Tie-Accidental Collisions
+subtitle: Slurs over dotted figures and barline ties on altered pitches (slur-dot-collision.ly, tie-accidental.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 78
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf (E5:4. F5:8 G5:4. A5:8) | F#4:2 G#4:2~ | @caut G#4:4 Fn4:4 Bb4:2~ | Bb4:1 ||`
+    },
+    {
+      id: 'w32_tie_arpeggio_span',
+      label: 'W32 Tied Chords With Arpeggio Variants',
+      dsl: `title: Wave 32: Tied Arpeggiated Chords
+subtitle: Tied chords paired with !arp, !arpUp, and !arpDown (tie-arpeggio.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 72
+time: 4/4
+key: C
+clef: grand
+V1:
+[C4,E4,G4,C5]:2!arp~ [C4,E4,G4,C5]:2 | [D4,F4,A4,D5]:2!arpUp~ [D4,F4,A4,D5]:2!arpDown ||
+V2:
+C3:1~ | C3:2 D3:2 ||`
+    },
+    {
+      id: 'w32_tuplet_fingering_clearance',
+      label: 'W32 Tuplet Bracket Fingering Clearance',
+      dsl: `title: Wave 32: Tuplet Bracket Avoiding Fingerings
+subtitle: 5:4 and 3:2 tuplets carrying ^1-^5 fingerings (tuplet-bracket-avoid-fingering.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 82
+time: 4/4
+key: C
+clef: treble
+V1:
+@tup:5:4 C4:16^1 D4:16^2 E4:16^3 F4:16^4 G4:16^5 @tup:end @tup:3:2 C5:8^5 B4:8^4 A4:8^3 @tup:end G4:4 ||`
+    },
+    {
+      id: 'w32_harmonic_dotted_whole',
+      label: 'W32 Dotted & Whole Harmonic Noteheads',
+      dsl: `title: Wave 32: Dotted & Whole Harmonic Noteheads
+subtitle: Hollow diamond harmonics on dotted half, dotted quarter, and whole durations (note-head-harmonic-dotted.ly)
+composer: Urtext Parity Suite
+instrument: strings
+tempo: 68
+time: 4/4
+key: D
+clef: treble
+V1:
+@pp D5:1!harm | F#5:2.!diamond A5:4!harm | D6:4.!harm E6:8!diamond [A4,D5]:2!harm ||`
     }
   ];
 
