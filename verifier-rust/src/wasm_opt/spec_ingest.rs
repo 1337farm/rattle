@@ -501,6 +501,87 @@ fn css_cost_rank(cost: &str) -> u8 {
 
 /// Family-level rules derived from Blink's `computed_style_extra_fields.json5`
 /// (which replaced `computed_style_diff_functions.json5` in Chromium main).
+/// Primary-source Blink C++ fallback table for properties without `invalidate`
+/// in `css_properties.json5` or `computed_style_extra_fields.json5`.
+/// Citations verified against Chromium `main` (`computed_style.cc`, `layout_object.cc`,
+/// `layout_box.cc`, `paint_property_tree_builder.cc`, `style_engine.cc`, `longhands_custom.cc`).
+fn classify_blink_cpp_override(name: &str) -> Option<&'static str> {
+    if name.starts_with("scroll-margin")
+        || name.starts_with("scroll-padding")
+        || name.starts_with("scroll-timeline")
+        || name.starts_with("view-timeline")
+        || name.starts_with("interest-delay")
+    {
+        // layout_box.cc:899-930 (EnqueueForSnapUpdateIfNeeded), computed_style.cc:293-310
+        return Some("no_visual_diff");
+    }
+    if name.starts_with("timeline-trigger") {
+        // computed_style.cc:312-319, 982-984 (DiffNeedsFullLayoutForAnimationTriggers)
+        return Some("forced_reflow");
+    }
+    match name {
+        // computed_style.cc:337-408 (NeedsReattachLayoutTree), layout_box.cc:808-917, style_engine.cc:1000-1028
+        "all"
+        | "appearance"
+        | "content"
+        | "counter-increment"
+        | "counter-reset"
+        | "counter-set"
+        | "math-depth"
+        | "math-shift"
+        | "math-style"
+        | "overlay"
+        | "overscroll-container-type"
+        | "page"
+        | "scroll-marker-group"
+        | "scroll-snap-align"
+        | "shape-image-threshold"
+        | "view-transition-scope"
+        | "-internal-empty-line-height"
+        | "-internal-font-size-delta"
+        | "-internal-overscroll-container" => Some("forced_reflow"),
+
+        // layout_object.cc:3714-3786, 5815-5818; computed_style.cc:2635, 2914-2928; longhands_custom.cc:11374
+        "color-rendering"
+        | "color-scheme"
+        | "forced-color-adjust"
+        | "pointer-events"
+        | "touch-action"
+        | "-internal-forced-border-color"
+        | "-internal-forced-color"
+        | "-internal-forced-outline-color"
+        | "-internal-forced-visited-color"
+        | "-webkit-border-image"
+        | "-webkit-tap-highlight-color"
+        | "-webkit-text-decorations-in-effect" => Some("paint_invalidation"),
+
+        // computed_style.cc:1236-1238, 1300; paint_property_tree_builder.cc:1884; longhands_custom.cc:11985-12649
+        "transform-style"
+        | "view-transition-name"
+        | "-webkit-perspective-origin-x"
+        | "-webkit-perspective-origin-y"
+        | "-webkit-transform-origin-x"
+        | "-webkit-transform-origin-y"
+        | "-webkit-transform-origin-z" => Some("compositor_thread"),
+
+        // computed_style.cc:274-277; layout_object.cc:3710-3712; layout_box.cc:900-930; style_engine.cc:1138
+        "buffered-rendering"
+        | "container-name"
+        | "origin-trial-test-property"
+        | "overflow-anchor"
+        | "scroll-behavior"
+        | "scroll-snap-stop"
+        | "scroll-snap-type"
+        | "scroll-target-group"
+        | "speak"
+        | "timeline-scope"
+        | "view-transition-class"
+        | "view-transition-group" => Some("no_visual_diff"),
+
+        _ => None,
+    }
+}
+
 fn classify_css_extra_field(name: &str) -> Option<&'static str> {
     if name == "zoom" || name == "line-height" || name.starts_with("font-") {
         Some("forced_reflow")
@@ -661,6 +742,8 @@ fn classify_css_direct(
             && matches!(entry.get("computable"), Some(JsonVal::Bool(false))))
     {
         "descriptor_only"
+    } else if let Some(cpp) = classify_blink_cpp_override(name) {
+        cpp
     } else {
         "unspecified"
     }

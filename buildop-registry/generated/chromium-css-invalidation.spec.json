@@ -53,8 +53,8 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "82ad2949bbfbaeb4"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "21550aec53bc6e18"
     },
     {
       "id": "blink.css.alternative_line_clamp_shorthand",
@@ -237,8 +237,8 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "23932f6738ac97a9"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "2524b4a7826c4865"
     },
     {
       "id": "blink.css.ascent_override",
@@ -1037,8 +1037,8 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "89ebcbc50f087797"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "362f4732beaf35ae"
     },
     {
       "id": "blink.css.caption_side",
@@ -1133,16 +1133,16 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "502d234b0d6e6a8f"
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "379c4012d61e07f9"
     },
     {
       "id": "blink.css.color_scheme",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "b6036ae935f15e90"
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "a012075aeb7d2018"
     },
     {
       "id": "blink.css.column_count",
@@ -1389,8 +1389,8 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "956c75512c70e1fc"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "6d4f4bfdd21faac3"
     },
     {
       "id": "blink.css.container_type",
@@ -1405,8 +1405,8 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "5e2996aaf35e8d16"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "9050cdc5cffbe7ee"
     },
     {
       "id": "blink.css.content_visibility",
@@ -1701,24 +1701,24 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "3319b7c1476be5bd"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "578d53332dcdcbe9"
     },
     {
       "id": "blink.css.counter_reset",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "227753046ec7a407"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "e14f7d6be2a47167"
     },
     {
       "id": "blink.css.counter_set",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "0acf73dbf6ffad08"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "7661b1856bad47ac"
     },
     {
       "id": "blink.css.cursor",
@@ -2229,8 +2229,8 @@
       "status": "experimental",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "d685752c63215aa3"
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "b95fdf631151a305"
     },
     {
       "id": "blink.css.frame_sizing",
@@ -2597,24 +2597,24 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "011121da87d232c9"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "8a42563ae3ec0ce4"
     },
     {
       "id": "blink.css.interest_delay_end",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "660927e8041c613b"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "181835cea2623f4a"
     },
     {
       "id": "blink.css.interest_delay_start",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "a807b0a030868e0a"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "ac5b2322e57aa6c5"
     },
     {
       "id": "blink.css.internal_align_content_block",
@@ -2629,16 +2629,16 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "cae768df32fc0a93"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "dfde9911dc922c03"
     },
     {
       "id": "blink.css.internal_font_size_delta",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "6762fe0e2d14332f"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "46d08af5b86d18bf"
     },
     {
       "id": "blink.css.internal_forced_background_color",
@@ -2653,24 +2653,24 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "547cc6da0518153d"
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "1b47e355a7d5705b"
     },
     {
       "id": "blink.css.internal_forced_color",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "f2a12e5bef8f830c"
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "e273db4e95fec8ac"
     },
     {
       "id": "blink.css.internal_forced_outline_color",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "e03d7ae7b6c8fcc1"
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "1d4625ff304340d7"
     },
     {
       "id": "blink.css.internal_forced_visited_background_color",
@@ -2685,16 +2685,16 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "16e5bdfc5c95ad35"
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "fc36e272555c91f3"
     },
     {
       "id": "blink.css.internal_overscroll_container",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "062ecaaa55135ac6"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "197c61fc814e507e"
     },
     {
       "id": "blink.css.internal_unbounded",
@@ -3229,24 +3229,24 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "ffd2d611cbaa082b"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "b7ed81935ea46e6b"
     },
     {
       "id": "blink.css.math_shift",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "8cc451bdcfd84a42"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "1dc704cfe6a3f2da"
     },
     {
       "id": "blink.css.math_style",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "f072e969b5b66087"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "765bef67690621e7"
     },
     {
       "id": "blink.css.max_block_size",
@@ -3445,8 +3445,8 @@
       "status": "experimental",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "898a80f74ceaec74"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "1970ac1c88c8176b"
     },
     {
       "id": "blink.css.orphans",
@@ -3509,8 +3509,8 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "145c33eecae94755"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "bf11ecb7a205c148"
     },
     {
       "id": "blink.css.overflow_block",
@@ -3565,8 +3565,8 @@
       "status": "experimental",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "9d3e06a9c840139e"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "ae586c666068ee46"
     },
     {
       "id": "blink.css.override_colors",
@@ -3621,8 +3621,8 @@
       "status": "experimental",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "235941eb1e13d32e"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "4288bac860e436b6"
     },
     {
       "id": "blink.css.pad",
@@ -3725,8 +3725,8 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "8a6fb5133bd86a94"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "48863564814d3bb8"
     },
     {
       "id": "blink.css.page_break_after",
@@ -3845,8 +3845,8 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "d53b5a52e961dca8"
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "db312affd40ba090"
     },
     {
       "id": "blink.css.port",
@@ -4293,8 +4293,8 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "0a45de540d8bc63f"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "e6a1a3b83f377646"
     },
     {
       "id": "blink.css.scroll_initial_target",
@@ -4309,240 +4309,240 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "d17bb148c6144433"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "a411ca364f0b0c32"
     },
     {
       "id": "blink.css.scroll_margin_block",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "7f8765d9eb372489"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "ec03348fdbde04a4"
     },
     {
       "id": "blink.css.scroll_margin_block_end",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "9b30ee6b75c743fb"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "285c3bacdc90520a"
     },
     {
       "id": "blink.css.scroll_margin_block_start",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "e0f2724d62f7e4ca"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "b7bb1db56beaf585"
     },
     {
       "id": "blink.css.scroll_margin_bottom",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "4591b09a9e1533d9"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "11e068c309eec754"
     },
     {
       "id": "blink.css.scroll_margin_inline",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "7f09959dd118e50f"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "ac329cf846e78ab6"
     },
     {
       "id": "blink.css.scroll_margin_inline_end",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "8dca984498000671"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "7358477d6b9bc21c"
     },
     {
       "id": "blink.css.scroll_margin_inline_start",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "3c141270619a2b6c"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "2be8516de725bc13"
     },
     {
       "id": "blink.css.scroll_margin_left",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "66ecb1975202f62f"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "d79ee3571749d956"
     },
     {
       "id": "blink.css.scroll_margin_right",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "b0bc39a45f19b85e"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "b268b9f71b3512e1"
     },
     {
       "id": "blink.css.scroll_margin_top",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "87fecadd5c596b17"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "fa9b50fe6ddadc2e"
     },
     {
       "id": "blink.css.scroll_marker_group",
       "status": "experimental",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "d32f459c3a36962e"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "5b29965e3b5e71b6"
     },
     {
       "id": "blink.css.scroll_padding",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "95840538ba2b5cf4"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "41a1051df5f23ceb"
     },
     {
       "id": "blink.css.scroll_padding_block",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "6d84f31370495f92"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "e631f9fc656f157d"
     },
     {
       "id": "blink.css.scroll_padding_block_end",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "4f7d14266176c958"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "9f5c55c8290367d7"
     },
     {
       "id": "blink.css.scroll_padding_block_start",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "09cd266b09aa2d05"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "3e3c157af91b5918"
     },
     {
       "id": "blink.css.scroll_padding_bottom",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "6dda0da4c2dcb0ac"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "ac434b24eef33d53"
     },
     {
       "id": "blink.css.scroll_padding_inline",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "f82aa1141fa429ba"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "668eff5859b122d5"
     },
     {
       "id": "blink.css.scroll_padding_inline_end",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "5822ceae4d1609c0"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "b33100b991f02bef"
     },
     {
       "id": "blink.css.scroll_padding_inline_start",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "1dbaa61865a913fd"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "038c2d5bfae4b580"
     },
     {
       "id": "blink.css.scroll_padding_left",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "7695b05d8681898a"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "e079d3514a29a545"
     },
     {
       "id": "blink.css.scroll_padding_right",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "33597300bd481b31"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "0ccb330470d592dc"
     },
     {
       "id": "blink.css.scroll_padding_top",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "e26c7bbb97c37270"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "e9d20bb2485a3a7f"
     },
     {
       "id": "blink.css.scroll_snap_align",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "71ac14c06ed018cf"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "74b1f505225b401f"
     },
     {
       "id": "blink.css.scroll_snap_stop",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "ece094b9a3427e50"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "92b1bd3acff7245f"
     },
     {
       "id": "blink.css.scroll_snap_type",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "44de75a3f4a0c238"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "c5084c0fde63dab7"
     },
     {
       "id": "blink.css.scroll_target_group",
       "status": "experimental",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "538b619d1c1d6fd9"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "7955f8d788f6db54"
     },
     {
       "id": "blink.css.scroll_timeline",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "450b87e298aaaa6a"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "1587750dcf99cca5"
     },
     {
       "id": "blink.css.scroll_timeline_axis",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "903486b283f4a9cc"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "df9edafdf71e3573"
     },
     {
       "id": "blink.css.scroll_timeline_name",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "dca491b81746c4de"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "3c2c84b81b336c61"
     },
     {
       "id": "blink.css.scrollbar_color",
@@ -4581,8 +4581,8 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "c38b046dc9aa52ac"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "2f4e3bdf39422ac0"
     },
     {
       "id": "blink.css.shape_margin",
@@ -4629,8 +4629,8 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "8e9b7442824f25bd"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "a7b81d8f9caf5740"
     },
     {
       "id": "blink.css.speak_as",
@@ -5069,80 +5069,80 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "27b6fab7bb32c8e7"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "298e27edd0e6379e"
     },
     {
       "id": "blink.css.timeline_trigger",
       "status": "experimental",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "fad636cc1807aace"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "4d9066915b178016"
     },
     {
       "id": "blink.css.timeline_trigger_activation_range",
       "status": "experimental",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "f687195212bcde0d"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "51d445bbe79d3319"
     },
     {
       "id": "blink.css.timeline_trigger_activation_range_end",
       "status": "experimental",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "046760e84fd23c6f"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "7bad93cd15ada7ff"
     },
     {
       "id": "blink.css.timeline_trigger_activation_range_start",
       "status": "experimental",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "5838f8f39d60270a"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "96036ddc865373b2"
     },
     {
       "id": "blink.css.timeline_trigger_active_range",
       "status": "experimental",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "0fa66f9708997283"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "67d1b60b1d61b193"
     },
     {
       "id": "blink.css.timeline_trigger_active_range_end",
       "status": "experimental",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "cf662b93b4400155"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "22767d3e28a34db1"
     },
     {
       "id": "blink.css.timeline_trigger_active_range_start",
       "status": "experimental",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "1b77625c00c2acec"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "71afe2142dba9800"
     },
     {
       "id": "blink.css.timeline_trigger_name",
       "status": "experimental",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "a8262e97af5c8214"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "b3660511514b7f38"
     },
     {
       "id": "blink.css.timeline_trigger_source",
       "status": "experimental",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "c2bc1c4c376d1e4e"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "bd6802b83ec17f96"
     },
     {
       "id": "blink.css.top",
@@ -5157,8 +5157,8 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "cbac8680adf7d095"
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "b2d7f5635d64b893"
     },
     {
       "id": "blink.css.transform",
@@ -5187,10 +5187,10 @@
     {
       "id": "blink.css.transform_style",
       "status": "standard",
-      "since": "CSS-2",
+      "since": "CSS-3",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "93a1f7c0b3ba1201"
+      "cost_class": "compositor_thread",
+      "semantic_hash": "248a89721687e3a8"
     },
     {
       "id": "blink.css.transition",
@@ -5309,64 +5309,64 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "4e1b05fce0ee0cba"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "5e5de7d09a45c3d5"
     },
     {
       "id": "blink.css.view_timeline_axis",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "b79a4480232874dc"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "0c268d57f1ab64a3"
     },
     {
       "id": "blink.css.view_timeline_inset",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "de5eaa5d37d6b7b0"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "b2a14c580ab41dbf"
     },
     {
       "id": "blink.css.view_timeline_name",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "0e5c866071a0f46e"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "fec1901824ed5611"
     },
     {
       "id": "blink.css.view_transition_class",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "34eb7a691d37cf01"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "316093d4309d5a8c"
     },
     {
       "id": "blink.css.view_transition_group",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "c86fcfc218a4ce26"
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "68ee33e76b2a6499"
     },
     {
       "id": "blink.css.view_transition_name",
       "status": "standard",
-      "since": "CSS-2",
+      "since": "CSS-3",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "bdd94fec058454c6"
+      "cost_class": "compositor_thread",
+      "semantic_hash": "e67935007c19ca8b"
     },
     {
       "id": "blink.css.view_transition_scope",
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "2842c2fe30af8bed"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "dc3f6b87bf27dcb9"
     },
     {
       "id": "blink.css.visibility",
@@ -5485,8 +5485,8 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "b5bf9b067c1f940a"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "c2dddbe4caa2e8b2"
     },
     {
       "id": "blink.css.webkit_backface_visibility",
@@ -5645,8 +5645,8 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "131fac2b020fe9c0"
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "0a1a908db49c6068"
     },
     {
       "id": "blink.css.webkit_border_radius",
@@ -6291,18 +6291,18 @@
     {
       "id": "blink.css.webkit_perspective_origin_x",
       "status": "standard",
-      "since": "CSS-2",
+      "since": "CSS-3",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "bd342868724c3392"
+      "cost_class": "compositor_thread",
+      "semantic_hash": "5d333506476c784f"
     },
     {
       "id": "blink.css.webkit_perspective_origin_y",
       "status": "standard",
-      "since": "CSS-2",
+      "since": "CSS-3",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "59add637844981b5"
+      "cost_class": "compositor_thread",
+      "semantic_hash": "33029d9abd67e3d4"
     },
     {
       "id": "blink.css.webkit_print_color_adjust",
@@ -6333,8 +6333,8 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "8bf18c09d4bfd401"
+      "cost_class": "forced_reflow",
+      "semantic_hash": "41074a48b1c9518d"
     },
     {
       "id": "blink.css.webkit_shape_margin",
@@ -6357,8 +6357,8 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "fcc8f5e8c4e88c9c"
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "175bb32fa6e7905c"
     },
     {
       "id": "blink.css.webkit_text_combine",
@@ -6373,8 +6373,8 @@
       "status": "standard",
       "since": "CSS-2",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "d059d109db22b749"
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "5c6fae7a334f6b9f"
     },
     {
       "id": "blink.css.webkit_text_emphasis",
@@ -6483,34 +6483,34 @@
     {
       "id": "blink.css.webkit_transform_origin_x",
       "status": "standard",
-      "since": "CSS-2",
+      "since": "CSS-3",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "43ae8a6bf3357904"
+      "cost_class": "compositor_thread",
+      "semantic_hash": "874d3defc6f014f1"
     },
     {
       "id": "blink.css.webkit_transform_origin_y",
       "status": "standard",
-      "since": "CSS-2",
+      "since": "CSS-3",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "d19a73477c3c5327"
+      "cost_class": "compositor_thread",
+      "semantic_hash": "038ae2928be5780e"
     },
     {
       "id": "blink.css.webkit_transform_origin_z",
       "status": "standard",
-      "since": "CSS-2",
+      "since": "CSS-3",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "a17691b63869c12e"
+      "cost_class": "compositor_thread",
+      "semantic_hash": "05f5d6aec281f2b3"
     },
     {
       "id": "blink.css.webkit_transform_style",
       "status": "standard",
-      "since": "CSS-2",
+      "since": "CSS-3",
       "exposed_in": ["Window"],
-      "cost_class": "unspecified",
-      "semantic_hash": "f449bff164290f6c"
+      "cost_class": "compositor_thread",
+      "semantic_hash": "9c9673ffefad7559"
     },
     {
       "id": "blink.css.webkit_transition",

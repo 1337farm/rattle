@@ -3749,3 +3749,44 @@ fn sample_loop(_1: &mut Vec<u8>, _2: Option<&u32>) -> () {
     assert!(cloned_fact.in_loop);
     assert_eq!(cloned_fact.bb, 1);
 }
+
+#[test]
+fn test_wave149_blink_cpp_override_classification() {
+    use super::spec_ingest::{ingest_spec, SpecKind};
+
+    let json5 = r#"{
+        data: [
+            { name: "timeline-trigger" },
+            { name: "timeline-trigger-source" },
+            { name: "scroll-snap-align" },
+            { name: "scroll-margin-top" },
+            { name: "scroll-padding-left" },
+            { name: "pointer-events" },
+            { name: "touch-action" },
+            { name: "transform-style" },
+            { name: "view-transition-name" },
+            { name: "view-transition-scope" },
+            { name: "-webkit-appearance", alias_for: "appearance" },
+            { name: "appearance" },
+            { name: "-webkit-transform-style", alias_for: "transform-style" },
+            { name: "-webkit-border-image" },
+            { name: "-webkit-transform-origin-z" },
+        ],
+    }"#;
+    let facts = ingest_spec(SpecKind::CssJson5, json5).expect("wave149 css json5 parse");
+    let by_id = |k: &str| facts.iter().find(|f| f.id == k).map(|f| f.cost_class.as_str());
+    assert_eq!(by_id("blink.css.timeline_trigger"), Some("forced_reflow"));
+    assert_eq!(by_id("blink.css.timeline_trigger_source"), Some("forced_reflow"));
+    assert_eq!(by_id("blink.css.scroll_snap_align"), Some("forced_reflow"));
+    assert_eq!(by_id("blink.css.scroll_margin_top"), Some("no_visual_diff"));
+    assert_eq!(by_id("blink.css.scroll_padding_left"), Some("no_visual_diff"));
+    assert_eq!(by_id("blink.css.pointer_events"), Some("paint_invalidation"));
+    assert_eq!(by_id("blink.css.touch_action"), Some("paint_invalidation"));
+    assert_eq!(by_id("blink.css.transform_style"), Some("compositor_thread"));
+    assert_eq!(by_id("blink.css.view_transition_name"), Some("compositor_thread"));
+    assert_eq!(by_id("blink.css.view_transition_scope"), Some("forced_reflow"));
+    assert_eq!(by_id("blink.css.webkit_appearance"), Some("forced_reflow"));
+    assert_eq!(by_id("blink.css.webkit_transform_style"), Some("compositor_thread"));
+    assert_eq!(by_id("blink.css.webkit_border_image"), Some("paint_invalidation"));
+    assert_eq!(by_id("blink.css.webkit_transform_origin_z"), Some("compositor_thread"));
+}
