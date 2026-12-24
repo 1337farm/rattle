@@ -2937,3 +2937,127 @@ fn regression_fdiv_recip_urtext_noop() {
     let w_after = analyze_wasm_work_op(&out).expect("work_op after");
     assert_eq!(w_after.compare_sr(&w_before), WorkOpVerdict::Equal);
 }
+
+#[test]
+fn regression_work_op_compare_sr_exhaustive_axioms() {
+    use super::work_op::{WorkOp, WorkOpVerdict};
+
+    let flip = |v: WorkOpVerdict| match v {
+        WorkOpVerdict::Equal => WorkOpVerdict::Equal,
+        WorkOpVerdict::Dominates => WorkOpVerdict::Regressed,
+        WorkOpVerdict::Regressed => WorkOpVerdict::Dominates,
+        WorkOpVerdict::Tradeoff => WorkOpVerdict::Tradeoff,
+    };
+
+    let mut nodes = Vec::new();
+    for f in 0u64..=4 {
+        for t in 0u64..=4 {
+            nodes.push(WorkOp {
+                fp_ops: f,
+                fp_trans: t,
+                ..WorkOp::default()
+            });
+        }
+    }
+
+    // Reflexivity, flip symmetry, raw-dominance preservation, and div->mul dominance
+    for a in &nodes {
+        assert_eq!(a.compare_sr(a), WorkOpVerdict::Equal);
+        for b in &nodes {
+            let ab = a.compare_sr(b);
+            let ba = b.compare_sr(a);
+            assert_eq!(ab, flip(ba), "flip symmetry violated for {a:?} vs {b:?}");
+            if a.dominates(b) {
+                assert!(
+                    a.dominates_sr(b),
+                    "raw dominance not preserved for {a:?} vs {b:?}"
+                );
+            }
+            if a.fp_ops + a.fp_trans == b.fp_ops + b.fp_trans && a.fp_trans < b.fp_trans {
+                assert_eq!(ab, WorkOpVerdict::Dominates);
+            }
+        }
+    }
+
+    // Transitivity over a representative subset (f, t in 0..=2)
+    let small: Vec<_> = nodes
+        .iter()
+        .filter(|n| n.fp_ops <= 2 && n.fp_trans <= 2)
+        .copied()
+        .collect();
+    for a in &small {
+        for b in &small {
+            if !a.dominates_sr(b) {
+                continue;
+            }
+            for c in &small {
+                if b.dominates_sr(c) {
+                    assert!(
+                        a.dominates_sr(c),
+                        "transitivity violated for {a:?}, {b:?}, {c:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn regression_profile_wasm_invalid_and_minimal_inputs() {
+    use super::profile::profile_wasm_bytes;
+
+    // Empty, bad magic, wrong version, truncated section length
+    assert!(profile_wasm_bytes(&[]).is_err());
+    assert!(profile_wasm_bytes(b"\x00asm\x02\x00\x00\x00").is_err());
+    assert!(profile_wasm_bytes(b"notwasm!").is_err());
+    assert!(profile_wasm_bytes(b"\x00asm\x01\x00\x00\x00\x0a\x10\x01").is_err());
+
+    // Valid empty module (header only, no Code section)
+    let empty = profile_wasm_bytes(b"\x00asm\x01\x00\x00\x00").expect("minimal module");
+    assert_eq!(empty.total_bytes, 8);
+    assert_eq!(empty.code_bytes, 0);
+    assert_eq!(empty.function_count, 0);
+    assert_eq!(empty.total_insns, 0);
+    assert_eq!(empty.live_redundant_addr_calcs, 0);
+    assert_eq!(empty.f32_div_const_local_sites, 0);
+    assert!(empty.to_json().contains("\"function_count\":0"));
+}
+
+#[test]
+fn regression_fdiv_const_local_exact_pow2_full_module_default_mode() {
+    use super::profile::profile_wasm_bytes;
+    use super::work_op::{analyze_wasm_work_op, WorkOpVerdict};
+
+    let mut wasm = vec![0x00, b'a', b's', b'm', 0x01, 0x00, 0x00, 0x00];
+    // Type: (f32) -> (f32)
+    wasm.extend_from_slice(&[1, 6, 1, 0x60, 1, 0x7d, 1, 0x7d]);
+    // Func: type 0
+    wasm.extend_from_slice(&[3, 2, 1, 0]);
+    // Export "scale" -> func 0
+    wasm.extend_from_slice(&[7, 9, 1, 5, b's', b'c', b'a', b'l', b'e', 0, 0]);
+    // Body: 1 f32 local (idx 1), set to 32768.0 (exact pow2), return param0 / local1
+    let mut body = vec![1, 1, 0x7d, 0x43];
+    body.extend_from_slice(&32768.0f32.to_le_bytes());
+    body.extend_from_slice(&[0x21, 1, 0x20, 0, 0x20, 1, 0x95, 0x0b]);
+    let mut code = vec![1, body.len() as u8];
+    code.extend_from_slice(&body);
+    wasm.push(10);
+    wasm.push(code.len() as u8);
+    wasm.extend_from_slice(&code);
+
+    let before_prof = profile_wasm_bytes(&wasm).expect("before profile");
+    assert_eq!(before_prof.f32_div_const_local_sites, 1);
+    assert!(before_prof.f32_div_const_locals[0].is_pow2);
+
+    let w_before = analyze_wasm_work_op(&wasm).expect("before work_op");
+    // Default bit-exact mode MUST still rewrite exact pow2 const local!
+    let (out, rep) = optimize_wasm_bytes(&wasm, &OptConfig::default()).expect("default opt");
+    assert_eq!(rep.fdiv_const_local_opts, 1);
+    let w_after = analyze_wasm_work_op(&out).expect("after work_op");
+    assert_eq!(w_after.compare(&w_before), WorkOpVerdict::Tradeoff);
+    assert_eq!(w_after.compare_sr(&w_before), WorkOpVerdict::Dominates);
+
+    let after_prof = profile_wasm_bytes(&out).expect("after profile");
+    assert_eq!(after_prof.f32_div_ops, 0);
+    assert_eq!(after_prof.f32_div_const_local_sites, 0);
+}

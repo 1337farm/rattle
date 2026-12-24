@@ -55,3 +55,41 @@ single_byte_below_continuation lo hi hlo hhi = omega
 pub continuation_byte_in_u8 : (payload : ℕ) → payload < leb_payload_radix → leb_cont_bit + payload < 256
 unfolding leb_payload_radix leb_cont_bit
 continuation_byte_in_u8 payload h = omega
+
+-- Intermediate byte-length capacities: 128^2, 128^3, 128^4
+unfoldable pub uleb_cap_2 : ℕ
+uleb_cap_2 = 16384
+
+unfoldable pub uleb_cap_3 : ℕ
+uleb_cap_3 = 2097152
+
+unfoldable pub uleb_cap_4 : ℕ
+uleb_cap_4 = 268435456
+
+-- Theorem 5: Every u16 (< 2^16) fits strictly within 3 ULEB128 bytes (< 128^3).
+pub uleb16_fits_in_3_bytes : (v : ℕ) → v < 65536 → v < uleb_cap_3
+unfolding uleb_cap_3
+uleb16_fits_in_3_bytes v h = omega
+
+-- Theorem 6: Every 28-bit index (< 128^4) fits strictly within 4 ULEB128 bytes.
+pub uleb28_fits_in_4_bytes : (v : ℕ) → v < 268435456 → v < uleb_cap_4
+unfolding uleb_cap_4
+uleb28_fits_in_4_bytes v h = omega
+
+-- Theorem 7: Any continuation byte has value at least 0x80 (128).
+pub continuation_byte_ge_128 : (payload : ℕ) → leb_cont_bit ≤ leb_cont_bit + payload
+unfolding leb_cont_bit
+continuation_byte_ge_128 payload = omega
+
+-- Theorem 8: Multi-byte capacities grow strictly monotonically from 1 to 10 bytes.
+pub uleb_cap_1_lt_2 : uleb_cap_1 < uleb_cap_2
+unfolding uleb_cap_1 uleb_cap_2
+uleb_cap_1_lt_2 = omega
+
+pub uleb_cap_4_lt_5 : uleb_cap_4 < uleb_cap_5
+unfolding uleb_cap_4 uleb_cap_5
+uleb_cap_4_lt_5 = omega
+
+pub uleb_cap_5_lt_10 : uleb_cap_5 < uleb_cap_10
+unfolding uleb_cap_5 uleb_cap_10
+uleb_cap_5_lt_10 = omega

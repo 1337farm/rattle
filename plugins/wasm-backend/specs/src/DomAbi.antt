@@ -48,3 +48,28 @@ ring_entries_disjoint base stride i1 i2 h = grind
 pub indirect_table_slot_in_bounds :
   (n_funcs pos : ℕ) → pos < n_funcs → (0 < pos + 1) × (pos + 1 < 1 + n_funcs)
 indirect_table_slot_in_bounds n_funcs pos h = (omega, omega)
+
+-- Theorem 6: Every defined function index is at or above `n_imports`.
+pub defined_ge_imports : (n_imports j : ℕ) → n_imports ≤ n_imports + j
+defined_ge_imports n_imports j = omega
+
+-- Theorem 7: Defined function indices are strictly monotonic in definition order.
+pub defined_index_strict_mono :
+  (n_imports j1 j2 : ℕ) → j1 < j2 → n_imports + j1 < n_imports + j2
+defined_index_strict_mono n_imports j1 j2 h = omega
+
+-- Theorem 8: Null/trap sentinel slot 0 is strictly below every 1-based table slot.
+pub indirect_table_sentinel_below : (pos : ℕ) → 0 < pos + 1
+indirect_table_sentinel_below pos = omega
+
+-- Theorem 9: Distinct defined functions map to strictly ordered 1-based table slots.
+pub indirect_table_slot_mono : (p1 p2 : ℕ) → p1 < p2 → p1 + 1 < p2 + 1
+indirect_table_slot_mono p1 p2 h = omega
+
+-- Theorem 10: Growing a ring buffer preserves validity of every existing index.
+pub ring_cap_grow_preserves_index : (i cap extra : ℕ) → i < cap → i < cap + extra
+ring_cap_grow_preserves_index i cap extra h = omega
+
+-- Theorem 11: Every ring entry offset is at or above `base`.
+pub ring_entry_base_le : (base stride i : ℕ) → base ≤ base + i * stride
+ring_entry_base_le base stride i = omega

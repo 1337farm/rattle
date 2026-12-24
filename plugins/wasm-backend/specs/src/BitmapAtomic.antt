@@ -13,6 +13,7 @@
 -- `[base, base + n_words * 4]`, and assigns disjoint 4-byte cells to distinct words.
 
 from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+from std.Path use ◌≡◌
 
 unfoldable pub bits_per_word : ℕ
 bits_per_word = 32
@@ -41,3 +42,38 @@ pub bitmap_words_disjoint :
   (base w1 w2 : ℕ) → w1 < w2 → bitmap_word_addr base w1 + 4 ≤ bitmap_word_addr base w2
 unfolding bitmap_word_addr
 bitmap_words_disjoint base w1 w2 h = omega
+
+-- Theorem 4: Word addresses are strictly monotonic in word index.
+pub bitmap_word_addr_mono :
+  (base w1 w2 : ℕ) → w1 < w2 → bitmap_word_addr base w1 < bitmap_word_addr base w2
+unfolding bitmap_word_addr
+bitmap_word_addr_mono base w1 w2 h = omega
+
+-- Theorem 5: Every word address is at or above `base`.
+pub bitmap_word_addr_base_le : (base w : ℕ) → base ≤ bitmap_word_addr base w
+unfolding bitmap_word_addr
+bitmap_word_addr_base_le base w = omega
+
+-- Theorem 6: Word 0 maps exactly to `base`.
+pub bitmap_word_addr_zero : (base : ℕ) → bitmap_word_addr base 0 ≡ base
+unfolding bitmap_word_addr
+bitmap_word_addr_zero base = omega
+
+-- Theorem 7: Advancing `base` by 4 bytes is identical to advancing word index by 1.
+pub bitmap_word_addr_stride_shift :
+  (base w : ℕ) → bitmap_word_addr (base + 4) w ≡ bitmap_word_addr base (w + 1)
+unfolding bitmap_word_addr
+bitmap_word_addr_stride_shift base w = omega
+
+-- Theorem 8: Distinct bit indices in the same word map to strictly ordered flat slots.
+pub bitmap_slot_mono_same_word :
+  (w b1 b2 : ℕ) → b1 < b2 → w * bits_per_word + b1 < w * bits_per_word + b2
+unfolding bits_per_word
+bitmap_slot_mono_same_word w b1 b2 h = omega
+
+-- Theorem 9: Any valid slot in an earlier word precedes every slot in any later word.
+pub bitmap_slot_order_across_words :
+  (w1 w2 b1 b2 : ℕ) → w1 < w2 → b1 < bits_per_word →
+  w1 * bits_per_word + b1 < w2 * bits_per_word + b2
+unfolding bits_per_word
+bitmap_slot_order_across_words w1 w2 b1 b2 hw hb = omega

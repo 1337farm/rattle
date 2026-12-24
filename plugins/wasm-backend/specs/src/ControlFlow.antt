@@ -46,3 +46,33 @@ pub nested_frames_zero_leak :
   (sp : ℕ) (fs : List ℕ) → total_storage fs ≤ sp →
   (sp - total_storage fs) + total_storage fs ≡ sp
 nested_frames_zero_leak sp fs h = omega
+
+-- Theorem: Empty frame stack occupies 0 bytes.
+pub total_storage_empty : total_storage [] ≡ 0
+unfolding total_storage
+total_storage_empty = refl
+
+-- Theorem: Consing a frame adds its exact size to total stack storage.
+pub total_storage_cons : (f : ℕ) (fs : List ℕ) → total_storage (f ∷ fs) ≡ f + total_storage fs
+unfolding total_storage
+total_storage_cons f fs = refl
+
+-- Theorem: Exiting depth 0 on an empty stack unwinds 0 bytes.
+pub unwind_zero_empty : unwind_for_depth 0 [] ≡ 0
+unfolding unwind_for_depth
+unwind_zero_empty = refl
+
+-- Theorem: Exiting depth 0 on a non-empty stack unwinds exactly the innermost frame.
+pub unwind_zero_cons : (f : ℕ) (fs : List ℕ) → unwind_for_depth 0 (f ∷ fs) ≡ f
+unfolding unwind_for_depth
+unwind_zero_cons f fs = refl
+
+-- Theorem: Single-frame stack totals to exactly that frame's byte size.
+pub total_storage_singleton : (f : ℕ) → total_storage (f ∷ []) ≡ f
+unfolding total_storage
+total_storage_singleton f = omega
+
+-- Theorem: Partial early-return unwind never exceeds the entry stack pointer `sp`.
+pub nested_partial_unwind_le_sp :
+  (d sp : ℕ) (fs : List ℕ) → total_storage fs ≤ sp → unwind_for_depth d fs ≤ sp
+nested_partial_unwind_le_sp d sp fs h = omega (unwind_le_total d fs)
