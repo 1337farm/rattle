@@ -459,6 +459,7 @@ pub fn check_registry(root: &Path) -> Result<(usize, usize, usize), String> {
         .parent()
         .map(|p| p.join("plugins").join("wasm-backend").join("specs").join("src"));
     if let Some(asrc) = antt_src.filter(|p| p.is_dir()) {
+        let mut decl_buf = String::new();
         for meta in packs.values() {
             for pr in &meta.proof_refs {
                 if let Some(rest) = pr.strip_prefix("antt://wasm_refinement/") {
@@ -467,9 +468,15 @@ pub fn check_registry(root: &Path) -> Result<(usize, usize, usize), String> {
                         let txt = fs::read_to_string(&mpath).map_err(|e| {
                             { let mut em = String::with_capacity(meta.id.len() + pr.len() + 32); let _ = write!(em, "{}: proof_ref `{pr}` module missing ({e})", meta.id); em }
                         })?;
-                        let mut decl1 = String::with_capacity(thm.len() + 5); let _ = write!(decl1, "pub {thm} ");
-                        let mut decl2 = String::with_capacity(thm.len() + 5); let _ = write!(decl2, "pub {thm}:");
-                        if !txt.contains(&decl1) && !txt.contains(&decl2) {
+                        decl_buf.clear();
+                        decl_buf.push_str("pub ");
+                        decl_buf.push_str(thm);
+                        decl_buf.push(' ');
+                        let has_sp = txt.contains(&decl_buf);
+                        decl_buf.pop();
+                        decl_buf.push(':');
+                        let has_col = txt.contains(&decl_buf);
+                        if !has_sp && !has_col {
                             return Err(format!(
                                 "{}: proof_ref `{pr}` theorem `{thm}` not found in {}.antt",
                                 meta.id, mod_name

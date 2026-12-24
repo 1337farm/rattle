@@ -1553,7 +1553,7 @@ pub fn run_cdp_workop_profile(
         paint_ops = trace_b["PrePaint"] + trace_b["Paint"];
         compositor_commit_ops = trace_b["Commit"] + trace_b["CompositeLayers"];
         raster_task_ops = trace_b["RasterTask"];
-        let layers = cdp.latest_layers.clone();
+        let layers = std::mem::take(&mut cdp.latest_layers);
         layer_tree_layers = layers.len() as u64;
         let mut snap_params = String::new();
         let mut log_params = String::new();

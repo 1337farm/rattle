@@ -84,24 +84,20 @@ fn make_fact(
     id: String,
     status: &str,
     since: &str,
-    mut exposed_in: Vec<String>,
+    exposed_in: &[&str],
     cost_class: &str,
 ) -> IngestedFact {
-    let mut uniq = BTreeSet::new();
-    for e in exposed_in.drain(..) {
+    let mut uniq: BTreeSet<&str> = BTreeSet::new();
+    for &e in exposed_in {
         let t = e.trim();
         if !t.is_empty() {
-            if t.len() == e.len() {
-                uniq.insert(e);
-            } else {
-                uniq.insert(t.to_owned());
-            }
+            uniq.insert(t);
         }
     }
     if uniq.is_empty() {
-        uniq.insert("Window".to_string());
+        uniq.insert("Window");
     }
-    let exposed: Vec<String> = uniq.into_iter().collect();
+    let exposed: Vec<String> = uniq.into_iter().map(|x| x.to_string()).collect();
     let canonical = format!("{}\x1f{}\x1f{}\x1f{}", id, status, exposed.join(","), cost_class);
     let semantic_hash = fnv1a_hex(canonical.as_bytes());
     IngestedFact {
@@ -262,13 +258,13 @@ fn strip_trailing_commas(input: &str) -> String {
 // 1. WebIDL (.idl) Parser
 // =============================================================================
 
-struct IdlExtAttr {
-    name: String,
-    args: Vec<String>,
+struct IdlExtAttr<'a> {
+    name: &'a str,
+    args: Vec<&'a str>,
 }
 
-fn parse_idl_ext_attrs(raw: &str) -> Vec<IdlExtAttr> {
-    let mut attrs = Vec::with_capacity(2);
+fn parse_idl_ext_attrs<'a>(raw: &'a str) -> Vec<IdlExtAttr<'a>> {
+    let mut attrs = Vec::new();
     let mut paren_depth = 0usize;
     let mut start = 0usize;
     let mut parts: Vec<&str> = Vec::with_capacity(4);
@@ -291,15 +287,15 @@ fn parse_idl_ext_attrs(raw: &str) -> Vec<IdlExtAttr> {
 
     for part in parts {
         if let Some((k, v)) = part.split_once('=') {
-            let key = k.trim().to_owned();
+            let key = k.trim();
             let val = v.trim();
             let inner = val
                 .strip_prefix('(')
                 .and_then(|s| s.strip_suffix(')'))
                 .unwrap_or(val);
-            let args: Vec<String> = inner
+            let args: Vec<&str> = inner
                 .split(',')
-                .map(|x| x.trim().to_owned())
+                .map(|x| x.trim())
                 .filter(|x| !x.is_empty())
                 .collect();
             attrs.push(IdlExtAttr { name: key, args });
@@ -307,8 +303,7 @@ fn parse_idl_ext_attrs(raw: &str) -> Vec<IdlExtAttr> {
             let key = part
                 .split_once('(')
                 .map(|(k, _)| k.trim())
-                .unwrap_or(part.trim())
-                .to_owned();
+                .unwrap_or(part.trim());
             if !key.is_empty() {
                 attrs.push(IdlExtAttr {
                     name: key,
@@ -324,7 +319,8 @@ fn parse_webidl(input: &str) -> Result<Vec<IngestedFact>, String> {
     let cleaned = strip_c_comments(input, false)
         .map_err(|e| format!("webidl: {e}"))?;
     let mut out = Vec::new();
-    let mut pending_attrs: Vec<IdlExtAttr> = Vec::new();
+    let mut pending_attrs: Vec<IdlExtAttr<'_>> = Vec::new();
+    let mut exposed: Vec<&str> = Vec::new();
 
     let b = cleaned.as_bytes();
     let n = b.len();
@@ -367,12 +363,12 @@ fn parse_webidl(input: &str) -> Result<Vec<IngestedFact>, String> {
                 .unwrap_or(name_trimmed.len());
             let iface_name = &name_trimmed[..name_end];
             if !iface_name.is_empty() {
-                let mut exposed = Vec::with_capacity(2);
+                exposed.clear();
                 let mut status = "standard";
                 let mut cost_class = "webidl_interface";
                 for a in &pending_attrs {
-                    match a.name.as_str() {
-                        "Exposed" => exposed.extend(a.args.iter().cloned()),
+                    match a.name {
+                        "Exposed" => exposed.extend(a.args.iter().copied()),
                         "RuntimeEnabled" => status = "experimental",
                         "CEReactions" => cost_class = "dom_reaction_overhead",
                         "AllowShared" => cost_class = "sab_zero_copy",
@@ -380,8 +376,9 @@ fn parse_webidl(input: &str) -> Result<Vec<IngestedFact>, String> {
                         _ => {}
                     }
                 }
-                let mut id = String::with_capacity(iface_name.len() + 16); let _ = write!(id, "blink.idl.{}", to_snake_case(iface_name));
-                out.push(make_fact(id, status, "WebIDL-2", exposed, cost_class));
+                let mut id = String::with_capacity(iface_name.len() + 16);
+                let _ = write!(id, "blink.idl.{}", to_snake_case(iface_name));
+                out.push(make_fact(id, status, "WebIDL-2", &exposed, cost_class));
                 pending_attrs.clear();
                 // Skip to end of statement (`;` or `{ ... }`)
                 let mut brace_depth = 0usize;
@@ -478,7 +475,7 @@ fn parse_css_json5(input: &str) -> Result<Vec<IngestedFact>, String> {
             { let mut id = String::with_capacity(prop.len() + 10); let _ = write!(id, "blink.css.{prop}"); id },
             status,
             since,
-            vec!["Window".to_owned()],
+            &["Window"],
             cost_class,
         ));
     }
@@ -557,7 +554,7 @@ fn parse_pdl(input: &str) -> Result<Vec<IngestedFact>, String> {
                     { let mut id = String::with_capacity(dom.len() + name.len() + 8); let _ = write!(id, "cdp.{}.{}", to_snake_case(dom), to_snake_case(name)); id },
                     status,
                     "CDP-1.3",
-                    vec!["Browser".to_owned()],
+                    &["Browser"],
                     "cdp_command",
                 ));
             }
@@ -584,7 +581,7 @@ fn parse_pdl(input: &str) -> Result<Vec<IngestedFact>, String> {
                     { let mut id = String::with_capacity(dom.len() + name.len() + 8); let _ = write!(id, "cdp.{}.{}", to_snake_case(dom), to_snake_case(name)); id },
                     status,
                     "CDP-1.3",
-                    vec!["Browser".to_owned()],
+                    &["Browser"],
                     "cdp_event",
                 ));
             }
