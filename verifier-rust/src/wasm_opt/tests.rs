@@ -3668,3 +3668,26 @@ fn test_fix_plan_overlap_guard() {
     assert_eq!(kept.len(), 1);
     assert_eq!(skipped, 1);
 }
+
+#[test]
+fn test_fix_plan_crlf_multi_cloned_and_generic_enum_guards() {
+    use super::fix_plan::{filter_non_overlapping_edits, scan_rust_fix_plan_source};
+
+    let src = "#[derive(Debug, Clone)]\r\npub enum GenericTag<T> {\r\n    A,\r\n    B,\r\n}\r\nfn f(a: Option<&u32>, b: Option<&u32>) {\r\n    let _ = (a.cloned(), b.cloned());\r\n}\r\n";
+    let mut loop_lines = Vec::new();
+    let mut raw = Vec::new();
+    scan_rust_fix_plan_source(src, "crlf.rs", &mut loop_lines, &mut raw);
+    let (edits, skipped) = filter_non_overlapping_edits(raw);
+    assert_eq!(skipped, 0);
+
+    // Generic enum must NOT be suggested for derive(Copy)
+    assert_eq!(edits.iter().filter(|e| e.rule == "derive_copy_enum").count(), 0);
+
+    // Both `.cloned()` calls on the same CRLF line must be found with exact byte spans
+    let cloned: Vec<_> = edits.iter().filter(|e| e.rule == "cloned_to_copied").collect();
+    assert_eq!(cloned.len(), 2);
+    for e in &cloned {
+        assert_eq!(&src[e.start_byte..e.end_byte], ".cloned()");
+        assert_eq!(e.line, 7);
+    }
+}

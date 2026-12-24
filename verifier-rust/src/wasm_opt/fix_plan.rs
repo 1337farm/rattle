@@ -204,6 +204,20 @@ fn is_enum_all_copy_variants(body: &str) -> bool {
     saw_variant
 }
 
+fn next_line_span(bytes: &[u8], start: usize) -> (usize, usize) {
+    let mut end = start;
+    while end < bytes.len() && bytes[end] != b'\n' {
+        end += 1;
+    }
+    let line_end = if end > start && bytes[end - 1] == b'\r' {
+        end - 1
+    } else {
+        end
+    };
+    let next = if end < bytes.len() { end + 1 } else { end };
+    (line_end, next)
+}
+
 fn line_number_at(src: &str, byte_idx: usize) -> u64 {
     let end = byte_idx.min(src.len());
     let mut line = 1u64;
@@ -256,9 +270,10 @@ fn scan_derive_copy_enums(
     let mut prev_derive_has_copy = false;
     let mut prev_derive_has_clone = false;
 
-    for raw_line in masked.lines() {
-        let line_len = raw_line.len();
-        let orig_line = src.get(line_start..line_start + line_len).unwrap_or("");
+    while line_start < mb.len() {
+        let (line_end, next_start) = next_line_span(mb, line_start);
+        let raw_line = &masked[line_start..line_end];
+        let orig_line = src.get(line_start..line_end).unwrap_or("");
         let trimmed = orig_line.trim();
         if trimmed.starts_with("#[derive(") {
             if let Some(rp) = orig_line.find(")]") {
@@ -273,11 +288,15 @@ fn scan_derive_copy_enums(
         } else if trimmed.starts_with("pub enum ") || trimmed.starts_with("enum ") {
             if let (Some((ds, de)), false) = (prev_derive_span, prev_derive_has_copy) {
                 if let Some(rel_open) = raw_line.find('{') {
-                    let abs_open = line_start + rel_open;
-                    if let Some(abs_close) = find_matching_brace(mb, abs_open) {
-                        let ebody = &masked[abs_open + 1..abs_close];
-                        if is_enum_all_copy_variants(ebody) {
-                            push_derive_copy_edit(src, file_label, ds, de, prev_derive_has_clone, edits);
+                    let header = &raw_line[..rel_open];
+                    // Skip generic enums (`<T>` / `<'a>`) where adding `Copy` adds trait bounds.
+                    if !header.contains('<') {
+                        let abs_open = line_start + rel_open;
+                        if let Some(abs_close) = find_matching_brace(mb, abs_open) {
+                            let ebody = &masked[abs_open + 1..abs_close];
+                            if is_enum_all_copy_variants(ebody) {
+                                push_derive_copy_edit(src, file_label, ds, de, prev_derive_has_clone, edits);
+                            }
                         }
                     }
                 }
@@ -286,7 +305,7 @@ fn scan_derive_copy_enums(
         } else if !trimmed.is_empty() && !trimmed.starts_with("#[") && !trimmed.starts_with("//") {
             prev_derive_span = None;
         }
-        line_start = (line_start + line_len + 1).min(masked.len());
+        line_start = next_start;
     }
 }
 
@@ -390,9 +409,13 @@ fn scan_line_patterns(
     loop_lines: &[bool],
     edits: &mut Vec<FixEdit>,
 ) {
+    let mb = masked.as_bytes();
     let mut byte_off = 0usize;
-    for (idx, mline) in masked.lines().enumerate() {
-        let line_len = mline.len();
+    let mut idx = 0usize;
+    while byte_off < mb.len() {
+        let (line_end, next_start) = next_line_span(mb, byte_off);
+        let mline = &masked[byte_off..line_end];
+        let line_len = line_end - byte_off;
         let line_no = (idx as u64) + 1;
         let in_loop = loop_lines.get(idx).copied().unwrap_or(false);
         let t = mline.trim_start();
@@ -404,9 +427,10 @@ fn scan_line_patterns(
             || t.contains("=> Err(");
 
         if !skip_cold {
-            // Rule A: `.cloned()` -> `.copied()` (rustc_gated)
-            if let Some(rel) = mline.find(".cloned()") {
-                let s = byte_off + rel;
+            // Rule A: `.cloned()` -> `.copied()` (rustc_gated) — find all sites on line
+            let mut coff = 0usize;
+            while let Some(rel) = mline[coff..].find(".cloned()") {
+                let s = byte_off + coff + rel;
                 push_line_edit(
                     src,
                     file_label,
@@ -421,6 +445,7 @@ fn scan_line_patterns(
                     "Requires `cargo check` rollback guard: fails to compile if element type is not Copy.",
                     edits,
                 );
+                coff += rel + ".cloned()".len();
             }
 
             // Rule B: `let mut x = y.clone();` (Pattern 1: clone-to-mutate-then-push)
@@ -500,7 +525,8 @@ fn scan_line_patterns(
             }
         }
 
-        byte_off = (byte_off + line_len + 1).min(masked.len());
+        byte_off = next_start;
+        idx += 1;
     }
 }
 
