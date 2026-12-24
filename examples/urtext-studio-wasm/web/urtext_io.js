@@ -706,11 +706,13 @@
   function filterDslByPart(dslText, partId) {
     if (!partId || partId === 'all') return dslText;
     const target = partId.toUpperCase().replace('B', 'b');
+    const staffIdx = (target === 'V4') ? 3 : (target === 'V3') ? 2 : (target === 'V2' || target === 'V2b') ? 1 : 0;
     const lines = String(dslText || '').split(/\r?\n/);
     const out = [];
     let currentVoice = null;
     let isGrandLayout = false;
     let hasClefHeader = false;
+    let extractedClef = null;
     let insertedVoice = false;
     for (const ln of lines) {
       const trimmed = ln.trim();
@@ -718,8 +720,12 @@
       if (vm) {
         currentVoice = vm[1].toUpperCase().replace('B', 'b');
         if (currentVoice === target) {
-          if (!insertedVoice && isGrandLayout && !hasClefHeader && (target === 'V2' || target === 'V2b')) {
-            out.push('clef: bass');
+          if (!insertedVoice && !hasClefHeader) {
+            if (extractedClef) {
+              out.push(`clef: ${extractedClef}`);
+            } else if (isGrandLayout && (target === 'V2' || target === 'V2b')) {
+              out.push('clef: bass');
+            }
           }
           out.push(`V1:${vm[2]}`);
           insertedVoice = true;
@@ -732,6 +738,23 @@
           out.push('layout: single');
         } else if (/^layout\s*:/i.test(trimmed) && !/^layout\s*:\s*single/i.test(trimmed)) {
           out.push('layout: single');
+        } else if (/^groups\s*:/i.test(trimmed)) {
+          continue;
+        } else if (/^clefs\s*:/i.test(trimmed)) {
+          const vals = trimmed.split(':').slice(1).join(':').split(',').map(s => s.trim()).filter(Boolean);
+          const pick = vals[staffIdx] || vals[0];
+          if (pick) {
+            extractedClef = pick;
+            out.push(`clefs: ${pick}`);
+          }
+        } else if (/^parts\s*:/i.test(trimmed)) {
+          const vals = trimmed.split(':').slice(1).join(':').split(',').map(s => s.trim()).filter(Boolean);
+          const pick = vals[staffIdx] || vals[0];
+          if (pick) out.push(`parts: ${pick}`);
+        } else if (/^instruments\s*:/i.test(trimmed)) {
+          const vals = trimmed.split(':').slice(1).join(':').split(',').map(s => s.trim()).filter(Boolean);
+          const pick = vals[staffIdx] || vals[0];
+          if (pick) out.push(`instruments: ${pick}`);
         } else {
           if (/^clef\s*:/i.test(trimmed)) hasClefHeader = true;
           out.push(ln);

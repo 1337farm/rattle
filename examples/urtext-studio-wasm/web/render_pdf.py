@@ -215,6 +215,14 @@ class WarmPdfRenderer:
             for attempt in range(2):
                 try:
                     self._ensure_alive_locked()
+                    if fit_one_page:
+                        self._cdp.call("Emulation.setDeviceMetricsOverride", {
+                            "width": 1520 if landscape else 1100,
+                            "height": 960,
+                            "deviceScaleFactor": 1,
+                            "mobile": False,
+                        })
+                    self._cdp.eval(f"window.__urtextFitOnePage = {'true' if fit_one_page else 'false'};")
                     dsl_json = json.dumps(clean_dsl)
                     status = self._cdp.eval(f"""(() => {{
                         const ed = document.getElementById('dsl-editor');

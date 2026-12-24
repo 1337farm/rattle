@@ -1102,8 +1102,8 @@
 
 /* === Normal Print Size / Single-Page Letter PDF Export === */
 @page {
-  size: letter portrait;
-  margin: 0.4in;
+  size: letter landscape;
+  margin: 0.35in;
 }
 @media print {
   html, body {
@@ -1118,10 +1118,13 @@
     print-color-adjust: exact;
   }
   header, .topbar, .quickstrip, .toolbar, .drawer, .sidebar, .studio-drawer,
-  .toast, .modal, .floating-controls, #score-dd-menu, #debug-panel, #dsl-panel,
+  .toast, #toast, .modal, .floating-controls, #score-dd-menu, #debug-panel, #dsl-panel,
   #bottom-bar, .page-nav, .piano-roll, #piano-dock, #side-panel, .panel-resizer,
-  #right-panel, #status-bar, .status-bar {
+  #right-panel, #status-bar, .status-bar,
+  .playhead, .playhead-line, .playhead-cursor, .cursor-line, #playhead, svg .playhead, svg .playhead-cursor, svg [data-playhead] {
     display: none !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
   }
   #app, .app-shell, #workspace, #stage, .stage-wrap, #score-viewport, #pages-container {
     display: block !important;
@@ -1139,14 +1142,15 @@
     transform: none !important;
   }
   #pages-container > *,
+  #pages-container .paper-sheet,
   #pages-container .score-page,
   #pages-container .page-sheet,
   #pages-container svg {
     display: block !important;
     width: 100% !important;
-    max-width: 7.7in !important;
+    max-width: 10.2in !important;
     height: auto !important;
-    max-height: 10.2in !important;
+    max-height: 7.5in !important;
     margin: 0 auto !important;
     padding: 0 !important;
     background: #ffffff !important;
@@ -2670,11 +2674,21 @@ D3:2.`
             continue;
           }
 
-          const evMatch = /^(\[[^\]]+\]|[rs]|[A-Ga-g](?:##|bb|[#bnx])?-?\d):(\d+(?:\.\.|\.|t)?)(?:!(stac|port|acc|ten|marc|ferm|arp|tr|mord|turn|trem1|trem2|trem3|harm|up|down|open|plus|xhead|brk|tri|rslash|lv|rtie|diamond|sq|arpUp|arpDown|snap|sferm|lferm))?(?:\^([1-5]))?(~)?$/.exec(tok);
+          const _ART_ALIAS = { accent: 'acc', stacc: 'stac', trill: 'tr' };
+          const standaloneArtMatch = /^!(stac|stacc|port|acc|accent|ten|marc|ferm|arp|tr|trill|mord|turn|trem1|trem2|trem3|harm|up|down|open|plus|xhead|brk|tri|rslash|lv|rtie|diamond|sq|arpUp|arpDown|snap|sferm|lferm)$/.exec(tok);
+          if (standaloneArtMatch) {
+            const artNorm = _ART_ALIAS[standaloneArtMatch[1]] || standaloneArtMatch[1];
+            const lastEv = currentMeasure[currentMeasure.length - 1];
+            if (lastEv && !lastEv.art) lastEv.art = artNorm;
+            continue;
+          }
+
+          const evMatch = /^(\[[^\]]+\]|[rs]|[A-Ga-g](?:##|bb|[#bnx])?-?\d):(\d+(?:\.\.|\.|t)?)(?:!(stac|stacc|port|acc|accent|ten|marc|ferm|arp|tr|trill|mord|turn|trem1|trem2|trem3|harm|up|down|open|plus|xhead|brk|tri|rslash|lv|rtie|diamond|sq|arpUp|arpDown|snap|sferm|lferm)(?:!(?:stac|stacc|port|acc|accent|ten|marc|ferm|arp|tr|trill|mord|turn|trem1|trem2|trem3|harm|up|down|open|plus|xhead|brk|tri|rslash|lv|rtie|diamond|sq|arpUp|arpDown|snap|sferm|lferm))*)?(?:\^([1-5]))?(~)?$/.exec(tok);
           if (!evMatch) {
             errors.push(`Line ${chunk.line}: Unrecognized token "${tok}"`);
             continue;
           }
+          if (evMatch[3] && _ART_ALIAS[evMatch[3]]) evMatch[3] = _ART_ALIAS[evMatch[3]];
 
           const pitchPart = evMatch[1];
           const durKey = evMatch[2];
@@ -3813,7 +3827,8 @@ D3:2.`
         paperTheme = 'cream',
         overlays = { skylines: false, springs: false, beziers: false },
         activePage = 0,
-        clefOverrides = {}
+        clefOverrides = {},
+        fitOnePage = false
       } = opts;
 
       const pal = PAPER_THEMES[paperTheme] || PAPER_THEMES.cream;
@@ -3825,7 +3840,7 @@ D3:2.`
 
       // Pure `sp` coordinate system: `sp` is only the physical px-per-sp display scale!
       const sp = 8.4 * zoom;
-      const pageW_sp = clamp(viewportWidth / sp, 58, 114);
+      const pageW_sp = fitOnePage ? clamp(viewportWidth / sp, 175, 225) : clamp(viewportWidth / sp, 58, 114);
       const hasParts = Array.isArray(score.meta.parts) && score.meta.parts.length > 0;
       const marginX = hasParts ? 8.8 : 5.4;
       const contentWidth = Math.max(42, pageW_sp - marginX - 5.4);
@@ -4412,8 +4427,8 @@ D3:2.`
         }
       });
 
-      const maxSystemsFirst = isOrch ? (numStaves >= 4 ? 1 : 2) : (isGrand ? 3 : 4);
-      const maxSystemsCont = isOrch ? 2 : (isGrand ? 3 : 5);
+      const maxSystemsFirst = fitOnePage ? Math.max(1, systems.length) : (isOrch ? (numStaves >= 4 ? 1 : 2) : (isGrand ? 3 : 4));
+      const maxSystemsCont = fitOnePage ? Math.max(1, systems.length) : (isOrch ? 2 : (isGrand ? 3 : 5));
       const pages = [];
       let pCursor = 0;
       while (pCursor < systems.length) {
@@ -4723,7 +4738,13 @@ D3:2.`
               addQuad(x0, y0, x1, y1, x2, y2, x3, y3, fill, isBeam = false) {
                 let g = groups.get(fill);
                 if (!g) { g = { d: '', beams: 0 }; groups.set(fill, g); }
-                g.d += 'M' + f3(x0) + ' ' + f3(y0) + 'L' + f3(x1) + ' ' + f3(y1) + 'L' + f3(x2) + ' ' + f3(y2) + 'L' + f3(x3) + ' ' + f3(y3) + 'Z';
+                // Enforce consistent CW winding so overlapping stems & beams never cancel under nonzero fill-rule
+                const cross = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+                if (cross < 0) {
+                  g.d += 'M' + f3(x0) + ' ' + f3(y0) + 'L' + f3(x3) + ' ' + f3(y3) + 'L' + f3(x2) + ' ' + f3(y2) + 'L' + f3(x1) + ' ' + f3(y1) + 'Z';
+                } else {
+                  g.d += 'M' + f3(x0) + ' ' + f3(y0) + 'L' + f3(x1) + ' ' + f3(y1) + 'L' + f3(x2) + ' ' + f3(y2) + 'L' + f3(x3) + ' ' + f3(y3) + 'Z';
+                }
                 if (isBeam) g.beams++;
               },
               addStem(noteX, noteY, tipY, stemDir, baseDur, sw, fill) {
@@ -6101,7 +6122,7 @@ D3:2.`
               const sNotes = renderedNotesByStaff.get(`${sysIdx}_${dm.staffIdx}`) || [];
               let localBot = dm.sy + staffH + 1.5;
               for (const nb of sNotes) {
-                if (Math.abs(nb.x - dm.colX) <= 2.4) localBot = Math.max(localBot, nb.fullMaxY + 1.45);
+                if (Math.abs(nb.x - dm.colX) <= 3.8) localBot = Math.max(localBot, nb.fullMaxY + 1.65);
               }
               preferredMarkY = Math.max(dm.sy + staffH + 2.5, localBot + 0.8);
               minMarkY = dm.sy + staffH + 1.2;
@@ -7991,7 +8012,8 @@ D3:2.`
         paperTheme: state.theme,
         overlays: state.overlays,
         activePage: state.currentPage,
-        clefOverrides: state.clefOverrides
+        clefOverrides: state.clefOverrides,
+        fitOnePage: Boolean(window.__urtextFitOnePage)
       });
 
       if (state.currentPage >= engraver.pageCount) state.currentPage = Math.max(0, engraver.pageCount - 1);
@@ -14948,7 +14970,7 @@ time: 3/4
 key: F
 clef: treble
 V1:
-@reh:A @mf F4:4. G8 A4:4 | Bb4:4. A8 G4:4 | @reh:B [F4,G4]:4. A8 Bb4:4 | [F4,A4,C5]:2. ||`
+@reh:A @mf F4:4. G4:8 A4:4 | Bb4:4. A4:8 G4:4 | @reh:B [F4,G4]:4. A4:8 Bb4:4 | [F4,A4,C5]:2. ||`
     },
     {
       id: 'w44_collision_dots_heads',
@@ -14962,7 +14984,7 @@ time: 4/4
 key: C
 clef: treble
 V1:
-@p [C4,D4]:4. E8 [E4,F4]:4. G8 | [G4,A4]:4. F8 [E4,G4]:4 r:4 | [C4,D4,E4]:2 [F4,G4,A4]:2 | [C4,E4,G4]:1 ||`
+@p [C4,D4]:4. E4:8 [E4,F4]:4. G4:8 | [G4,A4]:4. F4:8 [E4,G4]:4 r:4 | [C4,D4,E4]:2 [F4,G4,A4]:2 | [C4,E4,G4]:1 ||`
     },
     {
       id: 'w44_collision_heads_solfa',
@@ -14990,7 +15012,7 @@ time: 4/4
 key: C
 clef: treble
 V1:
-@mf [E4,F4]:4. G8 [F4,G4]:4. A8 | [G4,A4]:2 [A4,B4]:2 | [C4,D4]:4 [D4,E4]:4 [E4,F4]:4 [F4,G4]:4 | [C4,E4]:1 ||`
+@mf [E4,F4]:4. G4:8 [F4,G4]:4. A4:8 | [G4,A4]:2 [A4,B4]:2 | [C4,D4]:4 [D4,E4]:4 [E4,F4]:4 [F4,G4]:4 | [C4,E4]:1 ||`
     },
     {
       id: 'w44_collision_whole_once',
@@ -15032,7 +15054,7 @@ time: 4/4
 key: C
 clef: treble
 V1:
-@mf C4:2 E4:2. | G4:4 A4:2. | F4:4. E8 D4:2 | C4:1 ||`
+@mf C4:2 E4:2. | G4:4 A4:2. | F4:4. E4:8 D4:2 | C4:1 ||`
     },
     {
       id: 'w44_completion_heads_ties',
@@ -22321,9 +22343,24 @@ V1:
   if ($('part-select')) {
     $('part-select').addEventListener('change', () => {
       const part = $('part-select').value;
-      if (state.activePart === 'all') state.fullDsl = $('dsl-editor').value;
+      const prevPart = state.activePart || 'all';
+      const voiceToStaff = (p) => (p === 'V4' ? 3 : p === 'V3' ? 2 : (p === 'V2' || p === 'V2b') ? 1 : 0);
+      if (prevPart === 'all') {
+        state.fullDsl = $('dsl-editor').value;
+        state.fullClefOverrides = { ...(state.clefOverrides || {}) };
+      } else if (state.clefOverrides && state.clefOverrides[0]) {
+        if (!state.fullClefOverrides) state.fullClefOverrides = {};
+        state.fullClefOverrides[voiceToStaff(prevPart)] = state.clefOverrides[0];
+      }
       state.activePart = part;
       state.selectedNote = null;
+      if (part === 'all') {
+        state.clefOverrides = { ...(state.fullClefOverrides || {}) };
+      } else {
+        const sIdx = voiceToStaff(part);
+        const ov = state.fullClefOverrides && state.fullClefOverrides[sIdx];
+        state.clefOverrides = ov ? { 0: ov } : {};
+      }
       const filtered = window.UrtextIO.filterDslByPart(state.fullDsl || $('dsl-editor').value, part);
       $('dsl-editor').value = filtered;
       state.dsl = filtered;
@@ -22340,7 +22377,7 @@ V1:
           const resp = await fetch('/api/render-pdf', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ dsl, paper: 'letter', landscape: false, fitOnePage: true, clefOverrides: state.clefOverrides })
+            body: JSON.stringify({ dsl, paper: 'letter', landscape: true, fitOnePage: true, clefOverrides: state.clefOverrides })
           });
           if (resp.ok) {
             const pdfBlob = await resp.blob();
