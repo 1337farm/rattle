@@ -1,0 +1,703 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+# Source: https://github.com/1337farm/licensing
+# Copyright (c) 2026 Daniel White
+"""
+Urtext Studio Optical Music Recognition (OMR) v1 Pipeline.
+
+Supports three distinct input profiles:
+  - engraved    : Crisp PDF rasterizations / digital sheet music exports
+  - camera      : Smartphone/camera photos (uneven lighting, shadows, skew)
+  - handwritten : Hand-drawn staves & notes (wavy baselines, pencil contrast)
+
+Outputs:
+  1. Valid Urtext Studio DSL (.urtext)
+  2. Structured JSON report (staves, skew, measures, notes, confidence, warnings)
+  3. Optional visual QA debug overlay PNG (detected staves, barlines, noteheads)
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import sys
+from dataclasses import dataclass, asdict
+from typing import List, Optional, Tuple
+
+import cv2
+import numpy as np
+
+try:
+    import pytesseract  # type: ignore
+except ImportError:
+    pytesseract = None
+
+
+# Diatonic step tables (C0 = 0 .. B8 = 62)
+_STEP_NAMES = ["C", "D", "E", "F", "G", "A", "B"]
+
+# Bottom staff line (line 0) diatonic index for each clef
+_CLEF_BOTTOM_STEP = {
+    "treble": 4 * 7 + 2,     # E4
+    "alto": 3 * 7 + 3,       # F3
+    "tenor": 3 * 7 + 1,      # D3
+    "bass": 2 * 7 + 4,       # G2
+    "treble8vb": 3 * 7 + 2,  # E3
+    "bass8vb": 1 * 7 + 4,    # G1
+    "soprano": 4 * 7 + 0,    # C4
+    "mezzo": 3 * 7 + 5,      # A3
+    "baritone": 2 * 7 + 6,   # B2
+}
+
+
+def step_to_pitch(diatonic_step: int) -> str:
+    """Convert diatonic index (C0=0) to Urtext pitch name (e.g. 'D3')."""
+    octv = diatonic_step // 7
+    name = _STEP_NAMES[diatonic_step % 7]
+    return f"{name}{octv}"
+
+
+@dataclass
+class StaffInfo:
+    index: int
+    y_lines: List[float]   # 5 line center y positions (top to bottom)
+    staff_space: float     # average spacing between adjacent lines (px)
+    x_start: int
+    x_end: int
+    barlines_x: List[int]
+
+
+@dataclass
+class DetectedNote:
+    staff_index: int
+    measure_index: int
+    x: float
+    y: float
+    pitch: str
+    duration: str          # '4', '2', '1' (v1 baseline; beams/flags in phase 2)
+    filled: bool
+    has_stem: bool
+    confidence: float      # 0.0 .. 1.0
+    diatonic_offset: int   # half-spaces above bottom staff line
+
+
+def _estimate_skew_angle(binary_inv: np.ndarray, max_deg: float = 8.0, step_deg: float = 0.25) -> float:
+    """Estimate skew angle (degrees) via horizontal projection variance maximization."""
+    h, w = binary_inv.shape
+    scale = min(1.0, 900.0 / max(h, w))
+    small = cv2.resize(binary_inv, (max(1, int(w * scale)), max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
+    sh, sw = small.shape
+    center = (sw * 0.5, sh * 0.5)
+
+    best_angle = 0.0
+    best_score = -1.0
+    angles = np.arange(-max_deg, max_deg + 1e-6, step_deg)
+    for ang in angles:
+        M = cv2.getRotationMatrix2D(center, float(ang), 1.0)
+        rot = cv2.warpAffine(small, M, (sw, sh), flags=cv2.INTER_LINEAR, borderValue=0)
+        proj = np.sum(rot, axis=1, dtype=np.float64)
+        score = float(np.var(proj))
+        if score > best_score:
+            best_score = score
+            best_angle = float(ang)
+
+    # Fine refinement around best_angle
+    fine = np.arange(best_angle - step_deg, best_angle + step_deg + 1e-6, 0.05)
+    for ang in fine:
+        M = cv2.getRotationMatrix2D(center, float(ang), 1.0)
+        rot = cv2.warpAffine(small, M, (sw, sh), flags=cv2.INTER_LINEAR, borderValue=0)
+        proj = np.sum(rot, axis=1, dtype=np.float64)
+        score = float(np.var(proj))
+        if score > best_score:
+            best_score = score
+            best_angle = float(ang)
+    return round(best_angle, 3)
+
+
+def _rotate_image(img: np.ndarray, angle_deg: float, border_val: int) -> np.ndarray:
+    if abs(angle_deg) < 0.08:
+        return img
+    h, w = img.shape[:2]
+    M = cv2.getRotationMatrix2D((w * 0.5, h * 0.5), angle_deg, 1.0)
+    return cv2.warpAffine(img, M, (w, h), flags=cv2.INTER_CUBIC, borderValue=border_val)
+
+
+def preprocess(gray: np.ndarray, mode: str) -> Tuple[np.ndarray, np.ndarray, float]:
+    """
+    Return (deskewed_gray, binary_inv [ink=255, bg=0], skew_angle_deg).
+    """
+    if mode == "camera":
+        # Shadow normalization via large-kernel morphological background division
+        bg = cv2.GaussianBlur(gray, (0, 0), sigmaX=35, sigmaY=35)
+        bg = np.clip(bg, 1, 255)
+        norm = np.clip((gray.astype(np.float32) / bg.astype(np.float32)) * 245.0, 0, 255).astype(np.uint8)
+        denoised = cv2.fastNlMeansDenoising(norm, h=9, templateWindowSize=7, searchWindowSize=21)
+        bin_inv = cv2.adaptiveThreshold(
+            denoised, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 31, 14
+        )
+        skew = _estimate_skew_angle(bin_inv, max_deg=8.0, step_deg=0.4)
+        gray_rot = _rotate_image(denoised, skew, 255)
+        bin_inv = cv2.adaptiveThreshold(
+            gray_rot, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 31, 14
+        )
+        # Remove tiny salt-and-pepper specks while preserving thin staff lines
+        k = cv2.getStructuringElement(cv2.MORPH_RECT, (2, 2))
+        bin_inv = cv2.morphologyEx(bin_inv, cv2.MORPH_OPEN, k)
+        return gray_rot, bin_inv, skew
+
+    if mode == "handwritten":
+        # Gentle contrast stretch for pencil/faint ink
+        clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8))
+        enhanced = clahe.apply(gray)
+        blur = cv2.GaussianBlur(enhanced, (3, 3), 0)
+        bin_inv = cv2.adaptiveThreshold(
+            blur, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 41, 11
+        )
+        skew = _estimate_skew_angle(bin_inv, max_deg=6.0, step_deg=0.3)
+        gray_rot = _rotate_image(enhanced, skew, 255)
+        bin_inv = cv2.adaptiveThreshold(
+            gray_rot, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 41, 11
+        )
+        # Slightly bridge tiny pencil gaps along horizontal staves
+        k_close = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 1))
+        bin_inv = cv2.morphologyEx(bin_inv, cv2.MORPH_CLOSE, k_close)
+        return gray_rot, bin_inv, skew
+
+    # Default: engraved / digital scan
+    _, bin_inv = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    skew = _estimate_skew_angle(bin_inv, max_deg=3.0, step_deg=0.25)
+    gray_rot = _rotate_image(gray, skew, 255)
+    _, bin_inv = cv2.threshold(gray_rot, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    return gray_rot, bin_inv, skew
+
+
+def estimate_staff_line_thickness(bin_inv: np.ndarray) -> int:
+    """Estimate dominant vertical ink run-length corresponding to staff-line thickness."""
+    h, w = bin_inv.shape
+    sample_cols = np.linspace(w // 6, (5 * w) // 6, min(80, max(10, w // 12)), dtype=int)
+    runs: List[int] = []
+    for c in sample_cols:
+        col = bin_inv[:, c] > 0
+        if not np.any(col):
+            continue
+        padded = np.concatenate(([False], col, [False]))
+        diffs = np.diff(padded.astype(np.int8))
+        starts = np.where(diffs == 1)[0]
+        ends = np.where(diffs == -1)[0]
+        for s, e in zip(starts, ends):
+            length = int(e - s)
+            if 1 <= length <= 12:
+                runs.append(length)
+    if not runs:
+        return 2
+    hist = np.bincount(np.array(runs, dtype=np.int32))
+    return max(1, int(np.argmax(hist[1:]) + 1))
+
+
+def detect_staves(bin_inv: np.ndarray, mode: str) -> Tuple[List[StaffInfo], int]:
+    """
+    Detect 5-line staves using horizontal projection peaks.
+    Tolerates slightly wavy baselines in handwritten mode by widening the band.
+    """
+    h, w = bin_inv.shape
+    line_h = estimate_staff_line_thickness(bin_inv)
+
+    # Smooth projection slightly for handwritten/wavy staves
+    proj = np.sum(bin_inv > 0, axis=1, dtype=np.float32)
+    if mode == "handwritten":
+        proj = cv2.GaussianBlur(proj.reshape(-1, 1), (1, 7), 1.6).ravel()
+    elif mode == "camera":
+        proj = cv2.GaussianBlur(proj.reshape(-1, 1), (1, 5), 1.0).ravel()
+
+    min_ratio = 0.20 if mode == "handwritten" else (0.22 if mode == "camera" else 0.24)
+    thresh = max(float(w) * min_ratio, float(np.max(proj)) * 0.30)
+    if thresh <= 0:
+        return [], line_h
+
+    # Find contiguous horizontal bands above threshold
+    above = proj >= thresh
+    padded = np.concatenate(([False], above, [False]))
+    diffs = np.diff(padded.astype(np.int8))
+    starts = np.where(diffs == 1)[0]
+    ends = np.where(diffs == -1)[0]
+
+    peaks: List[float] = []
+    max_band = max(12, line_h * (6 if mode == "handwritten" else 4))
+    for s, e in zip(starts, ends):
+        if e - s > max_band:
+            continue
+        weights = proj[s:e]
+        ys = np.arange(s, e, dtype=np.float32)
+        cy = float(np.sum(ys * weights) / max(1e-6, np.sum(weights)))
+        peaks.append(cy)
+
+    if len(peaks) < 5:
+        return [], line_h
+
+    # Estimate staff_space from consecutive peak gaps
+    gaps = [peaks[i + 1] - peaks[i] for i in range(len(peaks) - 1)]
+    small_gaps = [g for g in gaps if 4.0 <= g <= h * 0.08]
+    if not small_gaps:
+        return [], line_h
+    est_sp = float(np.median(small_gaps))
+
+    # Group consecutive peaks into 5-line staves
+    staves: List[StaffInfo] = []
+    i = 0
+    tol = 0.42 * est_sp if mode == "handwritten" else 0.30 * est_sp
+    while i + 4 < len(peaks):
+        cand = peaks[i : i + 5]
+        cgaps = [cand[j + 1] - cand[j] for j in range(4)]
+        if all(abs(g - est_sp) <= tol for g in cgaps):
+            avg_sp = float(np.mean(cgaps))
+            y0 = max(0, int(cand[0] - line_h))
+            y1 = min(h, int(cand[-1] + line_h + 1))
+            band = bin_inv[y0:y1, :] > 0
+            col_hits = np.sum(band, axis=0)
+            active_cols = np.where(col_hits >= 2)[0]
+            x_start = int(active_cols[0]) if len(active_cols) else 0
+            x_end = int(active_cols[-1]) if len(active_cols) else w - 1
+            staves.append(
+                StaffInfo(
+                    index=len(staves),
+                    y_lines=[round(float(y), 2) for y in cand],
+                    staff_space=round(avg_sp, 2),
+                    x_start=x_start,
+                    x_end=x_end,
+                    barlines_x=[],
+                )
+            )
+            i += 5
+        else:
+            i += 1
+
+    return staves, line_h
+
+
+def remove_staves(bin_inv: np.ndarray, staves: List[StaffInfo], line_h: int, mode: str) -> np.ndarray:
+    """Remove horizontal staff lines while keeping stems, noteheads, and barlines intact."""
+    cleaned = bin_inv.copy()
+    h, w = cleaned.shape
+    max_run = max(3, line_h * (3 if mode == "handwritten" else 2) + 1)
+
+    for st in staves:
+        for yl in st.y_lines:
+            yc = int(round(yl))
+            y_lo = max(0, yc - max_run)
+            y_hi = min(h, yc + max_run + 1)
+            for x in range(st.x_start, min(w, st.x_end + 1)):
+                col = cleaned[y_lo:y_hi, x] > 0
+                if not np.any(col):
+                    continue
+                # Find run covering yc (within +-line_h)
+                center_rel = yc - y_lo
+                if not col[center_rel]:
+                    continue
+                r0 = center_rel
+                while r0 > 0 and col[r0 - 1]:
+                    r0 -= 1
+                r1 = center_rel
+                while r1 + 1 < len(col) and col[r1 + 1]:
+                    r1 += 1
+                if (r1 - r0 + 1) <= max_run:
+                    cleaned[y_lo + r0 : y_lo + r1 + 1, x] = 0
+    return cleaned
+
+
+def detect_barlines(no_staff: np.ndarray, staves: List[StaffInfo]) -> None:
+    """Detect vertical barlines spanning each 5-line staff."""
+    h, w = no_staff.shape
+    for st in staves:
+        y_top = max(0, int(round(st.y_lines[0])))
+        y_bot = min(h - 1, int(round(st.y_lines[-1])))
+        staff_h = max(1, y_bot - y_top)
+        strip = no_staff[y_top : y_bot + 1, st.x_start : st.x_end + 1] > 0
+        col_fill = np.sum(strip, axis=0) / float(staff_h)
+        # Barlines span >= 82% of staff height
+        cand_x = np.where(col_fill >= 0.82)[0]
+        if len(cand_x) == 0:
+            continue
+        # Merge contiguous columns into single barline centers
+        groups: List[List[int]] = [[int(cand_x[0])]]
+        for x in cand_x[1:]:
+            if int(x) - groups[-1][-1] <= max(3, int(st.staff_space * 0.45)):
+                groups[-1].append(int(x))
+            else:
+                groups.append([int(x)])
+        bars: List[int] = []
+        for g in groups:
+            if len(g) > max(6, int(st.staff_space * 0.9)):
+                # Too wide to be a single barline (likely a dense chord or double bar edge)
+                continue
+            bx = st.x_start + int(round(float(np.mean(g))))
+            bars.append(bx)
+        st.barlines_x = bars
+
+
+def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode: str) -> List[DetectedNote]:
+    """
+    Detect noteheads & durations on each staff using connected components +
+    morphological opening (to isolate elliptical noteheads from stems).
+    """
+    h, w = no_staff.shape
+    bottom_step = _CLEF_BOTTOM_STEP.get(clef, _CLEF_BOTTOM_STEP["treble"])
+    all_notes: List[DetectedNote] = []
+
+    for st in staves:
+        sp = st.staff_space
+        if sp < 4.0:
+            continue
+        y_lo = max(0, int(round(st.y_lines[0] - 2.6 * sp)))
+        y_hi = min(h, int(round(st.y_lines[-1] + 2.8 * sp)))
+        x_lo = max(0, st.x_start)
+        x_hi = min(w, st.x_end + 1)
+        roi = no_staff[y_lo:y_hi, x_lo:x_hi]
+
+        # Open with elliptical kernel to detach stems from filled noteheads
+        kw = max(3, int(round(sp * 0.52)))
+        kh = max(3, int(round(sp * 0.44)))
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kw, kh))
+        heads_mask = cv2.morphologyEx(roi, cv2.MORPH_OPEN, kernel)
+
+        num_labels, labels, stats, centroids = cv2.connectedComponentsWithStats(heads_mask, connectivity=8)
+        for lbl in range(1, num_labels):
+            bw = int(stats[lbl, cv2.CC_STAT_WIDTH])
+            bh = int(stats[lbl, cv2.CC_STAT_HEIGHT])
+            area = int(stats[lbl, cv2.CC_STAT_AREA])
+            if bw < sp * 0.55 or bw > sp * 1.95:
+                continue
+            if bh < sp * 0.48 or bh > sp * 1.55:
+                continue
+            aspect = bw / max(1.0, float(bh))
+            if aspect < 0.65 or aspect > 2.15:
+                continue
+            fill_ratio = area / max(1.0, float(bw * bh))
+            if fill_ratio < 0.35:
+                continue
+
+            cx = float(x_lo + centroids[lbl][0])
+            cy = float(y_lo + centroids[lbl][1])
+
+            # Check whether this is inside the staff's clef/key/time-sig preamble (skip first ~5.5 sp)
+            if cx < st.x_start + sp * (5.2 if st.index > 0 else 7.6):
+                continue
+
+            # Exclude barline-merged blobs
+            if any(abs(cx - bx) <= sp * 0.45 for bx in st.barlines_x):
+                continue
+
+            # Check for a nearby vertical stem on the left or right edge
+            sx_l = max(0, int(round(cx - sp * 0.72)))
+            sx_r = min(w, int(round(cx + sp * 0.72)))
+            sy_t = max(0, int(round(cy - sp * 3.8)))
+            sy_b = min(h, int(round(cy + sp * 3.8)))
+            stem_strip = no_staff[sy_t:sy_b, sx_l:sx_r] > 0
+            max_v_run = 0
+            for cc in (0, 1, 2, stem_strip.shape[1] - 3, stem_strip.shape[1] - 2, stem_strip.shape[1] - 1):
+                if 0 <= cc < stem_strip.shape[1]:
+                    col = stem_strip[:, cc]
+                    if np.any(col):
+                        padded = np.concatenate(([False], col, [False]))
+                        d = np.diff(padded.astype(np.int8))
+                        lens = np.where(d == -1)[0] - np.where(d == 1)[0]
+                        if len(lens):
+                            max_v_run = max(max_v_run, int(np.max(lens)))
+            has_stem = max_v_run >= int(sp * 1.9)
+
+            # Classify filled vs hollow using original un-opened ROI
+            lx = max(0, int(round(cx - x_lo - bw * 0.35)))
+            rx = min(roi.shape[1], int(round(cx - x_lo + bw * 0.35)))
+            ty = max(0, int(round(cy - y_lo - bh * 0.35)))
+            by = min(roi.shape[0], int(round(cy - y_lo + bh * 0.35)))
+            center_patch = roi[ty:by, lx:rx]
+            center_density = float(np.mean(center_patch > 0)) if center_patch.size else 1.0
+            filled = center_density >= 0.48
+            duration = "4" if filled else ("2" if has_stem else "1")
+
+            # Map y to diatonic pitch
+            half_sp = 0.5 * sp
+            exact_offset = (st.y_lines[-1] - cy) / max(1e-6, half_sp)
+            diatonic_offset = int(round(exact_offset))
+            snap_err = abs(exact_offset - diatonic_offset)
+            pitch = step_to_pitch(bottom_step + diatonic_offset)
+
+            # Determine measure index from barlines
+            m_idx = 0
+            for bx in st.barlines_x:
+                if cx > bx:
+                    m_idx += 1
+
+            # Honest confidence score (penalize snap error, unusual aspect, or handwritten mode)
+            conf = 0.92 - 0.35 * snap_err - 0.12 * abs(aspect - 1.25)
+            if not has_stem and filled:
+                conf -= 0.12
+            if mode == "camera":
+                conf -= 0.08
+            elif mode == "handwritten":
+                conf -= 0.18
+            conf = max(0.10, min(0.99, round(conf, 3)))
+
+            all_notes.append(
+                DetectedNote(
+                    staff_index=st.index,
+                    measure_index=m_idx,
+                    x=round(cx, 1),
+                    y=round(cy, 1),
+                    pitch=pitch,
+                    duration=duration,
+                    filled=filled,
+                    has_stem=has_stem,
+                    confidence=conf,
+                    diatonic_offset=diatonic_offset,
+                )
+            )
+
+        # Pass 2: detect hollow noteheads (half / dotted-half / whole) via interior white-hole contours
+        # Close tiny 1-2 px gaps from staff-line removal so hollow oval rings stay closed
+        k_ring = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+        closed_roi = cv2.morphologyEx(roi, cv2.MORPH_CLOSE, k_ring)
+        contours, hierarchy = cv2.findContours(closed_roi, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+        if hierarchy is not None:
+            hier = hierarchy[0]
+            existing_pts = [(n.x, n.y) for n in all_notes if n.staff_index == st.index]
+            for ci, cnt in enumerate(contours):
+                # Look strictly for INNER hole contours (parent >= 0) of a hollow notehead ring
+                if hier[ci][3] < 0:
+                    continue
+                bx, by, bw, bh = cv2.boundingRect(cnt)
+                if bw < sp * 0.35 or bw > sp * 1.40:
+                    continue
+                if bh < sp * 0.28 or bh > sp * 1.05:
+                    continue
+                aspect = bw / max(1.0, float(bh))
+                if aspect < 0.70 or aspect > 2.30:
+                    continue
+                hole_area = cv2.contourArea(cnt)
+                if hole_area < (sp * sp * 0.10) or hole_area > (sp * sp * 0.95):
+                    continue
+                M = cv2.moments(cnt)
+                if M["m00"] <= 1e-6:
+                    continue
+                cx = float(x_lo + M["m10"] / M["m00"])
+                cy = float(y_lo + M["m01"] / M["m00"])
+                if cx < st.x_start + sp * (5.2 if st.index > 0 else 7.6):
+                    continue
+                if any(abs(cx - bx2) <= sp * 0.45 for bx2 in st.barlines_x):
+                    continue
+                if any(math.hypot(cx - ex, cy - ey) < sp * 0.65 for ex, ey in existing_pts):
+                    continue
+                # Check for vertical stem attached to either edge
+                sx_l = max(0, int(round(cx - sp * 0.78)))
+                sx_r = min(w, int(round(cx + sp * 0.78)))
+                sy_t = max(0, int(round(cy - sp * 3.8)))
+                sy_b = min(h, int(round(cy + sp * 3.8)))
+                stem_strip = no_staff[sy_t:sy_b, sx_l:sx_r] > 0
+                max_v_run = 0
+                for cc in (0, 1, 2, stem_strip.shape[1] - 3, stem_strip.shape[1] - 2, stem_strip.shape[1] - 1):
+                    if 0 <= cc < stem_strip.shape[1]:
+                        col = stem_strip[:, cc]
+                        if np.any(col):
+                            padded = np.concatenate(([False], col, [False]))
+                            d = np.diff(padded.astype(np.int8))
+                            lens = np.where(d == -1)[0] - np.where(d == 1)[0]
+                            if len(lens):
+                                max_v_run = max(max_v_run, int(np.max(lens)))
+                has_stem = max_v_run >= int(sp * 1.9)
+                duration = "2" if has_stem else "1"
+                half_sp = 0.5 * sp
+                exact_offset = (st.y_lines[-1] - cy) / max(1e-6, half_sp)
+                diatonic_offset = int(round(exact_offset))
+                snap_err = abs(exact_offset - diatonic_offset)
+                pitch = step_to_pitch(bottom_step + diatonic_offset)
+                m_idx = sum(1 for bx2 in st.barlines_x if cx > bx2)
+                conf = 0.90 - 0.35 * snap_err - 0.08 * abs(aspect - 1.35)
+                if mode == "camera":
+                    conf -= 0.08
+                elif mode == "handwritten":
+                    conf -= 0.18
+                conf = max(0.10, min(0.99, round(conf, 3)))
+                existing_pts.append((cx, cy))
+                all_notes.append(
+                    DetectedNote(
+                        staff_index=st.index,
+                        measure_index=m_idx,
+                        x=round(cx, 1),
+                        y=round(cy, 1),
+                        pitch=pitch,
+                        duration=duration,
+                        filled=False,
+                        has_stem=has_stem,
+                        confidence=conf,
+                        diatonic_offset=diatonic_offset,
+                    )
+                )
+
+    all_notes.sort(key=lambda n: (n.staff_index, n.x, n.y))
+    return all_notes
+
+
+def ocr_title_header(gray: np.ndarray, staves: List[StaffInfo]) -> str:
+    """Optionally read the score title above the first staff via Tesseract."""
+    if pytesseract is None or not staves:
+        return "Scanned Score (OMR Draft)"
+    y_end = max(1, int(round(staves[0].y_lines[0] - staves[0].staff_space * 2.5)))
+    if y_end < 30:
+        return "Scanned Score (OMR Draft)"
+    header = gray[:y_end, :]
+    try:
+        raw = pytesseract.image_to_string(header, config="--psm 6")
+        for ln in raw.splitlines():
+            clean = ln.strip()
+            if len(clean) >= 3 and any(ch.isalpha() for ch in clean):
+                return clean[:80]
+    except Exception:
+        pass
+    return "Scanned Score (OMR Draft)"
+
+
+def emit_dsl(title: str, clef: str, staves: List[StaffInfo], notes: List[DetectedNote], mode: str) -> str:
+    """Emit loadable Urtext Studio DSL with barlines and review warning comments."""
+    lines = [
+        f"title: {title}",
+        f"subtitle: OMR v1 Draft ({mode} mode — verify pitches, accidentals, beams & rhythms)",
+        "composer: Unknown (Scanned)",
+        f"clef: {clef}",
+        "time: 4/4",
+        "key: C",
+        "",
+        "V1:",
+    ]
+    by_staff: dict[int, dict[int, List[DetectedNote]]] = {}
+    for n in notes:
+        by_staff.setdefault(n.staff_index, {}).setdefault(n.measure_index, []).append(n)
+
+    bar_strs: List[str] = []
+    for st in staves:
+        s_meas = by_staff.get(st.index, {})
+        max_m = max(len(st.barlines_x), max(s_meas.keys(), default=0) + 1)
+        for m in range(max_m):
+            m_notes = s_meas.get(m, [])
+            if not m_notes:
+                continue
+            tokens = [f"{n.pitch}:{n.duration}" for n in m_notes]
+            bar_strs.append(" ".join(tokens))
+
+    if not bar_strs:
+        bar_strs.append("r:1")
+
+    for i, b in enumerate(bar_strs):
+        suffix = " |" if i < len(bar_strs) - 1 else ""
+        lines.append(f"{b}{suffix}")
+    return "\n".join(lines) + "\n"
+
+
+def draw_debug_overlay(gray: np.ndarray, staves: List[StaffInfo], notes: List[DetectedNote], out_path: str) -> None:
+    """Write a color-coded visual QA overlay showing detected staves, barlines, and noteheads."""
+    vis = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+    for st in staves:
+        for yl in st.y_lines:
+            cv2.line(vis, (st.x_start, int(round(yl))), (st.x_end, int(round(yl))), (255, 210, 40), 1)
+        y0 = int(round(st.y_lines[0]))
+        y1 = int(round(st.y_lines[-1]))
+        for bx in st.barlines_x:
+            cv2.line(vis, (bx, y0), (bx, y1), (0, 140, 255), 2)
+    for n in notes:
+        # Green >= 0.75, Amber 0.50..0.74, Red < 0.50
+        color = (40, 180, 40) if n.confidence >= 0.75 else ((0, 180, 255) if n.confidence >= 0.50 else (40, 40, 230))
+        r = 6
+        cv2.circle(vis, (int(round(n.x)), int(round(n.y))), r, color, 2)
+        cv2.putText(
+            vis,
+            n.pitch,
+            (int(round(n.x)) - 10, int(round(n.y)) - 10),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.38,
+            color,
+            1,
+            cv2.LINE_AA,
+        )
+    cv2.imwrite(out_path, vis)
+
+
+def run_omr(
+    image_path: str,
+    mode: str = "engraved",
+    clef: str = "treble",
+    overlay_path: Optional[str] = None,
+) -> dict:
+    gray = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
+    if gray is None:
+        raise FileNotFoundError(f"Could not read image: {image_path}")
+
+    gray_proc, bin_inv, skew_deg = preprocess(gray, mode)
+    staves, line_h = detect_staves(bin_inv, mode)
+    no_staff = remove_staves(bin_inv, staves, line_h, mode)
+    detect_barlines(no_staff, staves)
+    notes = detect_notes(no_staff, staves, clef, mode)
+    title = ocr_title_header(gray_proc, staves)
+    dsl = emit_dsl(title, clef, staves, notes, mode)
+
+    if overlay_path:
+        draw_debug_overlay(gray_proc, staves, notes, overlay_path)
+
+    warnings: List[str] = []
+    if not staves:
+        warnings.append("No 5-line staves detected. Check framing, lighting, or try --mode camera / handwritten.")
+    low_conf = sum(1 for n in notes if n.confidence < 0.65)
+    if low_conf > 0:
+        warnings.append(f"{low_conf}/{len(notes)} detected noteheads have confidence < 0.65 — review highlighted overlay.")
+    if mode == "handwritten":
+        warnings.append("Handwritten mode uses classical CV heuristics in v1; verify all pitches, accidentals, beams, and rhythms.")
+
+    return {
+        "image": os.path.abspath(image_path),
+        "mode": mode,
+        "clef": clef,
+        "title": title,
+        "image_size": [int(gray.shape[1]), int(gray.shape[0])],
+        "skew_angle_deg": skew_deg,
+        "staff_line_thickness_px": line_h,
+        "stave_count": len(staves),
+        "barline_count": sum(len(s.barlines_x) for s in staves),
+        "note_count": len(notes),
+        "mean_confidence": round(float(np.mean([n.confidence for n in notes])), 3) if notes else 0.0,
+        "warnings": warnings,
+        "staves": [asdict(s) for s in staves],
+        "notes": [asdict(n) for n in notes],
+        "dsl": dsl,
+    }
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description="Urtext Studio OMR v1 (engraved, camera, handwritten)")
+    ap.add_argument("image", help="Path to input sheet music image (PNG/JPG)")
+    ap.add_argument("--mode", choices=["engraved", "camera", "handwritten"], default="engraved")
+    ap.add_argument("--clef", choices=sorted(_CLEF_BOTTOM_STEP.keys()), default="treble")
+    ap.add_argument("--out", help="Write generated Urtext DSL to this file")
+    ap.add_argument("--json", dest="json_out", help="Write full JSON analysis report to this file")
+    ap.add_argument("--debug-overlay", help="Write visual QA overlay PNG to this path")
+    args = ap.parse_args(argv)
+
+    result = run_omr(args.image, mode=args.mode, clef=args.clef, overlay_path=args.debug_overlay)
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as f:
+            f.write(result["dsl"])
+    if args.json_out:
+        with open(args.json_out, "w", encoding="utf-8") as f:
+            json.dump(result, f, indent=2)
+
+    print(
+        f"OMR [{result['mode']}] {os.path.basename(args.image)}: "
+        f"staves={result['stave_count']} barlines={result['barline_count']} "
+        f"notes={result['note_count']} skew={result['skew_angle_deg']:+.2f}deg "
+        f"mean_conf={result['mean_confidence']:.2f} title={result['title']!r}"
+    )
+    for w in result["warnings"]:
+        print(f"  [WARN] {w}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
