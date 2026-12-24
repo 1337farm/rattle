@@ -4,11 +4,11 @@
   "attribution_url": "https://github.com/1337farm/licensing",
   "counts": {
     "shared_properties": 489,
-    "compared_both_classified": 404,
-    "agree": 347,
-    "disagree": 57,
-    "gecko_unspecified": 85,
-    "agreement_pct": 85.89
+    "compared_both_classified": 489,
+    "agree": 427,
+    "disagree": 62,
+    "gecko_unspecified": 0,
+    "agreement_pct": 87.32
   },
   "disagreements": [
     {"property": "anchor_name", "blink": "forced_reflow", "gecko": "no_visual_diff"},
@@ -29,12 +29,14 @@
     {"property": "math_depth", "blink": "forced_reflow", "gecko": "no_visual_diff"},
     {"property": "object_fit", "blink": "paint_invalidation", "gecko": "forced_reflow"},
     {"property": "object_position", "blink": "paint_invalidation", "gecko": "forced_reflow"},
+    {"property": "offset", "blink": "compositor_thread", "gecko": "forced_reflow"},
     {"property": "offset_anchor", "blink": "compositor_thread", "gecko": "forced_reflow"},
     {"property": "offset_distance", "blink": "compositor_thread", "gecko": "forced_reflow"},
     {"property": "offset_path", "blink": "compositor_thread", "gecko": "forced_reflow"},
     {"property": "offset_position", "blink": "compositor_thread", "gecko": "forced_reflow"},
     {"property": "offset_rotate", "blink": "compositor_thread", "gecko": "forced_reflow"},
     {"property": "opacity", "blink": "compositor_thread", "gecko": "paint_invalidation"},
+    {"property": "outline", "blink": "paint_invalidation", "gecko": "forced_reflow"},
     {"property": "outline_offset", "blink": "paint_invalidation", "gecko": "forced_reflow"},
     {"property": "outline_style", "blink": "paint_invalidation", "gecko": "forced_reflow"},
     {"property": "outline_width", "blink": "paint_invalidation", "gecko": "forced_reflow"},
@@ -52,6 +54,7 @@
     {"property": "size", "blink": "descriptor_only", "gecko": "forced_reflow"},
     {"property": "stroke", "blink": "forced_reflow", "gecko": "paint_invalidation"},
     {"property": "stroke_dasharray", "blink": "forced_reflow", "gecko": "paint_invalidation"},
+    {"property": "text_decoration", "blink": "paint_invalidation", "gecko": "forced_reflow"},
     {"property": "text_decoration_inset", "blink": "paint_invalidation", "gecko": "forced_reflow"},
     {"property": "text_decoration_line", "blink": "paint_invalidation", "gecko": "forced_reflow"},
     {"property": "text_decoration_skip_ink", "blink": "paint_invalidation", "gecko": "forced_reflow"},
@@ -67,6 +70,8 @@
     {"property": "translate", "blink": "compositor_thread", "gecko": "forced_reflow"},
     {"property": "user_select", "blink": "paint_invalidation", "gecko": "no_visual_diff"},
     {"property": "view_transition_name", "blink": "compositor_thread", "gecko": "no_visual_diff"},
+    {"property": "webkit_perspective", "blink": "compositor_thread", "gecko": "forced_reflow"},
+    {"property": "webkit_transform", "blink": "compositor_thread", "gecko": "forced_reflow"},
     {"property": "will_change", "blink": "compositor_thread", "gecko": "forced_reflow"}
   ]
 }

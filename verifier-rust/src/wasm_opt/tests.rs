@@ -4356,3 +4356,223 @@ fn test_build_op_js_reflow_and_inner_html_write_parity() {
     assert_eq!(rep2.summary.js_reflow_in_loops, 1);
     assert_eq!(rep2.summary.js_dom_alloc_in_loops, 1);
 }
+
+#[test]
+fn test_wave158_buildop_specs_summary() {
+    let a = r#"{"facts":[
+        {"id":"blink.css.display","cost_class":"forced_reflow"},
+        {"id":"blink.css.opacity","cost_class":"compositor_thread"}
+    ]}"#;
+    let b = r#"{"facts":[
+        {"id":"gecko.css.syntax","cost_class":"unspecified"}
+    ]}"#;
+    let (specs, facts, json) = super::spec_ingest::buildop_specs_summary(&[
+        ("a.spec.json", a),
+        ("b.spec.json", b),
+    ]);
+    assert_eq!((specs, facts), (2, 3));
+    assert!(json.contains(r#""classified": 2"#), "got: {json}");
+    assert!(json.contains(r#""unspecified": 1"#), "got: {json}");
+    assert!(json.contains(r#""forced_reflow": 1"#), "got: {json}");
+    assert!(json.contains(r#""compositor_thread": 1"#), "got: {json}");
+}
+
+#[test]
+fn test_wave159_gecko_descriptors_and_shorthand_propagation() {
+    let desc = "[font-family]\ntype = \"FamilyName\"\n[src]\ntype = \"SourceList\"\n";
+    let dfacts = super::spec_ingest::ingest_spec(super::spec_ingest::SpecKind::GeckoDescriptorToml, desc)
+        .expect("desc ok");
+    assert_eq!(dfacts.len(), 2);
+    assert!(dfacts.iter().all(|f| f.cost_class == "descriptor_only"));
+
+    let sh_toml = r#"
+[margin]
+sub_properties = ["margin-top", "margin-right"]
+[border-color]
+sub_properties = [
+    "border-top-color",
+    "border-right-color"
+]
+"#;
+    let gl_json = r#"{"facts":[
+        {"id":"gecko.css.margin_top","cost_class":"forced_reflow"},
+        {"id":"gecko.css.margin_right","cost_class":"paint_invalidation"},
+        {"id":"gecko.css.border_top_color","cost_class":"paint_invalidation"},
+        {"id":"gecko.css.border_right_color","cost_class":"no_visual_diff"}
+    ]}"#;
+    let (total, propagated, json) =
+        super::spec_ingest::propagate_gecko_shorthand_costs(sh_toml, gl_json).expect("prop ok");
+    assert_eq!((total, propagated), (2, 2));
+    assert!(json.contains("\"id\": \"gecko.css.margin\""), "got: {json}");
+    assert!(json.contains("\"cost_class\": \"forced_reflow\""), "got: {json}");
+    assert!(json.contains("\"cost_class\": \"paint_invalidation\""), "got: {json}");
+}
+
+#[test]
+fn test_wave160_cross_engine_envelope() {
+    let blink = r#"{"facts":[
+        {"id":"blink.css.display","cost_class":"forced_reflow"},
+        {"id":"blink.css.backdrop_filter","cost_class":"compositor_thread"},
+        {"id":"blink.css.anchor_name","cost_class":"forced_reflow"},
+        {"id":"blink.css.blink_only_prop","cost_class":"paint_invalidation"}
+    ]}"#;
+    let gl = r#"{"facts":[
+        {"id":"gecko.css.display","cost_class":"forced_reflow"},
+        {"id":"gecko.css.backdrop_filter","cost_class":"forced_reflow"},
+        {"id":"gecko.css.anchor_name","cost_class":"no_visual_diff"}
+    ]}"#;
+    let gs = r#"{"facts":[
+        {"id":"gecko.css.gecko_only_short","cost_class":"paint_invalidation"}
+    ]}"#;
+    let (total, b_str, g_str, json) =
+        super::spec_ingest::cross_engine_envelope(blink, gl, gs).expect("envelope ok");
+    assert_eq!((total, b_str, g_str), (5, 1, 1));
+    assert!(json.contains(r#""both_agree": 1"#), "got: {json}");
+    assert!(json.contains(r#""blink_only": 1"#), "got: {json}");
+    assert!(json.contains(r#""gecko_only": 1"#), "got: {json}");
+    assert!(json.contains(r#""property": "backdrop_filter", "envelope": "forced_reflow", "source": "gecko_stricter""#), "got: {json}");
+    assert!(json.contains(r#""property": "anchor_name", "envelope": "forced_reflow", "source": "blink_stricter""#), "got: {json}");
+}
+
+#[test]
+fn test_wave161_css_envelope_source_audit() {
+    let env = r#"{
+  "properties": [
+    {"property": "backdrop_filter", "envelope": "forced_reflow", "source": "gecko_stricter", "blink": "compositor_thread", "gecko": "forced_reflow"},
+    {"property": "display", "envelope": "forced_reflow", "source": "both_agree", "blink": "forced_reflow", "gecko": "forced_reflow"}
+  ]
+}"#;
+    let css = ".glass { backdrop-filter: blur(8px); }\n.ok { display: flex; }\n";
+    let js = "el.style.backdropFilter = 'none';\n";
+    let (scanned, hits, json) =
+        super::spec_ingest::audit_css_envelope_sources(&[("app.css", css), ("app.js", js)], env);
+    assert_eq!((scanned, hits), (2, 2));
+    assert!(json.contains(r#""property": "backdrop_filter""#), "got: {json}");
+    assert!(json.contains(r#""line": 1"#), "got: {json}");
+    assert!(json.contains(r#""file": "app.js""#), "got: {json}");
+}
+
+#[test]
+fn test_wave162_css_envelope_context_filtering() {
+    let env = r#"{
+  "properties": [
+    {"property": "offset", "envelope": "forced_reflow", "source": "gecko_stricter", "blink": "compositor_thread", "gecko": "forced_reflow"},
+    {"property": "backdrop_filter", "envelope": "forced_reflow", "source": "gecko_stricter", "blink": "compositor_thread", "gecko": "forced_reflow"},
+    {"property": "transform", "envelope": "forced_reflow", "source": "gecko_stricter", "blink": "compositor_thread", "gecko": "forced_reflow"}
+  ]
+}"#;
+    let html = "<style>\n.a { offset: path('M0,0'); }\n</style>\n<div style=\"backdrop-filter: blur(4px)\"></div>\n<script>\nconst buf = { offset: 0 };\nel.style.transform = 'scale(1)';\n</script>\n";
+    let (scanned, hits, json) =
+        super::spec_ingest::audit_css_envelope_sources(&[("page.html", html)], env);
+    assert_eq!((scanned, hits), (1, 3), "got: {json}");
+    assert!(json.contains(r#""line": 2"#), "missing style block hit: {json}");
+    assert!(json.contains(r#""line": 4"#), "missing inline style hit: {json}");
+    assert!(!json.contains(r#""line": 6"#), "false positive JS object key: {json}");
+    assert!(json.contains(r#""line": 7"#), "missing JS style.transform hit: {json}");
+}
+
+#[test]
+fn test_wave163_css_envelope_severity_classification() {
+    let env = r#"{
+  "properties": [
+    {"property": "transform", "envelope": "forced_reflow", "source": "gecko_stricter", "blink": "compositor_thread", "gecko": "forced_reflow"},
+    {"property": "cursor", "envelope": "paint_invalidation", "source": "gecko_stricter", "blink": "no_visual_diff", "gecko": "paint_invalidation"},
+    {"property": "box_shadow", "envelope": "forced_reflow", "source": "gecko_stricter", "blink": "paint_invalidation", "gecko": "forced_reflow"}
+  ]
+}"#;
+    let css = ".btn { cursor: pointer; }\n.card { box-shadow: 0 2px 4px #000; }\n@keyframes spin {\n  from { transform: rotate(0deg); }\n}\n";
+    let js = "el.style.transform = 'scale(1.1)';\n";
+    let (_, hits_all, json_all) = super::spec_ingest::audit_css_envelope_sources_min_sev(
+        &[("a.css", css), ("a.js", js)],
+        env,
+        "low",
+    );
+    assert_eq!(hits_all, 4, "got: {json_all}");
+    assert!(json_all.contains(r#""high": 2"#), "got: {json_all}");
+    assert!(json_all.contains(r#""medium": 1"#), "got: {json_all}");
+    assert!(json_all.contains(r#""low": 1"#), "got: {json_all}");
+
+    let (_, hits_hi, json_hi) = super::spec_ingest::audit_css_envelope_sources_min_sev(
+        &[("a.css", css), ("a.js", js)],
+        env,
+        "high",
+    );
+    assert_eq!(hits_hi, 2, "got: {json_hi}");
+    assert!(!json_hi.contains("cursor"), "cursor should be filtered out: {json_hi}");
+}
+
+#[test]
+fn test_wave164_style_csstext_boundary_precision() {
+    let env = r#"{
+  "properties": [
+    {"property": "size", "envelope": "forced_reflow", "source": "gecko_stricter", "blink": "descriptor_only", "gecko": "forced_reflow"},
+    {"property": "backdrop_filter", "envelope": "forced_reflow", "source": "gecko_stricter", "blink": "compositor_thread", "gecko": "forced_reflow"},
+    {"property": "clip_path", "envelope": "paint_invalidation", "source": "gecko_stricter", "blink": "compositor_thread", "gecko": "paint_invalidation"},
+    {"property": "transform", "envelope": "forced_reflow", "source": "gecko_stricter", "blink": "compositor_thread", "gecko": "forced_reflow"}
+  ]
+}"#;
+    let js = concat!(
+        "runLine.style.cssText = 'color:red;font-size:10px;';\n",
+        "glass.style.cssText = 'backdrop-filter:blur(4px);';\n",
+        "mirrorClip.style.clipPath = 'path(\"M0,0\")';\n",
+        "mirrorPage.style.transform = 'matrix(1,0,0,1,0,0)';\n",
+    );
+    let (_, hits, json) =
+        super::spec_ingest::audit_css_envelope_sources_min_sev(&[("app.js", js)], env, "low");
+    assert_eq!(hits, 3, "got: {json}");
+    assert!(!json.contains("\"property\": \"size\""), "false positive font-size: {json}");
+    assert!(json.contains("\"property\": \"backdrop_filter\""), "missing cssText backdrop-filter: {json}");
+    assert!(json.contains("\"property\": \"clip_path\""), "missing clipPath: {json}");
+    assert!(json.contains("\"property\": \"transform\""), "missing transform: {json}");
+    assert!(json.contains("\"high\": 2"), "expected 2 high: {json}");
+    assert!(json.contains("\"medium\": 1"), "expected 1 medium: {json}");
+}
+
+#[test]
+fn test_wave166_sarif_export() {
+    let env = r#"{
+  "properties": [
+    {"property": "transform", "envelope": "forced_reflow", "source": "gecko_stricter", "blink": "compositor_thread", "gecko": "forced_reflow"},
+    {"property": "cursor", "envelope": "paint_invalidation", "source": "gecko_stricter", "blink": "no_visual_diff", "gecko": "paint_invalidation"}
+  ]
+}"#;
+    let js = "el.style.transform = 'scale(1.1)';\n";
+    let css = ".btn { cursor: pointer; }\n";
+    let (scanned, hits, sarif) =
+        super::spec_ingest::audit_css_envelope_sources_sarif(&[("a.js", js), ("a.css", css)], env, "low");
+    assert_eq!((scanned, hits), (2, 2));
+    assert!(sarif.contains(r#""version": "2.1.0""#), "got: {sarif}");
+    assert!(sarif.contains(r#""ruleId": "buildop/css-gecko-stricter/transform""#), "got: {sarif}");
+    assert!(sarif.contains(r#""level": "error""#), "got: {sarif}");
+    assert!(sarif.contains(r#""level": "note""#), "got: {sarif}");
+    assert!(sarif.contains(r#""startLine": 1"#), "got: {sarif}");
+    assert!(sarif.contains(r#""rules": ["#), "missing rules[]: {sarif}");
+    assert!(sarif.contains(r#""id": "buildop/css-gecko-stricter/transform""#), "missing rule decl: {sarif}");
+}
+
+#[test]
+fn test_wave168_css_coverage_matrix() {
+    let b = r#"{"facts":[{"id":"blink.css.display","cost_class":"forced_reflow"},{"id":"blink.css.anchor_name","cost_class":"forced_reflow"}]}"#;
+    let gl = r#"{"facts":[{"id":"gecko.css.display","cost_class":"forced_reflow"}]}"#;
+    let gs = r#"{"facts":[]}"#;
+    let wk = r#"{"facts":[{"id":"webkit.css.display","cost_class":"forced_reflow"}]}"#;
+    let wr = r#"{"facts":[{"id":"css.prop.display","cost_class":"other"},{"id":"css.prop.anchor_name","cost_class":"other"}]}"#;
+    let (union, three, json) =
+        super::spec_ingest::css_coverage_matrix(b, gl, gs, wk, wr);
+    assert_eq!((union, three), (2, 1), "got: {json}");
+    assert!(json.contains(r#""all_four": 1"#), "got: {json}");
+    assert!(json.contains(r#""property": "anchor_name", "blink": true, "gecko": false, "webkit": false"#), "got: {json}");
+}
+
+#[test]
+fn test_wave171_conformance_check() {
+    let s = r#"{"totals":{"facts":10,"classified":10,"unspecified":0}}"#;
+    let a = r#"{"counts":{"shared_properties":4,"compared_both_classified":4,"agree":3,"disagree":1}}"#;
+    let e = r#"{"counts":{"union_properties":6,"both_agree":3,"blink_stricter":0,"gecko_stricter":1,"blink_only":1,"gecko_only":1}}"#;
+    let m = r#"{"counts":{"union_properties":8,"all_four":2,"all_three_engines":3}}"#;
+    let ok = super::spec_ingest::conformance_check_generated(s, a, e, m).expect("pass");
+    assert!(ok.contains("conformance-check: PASS"));
+
+    let bad = r#"{"totals":{"facts":10,"classified":9,"unspecified":1}}"#;
+    assert!(super::spec_ingest::conformance_check_generated(bad, a, e, m).is_err());
+}

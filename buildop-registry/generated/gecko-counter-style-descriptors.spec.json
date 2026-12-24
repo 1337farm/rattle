@@ -1,0 +1,84 @@
+{
+  "facts": [
+    {
+      "id": "gecko.css.additive_symbols",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "4dbaec8ad6a067ef"
+    },
+    {
+      "id": "gecko.css.fallback",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "82af985eed40425b"
+    },
+    {
+      "id": "gecko.css.negative",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "2c39db949ac4116c"
+    },
+    {
+      "id": "gecko.css.pad",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "fd870c03eb9df86c"
+    },
+    {
+      "id": "gecko.css.prefix",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "db165352ccbf5875"
+    },
+    {
+      "id": "gecko.css.range",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "66b2d1bd2dd41be4"
+    },
+    {
+      "id": "gecko.css.speak_as",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "0e4871a9e2d42f00"
+    },
+    {
+      "id": "gecko.css.suffix",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "ede4263cd9e00ab2"
+    },
+    {
+      "id": "gecko.css.symbols",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "87fb758401e12cb8"
+    },
+    {
+      "id": "gecko.css.system",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "9336b50039f75ba2"
+    }
+  ]
+}

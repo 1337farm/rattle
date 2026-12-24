@@ -1,0 +1,116 @@
+{
+  "facts": [
+    {
+      "id": "gecko.css.ascent_override",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "db533e735a1a2c2e"
+    },
+    {
+      "id": "gecko.css.descent_override",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "fd30299b300a1620"
+    },
+    {
+      "id": "gecko.css.font_display",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "d6a9e42d8472b4a9"
+    },
+    {
+      "id": "gecko.css.font_family",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "fa4a27e95711d18d"
+    },
+    {
+      "id": "gecko.css.font_feature_settings",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "33aaa4433f812e5b"
+    },
+    {
+      "id": "gecko.css.font_language_override",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "80ba0a2d77a9b932"
+    },
+    {
+      "id": "gecko.css.font_style",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "41182d9e0d389cb0"
+    },
+    {
+      "id": "gecko.css.font_variation_settings",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "81874d89f7846b18"
+    },
+    {
+      "id": "gecko.css.font_weight",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "4e645e0aa3e1657d"
+    },
+    {
+      "id": "gecko.css.font_width",
+      "status": "alias",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "cb6b462a555f36bc"
+    },
+    {
+      "id": "gecko.css.line_gap_override",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "ca08806dd7c0d565"
+    },
+    {
+      "id": "gecko.css.size_adjust",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "d474b5270f95442c"
+    },
+    {
+      "id": "gecko.css.src",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "f5a1777c2b433945"
+    },
+    {
+      "id": "gecko.css.unicode_range",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "bb9a081b7898f18c"
+    }
+  ]
+}

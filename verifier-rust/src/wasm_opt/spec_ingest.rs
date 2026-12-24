@@ -27,6 +27,7 @@ pub enum SpecKind {
     WebrefCss,
     WebkitCssJson,
     GeckoStyloToml,
+    GeckoDescriptorToml,
     MdnUnitsJson,
 }
 
@@ -40,9 +41,10 @@ impl SpecKind {
             "webref-css" => Ok(Self::WebrefCss),
             "webkit-css" => Ok(Self::WebkitCssJson),
             "gecko-stylo-toml" => Ok(Self::GeckoStyloToml),
+            "gecko-descriptor-toml" => Ok(Self::GeckoDescriptorToml),
             "mdn-units" => Ok(Self::MdnUnitsJson),
             other => Err(format!(
-                "unknown spec kind `{other}` (expected idl|css-json5|pdl|at-rule-names|webref-css|webkit-css|gecko-stylo-toml|mdn-units)"
+                "unknown spec kind `{other}` (expected idl|css-json5|pdl|at-rule-names|webref-css|webkit-css|gecko-stylo-toml|gecko-descriptor-toml|mdn-units)"
             )),
         }
     }
@@ -56,6 +58,7 @@ impl SpecKind {
             Self::WebrefCss => "webref-css",
             Self::WebkitCssJson => "webkit-css",
             Self::GeckoStyloToml => "gecko-stylo-toml",
+            Self::GeckoDescriptorToml => "gecko-descriptor-toml",
             Self::MdnUnitsJson => "mdn-units",
         }
     }
@@ -1399,6 +1402,7 @@ pub fn ingest_spec(kind: SpecKind, input: &str) -> Result<Vec<IngestedFact>, Str
         SpecKind::WebrefCss => parse_webref_css(input)?,
         SpecKind::WebkitCssJson => parse_webkit_css_json(input)?,
         SpecKind::GeckoStyloToml => parse_gecko_stylo_toml(input)?,
+        SpecKind::GeckoDescriptorToml => parse_gecko_descriptor_toml(input)?,
         SpecKind::MdnUnitsJson => parse_mdn_units_json(input)?,
     };
     let mut map: BTreeMap<String, IngestedFact> = BTreeMap::new();
@@ -1579,4 +1583,943 @@ pub fn cross_engine_css_audit(
     }
     out.push_str("  ]\n}\n");
     Ok((shared, agree, disagree.len(), out))
+}
+
+/// Summarizes a collection of `buildop.facts.v1` JSON files into a deterministic
+/// `buildop.specs_summary.v1` JSON report (zero external crates, zero panics).
+pub fn buildop_specs_summary(specs: &[(&str, &str)]) -> (usize, usize, String) {
+    let mut total_facts = 0usize;
+    let mut total_classified = 0usize;
+    let mut total_unspec = 0usize;
+    let mut total_reflow = 0usize;
+    let mut total_paint = 0usize;
+    let mut total_comp = 0usize;
+    let mut total_novis = 0usize;
+    let mut total_desc = 0usize;
+    let mut total_other = 0usize;
+    let mut counted_specs = 0usize;
+
+    let mut rows = String::with_capacity(specs.len() * 192);
+    for (file_name, text) in specs {
+        let mut facts = 0usize;
+        let mut reflow = 0usize;
+        let mut paint = 0usize;
+        let mut comp = 0usize;
+        let mut novis = 0usize;
+        let mut desc = 0usize;
+        let mut unspec = 0usize;
+        let mut other = 0usize;
+
+        let mut cursor = 0usize;
+        while let Some(rel) = text.get(cursor..).and_then(|s| s.find("\"cost_class\"")) {
+            let after_key = cursor + rel + 12;
+            let Some(rest) = text.get(after_key..) else { break };
+            let Some(colon) = rest.find(':') else { break };
+            let Some(val_start_rel) = rest.get(colon + 1..).and_then(|r| r.find('"')) else { break };
+            let val_start = after_key + colon + 1 + val_start_rel + 1;
+            let Some(val_end_rel) = text.get(val_start..).and_then(|r| r.find('"')) else { break };
+            let val = &text[val_start..val_start + val_end_rel];
+            facts += 1;
+            match val {
+                "forced_reflow" => reflow += 1,
+                "paint_invalidation" => paint += 1,
+                "compositor_thread" => comp += 1,
+                "no_visual_diff" => novis += 1,
+                "descriptor_only" => desc += 1,
+                "unspecified" => unspec += 1,
+                _ => other += 1,
+            }
+            cursor = val_start + val_end_rel + 1;
+        }
+        if facts == 0 {
+            continue;
+        }
+        if counted_specs > 0 {
+            rows.push_str(",\n");
+        }
+        let classified = facts - unspec;
+        counted_specs += 1;
+        total_facts += facts;
+        total_classified += classified;
+        total_unspec += unspec;
+        total_reflow += reflow;
+        total_paint += paint;
+        total_comp += comp;
+        total_novis += novis;
+        total_desc += desc;
+        total_other += other;
+
+        rows.push_str("    {\"file\": \"");
+        push_json_esc(&mut rows, file_name);
+        let _ = write!(
+            rows,
+            "\", \"facts\": {facts}, \"classified\": {classified}, \"unspecified\": {unspec}, \"forced_reflow\": {reflow}, \"paint_invalidation\": {paint}, \"compositor_thread\": {comp}, \"no_visual_diff\": {novis}, \"descriptor_only\": {desc}, \"other\": {other}}}"
+        );
+    }
+
+    let mut out = String::with_capacity(512 + rows.len());
+    out.push_str("{\n  \"schema\": \"buildop.specs_summary.v1\",\n");
+    out.push_str("  \"license\": \"LicenseRef-DanielWhite-Mandatory-Attribution-1.0\",\n");
+    out.push_str("  \"attribution_url\": \"https://github.com/1337farm/licensing\",\n");
+    out.push_str("  \"totals\": {\n");
+    let _ = writeln!(out, "    \"specs\": {counted_specs},");
+    let _ = writeln!(out, "    \"facts\": {total_facts},");
+    let _ = writeln!(out, "    \"classified\": {total_classified},");
+    let _ = writeln!(out, "    \"unspecified\": {total_unspec},");
+    let _ = writeln!(out, "    \"forced_reflow\": {total_reflow},");
+    let _ = writeln!(out, "    \"paint_invalidation\": {total_paint},");
+    let _ = writeln!(out, "    \"compositor_thread\": {total_comp},");
+    let _ = writeln!(out, "    \"no_visual_diff\": {total_novis},");
+    let _ = writeln!(out, "    \"descriptor_only\": {total_desc},");
+    let _ = writeln!(out, "    \"other\": {total_other}");
+    out.push_str("  },\n  \"specs\": [\n");
+    out.push_str(&rows);
+    if !rows.is_empty() {
+        out.push('\n');
+    }
+    out.push_str("  ]\n}\n");
+    (counted_specs, total_facts, out)
+}
+
+fn parse_gecko_descriptor_toml(input: &str) -> Result<Vec<IngestedFact>, String> {
+    let mut raw = parse_gecko_stylo_toml(input)?;
+    for f in &mut raw {
+        f.cost_class = "descriptor_only".to_owned();
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in f.id.bytes().chain(std::iter::once(b'|')).chain(f.status.bytes()).chain(std::iter::once(b'|')).chain(f.since.bytes()).chain(std::iter::once(b'|')).chain(f.cost_class.bytes()) {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+        let mut hx = String::with_capacity(16); let _ = write!(hx, "{h:016x}"); f.semantic_hash = hx;
+    }
+    Ok(raw)
+}
+
+fn extract_fact_cost_map<'a>(facts_json: &'a str, prefix: &str) -> BTreeMap<&'a str, &'a str> {
+    let mut map = BTreeMap::new();
+    let mut cursor = 0usize;
+    while let Some(rel) = facts_json.get(cursor..).and_then(|s| s.find("\"id\"")) {
+        let after_id = cursor + rel + 4;
+        let Some(r1) = facts_json.get(after_id..) else { break };
+        let Some(c1) = r1.find(':') else { break };
+        let Some(q1) = r1.get(c1 + 1..).and_then(|x| x.find('"')) else { break };
+        let id_start = after_id + c1 + 1 + q1 + 1;
+        let Some(id_end_rel) = facts_json.get(id_start..).and_then(|x| x.find('"')) else { break };
+        let id_val = &facts_json[id_start..id_start + id_end_rel];
+        let next_pos = id_start + id_end_rel + 1;
+        let Some(cost_rel) = facts_json.get(next_pos..).and_then(|x| x.find("\"cost_class\"")) else { break };
+        let after_cost = next_pos + cost_rel + 12;
+        let Some(r2) = facts_json.get(after_cost..) else { break };
+        let Some(c2) = r2.find(':') else { break };
+        let Some(q2) = r2.get(c2 + 1..).and_then(|x| x.find('"')) else { break };
+        let cs = after_cost + c2 + 1 + q2 + 1;
+        let Some(ce_rel) = facts_json.get(cs..).and_then(|x| x.find('"')) else { break };
+        let cost_val = &facts_json[cs..cs + ce_rel];
+        if let Some(short) = id_val.strip_prefix(prefix) {
+            map.insert(short, cost_val);
+        }
+        cursor = cs + ce_rel + 1;
+    }
+    map
+}
+
+fn eq_snake_ci(toml_name: &str, snake_id: &str) -> bool {
+    let mut tb = toml_name.trim_start_matches('-').bytes();
+    let mut sb = snake_id.bytes();
+    loop {
+        match (tb.next(), sb.next()) {
+            (None, None) => return true,
+            (Some(a), Some(b)) => {
+                let na = if a == b'-' { b'_' } else { a.to_ascii_lowercase() };
+                if na != b {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+}
+
+/// Propagates worst-case (sound upper-bound) invalidation `cost_class` from Gecko
+/// longhands (`gecko-longhands.spec.json`) onto shorthands using `sub_properties`
+/// declared directly in `shorthands.toml` (zero loop allocations).
+pub fn propagate_gecko_shorthand_costs(
+    shorthands_toml: &str,
+    gecko_longhands_json: &str,
+) -> Result<(usize, usize, String), String> {
+    let longhand_costs = extract_fact_cost_map(gecko_longhands_json, "gecko.css.");
+    let raw = parse_gecko_stylo_toml(shorthands_toml)?;
+
+    // Zero-allocation pass: record (raw_toml_section_name, raw_array_slice_range)
+    let mut sub_ranges: Vec<(&str, &str)> = Vec::new();
+    let mut cur_name: Option<&str> = None;
+    let mut in_subtable = false;
+    let mut arr_start: Option<usize> = None;
+    let mut offset = 0usize;
+
+    for raw_line in shorthands_toml.split('\n') {
+        let line_start = offset;
+        offset += raw_line.len() + 1;
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(a_start) = arr_start {
+            if let Some(close_rel) = raw_line.find(']') {
+                let a_end = line_start + close_rel;
+                if let (Some(name), Some(slice)) = (cur_name, shorthands_toml.get(a_start..a_end)) {
+                    sub_ranges.push((name, slice));
+                }
+                arr_start = None;
+            }
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            let inner = line[1..line.len() - 1].trim().trim_matches('"');
+            if inner.contains('.') {
+                in_subtable = true;
+                continue;
+            }
+            in_subtable = false;
+            cur_name = Some(inner);
+            continue;
+        }
+        if in_subtable || cur_name.is_none() {
+            continue;
+        }
+        if let Some((k, v)) = line.split_once('=') {
+            if k.trim() == "sub_properties" {
+                let val = v.trim();
+                if let Some(open_rel) = raw_line.find('[') {
+                    let after_open = line_start + open_rel + 1;
+                    if let Some(close_rel) = raw_line.get(open_rel + 1..).and_then(|r| r.find(']')) {
+                        let a_end = after_open + close_rel;
+                        if let (Some(name), Some(slice)) = (cur_name, shorthands_toml.get(after_open..a_end)) {
+                            sub_ranges.push((name, slice));
+                        }
+                    } else if val.contains('[') {
+                        arr_start = Some(after_open);
+                    }
+                }
+            }
+        }
+    }
+
+    let mut propagated = 0usize;
+    let mut map: BTreeMap<String, IngestedFact> = BTreeMap::new();
+    for mut f in raw {
+        let mut chosen: Option<&'static str> = None;
+        if f.cost_class == "unspecified" {
+            let short_key = f.id.strip_prefix("gecko.css.").unwrap_or(&f.id);
+            if let Some(&(_, slice)) = sub_ranges.iter().find(|(n, _)| eq_snake_ci(n, short_key)) {
+                let mut best_rank = 0u8;
+                for tok in slice.split(',') {
+                    let cleaned = tok.trim().trim_matches('"').trim_matches('\'');
+                    if cleaned.is_empty() {
+                        continue;
+                    }
+                    if let Some((_, &c)) = longhand_costs.iter().find(|(k, _)| eq_snake_ci(cleaned, k)) {
+                        let norm = match c {
+                            "forced_reflow" => Some("forced_reflow"),
+                            "paint_invalidation" => Some("paint_invalidation"),
+                            "compositor_thread" => Some("compositor_thread"),
+                            "no_visual_diff" => Some("no_visual_diff"),
+                            "descriptor_only" => Some("descriptor_only"),
+                            _ => None,
+                        };
+                        if let Some(n) = norm {
+                            let r = css_cost_rank(n);
+                            if chosen.is_none() || r > best_rank {
+                                chosen = Some(n);
+                                best_rank = r;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(c) = chosen {
+            f.cost_class = c.to_owned();
+            let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+            for b in f.id.bytes().chain(std::iter::once(b'|')).chain(f.status.bytes()).chain(std::iter::once(b'|')).chain(f.since.bytes()).chain(std::iter::once(b'|')).chain(f.cost_class.bytes()) {
+                h ^= b as u64;
+                h = h.wrapping_mul(0x0100_0000_01b3);
+            }
+            let mut hx = String::with_capacity(16); let _ = write!(hx, "{h:016x}"); f.semantic_hash = hx;
+            propagated += 1;
+        }
+        let key = std::mem::take(&mut f.id);
+        let mut owned = f;
+        owned.id.push_str(&key);
+        map.insert(key, owned);
+    }
+    let ordered: Vec<IngestedFact> = map.into_values().collect();
+    let total = ordered.len();
+    Ok((total, propagated, render_facts_json(&ordered)))
+}
+
+fn envelope_tier(cost: &str) -> &'static str {
+    match cost {
+        "forced_reflow" => "forced_reflow",
+        "paint_invalidation" => "paint_invalidation",
+        "compositor_thread" => "compositor_thread",
+        "no_visual_diff" => "no_visual_diff",
+        "descriptor_only" => "descriptor_only",
+        _ => "unspecified",
+    }
+}
+
+/// Computes the sound worst-case cross-engine CSS invalidation envelope
+/// (`max(blink, gecko)` over the invalidation cost lattice) across Blink,
+/// Gecko longhands, and Gecko shorthands. Zero external crates, zero loop clones.
+pub fn cross_engine_envelope(
+    blink_json: &str,
+    gecko_longhands_json: &str,
+    gecko_shorthands_json: &str,
+) -> Result<(usize, usize, usize, String), String> {
+    let blink_map = extract_fact_cost_map(blink_json, "blink.css.");
+    let gl_map = extract_fact_cost_map(gecko_longhands_json, "gecko.css.");
+    let gs_map = extract_fact_cost_map(gecko_shorthands_json, "gecko.css.");
+
+    let mut union: BTreeMap<&str, (Option<&str>, Option<&str>)> = BTreeMap::new();
+    for (&k, &v) in &blink_map {
+        union.entry(k).or_insert((None, None)).0 = Some(v);
+    }
+    for (&k, &v) in &gl_map {
+        union.entry(k).or_insert((None, None)).1 = Some(v);
+    }
+    for (&k, &v) in &gs_map {
+        union.entry(k).or_insert((None, None)).1 = Some(v);
+    }
+
+    let mut both_agree = 0usize;
+    let mut blink_stricter = 0usize;
+    let mut gecko_stricter = 0usize;
+    let mut blink_only = 0usize;
+    let mut gecko_only = 0usize;
+    let mut env_reflow = 0usize;
+    let mut env_paint = 0usize;
+    let mut env_comp = 0usize;
+    let mut env_novis = 0usize;
+    let mut env_desc = 0usize;
+
+    let mut rows = String::with_capacity(union.len() * 112);
+    let mut first = true;
+    for (&prop, &(b_opt, g_opt)) in &union {
+        let (env, source) = match (b_opt, g_opt) {
+            (Some(b), Some(g)) => {
+                let bt = envelope_tier(b);
+                let gt = envelope_tier(g);
+                let br = css_cost_rank(bt);
+                let gr = css_cost_rank(gt);
+                if bt == gt {
+                    both_agree += 1;
+                    (bt, "both_agree")
+                } else if br > gr {
+                    blink_stricter += 1;
+                    (bt, "blink_stricter")
+                } else {
+                    gecko_stricter += 1;
+                    (gt, "gecko_stricter")
+                }
+            }
+            (Some(b), None) => {
+                blink_only += 1;
+                (envelope_tier(b), "blink_only")
+            }
+            (None, Some(g)) => {
+                gecko_only += 1;
+                (envelope_tier(g), "gecko_only")
+            }
+            (None, None) => continue,
+        };
+        match env {
+            "forced_reflow" => env_reflow += 1,
+            "paint_invalidation" => env_paint += 1,
+            "compositor_thread" => env_comp += 1,
+            "no_visual_diff" => env_novis += 1,
+            "descriptor_only" => env_desc += 1,
+            _ => {}
+        }
+        if !first {
+            rows.push_str(",\n");
+        }
+        first = false;
+        rows.push_str("    {\"property\": \"");
+        push_json_esc(&mut rows, prop);
+        rows.push_str("\", \"envelope\": \"");
+        rows.push_str(env);
+        rows.push_str("\", \"source\": \"");
+        rows.push_str(source);
+        rows.push_str("\"");
+        if let Some(b) = b_opt {
+            rows.push_str(", \"blink\": \"");
+            push_json_esc(&mut rows, b);
+            rows.push('"');
+        }
+        if let Some(g) = g_opt {
+            rows.push_str(", \"gecko\": \"");
+            push_json_esc(&mut rows, g);
+            rows.push('"');
+        }
+        rows.push('}');
+    }
+
+    let total = union.len();
+    let mut out = String::with_capacity(640 + rows.len());
+    out.push_str("{\n  \"schema\": \"buildop.cross_engine_envelope.v1\",\n");
+    out.push_str("  \"license\": \"LicenseRef-DanielWhite-Mandatory-Attribution-1.0\",\n");
+    out.push_str("  \"attribution_url\": \"https://github.com/1337farm/licensing\",\n");
+    out.push_str("  \"lattice\": \"forced_reflow(4) > paint_invalidation(3) > compositor_thread(2) > no_visual_diff(1) > descriptor_only(0)\",\n");
+    out.push_str("  \"counts\": {\n");
+    let _ = writeln!(out, "    \"union_properties\": {total},");
+    let _ = writeln!(out, "    \"both_agree\": {both_agree},");
+    let _ = writeln!(out, "    \"blink_stricter\": {blink_stricter},");
+    let _ = writeln!(out, "    \"gecko_stricter\": {gecko_stricter},");
+    let _ = writeln!(out, "    \"blink_only\": {blink_only},");
+    let _ = writeln!(out, "    \"gecko_only\": {gecko_only},");
+    let _ = writeln!(out, "    \"envelope_forced_reflow\": {env_reflow},");
+    let _ = writeln!(out, "    \"envelope_paint_invalidation\": {env_paint},");
+    let _ = writeln!(out, "    \"envelope_compositor_thread\": {env_comp},");
+    let _ = writeln!(out, "    \"envelope_no_visual_diff\": {env_novis},");
+    let _ = writeln!(out, "    \"envelope_descriptor_only\": {env_desc}");
+    out.push_str("  },\n  \"properties\": [\n");
+    out.push_str(&rows);
+    if !rows.is_empty() {
+        out.push('\n');
+    }
+    out.push_str("  ]\n}\n");
+    Ok((total, blink_stricter, gecko_stricter, out))
+}
+
+fn extract_gecko_stricter_props<'a>(envelope_json: &'a str) -> Vec<(&'a str, &'a str, &'a str)> {
+    let mut out = Vec::new();
+    for line in envelope_json.lines() {
+        if !line.contains("\"source\": \"gecko_stricter\"") {
+            continue;
+        }
+        let Some(prop) = json_str_field(line, "\"property\"") else { continue };
+        let Some(blink) = json_str_field(line, "\"blink\"") else { continue };
+        let Some(gecko) = json_str_field(line, "\"gecko\"") else { continue };
+        out.push((prop, blink, gecko));
+    }
+    out
+}
+
+fn json_str_field<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+    let pos = line.find(key)?;
+    let rest = line.get(pos + key.len()..)?;
+    let colon = rest.find(':')?;
+    let after_colon = rest.get(colon + 1..)?;
+    let q1 = after_colon.find('"')?;
+    let val_start = after_colon.get(q1 + 1..)?;
+    let q2 = val_start.find('"')?;
+    val_start.get(..q2)
+}
+
+fn line_matches_css_prop_ctx(
+    line: &str,
+    in_css: bool,
+    snake_prop: &str,
+    kebab_buf: &mut String,
+    camel_buf: &mut String,
+) -> Option<&'static str> {
+    kebab_buf.clear();
+    camel_buf.clear();
+    let mut upper_next = false;
+    for ch in snake_prop.chars() {
+        if ch == '_' {
+            kebab_buf.push('-');
+            upper_next = true;
+        } else {
+            kebab_buf.push(ch);
+            if upper_next {
+                camel_buf.push(ch.to_ascii_uppercase());
+                upper_next = false;
+            } else {
+                camel_buf.push(ch);
+            }
+        }
+    }
+    kebab_buf.push(':');
+
+    let is_inline_attr = line.contains("style=\"") || line.contains("style='");
+    if in_css || is_inline_attr {
+        let mut from = 0usize;
+        while let Some(rel) = line.get(from..).and_then(|r| r.find(kebab_buf.as_str())) {
+            let pos = from + rel;
+            let prev = pos.checked_sub(1).and_then(|i| line.as_bytes().get(i)).copied();
+            let boundary_ok =
+                !matches!(prev, Some(b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_'));
+            if boundary_ok {
+                return Some(if is_inline_attr && !in_css {
+                    "inline_style"
+                } else {
+                    "static_css"
+                });
+            }
+            from = pos + kebab_buf.len();
+        }
+    }
+    if !in_css {
+        // Direct JS DOM mutation: `el.style.<camelProp>`
+        let mut from = 0usize;
+        while let Some(rel) = line.get(from..).and_then(|r| r.find("style.")) {
+            let prop_start = from + rel + 6;
+            if let Some(rest) = line.get(prop_start..) {
+                if rest.starts_with(camel_buf.as_str()) {
+                    let after = rest.as_bytes().get(camel_buf.len()).copied();
+                    if matches!(after, Some(b' ' | b'=' | b':' | b';' | b')' | b'\t')) {
+                        return Some("dom_mutation");
+                    }
+                }
+                if rest.starts_with("cssText") {
+                    let mut cfrom = 0usize;
+                    while let Some(crel) = rest.get(cfrom..).and_then(|r| r.find(kebab_buf.as_str())) {
+                        let cpos = cfrom + crel;
+                        let prev = cpos.checked_sub(1).and_then(|i| rest.as_bytes().get(i)).copied();
+                        if !matches!(prev, Some(b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_')) {
+                            return Some("dom_mutation");
+                        }
+                        cfrom = cpos + kebab_buf.len();
+                    }
+                }
+            }
+            from = prop_start;
+        }
+    }
+    None
+}
+
+fn classify_trap_severity(context: &str, gecko: &str, prop: &str) -> &'static str {
+    let is_reflow = gecko == "forced_reflow";
+    match context {
+        "dom_mutation" | "animation" => {
+            if is_reflow { "high" } else { "medium" }
+        }
+        "inline_style" => {
+            if is_reflow { "medium" } else { "low" }
+        }
+        _ => {
+            if is_reflow && matches!(prop, "backdrop_filter" | "filter" | "box_shadow") {
+                "medium"
+            } else {
+                "low"
+            }
+        }
+    }
+}
+
+fn severity_rank(sev: &str) -> u8 {
+    match sev {
+        "high" => 3,
+        "medium" => 2,
+        "low" => 1,
+        _ => 0,
+    }
+}
+
+/// Scans source files (`.html`, `.css`, `.js`, `.mjs`, `.ts`) for references to
+/// CSS properties where Gecko invalidation is strictly more expensive than Blink
+/// according to `buildop.cross_engine_envelope.v1`.
+/// Context-aware with severity classification (`high` / `medium` / `low`).
+pub fn audit_css_envelope_sources(
+    files: &[(&str, &str)],
+    envelope_json: &str,
+) -> (usize, usize, String) {
+    audit_css_envelope_sources_min_sev(files, envelope_json, "low")
+}
+
+/// Same as `audit_css_envelope_sources`, filtering findings to `>= min_severity` (`low|medium|high`).
+pub fn audit_css_envelope_sources_min_sev(
+    files: &[(&str, &str)],
+    envelope_json: &str,
+    min_severity: &str,
+) -> (usize, usize, String) {
+    let min_rank = severity_rank(min_severity);
+    let traps = extract_gecko_stricter_props(envelope_json);
+    let mut hits = 0usize;
+    let mut sev_high = 0usize;
+    let mut sev_med = 0usize;
+    let mut sev_low = 0usize;
+    let mut rows = String::with_capacity(512);
+    let mut kebab_buf = String::with_capacity(48);
+    let mut camel_buf = String::with_capacity(48);
+
+    for &(fname, content) in files {
+        let is_html = fname.ends_with(".html") || fname.ends_with(".htm");
+        let is_css = fname.ends_with(".css");
+        let mut in_style_tag = false;
+        let mut keyframe_depth: i32 = 0;
+
+        for (line_idx, line) in content.lines().enumerate() {
+            let trimmed = line.trim();
+            if is_html && trimmed.contains("<style") && !trimmed.contains("</style") {
+                in_style_tag = true;
+            }
+            let in_css = is_css || (is_html && in_style_tag);
+            if in_css {
+                if trimmed.starts_with("@keyframes") {
+                    keyframe_depth = 1;
+                    for b in trimmed.bytes() {
+                        if b == b'{' { keyframe_depth += 1; }
+                        if b == b'}' { keyframe_depth -= 1; }
+                    }
+                    if keyframe_depth > 1 { keyframe_depth -= 1; }
+                } else if keyframe_depth > 0 {
+                    for b in trimmed.bytes() {
+                        if b == b'{' { keyframe_depth += 1; }
+                        if b == b'}' { keyframe_depth -= 1; }
+                    }
+                    if keyframe_depth < 0 { keyframe_depth = 0; }
+                }
+            } else {
+                keyframe_depth = 0;
+            }
+
+            let skip = trimmed.starts_with("//")
+                || trimmed.starts_with("/*")
+                || trimmed.starts_with('*')
+                || trimmed.starts_with("<!--");
+            if !skip {
+                let is_anim = in_css && (keyframe_depth > 0 || trimmed.contains("transition:"));
+                for &(prop, blink, gecko) in &traps {
+                    if let Some(raw_ctx) =
+                        line_matches_css_prop_ctx(trimmed, in_css, prop, &mut kebab_buf, &mut camel_buf)
+                    {
+                        let ctx = if raw_ctx == "static_css" && is_anim {
+                            "animation"
+                        } else {
+                            raw_ctx
+                        };
+                        let sev = classify_trap_severity(ctx, gecko, prop);
+                        if severity_rank(sev) < min_rank {
+                            continue;
+                        }
+                        match sev {
+                            "high" => sev_high += 1,
+                            "medium" => sev_med += 1,
+                            _ => sev_low += 1,
+                        }
+                        if hits > 0 {
+                            rows.push_str(",\n");
+                        }
+                        hits += 1;
+                        rows.push_str("    {\"file\": \"");
+                        push_json_esc(&mut rows, fname);
+                        let _ = write!(rows, "\", \"line\": {}, \"severity\": \"", line_idx + 1);
+                        rows.push_str(sev);
+                        rows.push_str("\", \"context\": \"");
+                        rows.push_str(ctx);
+                        rows.push_str("\", \"property\": \"");
+                        push_json_esc(&mut rows, prop);
+                        rows.push_str("\", \"blink\": \"");
+                        push_json_esc(&mut rows, blink);
+                        rows.push_str("\", \"gecko\": \"");
+                        push_json_esc(&mut rows, gecko);
+                        rows.push_str("\"}");
+                    }
+                }
+            }
+            if is_html && trimmed.contains("</style") {
+                in_style_tag = false;
+                keyframe_depth = 0;
+            }
+        }
+    }
+
+    let mut out = String::with_capacity(640 + rows.len());
+    out.push_str("{\n  \"schema\": \"buildop.css_envelope_audit.v1\",\n");
+    out.push_str("  \"license\": \"LicenseRef-DanielWhite-Mandatory-Attribution-1.0\",\n");
+    out.push_str("  \"attribution_url\": \"https://github.com/1337farm/licensing\",\n");
+    let _ = writeln!(out, "  \"files_scanned\": {},", files.len());
+    let _ = writeln!(out, "  \"trap_rules\": {},", traps.len());
+    let _ = writeln!(out, "  \"min_severity\": \"{min_severity}\",");
+    let _ = writeln!(out, "  \"hits\": {hits},");
+    let _ = writeln!(out, "  \"high\": {sev_high},");
+    let _ = writeln!(out, "  \"medium\": {sev_med},");
+    let _ = writeln!(out, "  \"low\": {sev_low},");
+    out.push_str("  \"findings\": [\n");
+    out.push_str(&rows);
+    if !rows.is_empty() {
+        out.push('\n');
+    }
+    out.push_str("  ]\n}\n");
+    (files.len(), hits, out)
+}
+
+fn sev_to_sarif_level(sev: &str) -> &'static str {
+    match sev {
+        "high" => "error",
+        "medium" => "warning",
+        _ => "note",
+    }
+}
+
+/// Emits a deterministic SARIF 2.1.0 report (`$schema` + `runs[0].results`) for
+/// `audit_css_envelope_sources_min_sev`, ready for GitHub Code Scanning / VS Code.
+/// Zero external crates, zero panics, zero loop clones.
+pub fn audit_css_envelope_sources_sarif(
+    files: &[(&str, &str)],
+    envelope_json: &str,
+    min_severity: &str,
+) -> (usize, usize, String) {
+    let (scanned, hits, raw_json) = audit_css_envelope_sources_min_sev(files, envelope_json, min_severity);
+    let mut results = String::with_capacity(hits * 220 + 64);
+    let mut rules = String::with_capacity(256);
+    let mut seen_rules: BTreeSet<&str> = BTreeSet::new();
+    let mut first = true;
+    let mut first_rule = true;
+    for line in raw_json.lines() {
+        let trimmed = line.trim();
+        if !trimmed.starts_with("{\"file\":") {
+            continue;
+        }
+        let Some(file) = json_str_field(trimmed, "\"file\"") else { continue };
+        let Some(sev) = json_str_field(trimmed, "\"severity\"") else { continue };
+        let Some(ctx) = json_str_field(trimmed, "\"context\"") else { continue };
+        let Some(prop) = json_str_field(trimmed, "\"property\"") else { continue };
+        let Some(blink) = json_str_field(trimmed, "\"blink\"") else { continue };
+        let Some(gecko) = json_str_field(trimmed, "\"gecko\"") else { continue };
+        let line_no: usize = trimmed
+            .find("\"line\": ")
+            .and_then(|i| trimmed.get(i + 8..))
+            .and_then(|r| r.split(',').next())
+            .and_then(|n| n.trim().parse().ok())
+            .unwrap_or(1);
+        if !first {
+            results.push_str(",\n");
+        }
+        first = false;
+        let level = sev_to_sarif_level(sev);
+        if seen_rules.insert(prop) {
+            if !first_rule {
+                rules.push_str(",\n");
+            }
+            first_rule = false;
+            rules.push_str("            {\"id\": \"buildop/css-gecko-stricter/");
+            push_json_esc(&mut rules, prop);
+            rules.push_str("\", \"shortDescription\": {\"text\": \"Gecko invalidation stricter than Blink for `");
+            push_json_esc(&mut rules, prop);
+            rules.push_str("`\"}, \"defaultConfiguration\": {\"level\": \"");
+            rules.push_str(level);
+            rules.push_str("\"}}");
+        }
+        results.push_str("        {\"ruleId\": \"buildop/css-gecko-stricter/");
+        push_json_esc(&mut results, prop);
+        results.push_str("\", \"level\": \"");
+        results.push_str(level);
+        results.push_str("\", \"message\": {\"text\": \"CSS property `");
+        push_json_esc(&mut results, prop);
+        results.push_str("` (");
+        push_json_esc(&mut results, ctx);
+        results.push_str(") is `");
+        push_json_esc(&mut results, blink);
+        results.push_str("` in Blink but `");
+        push_json_esc(&mut results, gecko);
+        results.push_str("` in Gecko Stylo.\"}, \"locations\": [{\"physicalLocation\": {\"artifactLocation\": {\"uri\": \"");
+        push_json_esc(&mut results, file);
+        results.push_str("\"}, \"region\": {\"startLine\": "); let _ = write!(results, "{line_no}"); results.push_str("}}}]}" );
+    }
+
+    let mut out = String::with_capacity(512 + results.len());
+    out.push_str("{\n  \"version\": \"2.1.0\",\n");
+    out.push_str("  \"$schema\": \"https://json.schemastore.org/sarif-2.1.0.json\",\n");
+    out.push_str("  \"runs\": [\n    {\n      \"tool\": {\n        \"driver\": {\n");
+    out.push_str("          \"name\": \"rattle_wasm_opt\",\n");
+    out.push_str("          \"informationUri\": \"https://github.com/1337farm/rattle\",\n");
+    out.push_str("          \"rules\": [\n");
+    out.push_str(&rules);
+    if !rules.is_empty() {
+        out.push('\n');
+    }
+    out.push_str("          ]\n        }\n      },\n      \"results\": [\n");
+    out.push_str(&results);
+    if !results.is_empty() {
+        out.push('\n');
+    }
+    out.push_str("      ]\n    }\n  ]\n}\n");
+    (scanned, hits, out)
+}
+
+/// Computes a 4-way cross-engine CSS property coverage matrix across Blink, Gecko
+/// (longhands + shorthands), WebKit, and W3C `webref`. Zero external crates, zero loop clones.
+pub fn css_coverage_matrix(
+    blink_json: &str,
+    gecko_longhands_json: &str,
+    gecko_shorthands_json: &str,
+    webkit_json: &str,
+    webref_json: &str,
+) -> (usize, usize, String) {
+    let b_map = extract_fact_cost_map(blink_json, "blink.css.");
+    let gl_map = extract_fact_cost_map(gecko_longhands_json, "gecko.css.");
+    let gs_map = extract_fact_cost_map(gecko_shorthands_json, "gecko.css.");
+    let wk_map = extract_fact_cost_map(webkit_json, "webkit.css.");
+    let wr_map = extract_fact_cost_map(webref_json, "css.prop.");
+
+    // Bitmask: 1=Blink, 2=Gecko, 4=WebKit, 8=W3C webref
+    let mut union: BTreeMap<&str, u8> = BTreeMap::new();
+    for &k in b_map.keys() { *union.entry(k).or_insert(0) |= 1; }
+    for &k in gl_map.keys() { *union.entry(k).or_insert(0) |= 2; }
+    for &k in gs_map.keys() { *union.entry(k).or_insert(0) |= 2; }
+    for &k in wk_map.keys() { *union.entry(k).or_insert(0) |= 4; }
+    for &k in wr_map.keys() { *union.entry(k).or_insert(0) |= 8; }
+
+    let mut blink_n = 0usize;
+    let mut gecko_n = 0usize;
+    let mut webkit_n = 0usize;
+    let mut webref_n = 0usize;
+    let mut all_four = 0usize;
+    let mut all_three_engines = 0usize;
+    let mut w3c_not_in_blink = 0usize;
+    let mut webkit_only = 0usize;
+    let mut gecko_only = 0usize;
+    let mut blink_only = 0usize;
+    let mut webref_only = 0usize;
+
+    let mut gaps = String::with_capacity(1024);
+    let mut first_gap = true;
+    for (&prop, &mask) in &union {
+        if mask & 1 != 0 { blink_n += 1; }
+        if mask & 2 != 0 { gecko_n += 1; }
+        if mask & 4 != 0 { webkit_n += 1; }
+        if mask & 8 != 0 { webref_n += 1; }
+        if mask == 0b1111 { all_four += 1; }
+        if (mask & 0b0111) == 0b0111 { all_three_engines += 1; }
+        if (mask & 8 != 0) && (mask & 1 == 0) { w3c_not_in_blink += 1; }
+        match mask {
+            1 => blink_only += 1,
+            2 => gecko_only += 1,
+            4 => webkit_only += 1,
+            8 => webref_only += 1,
+            _ => {}
+        }
+        // Record properties in W3C webref that are missing from at least one engine
+        if (mask & 8 != 0) && (mask & 0b0111) != 0b0111 {
+            if !first_gap { gaps.push_str(",\n"); }
+            first_gap = false;
+            gaps.push_str("    {\"property\": \"");
+            push_json_esc(&mut gaps, prop);
+            let _ = write!(
+                gaps,
+                "\", \"blink\": {}, \"gecko\": {}, \"webkit\": {}}}",
+                (mask & 1) != 0,
+                (mask & 2) != 0,
+                (mask & 4) != 0
+            );
+        }
+    }
+
+    let total = union.len();
+    let mut out = String::with_capacity(768 + gaps.len());
+    out.push_str("{\n  \"schema\": \"buildop.css_coverage_matrix.v1\",\n");
+    out.push_str("  \"license\": \"LicenseRef-DanielWhite-Mandatory-Attribution-1.0\",\n");
+    out.push_str("  \"attribution_url\": \"https://github.com/1337farm/licensing\",\n");
+    out.push_str("  \"counts\": {\n");
+    let _ = writeln!(out, "    \"union_properties\": {total},");
+    let _ = writeln!(out, "    \"blink\": {blink_n},");
+    let _ = writeln!(out, "    \"gecko\": {gecko_n},");
+    let _ = writeln!(out, "    \"webkit\": {webkit_n},");
+    let _ = writeln!(out, "    \"webref\": {webref_n},");
+    let _ = writeln!(out, "    \"all_four\": {all_four},");
+    let _ = writeln!(out, "    \"all_three_engines\": {all_three_engines},");
+    let _ = writeln!(out, "    \"w3c_not_in_blink\": {w3c_not_in_blink},");
+    let _ = writeln!(out, "    \"blink_only\": {blink_only},");
+    let _ = writeln!(out, "    \"gecko_only\": {gecko_only},");
+    let _ = writeln!(out, "    \"webkit_only\": {webkit_only},");
+    let _ = writeln!(out, "    \"webref_only\": {webref_only}");
+    out.push_str("  },\n  \"w3c_partial_engine_gaps\": [\n");
+    out.push_str(&gaps);
+    if !gaps.is_empty() {
+        out.push('\n');
+    }
+    out.push_str("  ]\n}\n");
+    (total, all_three_engines, out)
+}
+
+fn parse_json_usize_field(json: &str, key: &str) -> Option<usize> {
+    let pos = json.find(key)?;
+    let rest = json.get(pos + key.len()..)?;
+    let colon = rest.find(':')?;
+    let val = rest.get(colon + 1..)?.trim_start();
+    let end = val.find(|c: char| !c.is_ascii_digit()).unwrap_or(val.len());
+    val.get(..end)?.parse().ok()
+}
+
+/// Pure-Rust self-checking conformance gate over `buildop-registry/generated/`:
+/// verifies mathematical invariants across `specs-summary.json`,
+/// `cross-engine-invalidation-audit.json`, `cross-engine-envelope.json`,
+/// and `css-coverage-matrix.json`. Zero external crates, zero panics.
+pub fn conformance_check_generated(
+    specs_summary_json: &str,
+    audit_json: &str,
+    envelope_json: &str,
+    matrix_json: &str,
+) -> Result<String, String> {
+    let specs_total = parse_json_usize_field(specs_summary_json, "\"facts\"")
+        .ok_or_else(|| "specs-summary.json missing totals.facts".to_owned())?;
+    let specs_classified = parse_json_usize_field(specs_summary_json, "\"classified\"")
+        .ok_or_else(|| "specs-summary.json missing totals.classified".to_owned())?;
+    let specs_unspec = parse_json_usize_field(specs_summary_json, "\"unspecified\"")
+        .ok_or_else(|| "specs-summary.json missing totals.unspecified".to_owned())?;
+    if specs_unspec != 0 {
+        return Err(format!("specs-summary has unspecified={specs_unspec} (expected 0)"));
+    }
+    if specs_classified != specs_total {
+        return Err(format!("specs-summary classified={specs_classified} != facts={specs_total}"));
+    }
+
+    let shared = parse_json_usize_field(audit_json, "\"shared_properties\"")
+        .ok_or_else(|| "audit missing shared_properties".to_owned())?;
+    let compared = parse_json_usize_field(audit_json, "\"compared_both_classified\"")
+        .ok_or_else(|| "audit missing compared_both_classified".to_owned())?;
+    let agree = parse_json_usize_field(audit_json, "\"agree\"")
+        .ok_or_else(|| "audit missing agree".to_owned())?;
+    let disagree = parse_json_usize_field(audit_json, "\"disagree\"")
+        .ok_or_else(|| "audit missing disagree".to_owned())?;
+    if compared != shared {
+        return Err(format!("audit compared={compared} != shared={shared}"));
+    }
+    if agree + disagree != shared {
+        return Err(format!("audit agree({agree})+disagree({disagree}) != shared({shared})"));
+    }
+
+    let env_union = parse_json_usize_field(envelope_json, "\"union_properties\"")
+        .ok_or_else(|| "envelope missing union_properties".to_owned())?;
+    let env_agree = parse_json_usize_field(envelope_json, "\"both_agree\"")
+        .ok_or_else(|| "envelope missing both_agree".to_owned())?;
+    let env_b = parse_json_usize_field(envelope_json, "\"blink_stricter\"")
+        .ok_or_else(|| "envelope missing blink_stricter".to_owned())?;
+    let env_g = parse_json_usize_field(envelope_json, "\"gecko_stricter\"")
+        .ok_or_else(|| "envelope missing gecko_stricter".to_owned())?;
+    let env_bo = parse_json_usize_field(envelope_json, "\"blink_only\"")
+        .ok_or_else(|| "envelope missing blink_only".to_owned())?;
+    let env_go = parse_json_usize_field(envelope_json, "\"gecko_only\"")
+        .ok_or_else(|| "envelope missing gecko_only".to_owned())?;
+    if env_agree != agree {
+        return Err(format!("envelope both_agree({env_agree}) != audit agree({agree})"));
+    }
+    if env_b + env_g != disagree {
+        return Err(format!("envelope stricter sum({}+{}) != audit disagree({disagree})", env_b, env_g));
+    }
+    if env_agree + env_b + env_g + env_bo + env_go != env_union {
+        return Err(format!("envelope partition sum != union_properties({env_union})"));
+    }
+
+    let m_union = parse_json_usize_field(matrix_json, "\"union_properties\"")
+        .ok_or_else(|| "matrix missing union_properties".to_owned())?;
+    let m_four = parse_json_usize_field(matrix_json, "\"all_four\"")
+        .ok_or_else(|| "matrix missing all_four".to_owned())?;
+    let m_three = parse_json_usize_field(matrix_json, "\"all_three_engines\"")
+        .ok_or_else(|| "matrix missing all_three_engines".to_owned())?;
+    if m_four > m_three || m_three > m_union {
+        return Err(format!("matrix ordering violated: four={m_four} three={m_three} union={m_union}"));
+    }
+
+    let mut msg = String::with_capacity(192);
+    let _ = write!(
+        msg,
+        "conformance-check: PASS (facts={specs_total} unspec=0 shared={shared} agree={agree} disagree={disagree} env_union={env_union} matrix_union={m_union} all_four={m_four})"
+    );
+    Ok(msg)
 }

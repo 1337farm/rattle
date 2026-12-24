@@ -63,6 +63,14 @@ jobs:
             -o /tmp/chromium_sync/gecko_longhands.toml
           curl -fsSL "https://raw.githubusercontent.com/mozilla-firefox/firefox/main/servo/components/style/properties/shorthands.toml" \
             -o /tmp/chromium_sync/gecko_shorthands.toml
+          curl -fsSL "https://raw.githubusercontent.com/mozilla-firefox/firefox/main/servo/components/style/properties/font_face_descriptors.toml" \
+            -o /tmp/chromium_sync/gecko_font_face_descriptors.toml
+          curl -fsSL "https://raw.githubusercontent.com/mozilla-firefox/firefox/main/servo/components/style/properties/counter_style_descriptors.toml" \
+            -o /tmp/chromium_sync/gecko_counter_style_descriptors.toml
+          curl -fsSL "https://raw.githubusercontent.com/mozilla-firefox/firefox/main/servo/components/style/properties/property_descriptors.toml" \
+            -o /tmp/chromium_sync/gecko_property_descriptors.toml
+          curl -fsSL "https://raw.githubusercontent.com/mozilla-firefox/firefox/main/servo/components/style/properties/view_transition_descriptors.toml" \
+            -o /tmp/chromium_sync/gecko_view_transition_descriptors.toml
           curl -fsSL "https://raw.githubusercontent.com/mdn/data/main/css/units.json" \
             -o /tmp/chromium_sync/mdn_units.json
           git clone --depth 1 --branch "${CDP_REF}" https://github.com/ChromeDevTools/devtools-protocol.git /tmp/chromium_sync/cdp
@@ -105,15 +113,37 @@ jobs:
           "$BIN" --ingest-spec webref-css /tmp/chromium_sync/webref_css.json --out /tmp/chromium_sync/generated/w3c-webref-css.spec.json
           "$BIN" --ingest-spec webkit-css /tmp/chromium_sync/webkit_css_properties.json --out /tmp/chromium_sync/generated/webkit-css.spec.json
           "$BIN" --ingest-spec gecko-stylo-toml /tmp/chromium_sync/gecko_longhands.toml --out /tmp/chromium_sync/generated/gecko-longhands.spec.json
-          "$BIN" --ingest-spec gecko-stylo-toml /tmp/chromium_sync/gecko_shorthands.toml --out /tmp/chromium_sync/generated/gecko-shorthands.spec.json
+          "$BIN" --gecko-shorthands-propagate /tmp/chromium_sync/gecko_shorthands.toml /tmp/chromium_sync/generated/gecko-longhands.spec.json --out /tmp/chromium_sync/generated/gecko-shorthands.spec.json
+          "$BIN" --ingest-spec gecko-descriptor-toml /tmp/chromium_sync/gecko_font_face_descriptors.toml --out /tmp/chromium_sync/generated/gecko-font-face-descriptors.spec.json
+          "$BIN" --ingest-spec gecko-descriptor-toml /tmp/chromium_sync/gecko_counter_style_descriptors.toml --out /tmp/chromium_sync/generated/gecko-counter-style-descriptors.spec.json
+          "$BIN" --ingest-spec gecko-descriptor-toml /tmp/chromium_sync/gecko_property_descriptors.toml --out /tmp/chromium_sync/generated/gecko-property-descriptors.spec.json
+          "$BIN" --ingest-spec gecko-descriptor-toml /tmp/chromium_sync/gecko_view_transition_descriptors.toml --out /tmp/chromium_sync/generated/gecko-view-transition-descriptors.spec.json
           "$BIN" --ingest-spec mdn-units /tmp/chromium_sync/mdn_units.json --out /tmp/chromium_sync/generated/css-units.spec.json
           "$BIN" --ingest-spec pdl /tmp/chromium_sync/cdp/pdl/browser_protocol.pdl --out /tmp/chromium_sync/generated/chromium-cdp-browser.spec.json
           "$BIN" --ingest-spec pdl /tmp/chromium_sync/cdp/pdl/js_protocol.pdl --out /tmp/chromium_sync/generated/chromium-cdp-js.spec.json
+          "$BIN" --css-cross-engine-audit \
+            /tmp/chromium_sync/generated/chromium-css-invalidation.spec.json \
+            /tmp/chromium_sync/generated/gecko-longhands.spec.json \
+            /tmp/chromium_sync/generated/gecko-shorthands.spec.json \
+            --out /tmp/chromium_sync/generated/cross-engine-invalidation-audit.json
+          "$BIN" --css-envelope \
+            /tmp/chromium_sync/generated/chromium-css-invalidation.spec.json \
+            /tmp/chromium_sync/generated/gecko-longhands.spec.json \
+            /tmp/chromium_sync/generated/gecko-shorthands.spec.json \
+            --out /tmp/chromium_sync/generated/cross-engine-envelope.json
+          "$BIN" --css-coverage-matrix \
+            /tmp/chromium_sync/generated/chromium-css-invalidation.spec.json \
+            /tmp/chromium_sync/generated/gecko-longhands.spec.json \
+            /tmp/chromium_sync/generated/gecko-shorthands.spec.json \
+            /tmp/chromium_sync/generated/webkit-css.spec.json \
+            /tmp/chromium_sync/generated/w3c-webref-css.spec.json \
+            --out /tmp/chromium_sync/generated/css-coverage-matrix.json
+          "$BIN" --specs-summary /tmp/chromium_sync/generated --out /tmp/chromium_sync/generated/specs-summary.json
 
           HAS_DIFF=0
           {
             echo "## Chromium & Cross-Engine CSS Ops Spec Diff"
-            for f in chromium-css-invalidation.spec.json blink-at-rule-descriptors.spec.json w3c-webref-css.spec.json webkit-css.spec.json gecko-longhands.spec.json gecko-shorthands.spec.json css-units.spec.json chromium-cdp-browser.spec.json chromium-cdp-js.spec.json; do
+            for f in chromium-css-invalidation.spec.json blink-at-rule-descriptors.spec.json w3c-webref-css.spec.json webkit-css.spec.json gecko-longhands.spec.json gecko-shorthands.spec.json gecko-font-face-descriptors.spec.json gecko-counter-style-descriptors.spec.json gecko-property-descriptors.spec.json gecko-view-transition-descriptors.spec.json css-units.spec.json chromium-cdp-browser.spec.json chromium-cdp-js.spec.json; do
               echo "### $f"
               echo '```json'
               if ! "$BIN" --registry-diff "buildop-registry/generated/$f" "/tmp/chromium_sync/generated/$f" --fail-on-diff; then
@@ -122,9 +152,23 @@ jobs:
               echo '```'
             done
           } >> "$GITHUB_STEP_SUMMARY"
+          if ! cmp -s buildop-registry/generated/cross-engine-invalidation-audit.json /tmp/chromium_sync/generated/cross-engine-invalidation-audit.json
+            /tmp/chromium_sync/generated/cross-engine-envelope.json; then
+            HAS_DIFF=1
+            echo "### cross-engine-invalidation-audit.json" >> "$GITHUB_STEP_SUMMARY"
+            echo "Drift detected between Blink and Gecko Stylo invalidation audit." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if ! cmp -s buildop-registry/generated/cross-engine-envelope.json /tmp/chromium_sync/generated/cross-engine-envelope.json; then
+            HAS_DIFF=1
+            echo "### cross-engine-envelope.json" >> "$GITHUB_STEP_SUMMARY"
+            echo "Drift detected in cross-engine worst-case CSS invalidation envelope." >> "$GITHUB_STEP_SUMMARY"
+          fi
           echo "has_diff=${HAS_DIFF}" >> "$GITHUB_OUTPUT"
 
           "$BIN" --registry-check buildop-registry
+          "$BIN" --conformance-check /tmp/chromium_sync/generated
+          "$BIN" --css-envelope-audit examples/urtext-studio-wasm/web /tmp/chromium_sync/generated/cross-engine-envelope.json --min-severity high --sarif --out /tmp/chromium_sync/generated/urtext-css-envelope.sarif --fail-on-hit
+          "$BIN" --css-envelope-audit examples/wasm-dom-showcase/web /tmp/chromium_sync/generated/cross-engine-envelope.json --min-severity high --sarif --out /tmp/chromium_sync/generated/dom-showcase-css-envelope.sarif || true
 
       - name: Stage updated snapshots when drift is detected
         if: steps.diff.outputs.has_diff == '1'
@@ -137,6 +181,11 @@ jobs:
         run: |
           set -euo pipefail
           cp /tmp/chromium_sync/generated/*.spec.json buildop-registry/generated/
+          cp /tmp/chromium_sync/generated/cross-engine-invalidation-audit.json
+            /tmp/chromium_sync/generated/cross-engine-envelope.json buildop-registry/generated/
+          cp /tmp/chromium_sync/generated/cross-engine-envelope.json buildop-registry/generated/
+          cp /tmp/chromium_sync/generated/css-coverage-matrix.json buildop-registry/generated/
+          cp /tmp/chromium_sync/generated/specs-summary.json buildop-registry/generated/
           CSS_OUT=$(sha256sum buildop-registry/generated/chromium-css-invalidation.spec.json | awk '{print $1}')
           CDP_B_OUT=$(sha256sum buildop-registry/generated/chromium-cdp-browser.spec.json | awk '{print $1}')
           CDP_J_OUT=$(sha256sum buildop-registry/generated/chromium-cdp-js.spec.json | awk '{print $1}')
@@ -175,7 +224,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: chromium-ops-specs
-          path: /tmp/chromium_sync/generated/*.spec.json
+          path: |
+            /tmp/chromium_sync/generated/*.spec.json
+            /tmp/chromium_sync/generated/cross-engine-invalidation-audit.json
+            /tmp/chromium_sync/generated/cross-engine-envelope.json
 
       - name: Open or update PR with updated Chromium ops specs
         if: steps.diff.outputs.has_diff == '1' && (github.event_name == 'schedule' || inputs.open_pr == true)

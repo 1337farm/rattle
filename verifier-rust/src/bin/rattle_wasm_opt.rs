@@ -196,6 +196,282 @@ fn main() {
             }
         }
     }
+    if args.first().map(|s| s.as_str()) == Some("--gecko-shorthands-propagate") {
+        let (Some(sh_p), Some(gl_p)) = (args.get(1), args.get(2)) else {
+            eprintln!("Usage: rattle_wasm_opt --gecko-shorthands-propagate <shorthands.toml> <gecko_longhands.spec.json> [--out <file>]");
+            std::process::exit(2);
+        };
+        let mut out_path: Option<&str> = None;
+        let mut i = 3usize;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--out" => {
+                    out_path = args.get(i + 1).map(String::as_str);
+                    i += 2;
+                }
+                _ => i += 1,
+            }
+        }
+        let sh_txt = match std::fs::read_to_string(sh_p) { Ok(v) => v, Err(e) => { eprintln!("read {sh_p}: {e}"); std::process::exit(2); } };
+        let gl_txt = match std::fs::read_to_string(gl_p) { Ok(v) => v, Err(e) => { eprintln!("read {gl_p}: {e}"); std::process::exit(2); } };
+        match rattle_wasm_verifier::wasm_opt::propagate_gecko_shorthand_costs(&sh_txt, &gl_txt) {
+            Ok((total, propagated, json)) => {
+                if let Some(op) = out_path {
+                    if let Err(e) = std::fs::write(op, &json) {
+                        eprintln!("write {op}: {e}");
+                        std::process::exit(1);
+                    }
+                    println!("gecko-shorthands-propagate: total={total} propagated={propagated} -> {op}");
+                } else {
+                    print!("{json}");
+                }
+                return;
+            }
+            Err(e) => {
+                eprintln!("gecko-shorthands-propagate: FAIL: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
+    if args.first().map(|s| s.as_str()) == Some("--specs-summary") {
+        let Some(dir_p) = args.get(1) else {
+            eprintln!("Usage: rattle_wasm_opt --specs-summary <generated_dir> [--out <file>]");
+            std::process::exit(2);
+        };
+        let mut out_path: Option<&str> = None;
+        let mut i = 2usize;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--out" => {
+                    out_path = args.get(i + 1).map(String::as_str);
+                    i += 2;
+                }
+                _ => i += 1,
+            }
+        }
+        let rd = match std::fs::read_dir(dir_p) {
+            Ok(v) => v,
+            Err(e) => { eprintln!("read_dir {dir_p}: {e}"); std::process::exit(2); }
+        };
+        let mut loaded: Vec<(String, String)> = Vec::new();
+        for ent in rd.flatten() {
+            let fname = ent.file_name().to_string_lossy().to_string();
+            if !fname.ends_with(".spec.json") { continue; }
+            if let Ok(txt) = std::fs::read_to_string(ent.path()) {
+                loaded.push((fname, txt));
+            }
+        }
+        loaded.sort_by(|a, b| a.0.cmp(&b.0));
+        let refs: Vec<(&str, &str)> = loaded.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        let (specs_n, facts_n, json) = rattle_wasm_verifier::wasm_opt::buildop_specs_summary(&refs);
+        if let Some(op) = out_path {
+            if let Err(e) = std::fs::write(op, &json) {
+                eprintln!("write {op}: {e}");
+                std::process::exit(1);
+            }
+            println!("specs-summary: specs={specs_n} facts={facts_n} -> {op}");
+        } else {
+            print!("{json}");
+        }
+        return;
+    }
+    if args.first().map(|s| s.as_str()) == Some("--conformance-check") {
+        let Some(dir_p) = args.get(1) else {
+            eprintln!("Usage: rattle_wasm_opt --conformance-check <generated_dir>");
+            std::process::exit(2);
+        };
+        let base = std::path::Path::new(dir_p);
+        let rd_file = |name: &str| -> String {
+            let fp = base.join(name);
+            match std::fs::read_to_string(&fp) {
+                Ok(v) => v,
+                Err(e) => { eprintln!("read {}: {e}", fp.display()); std::process::exit(2); }
+            }
+        };
+        let s_txt = rd_file("specs-summary.json");
+        let a_txt = rd_file("cross-engine-invalidation-audit.json");
+        let e_txt = rd_file("cross-engine-envelope.json");
+        let m_txt = rd_file("css-coverage-matrix.json");
+        match rattle_wasm_verifier::wasm_opt::conformance_check_generated(&s_txt, &a_txt, &e_txt, &m_txt) {
+            Ok(msg) => {
+                println!("{msg}");
+                return;
+            }
+            Err(e) => {
+                eprintln!("conformance-check: FAIL: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
+    if args.first().map(|s| s.as_str()) == Some("--css-coverage-matrix") {
+        let (Some(b_p), Some(gl_p), Some(gs_p), Some(wk_p), Some(wr_p)) =
+            (args.get(1), args.get(2), args.get(3), args.get(4), args.get(5))
+        else {
+            eprintln!("Usage: rattle_wasm_opt --css-coverage-matrix <blink.json> <gecko_longhands.json> <gecko_shorthands.json> <webkit.json> <webref.json> [--out <file>]");
+            std::process::exit(2);
+        };
+        let mut out_path: Option<&str> = None;
+        let mut i = 6usize;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--out" => {
+                    out_path = args.get(i + 1).map(String::as_str);
+                    i += 2;
+                }
+                _ => i += 1,
+            }
+        }
+        let b_txt = match std::fs::read_to_string(b_p) { Ok(v) => v, Err(e) => { eprintln!("read {b_p}: {e}"); std::process::exit(2); } };
+        let gl_txt = match std::fs::read_to_string(gl_p) { Ok(v) => v, Err(e) => { eprintln!("read {gl_p}: {e}"); std::process::exit(2); } };
+        let gs_txt = match std::fs::read_to_string(gs_p) { Ok(v) => v, Err(e) => { eprintln!("read {gs_p}: {e}"); std::process::exit(2); } };
+        let wk_txt = match std::fs::read_to_string(wk_p) { Ok(v) => v, Err(e) => { eprintln!("read {wk_p}: {e}"); std::process::exit(2); } };
+        let wr_txt = match std::fs::read_to_string(wr_p) { Ok(v) => v, Err(e) => { eprintln!("read {wr_p}: {e}"); std::process::exit(2); } };
+        let (union, three, json) =
+            rattle_wasm_verifier::wasm_opt::css_coverage_matrix(&b_txt, &gl_txt, &gs_txt, &wk_txt, &wr_txt);
+        if let Some(op) = out_path {
+            if let Err(e) = std::fs::write(op, &json) {
+                eprintln!("write {op}: {e}");
+                std::process::exit(1);
+            }
+            println!("css-coverage-matrix: union={union} all_three_engines={three} -> {op}");
+        } else {
+            print!("{json}");
+        }
+        return;
+    }
+    if args.first().map(|s| s.as_str()) == Some("--css-envelope-audit") {
+        let (Some(src_p), Some(env_p)) = (args.get(1), args.get(2)) else {
+            eprintln!("Usage: rattle_wasm_opt --css-envelope-audit <file_or_dir> <cross-engine-envelope.json> [--out <file>] [--min-severity low|medium|high] [--sarif] [--fail-on-hit]");
+            std::process::exit(2);
+        };
+        let mut out_path: Option<&str> = None;
+        let mut min_sev: &str = "low";
+        let mut sarif = false;
+        let mut fail_on_hit = false;
+        let mut i = 3usize;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--out" => {
+                    out_path = args.get(i + 1).map(String::as_str);
+                    i += 2;
+                }
+                "--min-severity" => {
+                    if let Some(v) = args.get(i + 1) { min_sev = v.as_str(); }
+                    i += 2;
+                }
+                "--sarif" => {
+                    sarif = true;
+                    i += 1;
+                }
+                "--fail-on-hit" => {
+                    fail_on_hit = true;
+                    i += 1;
+                }
+                _ => i += 1,
+            }
+        }
+        let env_txt = match std::fs::read_to_string(env_p) {
+            Ok(v) => v,
+            Err(e) => { eprintln!("read {env_p}: {e}"); std::process::exit(2); }
+        };
+        let path = std::path::Path::new(src_p);
+        let mut loaded: Vec<(String, String)> = Vec::new();
+        if path.is_file() {
+            if let Ok(txt) = std::fs::read_to_string(path) {
+                loaded.push((src_p.to_owned(), txt));
+            }
+        } else if path.is_dir() {
+            let mut stack = vec![path.to_path_buf()];
+            while let Some(dir) = stack.pop() {
+                if let Ok(rd) = std::fs::read_dir(&dir) {
+                    for ent in rd.flatten() {
+                        let fp = ent.path();
+                        let name = ent.file_name().to_string_lossy().to_string();
+                        if fp.is_dir() {
+                            if !matches!(name.as_str(), ".git" | "target" | "node_modules" | "__pycache__") {
+                                stack.push(fp);
+                            }
+                        } else if fp.is_file()
+                            && (name.ends_with(".html")
+                                || name.ends_with(".css")
+                                || name.ends_with(".js")
+                                || name.ends_with(".mjs")
+                                || name.ends_with(".ts"))
+                        {
+                            let rel = fp
+                                .strip_prefix(path)
+                                .map(|r| r.to_string_lossy().replace('\\', "/"))
+                                .unwrap_or(name);
+                            if let Ok(txt) = std::fs::read_to_string(&fp) {
+                                loaded.push((rel, txt));
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            eprintln!("path not found: {src_p}");
+            std::process::exit(2);
+        }
+        loaded.sort_by(|a, b| a.0.cmp(&b.0));
+        let refs: Vec<(&str, &str)> = loaded.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        let (scanned, hits, json) = if sarif {
+            rattle_wasm_verifier::wasm_opt::audit_css_envelope_sources_sarif(&refs, &env_txt, min_sev)
+        } else {
+            rattle_wasm_verifier::wasm_opt::audit_css_envelope_sources_min_sev(&refs, &env_txt, min_sev)
+        };
+        if let Some(op) = out_path {
+            if let Err(e) = std::fs::write(op, &json) {
+                eprintln!("write {op}: {e}");
+                std::process::exit(1);
+            }
+            println!("css-envelope-audit: files={scanned} hits={hits} -> {op}");
+        } else {
+            print!("{json}");
+        }
+        if fail_on_hit && hits > 0 {
+            std::process::exit(1);
+        }
+        return;
+    }
+    if args.first().map(|s| s.as_str()) == Some("--css-envelope") {
+        let (Some(blink_p), Some(gl_p), Some(gs_p)) = (args.get(1), args.get(2), args.get(3)) else {
+            eprintln!("Usage: rattle_wasm_opt --css-envelope <blink.json> <gecko_longhands.json> <gecko_shorthands.json> [--out <file>]");
+            std::process::exit(2);
+        };
+        let mut out_path: Option<&str> = None;
+        let mut i = 4usize;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--out" => {
+                    out_path = args.get(i + 1).map(String::as_str);
+                    i += 2;
+                }
+                _ => i += 1,
+            }
+        }
+        let b_txt = match std::fs::read_to_string(blink_p) { Ok(v) => v, Err(e) => { eprintln!("read {blink_p}: {e}"); std::process::exit(2); } };
+        let gl_txt = match std::fs::read_to_string(gl_p) { Ok(v) => v, Err(e) => { eprintln!("read {gl_p}: {e}"); std::process::exit(2); } };
+        let gs_txt = match std::fs::read_to_string(gs_p) { Ok(v) => v, Err(e) => { eprintln!("read {gs_p}: {e}"); std::process::exit(2); } };
+        match rattle_wasm_verifier::wasm_opt::cross_engine_envelope(&b_txt, &gl_txt, &gs_txt) {
+            Ok((total, b_str, g_str, json)) => {
+                if let Some(op) = out_path {
+                    if let Err(e) = std::fs::write(op, &json) {
+                        eprintln!("write {op}: {e}");
+                        std::process::exit(1);
+                    }
+                    println!("css-envelope: union={total} blink_stricter={b_str} gecko_stricter={g_str} -> {op}");
+                } else {
+                    print!("{json}");
+                }
+                return;
+            }
+            Err(e) => {
+                eprintln!("css-envelope: FAIL: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
     if args.first().map(|s| s.as_str()) == Some("--css-cross-engine-audit") {
         let (Some(blink_p), Some(gl_p), Some(gs_p)) = (args.get(1), args.get(2), args.get(3)) else {
             eprintln!("Usage: rattle_wasm_opt --css-cross-engine-audit <blink.json> <gecko_longhands.json> <gecko_shorthands.json> [--out <file>]");
@@ -236,7 +512,7 @@ fn main() {
     }
     if args.first().map(|s| s.as_str()) == Some("--ingest-spec") {
         let (Some(kind_s), Some(in_path)) = (args.get(1), args.get(2)) else {
-            eprintln!("Usage: rattle_wasm_opt --ingest-spec <idl|css-json5|pdl|at-rule-names|webref-css|webkit-css|gecko-stylo-toml|mdn-units> <path> [--out <file>]");
+            eprintln!("Usage: rattle_wasm_opt --ingest-spec <idl|css-json5|pdl|at-rule-names|webref-css|webkit-css|gecko-stylo-toml|gecko-descriptor-toml|mdn-units> <path> [--out <file>]");
             std::process::exit(2);
         };
         let mut out_path: Option<&str> = None;

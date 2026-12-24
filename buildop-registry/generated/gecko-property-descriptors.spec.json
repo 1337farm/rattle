@@ -1,0 +1,28 @@
+{
+  "facts": [
+    {
+      "id": "gecko.css.inherits",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "0d14d90b2d24ce95"
+    },
+    {
+      "id": "gecko.css.initial_value",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "8032a882d9c85569"
+    },
+    {
+      "id": "gecko.css.syntax",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "22c60f072dfcf554"
+    }
+  ]
+}

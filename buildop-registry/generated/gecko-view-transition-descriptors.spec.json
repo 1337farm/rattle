@@ -1,0 +1,20 @@
+{
+  "facts": [
+    {
+      "id": "gecko.css.navigation",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "1f7dff12ed0db8a3"
+    },
+    {
+      "id": "gecko.css.types",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "6b2bdf369bd0904c"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "schema": "buildop.specs_summary.v1",
+  "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+  "attribution_url": "https://github.com/1337farm/licensing",
+  "totals": {
+    "specs": 14,
+    "facts": 4528,
+    "classified": 4528,
+    "unspecified": 0,
+    "forced_reflow": 922,
+    "paint_invalidation": 413,
+    "compositor_thread": 54,
+    "no_visual_diff": 230,
+    "descriptor_only": 247,
+    "other": 2662
+  },
+  "specs": [
+    {"file": "blink-at-rule-descriptors.spec.json", "facts": 40, "classified": 40, "unspecified": 0, "forced_reflow": 26, "paint_invalidation": 2, "compositor_thread": 2, "no_visual_diff": 1, "descriptor_only": 9, "other": 0},
+    {"file": "blink-css-surfaces.spec.json", "facts": 114, "classified": 114, "unspecified": 0, "forced_reflow": 30, "paint_invalidation": 11, "compositor_thread": 6, "no_visual_diff": 2, "descriptor_only": 42, "other": 23},
+    {"file": "chromium-cdp-browser.spec.json", "facts": 811, "classified": 811, "unspecified": 0, "forced_reflow": 0, "paint_invalidation": 0, "compositor_thread": 0, "no_visual_diff": 0, "descriptor_only": 0, "other": 811},
+    {"file": "chromium-cdp-js.spec.json", "facts": 104, "classified": 104, "unspecified": 0, "forced_reflow": 0, "paint_invalidation": 0, "compositor_thread": 0, "no_visual_diff": 0, "descriptor_only": 0, "other": 104},
+    {"file": "chromium-css-invalidation.spec.json", "facts": 837, "classified": 837, "unspecified": 0, "forced_reflow": 429, "paint_invalidation": 253, "compositor_thread": 38, "no_visual_diff": 83, "descriptor_only": 34, "other": 0},
+    {"file": "css-units.spec.json", "facts": 62, "classified": 62, "unspecified": 0, "forced_reflow": 0, "paint_invalidation": 0, "compositor_thread": 0, "no_visual_diff": 0, "descriptor_only": 0, "other": 62},
+    {"file": "gecko-counter-style-descriptors.spec.json", "facts": 10, "classified": 10, "unspecified": 0, "forced_reflow": 0, "paint_invalidation": 0, "compositor_thread": 0, "no_visual_diff": 0, "descriptor_only": 10, "other": 0},
+    {"file": "gecko-font-face-descriptors.spec.json", "facts": 14, "classified": 14, "unspecified": 0, "forced_reflow": 0, "paint_invalidation": 0, "compositor_thread": 0, "no_visual_diff": 0, "descriptor_only": 14, "other": 0},
+    {"file": "gecko-longhands.spec.json", "facts": 437, "classified": 437, "unspecified": 0, "forced_reflow": 272, "paint_invalidation": 113, "compositor_thread": 0, "no_visual_diff": 52, "descriptor_only": 0, "other": 0},
+    {"file": "gecko-property-descriptors.spec.json", "facts": 3, "classified": 3, "unspecified": 0, "forced_reflow": 0, "paint_invalidation": 0, "compositor_thread": 0, "no_visual_diff": 0, "descriptor_only": 3, "other": 0},
+    {"file": "gecko-shorthands.spec.json", "facts": 94, "classified": 94, "unspecified": 0, "forced_reflow": 63, "paint_invalidation": 20, "compositor_thread": 0, "no_visual_diff": 11, "descriptor_only": 0, "other": 0},
+    {"file": "gecko-view-transition-descriptors.spec.json", "facts": 2, "classified": 2, "unspecified": 0, "forced_reflow": 0, "paint_invalidation": 0, "compositor_thread": 0, "no_visual_diff": 0, "descriptor_only": 2, "other": 0},
+    {"file": "w3c-webref-css.spec.json", "facts": 1324, "classified": 1324, "unspecified": 0, "forced_reflow": 55, "paint_invalidation": 6, "compositor_thread": 4, "no_visual_diff": 43, "descriptor_only": 127, "other": 1089},
+    {"file": "webkit-css.spec.json", "facts": 676, "classified": 676, "unspecified": 0, "forced_reflow": 47, "paint_invalidation": 8, "compositor_thread": 4, "no_visual_diff": 38, "descriptor_only": 6, "other": 573}
+  ]
+}
