@@ -4238,3 +4238,21 @@ fn test_js_raf_loop_skips_mock_method_definition() {
     let lines: Vec<u64> = edits.iter().map(|e| e.line).collect();
     assert_eq!(lines, vec![4, 5], "expected only real rAF calls, got: {lines:?}");
 }
+
+#[test]
+fn test_js_dom_alloc_ignores_inner_html_reads() {
+    use super::fix_plan::scan_js_fix_plan_source;
+
+    let js = concat!(
+        "for (let i = 0; i < n; i++) {\n",
+        "  parts.push(el.innerHTML);\n",
+        "  if (el.innerHTML == '') continue;\n",
+        "  el.innerHTML += '<span>x</span>';\n",
+        "}\n",
+    );
+    let mut loop_lines = Vec::new();
+    let mut edits = Vec::new();
+    scan_js_fix_plan_source(js, "dom.js", &mut loop_lines, &mut edits);
+    let lines: Vec<u64> = edits.iter().map(|e| e.line).collect();
+    assert_eq!(lines, vec![4], "expected only .innerHTML write, got: {lines:?}");
+}

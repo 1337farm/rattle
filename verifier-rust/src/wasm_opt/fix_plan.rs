@@ -635,6 +635,18 @@ fn is_js_method_def_raf(mline: &str) -> bool {
     false
 }
 
+fn is_inner_html_write(mline: &str) -> bool {
+    let mut off = 0usize;
+    while let Some(rel) = mline[off..].find(".innerHTML") {
+        let after = mline[off + rel + ".innerHTML".len()..].trim_start();
+        if after.starts_with("+=") || (after.starts_with('=') && !after.starts_with("==")) {
+            return true;
+        }
+        off += rel + ".innerHTML".len();
+    }
+    false
+}
+
 pub fn scan_js_fix_plan_source(src: &str, file_label: &str, loop_lines: &mut Vec<bool>, edits: &mut Vec<FixEdit>) {
     let masked = mask_non_code_keep_newlines(src, true);
     mark_loop_lines(&masked, loop_lines);
@@ -676,7 +688,7 @@ pub fn scan_js_fix_plan_source(src: &str, file_label: &str, loop_lines: &mut Vec
         if in_loop
             && (mline.contains("createElement(")
                 || mline.contains("createElementNS(")
-                || mline.contains(".innerHTML"))
+                || is_inner_html_write(mline))
         {
             push_line_edit(
                 src, file_label, line_no, byte_off, byte_off + line_len,
