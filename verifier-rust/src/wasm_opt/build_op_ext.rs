@@ -402,7 +402,7 @@ pub fn scan_js_extra_facts(masked: &str, label: &str, report: &mut BuildOpReport
         }
     }
     // Dynamic code execution (CSP violation, JIT deoptimization, security risk)
-    let eval_hits = usize::from(is_call_site(masked, "eval"))
+    let eval_hits = usize::from(has_direct_js_eval(masked))
         + usize::from(masked.contains("new Function("));
     if eval_hits > 0 {
         report.summary.js_dynamic_eval += eval_hits as u64;
@@ -436,6 +436,39 @@ pub fn scan_js_extra_facts(masked: &str, label: &str, report: &mut BuildOpReport
             remediation: "Use asynchronous `fetch()` or async `XMLHttpRequest` (`async=true`) instead of synchronous main-thread XHR.".into(),
         });
     }
+}
+
+
+fn has_direct_js_eval(masked: &str) -> bool {
+    let sb = masked.as_bytes();
+    let nb = b"eval";
+    let mut i = 0usize;
+    while i + nb.len() <= sb.len() {
+        if &sb[i..i + nb.len()] == nb {
+            let before_ok = if i == 0 {
+                true
+            } else if is_ident(sb[i - 1]) || sb[i - 1] == b'.' {
+                false
+            } else {
+                let prefix = masked[..i].trim_end();
+                !(prefix.ends_with("async")
+                    || prefix.ends_with("function")
+                    || prefix.ends_with("get")
+                    || prefix.ends_with("set"))
+            };
+            if before_ok {
+                let mut k = i + nb.len();
+                while k < sb.len() && sb[k].is_ascii_whitespace() {
+                    k += 1;
+                }
+                if k < sb.len() && sb[k] == b'(' {
+                    return true;
+                }
+            }
+        }
+        i += 1;
+    }
+    false
 }
 
 fn contains_sync_xhr_open(masked: &str) -> bool {
@@ -755,6 +788,29 @@ pub fn analyze_rattle_build_op(src: &str, label: &str, report: &mut BuildOpRepor
 // =============================================================================
 // 4. Python (.py) Clean-Room Indentation-Aware BuildOp Frontend
 // =============================================================================
+
+
+fn count_hot_rust_allocs(lbody: &str) -> u64 {
+    const PATS: &[&str] = &["Vec::new", "String::from", ".to_string(", ".clone(", "format!(", "Box::new"];
+    let mut hits = 0u64;
+    for &pat in PATS {
+        let mut found = false;
+        for line in lbody.lines() {
+            let t = line.trim();
+            if t.starts_with("return Err(") || t.starts_with("Err(") {
+                continue;
+            }
+            if t.contains(pat) {
+                found = true;
+                break;
+            }
+        }
+        if found {
+            hits += 1;
+        }
+    }
+    hits
+}
 
 pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
     report.summary.python_files += 1;

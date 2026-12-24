@@ -2736,3 +2736,27 @@ fn test_iterate_v2_waves_tooling_downgrade_and_partial_deltas() {
     assert!(p3.regressed);
     assert!(p3.regressed_codes.contains(&"NODE_SYNC_IO:2->3".to_string()), "got {:?}", p3.regressed_codes);
 }
+
+#[test]
+fn test_precision_eval_method_and_rust_err_exit_alloc() {
+    use super::build_op::{analyze_js_build_op, BuildOpReport};
+    use super::build_op_ext::analyze_rust_build_op;
+
+    // JS: `async eval(...)` and `cdp.eval(...)` must not trigger JS_DYNAMIC_EVAL
+    let mut js_ok = BuildOpReport::default();
+    analyze_js_build_op(
+        "class CDP { async eval(expr) { return expr; } }\nasync function run(cdp) { return await cdp.eval('1'); }\n",
+        "scripts/bench_cdp.mjs",
+        &mut js_ok,
+    );
+    assert_eq!(js_ok.summary.js_dynamic_eval, 0, "method decl/call eval should not trigger");
+
+    // Rust: `return Err(format!(...))` exits the loop and must not trigger RUST_ALLOC_IN_LOOP
+    let mut rs_ok = BuildOpReport::default();
+    analyze_rust_build_op(
+        "fn scan(xs: &[u8]) -> Result<(), String> {\n  for &x in xs {\n    if x == 0 {\n      return Err(format!(\"bad {x}\"));\n    }\n  }\n  Ok(())\n}\n",
+        "decoder.rs",
+        &mut rs_ok,
+    );
+    assert_eq!(rs_ok.summary.rust_alloc_in_loops, 0, "cold return Err(format!(...)) should not trigger");
+}
