@@ -2886,7 +2886,8 @@ fn regression_fdiv_recip_default_vs_optin_showcase() {
     // Default mode MUST stay bit-exact and leave all 28 non-pow2 f32.div sites untouched.
     let (opt_def, rep_def) =
         optimize_wasm_bytes(&showcase, &OptConfig::default()).expect("default opt");
-    assert_eq!(opt_def.len(), 10990);
+    assert_eq!(opt_def.len(), 10980);
+    assert_eq!(rep_def.if_clamps_to_select, 9);
     assert_eq!(rep_def.fdiv_const_local_opts, 0);
     let w_def = analyze_wasm_work_op(&opt_def).expect("work_op default");
     assert_eq!(w_def.fp_ops, 745);
@@ -2904,7 +2905,8 @@ fn regression_fdiv_recip_default_vs_optin_showcase() {
         ..OptConfig::default()
     };
     let (opt_rec, rep_rec) = optimize_wasm_bytes(&showcase, &cfg_rec).expect("recip opt");
-    assert_eq!(opt_rec.len(), 10990);
+    assert_eq!(opt_rec.len(), 10980);
+    assert_eq!(rep_rec.if_clamps_to_select, 9);
     assert_eq!(rep_rec.fdiv_const_local_opts, 28);
     let w_rec = analyze_wasm_work_op(&opt_rec).expect("work_op recip");
     assert_eq!(w_rec.fp_ops, 773);
@@ -2931,7 +2933,8 @@ fn regression_fdiv_recip_urtext_noop() {
     };
     let (out, rep) = optimize_wasm_bytes(&urtext, &cfg_rec).expect("urtext recip opt");
     assert_eq!(rep.fdiv_const_local_opts, 0);
-    assert_eq!(out.len(), urtext.len());
+    assert_eq!(rep.if_clamps_to_select, 7);
+    assert_eq!(out.len(), 5535);
     let w_after = analyze_wasm_work_op(&out).expect("work_op after");
     assert_eq!(w_after.compare_sr(&w_before), WorkOpVerdict::Equal);
 }
@@ -3174,4 +3177,105 @@ fn test_js_closure_aware_direct_recursion() {
             "{name}: synchronous call path must be flagged as direct recursion"
         );
     }
+}
+
+#[test]
+fn regression_if_clamp_to_select_rules_and_guards() {
+    use super::ir::Insn;
+    use super::passes::if_clamp_to_select_pass;
+    use super::OptReport;
+
+    // Rule 1: `local.get 3; local.get 11; f32.ge; i32.eqz; if(void); local.get 11; local.set 3; end; local.get 3`
+    let mut r1 = vec![
+        Insn::U32(0x20, 3),
+        Insn::U32(0x20, 11),
+        Insn::Simple(0x60), // f32.ge
+        Insn::Simple(0x45), // i32.eqz
+        Insn::Block(0x04, vec![0x40]),
+        Insn::U32(0x20, 11),
+        Insn::U32(0x21, 3),
+        Insn::Simple(0x0B),
+        Insn::U32(0x20, 3),
+    ];
+    let mut rep1 = OptReport::default();
+    assert!(if_clamp_to_select_pass(&mut r1, &mut rep1));
+    assert_eq!(rep1.if_clamps_to_select, 1);
+    assert_eq!(
+        r1,
+        vec![
+            Insn::U32(0x20, 3),
+            Insn::U32(0x20, 11),
+            Insn::U32(0x20, 3),
+            Insn::U32(0x20, 11),
+            Insn::Simple(0x60),
+            Insn::Simple(0x1B),
+            Insn::U32(0x22, 3),
+        ]
+    );
+
+    // Rule 2: `local.get 0; i32.const 0; i32.lt_s; if(void); i32.const 0; local.set 0; end; local.get 0`
+    let mut r2 = vec![
+        Insn::U32(0x20, 0),
+        Insn::I32Const(0),
+        Insn::Simple(0x48), // i32.lt_s
+        Insn::Block(0x04, vec![0x40]),
+        Insn::I32Const(0),
+        Insn::U32(0x21, 0),
+        Insn::Simple(0x0B),
+        Insn::U32(0x20, 0),
+    ];
+    let mut rep2 = OptReport::default();
+    assert!(if_clamp_to_select_pass(&mut r2, &mut rep2));
+    assert_eq!(rep2.if_clamps_to_select, 1);
+    assert_eq!(r2.len(), 7);
+    assert_eq!(r2[5], Insn::Simple(0x1B));
+    assert_eq!(r2[6], Insn::U32(0x22, 0));
+
+    // Rule 3: `local.tee 13; i32.const 0; i32.lt_s; if(void); i32.const 0; local.set 13; end; local.get 13`
+    let mut r3 = vec![
+        Insn::U32(0x22, 13),
+        Insn::I32Const(0),
+        Insn::Simple(0x48),
+        Insn::Block(0x04, vec![0x40]),
+        Insn::I32Const(0),
+        Insn::U32(0x21, 13),
+        Insn::Simple(0x0B),
+        Insn::U32(0x20, 13),
+    ];
+    let mut rep3 = OptReport::default();
+    assert!(if_clamp_to_select_pass(&mut r3, &mut rep3));
+    assert_eq!(rep3.if_clamps_to_select, 1);
+    assert_eq!(r3.len(), 8);
+    assert_eq!(r3[0], Insn::U32(0x21, 13));
+    assert_eq!(r3[6], Insn::Simple(0x1B));
+    assert_eq!(r3[7], Insn::U32(0x22, 13));
+
+    // Guard: non-void `if` or mismatched local must NOT be rewritten.
+    let mut bad = vec![
+        Insn::U32(0x20, 0),
+        Insn::I32Const(0),
+        Insn::Simple(0x48),
+        Insn::Block(0x04, vec![0x7F]), // non-void
+        Insn::I32Const(0),
+        Insn::U32(0x21, 0),
+        Insn::Simple(0x0B),
+        Insn::U32(0x20, 0),
+    ];
+    let mut rep_bad = OptReport::default();
+    assert!(!if_clamp_to_select_pass(&mut bad, &mut rep_bad));
+    assert_eq!(rep_bad.if_clamps_to_select, 0);
+
+    let mut bad_local = vec![
+        Insn::U32(0x20, 0),
+        Insn::I32Const(0),
+        Insn::Simple(0x48),
+        Insn::Block(0x04, vec![0x40]),
+        Insn::I32Const(0),
+        Insn::U32(0x21, 1), // different local
+        Insn::Simple(0x0B),
+        Insn::U32(0x20, 1),
+    ];
+    let mut rep_bl = OptReport::default();
+    assert!(!if_clamp_to_select_pass(&mut bad_local, &mut rep_bl));
+    assert_eq!(rep_bl.if_clamps_to_select, 0);
 }

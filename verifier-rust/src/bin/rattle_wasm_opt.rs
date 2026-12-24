@@ -834,7 +834,7 @@ fn main() {
     });
 
     println!(
-        "rattle_wasm_opt: {} -> {} bytes ({:+} B, {:.1}% saved) | memarg_folds={} (simd={}) simd_opt(cf={} id={} sign={} splat={} shuf={} logic={}) consts_pooled={} (zero_init={}) set_get_tee={} dead_locals={} dead_funcs={} types_dedup={} locals_coalesced={} dead_stores={} local_props={} assoc_folds={} self_ops={} cf_folds={} div_p2={} fdiv_p2={} fdiv_cl={} unused_blk={} renum={} (-{}B) intr={}",
+        "rattle_wasm_opt: {} -> {} bytes ({:+} B, {:.1}% saved) | memarg_folds={} (simd={}) simd_opt(cf={} id={} sign={} splat={} shuf={} logic={}) consts_pooled={} (zero_init={}) set_get_tee={} dead_locals={} dead_funcs={} types_dedup={} locals_coalesced={} dead_stores={} local_props={} assoc_folds={} self_ops={} cf_folds={} div_p2={} fdiv_p2={} fdiv_cl={} if_sel={} unused_blk={} renum={} (-{}B) intr={}",
         rep.input_bytes,
         rep.output_bytes,
         -rep.bytes_saved(),
@@ -862,6 +862,7 @@ fn main() {
         rep.div_pow2_opts,
         rep.fdiv_pow2_opts,
         rep.fdiv_const_local_opts,
+        rep.if_clamps_to_select,
         rep.unused_blocks_removed,
         rep.locals_renumbered,
         rep.renumber_bytes_saved,

@@ -2508,6 +2508,164 @@ pub(super) fn bool_norm_cleanup_pass(insns: &mut Vec<Insn>, report: &mut OptRepo
     changed
 }
 
+/// Bit-exact branchless clamp lowering: rewrites 1-arm void-`if` single-local
+/// assignments guarded by a pure comparison into `select` + `local.tee`:
+///
+/// 1. Negated comparison (eliminates `i32.eqz`, `if`, `end`, trailing `local.get`):
+///    `local.get X; <rhs>; <cmp>; i32.eqz; if(void); <then>; local.set X; end; local.get X`
+///    -> `local.get X; <then>; local.get X; <rhs>; <cmp>; select; local.tee X`
+///    (-2 B, -2 ops, -1 branch; NaN-safe for IEEE-754 `f32`/`f64`!)
+///
+/// 2. Direct comparison with `local.get X` prefix:
+///    `local.get X; <rhs>; <cmp>; if(void); <then>; local.set X; end; local.get X`
+///    -> `<then>; local.get X; local.get X; <rhs>; <cmp>; select; local.tee X`
+///    (-2 B, -1 op, -1 branch; exact for all i32/i64/f32/f64 values including NaN)
+///
+/// 3. Direct comparison with `local.tee X` prefix:
+///    `local.tee X; <rhs>; <cmp>; if(void); <then>; local.set X; end; local.get X`
+///    -> `local.set X; <then>; local.get X; local.get X; <rhs>; <cmp>; select; local.tee X`
+///    (0 B, 0 ops, -1 branch; eliminates conditional branch in hot loops)
+pub(super) fn if_clamp_to_select_pass(insns: &mut Vec<Insn>, report: &mut OptReport) -> bool {
+    #[inline]
+    fn copy_pure_val(op: &Insn) -> Option<Insn> {
+        match *op {
+            Insn::I32Const(v) => Some(Insn::I32Const(v)),
+            Insn::I64Const(v) => Some(Insn::I64Const(v)),
+            Insn::F32Const(b) => Some(Insn::F32Const(b)),
+            Insn::F64Const(b) => Some(Insn::F64Const(b)),
+            Insn::U32(0x20, idx) => Some(Insn::U32(0x20, idx)),
+            _ => None,
+        }
+    }
+
+    #[inline]
+    fn is_pure_cmp(op: &Insn) -> Option<u8> {
+        match *op {
+            Insn::Simple(b @ (0x46..=0x4F | 0x51..=0x5A | 0x5B..=0x60 | 0x61..=0x66)) => Some(b),
+            _ => None,
+        }
+    }
+
+    let mut changed = false;
+    let mut i = 0usize;
+    while i + 7 < insns.len() {
+        // Rule 1: `local.get X; <rhs>; <cmp>; i32.eqz; if(void); <then>; local.set X; end; local.get X`
+        if i + 8 < insns.len() {
+            if let (
+                Insn::U32(0x20, x0),
+                Some(rhs),
+                Some(cmp),
+                Insn::Simple(0x45),
+                Insn::Block(0x04, bt),
+                Some(then_val),
+                Insn::U32(0x21, x1),
+                Insn::Simple(0x0B),
+                Insn::U32(0x20, x2),
+            ) = (
+                &insns[i],
+                copy_pure_val(&insns[i + 1]),
+                is_pure_cmp(&insns[i + 2]),
+                &insns[i + 3],
+                &insns[i + 4],
+                copy_pure_val(&insns[i + 5]),
+                &insns[i + 6],
+                &insns[i + 7],
+                &insns[i + 8],
+            ) {
+                if bt.as_slice() == [0x40] && *x0 == *x1 && *x1 == *x2 {
+                    let x = *x0;
+                    insns[i] = Insn::U32(0x20, x);
+                    insns[i + 1] = then_val;
+                    insns[i + 2] = Insn::U32(0x20, x);
+                    insns[i + 3] = rhs;
+                    insns[i + 4] = Insn::Simple(cmp);
+                    insns[i + 5] = Insn::Simple(0x1B); // select
+                    insns[i + 6] = Insn::U32(0x22, x); // local.tee X
+                    insns.drain(i + 7..i + 9);
+                    report.if_clamps_to_select += 1;
+                    changed = true;
+                    continue;
+                }
+            }
+        }
+
+        // Rule 2: `local.get X; <rhs>; <cmp>; if(void); <then>; local.set X; end; local.get X`
+        if let (
+            Insn::U32(0x20, x0),
+            Some(rhs),
+            Some(cmp),
+            Insn::Block(0x04, bt),
+            Some(then_val),
+            Insn::U32(0x21, x1),
+            Insn::Simple(0x0B),
+            Insn::U32(0x20, x2),
+        ) = (
+            &insns[i],
+            copy_pure_val(&insns[i + 1]),
+            is_pure_cmp(&insns[i + 2]),
+            &insns[i + 3],
+            copy_pure_val(&insns[i + 4]),
+            &insns[i + 5],
+            &insns[i + 6],
+            &insns[i + 7],
+        ) {
+            if bt.as_slice() == [0x40] && *x0 == *x1 && *x1 == *x2 {
+                let x = *x0;
+                insns[i] = then_val;
+                insns[i + 1] = Insn::U32(0x20, x);
+                insns[i + 2] = Insn::U32(0x20, x);
+                insns[i + 3] = rhs;
+                insns[i + 4] = Insn::Simple(cmp);
+                insns[i + 5] = Insn::Simple(0x1B); // select
+                insns[i + 6] = Insn::U32(0x22, x); // local.tee X
+                insns.remove(i + 7);
+                report.if_clamps_to_select += 1;
+                changed = true;
+                continue;
+            }
+        }
+
+        // Rule 3: `local.tee X; <rhs>; <cmp>; if(void); <then>; local.set X; end; local.get X`
+        if let (
+            Insn::U32(0x22, x0),
+            Some(rhs),
+            Some(cmp),
+            Insn::Block(0x04, bt),
+            Some(then_val),
+            Insn::U32(0x21, x1),
+            Insn::Simple(0x0B),
+            Insn::U32(0x20, x2),
+        ) = (
+            &insns[i],
+            copy_pure_val(&insns[i + 1]),
+            is_pure_cmp(&insns[i + 2]),
+            &insns[i + 3],
+            copy_pure_val(&insns[i + 4]),
+            &insns[i + 5],
+            &insns[i + 6],
+            &insns[i + 7],
+        ) {
+            if bt.as_slice() == [0x40] && *x0 == *x1 && *x1 == *x2 {
+                let x = *x0;
+                insns[i] = Insn::U32(0x21, x); // local.set X
+                insns[i + 1] = then_val;
+                insns[i + 2] = Insn::U32(0x20, x);
+                insns[i + 3] = Insn::U32(0x20, x);
+                insns[i + 4] = rhs;
+                insns[i + 5] = Insn::Simple(cmp);
+                insns[i + 6] = Insn::Simple(0x1B); // select
+                insns[i + 7] = Insn::U32(0x22, x); // local.tee X
+                report.if_clamps_to_select += 1;
+                changed = true;
+                continue;
+            }
+        }
+
+        i += 1;
+    }
+    changed
+}
+
 /// Rewrites `f32.div` by a sound write-once top-level constant `f32` local `L`
 /// to `f32.mul` by `1.0 / c` **in place** (0 extra locals, 0 extra bytes) when:
 ///   1. `L >= param_count` (not a function parameter)

@@ -82,7 +82,8 @@ pub(super) fn optimize_code_section(
                 let c8 = if_empty_arm_cleanup_pass(&mut insns, report);
                 let c9 = pure_drop_cleanup_pass(&mut insns, report);
                 let c10 = bool_norm_cleanup_pass(&mut insns, report);
-                if !c1 && !c2 && !c3 && !c4 && !c5 && !c6 && !c7 && !c8 && !c9 && !c10 {
+                let c11 = if_clamp_to_select_pass(&mut insns, report);
+                if !c1 && !c2 && !c3 && !c4 && !c5 && !c6 && !c7 && !c8 && !c9 && !c10 && !c11 {
                     break;
                 }
             }

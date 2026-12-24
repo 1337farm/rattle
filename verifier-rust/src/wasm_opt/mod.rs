@@ -111,6 +111,7 @@ pub struct OptReport {
     pub cmp_neg_folds: usize,
     pub float_sign_opts: usize,
     pub select_folds: usize,
+    pub if_clamps_to_select: usize,
     pub empty_cf_elims: usize,
     pub dead_stores_removed: usize,
     pub self_op_elims: usize,
