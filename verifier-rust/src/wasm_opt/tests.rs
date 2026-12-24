@@ -2090,7 +2090,7 @@ fn test_wave108_buildop_deep_loops_tarjan_scc_recursion_unbounded_and_shader_def
         function isOdd(n) { return n === 0 ? false : isEven(n - 1); }
         function badUi(el) {
             requestAnimationFrame(() => {});
-            while (true) { el.offsetWidth; document.createElement('div'); }
+            while (true) { el.offsetWidth; el.style.width = '1px'; document.createElement('div'); }
         }
     "#;
     let mut jrep = BuildOpReport::default();
@@ -3339,6 +3339,7 @@ fn test_js_closure_scoped_loop_depth_and_dom_alloc() {
             rows[i].cells.forEach(() => {
                 const d = document.createElement("span");
                 const r = d.getBoundingClientRect();
+                d.style.width = r.width + "px";
             });
         }
     "#;
@@ -4108,7 +4109,7 @@ fn test_fix_plan_multi_language_html_js_css_shader_and_safe_auto_defer() {
     assert!(html_out.contains("<script src=\"app.js\" defer></script>"));
 
     // 2. JS/WebAudio/WebGPU/Canvas/DOM in loops
-    let js = "for (let i = 0; i < 8; i++) {\n  const r = el.getBoundingClientRect();\n  const n = document.createElement('div');\n  const o = ctx.createOscillator();\n  const b = device.createBuffer({});\n}\nrequestAnimationFrame(tick);\n";
+    let js = "for (let i = 0; i < 8; i++) {\n  const r = el.getBoundingClientRect();\n  el.style.width = r.width + 'px';\n  const n = document.createElement('div');\n  const o = ctx.createOscillator();\n  const b = device.createBuffer({});\n}\nrequestAnimationFrame(tick);\n";
     let mut loop_lines = Vec::new();
     let mut js_edits = Vec::new();
     scan_js_fix_plan_source(js, "app.js", &mut loop_lines, &mut js_edits);
@@ -4299,4 +4300,59 @@ fn test_fix_plan_skips_arc_rc_clone_mutate_push() {
     scan_rust_fix_plan_source(rs, "srv.rs", &mut loop_lines, &mut edits);
     let lines: Vec<u64> = edits.iter().map(|e| e.line).collect();
     assert_eq!(lines, vec![3], "expected only buf.clone() hit, got: {lines:?}");
+}
+
+#[test]
+fn test_js_forced_reflow_ignores_pure_read_loop() {
+    use super::fix_plan::scan_js_fix_plan_source;
+
+    let js = concat!(
+        "for (let i = 0; i < els.length; i++) {\n",
+        "  const cs = window.getComputedStyle(els[i]);\n",
+        "  snap.push({ h: els[i].clientHeight, d: cs.display });\n",
+        "}\n",
+        "for (let j = 0; j < els.length; j++) {\n",
+        "  const h = els[j].clientHeight;\n",
+        "  els[j].style.height = h + 'px';\n",
+        "}\n",
+    );
+    let mut loop_lines = Vec::new();
+    let mut edits = Vec::new();
+    scan_js_fix_plan_source(js, "reflow.js", &mut loop_lines, &mut edits);
+    let rf_lines: Vec<u64> = edits.iter().filter(|e| e.rule == "js_forced_reflow_in_loop").map(|e| e.line).collect();
+    assert_eq!(rf_lines, vec![6], "expected only interleaved read/write loop hit, got: {rf_lines:?}");
+}
+
+#[test]
+fn test_build_op_js_reflow_and_inner_html_write_parity() {
+    use super::build_op::{analyze_js_build_op, BuildOpReport};
+
+    let mut rep = BuildOpReport::default();
+    let js_read_only = concat!(
+        "function snap(els) {\n",
+        "  const out = [];\n",
+        "  for (let i = 0; i < els.length; i++) {\n",
+        "    const cs = window.getComputedStyle(els[i]);\n",
+        "    out.push(els[i].clientHeight + els[i].innerHTML.length + cs.display.length);\n",
+        "  }\n",
+        "  return out;\n",
+        "}\n",
+    );
+    analyze_js_build_op(js_read_only, "read_only.js", &mut rep);
+    assert_eq!(rep.summary.js_reflow_in_loops, 0);
+    assert_eq!(rep.summary.js_dom_alloc_in_loops, 0);
+
+    let mut rep2 = BuildOpReport::default();
+    let js_thrash = concat!(
+        "function thrash(els) {\n",
+        "  for (let i = 0; i < els.length; i++) {\n",
+        "    const h = els[i].clientHeight;\n",
+        "    els[i].style.height = h + 'px';\n",
+        "    els[i].innerHTML += '<span>!</span>';\n",
+        "  }\n",
+        "}\n",
+    );
+    analyze_js_build_op(js_thrash, "thrash.js", &mut rep2);
+    assert_eq!(rep2.summary.js_reflow_in_loops, 1);
+    assert_eq!(rep2.summary.js_dom_alloc_in_loops, 1);
 }

@@ -1690,13 +1690,22 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
                 | "clientHeight"
                 | "scrollWidth"
                 | "scrollHeight" => {
-                    if loop_depth > 0 {
+                    if loop_depth > 0 && super::fix_plan::js_enclosing_block_has_dom_write(&clean, pos) {
                         reflow_in_loops += 1;
                     }
                 }
-                "createElement" | "createElementNS" | "innerHTML" => {
+                "createElement" | "createElementNS" => {
                     if loop_depth > 0 {
                         dom_alloc_in_loops += 1;
+                    }
+                }
+                "innerHTML" => {
+                    if loop_depth > 0 {
+                        let start = pos.saturating_sub("innerHTML".len() + 1);
+                        let end = (pos + 16).min(b.len());
+                        if super::fix_plan::is_inner_html_write(&clean[start..end]) {
+                            dom_alloc_in_loops += 1;
+                        }
                     }
                 }
                 _ => {}

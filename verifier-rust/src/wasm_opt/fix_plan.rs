@@ -666,7 +666,7 @@ fn is_js_method_def_raf(mline: &str) -> bool {
     false
 }
 
-fn is_inner_html_write(mline: &str) -> bool {
+pub(crate) fn is_inner_html_write(mline: &str) -> bool {
     let mut off = 0usize;
     while let Some(rel) = mline[off..].find(".innerHTML") {
         let after = mline[off + rel + ".innerHTML".len()..].trim_start();
@@ -674,6 +674,83 @@ fn is_inner_html_write(mline: &str) -> bool {
             return true;
         }
         off += rel + ".innerHTML".len();
+    }
+    false
+}
+
+pub(crate) fn has_js_dom_or_style_write(mline: &str) -> bool {
+    mline.contains(".style.")
+        || mline.contains(".classList.")
+        || mline.contains(".appendChild(")
+        || mline.contains(".removeChild(")
+        || mline.contains(".replaceChild(")
+        || mline.contains(".insertBefore(")
+        || mline.contains(".setAttribute(")
+        || mline.contains(".removeAttribute(")
+        || mline.contains(".textContent")
+        || is_inner_html_write(mline)
+}
+
+pub(crate) fn js_enclosing_block_has_dom_write(clean: &str, pos: usize) -> bool {
+    let b = clean.as_bytes();
+    let p = pos.min(b.len());
+    // Find opening '{' of innermost enclosing block
+    let mut depth = 0usize;
+    let mut open = 0usize;
+    let mut i = p;
+    while i > 0 {
+        i -= 1;
+        if b[i] == b'}' {
+            depth += 1;
+        } else if b[i] == b'{' {
+            if depth == 0 {
+                open = i + 1;
+                break;
+            }
+            depth -= 1;
+        }
+    }
+    // Find matching closing '}'
+    depth = 0;
+    let mut close = b.len();
+    let mut j = open;
+    while j < b.len() {
+        if b[j] == b'{' {
+            depth += 1;
+        } else if b[j] == b'}' {
+            if depth == 0 {
+                close = j;
+                break;
+            }
+            depth -= 1;
+        }
+        j += 1;
+    }
+    has_js_dom_or_style_write(&clean[open..close])
+}
+
+fn loop_region_has_dom_write(masked: &str, loop_lines: &[bool], target_idx: usize) -> bool {
+    if !loop_lines.get(target_idx).copied().unwrap_or(false) {
+        return false;
+    }
+    let mut start_idx = target_idx;
+    while start_idx > 0 && loop_lines[start_idx - 1] {
+        start_idx -= 1;
+    }
+    let mut end_idx = target_idx;
+    while end_idx + 1 < loop_lines.len() && loop_lines[end_idx + 1] {
+        end_idx += 1;
+    }
+    let mb = masked.as_bytes();
+    let mut byte_off = 0usize;
+    let mut idx = 0usize;
+    while byte_off < mb.len() && idx <= end_idx {
+        let (line_end, next_start) = next_line_span(mb, byte_off);
+        if idx >= start_idx && has_js_dom_or_style_write(&masked[byte_off..line_end]) {
+            return true;
+        }
+        byte_off = next_start;
+        idx += 1;
     }
     false
 }
@@ -707,6 +784,7 @@ pub fn scan_js_fix_plan_source(src: &str, file_label: &str, loop_lines: &mut Vec
                 || mline.contains("offsetHeight")
                 || mline.contains("clientWidth")
                 || mline.contains("clientHeight"))
+            && loop_region_has_dom_write(&masked, loop_lines, idx)
         {
             push_line_edit(
                 src, file_label, line_no, byte_off, byte_off + line_len,
