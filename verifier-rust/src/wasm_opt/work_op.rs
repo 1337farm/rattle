@@ -10,6 +10,7 @@
 //! `1337farm/rattle` (`rattle_wasm_opt`, Urtext Studio), `1337farm/piano`, and
 //! `vectrafw-tesseraslice`.
 
+use std::fmt::Write as _;
 use super::codec::{read_sleb64, read_uleb32, read_uleb64};
 
 /// Pareto comparison verdict across two clock-free `WorkOp` or `BrowserWorkOp` vectors.
@@ -421,7 +422,7 @@ impl BrowserWorkOp {
             out.push('"');
             out.push_str(Self::FIELD_NAMES[i]);
             out.push_str("\":");
-            out.push_str(&w[i].to_string());
+            let _ = write!(out, "{}", w[i]);
         }
         out.push('}');
         out
@@ -491,32 +492,32 @@ impl BrowserWorkOp {
             }
             let (k_raw, v_raw) = pair
                 .split_once(':')
-                .ok_or_else(|| format!("malformed JSON entry: {pair}"))?;
+                .ok_or_else(|| err_bwop_malformed(pair))?;
             let k = k_raw.trim();
             if !k.starts_with('"') || !k.ends_with('"') || k.len() < 2 {
-                return Err(format!("expected quoted key, got: {k}"));
+                return Err(err_bwop_quoted(k));
             }
             let key = &k[1..k.len() - 1];
             let idx = Self::FIELD_NAMES
                 .iter()
                 .position(|&name| name == key)
-                .ok_or_else(|| format!("unknown BrowserWorkOp field: {key}"))?;
+                .ok_or_else(|| err_bwop_unknown(key))?;
             if seen[idx] {
-                return Err(format!("duplicate BrowserWorkOp field: {key}"));
+                return Err(err_bwop_dup(key));
             }
             let v_str = v_raw.trim();
             if v_str.starts_with('-') || v_str.contains('.') {
-                return Err(format!("invalid unsigned integer for {key}: {v_str}"));
+                return Err(err_bwop_uint(key, v_str));
             }
             let val = v_str
                 .parse::<u64>()
-                .map_err(|_| format!("invalid u64 for {key}: {v_str}"))?;
+                .map_err(|_| err_bwop_u64(key, v_str))?;
             words[idx] = val;
             seen[idx] = true;
         }
         for (i, was_seen) in seen.iter().enumerate() {
             if !was_seen {
-                return Err(format!("missing BrowserWorkOp field: {}", Self::FIELD_NAMES[i]));
+                return Err(err_bwop_missing(Self::FIELD_NAMES[i]));
             }
         }
         Ok(Self::from_words(words))
@@ -554,7 +555,7 @@ pub fn analyze_wasm_work_op_extended(wasm: &[u8]) -> Result<(WorkOp, WasmExtende
         i += 1;
         let slen = read_uleb32(wasm, &mut i)? as usize;
         if slen > wasm.len().saturating_sub(i) {
-            return Err(format!("section {sid} truncated"));
+            return Err(err_wop_sec_trunc(sid));
         }
         let end = i + slen;
         if sid == 10 {
@@ -1304,3 +1305,12 @@ pub fn analyze_web_static(html: &str) -> StaticWebWorkOp {
     }
     out
 }
+
+#[cold] fn err_bwop_malformed(p: &str) -> String { format!("malformed JSON entry: {p}") }
+#[cold] fn err_bwop_quoted(k: &str) -> String { format!("expected quoted key, got: {k}") }
+#[cold] fn err_bwop_unknown(k: &str) -> String { format!("unknown BrowserWorkOp field: {k}") }
+#[cold] fn err_bwop_dup(k: &str) -> String { format!("duplicate BrowserWorkOp field: {k}") }
+#[cold] fn err_bwop_uint(k: &str, v: &str) -> String { format!("invalid unsigned integer for {k}: {v}") }
+#[cold] fn err_bwop_u64(k: &str, v: &str) -> String { format!("invalid u64 for {k}: {v}") }
+#[cold] fn err_bwop_missing(k: &str) -> String { format!("missing BrowserWorkOp field: {k}") }
+#[cold] fn err_wop_sec_trunc(sid: u8) -> String { format!("section {sid} truncated") }

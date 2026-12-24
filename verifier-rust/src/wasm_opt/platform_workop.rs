@@ -12,6 +12,7 @@
 //! recursive static project scanner (`.html`, `.svg`, `.css`, `.js`/`.mjs`/`.ts`/`.tsx`,
 //! `.wasm`, `.wgsl`/`.glsl`).
 
+use std::fmt::Write as _;
 use super::work_op::{
     analyze_wasm_work_op_extended, analyze_web_static, scan_css_block, scan_js_block,
     StaticWebWorkOp, WasmExtendedStats, WorkOp, WorkOpVerdict,
@@ -269,7 +270,7 @@ impl PlatformWorkOp {
             out.push('"');
             out.push_str(Self::FIELD_NAMES[i]);
             out.push_str("\":");
-            out.push_str(&w[i].to_string());
+            let _ = write!(out, "{}", w[i]);
         }
         out.push('}');
         out
@@ -336,31 +337,31 @@ impl PlatformWorkOp {
             }
             let (k_raw, v_raw) = pair
                 .split_once(':')
-                .ok_or_else(|| format!("malformed JSON entry: {pair}"))?;
+                .ok_or_else(|| err_pwop_malformed(pair))?;
             let k = k_raw.trim();
             if !k.starts_with('"') || !k.ends_with('"') || k.len() < 2 {
-                return Err(format!("expected quoted key, got: {k}"));
+                return Err(err_pwop_quoted(k));
             }
             let key = &k[1..k.len() - 1];
             let idx = Self::FIELD_NAMES
                 .iter()
                 .position(|&name| name == key)
-                .ok_or_else(|| format!("unknown PlatformWorkOp field: {key}"))?;
+                .ok_or_else(|| err_pwop_unknown(key))?;
             if seen[idx] {
-                return Err(format!("duplicate PlatformWorkOp field: {key}"));
+                return Err(err_pwop_dup(key));
             }
             let v_str = v_raw.trim();
             if v_str.starts_with('-') || v_str.contains('.') {
-                return Err(format!("invalid unsigned integer for {key}: {v_str}"));
+                return Err(err_pwop_uint(key, v_str));
             }
             words[idx] = v_str
                 .parse::<u64>()
-                .map_err(|_| format!("invalid u64 for {key}: {v_str}"))?;
+                .map_err(|_| err_pwop_u64(key, v_str))?;
             seen[idx] = true;
         }
         for (i, was_seen) in seen.iter().enumerate() {
             if !was_seen {
-                return Err(format!("missing PlatformWorkOp field: {}", Self::FIELD_NAMES[i]));
+                return Err(err_pwop_missing(Self::FIELD_NAMES[i]));
             }
         }
         Ok(Self::from_words(words))
@@ -626,15 +627,13 @@ fn visit_project_path(root: &Path, out: &mut StaticProjectWorkOp) -> Result<(), 
             }
             entries.clear();
             for entry in fs::read_dir(&path)
-                .map_err(|e| format!("read_dir {}: {e}", path.display()))?
+                .map_err(|e| err_pwop_readdir(&path, e))?
                 .flatten()
             {
                 entries.push(entry.path());
             }
             entries.sort();
-            for p in entries.iter().rev() {
-                stack.push(p.clone());
-            }
+            stack.extend(entries.drain(..).rev());
             continue;
         }
     let ext = path
@@ -735,3 +734,12 @@ impl StaticProjectWorkOp {
         )
     }
 }
+
+#[cold] fn err_pwop_malformed(p: &str) -> String { format!("malformed JSON entry: {p}") }
+#[cold] fn err_pwop_quoted(k: &str) -> String { format!("expected quoted key, got: {k}") }
+#[cold] fn err_pwop_unknown(k: &str) -> String { format!("unknown PlatformWorkOp field: {k}") }
+#[cold] fn err_pwop_dup(k: &str) -> String { format!("duplicate PlatformWorkOp field: {k}") }
+#[cold] fn err_pwop_uint(k: &str, v: &str) -> String { format!("invalid unsigned integer for {k}: {v}") }
+#[cold] fn err_pwop_u64(k: &str, v: &str) -> String { format!("invalid u64 for {k}: {v}") }
+#[cold] fn err_pwop_missing(k: &str) -> String { format!("missing PlatformWorkOp field: {k}") }
+#[cold] fn err_pwop_readdir(p: &Path, e: std::io::Error) -> String { format!("read_dir {}: {e}", p.display()) }
