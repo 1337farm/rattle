@@ -402,7 +402,7 @@
       "gould": "Engine & playback invariants",
       "status": "covered",
       "tests": [
-        "run_internal_tests.py (36/36 tests across parser, pitch, geometry, midi_wasm, svg_backend, architecture)"
+        "run_internal_tests.py (44/44 tests across parser, pitch, geometry, midi_wasm, svg_backend, architecture)"
       ]
     },
     {

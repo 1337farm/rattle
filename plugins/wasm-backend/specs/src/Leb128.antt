@@ -93,3 +93,11 @@ uleb_cap_4_lt_5 = omega
 pub uleb_cap_5_lt_10 : uleb_cap_5 < uleb_cap_10
 unfolding uleb_cap_5 uleb_cap_10
 uleb_cap_5_lt_10 = omega
+
+pub uleb_cap_2_lt_3 : uleb_cap_2 < uleb_cap_3
+unfolding uleb_cap_2 uleb_cap_3
+uleb_cap_2_lt_3 = omega
+
+pub uleb_cap_3_lt_4 : uleb_cap_3 < uleb_cap_4
+unfolding uleb_cap_3 uleb_cap_4
+uleb_cap_3_lt_4 = omega

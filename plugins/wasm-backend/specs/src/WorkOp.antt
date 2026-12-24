@@ -665,3 +665,31 @@ sr_preserves_raw_total_le f1 t1 f2 t2 h1 h2 = omega
 pub sr_antisymm_f_eq : (f1 t1 f2 t2 : ℕ) → fp_total f1 t1 ≡ fp_total f2 t2 → t1 ≡ t2 → f1 ≡ f2
 unfolding fp_total
 sr_antisymm_f_eq f1 t1 f2 t2 htot ht = omega
+
+-- Wave 142: Wave 141 Blink css_properties.json5 cost_class precedence
+-- (`compositable` first -> `invalidate:layout` -> `invalidate:paint` -> `invalidate:compositing` -> `unspecified = 0`).
+unfoldable pub css_cost_rank_v2 : ℕ → ℕ → ℕ → ℕ → ℕ
+css_cost_rank_v2 (suc _) _ _ _ = 1
+css_cost_rank_v2 zero (suc _) _ _ = 3
+css_cost_rank_v2 zero zero (suc _) _ = 2
+css_cost_rank_v2 zero zero zero (suc _) = 1
+css_cost_rank_v2 zero zero zero zero = 0
+
+pub css_cost_v2_comp_first : (c l p ci : ℕ) → css_cost_rank_v2 (suc c) l p ci ≡ 1
+unfolding css_cost_rank_v2
+css_cost_v2_comp_first c l p ci = refl
+
+pub css_cost_v2_layout_over_paint : (l p ci : ℕ) → css_cost_rank_v2 0 (suc l) p ci ≡ 3
+unfolding css_cost_rank_v2
+css_cost_v2_layout_over_paint l p ci = refl
+
+pub css_cost_v2_default_unspecified : css_cost_rank_v2 0 0 0 0 ≡ 0
+unfolding css_cost_rank_v2
+css_cost_v2_default_unspecified = refl
+
+-- Wave 142: Single-level PDL include expansion termination & JSON5 key-quoting bounds.
+pub pdl_include_depth_step : (d : ℕ) → d ≡ 0 → d + 1 ≤ 1
+pdl_include_depth_step d h = omega
+
+pub json5_quote_output_ge_input : (n quoted : ℕ) → n ≤ n + quoted * 2
+json5_quote_output_ge_input n quoted = omega

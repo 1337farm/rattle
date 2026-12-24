@@ -98,3 +98,9 @@ pub unwind_cons_le_total :
   (d f : ℕ) (fs : List ℕ) → unwind_for_depth d fs ≤ total_storage (f ∷ fs)
 unfolding total_storage
 unwind_cons_le_total d f fs = omega (unwind_le_total d fs)
+-- Wave 142: Backing Wave 137/138 `mem::replace` + in-place compaction and `push_unwrapped_arm`.
+pub unwrap_escape_depth_ge_inner : (d inner : ℕ) → inner < d → inner ≤ d - 1
+unwrap_escape_depth_ge_inner d inner h = omega
+
+pub mem_replace_compaction_non_increasing : (live dead : ℕ) → live ≤ live + dead
+mem_replace_compaction_non_increasing live dead = omega

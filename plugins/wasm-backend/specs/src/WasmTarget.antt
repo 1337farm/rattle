@@ -125,3 +125,31 @@ pub canonical_section_chain :
 unfolding section_order
 canonical_section_chain =
   (omega, omega, omega, omega, omega, omega, omega, omega, omega, omega)
+
+-- Wave 142: Exact bit-width bounds on `memory_limits_flags`.
+pub memory_limits_flags_le_7 : (t : WasmTarget) (has_max shared : Bool) →
+  memory_limits_flags t has_max shared ≤ 7
+unfolding memory_limits_flags
+memory_limits_flags_le_7 wasm32 false false = omega
+memory_limits_flags_le_7 wasm32 true false = omega
+memory_limits_flags_le_7 wasm32 false true = omega
+memory_limits_flags_le_7 wasm32 true true = omega
+memory_limits_flags_le_7 wasm64 false false = omega
+memory_limits_flags_le_7 wasm64 true false = omega
+memory_limits_flags_le_7 wasm64 false true = omega
+memory_limits_flags_le_7 wasm64 true true = omega
+
+pub wasm32_flags_lt_4 : (has_max shared : Bool) →
+  memory_limits_flags wasm32 has_max shared < 4
+unfolding memory_limits_flags
+wasm32_flags_lt_4 false false = omega
+wasm32_flags_lt_4 true false = omega
+wasm32_flags_lt_4 false true = omega
+wasm32_flags_lt_4 true true = omega
+
+pub wasm64_flags_ge_4 : (has_max shared : Bool) →
+  4 ≤ memory_limits_flags wasm64 has_max shared
+unfolding memory_limits_flags
+wasm64_flags_ge_4 false false = omega
+wasm64_flags_ge_4 true false = omega
+wasm64_flags_ge_4 _ true = omega
