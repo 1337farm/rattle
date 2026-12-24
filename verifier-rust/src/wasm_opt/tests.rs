@@ -4751,3 +4751,88 @@ fn test_build_op_skips_vendor_tests_and_test_suffixes_for_raf() {
     assert_eq!(raf.len(), 1);
     assert!(raf[0].target.ends_with("app/main.js"), "unexpected target: {}", raf[0].target);
 }
+
+#[test]
+fn test_compute_natural_loops_nested_outer_block_marked_in_loop() {
+    use super::mir_facts::compute_natural_loops;
+
+    // 0 -> 1 (outer header)
+    // 1 -> 2 (outer body pre-inner)
+    // 2 -> 3 (inner header)
+    // 3 -> 4 (inner body) -> 3 (inner back-edge, processed first? no, u=4 > u=2)
+    // 3 -> 5 (outer latch) -> 1 (outer back-edge)
+    // Even when inner loop (3<->4) runs before outer back-edge (5->1), block 2 must be in_loop.
+    // Arrange inner back-edge node index < outer back-edge node index:
+    // 0 -> 1 (outer header) -> 2 (pre-inner) -> 3 (inner header) -> 3 (self-loop, u=3)
+    // 3 -> 4 (outer latch) -> 1 (outer back-edge, u=4)
+    let succs = vec![
+        vec![1],       // 0: entry
+        vec![2],       // 1: outer header
+        vec![3],       // 2: outer pre-inner (must be in_loop!)
+        vec![3, 4],    // 3: inner header (self-loop u=3 runs before u=4)
+        vec![1, 5],    // 4: outer latch (back-edge to 1)
+        vec![],        // 5: exit
+    ];
+    let (header_count, in_loop) = compute_natural_loops(succs.len(), &succs);
+    assert_eq!(header_count, 2);
+    assert!(!in_loop[0], "entry should not be in_loop");
+    assert!(in_loop[1], "outer header should be in_loop");
+    assert!(in_loop[2], "outer pre-inner block must be in_loop");
+    assert!(in_loop[3], "inner header should be in_loop");
+    assert!(in_loop[4], "outer latch should be in_loop");
+    assert!(!in_loop[5], "exit should not be in_loop");
+}
+
+#[test]
+fn test_filter_non_overlapping_edits_prefers_higher_confidence() {
+    use super::fix_plan::{filter_non_overlapping_edits, FixConfidence, FixEdit};
+
+    let review = FixEdit {
+        file: "src/lib.rs".to_string(),
+        line: 10,
+        start_byte: 0,
+        end_byte: 40,
+        rule: "loop_vec_new_hoist",
+        confidence: FixConfidence::ReviewPatch,
+        in_loop: true,
+        original: "let v = Vec::new();".to_string(),
+        replacement: "v.clear();".to_string(),
+        reason: "review patch".to_string(),
+        risk: "check moves",
+    };
+    let gated = FixEdit {
+        file: "src/lib.rs".to_string(),
+        line: 10,
+        start_byte: 12,
+        end_byte: 25,
+        rule: "rustc_gated_rule",
+        confidence: FixConfidence::RustcGated,
+        in_loop: true,
+        original: "Vec::new()".to_string(),
+        replacement: "Vec::with_capacity(8)".to_string(),
+        reason: "gated patch".to_string(),
+        risk: "rustc checked",
+    };
+    let safe_after = FixEdit {
+        file: "src/lib.rs".to_string(),
+        line: 12,
+        start_byte: 50,
+        end_byte: 60,
+        rule: "safe_rule",
+        confidence: FixConfidence::SafeAuto,
+        in_loop: false,
+        original: "a".to_string(),
+        replacement: "b".to_string(),
+        reason: "safe patch".to_string(),
+        risk: "none",
+    };
+
+    let (kept, skipped) = filter_non_overlapping_edits(vec![review, gated, safe_after]);
+    assert_eq!(skipped, 1);
+    assert_eq!(kept.len(), 2);
+    // Final output must be sorted by (file, start_byte, end_byte) for descending appliers.
+    assert_eq!(kept[0].rule, "rustc_gated_rule");
+    assert_eq!(kept[0].start_byte, 12);
+    assert_eq!(kept[1].rule, "safe_rule");
+    assert_eq!(kept[1].start_byte, 50);
+}

@@ -254,7 +254,7 @@ fn classify_call_line(trimmed: &str) -> Option<(MirFactKind, &str)> {
 
 /// Computes natural-loop block membership via iterative CFG dominators.
 /// Returns `(natural_loop_count, in_loop_flags)`.
-fn compute_natural_loops(bb_count: usize, succs: &[Vec<usize>]) -> (usize, Vec<bool>) {
+pub(crate) fn compute_natural_loops(bb_count: usize, succs: &[Vec<usize>]) -> (usize, Vec<bool>) {
     if bb_count == 0 {
         return (0, Vec::new());
     }
@@ -342,8 +342,12 @@ fn compute_natural_loops(bb_count: usize, succs: &[Vec<usize>]) -> (usize, Vec<b
     }
 
     // Back-edges u -> h where h dominates u define natural loop headers.
+    // Use a per-back-edge timestamped seen table so nested loops sharing blocks
+    // do not prematurely terminate reverse-DFS for outer loops.
     let mut headers: BTreeSet<usize> = BTreeSet::new();
     let mut in_loop = vec![false; bb_count];
+    let mut seen = vec![0u32; bb_count];
+    let mut stamp = 0u32;
     for u in 0..bb_count {
         if !reachable[u] {
             continue;
@@ -357,12 +361,20 @@ fn compute_natural_loops(bb_count: usize, succs: &[Vec<usize>]) -> (usize, Vec<b
                 headers.insert(h);
                 in_loop[h] = true;
                 if u != h {
+                    stamp = stamp.wrapping_add(1);
+                    if stamp == 0 {
+                        seen.fill(0);
+                        stamp = 1;
+                    }
+                    seen[h] = stamp;
+                    seen[u] = stamp;
                     in_loop[u] = true;
                     stack.clear();
                     stack.push(u);
                     while let Some(cur) = stack.pop() {
                         for &p in &preds[cur] {
-                            if p < bb_count && !in_loop[p] && p != h {
+                            if p < bb_count && seen[p] != stamp {
+                                seen[p] = stamp;
                                 in_loop[p] = true;
                                 stack.push(p);
                             }

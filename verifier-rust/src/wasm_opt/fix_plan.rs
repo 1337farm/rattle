@@ -643,27 +643,45 @@ fn scan_line_patterns(
     }
 }
 
-/// Drops overlapping edits deterministically (keeping the earlier/higher-confidence edit)
-/// so automated appliers can patch files in descending byte order without offset drift.
+fn confidence_rank(c: FixConfidence) -> u8 {
+    match c {
+        FixConfidence::SafeAuto => 0,
+        FixConfidence::RustcGated => 1,
+        FixConfidence::ReviewPatch => 2,
+    }
+}
+
+/// Drops overlapping edits deterministically (keeping the higher-confidence edit, then
+/// earlier byte range) so automated appliers can patch files in descending byte order
+/// without offset drift.
 pub fn filter_non_overlapping_edits(mut edits: Vec<FixEdit>) -> (Vec<FixEdit>, u64) {
     edits.sort_by(|a, b| {
         a.file
             .cmp(&b.file)
+            .then_with(|| confidence_rank(a.confidence).cmp(&confidence_rank(b.confidence)))
             .then_with(|| a.start_byte.cmp(&b.start_byte))
             .then_with(|| a.end_byte.cmp(&b.end_byte))
     });
     let mut kept: Vec<FixEdit> = Vec::with_capacity(edits.len());
     let mut skipped = 0u64;
     for edit in edits {
-        let overlaps = kept.last().is_some_and(|prev| {
-            prev.file == edit.file && edit.start_byte < prev.end_byte
-        });
+        let overlaps = kept
+            .iter()
+            .rev()
+            .take_while(|prev| prev.file == edit.file)
+            .any(|prev| edit.start_byte < prev.end_byte && prev.start_byte < edit.end_byte);
         if overlaps {
             skipped += 1;
         } else {
             kept.push(edit);
         }
     }
+    kept.sort_by(|a, b| {
+        a.file
+            .cmp(&b.file)
+            .then_with(|| a.start_byte.cmp(&b.start_byte))
+            .then_with(|| a.end_byte.cmp(&b.end_byte))
+    });
     (kept, skipped)
 }
 
