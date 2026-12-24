@@ -56,10 +56,13 @@
         state.fullClefOverrides = { ...(state.clefOverrides || {}) };
         state.fullPartOverrides = { ...(state.partOverrides || {}) };
       } else {
+        const prevStaff = voiceToStaff(prevPart);
         if (!state.fullClefOverrides) state.fullClefOverrides = {};
-        if (state.clefOverrides && state.clefOverrides[0]) state.fullClefOverrides[voiceToStaff(prevPart)] = state.clefOverrides[0];
+        if (state.clefOverrides && state.clefOverrides[0]) state.fullClefOverrides[prevStaff] = state.clefOverrides[0];
+        else delete state.fullClefOverrides[prevStaff];
         if (!state.fullPartOverrides) state.fullPartOverrides = {};
-        if (state.partOverrides && state.partOverrides[0]) state.fullPartOverrides[voiceToStaff(prevPart)] = state.partOverrides[0];
+        if (state.partOverrides && state.partOverrides[0]) state.fullPartOverrides[prevStaff] = state.partOverrides[0];
+        else delete state.fullPartOverrides[prevStaff];
       }
       state.activePart = part;
       state.selectedNote = null;
@@ -76,6 +79,7 @@
       const filtered = window.UrtextIO.filterDslByPart(state.fullDsl || $('dsl-editor').value, part);
       $('dsl-editor').value = filtered;
       state.dsl = filtered;
+      if (typeof window.__urtextSyncPartSynthOverrides === 'function') window.__urtextSyncPartSynthOverrides();
       reEngrave();
       showToast(part === 'all' ? 'Showing full score' : `Extracted part ${part}`);
     });
@@ -119,7 +123,7 @@
           const resp = await fetch('/api/render-pdf', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ dsl, paper: 'letter', landscape: useLandscape, fitOnePage: true, clefOverrides: state.clefOverrides })
+            body: JSON.stringify({ dsl, paper: 'letter', landscape: useLandscape, fitOnePage: true, clefOverrides: state.clefOverrides, partOverrides: state.partOverrides })
           });
           if (resp.ok) {
             const pdfBlob = await resp.blob();

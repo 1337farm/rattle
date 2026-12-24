@@ -935,6 +935,11 @@
     state.transpose = 0;
     state.clefOverrides = {};
     state.partOverrides = {};
+    state.fullClefOverrides = {};
+    state.fullPartOverrides = {};
+    if (window.UrtextSynth && typeof window.UrtextSynth.clearPartOverrides === 'function') {
+      window.UrtextSynth.clearPartOverrides();
+    }
     $('tr-val').textContent = '0';
     reEngrave();
     if (state.score) {
@@ -999,6 +1004,20 @@
       reEngrave();
     });
   }
+  function syncPartSynthOverrides() {
+    const reg = window.UrtextSynth;
+    if (!reg || typeof reg.clearPartOverrides !== 'function' || typeof reg.setPartOverride !== 'function') return;
+    reg.clearPartOverrides();
+    const ov = state.partOverrides || {};
+    for (const [k, name] of Object.entries(ov)) {
+      const idx = parseInt(k, 10);
+      if (!Number.isInteger(idx) || idx < 0 || !name) continue;
+      const plugin = reg.resolvePluginByName(String(name));
+      if (plugin && plugin.id) reg.setPartOverride(idx, plugin.id);
+    }
+  }
+  window.__urtextSyncPartSynthOverrides = syncPartSynthOverrides;
+
   if ($('part-inst-select')) {
     $('part-inst-select').addEventListener('change', (e) => {
       const staffIdx = parseInt(($('clef-staff-select') && $('clef-staff-select').value) || '0', 10) || 0;
@@ -1006,6 +1025,7 @@
       if (!state.partOverrides) state.partOverrides = {};
       if (val === 'default') delete state.partOverrides[staffIdx];
       else state.partOverrides[staffIdx] = val;
+      syncPartSynthOverrides();
       reEngrave();
     });
   }

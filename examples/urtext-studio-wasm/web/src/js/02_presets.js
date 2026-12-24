@@ -473,7 +473,7 @@ V2:
     holly_and_ivy: {
       id: 'holly_and_ivy',
       dsl: `title: The Holly and the Ivy
-subtitle: Traditional English · 4-Part Score (Use Clef control to view Staff 4 in Bass Clef)
+subtitle: Traditional English · 3 Violins & Viola (Switch Staff 4 to Bassoon + Bass Clef in UI)
 composer: Traditional English
 instrument: violin
 parts: Violin I, Violin II, Violin III, Viola
@@ -485,7 +485,7 @@ tempoText: Allegretto
 time: 3/4
 key: D
 
-# Staff 1 — Melody (Treble Clef)
+# Staff 1 — Violin I (Treble Clef)
 V1:
 D5:4 |
 @mf (D5:8 D5:8) D5:4 B5:4 |
@@ -505,7 +505,7 @@ A5:2. |
 (F#5:8 G5:8) F#5:4 E5:4 |
 D5:2.
 
-# Staff 2 — Harmony I (Treble Clef)
+# Staff 2 — Violin II (Treble Clef)
 V2:
 r:4 |
 @p A4:4 B4:4 C#5:4 |
@@ -525,7 +525,7 @@ A4:2 r:4 |
 (F#4:8 G4:8) F#4:4 E4:4 |
 D4:2.
 
-# Staff 3 — Harmony II (Treble Clef)
+# Staff 3 — Violin III (Treble Clef)
 V3:
 r:4 |
 @p F#4:4 G4:4 D4:4 |
@@ -545,7 +545,7 @@ A4:2 (G4:8 F#4:8) |
 E4:4 A3:4 B3:4 |
 F#4:2.
 
-# Staff 4 — Bass (Written in Alto Clef; switch Clef dropdown to Bass without converting notes)
+# Staff 4 — Viola (Alto Clef; switch Staff 4 to Bassoon + Bass Clef without converting pitches)
 V4:
 r:4 |
 @p D3:2 D3:4 |

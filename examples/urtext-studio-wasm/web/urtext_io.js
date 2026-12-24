@@ -713,6 +713,8 @@
     let isGrandLayout = false;
     let hasClefHeader = false;
     let extractedClef = null;
+    let extractedInstrument = null;
+    let hasSingleInstIdx = -1;
     let insertedVoice = false;
     for (const ln of lines) {
       const trimmed = ln.trim();
@@ -754,7 +756,14 @@
         } else if (/^instruments\s*:/i.test(trimmed)) {
           const vals = trimmed.split(':').slice(1).join(':').split(',').map(s => s.trim()).filter(Boolean);
           const pick = vals[staffIdx] || vals[0];
-          if (pick) out.push(`instruments: ${pick}`);
+          if (pick) {
+            extractedInstrument = pick;
+            out.push(`instruments: ${pick}`);
+            if (hasSingleInstIdx >= 0) out[hasSingleInstIdx] = `instrument: ${pick}`;
+          }
+        } else if (/^instrument\s*:/i.test(trimmed)) {
+          hasSingleInstIdx = out.length;
+          out.push(extractedInstrument ? `instrument: ${extractedInstrument}` : ln);
         } else {
           if (/^clef\s*:/i.test(trimmed)) hasClefHeader = true;
           out.push(ln);
