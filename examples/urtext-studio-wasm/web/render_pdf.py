@@ -196,6 +196,7 @@ class WarmPdfRenderer:
         page_numbers: bool = False,
         fit_one_page: bool = False,
         clef_overrides: dict | None = None,
+        part_overrides: dict | None = None,
     ) -> bytes:
         clean_dsl = strip_comments(filter_dsl_part(dsl_text, part))
         if not clean_dsl:
@@ -256,12 +257,20 @@ class WarmPdfRenderer:
                         for k, v in (clef_overrides or {}).items()
                         if str(k).isdigit() and str(v) in allowed_clefs
                     }
+                    safe_parts = {
+                        str(k): str(v)[:40]
+                        for k, v in (part_overrides or {}).items()
+                        if str(k).isdigit() and str(v).strip()
+                    }
                     ov_json = json.dumps(safe_ov)
+                    pv_json = json.dumps(safe_parts)
                     self._cdp.eval(f"""(() => {{
                         const staffSel = document.getElementById('clef-staff-select');
                         const clefSel = document.getElementById('clef-select');
+                        const instSel = document.getElementById('part-inst-select');
                         if (!staffSel || !clefSel) return;
                         const ov = {ov_json};
+                        const pv = {pv_json};
                         for (const opt of Array.from(staffSel.options)) {{
                             staffSel.value = opt.value;
                             staffSel.dispatchEvent(new Event('change'));
@@ -269,6 +278,13 @@ class WarmPdfRenderer:
                             if (clefSel.value !== target) {{
                                 clefSel.value = target;
                                 clefSel.dispatchEvent(new Event('change'));
+                            }}
+                            if (instSel) {{
+                                const pTarget = Object.prototype.hasOwnProperty.call(pv, opt.value) ? pv[opt.value] : 'default';
+                                if (instSel.value !== pTarget) {{
+                                    instSel.value = pTarget;
+                                    instSel.dispatchEvent(new Event('change'));
+                                }}
                             }}
                         }}
                     }})()""")

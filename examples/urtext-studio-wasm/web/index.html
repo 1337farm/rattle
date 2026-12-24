@@ -1291,6 +1291,22 @@
         <option value="mezzo">Mezzo</option>
         <option value="baritone">Baritone</option>
       </select>
+      <select id="part-inst-select" style="height:24px;font-size:11px;" aria-label="Part Instrument Override" title="Override displayed instrument name for the selected staff">
+        <option value="default">Inst: Default</option>
+        <option value="Violin">Violin</option>
+        <option value="Viola">Viola</option>
+        <option value="Cello">Cello</option>
+        <option value="Double Bass">Double Bass</option>
+        <option value="Bassoon">Bassoon (Bsn.)</option>
+        <option value="Flute">Flute (Fl.)</option>
+        <option value="Oboe">Oboe (Ob.)</option>
+        <option value="Clarinet">Clarinet (Cl.)</option>
+        <option value="Horn">Horn (Hn.)</option>
+        <option value="Trumpet">Trumpet (Tpt.)</option>
+        <option value="Trombone">Trombone (Tbn.)</option>
+        <option value="Piano">Piano (Pno.)</option>
+        <option value="Guitar">Guitar (Gtr.)</option>
+      </select>
       <span>Synth</span>
       <select id="synth-plugin-select" style="height:24px;font-size:11px;" aria-label="Synth Instrument Plugin">
         <option value="auto">Auto (Per-Part)</option>
@@ -2162,8 +2178,8 @@ V2:
 subtitle: Traditional English · 4-Part Score (Use Clef control to view Staff 4 in Bass Clef)
 composer: Traditional English
 instrument: violin
-parts: Melody, Harmony I, Harmony II, Bass (Alto)
-instruments: violin, violin, violin, bassoon
+parts: Violin I, Violin II, Violin III, Viola
+instruments: violin, violin, violin, viola
 clefs: treble, treble, treble, alto
 groups: 0-3:bracket
 tempo: 108
@@ -3829,6 +3845,7 @@ D3:2.`
         overlays = { skylines: false, springs: false, beziers: false },
         activePage = 0,
         clefOverrides = {},
+        partOverrides = {},
         fitOnePage = false
       } = opts;
 
@@ -3856,8 +3873,31 @@ D3:2.`
         ? (fitWide ? clamp(viewportWidth / sp, 175, 225) : (_preSingleStaff ? clamp(viewportWidth / sp, 68, 76) : clamp(viewportWidth / sp, 92, 128)))
         : clamp(viewportWidth / sp, 58, 114);
       const hasParts = Array.isArray(score.meta.parts) && score.meta.parts.length > 0;
-      const marginX = hasParts ? 8.8 : 5.4;
+      const hasSidePartLabels = !_preSingleStaff && hasParts;
+      const marginX = hasSidePartLabels ? 8.8 : 5.4;
       const contentWidth = Math.max(42, pageW_sp - marginX - 5.4);
+      const _INST_ABBR = {
+        violin: 'Vln.', viola: 'Vla.', cello: 'Vc.', violoncello: 'Vc.',
+        'double bass': 'Cb.', contrabass: 'Cb.', bassoon: 'Bsn.',
+        flute: 'Fl.', oboe: 'Ob.', clarinet: 'Cl.', horn: 'Hn.',
+        'french horn': 'Hn.', trumpet: 'Tpt.', trombone: 'Tbn.',
+        piano: 'Pno.', guitar: 'Gtr.'
+      };
+      const formatPartLabel = (raw, shortForm = false) => {
+        const s = String(raw || '').trim();
+        if (!s || !shortForm) return s;
+        const m = /^(violin|viola|cello|violoncello|double bass|contrabass|bassoon|flute|oboe|clarinet|french horn|horn|trumpet|trombone|piano|guitar)(\s+.*)?$/i.exec(s);
+        if (!m) return s;
+        const abbr = _INST_ABBR[m[1].toLowerCase()] || m[1];
+        return m[2] ? (abbr + m[2]) : abbr;
+      };
+      const effectivePartNames = Array.from({ length: (_preIsOrch ? (score.v4 ? 4 : score.v3 ? 3 : 2) : 1) }, (_, si) =>
+        (partOverrides && partOverrides[si]) ? String(partOverrides[si]) :
+        (Array.isArray(score.meta.parts) && score.meta.parts[si]) ? String(score.meta.parts[si]) : ''
+      );
+      this.lastDefaultParts = Array.from({ length: effectivePartNames.length }, (_, si) =>
+        (Array.isArray(score.meta.parts) && score.meta.parts[si]) ? String(score.meta.parts[si]) : ''
+      );
 
       // Calibrated Urtext stroke weights in `sp` (separate staffBoost prevents dark-mode halation from washing out staff lines)
       const staffLineW = 0.105 * staffBoost;
@@ -4660,9 +4700,11 @@ D3:2.`
             pageGuard.addRect(sBox.x0, sBox.y0, sBox.x1, sBox.y1, 'header');
           }
 
+          const compY = score.meta.composer
+            ? Math.min(9.4, +(subY + Math.max(1.85, fitTextSize(score.meta.composer, 1.45, false) * 1.59)).toFixed(3))
+            : Math.min(9.4, +(subY + 1.85).toFixed(3));
           if (score.meta.composer) {
             const compSize = fitTextSize(score.meta.composer, 1.45, false);
-            const compY = Math.min(9.4, +(subY + Math.max(1.85, compSize * 1.59)).toFixed(3));
             el('text', {
               x: pageW_sp - marginX, y: compY, 'text-anchor': 'end',
               'font-family': 'Georgia, "Palatino Linotype", serif',
@@ -4670,6 +4712,18 @@ D3:2.`
             }, headerG).textContent = score.meta.composer;
             const cBox = PagePixelGuard.textOutlineBox(score.meta.composer, pageW_sp - marginX, compY, compSize, 'end', false);
             pageGuard.addRect(cBox.x0, cBox.y0, cBox.x1, cBox.y1, 'header');
+          }
+          // Standard single-staff extracted part header: instrument/part name left-aligned above system 1
+          if (_preSingleStaff && effectivePartNames[0]) {
+            const pHeader = effectivePartNames[0];
+            const pSize = fitTextSize(pHeader, 1.65, true);
+            el('text', {
+              x: marginX, y: compY, 'text-anchor': 'start',
+              'font-family': 'Georgia, "Palatino Linotype", serif',
+              'font-size': pSize, 'font-weight': '600', fill: ink, 'data-part-name': pHeader
+            }, headerG).textContent = pHeader;
+            const pBox = PagePixelGuard.textOutlineBox(pHeader, marginX, compY, pSize, 'start', true);
+            pageGuard.addRect(pBox.x0, pBox.y0, pBox.x1, pBox.y1, 'header');
           }
 
           // Defer Tempo & Character until PASS 7 (after all notes, beams & slurs are rasterized in pageGuard!)
@@ -4852,14 +4906,16 @@ D3:2.`
             } else {
               GLYPHS.orchBracket(sysG, marginX - 0.55, topY0, botY0, ink);
             }
-            if (hasParts) {
+            if (hasSidePartLabels) {
+              const _isFirstSys = (sys.sysIdx === 0);
               for (let si = 0; si < numStaves; si++) {
-                const pLbl = score.meta.parts[si] || '';
-                if (!pLbl) continue;
+                const fullLbl = effectivePartNames[si] || '';
+                if (!fullLbl) continue;
+                const pLbl = _isFirstSys ? fullLbl : formatPartLabel(fullLbl, true);
                 el('text', {
                   x: f3(marginX - 1.55), y: f3(yStaves[si] + 2.42), 'text-anchor': 'end',
                   'font-family': 'Georgia, "Times New Roman", serif', 'font-size': 1.25, 'font-weight': '600',
-                  fill: ink, 'data-part-name': pLbl
+                  fill: ink, 'data-part-name': fullLbl
                 }, sysG).textContent = pLbl;
               }
             }
@@ -7857,6 +7913,7 @@ D3:2.`
     guitarView: 'both',
     capo: 0,
     clefOverrides: {},
+    partOverrides: {},
     metronome: false,
     loopEnabled: false,
     loopStartBar: 1,
@@ -8051,6 +8108,7 @@ D3:2.`
         overlays: state.overlays,
         activePage: state.currentPage,
         clefOverrides: state.clefOverrides,
+        partOverrides: state.partOverrides,
         fitOnePage: Boolean(window.__urtextFitOnePage)
       });
 
@@ -8764,6 +8822,7 @@ D3:2.`
     state.lastScrolledSys = -1;
     state.transpose = 0;
     state.clefOverrides = {};
+    state.partOverrides = {};
     $('tr-val').textContent = '0';
     reEngrave();
     if (state.score) {
@@ -8803,6 +8862,16 @@ D3:2.`
       const defName = defClefs[targetIdx] || 'treble';
       defOpt.textContent = `Default (${defName})`;
     }
+    const instSel = $('part-inst-select');
+    if (instSel) {
+      const curPartOv = state.partOverrides && state.partOverrides[targetIdx];
+      instSel.value = curPartOv || 'default';
+      const defInstOpt = instSel.querySelector('option[value="default"]');
+      if (defInstOpt) {
+        const defPartName = (engraver.lastDefaultParts && engraver.lastDefaultParts[targetIdx]) || '';
+        defInstOpt.textContent = defPartName ? `Inst: Default (${defPartName})` : 'Inst: Default';
+      }
+    }
   }
 
   if ($('clef-staff-select')) {
@@ -8815,6 +8884,16 @@ D3:2.`
       if (!state.clefOverrides) state.clefOverrides = {};
       if (val === 'default') delete state.clefOverrides[staffIdx];
       else state.clefOverrides[staffIdx] = val;
+      reEngrave();
+    });
+  }
+  if ($('part-inst-select')) {
+    $('part-inst-select').addEventListener('change', (e) => {
+      const staffIdx = parseInt(($('clef-staff-select') && $('clef-staff-select').value) || '0', 10) || 0;
+      const val = e.target.value;
+      if (!state.partOverrides) state.partOverrides = {};
+      if (val === 'default') delete state.partOverrides[staffIdx];
+      else state.partOverrides[staffIdx] = val;
       reEngrave();
     });
   }
@@ -22386,18 +22465,24 @@ V1:
       if (prevPart === 'all') {
         state.fullDsl = $('dsl-editor').value;
         state.fullClefOverrides = { ...(state.clefOverrides || {}) };
-      } else if (state.clefOverrides && state.clefOverrides[0]) {
+        state.fullPartOverrides = { ...(state.partOverrides || {}) };
+      } else {
         if (!state.fullClefOverrides) state.fullClefOverrides = {};
-        state.fullClefOverrides[voiceToStaff(prevPart)] = state.clefOverrides[0];
+        if (state.clefOverrides && state.clefOverrides[0]) state.fullClefOverrides[voiceToStaff(prevPart)] = state.clefOverrides[0];
+        if (!state.fullPartOverrides) state.fullPartOverrides = {};
+        if (state.partOverrides && state.partOverrides[0]) state.fullPartOverrides[voiceToStaff(prevPart)] = state.partOverrides[0];
       }
       state.activePart = part;
       state.selectedNote = null;
       if (part === 'all') {
         state.clefOverrides = { ...(state.fullClefOverrides || {}) };
+        state.partOverrides = { ...(state.fullPartOverrides || {}) };
       } else {
         const sIdx = voiceToStaff(part);
         const ov = state.fullClefOverrides && state.fullClefOverrides[sIdx];
         state.clefOverrides = ov ? { 0: ov } : {};
+        const pov = state.fullPartOverrides && state.fullPartOverrides[sIdx];
+        state.partOverrides = pov ? { 0: pov } : {};
       }
       const filtered = window.UrtextIO.filterDslByPart(state.fullDsl || $('dsl-editor').value, part);
       $('dsl-editor').value = filtered;
