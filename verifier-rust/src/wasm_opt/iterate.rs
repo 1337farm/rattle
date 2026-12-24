@@ -8,9 +8,10 @@
 // fixes into wave batches, computes exact cycle-over-cycle deltas (resolved,
 // improved, regressed, new), supports CI ratchet gating (`--fail-on-regression`),
 // and prints what can and cannot be done next to minimize tool-call churn.
-// Zero external dependencies, zero `.unwrap()`.
+// Zero external dependencies, zero `.unwrap()`, zero per-iteration format!/clone.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 
 use super::build_op::{json_esc, BuildOpReport, BuildOpSeverity};
 use super::cdp_workop::{parse_json, JsonVal};
@@ -72,11 +73,18 @@ pub fn meta_for_code(code: &str, severity: BuildOpSeverity) -> CodeMeta {
     }
 }
 
+fn base_file_of(target: &str) -> &str {
+    let no_hash = target.split('#').next().unwrap_or(target);
+    no_hash.split("::").next().unwrap_or(no_hash)
+}
+
 /// Identifies CLI/script/test paths where patterns like `fs.readFileSync` or
 /// benchmark `eval` are lower priority than browser/runtime hot paths.
 pub fn is_tooling_path(target: &str) -> bool {
     let f = base_file_of(target).to_ascii_lowercase().replace('\\', "/");
-    let padded = format!("/{f}");
+    let mut padded = String::with_capacity(f.len() + 1);
+    padded.push('/');
+    padded.push_str(&f);
     padded.contains("/scripts/")
         || padded.contains("/tests/")
         || padded.contains("/test/")
@@ -135,7 +143,7 @@ pub fn parse_baseline_json(raw: &str) -> Result<BaselineState, String> {
     if let Some(JsonVal::Obj(map)) = val.get("code_counts") {
         for (k, v) in map {
             if let Some(n) = v.as_f64() {
-                code_counts.insert(k.clone(), n.max(0.0) as u64);
+                code_counts.insert(k.to_owned(), n.max(0.0) as u64);
             }
         }
     }
@@ -146,22 +154,31 @@ pub fn parse_baseline_json(raw: &str) -> Result<BaselineState, String> {
     })
 }
 
-fn base_file_of(target: &str) -> String {
-    target
-        .split('#')
-        .next()
-        .unwrap_or(target)
-        .split("::")
-        .next()
-        .unwrap_or(target)
-        .to_string()
-}
-
 fn severity_str(s: BuildOpSeverity) -> &'static str {
     match s {
         BuildOpSeverity::Error => "error",
         BuildOpSeverity::Warn => "warn",
         BuildOpSeverity::Info => "info",
+    }
+}
+
+fn push_json_str_arr(out: &mut String, items: &[String]) {
+    out.push('[');
+    for (idx, item) in items.iter().enumerate() {
+        if idx > 0 {
+            out.push(',');
+        }
+        out.push_str(&json_esc(item));
+    }
+    out.push(']');
+}
+
+fn push_joined(out: &mut String, items: &[String], sep: &str) {
+    for (idx, item) in items.iter().enumerate() {
+        if idx > 0 {
+            out.push_str(sep);
+        }
+        out.push_str(item);
     }
 }
 
@@ -196,14 +213,14 @@ pub fn build_iterate_plan(
     baseline: Option<&BaselineState>,
     top_n: usize,
 ) -> IteratePlan {
-    // Key by (code, scope) so runtime findings aren't blended with test/script tooling
-    let mut by_code_scope: BTreeMap<(String, &'static str), CodeBucket> = BTreeMap::new();
-    let mut by_code_targets: BTreeMap<(String, &'static str), BTreeSet<String>> = BTreeMap::new();
-    let mut by_file_cost: BTreeMap<String, (&'static str, u64, u64, BTreeSet<String>)> =
+    // Borrowed aggregation maps avoid per-iteration heap clones/allocations.
+    let mut by_code_scope: BTreeMap<(&'static str, &'static str), (&'static str, &'static str, &'static str, u64, u64, BTreeSet<&str>, &str)> =
         BTreeMap::new();
-    let mut by_wave: BTreeMap<(String, String), (u64, u64, BTreeSet<String>, BTreeSet<String>)> =
+    let mut by_file_cost: BTreeMap<&str, (&'static str, u64, u64, BTreeSet<&'static str>)> =
         BTreeMap::new();
-    let mut code_counts: BTreeMap<String, u64> = BTreeMap::new();
+    let mut by_wave: BTreeMap<(&'static str, &'static str), (u64, u64, BTreeSet<&'static str>, BTreeSet<&str>)> =
+        BTreeMap::new();
+    let mut code_counts_ref: BTreeMap<&'static str, u64> = BTreeMap::new();
 
     let mut total_flow_cost = 0u64;
     let mut runtime_flow_cost = 0u64;
@@ -227,53 +244,51 @@ pub fn build_iterate_plan(
             runtime_flow_cost += meta.weight;
         }
 
-        *code_counts.entry(d.code.to_string()).or_insert(0) += 1;
+        *code_counts_ref.entry(d.code).or_insert(0) += 1;
 
-        let key = (d.code.to_string(), scope);
-        let bucket = by_code_scope.entry(key.clone()).or_insert_with(|| CodeBucket {
-            code: d.code.to_string(),
-            batch: meta.batch.to_string(),
-            action: meta.action.to_string(),
-            scope: scope.to_string(),
-            severity: severity_str(d.severity),
-            count: 0,
-            flow_cost: 0,
-            targets: Vec::new(),
-            remediation: d.remediation.clone(),
-        });
-        bucket.count += 1;
-        bucket.flow_cost += meta.weight;
-        by_code_targets
-            .entry(key)
-            .or_default()
-            .insert(d.target.clone());
+        let entry = by_code_scope
+            .entry((d.code, scope))
+            .or_insert_with(|| (meta.batch, meta.action, severity_str(d.severity), 0, 0, BTreeSet::new(), d.remediation.as_str()));
+        entry.3 += 1;
+        entry.4 += meta.weight;
+        entry.5.insert(d.target.as_str());
 
-        let file = base_file_of(&d.target);
-        let entry = by_file_cost
-            .entry(file.clone())
+        let file = base_file_of(d.target.as_str());
+        let fentry = by_file_cost
+            .entry(file)
             .or_insert_with(|| (scope, 0, 0, BTreeSet::new()));
-        entry.1 += 1;
-        entry.2 += meta.weight;
-        entry.3.insert(d.code.to_string());
+        fentry.1 += 1;
+        fentry.2 += meta.weight;
+        fentry.3.insert(d.code);
 
-        let wkey = (meta.batch.to_string(), meta.action.to_string());
         let w = by_wave
-            .entry(wkey)
+            .entry((meta.batch, meta.action))
             .or_insert_with(|| (0, 0, BTreeSet::new(), BTreeSet::new()));
         w.0 += meta.weight;
         w.1 += 1;
-        w.2.insert(d.code.to_string());
+        w.2.insert(d.code);
         w.3.insert(file);
     }
 
-    for ((code, scope), bucket) in &mut by_code_scope {
-        let s: &'static str = if *scope == "tooling" { "tooling" } else { "runtime" };
-        if let Some(ts) = by_code_targets.get(&(code.clone(), s)) {
-            bucket.targets = ts.iter().take(5).cloned().collect();
-        }
-    }
+    let code_counts: BTreeMap<String, u64> = code_counts_ref
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v))
+        .collect();
 
-    let mut recommendations: Vec<CodeBucket> = by_code_scope.into_values().collect();
+    let mut recommendations: Vec<CodeBucket> = by_code_scope
+        .into_iter()
+        .map(|((code, scope), (batch, action, severity, count, flow_cost, targets, rem))| CodeBucket {
+            code: code.to_owned(),
+            batch: batch.to_owned(),
+            action: action.to_owned(),
+            scope: scope.to_owned(),
+            severity,
+            count,
+            flow_cost,
+            targets: targets.into_iter().take(5).map(str::to_owned).collect(),
+            remediation: rem.to_owned(),
+        })
+        .collect();
     recommendations.sort_by(|a, b| {
         let a_prio = u8::from(a.action != "do_now");
         let b_prio = u8::from(b.action != "do_now");
@@ -287,12 +302,12 @@ pub fn build_iterate_plan(
     let mut waves: Vec<ActionWave> = by_wave
         .into_iter()
         .map(|((batch, action), (flow_cost, issue_count, codes, files))| ActionWave {
-            batch,
-            action,
+            batch: batch.to_owned(),
+            action: action.to_owned(),
             flow_cost,
             issue_count,
-            codes: codes.into_iter().collect(),
-            files: files.into_iter().take(8).collect(),
+            codes: codes.into_iter().map(str::to_owned).collect(),
+            files: files.into_iter().take(8).map(str::to_owned).collect(),
         })
         .collect();
     waves.sort_by(|a, b| {
@@ -307,11 +322,11 @@ pub fn build_iterate_plan(
     let mut hotspots: Vec<TargetHotspot> = by_file_cost
         .into_iter()
         .map(|(target_file, (scope, issue_count, flow_cost, codes))| TargetHotspot {
-            target_file,
-            scope: scope.to_string(),
+            target_file: target_file.to_owned(),
+            scope: scope.to_owned(),
             issue_count,
             flow_cost,
-            codes: codes.into_iter().collect(),
+            codes: codes.into_iter().map(str::to_owned).collect(),
         })
         .collect();
     hotspots.sort_by(|a, b| {
@@ -322,14 +337,12 @@ pub fn build_iterate_plan(
     });
 
     let limit = top_n.max(1);
-    let mut can_do_now = Vec::new();
-    let mut needs_eval = Vec::new();
+    let mut can_do_now = Vec::with_capacity(limit.min(recommendations.len()));
+    let mut needs_eval = Vec::with_capacity(limit.min(recommendations.len()));
     for r in &recommendations {
         let tag = if r.scope == "tooling" { "tooling" } else { r.batch.as_str() };
-        let line = format!(
-            "{} [{tag}] x{} (cost {}): {}",
-            r.code, r.count, r.flow_cost, r.remediation
-        );
+        let mut line = String::with_capacity(r.code.len() + tag.len() + r.remediation.len() + 32);
+        let _ = write!(line, "{} [{tag}] x{} (cost {}): {}", r.code, r.count, r.flow_cost, r.remediation);
         if r.action == "do_now" {
             if can_do_now.len() < limit {
                 can_do_now.push(line);
@@ -358,17 +371,21 @@ pub fn build_iterate_plan(
         for (k, &old_n) in &prev.code_counts {
             let new_n = code_counts.get(k).copied().unwrap_or(0);
             if old_n > 0 && new_n == 0 {
-                resolved.push(k.clone());
+                resolved.push(k.to_owned());
             } else if new_n < old_n {
-                improved.push(format!("{k}:{old_n}->{new_n}"));
+                let mut s = String::with_capacity(k.len() + 16);
+                let _ = write!(s, "{k}:{old_n}->{new_n}");
+                improved.push(s);
             } else if new_n > old_n {
-                regr.push(format!("{k}:{old_n}->{new_n}"));
+                let mut s = String::with_capacity(k.len() + 16);
+                let _ = write!(s, "{k}:{old_n}->{new_n}");
+                regr.push(s);
             }
         }
         for (k, &new_n) in &code_counts {
             let old_n = prev.code_counts.get(k).copied().unwrap_or(0);
             if old_n == 0 && new_n > 0 {
-                added.push(k.clone());
+                added.push(k.to_owned());
             }
         }
         let delta = total_flow_cost as i64 - prev.total_cost as i64;
@@ -392,23 +409,23 @@ pub fn build_iterate_plan(
 
     let floor_reached = total_flow_cost == 0 || (has_baseline && plateaued && can_do_now.is_empty());
 
-    let mut cannot_auto_verify = Vec::new();
+    let mut cannot_auto_verify = Vec::with_capacity(3);
     if report.summary.wasm_files > 0 {
         cannot_auto_verify.push(
             "Runtime FPS / SIMD speedup & numerical metrology require target benchmarks and corpus tests."
-                .to_string(),
+                .to_owned(),
         );
     }
     if report.summary.html_files > 0 || report.summary.css_files > 0 {
         cannot_auto_verify.push(
             "Visual layout stability, real browser paint/composite timing, and strict CSP headers require live browser checks."
-                .to_string(),
+                .to_owned(),
         );
     }
     if !needs_eval.is_empty() {
         cannot_auto_verify.push(
             "Hot-loop/recursion/unsafe/tooling findings need manual trade-off review (binary size vs speed vs safety invariants)."
-                .to_string(),
+                .to_owned(),
         );
     }
 
@@ -443,72 +460,10 @@ pub fn build_iterate_plan(
 
 impl IteratePlan {
     pub fn to_json(&self) -> String {
-        let recs: Vec<String> = self
-            .recommendations
-            .iter()
-            .map(|r| {
-                let ts: Vec<String> = r.targets.iter().map(|t| json_esc(t)).collect();
-                format!(
-                    "{{\"code\":{},\"batch\":{},\"action\":{},\"scope\":{},\"severity\":{},\"count\":{},\"flow_cost\":{},\"targets\":[{}],\"remediation\":{}}}",
-                    json_esc(&r.code),
-                    json_esc(&r.batch),
-                    json_esc(&r.action),
-                    json_esc(&r.scope),
-                    json_esc(r.severity),
-                    r.count,
-                    r.flow_cost,
-                    ts.join(","),
-                    json_esc(&r.remediation)
-                )
-            })
-            .collect();
-
-        let waves_json: Vec<String> = self
-            .waves
-            .iter()
-            .map(|w| {
-                let cs: Vec<String> = w.codes.iter().map(|c| json_esc(c)).collect();
-                let fs: Vec<String> = w.files.iter().map(|f| json_esc(f)).collect();
-                format!(
-                    "{{\"batch\":{},\"action\":{},\"flow_cost\":{},\"issue_count\":{},\"codes\":[{}],\"files\":[{}]}}",
-                    json_esc(&w.batch),
-                    json_esc(&w.action),
-                    w.flow_cost,
-                    w.issue_count,
-                    cs.join(","),
-                    fs.join(",")
-                )
-            })
-            .collect();
-
-        let hots: Vec<String> = self
-            .hotspots
-            .iter()
-            .map(|h| {
-                let cs: Vec<String> = h.codes.iter().map(|c| json_esc(c)).collect();
-                format!(
-                    "{{\"file\":{},\"scope\":{},\"issue_count\":{},\"flow_cost\":{},\"codes\":[{}]}}",
-                    json_esc(&h.target_file),
-                    json_esc(&h.scope),
-                    h.issue_count,
-                    h.flow_cost,
-                    cs.join(",")
-                )
-            })
-            .collect();
-
-        let counts: Vec<String> = self
-            .code_counts
-            .iter()
-            .map(|(k, v)| format!("{}:{}", json_esc(k), v))
-            .collect();
-
-        let str_arr = |xs: &[String]| -> String {
-            xs.iter().map(|x| json_esc(x)).collect::<Vec<_>>().join(",")
-        };
-
-        format!(
-            "{{\"schema\":\"rattle.iterate.v1\",\"cycle\":{},\"total_diagnostics\":{},\"total_flow_cost\":{},\"runtime_flow_cost\":{},\"tooling_flow_cost\":{},\"has_baseline\":{},\"prev_total_cost\":{},\"cost_delta\":{},\"regressed\":{},\"plateaued\":{},\"floor_reached\":{},\"resolved_codes\":[{}],\"improved_codes\":[{}],\"regressed_codes\":[{}],\"new_codes\":[{}],\"code_counts\":{{{}}},\"waves\":[{}],\"recommendations\":[{}],\"hotspots\":[{}],\"next_prompt\":{{\"can_do_now\":[{}],\"needs_eval\":[{}],\"cannot_auto_verify\":[{}]}}}}",
+        let mut out = String::with_capacity(1024);
+        let _ = write!(
+            out,
+            "{{\"schema\":\"rattle.iterate.v1\",\"cycle\":{},\"total_diagnostics\":{},\"total_flow_cost\":{},\"runtime_flow_cost\":{},\"tooling_flow_cost\":{},\"has_baseline\":{},\"prev_total_cost\":{},\"cost_delta\":{},\"regressed\":{},\"plateaued\":{},\"floor_reached\":{},\"resolved_codes\":",
             self.cycle,
             self.total_diagnostics,
             self.total_flow_cost,
@@ -520,29 +475,91 @@ impl IteratePlan {
             self.regressed,
             self.plateaued,
             self.floor_reached,
-            str_arr(&self.resolved_codes),
-            str_arr(&self.improved_codes),
-            str_arr(&self.regressed_codes),
-            str_arr(&self.new_codes),
-            counts.join(","),
-            waves_json.join(","),
-            recs.join(","),
-            hots.join(","),
-            str_arr(&self.can_do_now),
-            str_arr(&self.needs_eval),
-            str_arr(&self.cannot_auto_verify),
-        )
+        );
+        push_json_str_arr(&mut out, &self.resolved_codes);
+        out.push_str(",\"improved_codes\":");
+        push_json_str_arr(&mut out, &self.improved_codes);
+        out.push_str(",\"regressed_codes\":");
+        push_json_str_arr(&mut out, &self.regressed_codes);
+        out.push_str(",\"new_codes\":");
+        push_json_str_arr(&mut out, &self.new_codes);
+        out.push_str(",\"code_counts\":{");
+        for (idx, (k, v)) in self.code_counts.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            let _ = write!(out, "{}:{}", json_esc(k), v);
+        }
+        out.push_str("},\"waves\":[");
+        for (idx, w) in self.waves.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            let _ = write!(
+                out,
+                "{{\"batch\":{},\"action\":{},\"flow_cost\":{},\"issue_count\":{},\"codes\":",
+                json_esc(&w.batch),
+                json_esc(&w.action),
+                w.flow_cost,
+                w.issue_count,
+            );
+            push_json_str_arr(&mut out, &w.codes);
+            out.push_str(",\"files\":");
+            push_json_str_arr(&mut out, &w.files);
+            out.push('}');
+        }
+        out.push_str("],\"recommendations\":[");
+        for (idx, r) in self.recommendations.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            let _ = write!(
+                out,
+                "{{\"code\":{},\"batch\":{},\"action\":{},\"scope\":{},\"severity\":{},\"count\":{},\"flow_cost\":{},\"targets\":",
+                json_esc(&r.code),
+                json_esc(&r.batch),
+                json_esc(&r.action),
+                json_esc(&r.scope),
+                json_esc(r.severity),
+                r.count,
+                r.flow_cost,
+            );
+            push_json_str_arr(&mut out, &r.targets);
+            let _ = write!(out, ",\"remediation\":{}}}", json_esc(&r.remediation));
+        }
+        out.push_str("],\"hotspots\":[");
+        for (idx, h) in self.hotspots.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            let _ = write!(
+                out,
+                "{{\"file\":{},\"scope\":{},\"issue_count\":{},\"flow_cost\":{},\"codes\":",
+                json_esc(&h.target_file),
+                json_esc(&h.scope),
+                h.issue_count,
+                h.flow_cost,
+            );
+            push_json_str_arr(&mut out, &h.codes);
+            out.push('}');
+        }
+        out.push_str("],\"next_prompt\":{\"can_do_now\":");
+        push_json_str_arr(&mut out, &self.can_do_now);
+        out.push_str(",\"needs_eval\":");
+        push_json_str_arr(&mut out, &self.needs_eval);
+        out.push_str(",\"cannot_auto_verify\":");
+        push_json_str_arr(&mut out, &self.cannot_auto_verify);
+        out.push_str("}}");
+        out
     }
 
     pub fn render_text(&self, report: &BuildOpReport, target: &str) -> String {
         let s = &report.summary;
-        let mut out = String::new();
-        out.push_str(&format!(
-            "Rattle Iterate Cycle {} — target: {}\n",
-            self.cycle, target
-        ));
-        out.push_str(&format!(
-            "Coverage: wasm={} js/ts={} html={} css={} shaders={} rust={} rattle={} python={}\n",
+        let mut out = String::with_capacity(1024);
+        let _ = writeln!(out, "Rattle Iterate Cycle {} — target: {}", self.cycle, target);
+        let _ = writeln!(
+            out,
+            "Coverage: wasm={} js/ts={} html={} css={} shaders={} rust={} rattle={} python={}",
             s.wasm_files,
             s.js_ts_files,
             s.html_files,
@@ -551,10 +568,11 @@ impl IteratePlan {
             s.rust_files,
             s.rattle_files,
             s.python_files
-        ));
+        );
         if self.has_baseline {
-            out.push_str(&format!(
-                "Flow cost: {} (runtime {}, tooling {}; prev {}, delta {:+}) | diagnostics: {} | regressed={} | plateaued={} | floor_reached={}\n",
+            let _ = writeln!(
+                out,
+                "Flow cost: {} (runtime {}, tooling {}; prev {}, delta {:+}) | diagnostics: {} | regressed={} | plateaued={} | floor_reached={}",
                 self.total_flow_cost,
                 self.runtime_flow_cost,
                 self.tooling_flow_cost,
@@ -564,56 +582,69 @@ impl IteratePlan {
                 self.regressed,
                 self.plateaued,
                 self.floor_reached
-            ));
+            );
             if !self.resolved_codes.is_empty() {
-                out.push_str(&format!("Resolved: {}\n", self.resolved_codes.join(", ")));
+                out.push_str("Resolved: ");
+                push_joined(&mut out, &self.resolved_codes, ", ");
+                out.push('\n');
             }
             if !self.improved_codes.is_empty() {
-                out.push_str(&format!("Improved: {}\n", self.improved_codes.join(", ")));
+                out.push_str("Improved: ");
+                push_joined(&mut out, &self.improved_codes, ", ");
+                out.push('\n');
             }
             if !self.regressed_codes.is_empty() {
-                out.push_str(&format!("Regressed: {}\n", self.regressed_codes.join(", ")));
+                out.push_str("Regressed: ");
+                push_joined(&mut out, &self.regressed_codes, ", ");
+                out.push('\n');
             }
             if !self.new_codes.is_empty() {
-                out.push_str(&format!("New: {}\n", self.new_codes.join(", ")));
+                out.push_str("New: ");
+                push_joined(&mut out, &self.new_codes, ", ");
+                out.push('\n');
             }
         } else {
-            out.push_str(&format!(
-                "Flow cost: {} (runtime {}, tooling {}) | diagnostics: {} | floor_reached={}\n",
+            let _ = writeln!(
+                out,
+                "Flow cost: {} (runtime {}, tooling {}) | diagnostics: {} | floor_reached={}",
                 self.total_flow_cost,
                 self.runtime_flow_cost,
                 self.tooling_flow_cost,
                 self.total_diagnostics,
                 self.floor_reached
-            ));
+            );
         }
 
         if !self.waves.is_empty() {
             out.push_str("\nExecution waves (batch multiple fixes per turn):\n");
             for w in &self.waves {
-                out.push_str(&format!(
-                    "  - [{}] {} (cost {}, {} issues, {} files): {}\n",
+                let _ = write!(
+                    out,
+                    "  - [{}] {} (cost {}, {} issues, {} files): ",
                     w.action,
                     w.batch,
                     w.flow_cost,
                     w.issue_count,
-                    w.files.len(),
-                    w.codes.join(", ")
-                ));
+                    w.files.len()
+                );
+                push_joined(&mut out, &w.codes, ", ");
+                out.push('\n');
             }
         }
 
         if !self.hotspots.is_empty() {
             out.push_str("\nTop file hotspots (fix multiple findings per edit pass):\n");
             for h in &self.hotspots {
-                out.push_str(&format!(
-                    "  - {} [{}] (cost {}, {} issues): {}\n",
+                let _ = write!(
+                    out,
+                    "  - {} [{}] (cost {}, {} issues): ",
                     h.target_file,
                     h.scope,
                     h.flow_cost,
-                    h.issue_count,
-                    h.codes.join(", ")
-                ));
+                    h.issue_count
+                );
+                push_joined(&mut out, &h.codes, ", ");
+                out.push('\n');
             }
         }
 
@@ -622,12 +653,12 @@ impl IteratePlan {
             out.push_str("  - [do_now] None remaining (runtime auto-fixable floor reached).\n");
         } else {
             for line in &self.can_do_now {
-                out.push_str(&format!("  - [do_now] {line}\n"));
+                let _ = writeln!(out, "  - [do_now] {line}");
             }
         }
         if !self.needs_eval.is_empty() {
             for line in &self.needs_eval {
-                out.push_str(&format!("  - [evaluate] {line}\n"));
+                let _ = writeln!(out, "  - [evaluate] {line}");
             }
         }
 
@@ -636,7 +667,7 @@ impl IteratePlan {
             out.push_str("  - None flagged.\n");
         } else {
             for line in &self.cannot_auto_verify {
-                out.push_str(&format!("  - {line}\n"));
+                let _ = writeln!(out, "  - {line}");
             }
         }
         out
