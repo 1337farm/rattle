@@ -3074,36 +3074,37 @@ D3:2.`
     return d + ' Z';
   }
 
-  // Unified single-stroke G1-continuous Treble G-clef (zero apex seam/sharp edge)
+  // High-contrast engraved G-clef (thick/thin Feta/Bravura calligraphic weighting)
   const TREBLE_RIBBON = buildCalligraphicRibbon([
-    // Inner G-curl (1.26, 3.30) -> left inner curl (0.94, 2.80) -> arch over G4 (1.46, 2.20)
-    { p0: [1.26, 3.30], p1: [1.02, 3.22], p2: [0.90, 3.04], p3: [0.94, 2.80], w0: 0.11, w1: 0.13, w2: 0.15, w3: 0.17 },
-    { p0: [0.94, 2.80], p1: [0.99, 2.50], p2: [1.18, 2.20], p3: [1.46, 2.20], w0: 0.17, w1: 0.21, w2: 0.24, w3: 0.25 },
-    // Arch over G4 -> right belly (2.16, 2.92) -> bottom line E4 (1.32, 3.98)
-    { p0: [1.46, 2.20], p1: [1.88, 2.20], p2: [2.16, 2.50], p3: [2.16, 2.92], w0: 0.25, w1: 0.25, w2: 0.24, w3: 0.23 },
-    { p0: [2.16, 2.92], p1: [2.16, 3.52], p2: [1.78, 3.98], p3: [1.32, 3.98], w0: 0.23, w1: 0.24, w2: 0.24, w3: 0.24 },
-    // Bottom line -> outer left belly (0.42, 3.10) -> rising diagonal (1.08, 1.28)
-    { p0: [1.32, 3.98], p1: [0.76, 3.98], p2: [0.42, 3.60], p3: [0.42, 3.10], w0: 0.24, w1: 0.26, w2: 0.28, w3: 0.27 },
-    { p0: [0.42, 3.10], p1: [0.42, 2.42], p2: [0.74, 1.84], p3: [1.08, 1.28], w0: 0.27, w1: 0.24, w2: 0.20, w3: 0.18 },
-    // Rising diagonal -> widest upper-right loop (1.74, -0.86) -> smooth horizontal-tangent apex (1.34, -2.26)
-    { p0: [1.08, 1.28], p1: [1.42, 0.72], p2: [1.74, -0.06], p3: [1.74, -0.86], w0: 0.18, w1: 0.21, w2: 0.25, w3: 0.26 },
-    { p0: [1.74, -0.86], p1: [1.74, -1.68], p2: [1.62, -2.26], p3: [1.34, -2.26], w0: 0.26, w1: 0.26, w2: 0.24, w3: 0.21 },
-    // Smooth horizontal-tangent apex -> left upper loop (0.96, -1.18) -> descending spine
-    { p0: [1.34, -2.26], p1: [1.08, -2.26], p2: [0.96, -1.72], p3: [0.96, -1.18], w0: 0.21, w1: 0.18, w2: 0.155, w3: 0.142 },
-    { p0: [0.96, -1.18], p1: [0.96, -0.64], p2: [1.00, -0.06], p3: [1.06, 0.44], w0: 0.142, w1: 0.138, w2: 0.135, w3: 0.135 },
-    { p0: [1.06, 0.44], p1: [1.18, 1.44], p2: [1.32, 2.86], p3: [1.45, 4.35], w0: 0.135, w1: 0.135, w2: 0.135, w3: 0.135 },
-    // Bottom J-hook wrapping seamlessly into center of finial dot at (0.78, 5.16)
-    { p0: [1.45, 4.35], p1: [1.515, 5.095], p2: [1.34, 5.56], p3: [1.04, 5.56], w0: 0.135, w1: 0.145, w2: 0.155, w3: 0.155 },
-    { p0: [1.04, 5.56], p1: [0.84, 5.56], p2: [0.76, 5.38], p3: [0.78, 5.16], w0: 0.155, w1: 0.15, w2: 0.145, w3: 0.14 }
-  ], 26, true);
+    // Inner G-curl wrapping G4 (y=3.0): thin tail opening into bold upper G-arch
+    { p0: [1.26, 3.44], p1: [0.96, 3.34], p2: [0.84, 3.08], p3: [0.90, 2.74], w0: 0.10, w1: 0.14, w2: 0.22, w3: 0.26 },
+    { p0: [0.90, 2.74], p1: [0.97, 2.38], p2: [1.18, 2.08], p3: [1.50, 2.08], w0: 0.26, w1: 0.36, w2: 0.44, w3: 0.46 },
+    // Bold arch over G4 -> right belly -> bottom line E4 (y=4.0)
+    { p0: [1.50, 2.08], p1: [1.96, 2.08], p2: [2.22, 2.48], p3: [2.20, 2.98], w0: 0.46, w1: 0.44, w2: 0.36, w3: 0.28 },
+    { p0: [2.20, 2.98], p1: [2.16, 3.58], p2: [1.76, 4.02], p3: [1.28, 4.02], w0: 0.28, w1: 0.20, w2: 0.16, w3: 0.18 },
+    // Thick sweeping lower-left belly -> ascending diagonal
+    { p0: [1.28, 4.02], p1: [0.68, 4.02], p2: [0.34, 3.58], p3: [0.34, 3.02], w0: 0.18, w1: 0.30, w2: 0.42, w3: 0.42 },
+    { p0: [0.34, 3.02], p1: [0.34, 2.26], p2: [0.74, 1.66], p3: [1.12, 1.12], w0: 0.42, w1: 0.34, w2: 0.24, w3: 0.22 },
+    // Diagonal -> bold upper-right loop -> crisp narrow apex
+    { p0: [1.12, 1.12], p1: [1.48, 0.60], p2: [1.80, -0.14], p3: [1.80, -0.96], w0: 0.22, w1: 0.28, w2: 0.40, w3: 0.46 },
+    { p0: [1.80, -0.96], p1: [1.80, -1.78], p2: [1.62, -2.34], p3: [1.34, -2.34], w0: 0.46, w1: 0.42, w2: 0.28, w3: 0.18 },
+    // Thin left hairline loop -> straight descending spine through G4
+    { p0: [1.34, -2.34], p1: [1.06, -2.34], p2: [0.94, -1.76], p3: [0.94, -1.18], w0: 0.18, w1: 0.14, w2: 0.12, w3: 0.12 },
+    { p0: [0.94, -1.18], p1: [0.94, -0.62], p2: [1.00, -0.04], p3: [1.06, 0.46], w0: 0.12, w1: 0.12, w2: 0.12, w3: 0.12 },
+    { p0: [1.06, 0.46], p1: [1.18, 1.48], p2: [1.32, 2.90], p3: [1.44, 4.38], w0: 0.12, w1: 0.125, w2: 0.13, w3: 0.135 },
+    // Bottom J-hook wrapping seamlessly into bold finial dot at (0.76, 5.14)
+    { p0: [1.44, 4.38], p1: [1.51, 5.10], p2: [1.34, 5.56], p3: [1.02, 5.56], w0: 0.135, w1: 0.15, w2: 0.17, w3: 0.18 },
+    { p0: [1.02, 5.56], p1: [0.80, 5.56], p2: [0.72, 5.36], p3: [0.76, 5.14], w0: 0.18, w1: 0.18, w2: 0.16, w3: 0.14 }
+  ], 32, true);
 
+  // High-contrast engraved F-clef (Feta/Bravura calligraphic thick/thin weighting)
   const BASS_RIBBON = buildCalligraphicRibbon([
-    // Bulb (0.44, 1.00) -> upper crest (1.08, 0.08) -> right belly (1.74, 0.95) -> taper (0.24, 3.45)
-    { p0: [0.44, 1.00], p1: [0.40, 0.42], p2: [0.72, 0.08], p3: [1.08, 0.08], w0: 0.22, w1: 0.20, w2: 0.19, w3: 0.20 },
-    { p0: [1.08, 0.08], p1: [1.50, 0.08], p2: [1.78, 0.44], p3: [1.74, 0.95], w0: 0.20, w1: 0.26, w2: 0.31, w3: 0.32 },
-    { p0: [1.74, 0.95], p1: [1.70, 1.56], p2: [1.50, 2.08], p3: [1.24, 2.45], w0: 0.32, w1: 0.29, w2: 0.24, w3: 0.20 },
-    { p0: [1.24, 2.45], p1: [0.96, 2.86], p2: [0.60, 3.22], p3: [0.24, 3.45], w0: 0.20, w1: 0.16, w2: 0.11, w3: 0.08 }
-  ], 22, true);
+    // Left F3 bulb neck (0.48, 0.98) -> thin upper arch kissing y=0.0 -> bold right crescent -> tapered tail
+    { p0: [0.48, 0.98], p1: [0.38, 0.36], p2: [0.70, 0.04], p3: [1.10, 0.04], w0: 0.22, w1: 0.16, w2: 0.14, w3: 0.18 },
+    { p0: [1.10, 0.04], p1: [1.58, 0.04], p2: [1.90, 0.46], p3: [1.86, 1.06], w0: 0.18, w1: 0.34, w2: 0.50, w3: 0.56 },
+    { p0: [1.86, 1.06], p1: [1.82, 1.72], p2: [1.56, 2.28], p3: [1.22, 2.70], w0: 0.56, w1: 0.48, w2: 0.36, w3: 0.24 },
+    { p0: [1.22, 2.70], p1: [0.88, 3.12], p2: [0.48, 3.42], p3: [0.10, 3.58], w0: 0.24, w1: 0.16, w2: 0.10, w3: 0.05 }
+  ], 28, true);
 
   // Exact Mathematical Notehead Constants (in `sp`)
   const HEAD_SOLID = { a: 0.635, b: 0.455, xMax: 0.613, yTan: -0.111 };
@@ -3129,7 +3130,7 @@ D3:2.`
     trebleClef(g, xLeft, yStaffTop, ink, octaveShift = false) {
       const grp = el('g', { transform: `translate(${f3(xLeft)}, ${f3(yStaffTop)})` }, g);
       el('path', { d: TREBLE_RIBBON, fill: ink, 'fill-rule': 'nonzero' }, grp);
-      el('circle', { cx: 0.78, cy: 5.16, r: 0.25, fill: ink }, grp);
+      el('circle', { cx: 0.76, cy: 5.14, r: 0.33, fill: ink }, grp);
       if (octaveShift === true || octaveShift === -1) {
         grp.setAttribute('data-clef', 'treble8vb');
         el('text', {
@@ -3148,10 +3149,10 @@ D3:2.`
     // 2. Refined Bass F-Clef (origin: xLeft, yStaffTop; line 4 is y = 1.0; octaveDown for 8vb)
     bassClef(g, xLeft, yStaffTop, ink, octaveDown = false) {
       const grp = el('g', { transform: `translate(${f3(xLeft)}, ${f3(yStaffTop)})` }, g);
-      el('circle', { cx: 0.44, cy: 1.00, r: 0.31, fill: ink }, grp);
+      el('circle', { cx: 0.52, cy: 1.02, r: 0.40, fill: ink }, grp);
       el('path', { d: BASS_RIBBON, fill: ink, 'fill-rule': 'nonzero' }, grp);
-      el('circle', { cx: 2.16, cy: 0.50, r: 0.165, fill: ink }, grp);
-      el('circle', { cx: 2.16, cy: 1.50, r: 0.165, fill: ink }, grp);
+      el('circle', { cx: 2.24, cy: 0.50, r: 0.21, fill: ink }, grp);
+      el('circle', { cx: 2.24, cy: 1.50, r: 0.21, fill: ink }, grp);
       if (octaveDown) {
         grp.setAttribute('data-clef', 'bass8vb');
         el('text', {
