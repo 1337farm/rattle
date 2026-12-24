@@ -55,7 +55,10 @@ pub(crate) fn json_esc(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if (c as u32) < 0x20 => {
+                use std::fmt::Write;
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
             c => out.push(c),
         }
     }
@@ -1101,9 +1104,9 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
     }
 
     // 2. Collect top-level & nested `function name(...) { ... }` definitions for call-graph Tarjan SCC
-    let mut fn_names: Vec<String> = Vec::new();
+    let mut fn_names: Vec<&str> = Vec::new();
     let mut fn_bodies: Vec<(usize, usize)> = Vec::new();
-    let mut name_to_id: BTreeMap<String, usize> = BTreeMap::new();
+    let mut name_to_id: BTreeMap<&str, usize> = BTreeMap::new();
 
     let mut i = 0usize;
     while i + 9 < b.len() {
@@ -1126,7 +1129,7 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
                 k += 1;
             }
             if k > nstart {
-                let name = String::from_utf8_lossy(&b[nstart..k]).into_owned();
+                let name = &clean[nstart..k];
                 while k < b.len() && b[k].is_ascii_whitespace() {
                     k += 1;
                 }
@@ -1138,9 +1141,9 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
                         }
                         if bstart < b.len() && b[bstart] == b'{' {
                             if let Some(bend) = find_matching_delim(b, bstart, b'{', b'}') {
-                                if !name_to_id.contains_key(&name) {
+                                if !name_to_id.contains_key(name) {
                                     let id = fn_names.len();
-                                    name_to_id.insert(name.clone(), id);
+                                    name_to_id.insert(name, id);
                                     fn_names.push(name);
                                     fn_bodies.push((bstart + 1, bend));
                                 }
@@ -1158,10 +1161,11 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
     report.summary.js_funcs += fn_names.len() as u64;
     if !fn_names.is_empty() {
         let mut adj: Vec<Vec<usize>> = vec![Vec::new(); fn_names.len()];
+        let mut edges: BTreeSet<usize> = BTreeSet::new();
         for (u, &(bs, be)) in fn_bodies.iter().enumerate() {
             let body = &clean[bs..be];
             let bb = body.as_bytes();
-            let mut edges = BTreeSet::new();
+            edges.clear();
             let mut pos = 0usize;
             while pos < bb.len() {
                 if is_ident_b(bb[pos]) {
@@ -1183,7 +1187,7 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
                     pos += 1;
                 }
             }
-            adj[u] = edges.into_iter().collect();
+            adj[u].extend(edges.iter().copied());
         }
         let cg = analyze_call_graph(&adj);
         for u in cg.direct_recursive {
@@ -1198,7 +1202,7 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
         }
         for scc in cg.mutual_sccs {
             report.summary.js_mutual_recursion_sccs += 1;
-            let names: Vec<String> = scc.iter().map(|&u| fn_names[u].clone()).collect();
+            let names: Vec<&str> = scc.iter().map(|&u| fn_names[u]).collect();
             report.push_diag(BuildOpDiagnostic {
                 code: "JS_MUTUAL_RECURSION",
                 severity: BuildOpSeverity::Warn,
@@ -1519,9 +1523,7 @@ fn visit_build_op(root: &Path, report: &mut BuildOpReport) -> Result<(), String>
                 entries.push(entry.path());
             }
             entries.sort();
-            for p in entries.iter().rev() {
-                stack.push(p.clone());
-            }
+            stack.extend(entries.drain(..).rev());
             continue;
         }
     let ext = path

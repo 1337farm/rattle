@@ -1645,14 +1645,14 @@ pub(super) fn pool_constants(
 
     let mut new_insns = Vec::with_capacity(prologue.len() + insns.len());
     new_insns.extend(prologue);
-    for insn in insns.iter() {
+    for insn in insns.drain(..) {
         if let Some(k) = insn.as_const_key() {
             if let Some(&lidx) = pooled_map.get(&k) {
                 new_insns.push(Insn::U32(0x20, lidx)); // local.get
                 continue;
             }
         }
-        new_insns.push(insn.clone());
+        new_insns.push(insn);
     }
     *insns = new_insns;
 }
