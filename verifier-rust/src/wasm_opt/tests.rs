@@ -3083,30 +3083,95 @@ fn test_count_hot_rust_allocs_skips_inline_map_err_and_ok_or_else() {
 }
 
 #[test]
-fn test_js_async_listener_callback_not_direct_recursion() {
-    let mut rep_cb = super::build_op::BuildOpReport::default();
-    let js_cb = r#"
-        function syncUi() {
-            el.addEventListener("pointerdown", () => {
-                syncUi();
-            });
-        }
-    "#;
-    super::build_op::analyze_js_build_op(js_cb, "cb.js", &mut rep_cb);
-    assert_eq!(
-        rep_cb.summary.js_direct_recursion, 0,
-        "deferred event listener callback must not be flagged as direct recursion"
-    );
+fn test_js_closure_aware_direct_recursion() {
+    let cases_no_rec = [
+        ("addEventListener inside forEach", r#"
+            function syncMagnets() {
+                items.forEach((m, idx) => {
+                    el.addEventListener("pointerdown", (ev) => {
+                        syncMagnets();
+                    });
+                });
+            }
+        "#),
+        ("property handler arrow", r#"
+            function syncUi() {
+                el.onclick = () => { syncUi(); };
+            }
+        "#),
+        ("promise.then concise arrow", r#"
+            function syncUi() {
+                Promise.resolve().then(() => syncUi());
+            }
+        "#),
+        ("anonymous function callback", r#"
+            function syncUi() {
+                registerLater(function() { syncUi(); });
+            }
+        "#),
+        ("bare-param arrow callback", r#"
+            function syncUi() {
+                observer.observe(ev => { syncUi(); });
+            }
+        "#),
+        ("async arrow callback", r#"
+            function syncUi() {
+                requestIdleCallback(async () => { await syncUi(); });
+            }
+        "#),
+    ];
+    for (name, js) in cases_no_rec {
+        let mut rep = super::build_op::BuildOpReport::default();
+        super::build_op::analyze_js_build_op(js, name, &mut rep);
+        assert_eq!(
+            rep.summary.js_direct_recursion, 0,
+            "{name}: deferred closure must not be flagged as direct recursion"
+        );
+    }
 
-    let mut rep_rec = super::build_op::BuildOpReport::default();
-    let js_rec = r#"
-        function walk(n) {
-            if (n > 0) { walk(n - 1); }
-        }
-    "#;
-    super::build_op::analyze_js_build_op(js_rec, "rec.js", &mut rep_rec);
-    assert_eq!(
-        rep_rec.summary.js_direct_recursion, 1,
-        "true synchronous direct recursion must still be flagged"
-    );
+    let cases_yes_rec = [
+        ("direct call", r#"
+            function walk(n) {
+                if (n > 0) { walk(n - 1); }
+            }
+        "#),
+        ("eager arg inside setTimeout", r#"
+            function walk(n) {
+                if (n > 0) { setTimeout(walk(n - 1), 10); }
+            }
+        "#),
+        ("eager arg inside addEventListener", r#"
+            function walk(n) {
+                el.addEventListener("click", makeHandler(walk(n - 1)));
+            }
+        "#),
+        ("sync forEach callback", r#"
+            function walk(node) {
+                node.children.forEach((c) => { walk(c); });
+            }
+        "#),
+        ("sync map concise arrow", r#"
+            function walk(node) {
+                return node.children.map(c => walk(c));
+            }
+        "#),
+        ("arrow IIFE", r#"
+            function walk(n) {
+                if (n > 0) { (() => { walk(n - 1); })(); }
+            }
+        "#),
+        ("function IIFE", r#"
+            function walk(n) {
+                if (n > 0) { (function() { walk(n - 1); })(); }
+            }
+        "#),
+    ];
+    for (name, js) in cases_yes_rec {
+        let mut rep = super::build_op::BuildOpReport::default();
+        super::build_op::analyze_js_build_op(js, name, &mut rep);
+        assert_eq!(
+            rep.summary.js_direct_recursion, 1,
+            "{name}: synchronous call path must be flagged as direct recursion"
+        );
+    }
 }

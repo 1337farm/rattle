@@ -1100,6 +1100,232 @@ fn is_unbounded_cond(cond: &str) -> bool {
     matches!(compact.as_str(), "true" | "1" | ";;")
 }
 
+fn is_sync_js_hof(name: &str) -> bool {
+    matches!(
+        name,
+        "forEach"
+            | "map"
+            | "filter"
+            | "reduce"
+            | "reduceRight"
+            | "some"
+            | "every"
+            | "find"
+            | "findIndex"
+            | "findLast"
+            | "findLastIndex"
+            | "flatMap"
+            | "sort"
+    )
+}
+
+fn skip_ws_bytes(bb: &[u8], mut i: usize, end: usize) -> usize {
+    while i < end && bb[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    i
+}
+
+fn js_arrow_body_range(bb: &[u8], after_arrow: usize, end: usize) -> (usize, usize, usize) {
+    let bs = skip_ws_bytes(bb, after_arrow, end);
+    if bs >= end {
+        return (end, end, end);
+    }
+    if bb[bs] == b'{' {
+        if let Some(bend) = find_matching_delim(&bb[..end], bs, b'{', b'}') {
+            return (bs + 1, bend, bend + 1);
+        }
+        return (bs + 1, end, end);
+    }
+    let (mut pd, mut bd, mut cd) = (0usize, 0usize, 0usize);
+    let mut k = bs;
+    while k < end {
+        match bb[k] {
+            b'(' => pd += 1,
+            b')' => {
+                if pd == 0 && bd == 0 && cd == 0 {
+                    break;
+                }
+                pd = pd.saturating_sub(1);
+            }
+            b'[' => bd += 1,
+            b']' => {
+                if pd == 0 && bd == 0 && cd == 0 {
+                    break;
+                }
+                bd = bd.saturating_sub(1);
+            }
+            b'{' => cd += 1,
+            b'}' => {
+                if pd == 0 && bd == 0 && cd == 0 {
+                    break;
+                }
+                cd = cd.saturating_sub(1);
+            }
+            b',' | b';' if pd == 0 && bd == 0 && cd == 0 => break,
+            _ => {}
+        }
+        k += 1;
+    }
+    (bs, k, k)
+}
+
+/// If `bb[start..end]` starts with a JS function or arrow expression (ignoring leading `async`),
+/// returns `Some((body_start, body_end, expr_end))`.
+fn match_js_fn_expr(bb: &[u8], start: usize, end: usize) -> Option<(usize, usize, usize)> {
+    let mut s = skip_ws_bytes(bb, start, end);
+    if s + 5 <= end && &bb[s..s + 5] == b"async" && (s + 5 == end || !is_ident_b(bb[s + 5])) {
+        s = skip_ws_bytes(bb, s + 5, end);
+    }
+    if s >= end {
+        return None;
+    }
+    if s + 8 <= end && &bb[s..s + 8] == b"function" && (s + 8 == end || !is_ident_b(bb[s + 8])) {
+        let mut k = skip_ws_bytes(bb, s + 8, end);
+        if k < end && bb[k] == b'*' {
+            k = skip_ws_bytes(bb, k + 1, end);
+        }
+        while k < end && is_ident_b(bb[k]) {
+            k += 1;
+        }
+        k = skip_ws_bytes(bb, k, end);
+        if k < end && bb[k] == b'(' {
+            let p_end = find_matching_delim(&bb[..end], k, b'(', b')')?;
+            let bstart = skip_ws_bytes(bb, p_end + 1, end);
+            if bstart < end && bb[bstart] == b'{' {
+                let bend = find_matching_delim(&bb[..end], bstart, b'{', b'}')?;
+                return Some((bstart + 1, bend, bend + 1));
+            }
+        }
+        return None;
+    }
+    if bb[s] == b'(' {
+        let p_end = find_matching_delim(&bb[..end], s, b'(', b')')?;
+        let arrow = skip_ws_bytes(bb, p_end + 1, end);
+        if arrow + 1 < end && bb[arrow] == b'=' && bb[arrow + 1] == b'>' {
+            return Some(js_arrow_body_range(bb, arrow + 2, end));
+        }
+        return None;
+    }
+    if is_ident_b(bb[s]) {
+        let mut k = s;
+        while k < end && is_ident_b(bb[k]) {
+            k += 1;
+        }
+        let arrow = skip_ws_bytes(bb, k, end);
+        if arrow + 1 < end && bb[arrow] == b'=' && bb[arrow + 1] == b'>' {
+            return Some(js_arrow_body_range(bb, arrow + 2, end));
+        }
+    }
+    None
+}
+
+fn is_invoked_next(bb: &[u8], after: usize, end: usize) -> bool {
+    let k = skip_ws_bytes(bb, after, end);
+    k < end && bb[k] == b'('
+}
+
+/// Iteratively collects synchronous call edges from a JS function body, skipping
+/// deferred closures (nested `function` / arrow expressions) while still scanning:
+/// - eager expressions in argument lists (e.g., `setTimeout(walk(), 10)`),
+/// - direct callback arguments to synchronous HOFs (e.g., `forEach`, `map`, `filter`),
+/// - immediately-invoked function expressions (IIFEs).
+fn scan_sync_js_call_edges(
+    body: &str,
+    name_to_id: &BTreeMap<&str, usize>,
+    edges: &mut BTreeSet<usize>,
+    work: &mut Vec<(usize, usize)>,
+) {
+    let bb = body.as_bytes();
+    work.clear();
+    work.push((0, bb.len()));
+    while let Some((rstart, rend)) = work.pop() {
+        let mut pos = rstart;
+        while pos < rend {
+            if bb[pos] == b'(' {
+                if let Some(pend) = find_matching_delim(&bb[..rend], pos, b'(', b')') {
+                    let after = skip_ws_bytes(bb, pend + 1, rend);
+                    if after + 1 < rend && bb[after] == b'=' && bb[after + 1] == b'>' {
+                        let (_, _, expr_end) = js_arrow_body_range(bb, after + 2, rend);
+                        pos = expr_end;
+                        continue;
+                    }
+                    if is_invoked_next(bb, pend + 1, rend) {
+                        if let Some((bs, be, _)) = match_js_fn_expr(bb, pos + 1, pend) {
+                            work.push((bs, be));
+                            pos = pend + 1;
+                            continue;
+                        }
+                    }
+                }
+                pos += 1;
+                continue;
+            }
+            if is_ident_b(bb[pos]) {
+                let s = pos;
+                while pos < rend && is_ident_b(bb[pos]) {
+                    pos += 1;
+                }
+                let tok = &body[s..pos];
+                if tok == "function" {
+                    if let Some((bs, be, expr_end)) = match_js_fn_expr(bb, s, rend) {
+                        if is_invoked_next(bb, expr_end, rend) {
+                            work.push((bs, be));
+                        }
+                        pos = expr_end;
+                        continue;
+                    }
+                }
+                let look = skip_ws_bytes(bb, pos, rend);
+                if look + 1 < rend && bb[look] == b'=' && bb[look + 1] == b'>' {
+                    let (_, _, expr_end) = js_arrow_body_range(bb, look + 2, rend);
+                    pos = expr_end;
+                    continue;
+                }
+                if look < rend && bb[look] == b'(' {
+                    if let Some(&v) = name_to_id.get(tok) {
+                        edges.insert(v);
+                    }
+                    if is_sync_js_hof(tok) {
+                        if let Some(cend) = find_matching_delim(&bb[..rend], look, b'(', b')') {
+                            let mut astart = look + 1;
+                            let (mut pd, mut bd, mut cd) = (0usize, 0usize, 0usize);
+                            let mut k = astart;
+                            while k <= cend {
+                                let at_sep = k == cend
+                                    || (bb[k] == b',' && pd == 0 && bd == 0 && cd == 0);
+                                if at_sep {
+                                    if let Some((bs, be, _)) = match_js_fn_expr(bb, astart, k) {
+                                        work.push((bs, be));
+                                    } else if astart < k {
+                                        work.push((astart, k));
+                                    }
+                                    astart = k + 1;
+                                } else {
+                                    match bb[k] {
+                                        b'(' => pd += 1,
+                                        b')' => pd = pd.saturating_sub(1),
+                                        b'[' => bd += 1,
+                                        b']' => bd = bd.saturating_sub(1),
+                                        b'{' => cd += 1,
+                                        b'}' => cd = cd.saturating_sub(1),
+                                        _ => {}
+                                    }
+                                }
+                                k += 1;
+                            }
+                            pos = cend + 1;
+                            continue;
+                        }
+                    }
+                }
+            } else {
+                pos += 1;
+            }
+        }
+    }
+}
+
 pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
     let clean = super::build_op_ext::mask_non_code_keep_newlines(src, true);
     super::build_op_ext::scan_js_extra_facts(&clean, label, report);
@@ -1176,40 +1402,11 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
     if !fn_names.is_empty() {
         let mut adj: Vec<Vec<usize>> = vec![Vec::new(); fn_names.len()];
         let mut edges: BTreeSet<usize> = BTreeSet::new();
+        let mut work: Vec<(usize, usize)> = Vec::with_capacity(16);
         for (u, &(bs, be)) in fn_bodies.iter().enumerate() {
             let body = &clean[bs..be];
-            let bb = body.as_bytes();
             edges.clear();
-            let mut pos = 0usize;
-            while pos < bb.len() {
-                if is_ident_b(bb[pos]) {
-                    let s = pos;
-                    while pos < bb.len() && is_ident_b(bb[pos]) {
-                        pos += 1;
-                    }
-                    let mut look = pos;
-                    while look < bb.len() && bb[look].is_ascii_whitespace() {
-                        look += 1;
-                    }
-                    if look < bb.len() && bb[look] == b'(' {
-                        let callee = &body[s..pos];
-                        if matches!(
-                            callee,
-                            "addEventListener" | "setTimeout" | "setInterval" | "queueMicrotask"
-                        ) {
-                            if let Some(cend) = find_matching_delim(bb, look, b'(', b')') {
-                                pos = cend + 1;
-                                continue;
-                            }
-                        }
-                        if let Some(&v) = name_to_id.get(callee) {
-                            edges.insert(v);
-                        }
-                    }
-                } else {
-                    pos += 1;
-                }
-            }
+            scan_sync_js_call_edges(body, &name_to_id, &mut edges, &mut work);
             adj[u].extend(edges.iter().copied());
         }
         let cg = analyze_call_graph(&adj);
