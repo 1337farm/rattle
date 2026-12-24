@@ -151,8 +151,8 @@
       const grp = el('g', { transform: `translate(${f3(xLeft)}, ${f3(yStaffTop)})` }, g);
       el('circle', { cx: 0.52, cy: 1.02, r: 0.40, fill: ink }, grp);
       el('path', { d: BASS_RIBBON, fill: ink, 'fill-rule': 'nonzero' }, grp);
-      el('circle', { cx: 2.24, cy: 0.50, r: 0.21, fill: ink }, grp);
-      el('circle', { cx: 2.24, cy: 1.50, r: 0.21, fill: ink }, grp);
+      el('circle', { cx: 2.52, cy: 0.50, r: 0.21, fill: ink }, grp);
+      el('circle', { cx: 2.52, cy: 1.50, r: 0.21, fill: ink }, grp);
       if (octaveDown) {
         grp.setAttribute('data-clef', 'bass8vb');
         el('text', {

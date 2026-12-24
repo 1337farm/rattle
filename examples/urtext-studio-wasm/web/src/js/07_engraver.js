@@ -609,7 +609,7 @@
       }
 
       /* PASS 3: Compact Publication-Grade Preamble & Knuth-Plass Line Breaking (pure `sp`) */
-      const clefZoneW = 2.42; // Synchronized across staves (Treble 2.02, Bass+colon 2.33, Tenor 2.00)
+      const clefZoneW = 2.95; // Synchronized across staves (Treble 2.02, Bass+colon 2.73, Tenor 2.00)
       const calcPreamble = (isFirstSys) => {
         const clefX = marginX + 0.55;
         const clefRight = clefX + clefZoneW;
@@ -1196,7 +1196,7 @@
           const drawClef = (clef, sy) => {
             if (clef === 'bass' || clef === 'bass8vb') {
               GLYPHS.bassClef(sysG, pre.clefX, sy, ink, clef === 'bass8vb');
-              pageGuard.addRect(pre.clefX, sy, pre.clefX + 2.35, sy + (clef === 'bass8vb' ? 4.8 : 3.5), 'clef');
+              pageGuard.addRect(pre.clefX, sy, pre.clefX + 2.78, sy + (clef === 'bass8vb' ? 4.8 : 3.5), 'clef');
             } else if (clef === 'tenor') {
               GLYPHS.tenorClef(sysG, pre.clefX, sy, ink);
               pageGuard.addRect(pre.clefX, sy, pre.clefX + 2.0, sy + 4.0, 'clef');
