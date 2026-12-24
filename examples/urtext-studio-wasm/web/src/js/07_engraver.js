@@ -991,6 +991,8 @@
             preferredY: preferredTempoY,
             minY: subY + 0.9,
             maxY: sys1Y - 0.6,
+            tempoText: String(score.meta.tempoText || ''),
+            tempoValue: score.meta.tempo,
             text: `${score.meta.tempoText}  (♩ = ${score.meta.tempo})`
           });
         } else {
@@ -2703,12 +2705,48 @@
         if (res.nudged) this.pixelGuardStats.nudged++;
         this.pixelGuardStats.residualOverlaps += res.residualOverlaps;
         recordTextDiag('Tempo', task, res);
-        el('text', {
+        const tSize = 1.50;
+        const prefix = `${task.tempoText} (`;
+        const suffix = ` = ${task.tempoValue})`;
+        const tPrefix = el('text', {
           class: 'tempo-text',
-          x: task.x, y: res.y,
+          x: f3(task.x), y: f3(res.y),
           'font-family': 'Georgia, "Palatino Linotype", serif',
-          'font-size': 1.50, 'font-weight': '700', fill: ink
-        }, task.parent).textContent = task.text;
+          'font-size': tSize, 'font-weight': '700', fill: ink
+        }, task.parent);
+        tPrefix.textContent = prefix;
+        // Measure prefix width accurately for vector SVG quarter-note placement (no tiny fallback Unicode ♩!)
+        // Accurate Georgia Bold advance-width estimate (works identically in detached fragments & headless CDP)
+        const _geoAdv = (ch) => {
+          if (ch === ' ') return 0.25;
+          if ('iljtfrI.,!|:;'.includes(ch)) return 0.30;
+          if ('()[]'.includes(ch)) return 0.36;
+          if ('mMwW'.includes(ch)) return 0.86;
+          if (ch >= 'A' && ch <= 'Z') return 0.68;
+          return 0.52;
+        };
+        let prefixW = 0;
+        for (const ch of prefix) prefixW += _geoAdv(ch) * tSize;
+        // Keep tight, symmetric spacing around the vector quarter note: `Allegretto (♩ = 108)`
+        const noteCx = task.x + prefixW + 0.52;
+        const noteCy = res.y - 0.18;
+        const ng = el('g', { class: 'tempo-note-glyph', 'aria-hidden': 'true' }, task.parent);
+        el('ellipse', {
+          cx: f3(noteCx), cy: f3(noteCy), rx: '0.38', ry: '0.26',
+          transform: `rotate(-20 ${f3(noteCx)} ${f3(noteCy)})`, fill: ink
+        }, ng);
+        el('line', {
+          x1: f3(noteCx + 0.34), y1: f3(noteCy - 0.04),
+          x2: f3(noteCx + 0.34), y2: f3(noteCy - 1.52),
+          stroke: ink, 'stroke-width': '0.11', 'stroke-linecap': 'round'
+        }, ng);
+        const tSuffix = el('text', {
+          class: 'tempo-text',
+          x: f3(noteCx + 0.68), y: f3(res.y),
+          'font-family': 'Georgia, "Palatino Linotype", serif',
+          'font-size': tSize, 'font-weight': '700', fill: ink
+        }, task.parent);
+        tSuffix.textContent = suffix;
       }
 
       for (const task of deferredNavTasks) {
