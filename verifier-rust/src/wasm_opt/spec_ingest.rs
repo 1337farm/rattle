@@ -515,25 +515,37 @@ fn parse_css_json5(input: &str) -> Result<Vec<IngestedFact>, String> {
             continue;
         }
         let explicit_cost = jstr(entry, "cost_class");
-        let cost_class = if jbool(entry, "layout_trigger")
-            || jbool(entry, "layout_dependent")
-            || explicit_cost == Some("forced_reflow")
-        {
-            "forced_reflow"
-        } else if jbool(entry, "paint_trigger")
-            || jbool(entry, "paint_only")
-            || explicit_cost == Some("paint_invalidation")
-        {
-            "paint_invalidation"
-        } else if jbool(entry, "compositor_only")
+        let inv = entry.get("invalidate").and_then(|v| v.as_arr());
+        let has_inv = |needle: &str| -> bool {
+            inv.map(|arr| arr.iter().any(|x| x.as_str() == Some(needle)))
+                .unwrap_or(false)
+        };
+        let cost_class = if jbool(entry, "compositor_only")
             || jbool(entry, "compositor")
             || jbool(entry, "is_compositable")
             || jbool(entry, "compositable")
             || explicit_cost == Some("compositor_thread")
         {
             "compositor_thread"
-        } else {
+        } else if jbool(entry, "layout_trigger")
+            || explicit_cost == Some("forced_reflow")
+            || has_inv("layout")
+        {
+            "forced_reflow"
+        } else if jbool(entry, "paint_trigger")
+            || jbool(entry, "paint_only")
+            || explicit_cost == Some("paint_invalidation")
+            || has_inv("paint")
+            || has_inv("visual-overflow")
+            || has_inv("border-visual")
+            || has_inv("color")
+            || has_inv("text-decoration")
+        {
             "paint_invalidation"
+        } else if has_inv("compositing") {
+            "compositor_thread"
+        } else {
+            "unspecified"
         };
 
         let status = if jstr(entry, "status") == Some("deprecated") {

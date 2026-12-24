@@ -3370,19 +3370,23 @@ fn test_wave139_live_chromium_json5_keys_and_pdl_includes() {
     let json5 = r#"{
         parameters: { layout_dependent: { default: false } },
         data: [
-            { name: "transform", compositable: true, note: "a:b, {c}" },
-            { name: "width", layout_dependent: true },
+            { name: "transform", compositable: true, layout_dependent: true, note: "a:b, {c}" },
+            { name: "width", invalidate: ["layout", "paint"] },
+            { name: "color", invalidate: ["paint"] },
             { name: "custom-exp", runtime_flag: "CustomExp", },
         ],
     }"#;
     let css = ingest_spec(SpecKind::CssJson5, json5).expect("json5 unquoted keys parse");
-    assert_eq!(css.len(), 3);
-    assert_eq!(css[0].id, "blink.css.custom_exp");
-    assert_eq!(css[0].status, "experimental");
-    assert_eq!(css[1].id, "blink.css.transform");
-    assert_eq!(css[1].cost_class, "compositor_thread");
-    assert_eq!(css[2].id, "blink.css.width");
-    assert_eq!(css[2].cost_class, "forced_reflow");
+    assert_eq!(css.len(), 4);
+    assert_eq!(css[0].id, "blink.css.color");
+    assert_eq!(css[0].cost_class, "paint_invalidation");
+    assert_eq!(css[1].id, "blink.css.custom_exp");
+    assert_eq!(css[1].status, "experimental");
+    assert_eq!(css[1].cost_class, "unspecified");
+    assert_eq!(css[2].id, "blink.css.transform");
+    assert_eq!(css[2].cost_class, "compositor_thread");
+    assert_eq!(css[3].id, "blink.css.width");
+    assert_eq!(css[3].cost_class, "forced_reflow");
 
     // PDL include expansion + path-traversal rejection
     let dir = std::env::temp_dir().join(format!("rattle_pdl_inc_{}", std::process::id()));

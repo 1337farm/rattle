@@ -1,28 +1,44 @@
 {
-  "schema": "buildop.ingest_baseline.v1",
+  "schema": "buildop.ingest_baseline.v2",
   "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
   "attribution_url": "https://github.com/1337farm/licensing",
   "captured_at": "2026-12-23",
+  "verifier": "pure-rust (zero external dependencies)",
+  "proof_summary": {
+    "total_facts": 1755,
+    "bad_schema": 0,
+    "bad_hash": 0,
+    "duplicate_ids": 0,
+    "pdl_bijection_verified": true,
+    "css_nested_group_names_excluded": [
+      "max-size",
+      "min-size",
+      "visited-border-color"
+    ]
+  },
   "sources": {
     "css_properties_json5": {
       "url": "https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/core/css/css_properties.json5",
+      "raw_sha256": "fee709f548ae9f91a1aece91ac23fb0c078ba56d6b24e6996354ea33b17d0491",
       "ingested": {
         "fact_count": 837,
-        "output_sha256": "2d83d4974219d17d6db9031cdf901ae320197d6d85ab3a32f0847625188f267a",
+        "output_sha256": "20809cfa25149214142f0ef76d864f09363a21a4f95c3a4d3ef2bbfdba0b923e",
         "by_status": {
           "experimental": 84,
           "standard": 753
         },
         "by_cost_class": {
-          "compositor_thread": 7,
-          "forced_reflow": 44,
-          "paint_invalidation": 786
+          "compositor_thread": 12,
+          "forced_reflow": 161,
+          "paint_invalidation": 99,
+          "unspecified": 565
         },
-        "distinct_domains": 1
+        "cost_class_precedence": "compositable/compositor -> invalidate:layout -> invalidate:paint/visual-overflow/border-visual/color/text-decoration -> invalidate:compositing -> unspecified (layout_dependent excluded)"
       }
     },
     "cdp_browser_protocol_pdl": {
       "url": "https://raw.githubusercontent.com/ChromeDevTools/devtools-protocol/master/pdl/browser_protocol.pdl",
+      "manifest_raw_sha256": "f1aa425c26e6c00459f7f5880d3adfc63d3c79762ba7658fdb88b31a59161775",
       "included_domain_files": 53,
       "ingested": {
         "fact_count": 811,
@@ -35,12 +51,12 @@
         "by_cost_class": {
           "cdp_command": 601,
           "cdp_event": 210
-        },
-        "distinct_domains": 53
+        }
       }
     },
     "cdp_js_protocol_pdl": {
       "url": "https://raw.githubusercontent.com/ChromeDevTools/devtools-protocol/master/pdl/js_protocol.pdl",
+      "raw_sha256": "639361856fa95aa357284ef9411543837f7cbc9094739bff0c2764b9bfb2121f",
       "ingested": {
         "fact_count": 104,
         "output_sha256": "44c62f37c7d539c7ff0fb6e1573a96ec9485f5d21ad03f78c3eebedb4fc41a59",
@@ -52,15 +68,28 @@
         "by_cost_class": {
           "cdp_command": 82,
           "cdp_event": 22
-        },
-        "distinct_domains": 6
+        }
       }
     },
     "webidl_samples": {
-      "html_canvas_element.idl": 1,
-      "offscreen_canvas.idl": 1,
-      "audio_worklet_processor.idl": 1
+      "html_canvas_element.idl": {
+        "raw_sha256": "cb8f11ec51e407c6127da770879d889144e391d07ef3023efa9ffb3c6773728c",
+        "output_sha256": "12b547f24456ac554b8e0bbb56c91dd861138af611ded136226c6cbdac58c921",
+        "fact_count": 1,
+        "cost_class": "webidl_interface"
+      },
+      "offscreen_canvas.idl": {
+        "raw_sha256": "02dfa0d7fac9d73f3b448621c9334f553ade4c0f8c830f8058ea9ba80cdf132b",
+        "output_sha256": "2cf5b21e81de406a51474ad86c07e377501c30c0c892929a339ef8498f162263",
+        "fact_count": 1,
+        "cost_class": "zero_copy_transfer"
+      },
+      "audio_worklet_processor.idl": {
+        "raw_sha256": "8a2ba02f8502bb3e073cc38d500002aa29053e1151b26fb83f9ec9452b064cad",
+        "output_sha256": "3e1ee4ccd0169b3a7d12b4dc32f66b33f5d44647a86d869fb5757e80e22d1afd",
+        "fact_count": 1,
+        "cost_class": "webidl_interface"
+      }
     }
-  },
-  "total_facts": 1755
+  }
 }
