@@ -655,6 +655,87 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
 
 
 _SHARPS_TO_KEY = {0: "C", 1: "G", 2: "D", 3: "A", 4: "E", 5: "B"}
+
+_FLATS_TO_KEY = {0: "C", 1: "F", 2: "Bb", 3: "Eb", 4: "Ab"}
+
+
+def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo) -> str:
+    """
+    Classify a staff's clef ('treble', 'bass', 'alto') from its preamble geometry:
+      - Treble (G-clef): extends significantly both above line 5 and below line 1.
+      - Bass (F-clef): compact height + twin colon dots to the right of the crescent.
+      - Alto (C-clef): heavy left-bar silhouette spanning roughly line 5 to line 1.
+    """
+    h, w = no_staff.shape
+    sp = st.staff_space
+    # Locate the actual left edge of the staff/clef (skipping instrument name text labels like 'Violin I' or 'Vln. I')
+    sy0 = max(0, int(round(st.y_lines[0])))
+    sy1 = min(h, int(round(st.y_lines[-1])) + 1)
+    # Find leftmost column past any label text where a tall vertical bar/bracket or clef starts
+    staff_bar_x = st.x_start
+    col_span = np.sum(no_staff[sy0:sy1, st.x_start : min(w, st.x_start + int(sp * 16))] > 0, axis=0)
+    full_cols = np.where(col_span >= int((sy1 - sy0) * 0.85))[0]
+    if len(full_cols) > 0 and int(full_cols[0]) <= int(sp * 7.5):
+        # Take the rightmost contiguous edge of the opening barline/bracket group (within 2.5 sp of first bar)
+        first_bar = int(full_cols[0])
+        near = full_cols[full_cols <= first_bar + int(sp * 2.2)]
+        staff_bar_x = st.x_start + int(near[-1]) + 1
+    x0 = max(0, staff_bar_x)
+    x1 = min(w, int(round(x0 + 3.6 * sp)))
+    y_top_scan = max(0, int(round(st.y_lines[0] - 2.6 * sp)))
+    y_bot_scan = min(h, int(round(st.y_lines[-1] + 2.4 * sp)))
+    if x1 <= x0 + 4 or y_bot_scan <= y_top_scan + 4:
+        return "treble"
+
+    patch = no_staff[y_top_scan:y_bot_scan, x0:x1]
+    ys, xs = np.where(patch > 0)
+    if len(ys) < 10:
+        return "treble"
+
+    min_y = y_top_scan + int(ys.min())
+    max_y = y_top_scan + int(ys.max())
+    above_sp = (st.y_lines[0] - min_y) / max(1e-6, sp)
+    below_sp = (max_y - st.y_lines[-1]) / max(1e-6, sp)
+
+    # Strong treble signature: loop rises >= 0.85 sp above top line and tail drops >= 0.60 sp below bottom line
+    if above_sp >= 0.85 and below_sp >= 0.60:
+        return "treble"
+
+    # Bass signature: look for the two colon dots in spaces 4 and 3 to the right of the curved spine
+    dx0 = max(0, int(round(x0 + 1.85 * sp)))
+    dx1 = min(w, int(round(x0 + 3.55 * sp)))
+    dy0 = max(0, int(round(st.y_lines[0] + 0.05 * sp)))
+    dy1 = min(h, int(round(st.y_lines[0] + 2.05 * sp)))
+    if dx1 > dx0 and dy1 > dy0:
+        dot_patch = no_staff[dy0:dy1, dx0:dx1]
+        num, _, stats, _ = cv2.connectedComponentsWithStats(dot_patch, connectivity=8)
+        dot_count = 0
+        for lbl in range(1, num):
+            bw = int(stats[lbl, cv2.CC_STAT_WIDTH])
+            bh = int(stats[lbl, cv2.CC_STAT_HEIGHT])
+            area = int(stats[lbl, cv2.CC_STAT_AREA])
+            if 0.18 * sp <= bw <= 0.72 * sp and 0.18 * sp <= bh <= 0.72 * sp:
+                if area >= max(4, int(sp * sp * 0.04)):
+                    aspect = bw / max(1.0, float(bh))
+                    if 0.55 <= aspect <= 1.80:
+                        dot_count += 1
+        if dot_count >= 2:
+            return "bass"
+
+    # Left vertical bar test for Alto/C-clef
+    bx0 = max(0, x0)
+    bx1 = min(w, int(round(x0 + 1.1 * sp)))
+    by0 = max(0, int(round(st.y_lines[0])))
+    by1 = min(h, int(round(st.y_lines[-1])))
+    if bx1 > bx0 and by1 > by0:
+        bar_density = float(np.mean(no_staff[by0:by1, bx0:bx1] > 0))
+        if bar_density >= 0.38 and above_sp < 0.75 and below_sp < 0.55:
+            return "alto"
+
+    return "bass" if (above_sp < 0.55 and below_sp < 0.45) else "treble"
+
+
+
 _VALID_METERS = {"2/4", "3/4", "4/4", "2/2", "3/2", "3/8", "6/8", "9/8", "12/8"}
 
 
@@ -747,14 +828,27 @@ def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], tim
     patch = cv2.dilate(no_staff[y0:y1, x0:x1], np.ones((3, 1), dtype=np.uint8), iterations=1)
     num, _, stats, _ = cv2.connectedComponentsWithStats(patch, connectivity=8)
     sharps = 0
+    flats = 0
     for lbl in range(1, num):
+        bx = int(stats[lbl, cv2.CC_STAT_LEFT])
+        by = int(stats[lbl, cv2.CC_STAT_TOP])
         bw = int(stats[lbl, cv2.CC_STAT_WIDTH])
         bh = int(stats[lbl, cv2.CC_STAT_HEIGHT])
         area = int(stats[lbl, cv2.CC_STAT_AREA])
         if sp * 0.48 <= bw <= sp * 1.45 and sp * 1.65 <= bh <= sp * 3.35:
             fill = area / max(1.0, float(bw * bh))
             if 0.18 <= fill <= 0.62:
-                sharps += 1
+                comp = patch[by : by + bh, bx : bx + bw] > 0
+                mid_y = max(1, bh // 2)
+                top_ink = int(np.sum(comp[:mid_y, :]))
+                bot_ink = int(np.sum(comp[mid_y:, :]))
+                # Flats carry significantly more ink in their lower belly than upper stem
+                if bot_ink > top_ink * 1.48 and bw <= sp * 1.05:
+                    flats += 1
+                else:
+                    sharps += 1
+    if flats > sharps and flats > 0:
+        return _FLATS_TO_KEY.get(flats, "C")
     return _SHARPS_TO_KEY.get(sharps, "C")
 
 
@@ -834,7 +928,7 @@ def emit_dsl(title: str, clef: str, staves: List[StaffInfo], notes: List[Detecte
     """Emit loadable Urtext Studio DSL with barlines and review warning comments."""
     lines = [
         f"title: {title}",
-        f"subtitle: OMR v3 Draft ({mode} mode — verify pitches, accidentals, beams & rhythms)",
+        f"subtitle: OMR v4 Draft ({mode} mode — verify pitches, accidentals, beams & rhythms)",
         "composer: Unknown (Scanned)",
         f"clef: {clef}",
         f"time: {time_sig or '4/4'}",
@@ -897,7 +991,7 @@ def draw_debug_overlay(gray: np.ndarray, staves: List[StaffInfo], notes: List[De
 def run_omr(
     image_path: str,
     mode: str = "engraved",
-    clef: str = "treble",
+    clef: str = "auto",
     key_sig: str = "",
     overlay_path: Optional[str] = None,
 ) -> dict:
@@ -910,13 +1004,15 @@ def run_omr(
     no_staff = remove_staves(bin_inv, staves, line_h, mode)
     detect_barlines(no_staff, staves)
     time_sig, time_sig_x = detect_time_signature(no_staff, staves)
+    eff_clef = detect_clef_auto(no_staff, staves[0]) if (staves and (not clef or clef == "auto")) else (clef if clef and clef != "auto" else "treble")
+    per_staff_clefs = [detect_clef_auto(no_staff, s) if (not clef or clef == "auto") else eff_clef for s in staves]
     eff_key = detect_key_signature_auto(no_staff, staves, time_sig_x) if (not key_sig or key_sig == "auto") else key_sig
-    notes = detect_notes(no_staff, staves, clef, mode, key_sig=eff_key)
+    notes = detect_notes(no_staff, staves, eff_clef, mode, key_sig=eff_key)
     rests = detect_quarter_rests(no_staff, staves, notes, mode)
     notes.extend(rests)
     notes.sort(key=lambda n: (n.staff_index, n.x, n.y))
     title = ocr_title_header(gray_proc, staves)
-    dsl = emit_dsl(title, clef, staves, notes, mode, key_sig=eff_key, time_sig=time_sig)
+    dsl = emit_dsl(title, eff_clef, staves, notes, mode, key_sig=eff_key, time_sig=time_sig)
 
     if overlay_path:
         draw_debug_overlay(gray_proc, staves, notes, overlay_path)
@@ -933,7 +1029,8 @@ def run_omr(
     return {
         "image": os.path.abspath(image_path),
         "mode": mode,
-        "clef": clef,
+        "clef": eff_clef,
+        "per_staff_clefs": per_staff_clefs,
         "key_sig": eff_key,
         "time_sig": time_sig,
         "title": title,
@@ -955,7 +1052,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Urtext Studio OMR v1 (engraved, camera, handwritten)")
     ap.add_argument("image", help="Path to input sheet music image (PNG/JPG)")
     ap.add_argument("--mode", choices=["engraved", "camera", "handwritten"], default="engraved")
-    ap.add_argument("--clef", choices=sorted(_CLEF_BOTTOM_STEP.keys()), default="treble")
+    ap.add_argument("--clef", choices=["auto"] + sorted(_CLEF_BOTTOM_STEP.keys()), default="auto")
     ap.add_argument("--key", default="", help="Optional key signature for sharp/flat pitch mapping (e.g. D, G, F, Bb)")
     ap.add_argument("--out", help="Write generated Urtext DSL to this file")
     ap.add_argument("--json", dest="json_out", help="Write full JSON analysis report to this file")
