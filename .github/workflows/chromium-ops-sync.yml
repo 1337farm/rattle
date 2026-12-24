@@ -59,9 +59,11 @@ jobs:
           EXTRA_SHA=$(sha256sum /tmp/chromium_sync/computed_style_extra_fields.json5 | awk '{print $1}')
           CDP_SHA=$(git -C /tmp/chromium_sync/cdp rev-parse HEAD)
 
-          echo "css_sha256=${CSS_SHA}" >> "$GITHUB_OUTPUT"
-          echo "extra_fields_sha256=${EXTRA_SHA}" >> "$GITHUB_OUTPUT"
-          echo "cdp_commit=${CDP_SHA}" >> "$GITHUB_OUTPUT"
+          {
+            echo "css_sha256=${CSS_SHA}"
+            echo "extra_fields_sha256=${EXTRA_SHA}"
+            echo "cdp_commit=${CDP_SHA}"
+          } >> "$GITHUB_OUTPUT"
 
           {
             echo "## Upstream Sources"
