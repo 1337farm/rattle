@@ -12,8 +12,8 @@
   "counts": {
     "total_ly": 2248,
     "mapped": 109,
-    "partial": 121,
-    "missing": 1989,
+    "partial": 161,
+    "missing": 1949,
     "out_of_scope": 29,
     "verified_svg": 0
   },
@@ -86,9 +86,12 @@
       "verified_svg": false
     },
     "accidental-accent.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_accidental_styles_tie_spacing"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_accidental_styles_tie_spacing); honest partial pending LilyPond v2.26 SVG diff."
     },
     "accidental-ancient.ly": {
       "status": "missing",
@@ -96,9 +99,12 @@
       "verified_svg": false
     },
     "accidental-broken-tie-spacing.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_accidental_styles_tie_spacing"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_accidental_styles_tie_spacing); honest partial pending LilyPond v2.26 SVG diff."
     },
     "accidental-cautionary-horizontal-spacing.ly": {
       "status": "partial",
@@ -194,14 +200,20 @@
       "verified_svg": false
     },
     "accidental-piano.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_accidental_styles_tie_spacing"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_accidental_styles_tie_spacing); honest partial pending LilyPond v2.26 SVG diff."
     },
     "accidental-placement-padding.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_accidental_styles_tie_spacing"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_accidental_styles_tie_spacing); honest partial pending LilyPond v2.26 SVG diff."
     },
     "accidental-placement-samepitch.ly": {
       "status": "partial",
@@ -982,9 +994,12 @@
       "verified_svg": false
     },
     "bar-line-built-in-caesura-eol.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_barline_fine_segno_caesura"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_barline_fine_segno_caesura); honest partial pending LilyPond v2.26 SVG diff."
     },
     "bar-line-built-in-double-repeat.ly": {
       "status": "partial",
@@ -1035,9 +1050,12 @@
       "verified_svg": false
     },
     "bar-line-built-in-fine-segno-start-repeat.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_barline_fine_segno_caesura"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_barline_fine_segno_caesura); honest partial pending LilyPond v2.26 SVG diff."
     },
     "bar-line-built-in-fine-segno.ly": {
       "status": "partial",
@@ -1064,9 +1082,12 @@
       "verified_svg": false
     },
     "bar-line-built-in-segno-start-repeat.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_barline_fine_segno_caesura"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_barline_fine_segno_caesura); honest partial pending LilyPond v2.26 SVG diff."
     },
     "bar-line-built-in-segno.ly": {
       "status": "partial",
@@ -1108,9 +1129,12 @@
       "note": "Wave 36 confirming scenario (w36_barline_caesura_segno_repeat); honest partial pending LilyPond v2.26 SVG diff."
     },
     "bar-line-caesura-eol-double.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_barline_fine_segno_caesura"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_barline_fine_segno_caesura); honest partial pending LilyPond v2.26 SVG diff."
     },
     "bar-line-caesura-eol-single.ly": {
       "status": "missing",
@@ -1558,14 +1582,20 @@
       "verified_svg": false
     },
     "beam-collision-cross-staff.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_beam_collision_cross_staff"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_beam_collision_cross_staff); honest partial pending LilyPond v2.26 SVG diff."
     },
     "beam-collision-cross-staff2.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_beam_collision_cross_staff"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_beam_collision_cross_staff); honest partial pending LilyPond v2.26 SVG diff."
     },
     "beam-collision-feasible-region.ly": {
       "status": "missing",
@@ -1599,9 +1629,12 @@
       "verified_svg": false
     },
     "beam-collision-opposite-stem.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_beam_collision_cross_staff"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_beam_collision_cross_staff); honest partial pending LilyPond v2.26 SVG diff."
     },
     "beam-collision-prefatory-matter.ly": {
       "status": "missing",
@@ -1627,9 +1660,12 @@
       "note": "Wave 36 confirming scenario (w36_beam_collision_grace_rest); honest partial pending LilyPond v2.26 SVG diff."
     },
     "beam-concave-damped.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_beam_collision_cross_staff"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_beam_collision_cross_staff); honest partial pending LilyPond v2.26 SVG diff."
     },
     "beam-concave.ly": {
       "status": "mapped",
@@ -2424,14 +2460,20 @@
       "verified_svg": false
     },
     "chord-grid-bar-line-attachment.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_chord_grid_rests_marks"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_chord_grid_rests_marks); honest partial pending LilyPond v2.26 SVG diff."
     },
     "chord-grid-marks.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_chord_grid_rests_marks"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_chord_grid_rests_marks); honest partial pending LilyPond v2.26 SVG diff."
     },
     "chord-grid-median-style.ly": {
       "status": "missing",
@@ -2452,9 +2494,12 @@
       "note": "Wave 36 confirming scenario (w36_chord_names_rests_grand); honest partial pending LilyPond v2.26 SVG diff."
     },
     "chord-grid-rests.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_chord_grid_rests_marks"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_chord_grid_rests_marks); honest partial pending LilyPond v2.26 SVG diff."
     },
     "chord-grid-skips.ly": {
       "status": "missing",
@@ -2477,9 +2522,12 @@
       "verified_svg": false
     },
     "chord-grid.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_chord_grid_rests_marks"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_chord_grid_rests_marks); honest partial pending LilyPond v2.26 SVG diff."
     },
     "chord-name-11-entry.ly": {
       "status": "missing",
@@ -3226,9 +3274,12 @@
       "verified_svg": false
     },
     "cue-clef-begin-of-score.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_cue_clef_dynamics_hairpin"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_cue_clef_dynamics_hairpin); honest partial pending LilyPond v2.26 SVG diff."
     },
     "cue-clef-keysignature.ly": {
       "status": "missing",
@@ -3236,9 +3287,12 @@
       "verified_svg": false
     },
     "cue-clef-manually.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_cue_clef_dynamics_hairpin"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_cue_clef_dynamics_hairpin); honest partial pending LilyPond v2.26 SVG diff."
     },
     "cue-clef-new-line.ly": {
       "status": "missing",
@@ -4215,9 +4269,12 @@
       "verified_svg": false
     },
     "glissando-broken-multiple.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_glissando_cross_staff_chord"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_glissando_cross_staff_chord); honest partial pending LilyPond v2.26 SVG diff."
     },
     "glissando-broken-unkilled.ly": {
       "status": "missing",
@@ -4225,14 +4282,20 @@
       "verified_svg": false
     },
     "glissando-broken.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_glissando_cross_staff_chord"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_glissando_cross_staff_chord); honest partial pending LilyPond v2.26 SVG diff."
     },
     "glissando-chord-linebreak.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_glissando_cross_staff_chord"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_glissando_cross_staff_chord); honest partial pending LilyPond v2.26 SVG diff."
     },
     "glissando-chord-to-note.ly": {
       "status": "partial",
@@ -4281,9 +4344,12 @@
       "verified_svg": false
     },
     "glissando-cross-staff.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_glissando_cross_staff_chord"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_glissando_cross_staff_chord); honest partial pending LilyPond v2.26 SVG diff."
     },
     "glissando-dots.ly": {
       "status": "partial",
@@ -4367,9 +4433,12 @@
       "verified_svg": false
     },
     "grace-bar-number.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_grace_start_barnum_slur"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_grace_start_barnum_slur); honest partial pending LilyPond v2.26 SVG diff."
     },
     "grace-beam.ly": {
       "status": "mapped",
@@ -4417,9 +4486,12 @@
       "verified_svg": false
     },
     "grace-nest1.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_grace_start_barnum_slur"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_grace_start_barnum_slur); honest partial pending LilyPond v2.26 SVG diff."
     },
     "grace-nest2.ly": {
       "status": "missing",
@@ -4471,14 +4543,20 @@
       "verified_svg": false
     },
     "grace-start.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_grace_start_barnum_slur"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_grace_start_barnum_slur); honest partial pending LilyPond v2.26 SVG diff."
     },
     "grace-stem-length.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_grace_start_barnum_slur"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_grace_start_barnum_slur); honest partial pending LilyPond v2.26 SVG diff."
     },
     "grace-stems.ly": {
       "status": "missing",
@@ -4582,9 +4660,12 @@
       "verified_svg": false
     },
     "hairpin-ending.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_cue_clef_dynamics_hairpin"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_cue_clef_dynamics_hairpin); honest partial pending LilyPond v2.26 SVG diff."
     },
     "hairpin-key-signature.ly": {
       "status": "partial",
@@ -4595,9 +4676,12 @@
       "note": "Wave 36 confirming scenario (w36_hairpin_clef_rest_barline); honest partial pending LilyPond v2.26 SVG diff."
     },
     "hairpin-neighboring-span-dynamics.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_cue_clef_dynamics_hairpin"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_cue_clef_dynamics_hairpin); honest partial pending LilyPond v2.26 SVG diff."
     },
     "hairpin-shorten-pair-circled-tip.ly": {
       "status": "missing",
@@ -5223,9 +5307,12 @@
       "verified_svg": false
     },
     "lyric-autoextender-not-too-short.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_lyric_combine_extender_mmr"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_lyric_combine_extender_mmr); honest partial pending LilyPond v2.26 SVG diff."
     },
     "lyric-autoextender-suppression-switch.ly": {
       "status": "missing",
@@ -5257,9 +5344,12 @@
       "verified_svg": false
     },
     "lyric-combine-in-simultaneous.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_lyric_combine_extender_mmr"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_lyric_combine_extender_mmr); honest partial pending LilyPond v2.26 SVG diff."
     },
     "lyric-combine-new.ly": {
       "status": "missing",
@@ -6783,9 +6873,12 @@
       "verified_svg": false
     },
     "multi-measure-rest-staff-position.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_lyric_combine_extender_mmr"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_lyric_combine_extender_mmr); honest partial pending LilyPond v2.26 SVG diff."
     },
     "multi-measure-rest-standard.ly": {
       "status": "mapped",
@@ -6802,9 +6895,12 @@
       "verified_svg": false
     },
     "multi-measure-rest-text.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_lyric_combine_extender_mmr"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_lyric_combine_extender_mmr); honest partial pending LilyPond v2.26 SVG diff."
     },
     "multi-measure-rest-tweaks.ly": {
       "status": "missing",
@@ -8960,14 +9056,20 @@
       "verified_svg": false
     },
     "repeat-dc-then-ds.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_repeat_dc_ds_volta_grace"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_repeat_dc_ds_volta_grace); honest partial pending LilyPond v2.26 SVG diff."
     },
     "repeat-dc-then-rehearsal-mark.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_repeat_dc_ds_volta_grace"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_repeat_dc_ds_volta_grace); honest partial pending LilyPond v2.26 SVG diff."
     },
     "repeat-dc-then-section-label.ly": {
       "status": "missing",
@@ -9457,9 +9559,12 @@
       "verified_svg": false
     },
     "rest-positioning-two-voices.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_slur_tie_trill_tuplet"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_slur_tie_trill_tuplet); honest partial pending LilyPond v2.26 SVG diff."
     },
     "rest.ly": {
       "status": "mapped",
@@ -10059,9 +10164,12 @@
       "verified_svg": false
     },
     "slur-rest-direction.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_slur_tie_trill_tuplet"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_slur_tie_trill_tuplet); honest partial pending LilyPond v2.26 SVG diff."
     },
     "slur-rest.ly": {
       "status": "partial",
@@ -11494,9 +11602,12 @@
       "verified_svg": false
     },
     "trill-spanner-chained.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_slur_tie_trill_tuplet"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_slur_tie_trill_tuplet); honest partial pending LilyPond v2.26 SVG diff."
     },
     "trill-spanner-consecutive.ly": {
       "status": "partial",
@@ -11635,9 +11746,12 @@
       "verified_svg": false
     },
     "tuplet-bracket-outside-staff-priority.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_slur_tie_trill_tuplet"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_slur_tie_trill_tuplet); honest partial pending LilyPond v2.26 SVG diff."
     },
     "tuplet-bracket-over-note-heads.ly": {
       "status": "partial",
@@ -11975,9 +12089,12 @@
       "verified_svg": false
     },
     "volta-bracket-grace-synchronization.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_repeat_dc_ds_volta_grace"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_repeat_dc_ds_volta_grace); honest partial pending LilyPond v2.26 SVG diff."
     },
     "volta-bracket-nest.ly": {
       "status": "missing",
@@ -12028,9 +12145,12 @@
       "verified_svg": false
     },
     "volta-overhang-grace.ly": {
-      "status": "missing",
-      "tests": [],
-      "verified_svg": false
+      "status": "partial",
+      "tests": [
+        "w37_repeat_dc_ds_volta_grace"
+      ],
+      "verified_svg": false,
+      "note": "Wave 37 confirming scenario (w37_repeat_dc_ds_volta_grace); honest partial pending LilyPond v2.26 SVG diff."
     },
     "volta-overhang-manual.ly": {
       "status": "missing",

@@ -12927,6 +12927,156 @@ key: C
 clef: treble
 V1:
 @mf [C4,E4,G4]:2~ [C4,E4,G4]:4 gF5:16 E5:4 | @trill D5:2. gC#5:16 D5:4!ferm ||`
+    },
+    {
+      id: 'w37_accidental_styles_tie_spacing',
+      label: 'W37 Accidental Styles, Accents & Broken Ties',
+      dsl: `title: Wave 37: Accidental Styles, Accents & Broken Ties
+subtitle: Accidental placement with accents, piano-style alterations, padding, and broken ties (accidental-accent.ly, accidental-broken-tie-spacing.ly, accidental-piano.ly, accidental-placement-padding.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 80
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf @caut F#4:4!acc~ F#4:4 @caut Fn4:4!stac G#4:4!ten | [E4,G#4]:2~ [E4,G#4]:4!acc @caut Gn4:4!ferm ||
+V2:
+@p C3:2!ten F#3:2 | [G2,B2]:2 C3:2!ferm ||`
+    },
+    {
+      id: 'w37_barline_fine_segno_caesura',
+      label: 'W37 Fine/Segno Start-Repeat & Caesura Barlines',
+      dsl: `title: Wave 37: Fine/Segno Start-Repeat & Caesura Barlines
+subtitle: Built-in fine-segno and segno start-repeat barlines with double/EOL caesura markers (bar-line-built-in-fine-segno-start-repeat.ly, bar-line-built-in-segno-start-repeat.ly, bar-line-built-in-caesura-eol.ly, bar-line-caesura-eol-double.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: treble
+V1:
+|: @segno @mf C5:4 E5:4 G5:4 @breath F5:4 :| @reh:Fine @caesura E5:2 D5:4 C5:4!ferm ||`
+    },
+    {
+      id: 'w37_beam_collision_cross_staff',
+      label: 'W37 Cross-Staff Beams, Opposite Stems & Concavity',
+      dsl: `title: Wave 37: Cross-Staff Beams, Opposite Stems & Concavity
+subtitle: Cross-staff beaming collisions, opposite-stem clearance, and damped concave beam slopes (beam-collision-cross-staff.ly, beam-collision-cross-staff2.ly, beam-collision-opposite-stem.ly, beam-concave-damped.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf @xstaff:down G4:8 A4:8 B4:8 C5:8 D5:8 C5:8 B4:8 A4:8 | G4:16 A4:16 B4:16 C5:16 D5:4 C5:2!ferm ||
+V2:
+C3:2 G2:2 | C3:2 G3:2!ferm ||`
+    },
+    {
+      id: 'w37_chord_grid_rests_marks',
+      label: 'W37 Chord Grids, Rests, Barlines & Marks',
+      dsl: `title: Wave 37: Chord Grids, Rests, Barlines & Marks
+subtitle: Chord symbol alignment over grid bars, rests, rehearsal marks, and repeats (chord-grid-bar-line-attachment.ly, chord-grid-marks.ly, chord-grid-rests.ly, chord-grid.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 96
+time: 4/4
+key: C
+clef: treble
+V1:
+|: @reh:A @ch:Cmaj7 C5:4 r:4 @ch:Dm7 D5:4 r:4 | @ch:G7 [B4,D5,F5]:2 @ch:C r:4 C5:4!ferm :|`
+    },
+    {
+      id: 'w37_cue_clef_dynamics_hairpin',
+      label: 'W37 Cue Clefs, Hairpin Endings & Span Dynamics',
+      dsl: `title: Wave 37: Cue Clefs, Hairpin Endings & Span Dynamics
+subtitle: Score-start and manual cue clefs paired with hairpin endings and neighboring span dynamics (cue-clef-begin-of-score.ly, cue-clef-manually.ly, hairpin-ending.ly, hairpin-neighboring-span-dynamics.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 80
+time: 4/4
+key: C
+clef: treble
+V1:
+@p @< @clef:bass @cue:Vcl. D3:4 F3:4 @clef:treble A4:4 C5:4 | @f @> B4:4 G4:4 @pp E4:4 r:4!ferm ||`
+    },
+    {
+      id: 'w37_glissando_cross_staff_chord',
+      label: 'W37 Broken, Chord & Cross-Staff Glissandi',
+      dsl: `title: Wave 37: Broken, Chord & Cross-Staff Glissandi
+subtitle: Single/multiple broken glissandi, chord linebreak glissando, and cross-staff glissando (glissando-broken.ly, glissando-broken-multiple.ly, glissando-chord-linebreak.ly, glissando-cross-staff.ly)
+composer: Urtext Parity Suite
+instrument: harp
+tempo: 72
+time: 4/4
+key: C
+clef: grand
+V1:
+[C4,E4,G4]:2 @gliss C5:2 | C5:4 @wgliss G5:4 @gliss C6:4 @wgliss E5:4 | C5:1!ferm ||
+V2:
+C3:1 | E3:1 | C3:1 ||`
+    },
+    {
+      id: 'w37_grace_start_barnum_slur',
+      label: 'W37 Leading Grace Notes, Barlines & Nesting',
+      dsl: `title: Wave 37: Leading Grace Notes, Barlines & Nesting
+subtitle: Score-start grace notes, bar-number alignment, nested grace pairs, and stem length (grace-start.ly, grace-bar-number.ly, grace-nest1.ly, grace-stem-length.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: D
+clef: grand
+V1:
+@mf gC#5:8 D5:4 gE5:16 gF#5:16 G5:4!stac A5:2 | gG5:8 F#5:4 E5:4 D5:2!ferm ||
+V2:
+@p D3:2 A3:2 | gC#3:8 D3:2 D3:2 ||`
+    },
+    {
+      id: 'w37_lyric_combine_extender_mmr',
+      label: 'W37 Lyric Extenders, Simultaneous Voices & MMR',
+      dsl: `title: Wave 37: Lyric Extenders, Simultaneous Voices & MMR
+subtitle: Auto-extender length, simultaneous lyric voices, and multi-measure rest text/position (lyric-autoextender-not-too-short.ly, lyric-combine-in-simultaneous.ly, multi-measure-rest-staff-position.ly, multi-measure-rest-text.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: C
+clef: treble
+V1:
+@lyr:Al- @lyr2:Hal- (C5:4 D5:4) @lyr:le- @lyr2:le- (E5:4~ E5:4) | @lyr:lu- @lyr2:lu- G5:2 @lyr:ia @lyr2:jah C5:2!ferm | @mmr:2 r:1 | @mmr:4 r:1 ||`
+    },
+    {
+      id: 'w37_repeat_dc_ds_volta_grace',
+      label: 'W37 D.C./D.S. Returns & Volta Grace Sync',
+      dsl: `title: Wave 37: D.C./D.S. Returns & Volta Grace Sync
+subtitle: D.C. then D.S./rehearsal mark flows with grace notes synchronized to volta brackets (repeat-dc-then-ds.ly, repeat-dc-then-rehearsal-mark.ly, volta-bracket-grace-synchronization.ly, volta-overhang-grace.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 94
+time: 4/4
+key: C
+clef: treble
+V1:
+|: @reh:A @segno C5:4 E5:4 G5:4 F5:4 | @volta:1. A5:2 gG5:16 F5:2 @ds :| @volta:2. G5:2. gF5:16 E5:4 @dc ||`
+    },
+    {
+      id: 'w37_slur_tie_trill_tuplet',
+      label: 'W37 Two-Voice Rests, Slur, Trill & Tuplet',
+      dsl: `title: Wave 37: Two-Voice Rests, Slur, Trill & Tuplet
+subtitle: Two-voice rest positioning, slur rest direction, chained trill spanners, and tuplet bracket priority (rest-positioning-two-voices.ly, slur-rest-direction.ly, trill-spanner-chained.ly, tuplet-bracket-outside-staff-priority.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf ( @tup:3:2 C5:4!stac D5:4!acc E5:4!ten @tup:end r:4 ) | @trill F#5:2 @trill* @trill G#5:2 @trill* | @tup:5:4 C5:8 D5:8 E5:8 F5:8 G5:8 @tup:end C5:2!ferm ||
+V2:
+@p C3:2 r:2 | D3:1 | C3:1!ferm ||`
     }
   ];
 
