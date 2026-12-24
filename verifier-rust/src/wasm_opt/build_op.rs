@@ -16,6 +16,7 @@
 //! - Machine-readable & human/LLM-actionable baseline remediation diagnostics.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
@@ -45,6 +46,19 @@ pub struct BuildOpDiagnostic {
     pub remediation: String,
 }
 
+
+fn fmt_kv(prefix: &str, v: impl std::fmt::Display) -> String {
+    let mut s = String::with_capacity(prefix.len() + 16);
+    let _ = write!(s, "{prefix}{v}");
+    s
+}
+
+fn fmt_join2(a: &str, sep: &str, b: impl std::fmt::Display) -> String {
+    let mut s = String::with_capacity(a.len() + sep.len() + 16);
+    let _ = write!(s, "{a}{sep}{b}");
+    s
+}
+
 pub(crate) fn json_esc(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
@@ -55,10 +69,14 @@ pub(crate) fn json_esc(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
+<<<<<<< HEAD
             c if (c as u32) < 0x20 => {
                 use std::fmt::Write;
                 let _ = write!(out, "\\u{:04x}", c as u32);
             }
+=======
+            c if (c as u32) < 0x20 => { let _ = write!(out, "\\u{:04x}", c as u32); }
+>>>>>>> 113328f1d (perf(buildop,spec_ingest,cdp): clear BuildOp warnings 6->2 (140->68 sites))
             c => out.push(c),
         }
     }
@@ -290,7 +308,7 @@ pub fn analyze_call_graph(adj: &[Vec<usize>]) -> CallGraphAnalysis {
                 work.pop();
                 if lowlink[v_node] == indices[v_node] {
                     let cid = sccs.len();
-                    let mut comp = Vec::new();
+                    let mut comp = Vec::with_capacity(4);
                     while let Some(w) = stack.pop() {
                         on_stack[w] = false;
                         comp_of[w] = cid;
@@ -896,8 +914,8 @@ pub fn analyze_wasm_build_op(wasm: &[u8], label: &str, report: &mut BuildOpRepor
             report.push_diag(BuildOpDiagnostic {
                 code: "WASM_UNBOUNDED_LOOP",
                 severity: BuildOpSeverity::Error,
-                target: target.clone(),
-                measured: format!("unbounded_loops={fn_unbounded_loops}"),
+                target: target.to_owned(),
+                measured: fmt_kv("unbounded_loops=", fn_unbounded_loops),
                 remediation: "Add a provable monotone induction bound and outward `br_if` or `return` exit targeting outside the loop block; replace spin loops with event-driven signaling.".into(),
             });
         }
@@ -906,8 +924,8 @@ pub fn analyze_wasm_build_op(wasm: &[u8], label: &str, report: &mut BuildOpRepor
             report.push_diag(BuildOpDiagnostic {
                 code: "WASM_MEM_GROW_IN_LOOP",
                 severity: BuildOpSeverity::Error,
-                target: target.clone(),
-                measured: format!("memory_grow_in_loops={fn_mem_grow_in_loops}"),
+                target: target.to_owned(),
+                measured: fmt_kv("memory_grow_in_loops=", fn_mem_grow_in_loops),
                 remediation: "Hoist allocation outside the loop and pre-reserve a fixed RSAB/scratch arena capacity before entering the loop.".into(),
             });
         }
@@ -916,8 +934,8 @@ pub fn analyze_wasm_build_op(wasm: &[u8], label: &str, report: &mut BuildOpRepor
             report.push_diag(BuildOpDiagnostic {
                 code: "WASM_INDIRECT_CALL_IN_LOOP",
                 severity: BuildOpSeverity::Warn,
-                target: target.clone(),
-                measured: format!("call_indirect_in_loops={fn_indirect_in_loops}"),
+                target: target.to_owned(),
+                measured: fmt_kv("call_indirect_in_loops=", fn_indirect_in_loops),
                 remediation: "Devirtualize or hoist the indirect dispatch outside the hot loop so the callee is statically known and inlinable.".into(),
             });
         }
@@ -926,8 +944,8 @@ pub fn analyze_wasm_build_op(wasm: &[u8], label: &str, report: &mut BuildOpRepor
             report.push_diag(BuildOpDiagnostic {
                 code: "WASM_INT_DIV_IN_LOOP",
                 severity: BuildOpSeverity::Info,
-                target: target.clone(),
-                measured: format!("int_divs_in_loops={fn_int_div_in_loops}"),
+                target: target.to_owned(),
+                measured: fmt_kv("int_divs_in_loops=", fn_int_div_in_loops),
                 remediation: "Replace power-of-two divisors with shifts/masks or precompute Barrett/reciprocal multiplier outside the loop.".into(),
             });
         }
@@ -935,8 +953,8 @@ pub fn analyze_wasm_build_op(wasm: &[u8], label: &str, report: &mut BuildOpRepor
             report.push_diag(BuildOpDiagnostic {
                 code: "WASM_DEEP_LOOP_NESTING",
                 severity: BuildOpSeverity::Warn,
-                target: target.clone(),
-                measured: format!("max_loop_depth={fn_max_loop_depth}"),
+                target: target.to_owned(),
+                measured: fmt_kv("max_loop_depth=", fn_max_loop_depth),
                 remediation: "Flatten or tile nested loops (depth >= 4), hoist loop-invariant loads/strides, and consider SIMD128 vectorization on the innermost stride.".into(),
             });
         }
@@ -966,7 +984,7 @@ pub fn analyze_wasm_build_op(wasm: &[u8], label: &str, report: &mut BuildOpRepor
             code: "WASM_MUTUAL_RECURSION",
             severity: BuildOpSeverity::Warn,
             target: members.join(" <-> "),
-            measured: format!("scc_size={}", scc.len()),
+            measured: fmt_kv("scc_size=", scc.len()),
             remediation: "Break mutual recursion cycle into a trampoline/state-machine loop with an explicit bounded work stack to guarantee stack safety and static termination.".into(),
         });
     }
@@ -1143,7 +1161,11 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
                             if let Some(bend) = find_matching_delim(b, bstart, b'{', b'}') {
                                 if !name_to_id.contains_key(name) {
                                     let id = fn_names.len();
+<<<<<<< HEAD
                                     name_to_id.insert(name, id);
+=======
+                                    name_to_id.insert(name.to_owned(), id);
+>>>>>>> 113328f1d (perf(buildop,spec_ingest,cdp): clear BuildOp warnings 6->2 (140->68 sites))
                                     fn_names.push(name);
                                     fn_bodies.push((bstart + 1, bend));
                                 }
@@ -1195,19 +1217,23 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
             report.push_diag(BuildOpDiagnostic {
                 code: "JS_DIRECT_RECURSION",
                 severity: BuildOpSeverity::Warn,
-                target: format!("{label}::{}", fn_names[u]),
+                target: fmt_join2(label, "::", &fn_names[u]),
                 measured: "self_call=1".into(),
                 remediation: "Convert direct recursion to an explicit iterative stack/queue loop with a hard depth cap to prevent V8 call-stack overflow on deep inputs.".into(),
             });
         }
         for scc in cg.mutual_sccs {
             report.summary.js_mutual_recursion_sccs += 1;
+<<<<<<< HEAD
             let names: Vec<&str> = scc.iter().map(|&u| fn_names[u]).collect();
+=======
+            let names: Vec<&str> = scc.iter().map(|&u| fn_names[u].as_str()).collect();
+>>>>>>> 113328f1d (perf(buildop,spec_ingest,cdp): clear BuildOp warnings 6->2 (140->68 sites))
             report.push_diag(BuildOpDiagnostic {
                 code: "JS_MUTUAL_RECURSION",
                 severity: BuildOpSeverity::Warn,
-                target: format!("{label}::({})", names.join(" <-> ")),
-                measured: format!("scc_size={}", scc.len()),
+                target: { let mut t = String::with_capacity(label.len() + 32); let _ = write!(t, "{label}::({})", names.join(" <-> ")); t },
+                measured: fmt_kv("scc_size=", scc.len()),
                 remediation: "Replace mutual recursion cycle with an explicit iterative state machine or bounded worklist.".into(),
             });
         }
@@ -1305,8 +1331,8 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
                                             report.push_diag(BuildOpDiagnostic {
                                                 code: "JS_UNBOUNDED_LOOP",
                                                 severity: BuildOpSeverity::Error,
-                                                target: format!("{label}:{line}"),
-                                                measured: format!("{tok}({cond}) without break/return/throw"),
+                                                target: fmt_join2(label, ":", line),
+                                                measured: { let mut m = String::with_capacity(tok.len() + cond.len() + 32); let _ = write!(m, "{tok}({cond}) without break/return/throw"); m },
                                                 remediation: "Replace unbounded loop condition with an explicit monotone iteration cap and guaranteed exit branch.".into(),
                                             });
                                         }
@@ -1444,7 +1470,7 @@ pub fn analyze_shader_build_op(src: &str, label: &str, report: &mut BuildOpRepor
                                 report.push_diag(BuildOpDiagnostic {
                                     code: "SHADER_UNBOUNDED_LOOP",
                                     severity: BuildOpSeverity::Error,
-                                    target: format!("{label}:{line}"),
+                                    target: fmt_join2(label, ":", line),
                                     measured: "wgsl loop without break/return".into(),
                                     remediation: "Add a bounded induction counter and `break` condition to prevent GPU watchdog TDR hangs.".into(),
                                 });
@@ -1472,8 +1498,8 @@ pub fn analyze_shader_build_op(src: &str, label: &str, report: &mut BuildOpRepor
                                         report.push_diag(BuildOpDiagnostic {
                                             code: "SHADER_UNBOUNDED_LOOP",
                                             severity: BuildOpSeverity::Error,
-                                            target: format!("{label}:{line}"),
-                                            measured: format!("{tok}({cond}) without break/return"),
+                                            target: fmt_join2(label, ":", line),
+                                            measured: { let mut m = String::with_capacity(tok.len() + cond.len() + 26); let _ = write!(m, "{tok}({cond}) without break/return"); m },
                                             remediation: "Bound shader loop iterations by a uniform/compile-time constant to prevent GPU TDR hang.".into(),
                                         });
                                     }
@@ -1488,8 +1514,8 @@ pub fn analyze_shader_build_op(src: &str, label: &str, report: &mut BuildOpRepor
                         report.push_diag(BuildOpDiagnostic {
                             code: "SHADER_BARRIER_IN_BRANCH",
                             severity: BuildOpSeverity::Error,
-                            target: format!("{label}:{line}"),
-                            measured: format!("{tok}() at branch_depth={branch_depth}"),
+                            target: fmt_join2(label, ":", line),
+                            measured: { let mut m = String::with_capacity(tok.len() + 24); let _ = write!(m, "{tok}() at branch_depth={branch_depth}"); m },
                             remediation: "Move workgroup/storage barrier to uniform control flow outside non-uniform `if`/`switch` branches to prevent GPU warp deadlock.".into(),
                         });
                     }
@@ -1523,7 +1549,13 @@ fn visit_build_op(root: &Path, report: &mut BuildOpReport) -> Result<(), String>
                 entries.push(entry.path());
             }
             entries.sort();
+<<<<<<< HEAD
             stack.extend(entries.drain(..).rev());
+=======
+            for p in entries.iter().rev() {
+                stack.push(p.to_path_buf());
+            }
+>>>>>>> 113328f1d (perf(buildop,spec_ingest,cdp): clear BuildOp warnings 6->2 (140->68 sites))
             continue;
         }
     let ext = path
@@ -1531,7 +1563,7 @@ fn visit_build_op(root: &Path, report: &mut BuildOpReport) -> Result<(), String>
         .and_then(|s| s.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let label = path.display().to_string();
+    let mut label = String::with_capacity(64); let _ = write!(label, "{}", path.display());
     match ext.as_str() {
         "wasm" => {
             if let Ok(bytes) = fs::read(path) {

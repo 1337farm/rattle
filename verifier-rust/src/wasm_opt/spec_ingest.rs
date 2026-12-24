@@ -10,6 +10,7 @@
 //! Chrome DevTools Protocol (`.pdl`) source specifications.
 //! Reuses `super::registry::fnv1a_hex` and `super::cdp_workop::parse_json`. Zero `.unwrap()`.
 
+use std::fmt::Write as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
@@ -93,7 +94,7 @@ fn make_fact(
             if t.len() == e.len() {
                 uniq.insert(e);
             } else {
-                uniq.insert(t.to_string());
+                uniq.insert(t.to_owned());
             }
         }
     }
@@ -267,10 +268,10 @@ struct IdlExtAttr {
 }
 
 fn parse_idl_ext_attrs(raw: &str) -> Vec<IdlExtAttr> {
-    let mut attrs = Vec::new();
+    let mut attrs = Vec::with_capacity(2);
     let mut paren_depth = 0usize;
     let mut start = 0usize;
-    let mut parts: Vec<&str> = Vec::new();
+    let mut parts: Vec<&str> = Vec::with_capacity(4);
 
     for (idx, ch) in raw.char_indices() {
         match ch {
@@ -290,7 +291,7 @@ fn parse_idl_ext_attrs(raw: &str) -> Vec<IdlExtAttr> {
 
     for part in parts {
         if let Some((k, v)) = part.split_once('=') {
-            let key = k.trim().to_string();
+            let key = k.trim().to_owned();
             let val = v.trim();
             let inner = val
                 .strip_prefix('(')
@@ -298,7 +299,7 @@ fn parse_idl_ext_attrs(raw: &str) -> Vec<IdlExtAttr> {
                 .unwrap_or(val);
             let args: Vec<String> = inner
                 .split(',')
-                .map(|x| x.trim().to_string())
+                .map(|x| x.trim().to_owned())
                 .filter(|x| !x.is_empty())
                 .collect();
             attrs.push(IdlExtAttr { name: key, args });
@@ -307,11 +308,11 @@ fn parse_idl_ext_attrs(raw: &str) -> Vec<IdlExtAttr> {
                 .split_once('(')
                 .map(|(k, _)| k.trim())
                 .unwrap_or(part.trim())
-                .to_string();
+                .to_owned();
             if !key.is_empty() {
                 attrs.push(IdlExtAttr {
                     name: key,
-                    args: Vec::new(),
+                    args: Vec::with_capacity(0),
                 });
             }
         }
@@ -366,7 +367,7 @@ fn parse_webidl(input: &str) -> Result<Vec<IngestedFact>, String> {
                 .unwrap_or(name_trimmed.len());
             let iface_name = &name_trimmed[..name_end];
             if !iface_name.is_empty() {
-                let mut exposed = Vec::new();
+                let mut exposed = Vec::with_capacity(2);
                 let mut status = "standard";
                 let mut cost_class = "webidl_interface";
                 for a in &pending_attrs {
@@ -379,7 +380,7 @@ fn parse_webidl(input: &str) -> Result<Vec<IngestedFact>, String> {
                         _ => {}
                     }
                 }
-                let id = format!("blink.idl.{}", to_snake_case(iface_name));
+                let mut id = String::with_capacity(iface_name.len() + 16); let _ = write!(id, "blink.idl.{}", to_snake_case(iface_name));
                 out.push(make_fact(id, status, "WebIDL-2", exposed, cost_class));
                 pending_attrs.clear();
                 // Skip to end of statement (`;` or `{ ... }`)
@@ -474,10 +475,10 @@ fn parse_css_json5(input: &str) -> Result<Vec<IngestedFact>, String> {
             "CSS-2"
         };
         out.push(make_fact(
-            format!("blink.css.{prop}"),
+            { let mut id = String::with_capacity(prop.len() + 10); let _ = write!(id, "blink.css.{prop}"); id },
             status,
             since,
-            vec!["Window".to_string()],
+            vec!["Window".to_owned()],
             cost_class,
         ));
     }
@@ -529,7 +530,7 @@ fn parse_pdl(input: &str) -> Result<Vec<IngestedFact>, String> {
         if let Some(rest) = line.strip_prefix("domain ") {
             let name = rest.split_whitespace().next().unwrap_or("");
             if !name.is_empty() {
-                current_domain = Some(name.to_string());
+                current_domain = Some(name.to_owned());
                 domain_exp = pending_exp || inline_exp;
                 domain_dep = pending_dep || inline_dep;
                 pending_exp = false;
@@ -553,10 +554,10 @@ fn parse_pdl(input: &str) -> Result<Vec<IngestedFact>, String> {
                     "standard"
                 };
                 out.push(make_fact(
-                    format!("cdp.{}.{}", to_snake_case(dom), to_snake_case(name)),
+                    { let mut id = String::with_capacity(dom.len() + name.len() + 8); let _ = write!(id, "cdp.{}.{}", to_snake_case(dom), to_snake_case(name)); id },
                     status,
                     "CDP-1.3",
-                    vec!["Browser".to_string()],
+                    vec!["Browser".to_owned()],
                     "cdp_command",
                 ));
             }
@@ -580,10 +581,10 @@ fn parse_pdl(input: &str) -> Result<Vec<IngestedFact>, String> {
                     "standard"
                 };
                 out.push(make_fact(
-                    format!("cdp.{}.{}", to_snake_case(dom), to_snake_case(name)),
+                    { let mut id = String::with_capacity(dom.len() + name.len() + 8); let _ = write!(id, "cdp.{}.{}", to_snake_case(dom), to_snake_case(name)); id },
                     status,
                     "CDP-1.3",
-                    vec!["Browser".to_string()],
+                    vec!["Browser".to_owned()],
                     "cdp_event",
                 ));
             }
@@ -608,7 +609,7 @@ pub fn ingest_spec(kind: SpecKind, input: &str) -> Result<Vec<IngestedFact>, Str
     };
     let mut map: BTreeMap<String, IngestedFact> = BTreeMap::new();
     for fact in raw {
-        map.insert(fact.id.clone(), fact);
+        map.insert(fact.id.to_owned(), fact);
     }
     Ok(map.into_values().collect())
 }

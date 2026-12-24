@@ -145,9 +145,9 @@ impl<'a> JsonParser<'a> {
                         self.skip_ws();
                         if self.b.get(self.i) == Some(&b']') {
                             self.i += 1;
-                            JsonVal::Arr(Vec::new())
+                            JsonVal::Arr(Vec::with_capacity(0))
                         } else {
-                            stack.push(Frame::Arr(Vec::new()));
+                            stack.push(Frame::Arr(Vec::with_capacity(4)));
                             continue;
                         }
                     }
@@ -159,7 +159,7 @@ impl<'a> JsonParser<'a> {
                         self.skip_ws();
                         if self.b.get(self.i) == Some(&b'}') {
                             self.i += 1;
-                            JsonVal::Obj(Vec::new())
+                            JsonVal::Obj(Vec::with_capacity(0))
                         } else {
                             let k = self.parse_str()?;
                             self.skip_ws();
@@ -167,7 +167,7 @@ impl<'a> JsonParser<'a> {
                                 return Err("expected ':' in JSON object".into());
                             }
                             self.i += 1;
-                            stack.push(Frame::Obj { entries: Vec::new(), key: k });
+                            stack.push(Frame::Obj { entries: Vec::with_capacity(4), key: k });
                             continue;
                         }
                     }
@@ -1226,7 +1226,7 @@ fn find_chrome_binary() -> Result<String, String> {
         "/usr/bin/chromium-browser",
     ] {
         if Path::new(cand).exists() {
-            return Ok(cand.to_string());
+            return Ok(cand.to_owned());
         }
     }
     Err("No headless Chrome/Chromium binary found in /usr/bin".into())
@@ -1237,7 +1237,9 @@ fn http_get_json_list(port: u16) -> Result<String, String> {
     while Instant::now() < deadline {
         if let Ok(mut stream) = TcpStream::connect(("127.0.0.1", port)) {
             let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-            let req = format!("GET /json/list HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+            use std::fmt::Write as _;
+        let mut req = String::with_capacity(80);
+        let _ = write!(req, "GET /json/list HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
             if stream.write_all(req.as_bytes()).is_ok() {
                 let mut buf = Vec::with_capacity(4096);
                 let mut tmp = [0u8; 2048];
@@ -1284,7 +1286,7 @@ fn http_get_json_list(port: u16) -> Result<String, String> {
                                     if let Some(ws) =
                                         t.get("webSocketDebuggerUrl").and_then(|v| v.as_str())
                                     {
-                                        return Ok(ws.to_string());
+                                        return Ok(ws.to_owned());
                                     }
                                 }
                             }
@@ -1307,7 +1309,7 @@ fn metrics_map(cdp: &mut WsCdpClient) -> Result<BTreeMap<String, f64>, String> {
                 m.get("name").and_then(|x| x.as_str()),
                 m.get("value").and_then(|x| x.as_f64()),
             ) {
-                map.insert(k.to_string(), v);
+                map.insert(k.to_owned(), v);
             }
         }
     }
@@ -1583,7 +1585,7 @@ pub fn run_cdp_workop_profile(
                                 if let Some(cnt) = skia_hist.get_mut(m) {
                                     *cnt += 1;
                                 } else {
-                                    skia_hist.insert(m.to_string(), 1);
+                                    skia_hist.insert(m.to_owned(), 1);
                                 }
                             }
                         }

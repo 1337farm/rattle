@@ -2399,7 +2399,6 @@ fn test_wave125_json_parser_iterative_edge_cases() {
     for bad in ["[1,]", "{\"a\":1,}", "[1", "{\"a\":1", "{\"a\" 1}", "tru", "nul"] {
         assert!(parse_json(bad).is_err(), "expected error for: {bad}");
     }
-}
 
 #[test]
 fn test_wave126_registry_rejects_bad_axis_hash_and_severity() {
@@ -2590,7 +2589,6 @@ function good(url) {
 @keyframes slide {
   from { left: 0px; width: 10px; }
   to { left: 100px; width: 20px; }
-}
 "#,
         "bad.css",
         &mut css_bad,
@@ -2612,7 +2610,6 @@ function good(url) {
 @keyframes fade {
   from { opacity: 0; transform: translateX(0); }
   to { opacity: 1; transform: translateX(10px); }
-}
 "#,
         "good.css",
         &mut css_clean,
@@ -3060,4 +3057,23 @@ fn regression_fdiv_const_local_exact_pow2_full_module_default_mode() {
     let after_prof = profile_wasm_bytes(&out).expect("after profile");
     assert_eq!(after_prof.f32_div_ops, 0);
     assert_eq!(after_prof.f32_div_const_local_sites, 0);
+fn test_count_hot_rust_allocs_skips_inline_map_err_and_ok_or_else() {
+    use super::build_op::BuildOpReport;
+    use super::build_op_ext::analyze_rust_build_op;
+
+    let mut rep = BuildOpReport::default();
+    analyze_rust_build_op(
+        "fn parse(items: &[&str]) -> Result<Vec<f64>, String> {\n\
+           let mut out = Vec::with_capacity(items.len());\n\
+           for s in items {\n\
+             let n = s.parse::<f64>().map_err(|_| format!(\"bad {s}\"))?;\n\
+             let v = Some(n).ok_or_else(|| \"none\".to_string())?;\n\
+             out.push(v);\n\
+           }\n\
+           Ok(out)\n\
+         }\n",
+        "inline_err.rs",
+        &mut rep,
+    );
+    assert_eq!(rep.summary.rust_alloc_in_loops, 0, "inline .map_err/.ok_or_else cold closures must not trigger");
 }

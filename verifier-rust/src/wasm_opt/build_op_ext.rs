@@ -10,6 +10,7 @@
 // All frontends emit into the shared BuildOpReport and reuse the iterative
 // Tarjan SCC call-graph analyzer from build_op.rs. Zero `.unwrap()`.
 
+use std::fmt::Write as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::build_op::{analyze_call_graph, BuildOpDiagnostic, BuildOpReport, BuildOpSeverity};
@@ -219,8 +220,16 @@ fn count_hot_rust_allocs(lbody: &str) -> u64 {
         {
             continue;
         }
+        // Only inspect the hot prefix before inline cold error-formatting closures.
+        let hot = t
+            .split(".map_err(")
+            .next()
+            .unwrap_or(t)
+            .split(".ok_or_else(")
+            .next()
+            .unwrap_or(t);
         for pat in ["Vec::new", "String::from(", ".to_string(", ".clone(", "format!(", "Box::new"] {
-            if t.contains(pat) {
+            if hot.contains(pat) {
                 count += 1;
             }
         }
@@ -384,7 +393,7 @@ pub fn scan_js_extra_facts(masked: &str, label: &str, report: &mut BuildOpReport
         report.push_diag(BuildOpDiagnostic {
             code: "CHROME_ONLY_API",
             severity: BuildOpSeverity::Info,
-            target: label.to_string(),
+            target: label.to_owned(),
             measured,
             remediation: "Guard Chromium-only APIs with feature detection and document non-standard fallback behavior for cross-browser portability.".into(),
         });
@@ -392,12 +401,16 @@ pub fn scan_js_extra_facts(masked: &str, label: &str, report: &mut BuildOpReport
     for sym in NODE_SYNC_IO_IN_LOOP {
         if contains_tok(masked, sym) {
             report.summary.node_sync_io += 1;
+            let mut measured = String::with_capacity(sym.len() + 8);
+            let _ = write!(measured, "api={sym}");
+            let mut remediation = String::with_capacity(sym.len() + 104);
+            let _ = write!(remediation, "Replace synchronous `{sym}` with async fs/promises or worker-thread I/O to avoid blocking the Node.js event loop.");
             report.push_diag(BuildOpDiagnostic {
                 code: "NODE_SYNC_IO",
                 severity: BuildOpSeverity::Warn,
-                target: label.to_string(),
-                measured: format!("api={sym}"),
-                remediation: format!("Replace synchronous `{sym}` with async fs/promises or worker-thread I/O to avoid blocking the Node.js event loop."),
+                target: label.to_owned(),
+                measured,
+                remediation,
             });
         }
     }
@@ -409,7 +422,7 @@ pub fn scan_js_extra_facts(masked: &str, label: &str, report: &mut BuildOpReport
         report.push_diag(BuildOpDiagnostic {
             code: "JS_DYNAMIC_EVAL",
             severity: BuildOpSeverity::Warn,
-            target: label.to_string(),
+            target: label.to_owned(),
             measured: format!("sites={eval_hits}"),
             remediation: "Avoid `eval()` and `new Function()`; use explicit dispatch, JSON.parse, or precompiled modules for CSP and JIT safety.".into(),
         });
@@ -420,7 +433,7 @@ pub fn scan_js_extra_facts(masked: &str, label: &str, report: &mut BuildOpReport
         report.push_diag(BuildOpDiagnostic {
             code: "JS_DOCUMENT_WRITE",
             severity: BuildOpSeverity::Warn,
-            target: label.to_string(),
+            target: label.to_owned(),
             measured: "api=document.write".into(),
             remediation: "Replace `document.write()`/`writeln()` with DOM node insertion (`appendChild`, `insertAdjacentHTML`) to avoid blocking the HTML parser.".into(),
         });
@@ -431,7 +444,7 @@ pub fn scan_js_extra_facts(masked: &str, label: &str, report: &mut BuildOpReport
         report.push_diag(BuildOpDiagnostic {
             code: "JS_SYNC_XHR",
             severity: BuildOpSeverity::Warn,
-            target: label.to_string(),
+            target: label.to_owned(),
             measured: "api=XMLHttpRequest.open(async=false)".into(),
             remediation: "Use asynchronous `fetch()` or async `XMLHttpRequest` (`async=true`) instead of synchronous main-thread XHR.".into(),
         });
@@ -607,7 +620,7 @@ fn analyze_brace_lang(
         report.push_diag(BuildOpDiagnostic {
             code: if is_rattle { "RATTLE_DIRECT_RECURSION" } else { "RUST_DIRECT_RECURSION" },
             severity: BuildOpSeverity::Warn,
-            target: format!("{label}::{}", funcs[idx].0),
+            target: { let mut t = String::with_capacity(label.len() + funcs[idx].0.len() + 2); let _ = write!(t, "{label}::{}", funcs[idx].0); t },
             measured: "direct_self_recursion=true".into(),
             remediation: "Convert self-recursion to an explicit bounded loop with a monotone termination measure or fixed-capacity stack.".into(),
         });
@@ -622,8 +635,8 @@ fn analyze_brace_lang(
         report.push_diag(BuildOpDiagnostic {
             code: if is_rattle { "RATTLE_MUTUAL_RECURSION" } else { "RUST_MUTUAL_RECURSION" },
             severity: BuildOpSeverity::Warn,
-            target: label.to_string(),
-            measured: format!("scc_size={} members=[{}]", scc.len(), members.join(", ")),
+            target: label.to_owned(),
+            measured: { let mut m = String::with_capacity(32); let _ = write!(m, "scc_size={} members=[{}]", scc.len(), members.join(", ")); m },
             remediation: "Break mutual recursion into a tagged state-machine loop with an explicit step budget.".into(),
         });
     }
@@ -730,7 +743,7 @@ fn analyze_brace_lang(
         report.push_diag(BuildOpDiagnostic {
             code: if is_rattle { "RATTLE_UNSAFE" } else { "RUST_UNSAFE" },
             severity: BuildOpSeverity::Info,
-            target: label.to_string(),
+            target: label.to_owned(),
             measured: format!("unsafe_occurrences={unsafe_count}"),
             remediation: if is_rattle {
                 "Verify every `unsafe` block discharges its Rattle/AnTT proof obligations."
@@ -743,7 +756,7 @@ fn analyze_brace_lang(
         report.push_diag(BuildOpDiagnostic {
             code: "RUST_PANIC_SITE",
             severity: BuildOpSeverity::Warn,
-            target: label.to_string(),
+            target: label.to_owned(),
             measured: format!("panic_sites={panic_count}"),
             remediation: "Replace `.unwrap()`/`.expect()`/`panic!()` in non-test code with typed `Result` propagation (`?`) or saturating bounds.".into(),
         });
@@ -752,7 +765,7 @@ fn analyze_brace_lang(
         report.push_diag(BuildOpDiagnostic {
             code: if is_rattle { "RATTLE_UNBOUNDED_LOOP" } else { "RUST_UNBOUNDED_LOOP" },
             severity: BuildOpSeverity::Error,
-            target: label.to_string(),
+            target: label.to_owned(),
             measured: format!("unbounded_loops={unbounded_loops}"),
             remediation: "Add a reachable `break`/`return` guarded by a monotone bound or replace the spin loop with event-driven signaling.".into(),
         });
@@ -761,7 +774,7 @@ fn analyze_brace_lang(
         report.push_diag(BuildOpDiagnostic {
             code: "RUST_ALLOC_IN_LOOP",
             severity: BuildOpSeverity::Warn,
-            target: label.to_string(),
+            target: label.to_owned(),
             measured: format!("alloc_sites={alloc_in_loops}"),
             remediation: "Hoist reusable buffers outside the loop and call `.clear()` or borrow slices instead of cloning/allocating per iteration.".into(),
         });
@@ -770,7 +783,7 @@ fn analyze_brace_lang(
         report.push_diag(BuildOpDiagnostic {
             code: "RUST_AWAIT_IN_LOOP",
             severity: BuildOpSeverity::Warn,
-            target: label.to_string(),
+            target: label.to_owned(),
             measured: format!("await_sites={await_in_loops}"),
             remediation: "Batch independent futures outside the loop rather than serializing `.await` calls per iteration.".into(),
         });
@@ -860,7 +873,7 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
         report.push_diag(BuildOpDiagnostic {
             code: "PY_DIRECT_RECURSION",
             severity: BuildOpSeverity::Warn,
-            target: format!("{label}::{}", funcs[idx].0),
+            target: { let mut t = String::with_capacity(label.len() + funcs[idx].0.len() + 2); let _ = write!(t, "{label}::{}", funcs[idx].0); t },
             measured: "direct_self_recursion=true".into(),
             remediation: "Convert recursion to an explicit iterative loop/stack to avoid Python's recursion limit and per-frame overhead.".into(),
         });
@@ -871,8 +884,8 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
         report.push_diag(BuildOpDiagnostic {
             code: "PY_MUTUAL_RECURSION",
             severity: BuildOpSeverity::Warn,
-            target: label.to_string(),
-            measured: format!("scc_size={} members=[{}]", scc.len(), members.join(", ")),
+            target: label.to_owned(),
+            measured: { let mut m = String::with_capacity(32); let _ = write!(m, "scc_size={} members=[{}]", scc.len(), members.join(", ")); m },
             remediation: "Replace mutually recursive Python functions with an explicit worklist loop.".into(),
         });
     }
@@ -921,7 +934,7 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
         report.push_diag(BuildOpDiagnostic {
             code: "PY_UNBOUNDED_LOOP",
             severity: BuildOpSeverity::Error,
-            target: label.to_string(),
+            target: label.to_owned(),
             measured: format!("unbounded_while_true={unbounded}"),
             remediation: "Add a reachable `break`, `return`, or bounded iteration count to `while True:`.".into(),
         });
@@ -930,7 +943,7 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
         report.push_diag(BuildOpDiagnostic {
             code: "PY_DYNAMIC_EVAL",
             severity: BuildOpSeverity::Warn,
-            target: label.to_string(),
+            target: label.to_owned(),
             measured: format!("eval_exec_sites={dyn_eval}"),
             remediation: "Remove dynamic `eval()`/`exec()` in favor of explicit dispatch or `ast.literal_eval()`.".into(),
         });
@@ -939,7 +952,7 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
         report.push_diag(BuildOpDiagnostic {
             code: "PY_BLOCKING_IN_LOOP",
             severity: BuildOpSeverity::Warn,
-            target: label.to_string(),
+            target: label.to_owned(),
             measured: format!("blocking_sites={block_in_loop}"),
             remediation: "Hoist repeated file/subprocess/sleep operations outside hot loops or batch work.".into(),
         });
@@ -994,7 +1007,7 @@ pub fn analyze_css_build_op(src: &str, label: &str, report: &mut BuildOpReport) 
         report.push_diag(BuildOpDiagnostic {
             code: "CSS_IMPORT_WATERFALL",
             severity: BuildOpSeverity::Warn,
-            target: label.to_string(),
+            target: label.to_owned(),
             measured: "rule=@import".into(),
             remediation: "Replace CSS `@import` with parallel `<link rel=\"stylesheet\">` tags or bundled CSS to eliminate render-blocking waterfalls.".into(),
         });
@@ -1011,7 +1024,7 @@ pub fn analyze_css_build_op(src: &str, label: &str, report: &mut BuildOpReport) 
         report.push_diag(BuildOpDiagnostic {
             code: "CSS_TRANSITION_ALL",
             severity: BuildOpSeverity::Warn,
-            target: label.to_string(),
+            target: label.to_owned(),
             measured: "property=transition:all".into(),
             remediation: "List explicit compositor-friendly properties (`transform`, `opacity`) instead of `transition: all`.".into(),
         });
@@ -1075,7 +1088,7 @@ pub fn analyze_css_build_op(src: &str, label: &str, report: &mut BuildOpReport) 
         report.push_diag(BuildOpDiagnostic {
             code: "CSS_LAYOUT_ANIMATION",
             severity: BuildOpSeverity::Warn,
-            target: label.to_string(),
+            target: label.to_owned(),
             measured: format!("props={}", props.join(",")),
             remediation: "Animate compositor-only `transform`/`opacity` inside `@keyframes` instead of layout-triggering box properties.".into(),
         });
@@ -1114,7 +1127,7 @@ pub fn analyze_html_build_op(src: &str, label: &str, report: &mut BuildOpReport)
                         report.push_diag(BuildOpDiagnostic {
                             code: "HTML_BLOCKING_SCRIPT",
                             severity: BuildOpSeverity::Warn,
-                            target: label.to_string(),
+                            target: label.to_owned(),
                             measured: "tag=<script src=...> in <head>".into(),
                             remediation: "Add `defer`, `async`, or `type=\"module\"` to `<script src=...>` tags in `<head>` to avoid blocking initial HTML parsing.".into(),
                         });
@@ -1156,13 +1169,14 @@ pub fn analyze_html_build_op(src: &str, label: &str, report: &mut BuildOpReport)
         report.push_diag(BuildOpDiagnostic {
             code: "HTML_INLINE_EVENT_HANDLER",
             severity: BuildOpSeverity::Warn,
-            target: label.to_string(),
+            target: label.to_owned(),
             measured: format!("handlers={inline_events}"),
             remediation: "Bind DOM events via `addEventListener()` in JS modules instead of inline `on*=` attributes for strict CSP compatibility.".into(),
         });
     }
 
     // Forward inline <style> blocks to CSS analyzer
+    let mut sub_label = String::with_capacity(label.len() + 16);
     let mut spos = 0usize;
     let mut sidx = 0usize;
     while let Some(rel_open) = lower[spos..].find("<style") {
@@ -1175,7 +1189,9 @@ pub fn analyze_html_build_op(src: &str, label: &str, report: &mut BuildOpReport)
             break;
         };
         let body_end = body_start + rel_close;
-        analyze_css_build_op(&src[body_start..body_end], &format!("{label}#style[{sidx}]"), report);
+        sub_label.clear();
+        let _ = write!(sub_label, "{label}#style[{sidx}]");
+        analyze_css_build_op(&src[body_start..body_end], &sub_label, report);
         sidx += 1;
         spos = body_end + "</style>".len();
     }
@@ -1197,9 +1213,11 @@ pub fn analyze_html_build_op(src: &str, label: &str, report: &mut BuildOpReport)
         let is_data = open_tag.contains("application/json")
             || open_tag.contains("application/ld+json");
         if !open_tag.contains("src=") && !is_data {
+            sub_label.clear();
+            let _ = write!(sub_label, "{label}#script[{idx}]");
             super::build_op::analyze_js_build_op(
                 &src[body_start..body_end],
-                &format!("{label}#script[{idx}]"),
+                &sub_label,
                 report,
             );
         }
