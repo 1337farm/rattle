@@ -22,18 +22,18 @@
       "raw_sha256": "fee709f548ae9f91a1aece91ac23fb0c078ba56d6b24e6996354ea33b17d0491",
       "ingested": {
         "fact_count": 837,
-        "output_sha256": "20809cfa25149214142f0ef76d864f09363a21a4f95c3a4d3ef2bbfdba0b923e",
+        "output_sha256": "ba3565814f71f1b72c9311dad1029ba7b4b53f1d2e5f6fc2f604500e6ff46529",
         "by_status": {
           "experimental": 84,
           "standard": 753
         },
         "by_cost_class": {
-          "compositor_thread": 12,
-          "forced_reflow": 161,
-          "paint_invalidation": 99,
-          "unspecified": 565
+          "compositor_thread": 21,
+          "forced_reflow": 174,
+          "paint_invalidation": 117,
+          "unspecified": 525
         },
-        "cost_class_precedence": "compositable/compositor -> invalidate:layout -> invalidate:paint/visual-overflow/border-visual/color/text-decoration -> invalidate:compositing -> unspecified (layout_dependent excluded)"
+        "cost_class_precedence": "compositable/compositor -> invalidate:{layout,reshape,inset,scrollbar-style} -> invalidate:{paint,visual-overflow,border-visual,color,text-decoration,border-outline-visited-color,outline,background-color,box-paint-property,accent-color,clip,filter-data,z-index} -> invalidate:{compositing,transform-other,transform-data,has-transform} -> unspecified (layout_dependent excluded)"
       }
     },
     "cdp_browser_protocol_pdl": {

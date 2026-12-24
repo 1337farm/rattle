@@ -14,7 +14,7 @@
 | Flag | Source Format | Emitted Fact ID Prefix | Extracted Metadata |
 | --- | --- | --- | --- |
 | `idl` | Blink WebIDL (`.idl`) | `blink.idl.<snake_name>` | `[Exposed=...]`, `[RuntimeEnabled=...]` (`experimental`), `[CEReactions]`, `[AllowShared]`, `[Transferable]`, comment stripping |
-| `css-json5` | Blink `css_properties.json5` | `blink.css.<snake_name>` | `forced_reflow` (`layout_trigger`/`layout_dependent`), `paint_invalidation` (`paint_trigger`/`paint_only`), `compositor_thread` (`compositor_only`/`is_compositable`), `runtime_flag`, trailing-comma & comment stripping |
+| `css-json5` | Blink `css_properties.json5` | `blink.css.<snake_name>` | Precedence (matches `WorkOp.antt::css_cost_rank_v2` & `computed_style.cc`): `compositor_thread` (`compositor_only`/`compositor`/`is_compositable`/`compositable`) → `forced_reflow` (`layout_trigger`/`invalidate:{layout,reshape,inset,scrollbar-style}`) → `paint_invalidation` (`paint_trigger`/`paint_only`/`invalidate:{paint,visual-overflow,border-visual,color,text-decoration,border-outline-visited-color,outline,background-color,box-paint-property,accent-color,clip,filter-data,z-index}`) → `compositor_thread` (`invalidate:{compositing,transform-other,transform-data,has-transform}`) → `unspecified` (`layout_dependent` excluded); JSON5 key quoting, trailing-comma & comment stripping |
 | `pdl` | CDP `.pdl` (`browser_protocol.pdl`, `js_protocol.pdl`) | `cdp.<domain>.<member>` | Domain inheritance, `deprecated > experimental > standard` precedence, acronym-aware `to_snake_case` |
 
 ## Commands

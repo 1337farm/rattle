@@ -35,17 +35,19 @@ pub fn status_precedence(is_deprecated: bool, is_experimental: bool) -> u8 {
     }
 }
 
-/// CSS property cost classification lattice:
-/// 3 = forced_reflow (layout_trigger), 2 = paint_invalidation, 1 = compositor_thread.
-pub fn classify_css_cost(layout_trigger: bool, paint_trigger: bool, compositor_only: bool) -> u8 {
-    if layout_trigger {
+/// CSS property cost classification lattice (Wave 141/143 `css_cost_rank_v2`):
+/// 1 = compositor_thread, 3 = forced_reflow, 2 = paint_invalidation, 0 = unspecified.
+pub fn classify_css_cost(layout_trigger: bool, paint_trigger: bool, compositor_only: bool, inv_compositing: bool) -> u8 {
+    if compositor_only {
+        1
+    } else if layout_trigger {
         3
     } else if paint_trigger {
         2
-    } else if compositor_only {
+    } else if inv_compositing {
         1
     } else {
-        2
+        0
     }
 }
 

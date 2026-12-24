@@ -530,6 +530,9 @@ fn parse_css_json5(input: &str) -> Result<Vec<IngestedFact>, String> {
         } else if jbool(entry, "layout_trigger")
             || explicit_cost == Some("forced_reflow")
             || has_inv("layout")
+            || has_inv("reshape")
+            || has_inv("inset")
+            || has_inv("scrollbar-style")
         {
             "forced_reflow"
         } else if jbool(entry, "paint_trigger")
@@ -540,9 +543,21 @@ fn parse_css_json5(input: &str) -> Result<Vec<IngestedFact>, String> {
             || has_inv("border-visual")
             || has_inv("color")
             || has_inv("text-decoration")
+            || has_inv("border-outline-visited-color")
+            || has_inv("outline")
+            || has_inv("background-color")
+            || has_inv("box-paint-property")
+            || has_inv("accent-color")
+            || has_inv("clip")
+            || has_inv("filter-data")
+            || has_inv("z-index")
         {
             "paint_invalidation"
-        } else if has_inv("compositing") {
+        } else if has_inv("compositing")
+            || has_inv("transform-other")
+            || has_inv("transform-data")
+            || has_inv("has-transform")
+        {
             "compositor_thread"
         } else {
             "unspecified"
