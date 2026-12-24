@@ -89,6 +89,24 @@
       "raw_sha256": "5349d2865a963d5231ce5205f83b68c1ba5703e4a7f2ed86dfd4960b8a71ba53",
       "output_sha256": "9794bba96dce355326d925a37476626e17222681346c62d79e3fdce005745829",
       "fact_count": 1324
+    },
+    "webkit-css.spec.json": {
+      "source_url": "https://raw.githubusercontent.com/WebKit/WebKit/main/Source/WebCore/css/CSSProperties.json",
+      "raw_sha256": "0179e3382b3b4db226b95768a0c01237f86ffba47867cdd5094bf7509a071ad7",
+      "output_sha256": "0d27c97c9719020ba0007332a5b6f0c3179bdc1a171a9b6e53659a367b476130",
+      "fact_count": 676
+    },
+    "gecko-longhands.spec.json": {
+      "source_url": "https://raw.githubusercontent.com/mozilla-firefox/firefox/main/servo/components/style/properties/longhands.toml",
+      "raw_sha256": "308c7e07d2956889ff5fff9d3d18b5870624e667e8a290c21c01f516478df48f",
+      "output_sha256": "f97889148ba9386c7d4d2203fc149626b9681f3a7d5890b5c07aa2c8569329e9",
+      "fact_count": 437
+    },
+    "gecko-shorthands.spec.json": {
+      "source_url": "https://raw.githubusercontent.com/mozilla-firefox/firefox/main/servo/components/style/properties/shorthands.toml",
+      "raw_sha256": "7323abed86d6c25c7a08bb6f02579eded3b60e12c0fd5d6cc9a6f961bbb747b2",
+      "output_sha256": "7228dab0f2c244d54464804d31fd0a1f0053ec41844bb94e44d7de1c507829cb",
+      "fact_count": 94
     }
   }
 }

@@ -1,0 +1,756 @@
+{
+  "facts": [
+    {
+      "id": "gecko.css.animation",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "edc7e6d86e44e823"
+    },
+    {
+      "id": "gecko.css.animation_range",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "40869f950e3ebc95"
+    },
+    {
+      "id": "gecko.css.background",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "c07fdfc2df3a3603"
+    },
+    {
+      "id": "gecko.css.background_position",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "300268979bc7a2ff"
+    },
+    {
+      "id": "gecko.css.border",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "6d1632f85a43bc11"
+    },
+    {
+      "id": "gecko.css.border_block",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "29a40621e367bbe7"
+    },
+    {
+      "id": "gecko.css.border_block_color",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "3c283162dbdfb93b"
+    },
+    {
+      "id": "gecko.css.border_block_end",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "8a385f0353464f69"
+    },
+    {
+      "id": "gecko.css.border_block_start",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "72f46645ee70ac6a"
+    },
+    {
+      "id": "gecko.css.border_block_style",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "07bd250b2c46ee11"
+    },
+    {
+      "id": "gecko.css.border_block_width",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "633345a14609db66"
+    },
+    {
+      "id": "gecko.css.border_bottom",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "40fb9f31d30916bd"
+    },
+    {
+      "id": "gecko.css.border_color",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "289b81dccf656b29"
+    },
+    {
+      "id": "gecko.css.border_image",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "8f4bc67c72c20d1b"
+    },
+    {
+      "id": "gecko.css.border_inline",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "d5ca432e5090911b"
+    },
+    {
+      "id": "gecko.css.border_inline_color",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "cd7d58b6166ce3ff"
+    },
+    {
+      "id": "gecko.css.border_inline_end",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "1c5fea9ae8f9c41d"
+    },
+    {
+      "id": "gecko.css.border_inline_start",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "95a8482614382cb6"
+    },
+    {
+      "id": "gecko.css.border_inline_style",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "5199084afb0dcf25"
+    },
+    {
+      "id": "gecko.css.border_inline_width",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "29cd843a9397506a"
+    },
+    {
+      "id": "gecko.css.border_left",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "838de699ddcb5e37"
+    },
+    {
+      "id": "gecko.css.border_radius",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "ea4e6895c1b515d6"
+    },
+    {
+      "id": "gecko.css.border_right",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "c27caf144a21809a"
+    },
+    {
+      "id": "gecko.css.border_style",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "3c0ce7e5ea1d8ec3"
+    },
+    {
+      "id": "gecko.css.border_top",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "3ce0b7c1aac440f5"
+    },
+    {
+      "id": "gecko.css.border_width",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "2b6b2362a606d610"
+    },
+    {
+      "id": "gecko.css.column_rule",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "fe41c0d4db35bc2e"
+    },
+    {
+      "id": "gecko.css.columns",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "eed908a9252e6108"
+    },
+    {
+      "id": "gecko.css.contain_intrinsic_size",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "405ae4c9df62f50b"
+    },
+    {
+      "id": "gecko.css.container",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "f7d66c10da6a8e0c"
+    },
+    {
+      "id": "gecko.css.corner_block_end_shape",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "94d57a3710b87caa"
+    },
+    {
+      "id": "gecko.css.corner_block_start_shape",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "12c221a2cc910f1d"
+    },
+    {
+      "id": "gecko.css.corner_bottom_shape",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "3a40cc7b1cf27c74"
+    },
+    {
+      "id": "gecko.css.corner_inline_end_shape",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "d2bb1860a7d2c288"
+    },
+    {
+      "id": "gecko.css.corner_inline_start_shape",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "31197c5cbedcbd0f"
+    },
+    {
+      "id": "gecko.css.corner_left_shape",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "ca5234154115dede"
+    },
+    {
+      "id": "gecko.css.corner_right_shape",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "260e502ce87320f5"
+    },
+    {
+      "id": "gecko.css.corner_shape",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "2ae7b34cf892b1a6"
+    },
+    {
+      "id": "gecko.css.corner_top_shape",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "def86d59b2b95932"
+    },
+    {
+      "id": "gecko.css.flex",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "5182447412652fc2"
+    },
+    {
+      "id": "gecko.css.flex_flow",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "8ef31dc020517625"
+    },
+    {
+      "id": "gecko.css.font",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "d5d637238ea87ff4"
+    },
+    {
+      "id": "gecko.css.font_synthesis",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "a365bf5daa9d9f23"
+    },
+    {
+      "id": "gecko.css.font_variant",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "122eead9707f3d86"
+    },
+    {
+      "id": "gecko.css.gap",
+      "status": "alias",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "8a084cbc4469ebb8"
+    },
+    {
+      "id": "gecko.css.grid",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "f94b20cd7056c86f"
+    },
+    {
+      "id": "gecko.css.grid_area",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "8d8c8a516a9af429"
+    },
+    {
+      "id": "gecko.css.grid_column",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "231ff29fabec9e8c"
+    },
+    {
+      "id": "gecko.css.grid_row",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "eef42afd46e39c2e"
+    },
+    {
+      "id": "gecko.css.grid_template",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "b540a39ba60adfd8"
+    },
+    {
+      "id": "gecko.css.inset",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "61d8b947e828253e"
+    },
+    {
+      "id": "gecko.css.inset_block",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "c5c91524f6513c40"
+    },
+    {
+      "id": "gecko.css.inset_inline",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "30766d2aedd75f22"
+    },
+    {
+      "id": "gecko.css.list_style",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "5d5c2389d79373c9"
+    },
+    {
+      "id": "gecko.css.margin",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "c20690d14c0a755d"
+    },
+    {
+      "id": "gecko.css.margin_block",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "8987a888e9b3b4ab"
+    },
+    {
+      "id": "gecko.css.margin_inline",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "ad89c6750bcc8b17"
+    },
+    {
+      "id": "gecko.css.marker",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "72e011d15c03bcc1"
+    },
+    {
+      "id": "gecko.css.mask",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "815e7bc09d78cab7"
+    },
+    {
+      "id": "gecko.css.mask_position",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "1a8db04b501b05c3"
+    },
+    {
+      "id": "gecko.css.moz_appearance",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "87497c0593f7a590"
+    },
+    {
+      "id": "gecko.css.offset",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "662c22bfeab5e04a"
+    },
+    {
+      "id": "gecko.css.outline",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "d114b3672b692623"
+    },
+    {
+      "id": "gecko.css.overflow",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "7de544d3c2dca68d"
+    },
+    {
+      "id": "gecko.css.overscroll_behavior",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "dd8894b69d090beb"
+    },
+    {
+      "id": "gecko.css.padding",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "a854a9876991a5ae"
+    },
+    {
+      "id": "gecko.css.padding_block",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "81f03802493ee650"
+    },
+    {
+      "id": "gecko.css.padding_inline",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "e5fb3c0adc2e0ad2"
+    },
+    {
+      "id": "gecko.css.page_break_after",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "6dc1f27cdb92189d"
+    },
+    {
+      "id": "gecko.css.page_break_before",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "4c446ddde461a778"
+    },
+    {
+      "id": "gecko.css.page_break_inside",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "70639f99e959f96d"
+    },
+    {
+      "id": "gecko.css.place_content",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "379a41839bdb1fa6"
+    },
+    {
+      "id": "gecko.css.place_items",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "cff060e67e7d8015"
+    },
+    {
+      "id": "gecko.css.place_self",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "15f9e997864b8ea5"
+    },
+    {
+      "id": "gecko.css.position_try",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "59956a93998df9c4"
+    },
+    {
+      "id": "gecko.css.scroll_margin",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "76379e748866419c"
+    },
+    {
+      "id": "gecko.css.scroll_margin_block",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "c67c2fd37ecaaa3e"
+    },
+    {
+      "id": "gecko.css.scroll_margin_inline",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "459c69f1f8eb3e4a"
+    },
+    {
+      "id": "gecko.css.scroll_padding",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "35d0a643e255ff3d"
+    },
+    {
+      "id": "gecko.css.scroll_padding_block",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "78af19cfd94696e3"
+    },
+    {
+      "id": "gecko.css.scroll_padding_inline",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "4b4f867d7994d779"
+    },
+    {
+      "id": "gecko.css.scroll_timeline",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "0cdfb82e48870645"
+    },
+    {
+      "id": "gecko.css.text_box",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "071e6fc970992370"
+    },
+    {
+      "id": "gecko.css.text_decoration",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "babd5e77106a9553"
+    },
+    {
+      "id": "gecko.css.text_emphasis",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "6c8c34fa4b6ec7db"
+    },
+    {
+      "id": "gecko.css.text_wrap",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "c293198042472ae5"
+    },
+    {
+      "id": "gecko.css.transition",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "cbf1f599275df142"
+    },
+    {
+      "id": "gecko.css.vertical_align",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "617c4b635c698d47"
+    },
+    {
+      "id": "gecko.css.view_timeline",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "63808eb65cce32e1"
+    },
+    {
+      "id": "gecko.css.webkit_line_clamp",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "0f05f5881634db4a"
+    },
+    {
+      "id": "gecko.css.webkit_perspective",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "f0ecee31ff4c9a96"
+    },
+    {
+      "id": "gecko.css.webkit_text_stroke",
+      "status": "standard",
+      "since": "Gecko-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "9ebba8aea43db6bc"
+    },
+    {
+      "id": "gecko.css.webkit_transform",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "42c6c309779f5204"
+    },
+    {
+      "id": "gecko.css.white_space",
+      "status": "standard",
+      "since": "Gecko+Servo-Stylo",
+      "exposed_in": ["Gecko"],
+      "cost_class": "unspecified",
+      "semantic_hash": "e82aa831a49d3001"
+    }
+  ]
+}

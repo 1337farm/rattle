@@ -3834,3 +3834,50 @@ fn test_wave151_at_rule_names_and_webref_css_ingest() {
     assert_eq!(w_by_id("css.fn.color_mix"), Some(("standard", "css_function")));
     assert_eq!(w_by_id("css.sel.has"), Some(("standard", "css_selector")));
 }
+
+#[test]
+fn test_wave152_webkit_css_and_gecko_stylo_toml_ingest() {
+    use super::spec_ingest::{ingest_spec, SpecKind};
+
+    let wk_json = r#"{
+        "properties": {
+            "accent-color": { "status": "supported" },
+            "-webkit-mask-position-x": { "status": { "status": "non-standard", "comment": "internal" } },
+            "block-step": { "status": "in development" }
+        },
+        "descriptors": {
+            "@font-face": {
+                "font-display": { "status": "supported" }
+            }
+        }
+    }"#;
+    let wk = ingest_spec(SpecKind::WebkitCssJson, wk_json).expect("webkit parse");
+    let wk_by = |k: &str| wk.iter().find(|f| f.id == k).map(|f| (f.status.as_str(), f.cost_class.as_str()));
+    assert_eq!(wk_by("webkit.css.accent_color"), Some(("standard", "webkit_property")));
+    assert_eq!(wk_by("webkit.css.webkit_mask_position_x"), Some(("non_standard", "webkit_property")));
+    assert_eq!(wk_by("webkit.css.block_step"), Some(("experimental", "webkit_property")));
+    assert_eq!(wk_by("webkit.css.descriptor.font_face.font_display"), Some(("standard", "forced_reflow")));
+
+    let gecko = r#"
+[display]
+engine = "gecko"
+affects = "layout"
+[display.keyword]
+values = "none block"
+
+[opacity]
+affects = "paint"
+
+[speak-as]
+affects = ""
+
+[scroll-margin]
+engine = "gecko"
+"#;
+    let gk = ingest_spec(SpecKind::GeckoStyloToml, gecko).expect("gecko toml parse");
+    let gk_by = |k: &str| gk.iter().find(|f| f.id == k).map(|f| (f.since.as_str(), f.cost_class.as_str()));
+    assert_eq!(gk_by("gecko.css.display"), Some(("Gecko-Stylo", "forced_reflow")));
+    assert_eq!(gk_by("gecko.css.opacity"), Some(("Gecko+Servo-Stylo", "paint_invalidation")));
+    assert_eq!(gk_by("gecko.css.speak_as"), Some(("Gecko+Servo-Stylo", "no_visual_diff")));
+    assert_eq!(gk_by("gecko.css.scroll_margin"), Some(("Gecko-Stylo", "no_visual_diff")));
+}

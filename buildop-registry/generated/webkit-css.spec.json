@@ -1,0 +1,5412 @@
+{
+  "facts": [
+    {
+      "id": "webkit.css.accent_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0451b72c88104020"
+    },
+    {
+      "id": "webkit.css.align_content",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8f8cd1649c0ec3fd"
+    },
+    {
+      "id": "webkit.css.align_items",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "aba5f753949dfdc8"
+    },
+    {
+      "id": "webkit.css.align_self",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "7cf820873279bba6"
+    },
+    {
+      "id": "webkit.css.alignment_baseline",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "7adc6ce5a967c62f"
+    },
+    {
+      "id": "webkit.css.all",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "76004e740041eb34"
+    },
+    {
+      "id": "webkit.css.anchor_name",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ed76799f32d0d12f"
+    },
+    {
+      "id": "webkit.css.anchor_scope",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "491a1e80676c4014"
+    },
+    {
+      "id": "webkit.css.animation",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "78892c39d17251ac"
+    },
+    {
+      "id": "webkit.css.animation_composition",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "954b1408f5f657e1"
+    },
+    {
+      "id": "webkit.css.animation_delay",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d61e0a0e982065a8"
+    },
+    {
+      "id": "webkit.css.animation_direction",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8522d407946790b2"
+    },
+    {
+      "id": "webkit.css.animation_duration",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e107fca3ffb0a7fd"
+    },
+    {
+      "id": "webkit.css.animation_fill_mode",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "5650325cb1db6716"
+    },
+    {
+      "id": "webkit.css.animation_iteration_count",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "c8076d2391611874"
+    },
+    {
+      "id": "webkit.css.animation_name",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "7c2b61cf7d7eeb7e"
+    },
+    {
+      "id": "webkit.css.animation_play_state",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d8f55e3196e6ebad"
+    },
+    {
+      "id": "webkit.css.animation_range",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "db56dc9a51ebfda6"
+    },
+    {
+      "id": "webkit.css.animation_range_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0d1eee0ec6b0c210"
+    },
+    {
+      "id": "webkit.css.animation_range_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "6ec66d6624aca215"
+    },
+    {
+      "id": "webkit.css.animation_timeline",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "57a388b091e75036"
+    },
+    {
+      "id": "webkit.css.animation_timing_function",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f4d98dc2c3d8de60"
+    },
+    {
+      "id": "webkit.css.animation_trigger",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "68ee3a44a6fe7163"
+    },
+    {
+      "id": "webkit.css.appearance",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "7cf29694a054bac9"
+    },
+    {
+      "id": "webkit.css.apple_color_filter",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "74f9e9d714730961"
+    },
+    {
+      "id": "webkit.css.apple_pay_button_style",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "eb2c10073f04fa1a"
+    },
+    {
+      "id": "webkit.css.apple_pay_button_type",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "767e13a3fb63b221"
+    },
+    {
+      "id": "webkit.css.apple_visual_effect",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "12b7225e70ab57d9"
+    },
+    {
+      "id": "webkit.css.aspect_ratio",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "7815b6c7ad3612aa"
+    },
+    {
+      "id": "webkit.css.backdrop_filter",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "a5ab91430082f617"
+    },
+    {
+      "id": "webkit.css.backface_visibility",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "eaf5177d0679e531"
+    },
+    {
+      "id": "webkit.css.background",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f9d34b4b8b6af9a2"
+    },
+    {
+      "id": "webkit.css.background_attachment",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "80ad5b774ec46eb2"
+    },
+    {
+      "id": "webkit.css.background_blend_mode",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0d104d2d9ea6c3c4"
+    },
+    {
+      "id": "webkit.css.background_clip",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f9b9ebe14e53b28d"
+    },
+    {
+      "id": "webkit.css.background_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3c10f17520b37ac2"
+    },
+    {
+      "id": "webkit.css.background_image",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "992a566c2450503c"
+    },
+    {
+      "id": "webkit.css.background_origin",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "17e5d49aeef0c739"
+    },
+    {
+      "id": "webkit.css.background_position",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "352a3eb53884e38c"
+    },
+    {
+      "id": "webkit.css.background_position_x",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "50c06abc36362b7f"
+    },
+    {
+      "id": "webkit.css.background_position_y",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f97b7dfda525a5b4"
+    },
+    {
+      "id": "webkit.css.background_repeat",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "bf85987b71700bcc"
+    },
+    {
+      "id": "webkit.css.background_size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "caf658b8ebfdf6ce"
+    },
+    {
+      "id": "webkit.css.baseline_shift",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d2faf25d9f10fcda"
+    },
+    {
+      "id": "webkit.css.baseline_source",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "083512f860510112"
+    },
+    {
+      "id": "webkit.css.block_ellipsis",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b97d237c8882d552"
+    },
+    {
+      "id": "webkit.css.block_size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "35ee4e70d9e315f9"
+    },
+    {
+      "id": "webkit.css.block_step",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "30a7628d1b6368c3"
+    },
+    {
+      "id": "webkit.css.block_step_align",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "344493e45ae890b5"
+    },
+    {
+      "id": "webkit.css.block_step_insert",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0e6254697cd59d4b"
+    },
+    {
+      "id": "webkit.css.block_step_round",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "c4935733e2e9731c"
+    },
+    {
+      "id": "webkit.css.block_step_size",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "597c96c1f4911c3f"
+    },
+    {
+      "id": "webkit.css.border",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "adb47df89cf27334"
+    },
+    {
+      "id": "webkit.css.border_block",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "9f10ce3362331ec2"
+    },
+    {
+      "id": "webkit.css.border_block_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b67f6ed547dbc1a2"
+    },
+    {
+      "id": "webkit.css.border_block_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d98a5eb08ae6792c"
+    },
+    {
+      "id": "webkit.css.border_block_end_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "c0071568b505d198"
+    },
+    {
+      "id": "webkit.css.border_block_end_radius",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "053d8ce97bab5b27"
+    },
+    {
+      "id": "webkit.css.border_block_end_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "db3c53bede9647ea"
+    },
+    {
+      "id": "webkit.css.border_block_end_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d064d4de5262a593"
+    },
+    {
+      "id": "webkit.css.border_block_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "756a78553cb0f709"
+    },
+    {
+      "id": "webkit.css.border_block_start_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d0169be7c5242df1"
+    },
+    {
+      "id": "webkit.css.border_block_start_radius",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "24d98e6bce965d10"
+    },
+    {
+      "id": "webkit.css.border_block_start_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "6de292d6dd24d5ef"
+    },
+    {
+      "id": "webkit.css.border_block_start_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e361b10f949a0d5e"
+    },
+    {
+      "id": "webkit.css.border_block_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "660463958fe9eaa0"
+    },
+    {
+      "id": "webkit.css.border_block_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b31784016127fba9"
+    },
+    {
+      "id": "webkit.css.border_bottom",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "a1564022052c5722"
+    },
+    {
+      "id": "webkit.css.border_bottom_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f7823cfa50924c42"
+    },
+    {
+      "id": "webkit.css.border_bottom_left_radius",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3989728120859e0d"
+    },
+    {
+      "id": "webkit.css.border_bottom_radius",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "43fd2c7363fe8675"
+    },
+    {
+      "id": "webkit.css.border_bottom_right_radius",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "1d2300b3dbe0d56e"
+    },
+    {
+      "id": "webkit.css.border_bottom_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "53638ff6639578c0"
+    },
+    {
+      "id": "webkit.css.border_bottom_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "6b0fee0d014efb49"
+    },
+    {
+      "id": "webkit.css.border_collapse",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "671e9cecafcf4c1e"
+    },
+    {
+      "id": "webkit.css.border_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "5ee7ac10d2f265c0"
+    },
+    {
+      "id": "webkit.css.border_end_end_radius",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "184dde391746eecb"
+    },
+    {
+      "id": "webkit.css.border_end_start_radius",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "036a4a96c87e732c"
+    },
+    {
+      "id": "webkit.css.border_image",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3abf2ef4e78ae48e"
+    },
+    {
+      "id": "webkit.css.border_image_outset",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b82a22cdbbb430a3"
+    },
+    {
+      "id": "webkit.css.border_image_repeat",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "7756ef7beb71a030"
+    },
+    {
+      "id": "webkit.css.border_image_slice",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "13ec67a32776bcb7"
+    },
+    {
+      "id": "webkit.css.border_image_source",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "692d6a0c6409fb06"
+    },
+    {
+      "id": "webkit.css.border_image_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "80cfc6c8196d7075"
+    },
+    {
+      "id": "webkit.css.border_inline",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "60e133c47b964d48"
+    },
+    {
+      "id": "webkit.css.border_inline_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "165969cfc03c0574"
+    },
+    {
+      "id": "webkit.css.border_inline_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "13b00e6f9bc9edaa"
+    },
+    {
+      "id": "webkit.css.border_inline_end_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "6b9195bbc6dde1aa"
+    },
+    {
+      "id": "webkit.css.border_inline_end_radius",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "356b2e7edccc5d4d"
+    },
+    {
+      "id": "webkit.css.border_inline_end_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "101317bb22874e58"
+    },
+    {
+      "id": "webkit.css.border_inline_end_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b1744c196750b521"
+    },
+    {
+      "id": "webkit.css.border_inline_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e0a56662bba40543"
+    },
+    {
+      "id": "webkit.css.border_inline_start_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "16bac8fb3238b3b7"
+    },
+    {
+      "id": "webkit.css.border_inline_start_radius",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "66d6903437cfcb32"
+    },
+    {
+      "id": "webkit.css.border_inline_start_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3b6de0bcecd365e9"
+    },
+    {
+      "id": "webkit.css.border_inline_start_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "9134046a2e74c6e0"
+    },
+    {
+      "id": "webkit.css.border_inline_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b43f69b4ed8bba96"
+    },
+    {
+      "id": "webkit.css.border_inline_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ad857ba758ec661f"
+    },
+    {
+      "id": "webkit.css.border_left",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "720cf49d0f940a08"
+    },
+    {
+      "id": "webkit.css.border_left_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "7e31845e3e857034"
+    },
+    {
+      "id": "webkit.css.border_left_radius",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "94eaddc88c6aebe3"
+    },
+    {
+      "id": "webkit.css.border_left_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0f20005321034f56"
+    },
+    {
+      "id": "webkit.css.border_left_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ec344dc944de8fdf"
+    },
+    {
+      "id": "webkit.css.border_radius",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ad075c0c7c44435f"
+    },
+    {
+      "id": "webkit.css.border_right",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "9accc0f95e806d45"
+    },
+    {
+      "id": "webkit.css.border_right_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2a8f8c81a448f12d"
+    },
+    {
+      "id": "webkit.css.border_right_radius",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ae1006cc6be2110c"
+    },
+    {
+      "id": "webkit.css.border_right_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "c172f46039ea951b"
+    },
+    {
+      "id": "webkit.css.border_right_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "4e4b1de65b3faa2a"
+    },
+    {
+      "id": "webkit.css.border_shape",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e8c66187926cdb6a"
+    },
+    {
+      "id": "webkit.css.border_spacing",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b710b25e9250c4c6"
+    },
+    {
+      "id": "webkit.css.border_start_end_radius",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "a17af1c5af47793c"
+    },
+    {
+      "id": "webkit.css.border_start_start_radius",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "a5f870d760f9a68b"
+    },
+    {
+      "id": "webkit.css.border_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d6820a5f9c78c7c2"
+    },
+    {
+      "id": "webkit.css.border_top",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "9aca33ab94d33430"
+    },
+    {
+      "id": "webkit.css.border_top_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "4972831d878b037c"
+    },
+    {
+      "id": "webkit.css.border_top_left_radius",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ba9eb94a6392f9ff"
+    },
+    {
+      "id": "webkit.css.border_top_radius",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2525150a8297733b"
+    },
+    {
+      "id": "webkit.css.border_top_right_radius",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d7ed6e44311837e0"
+    },
+    {
+      "id": "webkit.css.border_top_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "29f8be17eca4b10e"
+    },
+    {
+      "id": "webkit.css.border_top_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "a9ee8710a4dde717"
+    },
+    {
+      "id": "webkit.css.border_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "472ac9ba0d7f7e2b"
+    },
+    {
+      "id": "webkit.css.bottom",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "c4984ebf03dd9b41"
+    },
+    {
+      "id": "webkit.css.box_shadow",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e636a5ecd5fea8e8"
+    },
+    {
+      "id": "webkit.css.box_sizing",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "1d2843108dd17242"
+    },
+    {
+      "id": "webkit.css.break_after",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d62a9f20f2f030e0"
+    },
+    {
+      "id": "webkit.css.break_before",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "24b5904d43c35fe1"
+    },
+    {
+      "id": "webkit.css.break_inside",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "781413daef2b98f2"
+    },
+    {
+      "id": "webkit.css.buffered_rendering",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "ed6c8e15c3d9a062"
+    },
+    {
+      "id": "webkit.css.caption_side",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b9b90a3f510f7e22"
+    },
+    {
+      "id": "webkit.css.caret_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "55b5692e69c8fdbd"
+    },
+    {
+      "id": "webkit.css.clear",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b67b2fad59e36873"
+    },
+    {
+      "id": "webkit.css.clip",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "5774930afc2de8ec"
+    },
+    {
+      "id": "webkit.css.clip_path",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e0dfbc383fda2992"
+    },
+    {
+      "id": "webkit.css.clip_rule",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e43e6077f26e76c3"
+    },
+    {
+      "id": "webkit.css.color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "9c467684a5bb5e35"
+    },
+    {
+      "id": "webkit.css.color_interpolation",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "52edf3ae0280d334"
+    },
+    {
+      "id": "webkit.css.color_interpolation_filters",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e2d79bfcfe233e60"
+    },
+    {
+      "id": "webkit.css.color_scheme",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "5615e3ca31b5d9fc"
+    },
+    {
+      "id": "webkit.css.column_count",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "509ba55a5ca597a4"
+    },
+    {
+      "id": "webkit.css.column_fill",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "c66f18c59dfadb54"
+    },
+    {
+      "id": "webkit.css.column_gap",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "32cc2cd355eb73ff"
+    },
+    {
+      "id": "webkit.css.column_rule",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d0a1ea7ae6acf927"
+    },
+    {
+      "id": "webkit.css.column_rule_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "5c23820220d14d1b"
+    },
+    {
+      "id": "webkit.css.column_rule_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ddf1ebbb626142ed"
+    },
+    {
+      "id": "webkit.css.column_rule_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "c62bdd032bcf1854"
+    },
+    {
+      "id": "webkit.css.column_span",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "7388a02a05c6b031"
+    },
+    {
+      "id": "webkit.css.column_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "52815cd5bd5927af"
+    },
+    {
+      "id": "webkit.css.columns",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "5cff636acdcf7e31"
+    },
+    {
+      "id": "webkit.css.contain",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "932c14f6e1f312b6"
+    },
+    {
+      "id": "webkit.css.contain_intrinsic_block_size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "502383f55b34c954"
+    },
+    {
+      "id": "webkit.css.contain_intrinsic_height",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b26a93c40d2d1a48"
+    },
+    {
+      "id": "webkit.css.contain_intrinsic_inline_size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2be3774dc016a90e"
+    },
+    {
+      "id": "webkit.css.contain_intrinsic_size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e78cc50c14d60852"
+    },
+    {
+      "id": "webkit.css.contain_intrinsic_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0c9ff7cb6fec8475"
+    },
+    {
+      "id": "webkit.css.container",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "61f83cabc488ea25"
+    },
+    {
+      "id": "webkit.css.container_name",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "aa35458ee0b58dc7"
+    },
+    {
+      "id": "webkit.css.container_type",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ff27245dee6b804e"
+    },
+    {
+      "id": "webkit.css.content",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "b811d637965ec716"
+    },
+    {
+      "id": "webkit.css.content_visibility",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e16e6295d7a5a23c"
+    },
+    {
+      "id": "webkit.css.continue",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "1ad904404d3c12ee"
+    },
+    {
+      "id": "webkit.css.corner",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "a02a093abc239e23"
+    },
+    {
+      "id": "webkit.css.corner_block_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d2fc0168ee19021f"
+    },
+    {
+      "id": "webkit.css.corner_block_end_shape",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "59de336725c077ed"
+    },
+    {
+      "id": "webkit.css.corner_block_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "71534d36f41e27de"
+    },
+    {
+      "id": "webkit.css.corner_block_start_shape",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "13ed01d4e968b87c"
+    },
+    {
+      "id": "webkit.css.corner_bottom",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e77851e1beb09eab"
+    },
+    {
+      "id": "webkit.css.corner_bottom_left",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "860fc867af859c79"
+    },
+    {
+      "id": "webkit.css.corner_bottom_left_shape",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "45d2402c93f828cf"
+    },
+    {
+      "id": "webkit.css.corner_bottom_right",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "5787ee5d6f6534da"
+    },
+    {
+      "id": "webkit.css.corner_bottom_right_shape",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "dff841fc344feac8"
+    },
+    {
+      "id": "webkit.css.corner_bottom_shape",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "367beb073e170529"
+    },
+    {
+      "id": "webkit.css.corner_end_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "28e2bbff9d2b5f37"
+    },
+    {
+      "id": "webkit.css.corner_end_end_shape",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b0f71b5afbc6e865"
+    },
+    {
+      "id": "webkit.css.corner_end_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "69ed1151b121c546"
+    },
+    {
+      "id": "webkit.css.corner_end_start_shape",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3d546981e7484a44"
+    },
+    {
+      "id": "webkit.css.corner_inline_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f0f037831642a8d7"
+    },
+    {
+      "id": "webkit.css.corner_inline_end_shape",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "db851bba681269c5"
+    },
+    {
+      "id": "webkit.css.corner_inline_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "c00ae1324c49f3e6"
+    },
+    {
+      "id": "webkit.css.corner_inline_start_shape",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "5638d90f32bd5224"
+    },
+    {
+      "id": "webkit.css.corner_left",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "6f41ab7fe54e9741"
+    },
+    {
+      "id": "webkit.css.corner_left_shape",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0e07e2e48071de57"
+    },
+    {
+      "id": "webkit.css.corner_right",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "9b37f7e0aa9c24c2"
+    },
+    {
+      "id": "webkit.css.corner_right_shape",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "321f4f03083d1b50"
+    },
+    {
+      "id": "webkit.css.corner_shape",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "30acd70e7b82eda1"
+    },
+    {
+      "id": "webkit.css.corner_start_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8112e79858cf9b46"
+    },
+    {
+      "id": "webkit.css.corner_start_end_shape",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d5c75ab22680f044"
+    },
+    {
+      "id": "webkit.css.corner_start_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "be1764419b9507f7"
+    },
+    {
+      "id": "webkit.css.corner_start_start_shape",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "bff8180f7a476825"
+    },
+    {
+      "id": "webkit.css.corner_top",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0d962c196e07db07"
+    },
+    {
+      "id": "webkit.css.corner_top_left",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "83420359e1678955"
+    },
+    {
+      "id": "webkit.css.corner_top_left_shape",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e2d54180225026db"
+    },
+    {
+      "id": "webkit.css.corner_top_right",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "404870ab41929aee"
+    },
+    {
+      "id": "webkit.css.corner_top_right_shape",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "a6b44e11af4b1f2c"
+    },
+    {
+      "id": "webkit.css.corner_top_shape",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "68438cb31ddb66d5"
+    },
+    {
+      "id": "webkit.css.counter_increment",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "a4ae485ea9d1e9e9"
+    },
+    {
+      "id": "webkit.css.counter_reset",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "3486a82753fcc0db"
+    },
+    {
+      "id": "webkit.css.counter_set",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "f66e37a61dc2c368"
+    },
+    {
+      "id": "webkit.css.cursor",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2392ffa253fff188"
+    },
+    {
+      "id": "webkit.css.cx",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "c3578603ff0ac469"
+    },
+    {
+      "id": "webkit.css.cy",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "9a64d2095255e35e"
+    },
+    {
+      "id": "webkit.css.d",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "eec1e11adda33102"
+    },
+    {
+      "id": "webkit.css.descriptor.counter_style.additive_symbols",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "33e915865cac3b38"
+    },
+    {
+      "id": "webkit.css.descriptor.counter_style.fallback",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "f99a382d55ea5804"
+    },
+    {
+      "id": "webkit.css.descriptor.counter_style.negative",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "4fafb82c28cca091"
+    },
+    {
+      "id": "webkit.css.descriptor.counter_style.pad",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "e228e670dee6eac1"
+    },
+    {
+      "id": "webkit.css.descriptor.counter_style.prefix",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "e5a8e7fc85849c4a"
+    },
+    {
+      "id": "webkit.css.descriptor.counter_style.range",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "adbf86c9ae2e87b9"
+    },
+    {
+      "id": "webkit.css.descriptor.counter_style.speak_as",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "bfa0863b291f91d4"
+    },
+    {
+      "id": "webkit.css.descriptor.counter_style.suffix",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "daa39c00346b076b"
+    },
+    {
+      "id": "webkit.css.descriptor.counter_style.symbols",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "8ba3dd69cc3e5dbd"
+    },
+    {
+      "id": "webkit.css.descriptor.counter_style.system",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "0c1c29e990d9df7b"
+    },
+    {
+      "id": "webkit.css.descriptor.environment_map.format",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "f36907a9063166a0"
+    },
+    {
+      "id": "webkit.css.descriptor.environment_map.name",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "e0adeeb5c7723fe4"
+    },
+    {
+      "id": "webkit.css.descriptor.environment_map.src",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "7eefbfe066565118"
+    },
+    {
+      "id": "webkit.css.descriptor.font_face.ascent_override",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "2791af2e70535dee"
+    },
+    {
+      "id": "webkit.css.descriptor.font_face.descent_override",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "30de46ae2a2d0b12"
+    },
+    {
+      "id": "webkit.css.descriptor.font_face.font_display",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "b13d1969a097651d"
+    },
+    {
+      "id": "webkit.css.descriptor.font_face.font_family",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "0a433fea094a55bf"
+    },
+    {
+      "id": "webkit.css.descriptor.font_face.font_feature_settings",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "248f685cc564e8ed"
+    },
+    {
+      "id": "webkit.css.descriptor.font_face.font_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "0a2c988402960106"
+    },
+    {
+      "id": "webkit.css.descriptor.font_face.font_weight",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "6a49e1eb87499067"
+    },
+    {
+      "id": "webkit.css.descriptor.font_face.font_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "2dd9521b1e0e7bc0"
+    },
+    {
+      "id": "webkit.css.descriptor.font_face.line_gap_override",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "fd6b99a6a0bd89db"
+    },
+    {
+      "id": "webkit.css.descriptor.font_face.size_adjust",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "33bda6f450d081e0"
+    },
+    {
+      "id": "webkit.css.descriptor.font_face.src",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "fbffa59358cea713"
+    },
+    {
+      "id": "webkit.css.descriptor.font_face.unicode_range",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "e90ec6913db656b0"
+    },
+    {
+      "id": "webkit.css.descriptor.font_palette_values.base_palette",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "41cbf5e2797b0937"
+    },
+    {
+      "id": "webkit.css.descriptor.font_palette_values.font_family",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "b1d3d5c65ae8ca74"
+    },
+    {
+      "id": "webkit.css.descriptor.font_palette_values.override_colors",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "0b8c0d2ba191faa5"
+    },
+    {
+      "id": "webkit.css.descriptor.function.result",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "45228567a4a613c8"
+    },
+    {
+      "id": "webkit.css.descriptor.page.page_orientation",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "fb4180c904c7410e"
+    },
+    {
+      "id": "webkit.css.descriptor.page.page_size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "8f1e17cb3a499d51"
+    },
+    {
+      "id": "webkit.css.descriptor.property.inherits",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "e7d22191a4956df5"
+    },
+    {
+      "id": "webkit.css.descriptor.property.initial_value",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "8979a0096f34d817"
+    },
+    {
+      "id": "webkit.css.descriptor.property.syntax",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "ba587199fd8f3c26"
+    },
+    {
+      "id": "webkit.css.descriptor.view_transition.navigation",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "compositor_thread",
+      "semantic_hash": "3f4c7b46e4e36158"
+    },
+    {
+      "id": "webkit.css.descriptor.view_transition.types",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "compositor_thread",
+      "semantic_hash": "540f94a95d1b2033"
+    },
+    {
+      "id": "webkit.css.direction",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "db49011cbdc23977"
+    },
+    {
+      "id": "webkit.css.display",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "393605dee9218b84"
+    },
+    {
+      "id": "webkit.css.display_visibility",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ead05677f0c95695"
+    },
+    {
+      "id": "webkit.css.dominant_baseline",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b1da1784540674fc"
+    },
+    {
+      "id": "webkit.css.dynamic_range_limit",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "defac61c15d03691"
+    },
+    {
+      "id": "webkit.css.empty_cells",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "1211039120dc18f1"
+    },
+    {
+      "id": "webkit.css.environment_map",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "302909d6a7b94ed7"
+    },
+    {
+      "id": "webkit.css.field_sizing",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0f738c751b4d7ca1"
+    },
+    {
+      "id": "webkit.css.fill",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "55ea9faddae5a7bf"
+    },
+    {
+      "id": "webkit.css.fill_opacity",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "bd397987c14c78e1"
+    },
+    {
+      "id": "webkit.css.fill_rule",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "cb455b81d42c5372"
+    },
+    {
+      "id": "webkit.css.filter",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "5e377ab460b0c768"
+    },
+    {
+      "id": "webkit.css.fit_tolerance",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b16e94a1e8f0f0ed"
+    },
+    {
+      "id": "webkit.css.flex",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b6e780d52ad923e5"
+    },
+    {
+      "id": "webkit.css.flex_basis",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "9be60452ea819384"
+    },
+    {
+      "id": "webkit.css.flex_direction",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "02356879e5802b7f"
+    },
+    {
+      "id": "webkit.css.flex_flow",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "87555798a53f3a3e"
+    },
+    {
+      "id": "webkit.css.flex_grow",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "1605075d08e0fd61"
+    },
+    {
+      "id": "webkit.css.flex_line_count",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "344260e5ff13f46c"
+    },
+    {
+      "id": "webkit.css.flex_shrink",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "276e11ed279e7337"
+    },
+    {
+      "id": "webkit.css.flex_wrap",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "6abb23676d4b8e1a"
+    },
+    {
+      "id": "webkit.css.float",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "5c3f6c6a3feda948"
+    },
+    {
+      "id": "webkit.css.flood_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f2a2687396009d52"
+    },
+    {
+      "id": "webkit.css.flood_opacity",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "14ad39bd4c4273a0"
+    },
+    {
+      "id": "webkit.css.font",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "21ad273d6d2f659b"
+    },
+    {
+      "id": "webkit.css.font_family",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "86d666e6bf951790"
+    },
+    {
+      "id": "webkit.css.font_feature_settings",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2f6ad6e96f382fde"
+    },
+    {
+      "id": "webkit.css.font_kerning",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3a649890dc7fa4d8"
+    },
+    {
+      "id": "webkit.css.font_optical_sizing",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e4756a1433c8c4e3"
+    },
+    {
+      "id": "webkit.css.font_palette",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "7773067e5ce8c017"
+    },
+    {
+      "id": "webkit.css.font_size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e8afe999664fdead"
+    },
+    {
+      "id": "webkit.css.font_size_adjust",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "cf9990029be6ef35"
+    },
+    {
+      "id": "webkit.css.font_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "dffa5e487bdfbbb1"
+    },
+    {
+      "id": "webkit.css.font_synthesis",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "129327c9ff6c859a"
+    },
+    {
+      "id": "webkit.css.font_synthesis_small_caps",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e93a9d6ee78fd306"
+    },
+    {
+      "id": "webkit.css.font_synthesis_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "771d39973640f808"
+    },
+    {
+      "id": "webkit.css.font_synthesis_weight",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "36f345a843e25bd3"
+    },
+    {
+      "id": "webkit.css.font_variant",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e21eab3f3f54f875"
+    },
+    {
+      "id": "webkit.css.font_variant_alternates",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d113df4e3aeafd25"
+    },
+    {
+      "id": "webkit.css.font_variant_caps",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "605b2b24fc3d0d0f"
+    },
+    {
+      "id": "webkit.css.font_variant_east_asian",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2d00b85b2f68fea8"
+    },
+    {
+      "id": "webkit.css.font_variant_emoji",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "6e71a55cc2c7aa54"
+    },
+    {
+      "id": "webkit.css.font_variant_ligatures",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "50ba79467e605514"
+    },
+    {
+      "id": "webkit.css.font_variant_numeric",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "fd5fdadd91c7c6c1"
+    },
+    {
+      "id": "webkit.css.font_variant_position",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "47236d065bcdb971"
+    },
+    {
+      "id": "webkit.css.font_variation_settings",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "74c3de35efc50eab"
+    },
+    {
+      "id": "webkit.css.font_weight",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "972f5409783ac03c"
+    },
+    {
+      "id": "webkit.css.font_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "649c74b3fd37f188"
+    },
+    {
+      "id": "webkit.css.gap",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b431a67a2c5a43ba"
+    },
+    {
+      "id": "webkit.css.glyph_orientation_vertical",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e8b43deeaebc8ad0"
+    },
+    {
+      "id": "webkit.css.grid",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3d13ffa7ce437e8e"
+    },
+    {
+      "id": "webkit.css.grid_area",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b00dde389373784a"
+    },
+    {
+      "id": "webkit.css.grid_auto_columns",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "4e0ac8efc2f5fe54"
+    },
+    {
+      "id": "webkit.css.grid_auto_flow",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8af69d900fbede75"
+    },
+    {
+      "id": "webkit.css.grid_auto_rows",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "a866b9b517c90c54"
+    },
+    {
+      "id": "webkit.css.grid_column",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8449e8f0542d3c25"
+    },
+    {
+      "id": "webkit.css.grid_column_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0ebc05bd79863eab"
+    },
+    {
+      "id": "webkit.css.grid_column_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "df4e6198fe4b3602"
+    },
+    {
+      "id": "webkit.css.grid_row",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "030fe32e1655a431"
+    },
+    {
+      "id": "webkit.css.grid_row_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "c8ab0d7279b836d7"
+    },
+    {
+      "id": "webkit.css.grid_row_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "251d30a59307b1e6"
+    },
+    {
+      "id": "webkit.css.grid_template",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "a54da997f7f6a889"
+    },
+    {
+      "id": "webkit.css.grid_template_areas",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "39a84853efec9558"
+    },
+    {
+      "id": "webkit.css.grid_template_columns",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "4328d83c813e906d"
+    },
+    {
+      "id": "webkit.css.grid_template_rows",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "80a9572683456c5f"
+    },
+    {
+      "id": "webkit.css.hanging_punctuation",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d396afb704d0a4d5"
+    },
+    {
+      "id": "webkit.css.height",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "474ff9ec1c27c2f9"
+    },
+    {
+      "id": "webkit.css.hyphenate_character",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "91dbc3ef5b268382"
+    },
+    {
+      "id": "webkit.css.hyphenate_limit_chars",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "47c347f11df69d50"
+    },
+    {
+      "id": "webkit.css.hyphenate_limit_lines",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "75fc23308804eafa"
+    },
+    {
+      "id": "webkit.css.hyphens",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "bb3a865a5f0f71cb"
+    },
+    {
+      "id": "webkit.css.image_orientation",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "369c6d81fde4c686"
+    },
+    {
+      "id": "webkit.css.image_rendering",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "1ce40a3c7278544c"
+    },
+    {
+      "id": "webkit.css.inline_size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0aad5572da447fbd"
+    },
+    {
+      "id": "webkit.css.input_security",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "6551aa371dc7bc05"
+    },
+    {
+      "id": "webkit.css.inset",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e7182f0333796f53"
+    },
+    {
+      "id": "webkit.css.inset_back",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2d62657f6ea7321a"
+    },
+    {
+      "id": "webkit.css.inset_block",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "82157ade95aa06a9"
+    },
+    {
+      "id": "webkit.css.inset_block_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "61108e063fd1578f"
+    },
+    {
+      "id": "webkit.css.inset_block_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "c2a784b951e19f0e"
+    },
+    {
+      "id": "webkit.css.inset_front",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b6cf94cac272474e"
+    },
+    {
+      "id": "webkit.css.inset_inline",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "fe132aebcb3e14e1"
+    },
+    {
+      "id": "webkit.css.inset_inline_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "cc8ee709e3be73e7"
+    },
+    {
+      "id": "webkit.css.inset_inline_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "73c90d6f11e45f36"
+    },
+    {
+      "id": "webkit.css.internal_border_radius_percentage_basis",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "9cdc0cabe5b11a43"
+    },
+    {
+      "id": "webkit.css.internal_hyphenate_limit_chars_word",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "7ae85edf985f9c4f"
+    },
+    {
+      "id": "webkit.css.internal_text_autosizing_status",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ed5c11f7e324d054"
+    },
+    {
+      "id": "webkit.css.interpolate_size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "29e5d245d331f00f"
+    },
+    {
+      "id": "webkit.css.isolation",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "bcd3b1cd1f3c045e"
+    },
+    {
+      "id": "webkit.css.justify_content",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3e959034487137b0"
+    },
+    {
+      "id": "webkit.css.justify_items",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "21e1948e2965341d"
+    },
+    {
+      "id": "webkit.css.justify_self",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ea54020407d6f58d"
+    },
+    {
+      "id": "webkit.css.left",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "fab277ca568e12f7"
+    },
+    {
+      "id": "webkit.css.letter_spacing",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f23fbd586a286794"
+    },
+    {
+      "id": "webkit.css.lighting_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "bdddd05c5f52cf62"
+    },
+    {
+      "id": "webkit.css.line_break",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "077d95ce312309c0"
+    },
+    {
+      "id": "webkit.css.line_clamp",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d96419aaad9b6835"
+    },
+    {
+      "id": "webkit.css.line_fit_edge",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "7205bf83f7878f65"
+    },
+    {
+      "id": "webkit.css.line_height",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "81bb52875250f31e"
+    },
+    {
+      "id": "webkit.css.link_parameters",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "33e5514e3652a5d7"
+    },
+    {
+      "id": "webkit.css.list_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f7f7744d226a0c04"
+    },
+    {
+      "id": "webkit.css.list_style_image",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2a4dd324001d487e"
+    },
+    {
+      "id": "webkit.css.list_style_position",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "63f52924afc86266"
+    },
+    {
+      "id": "webkit.css.list_style_type",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "46ee37600b31baf9"
+    },
+    {
+      "id": "webkit.css.margin",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "17a5475fd1818464"
+    },
+    {
+      "id": "webkit.css.margin_block",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ef26a31ad0dda5d2"
+    },
+    {
+      "id": "webkit.css.margin_block_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "29d96cbf9fd6b2dc"
+    },
+    {
+      "id": "webkit.css.margin_block_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "fcfb5e9341641879"
+    },
+    {
+      "id": "webkit.css.margin_bottom",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "6f46d5f74df696d2"
+    },
+    {
+      "id": "webkit.css.margin_inline",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "1c45cc831a57ac38"
+    },
+    {
+      "id": "webkit.css.margin_inline_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "68f430311970d07a"
+    },
+    {
+      "id": "webkit.css.margin_inline_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "9b61576a01c25e53"
+    },
+    {
+      "id": "webkit.css.margin_left",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "cfa700194587c318"
+    },
+    {
+      "id": "webkit.css.margin_right",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ed0fc55d0fa472d5"
+    },
+    {
+      "id": "webkit.css.margin_top",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "80963f9524ed6b00"
+    },
+    {
+      "id": "webkit.css.margin_trim",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "43f2491a1bb4a0c9"
+    },
+    {
+      "id": "webkit.css.marker",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "724da4370fdf16a0"
+    },
+    {
+      "id": "webkit.css.marker_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f962d71206245ec2"
+    },
+    {
+      "id": "webkit.css.marker_mid",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2e21eea7989b5ca9"
+    },
+    {
+      "id": "webkit.css.marker_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3bbc0b12afdc022b"
+    },
+    {
+      "id": "webkit.css.mask",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "33f8a527be08c9ce"
+    },
+    {
+      "id": "webkit.css.mask_border",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "7cf6926fda9fb975"
+    },
+    {
+      "id": "webkit.css.mask_border_outset",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "073d016275b843f2"
+    },
+    {
+      "id": "webkit.css.mask_border_repeat",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "938124c1ff2a3a0d"
+    },
+    {
+      "id": "webkit.css.mask_border_slice",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "82726b2dffb7ef98"
+    },
+    {
+      "id": "webkit.css.mask_border_source",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "de200b7372f17313"
+    },
+    {
+      "id": "webkit.css.mask_border_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "bafd02af6cde23fa"
+    },
+    {
+      "id": "webkit.css.mask_clip",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "730cfceac5c21271"
+    },
+    {
+      "id": "webkit.css.mask_composite",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "c6afe05a9065c432"
+    },
+    {
+      "id": "webkit.css.mask_image",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3d7df51fb4215e98"
+    },
+    {
+      "id": "webkit.css.mask_mode",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ce1f23f58efff320"
+    },
+    {
+      "id": "webkit.css.mask_origin",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ca23477baf35fd5d"
+    },
+    {
+      "id": "webkit.css.mask_position",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0db4ecddf85b8068"
+    },
+    {
+      "id": "webkit.css.mask_repeat",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "19168b8389767570"
+    },
+    {
+      "id": "webkit.css.mask_size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2642dc8ab351c992"
+    },
+    {
+      "id": "webkit.css.mask_type",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3591174c73fb4823"
+    },
+    {
+      "id": "webkit.css.math_depth",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "0b528694fb6a407b"
+    },
+    {
+      "id": "webkit.css.math_shift",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "f5f1fe9ae8825532"
+    },
+    {
+      "id": "webkit.css.math_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "1330cf972e1db3c3"
+    },
+    {
+      "id": "webkit.css.max_block_size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "31a66ab8a6cd2946"
+    },
+    {
+      "id": "webkit.css.max_height",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8c5022dd4201cbea"
+    },
+    {
+      "id": "webkit.css.max_inline_size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0c2ff9b162a88d3c"
+    },
+    {
+      "id": "webkit.css.max_lines",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d1d17f836381b3ed"
+    },
+    {
+      "id": "webkit.css.max_size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "860439b66f1dfef0"
+    },
+    {
+      "id": "webkit.css.max_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "70c3dfb9781927f3"
+    },
+    {
+      "id": "webkit.css.min_block_size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2cc3d564c9defb90"
+    },
+    {
+      "id": "webkit.css.min_height",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "51a8eb12352f315c"
+    },
+    {
+      "id": "webkit.css.min_inline_size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "4d10affae5281462"
+    },
+    {
+      "id": "webkit.css.min_size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "944c1269ac70abc6"
+    },
+    {
+      "id": "webkit.css.min_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ac7e2445d59ffd11"
+    },
+    {
+      "id": "webkit.css.mix_blend_mode",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3189a88b9a0806be"
+    },
+    {
+      "id": "webkit.css.object_fit",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "7c86393501cdce15"
+    },
+    {
+      "id": "webkit.css.object_position",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "5d637a8c275e3bf9"
+    },
+    {
+      "id": "webkit.css.object_view_box",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "42c0d78c9ecf3c6d"
+    },
+    {
+      "id": "webkit.css.offset",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b40b6678c13dce91"
+    },
+    {
+      "id": "webkit.css.offset_anchor",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0412113779c1c05b"
+    },
+    {
+      "id": "webkit.css.offset_distance",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "a5d65be68e0887d5"
+    },
+    {
+      "id": "webkit.css.offset_path",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "de94f42577de79f9"
+    },
+    {
+      "id": "webkit.css.offset_position",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "50b6fc184bc39a7d"
+    },
+    {
+      "id": "webkit.css.offset_rotate",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8492d65b5d140f01"
+    },
+    {
+      "id": "webkit.css.opacity",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "41b4aa6463285ebb"
+    },
+    {
+      "id": "webkit.css.order",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b71e70c0b3de0a66"
+    },
+    {
+      "id": "webkit.css.orphans",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "cddddc9789ad1e2d"
+    },
+    {
+      "id": "webkit.css.outline",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ec5d9ae0ebcc7f2c"
+    },
+    {
+      "id": "webkit.css.outline_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "10223f39d6e12798"
+    },
+    {
+      "id": "webkit.css.outline_offset",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "58cd8c78e0c02216"
+    },
+    {
+      "id": "webkit.css.outline_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2b577d9000719dea"
+    },
+    {
+      "id": "webkit.css.outline_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "207ffeaf743dfb93"
+    },
+    {
+      "id": "webkit.css.overflow",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "da6affd02e3f42bc"
+    },
+    {
+      "id": "webkit.css.overflow_anchor",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "c608e7eccd64ba40"
+    },
+    {
+      "id": "webkit.css.overflow_block",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "817fc8e9664a45ca"
+    },
+    {
+      "id": "webkit.css.overflow_clip_margin",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "a6c1e83c0b95eda6"
+    },
+    {
+      "id": "webkit.css.overflow_inline",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d4a796678e148f60"
+    },
+    {
+      "id": "webkit.css.overflow_wrap",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "c7a2f6f58464d2a1"
+    },
+    {
+      "id": "webkit.css.overflow_x",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "13916890d49373ef"
+    },
+    {
+      "id": "webkit.css.overflow_y",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ef401bdec85c4de4"
+    },
+    {
+      "id": "webkit.css.overscroll_behavior",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2d1bf5bad1be5d7c"
+    },
+    {
+      "id": "webkit.css.overscroll_behavior_block",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "69e975820c29628a"
+    },
+    {
+      "id": "webkit.css.overscroll_behavior_inline",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "5622367c75dd0020"
+    },
+    {
+      "id": "webkit.css.overscroll_behavior_x",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "438c3c047d10ccaf"
+    },
+    {
+      "id": "webkit.css.overscroll_behavior_y",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "fc44f8b078a405a4"
+    },
+    {
+      "id": "webkit.css.padding",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8b3165995e3d2e4b"
+    },
+    {
+      "id": "webkit.css.padding_block",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8a21c17985e877e1"
+    },
+    {
+      "id": "webkit.css.padding_block_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "9d463cee3df486e7"
+    },
+    {
+      "id": "webkit.css.padding_block_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e2a9ff6b9d666a36"
+    },
+    {
+      "id": "webkit.css.padding_bottom",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "04aa9d3a38860543"
+    },
+    {
+      "id": "webkit.css.padding_inline",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f634ce0fcfdeb089"
+    },
+    {
+      "id": "webkit.css.padding_inline_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "beee1676cf5538af"
+    },
+    {
+      "id": "webkit.css.padding_inline_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "a9f47849622ba1ae"
+    },
+    {
+      "id": "webkit.css.padding_left",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b8bb05ec333f9059"
+    },
+    {
+      "id": "webkit.css.padding_right",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2441d1d78ccb5c3a"
+    },
+    {
+      "id": "webkit.css.padding_top",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "cc4a2e85a8e43e2f"
+    },
+    {
+      "id": "webkit.css.page",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "4d98d8142d624244"
+    },
+    {
+      "id": "webkit.css.page_break_after",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "63b1db0f4e86a464"
+    },
+    {
+      "id": "webkit.css.page_break_before",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "cd78a33d3f4c3d35"
+    },
+    {
+      "id": "webkit.css.page_break_inside",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f9b0b31e07f03f2e"
+    },
+    {
+      "id": "webkit.css.paint_order",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "29ebbfdab7f30969"
+    },
+    {
+      "id": "webkit.css.perspective",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3cbe0dcb71177a70"
+    },
+    {
+      "id": "webkit.css.perspective_origin",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3ce3656e6e9f928f"
+    },
+    {
+      "id": "webkit.css.perspective_origin_x",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "037b3552f4adf734"
+    },
+    {
+      "id": "webkit.css.perspective_origin_y",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "5ac0221185be7cff"
+    },
+    {
+      "id": "webkit.css.place_content",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "364823fb43f1d267"
+    },
+    {
+      "id": "webkit.css.place_items",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "300b43a0a9d43a7e"
+    },
+    {
+      "id": "webkit.css.place_self",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "fccec3abe4740824"
+    },
+    {
+      "id": "webkit.css.pointer_events",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "a6613282bf69dbd4"
+    },
+    {
+      "id": "webkit.css.portal_action",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "1cd9ddb3d79a8016"
+    },
+    {
+      "id": "webkit.css.portal_stage",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "33d5659e2d9f0d80"
+    },
+    {
+      "id": "webkit.css.portal_transform",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "7a4c079983051b42"
+    },
+    {
+      "id": "webkit.css.position",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "a1e6cf1fd9cf8d99"
+    },
+    {
+      "id": "webkit.css.position_anchor",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "9ef38b21dcd24653"
+    },
+    {
+      "id": "webkit.css.position_area",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2db3f963d8499ecb"
+    },
+    {
+      "id": "webkit.css.position_context",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "6084d28bab1b6728"
+    },
+    {
+      "id": "webkit.css.position_try",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "77f88dc3e9e909db"
+    },
+    {
+      "id": "webkit.css.position_try_fallbacks",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "cd007785547ea59b"
+    },
+    {
+      "id": "webkit.css.position_try_order",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "836e8410393458ac"
+    },
+    {
+      "id": "webkit.css.position_visibility",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "1d42be3c9567c6be"
+    },
+    {
+      "id": "webkit.css.print_color_adjust",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "61481eb9eab8595d"
+    },
+    {
+      "id": "webkit.css.quotes",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "9967b1d425112933"
+    },
+    {
+      "id": "webkit.css.r",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "686e6c5ff0da097c"
+    },
+    {
+      "id": "webkit.css.resize",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3a3d5e9219905cc6"
+    },
+    {
+      "id": "webkit.css.right",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "6095e0541d69d000"
+    },
+    {
+      "id": "webkit.css.rotate",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "1b874352cfbbfb6d"
+    },
+    {
+      "id": "webkit.css.row_gap",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8e5949399c335749"
+    },
+    {
+      "id": "webkit.css.ruby_align",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "150a79371e59ff24"
+    },
+    {
+      "id": "webkit.css.ruby_overhang",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3ce7884006394219"
+    },
+    {
+      "id": "webkit.css.ruby_position",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "6bb003781432a388"
+    },
+    {
+      "id": "webkit.css.rx",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ec1ff062417bc370"
+    },
+    {
+      "id": "webkit.css.ry",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "67c6a70084f6fe7b"
+    },
+    {
+      "id": "webkit.css.scale",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e688f4c88422b3b0"
+    },
+    {
+      "id": "webkit.css.scroll_axis_lock",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e3f39bee505fd1ed"
+    },
+    {
+      "id": "webkit.css.scroll_behavior",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "2f3fb8131e70653a"
+    },
+    {
+      "id": "webkit.css.scroll_margin",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "d794a9c3ec42463a"
+    },
+    {
+      "id": "webkit.css.scroll_margin_block",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "dfd02829321814b4"
+    },
+    {
+      "id": "webkit.css.scroll_margin_block_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "c57598ec056751de"
+    },
+    {
+      "id": "webkit.css.scroll_margin_block_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "c290d47547c9654d"
+    },
+    {
+      "id": "webkit.css.scroll_margin_bottom",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "100af6b4f992493c"
+    },
+    {
+      "id": "webkit.css.scroll_margin_inline",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "7a98268fc6dfd57e"
+    },
+    {
+      "id": "webkit.css.scroll_margin_inline_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "1f6a778d99d9ca90"
+    },
+    {
+      "id": "webkit.css.scroll_margin_inline_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "950d4417cb50c533"
+    },
+    {
+      "id": "webkit.css.scroll_margin_left",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "37c65c82df233eb2"
+    },
+    {
+      "id": "webkit.css.scroll_margin_right",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "6518171958b98705"
+    },
+    {
+      "id": "webkit.css.scroll_margin_top",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "25a0175ef4b187c6"
+    },
+    {
+      "id": "webkit.css.scroll_padding",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "0e5f8cab0b22f277"
+    },
+    {
+      "id": "webkit.css.scroll_padding_block",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "55d4d48830e97729"
+    },
+    {
+      "id": "webkit.css.scroll_padding_block_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "4590c6a78b2047cf"
+    },
+    {
+      "id": "webkit.css.scroll_padding_block_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "c3acf0fd652e5804"
+    },
+    {
+      "id": "webkit.css.scroll_padding_bottom",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "db021015f8d5ea13"
+    },
+    {
+      "id": "webkit.css.scroll_padding_inline",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "730d27d7e53d901d"
+    },
+    {
+      "id": "webkit.css.scroll_padding_inline_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "7c12417cfea366d3"
+    },
+    {
+      "id": "webkit.css.scroll_padding_inline_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "57b7fd77f6f6ad60"
+    },
+    {
+      "id": "webkit.css.scroll_padding_left",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "7b86c68a3ac62039"
+    },
+    {
+      "id": "webkit.css.scroll_padding_right",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "3d73a1db82fc25d4"
+    },
+    {
+      "id": "webkit.css.scroll_padding_top",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "297656f7465f5f0b"
+    },
+    {
+      "id": "webkit.css.scroll_snap_align",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "923621460ecf0ce7"
+    },
+    {
+      "id": "webkit.css.scroll_snap_stop",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "2a0c5f4a12364d2f"
+    },
+    {
+      "id": "webkit.css.scroll_snap_type",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "3b12c94781e715af"
+    },
+    {
+      "id": "webkit.css.scroll_timeline",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "1e74fad61db97695"
+    },
+    {
+      "id": "webkit.css.scroll_timeline_axis",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "de91f34d0d9b9383"
+    },
+    {
+      "id": "webkit.css.scroll_timeline_name",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "a979290e3cac08fd"
+    },
+    {
+      "id": "webkit.css.scrollbar_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8782a1f326d24268"
+    },
+    {
+      "id": "webkit.css.scrollbar_gutter",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "85c6279e5d352e4e"
+    },
+    {
+      "id": "webkit.css.scrollbar_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "16711bae3ddff983"
+    },
+    {
+      "id": "webkit.css.shape_image_threshold",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "e4eee0356ef17fa0"
+    },
+    {
+      "id": "webkit.css.shape_margin",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "60426942d5fa32ee"
+    },
+    {
+      "id": "webkit.css.shape_outside",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "04e696d612b03417"
+    },
+    {
+      "id": "webkit.css.shape_rendering",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f01beb3539585df4"
+    },
+    {
+      "id": "webkit.css.size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "84a0daa1b566d92f"
+    },
+    {
+      "id": "webkit.css.spatial",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0f6858cfcebd4bbb"
+    },
+    {
+      "id": "webkit.css.speak_as",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "cce53062ba67e3cd"
+    },
+    {
+      "id": "webkit.css.stop_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "7628d019637a0586"
+    },
+    {
+      "id": "webkit.css.stop_opacity",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3f3ca9c223fc6ebc"
+    },
+    {
+      "id": "webkit.css.stroke",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8485bed76c5965ba"
+    },
+    {
+      "id": "webkit.css.stroke_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d879a94c83dd5afa"
+    },
+    {
+      "id": "webkit.css.stroke_dasharray",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8a2ea40091f177a8"
+    },
+    {
+      "id": "webkit.css.stroke_dashoffset",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "95b2734bae3ab574"
+    },
+    {
+      "id": "webkit.css.stroke_linecap",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f0fc9faed6eec9e7"
+    },
+    {
+      "id": "webkit.css.stroke_linejoin",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "6e35c835c885ec09"
+    },
+    {
+      "id": "webkit.css.stroke_miterlimit",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "aa3a8b589c5d2027"
+    },
+    {
+      "id": "webkit.css.stroke_opacity",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8c4c768f6c904108"
+    },
+    {
+      "id": "webkit.css.stroke_width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2109b81e21f93511"
+    },
+    {
+      "id": "webkit.css.tab_size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b502e9f295af0d5f"
+    },
+    {
+      "id": "webkit.css.table_layout",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "52efc0505c1a2a11"
+    },
+    {
+      "id": "webkit.css.text_align",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "19a894f54b61d2cb"
+    },
+    {
+      "id": "webkit.css.text_align_last",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "bbae036e41b3b1e0"
+    },
+    {
+      "id": "webkit.css.text_anchor",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e10f08c300c8b5c7"
+    },
+    {
+      "id": "webkit.css.text_autospace",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "1aaf231570f81cc1"
+    },
+    {
+      "id": "webkit.css.text_box",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0231d18227ccf41f"
+    },
+    {
+      "id": "webkit.css.text_box_edge",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d612ffe895cc0eb1"
+    },
+    {
+      "id": "webkit.css.text_box_trim",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "72865c8ddd234108"
+    },
+    {
+      "id": "webkit.css.text_combine_upright",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "fe044a4e5f4166f9"
+    },
+    {
+      "id": "webkit.css.text_decoration",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "c28243ae1a5e220c"
+    },
+    {
+      "id": "webkit.css.text_decoration_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b98eaf1e0d5c26b8"
+    },
+    {
+      "id": "webkit.css.text_decoration_inset",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "02a9eec16246b74e"
+    },
+    {
+      "id": "webkit.css.text_decoration_line",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ee30e0c568ca5ee7"
+    },
+    {
+      "id": "webkit.css.text_decoration_skip",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "55433e1247c3a036"
+    },
+    {
+      "id": "webkit.css.text_decoration_skip_ink",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "47cef6ca6a580ecd"
+    },
+    {
+      "id": "webkit.css.text_decoration_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "11f797ab668d640a"
+    },
+    {
+      "id": "webkit.css.text_decoration_thickness",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2510719f8abe8661"
+    },
+    {
+      "id": "webkit.css.text_emphasis",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "6073adf9c0b6c7bc"
+    },
+    {
+      "id": "webkit.css.text_emphasis_color",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2db9f9ec06926d68"
+    },
+    {
+      "id": "webkit.css.text_emphasis_position",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ce998afefdc76aae"
+    },
+    {
+      "id": "webkit.css.text_emphasis_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "a30479c97f9fcf3a"
+    },
+    {
+      "id": "webkit.css.text_group_align",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ceaf35f355ef2ede"
+    },
+    {
+      "id": "webkit.css.text_indent",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "591d9a5199014c0c"
+    },
+    {
+      "id": "webkit.css.text_justify",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "1d03ac208f6c4d76"
+    },
+    {
+      "id": "webkit.css.text_orientation",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b991adf361f0a2c0"
+    },
+    {
+      "id": "webkit.css.text_overflow",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "a379cf791326b1cc"
+    },
+    {
+      "id": "webkit.css.text_rendering",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2b451dda7c9493fe"
+    },
+    {
+      "id": "webkit.css.text_shadow",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3ead5172c2e00bc2"
+    },
+    {
+      "id": "webkit.css.text_spacing_trim",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0c79ae964635ed21"
+    },
+    {
+      "id": "webkit.css.text_transform",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0b475edb4f8eafd2"
+    },
+    {
+      "id": "webkit.css.text_underline_offset",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "6fa510b5553021ac"
+    },
+    {
+      "id": "webkit.css.text_underline_position",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "998bac0f36bf612c"
+    },
+    {
+      "id": "webkit.css.text_wrap",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3c02bc9b9a50f992"
+    },
+    {
+      "id": "webkit.css.text_wrap_mode",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3a9a69052abe2354"
+    },
+    {
+      "id": "webkit.css.text_wrap_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "15e8b15a28bd4d70"
+    },
+    {
+      "id": "webkit.css.timeline_scope",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "4df6f39bfb88ff2e"
+    },
+    {
+      "id": "webkit.css.timeline_trigger",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "fa3766250cde312f"
+    },
+    {
+      "id": "webkit.css.timeline_trigger_activation_range",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "a987783899e9a1cc"
+    },
+    {
+      "id": "webkit.css.timeline_trigger_activation_range_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "0093e0d655fb6102"
+    },
+    {
+      "id": "webkit.css.timeline_trigger_activation_range_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "bbab132adb64447f"
+    },
+    {
+      "id": "webkit.css.timeline_trigger_active_range",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "c334ca79db66916e"
+    },
+    {
+      "id": "webkit.css.timeline_trigger_active_range_end",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "5e7a4442a9233cb4"
+    },
+    {
+      "id": "webkit.css.timeline_trigger_active_range_start",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "26553825ea36ad65"
+    },
+    {
+      "id": "webkit.css.timeline_trigger_name",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "62aa950cd76f3285"
+    },
+    {
+      "id": "webkit.css.timeline_trigger_source",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "874e4c580c4b1d17"
+    },
+    {
+      "id": "webkit.css.top",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b4aa9aca19faec59"
+    },
+    {
+      "id": "webkit.css.touch_action",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "d9d9f3d0db9903db"
+    },
+    {
+      "id": "webkit.css.transform",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "cdde4b305bf3df02"
+    },
+    {
+      "id": "webkit.css.transform_box",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e7516eecb3dfb384"
+    },
+    {
+      "id": "webkit.css.transform_origin",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2645753f3d8150d9"
+    },
+    {
+      "id": "webkit.css.transform_origin_x",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "64930c7eb7f568c2"
+    },
+    {
+      "id": "webkit.css.transform_origin_y",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "63d84594e321e07d"
+    },
+    {
+      "id": "webkit.css.transform_origin_z",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f4560502fcbcc4d8"
+    },
+    {
+      "id": "webkit.css.transform_style",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "compositor_thread",
+      "semantic_hash": "10fb0f833590124c"
+    },
+    {
+      "id": "webkit.css.transition",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "9c0245682d009311"
+    },
+    {
+      "id": "webkit.css.transition_behavior",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f3d5bf4b4137c1e4"
+    },
+    {
+      "id": "webkit.css.transition_delay",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f24f9fbc2769a671"
+    },
+    {
+      "id": "webkit.css.transition_duration",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b7a6334d304ed652"
+    },
+    {
+      "id": "webkit.css.transition_property",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0a81b9e818b4eab3"
+    },
+    {
+      "id": "webkit.css.transition_timing_function",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "a04a53fb394867e1"
+    },
+    {
+      "id": "webkit.css.translate",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e3f111252cc120c4"
+    },
+    {
+      "id": "webkit.css.trigger_scope",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2feb7267e9606325"
+    },
+    {
+      "id": "webkit.css.unicode_bidi",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ebd8dc48bb8a0c60"
+    },
+    {
+      "id": "webkit.css.user_select",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "94005e04bc072fe2"
+    },
+    {
+      "id": "webkit.css.vector_effect",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8b6bc974ff6a9e5f"
+    },
+    {
+      "id": "webkit.css.vertical_align",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "62b4d13cbdae535a"
+    },
+    {
+      "id": "webkit.css.view_timeline",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "82fa437385ed85e5"
+    },
+    {
+      "id": "webkit.css.view_timeline_axis",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "6afa899e85867f53"
+    },
+    {
+      "id": "webkit.css.view_timeline_inset",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "313d35d4bb048fcf"
+    },
+    {
+      "id": "webkit.css.view_timeline_name",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "95ea90932bdabbcd"
+    },
+    {
+      "id": "webkit.css.view_transition_class",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "05aaaf545e16b5e8"
+    },
+    {
+      "id": "webkit.css.view_transition_name",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "compositor_thread",
+      "semantic_hash": "eebc36d208c77edf"
+    },
+    {
+      "id": "webkit.css.view_transition_scope",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "cd26de7ea078803d"
+    },
+    {
+      "id": "webkit.css.visibility",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2f11e0e82430cffa"
+    },
+    {
+      "id": "webkit.css.webkit_backdrop_filter",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "91aaf9144ee1103a"
+    },
+    {
+      "id": "webkit.css.webkit_background_clip",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "bea58dcfc44ae4b0"
+    },
+    {
+      "id": "webkit.css.webkit_background_origin",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "6147493f6a9e0594"
+    },
+    {
+      "id": "webkit.css.webkit_background_size",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "eed4aa273bcb1163"
+    },
+    {
+      "id": "webkit.css.webkit_border_horizontal_spacing",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "15a6e05334e27c72"
+    },
+    {
+      "id": "webkit.css.webkit_border_image",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "c1b8ed293b917bbc"
+    },
+    {
+      "id": "webkit.css.webkit_border_radius",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "1d658f160dbf185e"
+    },
+    {
+      "id": "webkit.css.webkit_border_vertical_spacing",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "759b3c0ffa842f00"
+    },
+    {
+      "id": "webkit.css.webkit_box_align",
+      "status": "deprecated",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "fef71b5147f7b124"
+    },
+    {
+      "id": "webkit.css.webkit_box_decoration_break",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "254caa06d77c1834"
+    },
+    {
+      "id": "webkit.css.webkit_box_direction",
+      "status": "deprecated",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e6a4ba4f7b9a7988"
+    },
+    {
+      "id": "webkit.css.webkit_box_flex",
+      "status": "deprecated",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "511bdb66ae0dd888"
+    },
+    {
+      "id": "webkit.css.webkit_box_flex_group",
+      "status": "deprecated",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "c42ea34a04e7db6c"
+    },
+    {
+      "id": "webkit.css.webkit_box_lines",
+      "status": "deprecated",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ce564b5eb7e740e6"
+    },
+    {
+      "id": "webkit.css.webkit_box_ordinal_group",
+      "status": "deprecated",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3853bbfcf8852e3c"
+    },
+    {
+      "id": "webkit.css.webkit_box_orient",
+      "status": "deprecated",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "6ccdc3eff27fb49e"
+    },
+    {
+      "id": "webkit.css.webkit_box_pack",
+      "status": "deprecated",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "0f797e16bf7be082"
+    },
+    {
+      "id": "webkit.css.webkit_box_reflect",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f3b92822ac49479c"
+    },
+    {
+      "id": "webkit.css.webkit_box_shadow",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8121b78fbdec530f"
+    },
+    {
+      "id": "webkit.css.webkit_column_axis",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "40dc79dfb7b6725d"
+    },
+    {
+      "id": "webkit.css.webkit_column_break_after",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "fb5e96569384d3ce"
+    },
+    {
+      "id": "webkit.css.webkit_column_break_before",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2acff76deea1b0b3"
+    },
+    {
+      "id": "webkit.css.webkit_column_break_inside",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "4b619f5a2159d59c"
+    },
+    {
+      "id": "webkit.css.webkit_column_progression",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "c2be5b464fdced0b"
+    },
+    {
+      "id": "webkit.css.webkit_cursor_visibility",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ffddd88e935bb710"
+    },
+    {
+      "id": "webkit.css.webkit_font_size_delta",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "4d9600f5ff6052a9"
+    },
+    {
+      "id": "webkit.css.webkit_font_smoothing",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "9afb684b41347101"
+    },
+    {
+      "id": "webkit.css.webkit_hyphenate_limit_after",
+      "status": "deprecated",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "02f6d1cd93eb1fde"
+    },
+    {
+      "id": "webkit.css.webkit_hyphenate_limit_before",
+      "status": "deprecated",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "9c0b35b5e97718d7"
+    },
+    {
+      "id": "webkit.css.webkit_initial_letter",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8479092b99c13929"
+    },
+    {
+      "id": "webkit.css.webkit_line_align",
+      "status": "deprecated",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "bc801a8fd466bcc1"
+    },
+    {
+      "id": "webkit.css.webkit_line_box_contain",
+      "status": "deprecated",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8fe3c6ff8ad9e6fe"
+    },
+    {
+      "id": "webkit.css.webkit_line_clamp",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "60d5e5cef568f5af"
+    },
+    {
+      "id": "webkit.css.webkit_line_grid",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "408c7c4f4e758dcd"
+    },
+    {
+      "id": "webkit.css.webkit_line_snap",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "77173678ac5db789"
+    },
+    {
+      "id": "webkit.css.webkit_locale",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "537ce50703b3a95b"
+    },
+    {
+      "id": "webkit.css.webkit_marquee_direction",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "028527c0132fafad"
+    },
+    {
+      "id": "webkit.css.webkit_marquee_increment",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e424be1a5d797729"
+    },
+    {
+      "id": "webkit.css.webkit_marquee_repetition",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "9ef4c41b0f93e597"
+    },
+    {
+      "id": "webkit.css.webkit_marquee_speed",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "8c1f3e91f6381fdb"
+    },
+    {
+      "id": "webkit.css.webkit_marquee_style",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3603914178801dbd"
+    },
+    {
+      "id": "webkit.css.webkit_mask",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "d3571d46e02b4a11"
+    },
+    {
+      "id": "webkit.css.webkit_mask_box_image",
+      "status": "deprecated",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "4dd989033adeabb5"
+    },
+    {
+      "id": "webkit.css.webkit_mask_clip",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "64938d7c7df60301"
+    },
+    {
+      "id": "webkit.css.webkit_mask_composite",
+      "status": "experimental",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3aa7c08f66c16770"
+    },
+    {
+      "id": "webkit.css.webkit_mask_position",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "6871a50dc3b15899"
+    },
+    {
+      "id": "webkit.css.webkit_mask_position_x",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3cc4db94bcb5a56a"
+    },
+    {
+      "id": "webkit.css.webkit_mask_position_y",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "592e77375c5bca05"
+    },
+    {
+      "id": "webkit.css.webkit_mask_source_type",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "41d236fd24604aec"
+    },
+    {
+      "id": "webkit.css.webkit_nbsp_mode",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3e394e29ea53730c"
+    },
+    {
+      "id": "webkit.css.webkit_overflow_scrolling",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "5c71c823d8a6d57b"
+    },
+    {
+      "id": "webkit.css.webkit_perspective",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "215e43d5e5ab9061"
+    },
+    {
+      "id": "webkit.css.webkit_rtl_ordering",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "03c092d15b030902"
+    },
+    {
+      "id": "webkit.css.webkit_ruby_position",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "583eeb53058f1e59"
+    },
+    {
+      "id": "webkit.css.webkit_tap_highlight_color",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "ed6493347a3a5b18"
+    },
+    {
+      "id": "webkit.css.webkit_text_combine",
+      "status": "deprecated",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "3bfc9bb2675f3690"
+    },
+    {
+      "id": "webkit.css.webkit_text_decorations_in_effect",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "bc98729db65c5a3b"
+    },
+    {
+      "id": "webkit.css.webkit_text_fill_color",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b955915210b28cfa"
+    },
+    {
+      "id": "webkit.css.webkit_text_orientation",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "2e0d95cd99e2dfd7"
+    },
+    {
+      "id": "webkit.css.webkit_text_security",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "26d3b89389ad6775"
+    },
+    {
+      "id": "webkit.css.webkit_text_size_adjust",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "559d111aa0799acc"
+    },
+    {
+      "id": "webkit.css.webkit_text_stroke",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "f8012fd69abb8b37"
+    },
+    {
+      "id": "webkit.css.webkit_text_stroke_color",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "1dfb521d643d290b"
+    },
+    {
+      "id": "webkit.css.webkit_text_stroke_width",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "001bf122262da824"
+    },
+    {
+      "id": "webkit.css.webkit_text_zoom",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "911239c99e6eddbc"
+    },
+    {
+      "id": "webkit.css.webkit_touch_callout",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "95bb512004e4643f"
+    },
+    {
+      "id": "webkit.css.webkit_user_drag",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e3a47660bd3fe059"
+    },
+    {
+      "id": "webkit.css.webkit_user_modify",
+      "status": "non_standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "5133834936c94c79"
+    },
+    {
+      "id": "webkit.css.webkit_user_select",
+      "status": "deprecated",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e109ca4a65c48387"
+    },
+    {
+      "id": "webkit.css.white_space",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "1e679d6060e7811e"
+    },
+    {
+      "id": "webkit.css.white_space_collapse",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "18df360247bd60e4"
+    },
+    {
+      "id": "webkit.css.white_space_trim",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "e7b2b2f3bd3626e7"
+    },
+    {
+      "id": "webkit.css.widows",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "95ce6e6ab9f2a725"
+    },
+    {
+      "id": "webkit.css.width",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "cfe5b8b2091068e2"
+    },
+    {
+      "id": "webkit.css.will_change",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "803ad78d7140185f"
+    },
+    {
+      "id": "webkit.css.word_break",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "4b008eede89f0f66"
+    },
+    {
+      "id": "webkit.css.word_spacing",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "89dfaab38fbd8bc4"
+    },
+    {
+      "id": "webkit.css.wrap_inside",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ab76b9d2fa50e447"
+    },
+    {
+      "id": "webkit.css.writing_mode",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "856f1ba08d4f6600"
+    },
+    {
+      "id": "webkit.css.x",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "b62b6b69116cd3ee"
+    },
+    {
+      "id": "webkit.css.y",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "310212766d6fabf9"
+    },
+    {
+      "id": "webkit.css.z_index",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "ecf4c9b816002d67"
+    },
+    {
+      "id": "webkit.css.zoom",
+      "status": "standard",
+      "since": "WebKit",
+      "exposed_in": ["WebKit"],
+      "cost_class": "webkit_property",
+      "semantic_hash": "85235c1945f4ade9"
+    }
+  ]
+}

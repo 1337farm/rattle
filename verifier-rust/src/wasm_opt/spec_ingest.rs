@@ -25,6 +25,8 @@ pub enum SpecKind {
     Pdl,
     AtRuleNamesJson5,
     WebrefCss,
+    WebkitCssJson,
+    GeckoStyloToml,
 }
 
 impl SpecKind {
@@ -35,8 +37,10 @@ impl SpecKind {
             "pdl" => Ok(Self::Pdl),
             "at-rule-names" => Ok(Self::AtRuleNamesJson5),
             "webref-css" => Ok(Self::WebrefCss),
+            "webkit-css" => Ok(Self::WebkitCssJson),
+            "gecko-stylo-toml" => Ok(Self::GeckoStyloToml),
             other => Err(format!(
-                "unknown spec kind `{other}` (expected idl|css-json5|pdl|at-rule-names|webref-css)"
+                "unknown spec kind `{other}` (expected idl|css-json5|pdl|at-rule-names|webref-css|webkit-css|gecko-stylo-toml)"
             )),
         }
     }
@@ -48,6 +52,8 @@ impl SpecKind {
             Self::Pdl => "pdl",
             Self::AtRuleNamesJson5 => "at-rule-names",
             Self::WebrefCss => "webref-css",
+            Self::WebkitCssJson => "webkit-css",
+            Self::GeckoStyloToml => "gecko-stylo-toml",
         }
     }
 }
@@ -1174,6 +1180,153 @@ fn parse_webref_css(input: &str) -> Result<Vec<IngestedFact>, String> {
     Ok(out)
 }
 
+
+fn webkit_status_str(val: &JsonVal) -> &'static str {
+    let raw = match val.get("status") {
+        Some(JsonVal::Str(s)) => Some(s.as_str()),
+        Some(JsonVal::Obj(_)) => val.get("status").and_then(|o| jstr(o, "status")),
+        _ => None,
+    };
+    match raw {
+        Some("obsolete") | Some("deprecated") => "deprecated",
+        Some("experimental") | Some("in development") => "experimental",
+        Some("non-standard") => "non_standard",
+        _ => "standard",
+    }
+}
+
+fn parse_webkit_css_json(input: &str) -> Result<Vec<IngestedFact>, String> {
+    let root = parse_json(input).map_err(|e| format!("webkit-css json: {e}"))?;
+    let mut out = Vec::new();
+    if let Some(JsonVal::Obj(props)) = root.get("properties") {
+        for (name, val) in props {
+            let status = webkit_status_str(val);
+            let cost = if let Some(cpp) = classify_blink_cpp_override(name) {
+                cpp
+            } else {
+                "webkit_property"
+            };
+            let mut id = String::with_capacity(name.len() + 14);
+            let _ = write!(id, "webkit.css.{}", to_snake_case(name));
+            out.push(make_fact(id, status, "WebKit", &["WebKit"], cost));
+        }
+    }
+    if let Some(JsonVal::Obj(descs)) = root.get("descriptors") {
+        for (at_rule, inner) in descs {
+            let ar = at_rule.trim_start_matches('@');
+            if let JsonVal::Obj(entries) = inner {
+                for (dname, dval) in entries {
+                    let status = webkit_status_str(dval);
+                    let mut id = String::with_capacity(ar.len() + dname.len() + 24);
+                    let _ = write!(
+                        id,
+                        "webkit.css.descriptor.{}.{}",
+                        to_snake_case(ar),
+                        to_snake_case(dname)
+                    );
+                    out.push(make_fact(
+                        id,
+                        status,
+                        "WebKit",
+                        &["WebKit"],
+                        classify_at_rule_descriptor(dname),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn map_gecko_affects(val: &str) -> &'static str {
+    let v = val.trim().trim_matches('"');
+    if v.is_empty() {
+        "no_visual_diff"
+    } else if v.contains("layout") || v.contains("overflow") || v.contains("box") {
+        "forced_reflow"
+    } else if v.contains("paint") {
+        "paint_invalidation"
+    } else {
+        "unspecified"
+    }
+}
+
+fn parse_gecko_stylo_toml(input: &str) -> Result<Vec<IngestedFact>, String> {
+    let mut out = Vec::new();
+    let mut cur_name: Option<&str> = None;
+    let mut cur_engine: Option<&str> = None;
+    let mut cur_affects: Option<&'static str> = None;
+    let mut cur_is_alias = false;
+    let mut in_subtable = false;
+
+    let flush = |out: &mut Vec<IngestedFact>,
+                 name: &mut Option<&str>,
+                 engine: &mut Option<&str>,
+                 affects: &mut Option<&'static str>,
+                 is_alias: &mut bool| {
+        if let Some(n) = name.take() {
+            let status = if *is_alias { "alias" } else { "standard" };
+            let cost = affects.unwrap_or_else(|| {
+                classify_blink_cpp_override(n).unwrap_or("unspecified")
+            });
+            let exposed = match *engine {
+                Some("servo") => ["Servo"],
+                _ => ["Gecko"],
+            };
+            let since = match *engine {
+                Some("gecko") => "Gecko-Stylo",
+                Some("servo") => "Servo-Stylo",
+                _ => "Gecko+Servo-Stylo",
+            };
+            let mut id = String::with_capacity(n.len() + 12);
+            let _ = write!(id, "gecko.css.{}", to_snake_case(n));
+            out.push(make_fact(id, status, since, &exposed, cost));
+        }
+        *engine = None;
+        *affects = None;
+        *is_alias = false;
+    };
+
+    for raw_line in input.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            let inner = line[1..line.len() - 1].trim().trim_matches('"');
+            if inner.contains('.') {
+                in_subtable = true;
+                continue;
+            }
+            flush(&mut out, &mut cur_name, &mut cur_engine, &mut cur_affects, &mut cur_is_alias);
+            cur_name = Some(inner);
+            in_subtable = false;
+            continue;
+        }
+        if in_subtable || cur_name.is_none() {
+            continue;
+        }
+        if let Some((k, v)) = line.split_once('=') {
+            let key = k.trim();
+            let val = v.trim();
+            match key {
+                "engine" => {
+                    cur_engine = Some(val.trim_matches('"'));
+                }
+                "affects" => {
+                    cur_affects = Some(map_gecko_affects(val));
+                }
+                "alias" | "aliases" => {
+                    cur_is_alias = true;
+                }
+                _ => {}
+            }
+        }
+    }
+    flush(&mut out, &mut cur_name, &mut cur_engine, &mut cur_affects, &mut cur_is_alias);
+    Ok(out)
+}
+
 pub fn ingest_spec(kind: SpecKind, input: &str) -> Result<Vec<IngestedFact>, String> {
     let raw = match kind {
         SpecKind::Idl => parse_webidl(input)?,
@@ -1181,6 +1334,8 @@ pub fn ingest_spec(kind: SpecKind, input: &str) -> Result<Vec<IngestedFact>, Str
         SpecKind::Pdl => parse_pdl(input)?,
         SpecKind::AtRuleNamesJson5 => parse_at_rule_names_json5(input)?,
         SpecKind::WebrefCss => parse_webref_css(input)?,
+        SpecKind::WebkitCssJson => parse_webkit_css_json(input)?,
+        SpecKind::GeckoStyloToml => parse_gecko_stylo_toml(input)?,
     };
     let mut map: BTreeMap<String, IngestedFact> = BTreeMap::new();
     for fact in raw {
