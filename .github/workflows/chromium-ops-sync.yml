@@ -152,8 +152,7 @@ jobs:
               echo '```'
             done
           } >> "$GITHUB_STEP_SUMMARY"
-          if ! cmp -s buildop-registry/generated/cross-engine-invalidation-audit.json /tmp/chromium_sync/generated/cross-engine-invalidation-audit.json
-            /tmp/chromium_sync/generated/cross-engine-envelope.json; then
+          if ! cmp -s buildop-registry/generated/cross-engine-invalidation-audit.json /tmp/chromium_sync/generated/cross-engine-invalidation-audit.json; then
             HAS_DIFF=1
             echo "### cross-engine-invalidation-audit.json" >> "$GITHUB_STEP_SUMMARY"
             echo "Drift detected between Blink and Gecko Stylo invalidation audit." >> "$GITHUB_STEP_SUMMARY"
@@ -181,8 +180,7 @@ jobs:
         run: |
           set -euo pipefail
           cp /tmp/chromium_sync/generated/*.spec.json buildop-registry/generated/
-          cp /tmp/chromium_sync/generated/cross-engine-invalidation-audit.json
-            /tmp/chromium_sync/generated/cross-engine-envelope.json buildop-registry/generated/
+          cp /tmp/chromium_sync/generated/cross-engine-invalidation-audit.json buildop-registry/generated/
           cp /tmp/chromium_sync/generated/cross-engine-envelope.json buildop-registry/generated/
           cp /tmp/chromium_sync/generated/css-coverage-matrix.json buildop-registry/generated/
           cp /tmp/chromium_sync/generated/specs-summary.json buildop-registry/generated/

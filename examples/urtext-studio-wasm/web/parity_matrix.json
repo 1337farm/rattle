@@ -1312,6 +1312,15 @@
         "w58_woodwind_diagrams_fill_lists",
         "w58_woodwind_diagrams_names_rings_text"
       ]
+    },
+    {
+      "domain": "Chamber quartet & per-staff clef switcher",
+      "lp_ref": "n/a (Traditional English 4-staff score)",
+      "gould": "Ch.1 / Ch.19 (clef overrides & single-page print)",
+      "status": "partial",
+      "tests": [
+        "holly_and_ivy"
+      ]
     }
   ]
 }
