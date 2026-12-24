@@ -3918,3 +3918,216 @@ fn test_wave155_cross_engine_css_audit() {
     assert!(json.contains(r#""agreement_pct": 50.00"#), "got: {json}");
     assert!(json.contains(r#""property": "filter""#), "got: {json}");
 }
+
+#[test]
+fn test_mir_facts_format_panic_arc_and_remediation() {
+    use super::mir_facts::{analyze_mir_source, MirFactKind};
+
+    let mir = r#"
+fn extra_facts(_1: usize) -> () {
+    let mut _0: ();
+    let mut _2: String;
+    let mut _3: Arc<u32>;
+    let mut _4: bool;
+
+    bb0: {
+        _2 = std::fmt::format(move _1) -> [return: bb1, unwind continue];
+    }
+
+    bb1: {
+        _3 = Arc::<u32>::new(const 7_u32) -> [return: bb2, unwind continue];
+    }
+
+    bb2: {
+        core::panicking::panic(const "boom") -> [return: bb3, unwind continue];
+    }
+
+    bb3: {
+        switchInt(move _4) -> [0: bb0, otherwise: bb4];
+    }
+
+    bb4: {
+        return;
+    }
+}
+"#;
+    let rep = analyze_mir_source(mir, "extra.mir");
+    assert_eq!(rep.total_format_allocs, 1);
+    assert_eq!(rep.total_format_in_loop, 1);
+    assert_eq!(rep.total_alloc_calls, 1);
+    assert_eq!(rep.total_alloc_in_loop, 1);
+    assert_eq!(rep.total_panic_calls, 1);
+    assert_eq!(rep.total_panic_in_loop, 1);
+    assert!(!MirFactKind::FormatAlloc.remediation().is_empty());
+    assert!(!MirFactKind::PanicCall.remediation().is_empty());
+    assert!(rep.to_json().contains("\"remediation\":"));
+}
+
+#[test]
+fn test_apply_fix_plan_auto_rewrite_and_safety_guards() {
+    use super::fix_plan::{
+        apply_edits_to_source, parse_fix_plan_json, scan_rust_fix_plan_source, ApplyOptions,
+        FixConfidence, FixEdit, FixPlanReport,
+    };
+
+    let src = "#[derive(Debug, Clone)]\npub enum Axis {\n    X,\n    Y,\n}\nfn f(a: Option<&u32>, b: Option<&u32>) {\n    let _ = (a.cloned(), b.cloned());\n}\n";
+    let mut loop_lines = Vec::new();
+    let mut edits = Vec::new();
+    scan_rust_fix_plan_source(src, "demo.rs", &mut loop_lines, &mut edits);
+
+    // 1. Default options: safe_auto ONLY (derive_copy_enum), skips rustc_gated (.cloned())
+    let (out_safe, rep_safe) = apply_edits_to_source(
+        src,
+        edits.clone(),
+        &ApplyOptions { allow_rustc_gated: false, write: false, verify_cargo_dir: None, verify_cmd: None },
+    );
+    assert_eq!(rep_safe.applied, 1);
+    assert_eq!(rep_safe.skipped_confidence, 2);
+    assert!(out_safe.contains("#[derive(Copy, Debug, Clone)]"));
+    assert!(out_safe.contains("a.cloned()"));
+
+    // 2. With allow_rustc_gated=true: applies ALL 3 non-overlapping edits cleanly in descending byte order
+    let (out_all, rep_all) = apply_edits_to_source(
+        src,
+        edits.clone(),
+        &ApplyOptions { allow_rustc_gated: true, write: true, verify_cargo_dir: None, verify_cmd: None },
+    );
+    assert_eq!(rep_all.applied, 3);
+    assert_eq!(rep_all.skipped_stale, 0);
+    assert!(out_all.contains("#[derive(Copy, Debug, Clone)]"));
+    assert!(out_all.contains("(a.copied(), b.copied())"));
+
+    // 3. Stale `original` must be rejected cleanly without corrupting source
+    let stale = vec![FixEdit {
+        file: "demo.rs".into(),
+        line: 1,
+        start_byte: 0,
+        end_byte: 5,
+        rule: "derive_copy_enum",
+        confidence: FixConfidence::SafeAuto,
+        in_loop: false,
+        original: "WRONG".into(),
+        replacement: "BAD".into(),
+        reason: "".into(),
+        risk: "",
+    }];
+    let (out_stale, rep_stale) = apply_edits_to_source(
+        src,
+        stale,
+        &ApplyOptions { allow_rustc_gated: true, write: true, verify_cargo_dir: None, verify_cmd: None },
+    );
+    assert_eq!(rep_stale.applied, 0);
+    assert_eq!(rep_stale.skipped_stale, 1);
+    assert_eq!(out_stale, src);
+
+    // 4. JSON roundtrip through parse_fix_plan_json
+    let plan = FixPlanReport {
+        target: "src".into(),
+        files_scanned: 1,
+        edits,
+        skipped_overlaps: 0,
+    };
+    let parsed = parse_fix_plan_json(&plan.to_json()).expect("parse fix plan json");
+    assert_eq!(parsed.edits.len(), 3);
+    assert_eq!(parsed.files_scanned, 1);
+}
+
+#[test]
+fn test_mir_facts_audit_remediations_tuple_generics_format_to_owned_and_iter_cloned() {
+    use super::mir_facts::analyze_mir_source;
+
+    let mir = r#"
+fn real_rustc_1100_patterns(_1: &[u8]) -> () {
+    let mut _0: ();
+    let mut _2: Vec<(u32, u8)>;
+    let mut _3: String;
+    let mut _4: String;
+    let mut _5: String;
+    let mut _6: Cow<'_, str>;
+    let mut _7: bool;
+
+    bb0: {
+        _2 = Vec::<(u32, u8)>::with_capacity(const 8_usize) -> [return: bb1, unwind continue];
+    }
+
+    bb1: {
+        _3 = format(move _1) -> [return: bb2, unwind: bb5];
+    }
+
+    bb2: {
+        _4 = <str as ToString>::to_string(copy _1) -> [return: bb3, unwind: bb5];
+    }
+
+    bb3: {
+        _5 = <str as ToOwned>::to_owned(copy _1) -> [return: bb4, unwind: bb5];
+    }
+
+    bb4: {
+        _6 = String::from_utf8_lossy(copy _1) -> [return: bb6, unwind: bb5];
+    }
+
+    bb5: {
+        drop(_2) -> [return: bb7, unwind terminate(cleanup)];
+    }
+
+    bb6: {
+        _7 = <std::slice::Iter<'_, u32> as Iterator>::cloned::<'_, u32>(move _1) -> [return: bb7, unwind continue];
+    }
+
+    bb7: {
+        return;
+    }
+}
+"#;
+    let rep = analyze_mir_source(mir, "real_1100.mir");
+    assert_eq!(rep.total_alloc_calls, 3, "Vec<(u32,u8)>::with_capacity + to_string + to_owned (NOT from_utf8_lossy)");
+    assert_eq!(rep.total_format_allocs, 1, "bare format(...) must be detected");
+    assert_eq!(rep.total_cloned_calls, 1, "Iterator::cloned::<'_, T> must be detected");
+}
+
+#[test]
+fn test_fix_plan_multi_language_html_js_css_shader_and_safe_auto_defer() {
+    use super::fix_plan::{
+        apply_edits_to_source, scan_css_fix_plan_source, scan_html_fix_plan_source,
+        scan_js_fix_plan_source, scan_shader_fix_plan_source, ApplyOptions, FixConfidence,
+    };
+
+    // 1. HTML blocking <script> in <head> -> safe_auto adds ` defer>`
+    let html = "<head>\n  <script src=\"app.js\"></script>\n</head>\n<button onclick=\"go()\">Go</button>\n";
+    let mut html_edits = Vec::new();
+    scan_html_fix_plan_source(html, "index.html", &mut html_edits);
+    assert_eq!(html_edits.len(), 2);
+    assert_eq!(html_edits[0].rule, "html_blocking_script");
+    assert_eq!(html_edits[0].confidence, FixConfidence::SafeAuto);
+    let (html_out, rep) = apply_edits_to_source(
+        html,
+        html_edits,
+        &ApplyOptions { allow_rustc_gated: false, write: true, verify_cargo_dir: None, verify_cmd: None },
+    );
+    assert_eq!(rep.applied, 1);
+    assert!(html_out.contains("<script src=\"app.js\" defer></script>"));
+
+    // 2. JS/WebAudio/WebGPU/Canvas/DOM in loops
+    let js = "for (let i = 0; i < 8; i++) {\n  const r = el.getBoundingClientRect();\n  const n = document.createElement('div');\n  const o = ctx.createOscillator();\n  const b = device.createBuffer({});\n}\nrequestAnimationFrame(tick);\n";
+    let mut loop_lines = Vec::new();
+    let mut js_edits = Vec::new();
+    scan_js_fix_plan_source(js, "app.js", &mut loop_lines, &mut js_edits);
+    let rules: Vec<&str> = js_edits.iter().map(|e| e.rule).collect();
+    assert!(rules.contains(&"js_forced_reflow_in_loop"));
+    assert!(rules.contains(&"js_dom_alloc_in_loop"));
+    assert!(rules.contains(&"js_audio_node_in_loop"));
+    assert!(rules.contains(&"js_canvas_gpu_alloc_in_loop"));
+    assert!(rules.contains(&"js_raf_loop"));
+
+    // 3. CSS waterfall + layout animation
+    let css = "@import url('a.css');\n.box {\n  transition: width 200ms ease;\n}\n";
+    let mut css_edits = Vec::new();
+    scan_css_fix_plan_source(css, "style.css", &mut css_edits);
+    assert_eq!(css_edits.len(), 2);
+
+    // 4. WGSL/GLSL shader unbounded loop + barrier
+    let wgsl = "while (true) {\n  workgroupBarrier();\n}\n";
+    let mut sh_edits = Vec::new();
+    scan_shader_fix_plan_source(wgsl, "sim.wgsl", &mut sh_edits);
+    assert_eq!(sh_edits.len(), 2);
+}

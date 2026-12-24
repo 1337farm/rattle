@@ -15,6 +15,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::build_op::json_esc;
+use super::cdp_workop::{parse_json, JsonVal};
 use super::build_op_ext::mask_non_code_keep_newlines;
 
 pub const FIX_PLAN_SCHEMA: &str = "rattle.fix_plan.v1";
@@ -69,17 +70,46 @@ fn should_skip_dir(name: &str) -> bool {
     )
 }
 
-fn is_test_rs_file(path: &Path) -> bool {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SourceLang {
+    Rust,
+    JsTs,
+    Html,
+    Css,
+    Shader,
+}
+
+fn detect_source_lang(path: &Path) -> Option<SourceLang> {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some("rs") => Some(SourceLang::Rust),
+        Some("js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx") => Some(SourceLang::JsTs),
+        Some("html" | "htm") => Some(SourceLang::Html),
+        Some("css") => Some(SourceLang::Css),
+        Some("wgsl" | "glsl" | "vert" | "frag" | "comp") => Some(SourceLang::Shader),
+        _ => None,
+    }
+}
+
+fn is_test_source_file(path: &Path) -> bool {
     match path.file_name().and_then(|s| s.to_str()) {
-        Some(name) => name == "tests.rs" || name.ends_with("_test.rs") || name.ends_with("_tests.rs"),
+        Some(name) => {
+            name == "tests.rs"
+                || name.ends_with("_test.rs")
+                || name.ends_with("_tests.rs")
+                || name.ends_with(".test.js")
+                || name.ends_with(".test.mjs")
+                || name.ends_with(".test.ts")
+                || name.ends_with(".spec.js")
+                || name.ends_with(".spec.ts")
+        }
         None => false,
     }
 }
 
-fn collect_rs_files(root: &Path) -> Result<Vec<PathBuf>, String> {
+fn collect_source_files(root: &Path) -> Result<Vec<PathBuf>, String> {
     let mut out = Vec::new();
     if root.is_file() {
-        if root.extension().and_then(|e| e.to_str()) == Some("rs") {
+        if detect_source_lang(root).is_some() {
             out.push(root.to_path_buf());
         }
         return Ok(out);
@@ -103,7 +133,7 @@ fn collect_rs_files(root: &Path) -> Result<Vec<PathBuf>, String> {
                         stack.push(path);
                     }
                 }
-            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") && !is_test_rs_file(&path) {
+            } else if detect_source_lang(&path).is_some() && !is_test_source_file(&path) {
                 out.push(path);
             }
         }
@@ -554,13 +584,230 @@ pub fn filter_non_overlapping_edits(mut edits: Vec<FixEdit>) -> (Vec<FixEdit>, u
     (kept, skipped)
 }
 
+pub fn scan_js_fix_plan_source(src: &str, file_label: &str, loop_lines: &mut Vec<bool>, edits: &mut Vec<FixEdit>) {
+    let masked = mask_non_code_keep_newlines(src, true);
+    mark_loop_lines(&masked, loop_lines);
+    let mb = masked.as_bytes();
+    let mut byte_off = 0usize;
+    let mut idx = 0usize;
+    while byte_off < mb.len() {
+        let (line_end, next_start) = next_line_span(mb, byte_off);
+        let mline = &masked[byte_off..line_end];
+        let line_len = line_end - byte_off;
+        let line_no = (idx as u64) + 1;
+        let in_loop = loop_lines.get(idx).copied().unwrap_or(false);
+
+        if mline.contains("requestAnimationFrame(") {
+            push_line_edit(
+                src, file_label, line_no, byte_off, byte_off + line_len,
+                "js_raf_loop", FixConfidence::ReviewPatch, in_loop, "",
+                "Remove requestAnimationFrame polling; drive updates from user/worker/Atomics.waitAsync events (Zero-rAF standard).",
+                "Verify continuous canvas/WebGPU animation vs. idle-sleep UI before removing rAF.",
+                edits,
+            );
+        }
+        if in_loop
+            && (mline.contains("getBoundingClientRect")
+                || mline.contains("getComputedStyle")
+                || mline.contains("offsetWidth")
+                || mline.contains("offsetHeight")
+                || mline.contains("clientWidth")
+                || mline.contains("clientHeight"))
+        {
+            push_line_edit(
+                src, file_label, line_no, byte_off, byte_off + line_len,
+                "js_forced_reflow_in_loop", FixConfidence::ReviewPatch, true, "",
+                "Hoist layout/geometry read before loop or split read/write passes to avoid forced synchronous reflow.",
+                "Ensure geometry does not depend on mutations inside earlier iterations of the same loop.",
+                edits,
+            );
+        }
+        if in_loop
+            && (mline.contains("createElement(")
+                || mline.contains("createElementNS(")
+                || mline.contains(".innerHTML"))
+        {
+            push_line_edit(
+                src, file_label, line_no, byte_off, byte_off + line_len,
+                "js_dom_alloc_in_loop", FixConfidence::ReviewPatch, true, "",
+                "Batch DOM creation via DocumentFragment or reuse pooled nodes instead of allocating per iteration.",
+                "Verify event listeners and node identity when pooling DOM elements.",
+                edits,
+            );
+        }
+        if in_loop
+            && (mline.contains("createOscillator(")
+                || mline.contains("createGain(")
+                || mline.contains("createBiquadFilter(")
+                || mline.contains("createBufferSource("))
+        {
+            push_line_edit(
+                src, file_label, line_no, byte_off, byte_off + line_len,
+                "js_audio_node_in_loop", FixConfidence::ReviewPatch, true, "",
+                "Avoid per-iteration WebAudio node graph allocations; reuse voice pool or move synthesis to AudioWorklet WASM.",
+                "AudioBufferSourceNode/OscillatorNode are one-shot; pooling applies to persistent gain/filter/worklet nodes.",
+                edits,
+            );
+        }
+        if in_loop
+            && (mline.contains("createBuffer(")
+                || mline.contains("createTexture(")
+                || mline.contains("createBindGroup(")
+                || mline.contains("createImageData(")
+                || mline.contains("getImageData("))
+        {
+            push_line_edit(
+                src, file_label, line_no, byte_off, byte_off + line_len,
+                "js_canvas_gpu_alloc_in_loop", FixConfidence::ReviewPatch, true, "",
+                "Hoist WebGPU/WebGL/Canvas buffer, texture, bindGroup, or ImageData allocations outside loops.",
+                "Ensure buffer sizes and GPU command-encoder lifetimes remain valid across frames.",
+                edits,
+            );
+        }
+        byte_off = next_start;
+        idx += 1;
+    }
+}
+
+pub fn scan_html_fix_plan_source(src: &str, file_label: &str, edits: &mut Vec<FixEdit>) {
+    let sb = src.as_bytes();
+    let mut byte_off = 0usize;
+    let mut idx = 0usize;
+    let mut in_head = false;
+    while byte_off < sb.len() {
+        let (line_end, next_start) = next_line_span(sb, byte_off);
+        let line = &src[byte_off..line_end];
+        let line_len = line_end - byte_off;
+        let line_no = (idx as u64) + 1;
+        if line.contains("<head") {
+            in_head = true;
+        }
+        if in_head
+            && line.contains("<script ")
+            && line.contains("src=")
+            && !line.contains("defer")
+            && !line.contains("async")
+            && !line.contains("type=\"module\"")
+            && !line.contains("type='module'")
+        {
+            if let Some(gt) = line.find('>') {
+                let pos = byte_off + gt;
+                push_line_edit(
+                    src, file_label, line_no, pos, pos + 1,
+                    "html_blocking_script", FixConfidence::SafeAuto, false, " defer>",
+                    "Add `defer` to parser-blocking external <script> in <head>.",
+                    "Verify script does not rely on synchronous `document.write()` during HTML parsing.",
+                    edits,
+                );
+            }
+        }
+        if line.contains("</head>") {
+            in_head = false;
+        }
+        if line.contains("onclick=") || line.contains("onchange=") || line.contains("oninput=") {
+            push_line_edit(
+                src, file_label, line_no, byte_off, byte_off + line_len,
+                "html_inline_event_handler", FixConfidence::ReviewPatch, false, "",
+                "Replace inline HTML event handler with delegated `data-action` listener for strict CSP compliance.",
+                "Requires moving handler dispatch into external JS module.",
+                edits,
+            );
+        }
+        byte_off = next_start;
+        idx += 1;
+    }
+}
+
+pub fn scan_css_fix_plan_source(src: &str, file_label: &str, edits: &mut Vec<FixEdit>) {
+    let sb = src.as_bytes();
+    let mut byte_off = 0usize;
+    let mut idx = 0usize;
+    while byte_off < sb.len() {
+        let (line_end, next_start) = next_line_span(sb, byte_off);
+        let line = &src[byte_off..line_end];
+        let line_len = line_end - byte_off;
+        let line_no = (idx as u64) + 1;
+        let t = line.trim_start();
+        if t.starts_with("@import ") {
+            push_line_edit(
+                src, file_label, line_no, byte_off, byte_off + line_len,
+                "css_import_waterfall", FixConfidence::ReviewPatch, false, "",
+                "Replace `@import` with bundled CSS or `<link rel=\"stylesheet\">` to eliminate render-blocking waterfall.",
+                "Preserve stylesheet cascade order when flattening `@import`.",
+                edits,
+            );
+        }
+        if (t.starts_with("transition:") || t.starts_with("animation:"))
+            && (t.contains("width")
+                || t.contains("height")
+                || t.contains("top")
+                || t.contains("left")
+                || t.contains("margin")
+                || t.contains("padding"))
+        {
+            push_line_edit(
+                src, file_label, line_no, byte_off, byte_off + line_len,
+                "css_layout_anim_prop", FixConfidence::ReviewPatch, false, "",
+                "Animating layout-triggering CSS properties forces main-thread layout; animate `transform` or `opacity` instead.",
+                "Verify visual layout equivalence when switching to GPU-composited transforms.",
+                edits,
+            );
+        }
+        byte_off = next_start;
+        idx += 1;
+    }
+}
+
+pub fn scan_shader_fix_plan_source(src: &str, file_label: &str, edits: &mut Vec<FixEdit>) {
+    let masked = mask_non_code_keep_newlines(src, false);
+    let mb = masked.as_bytes();
+    let mut byte_off = 0usize;
+    let mut idx = 0usize;
+    while byte_off < mb.len() {
+        let (line_end, next_start) = next_line_span(mb, byte_off);
+        let mline = &masked[byte_off..line_end];
+        let line_len = line_end - byte_off;
+        let line_no = (idx as u64) + 1;
+        let t = mline.trim_start();
+        if t.starts_with("while (true)") || t.starts_with("while(true)") {
+            push_line_edit(
+                src, file_label, line_no, byte_off, byte_off + line_len,
+                "shader_unbounded_loop", FixConfidence::ReviewPatch, true, "",
+                "Unbounded shader loop risks GPU TDR watchdog reset; replace with fixed iteration cap.",
+                "Ensure early break condition is preserved under capped loop bound.",
+                edits,
+            );
+        }
+        if t.contains("workgroupBarrier()") || t.contains("storageBarrier()") {
+            push_line_edit(
+                src, file_label, line_no, byte_off, byte_off + line_len,
+                "shader_barrier_uniformity", FixConfidence::ReviewPatch, false, "",
+                "Verify GPU barrier executes in uniform control flow (WGSL uniformity requirement).",
+                "Divergent barriers cause undefined behavior or WebGPU pipeline creation failure.",
+                edits,
+            );
+        }
+        byte_off = next_start;
+        idx += 1;
+    }
+}
+
 fn scan_one_file(target: &Path, path: &Path, loop_lines: &mut Vec<bool>, edits: &mut Vec<FixEdit>) -> Result<(), String> {
+    let Some(lang) = detect_source_lang(path) else {
+        return Ok(());
+    };
     let src = match fs::read_to_string(path) {
         Ok(s) => s,
         Err(e) => return Err(format!("read {} failed: {e}", path.display())),
     };
     let label = rel_label(target, path);
-    scan_rust_fix_plan_source(&src, &label, loop_lines, edits);
+    match lang {
+        SourceLang::Rust => scan_rust_fix_plan_source(&src, &label, loop_lines, edits),
+        SourceLang::JsTs => scan_js_fix_plan_source(&src, &label, loop_lines, edits),
+        SourceLang::Html => scan_html_fix_plan_source(&src, &label, edits),
+        SourceLang::Css => scan_css_fix_plan_source(&src, &label, edits),
+        SourceLang::Shader => scan_shader_fix_plan_source(&src, &label, edits),
+    }
     Ok(())
 }
 
@@ -572,7 +819,7 @@ pub fn scan_rust_fix_plan_source(src: &str, file_label: &str, loop_lines: &mut V
 }
 
 pub fn generate_fix_plan(target: &Path) -> Result<FixPlanReport, String> {
-    let files = collect_rs_files(target)?;
+    let files = collect_source_files(target)?;
     let mut raw_edits: Vec<FixEdit> = Vec::new();
     let mut loop_lines: Vec<bool> = Vec::with_capacity(256);
     for path in &files {
@@ -683,5 +930,328 @@ impl FixPlanReport {
             let _ = writeln!(out, "  rule {rule}: {cnt}");
         }
         out
+    }
+}
+
+// =============================================================================
+// Auto-Rewrite Applier (dry-run by default, staleness-checked, overlap-safe)
+// =============================================================================
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApplyOptions {
+    pub allow_rustc_gated: bool,
+    pub write: bool,
+    /// Optional Cargo.toml path or crate directory to run `cargo check --all-targets`
+    /// after writing; if compilation fails, all modified files are automatically restored.
+    pub verify_cargo_dir: Option<String>,
+    /// Optional generic shell verification command (e.g. `npm test`, `tsc --noEmit`) for any language.
+    pub verify_cmd: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApplyReport {
+    pub dry_run: bool,
+    pub files_modified: u64,
+    pub applied: u64,
+    pub skipped_confidence: u64,
+    pub skipped_empty_replacement: u64,
+    pub skipped_overlap: u64,
+    pub skipped_stale: u64,
+    pub rolled_back: bool,
+}
+
+fn parse_confidence(s: &str) -> FixConfidence {
+    match s {
+        "safe_auto" => FixConfidence::SafeAuto,
+        "rustc_gated" => FixConfidence::RustcGated,
+        _ => FixConfidence::ReviewPatch,
+    }
+}
+
+fn json_usize(v: &JsonVal, key: &str) -> usize {
+    v.get(key)
+        .and_then(|x| x.as_f64())
+        .map(|n| if n < 0.0 { 0 } else { n.round() as usize })
+        .unwrap_or(0)
+}
+
+fn parse_one_fix_edit(item: &JsonVal) -> FixEdit {
+    let rule_s = item.get("rule").and_then(|v| v.as_str()).unwrap_or("");
+    let rule_static: &'static str = match rule_s {
+        "derive_copy_enum" => "derive_copy_enum",
+        "cloned_to_copied" => "cloned_to_copied",
+        "clone_mutate_push" => "clone_mutate_push",
+        "pool_pop_clone_fallback" => "pool_pop_clone_fallback",
+        "side_bucket_clone_push" => "side_bucket_clone_push",
+        "loop_vec_new_hoist" => "loop_vec_new_hoist",
+        "js_raf_loop" => "js_raf_loop",
+        "js_forced_reflow_in_loop" => "js_forced_reflow_in_loop",
+        "js_dom_alloc_in_loop" => "js_dom_alloc_in_loop",
+        "js_audio_node_in_loop" => "js_audio_node_in_loop",
+        "js_canvas_gpu_alloc_in_loop" => "js_canvas_gpu_alloc_in_loop",
+        "html_blocking_script" => "html_blocking_script",
+        "html_inline_event_handler" => "html_inline_event_handler",
+        "css_import_waterfall" => "css_import_waterfall",
+        "css_layout_anim_prop" => "css_layout_anim_prop",
+        "shader_unbounded_loop" => "shader_unbounded_loop",
+        "shader_barrier_uniformity" => "shader_barrier_uniformity",
+        _ => "unknown",
+    };
+    let conf_s = item.get("confidence").and_then(|v| v.as_str()).unwrap_or("review_patch");
+    FixEdit {
+        file: item.get("file").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        line: json_usize(item, "line") as u64,
+        start_byte: json_usize(item, "start_byte"),
+        end_byte: json_usize(item, "end_byte"),
+        rule: rule_static,
+        confidence: parse_confidence(conf_s),
+        in_loop: item.get("in_loop").and_then(|v| v.as_bool()).unwrap_or(false),
+        original: item.get("original").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        replacement: item.get("replacement").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        reason: item.get("reason").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        risk: "",
+    }
+}
+
+pub fn parse_fix_plan_json(raw: &str) -> Result<FixPlanReport, String> {
+    let root = parse_json(raw)?;
+    let target = root
+        .get("target")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let files_scanned = json_usize(&root, "files_scanned") as u64;
+    let skipped_overlaps = json_usize(&root, "skipped_overlaps") as u64;
+    let mut edits = Vec::new();
+    if let Some(JsonVal::Arr(items)) = root.get("edits") {
+        for item in items {
+            edits.push(parse_one_fix_edit(item));
+        }
+    }
+    Ok(FixPlanReport {
+        target,
+        files_scanned,
+        edits,
+        skipped_overlaps,
+    })
+}
+
+fn edit_allowed(edit: &FixEdit, opts: &ApplyOptions) -> bool {
+    match edit.confidence {
+        FixConfidence::SafeAuto => true,
+        FixConfidence::RustcGated => opts.allow_rustc_gated,
+        FixConfidence::ReviewPatch => false,
+    }
+}
+
+/// Applies non-overlapping, staleness-checked edits in descending byte order
+/// to an in-memory source string. Never shifts earlier byte offsets.
+pub fn apply_edits_to_source(
+    src: &str,
+    edits: Vec<FixEdit>,
+    opts: &ApplyOptions,
+) -> (String, ApplyReport) {
+    let mut report = ApplyReport {
+        dry_run: !opts.write,
+        files_modified: 0,
+        applied: 0,
+        skipped_confidence: 0,
+        skipped_empty_replacement: 0,
+        skipped_overlap: 0,
+        skipped_stale: 0,
+        rolled_back: false,
+    };
+
+    let mut eligible = Vec::with_capacity(edits.len());
+    for e in edits {
+        if !edit_allowed(&e, opts) {
+            report.skipped_confidence += 1;
+            continue;
+        }
+        if e.replacement.is_empty() {
+            report.skipped_empty_replacement += 1;
+            continue;
+        }
+        eligible.push(e);
+    }
+
+    let (mut kept, skipped_ov) = filter_non_overlapping_edits(eligible);
+    report.skipped_overlap = skipped_ov;
+
+    // Descending byte order guarantees earlier edits never shift later offsets.
+    kept.sort_by(|a, b| b.start_byte.cmp(&a.start_byte));
+
+    let mut out = src.to_string();
+    for e in &kept {
+        let valid = e.start_byte <= e.end_byte
+            && e.end_byte <= out.len()
+            && out.is_char_boundary(e.start_byte)
+            && out.is_char_boundary(e.end_byte)
+            && out.get(e.start_byte..e.end_byte) == Some(e.original.as_str());
+        if !valid {
+            report.skipped_stale += 1;
+            continue;
+        }
+        out.replace_range(e.start_byte..e.end_byte, &e.replacement);
+        report.applied += 1;
+    }
+    if report.applied > 0 {
+        report.files_modified = 1;
+    }
+    (out, report)
+}
+
+fn write_file_atomic(target: &Path, contents: &str) -> Result<(), String> {
+    let parent = target.parent().unwrap_or_else(|| Path::new("."));
+    let fname = target
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("file.rs");
+    let pid = std::process::id();
+    let tmp = parent.join(format!(".{fname}.rattle_tmp_{pid}"));
+    if let Err(e) = fs::write(&tmp, contents) {
+        return Err(format!("write temp {} failed: {e}", tmp.display()));
+    }
+    if let Err(e) = fs::rename(&tmp, target) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("atomic rename to {} failed: {e}", target.display()));
+    }
+    Ok(())
+}
+
+fn apply_one_file_edits(
+    base_dir: &Path,
+    rel_file: &str,
+    file_edits: Vec<FixEdit>,
+    opts: &ApplyOptions,
+    backups: &mut Vec<(PathBuf, String)>,
+    agg: &mut ApplyReport,
+) -> Result<(), String> {
+    let full = if base_dir.is_file() {
+        base_dir.to_path_buf()
+    } else {
+        base_dir.join(rel_file)
+    };
+    let src = match fs::read_to_string(&full) {
+        Ok(s) => s,
+        Err(e) => return Err(format!("read {} failed: {e}", full.display())),
+    };
+    let (updated, rep) = apply_edits_to_source(&src, file_edits, opts);
+    agg.applied += rep.applied;
+    agg.skipped_confidence += rep.skipped_confidence;
+    agg.skipped_empty_replacement += rep.skipped_empty_replacement;
+    agg.skipped_overlap += rep.skipped_overlap;
+    agg.skipped_stale += rep.skipped_stale;
+    if rep.applied > 0 {
+        agg.files_modified += 1;
+        if opts.write {
+            backups.push((full.clone(), src));
+            write_file_atomic(&full, &updated)?;
+        }
+    }
+    Ok(())
+}
+
+fn run_cargo_check_verify(dir_or_manifest: &str) -> bool {
+    let p = Path::new(dir_or_manifest);
+    let mut cmd = std::process::Command::new("cargo");
+    cmd.arg("check").arg("--all-targets");
+    if p.is_file() {
+        cmd.arg("--manifest-path").arg(p);
+    } else {
+        cmd.current_dir(p);
+    }
+    match cmd.output() {
+        Ok(out) => out.status.success(),
+        Err(_) => false,
+    }
+}
+
+pub fn apply_fix_plan(plan: &FixPlanReport, opts: &ApplyOptions) -> Result<ApplyReport, String> {
+    let base = Path::new(&plan.target);
+    let mut by_file: BTreeMap<String, Vec<FixEdit>> = BTreeMap::new();
+    for e in &plan.edits {
+        group_edit_by_file(&mut by_file, e);
+    }
+    let mut agg = ApplyReport {
+        dry_run: !opts.write,
+        files_modified: 0,
+        applied: 0,
+        skipped_confidence: 0,
+        skipped_empty_replacement: 0,
+        skipped_overlap: plan.skipped_overlaps,
+        skipped_stale: 0,
+        rolled_back: false,
+    };
+    let mut backups: Vec<(PathBuf, String)> = Vec::new();
+    for (rel, edits) in by_file {
+        apply_one_file_edits(base, &rel, edits, opts, &mut backups, &mut agg)?;
+    }
+    if opts.write && !backups.is_empty() {
+        let mut ok = true;
+        if let Some(verify_dir) = opts.verify_cargo_dir.as_deref() {
+            if !run_cargo_check_verify(verify_dir) {
+                ok = false;
+            }
+        }
+        if ok {
+            if let Some(cmd_str) = opts.verify_cmd.as_deref() {
+                let status = std::process::Command::new("sh")
+                    .arg("-c")
+                    .arg(cmd_str)
+                    .output()
+                    .map(|o| o.status.success())
+                    .unwrap_or(false);
+                if !status {
+                    ok = false;
+                }
+            }
+        }
+        if !ok {
+            for (path, orig) in &backups {
+                let _ = write_file_atomic(path, orig);
+            }
+            agg.rolled_back = true;
+        }
+    }
+    Ok(agg)
+}
+
+fn group_edit_by_file(map: &mut BTreeMap<String, Vec<FixEdit>>, e: &FixEdit) {
+    if let Some(v) = map.get_mut(&e.file) {
+        v.push(e.clone());
+    } else {
+        map.insert(e.file.clone(), vec![e.clone()]);
+    }
+}
+
+impl ApplyReport {
+    pub fn to_json(&self) -> String {
+        format!(
+            "{{\"schema\":\"{}.apply\",\"dry_run\":{},\"files_modified\":{},\"applied\":{},\"skipped_confidence\":{},\"skipped_empty_replacement\":{},\"skipped_overlap\":{},\"skipped_stale\":{},\"rolled_back\":{}}}",
+            FIX_PLAN_SCHEMA,
+            self.dry_run,
+            self.files_modified,
+            self.applied,
+            self.skipped_confidence,
+            self.skipped_empty_replacement,
+            self.skipped_overlap,
+            self.skipped_stale,
+            self.rolled_back,
+        )
+    }
+
+    pub fn format_text(&self) -> String {
+        format!(
+            "apply-fix-plan mode={} files_modified={} applied={} skipped(conf={} empty={} overlap={} stale={}) rolled_back={}\n",
+            if self.dry_run { "dry-run" } else { "write" },
+            self.files_modified,
+            self.applied,
+            self.skipped_confidence,
+            self.skipped_empty_replacement,
+            self.skipped_overlap,
+            self.skipped_stale,
+            self.rolled_back,
+        )
     }
 }

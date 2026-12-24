@@ -376,6 +376,74 @@ fn main() {
         }
     }
 
+    if args.first().map(|s| s.as_str()) == Some("--apply-fix-plan") {
+        if args.len() < 2 {
+            eprintln!("Usage: rattle_wasm_opt --apply-fix-plan <plan.json> [--allow-rustc-gated] [--write] [--json]");
+            process::exit(2);
+        }
+        let plan_path = &args[1];
+        let mut allow_rustc_gated = false;
+        let mut write = false;
+        let mut as_json = false;
+        let mut verify_cargo_dir: Option<&str> = None;
+        let mut verify_cmd: Option<&str> = None;
+        let mut i = 2usize;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--allow-rustc-gated" => allow_rustc_gated = true,
+                "--write" => write = true,
+                "--json" => as_json = true,
+                "--verify-cargo" if i + 1 < args.len() => {
+                    verify_cargo_dir = Some(args[i + 1].as_str());
+                    i += 1;
+                }
+                "--verify-cmd" if i + 1 < args.len() => {
+                    verify_cmd = Some(args[i + 1].as_str());
+                    i += 1;
+                }
+                other => {
+                    eprintln!("Unknown --apply-fix-plan flag: {other}");
+                    process::exit(2);
+                }
+            }
+            i += 1;
+        }
+        let raw = match std::fs::read_to_string(plan_path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("Failed to read fix plan {plan_path}: {e}");
+                process::exit(1);
+            }
+        };
+        let plan = match rattle_wasm_verifier::wasm_opt::fix_plan::parse_fix_plan_json(&raw) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("Invalid fix plan {plan_path}: {e}");
+                process::exit(1);
+            }
+        };
+        let opts = rattle_wasm_verifier::wasm_opt::fix_plan::ApplyOptions {
+            allow_rustc_gated,
+            write,
+            verify_cargo_dir: verify_cargo_dir.map(|s| s.to_string()),
+            verify_cmd: verify_cmd.map(|s| s.to_string()),
+        };
+        match rattle_wasm_verifier::wasm_opt::fix_plan::apply_fix_plan(&plan, &opts) {
+            Ok(rep) => {
+                if as_json {
+                    println!("{}", rep.to_json());
+                } else {
+                    print!("{}", rep.format_text());
+                }
+                return;
+            }
+            Err(e) => {
+                eprintln!("apply-fix-plan failed: {e}");
+                process::exit(1);
+            }
+        }
+    }
+
     if args.first().map(|s| s.as_str()) == Some("--fix-plan") {
         if args.len() < 2 {
             eprintln!("Usage: rattle_wasm_opt --fix-plan <dir_or_file> [--out <plan.json>] [--json]");

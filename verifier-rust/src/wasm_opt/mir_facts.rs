@@ -24,6 +24,8 @@ pub enum MirFactKind {
     ClonedCall,
     ToVecCall,
     AllocCall,
+    FormatAlloc,
+    PanicCall,
     DropSite,
 }
 
@@ -34,7 +36,21 @@ impl MirFactKind {
             MirFactKind::ClonedCall => "cloned_call",
             MirFactKind::ToVecCall => "to_vec_call",
             MirFactKind::AllocCall => "alloc_call",
+            MirFactKind::FormatAlloc => "format_alloc",
+            MirFactKind::PanicCall => "panic_call",
             MirFactKind::DropSite => "drop_site",
+        }
+    }
+
+    pub fn remediation(&self) -> &'static str {
+        match self {
+            MirFactKind::CloneCall => "Borrow slice/ref, derive Copy for small scalar types, or reuse pooled buffer instead of cloning.",
+            MirFactKind::ClonedCall => "Replace `.cloned()` with `.copied()` when element type is Copy (gate with `cargo check`).",
+            MirFactKind::ToVecCall => "Borrow `&[T]` directly or write into a hoisted scratch buffer with `.clear()` + `.extend_from_slice()`.",
+            MirFactKind::AllocCall => "Hoist allocation outside loop with `with_capacity` + `.clear()`, or use stack/fixed storage.",
+            MirFactKind::FormatAlloc => "Write into a reusable `String` buffer via `core::fmt::Write` (`write!`) or return static `&'static str`.",
+            MirFactKind::PanicCall => "Replace `unwrap`/`expect`/`panic!` with `Result`/`Option` propagation or guarded branch.",
+            MirFactKind::DropSite => "Inspect whether owning local can be hoisted outside loop to avoid per-iteration drop churn.",
         }
     }
 }
@@ -63,6 +79,10 @@ pub struct MirFuncSummary {
     pub to_vec_in_loop: u64,
     pub alloc_calls: u64,
     pub alloc_in_loop: u64,
+    pub format_allocs: u64,
+    pub format_in_loop: u64,
+    pub panic_calls: u64,
+    pub panic_in_loop: u64,
     pub drop_sites: u64,
     pub drop_in_loop: u64,
 }
@@ -80,6 +100,10 @@ pub struct MirFactsReport {
     pub total_to_vec_in_loop: u64,
     pub total_alloc_calls: u64,
     pub total_alloc_in_loop: u64,
+    pub total_format_allocs: u64,
+    pub total_format_in_loop: u64,
+    pub total_panic_calls: u64,
+    pub total_panic_in_loop: u64,
     pub total_drop_sites: u64,
     pub total_drop_in_loop: u64,
     pub functions: Vec<MirFuncSummary>,
@@ -138,20 +162,42 @@ fn collect_bb_targets(line: &str, out: &mut Vec<usize>) {
 }
 
 fn is_heap_alloc_callee(callee: &str) -> bool {
-    callee.contains("Vec::<")
-        && (callee.contains(">::new") || callee.contains(">::with_capacity"))
-        || callee.contains("HashMap::<")
-            && (callee.contains(">::new") || callee.contains(">::with_capacity"))
-        || callee.contains("HashSet::<")
-            && (callee.contains(">::new") || callee.contains(">::with_capacity"))
-        || callee.contains("BTreeMap::<") && callee.contains(">::new")
-        || callee.contains("BTreeSet::<") && callee.contains(">::new")
-        || callee.contains("String::from")
-        || callee.contains("String::new")
-        || callee.contains("String::with_capacity")
-        || callee.contains("Box::<") && callee.contains(">::new")
-        || callee.contains("ToString::to_string")
-        || callee.contains("ToOwned::to_owned")
+    (callee.contains("Vec::<")
+        && (callee.ends_with(">::new")
+            || callee.ends_with(">::with_capacity")
+            || callee.ends_with(">::from")))
+        || (callee.contains("HashMap::<")
+            && (callee.ends_with(">::new") || callee.ends_with(">::with_capacity")))
+        || (callee.contains("HashSet::<")
+            && (callee.ends_with(">::new") || callee.ends_with(">::with_capacity")))
+        || (callee.contains("BTreeMap::<") && callee.ends_with(">::new"))
+        || (callee.contains("BTreeSet::<") && callee.ends_with(">::new"))
+        || callee.ends_with("String::from")
+        || callee.ends_with("String::new")
+        || callee.ends_with("String::with_capacity")
+        || (callee.contains("Box::<")
+            && (callee.ends_with(">::new")
+                || callee.ends_with(">::new_uninit")
+                || callee.ends_with(">::from")))
+        || (callee.contains("Arc::<") && callee.ends_with(">::new"))
+        || (callee.contains("Rc::<") && callee.ends_with(">::new"))
+        || callee.ends_with("ToString::to_string")
+        || callee.ends_with("as ToString>::to_string")
+        || callee.ends_with("ToOwned::to_owned")
+        || callee.ends_with("as ToOwned>::to_owned")
+}
+
+fn find_call_lparen_top_level(rhs: &str) -> Option<usize> {
+    let mut angle_depth = 0usize;
+    for (idx, b) in rhs.bytes().enumerate() {
+        match b {
+            b'<' => angle_depth += 1,
+            b'>' => angle_depth = angle_depth.saturating_sub(1),
+            b'(' if angle_depth == 0 => return Some(idx),
+            _ => {}
+        }
+    }
+    None
 }
 
 fn extract_callee_from_line(trimmed: &str) -> Option<&str> {
@@ -162,7 +208,7 @@ fn extract_callee_from_line(trimmed: &str) -> Option<&str> {
     } else {
         call_part
     };
-    let lp = rhs.find('(')?;
+    let lp = find_call_lparen_top_level(rhs)?;
     let callee = rhs[..lp].trim();
     if callee.is_empty() {
         None
@@ -185,11 +231,20 @@ fn classify_call_line(trimmed: &str) -> Option<(MirFactKind, &str)> {
     if callee.contains("as Clone>::clone") || callee.ends_with("::clone") {
         return Some((MirFactKind::CloneCall, callee));
     }
-    if callee.ends_with("::cloned") {
+    if callee.ends_with("::cloned") || callee.contains("as Iterator>::cloned::") {
         return Some((MirFactKind::ClonedCall, callee));
     }
     if callee.ends_with("::to_vec") {
         return Some((MirFactKind::ToVecCall, callee));
+    }
+    if callee == "format" || callee.contains("fmt::format") {
+        return Some((MirFactKind::FormatAlloc, callee));
+    }
+    if callee.contains("panicking::")
+        || callee.ends_with("::unwrap")
+        || callee.ends_with("::expect")
+    {
+        return Some((MirFactKind::PanicCall, callee));
     }
     if is_heap_alloc_callee(callee) {
         return Some((MirFactKind::AllocCall, callee));
@@ -362,6 +417,10 @@ fn finalize_function(
         to_vec_in_loop: 0,
         alloc_calls: 0,
         alloc_in_loop: 0,
+        format_allocs: 0,
+        format_in_loop: 0,
+        panic_calls: 0,
+        panic_in_loop: 0,
         drop_sites: 0,
         drop_in_loop: 0,
     };
@@ -393,6 +452,18 @@ fn finalize_function(
                     fs.alloc_in_loop += 1;
                 }
             }
+            MirFactKind::FormatAlloc => {
+                fs.format_allocs += 1;
+                if in_loop {
+                    fs.format_in_loop += 1;
+                }
+            }
+            MirFactKind::PanicCall => {
+                fs.panic_calls += 1;
+                if in_loop {
+                    fs.panic_in_loop += 1;
+                }
+            }
             MirFactKind::DropSite => {
                 fs.drop_sites += 1;
                 if in_loop {
@@ -415,6 +486,10 @@ fn finalize_function(
     report.total_to_vec_in_loop += fs.to_vec_in_loop;
     report.total_alloc_calls += fs.alloc_calls;
     report.total_alloc_in_loop += fs.alloc_in_loop;
+    report.total_format_allocs += fs.format_allocs;
+    report.total_format_in_loop += fs.format_in_loop;
+    report.total_panic_calls += fs.panic_calls;
+    report.total_panic_in_loop += fs.panic_in_loop;
     report.total_drop_sites += fs.drop_sites;
     report.total_drop_in_loop += fs.drop_in_loop;
     report.functions.push(fs);
@@ -443,6 +518,10 @@ pub fn analyze_mir_source(src: &str, source_label: &str) -> MirFactsReport {
         total_to_vec_in_loop: 0,
         total_alloc_calls: 0,
         total_alloc_in_loop: 0,
+        total_format_allocs: 0,
+        total_format_in_loop: 0,
+        total_panic_calls: 0,
+        total_panic_in_loop: 0,
         total_drop_sites: 0,
         total_drop_in_loop: 0,
         functions: Vec::new(),
@@ -503,7 +582,8 @@ pub fn analyze_mir_source(src: &str, source_label: &str) -> MirFactsReport {
                 || t.contains(" -> [")
             {
                 targets.clear();
-                collect_bb_targets(t, &mut targets);
+                let norm = t.split("unwind:").next().unwrap_or(t);
+                collect_bb_targets(norm, &mut targets);
                 for &dst in &targets {
                     ensure_succ_len(&mut succs, dst);
                     if !succs[bb].contains(&dst) {
@@ -538,7 +618,7 @@ impl MirFactsReport {
         let mut out = String::with_capacity(1024 + self.facts.len() * 128);
         let _ = write!(
             out,
-            "{{\"schema\":\"{}\",\"source\":{},\"func_count\":{},\"functions_with_loops\":{},\"totals\":{{\"clone_calls\":{},\"clone_in_loop\":{},\"cloned_calls\":{},\"cloned_in_loop\":{},\"to_vec_calls\":{},\"to_vec_in_loop\":{},\"alloc_calls\":{},\"alloc_in_loop\":{},\"drop_sites\":{},\"drop_in_loop\":{}}},\"facts\":[",
+            "{{\"schema\":\"{}\",\"source\":{},\"func_count\":{},\"functions_with_loops\":{},\"totals\":{{\"clone_calls\":{},\"clone_in_loop\":{},\"cloned_calls\":{},\"cloned_in_loop\":{},\"to_vec_calls\":{},\"to_vec_in_loop\":{},\"alloc_calls\":{},\"alloc_in_loop\":{},\"format_allocs\":{},\"format_in_loop\":{},\"panic_calls\":{},\"panic_in_loop\":{},\"drop_sites\":{},\"drop_in_loop\":{}}},\"facts\":[",
             MIR_FACTS_SCHEMA,
             json_esc(&self.source),
             self.func_count,
@@ -551,6 +631,10 @@ impl MirFactsReport {
             self.total_to_vec_in_loop,
             self.total_alloc_calls,
             self.total_alloc_in_loop,
+            self.total_format_allocs,
+            self.total_format_in_loop,
+            self.total_panic_calls,
+            self.total_panic_in_loop,
             self.total_drop_sites,
             self.total_drop_in_loop,
         );
@@ -560,12 +644,13 @@ impl MirFactsReport {
             }
             let _ = write!(
                 out,
-                "{{\"fn\":{},\"bb\":{},\"kind\":{},\"in_loop\":{},\"detail\":{}}}",
+                "{{\"fn\":{},\"bb\":{},\"kind\":{},\"in_loop\":{},\"detail\":{},\"remediation\":{}}}",
                 json_esc(&f.fn_name),
                 f.bb,
                 json_esc(f.kind.as_str()),
                 f.in_loop,
                 json_esc(&f.detail),
+                json_esc(f.kind.remediation()),
             );
         }
         out.push_str("]}");
@@ -581,7 +666,7 @@ impl MirFactsReport {
         );
         let _ = writeln!(
             out,
-            "  totals: clone={} (loop={}) cloned={} (loop={}) to_vec={} (loop={}) alloc={} (loop={}) drop={} (loop={})",
+            "  totals: clone={} (loop={}) cloned={} (loop={}) to_vec={} (loop={}) alloc={} (loop={}) fmt={} (loop={}) panic={} (loop={}) drop={} (loop={})",
             self.total_clone_calls,
             self.total_clone_in_loop,
             self.total_cloned_calls,
@@ -590,6 +675,10 @@ impl MirFactsReport {
             self.total_to_vec_in_loop,
             self.total_alloc_calls,
             self.total_alloc_in_loop,
+            self.total_format_allocs,
+            self.total_format_in_loop,
+            self.total_panic_calls,
+            self.total_panic_in_loop,
             self.total_drop_sites,
             self.total_drop_in_loop,
         );
