@@ -24,6 +24,7 @@ pub mod cdp_workop;
 pub mod platform_workop;
 pub mod antt_insights;
 pub mod profile;
+pub mod ops_snapshot;
 mod work_op;
 
 pub use sab_layout::{append_sab_custom_section, decode_rsab_payload, encode_rsab_payload, pack_slots, parse_manifest, strip_sab_custom_sections, validate_entries, SabDescriptor, SabElemType, SabEntry, SabSlotDecl, SAB_FLAG_ALIAS, SAB_FLAG_ATOMIC, SAB_SECTION_NAME};

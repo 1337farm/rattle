@@ -3495,3 +3495,71 @@ fn test_wave147_css_relational_lpg_refs_and_no_visual_rank() {
     assert_eq!(by_id("blink.css.internal_visited_fill"), Some("paint_invalidation"));
     assert_eq!(by_id("blink.css.animation"), Some("no_visual_diff"));
 }
+
+#[test]
+fn test_ops_snapshot_roundtrip_and_diff_verdicts() {
+    use super::ops_snapshot::{diff_ops_snapshots, parse_ops_snapshot_json, OpsSnapshot, WasmOpsEntry};
+    use std::collections::BTreeMap;
+
+    let mut b_bo = BTreeMap::new();
+    b_bo.insert("warnings".to_string(), 3);
+    b_bo.insert("js_direct_recursion".to_string(), 1);
+    let mut b_diag = BTreeMap::new();
+    b_diag.insert("JS_DIRECT_RECURSION".to_string(), 1);
+    b_diag.insert("JS_DEEP_LOOP_NESTING".to_string(), 2);
+
+    let base = OpsSnapshot {
+        target: "demo".to_string(),
+        buildop: b_bo,
+        diag_counts: b_diag,
+        wasm_modules: vec![WasmOpsEntry {
+            path: "engine.wasm".to_string(),
+            fnv1a64: "0000000000000001".to_string(),
+            total_bytes: 2000,
+            code_bytes: 1800,
+            import_func_count: 0,
+            function_count: 10,
+            total_insns: 500,
+            total_locals: 40,
+            local_ops: 120,
+            global_ops: 5,
+            mem_ops: 30,
+            fp_ops: 20,
+            f32_div_ops: 4,
+            simd_ops: 0,
+            loop_blocks: 3,
+            branches: 12,
+            repeated_addr_patterns: 2,
+            live_redundant_addr_calcs: 1,
+            set_end_get_same: 3,
+            f32_div_const_local_sites: 1,
+        }],
+    };
+
+    let json = base.to_json();
+    let parsed = parse_ops_snapshot_json(&json).expect("roundtrip parse");
+    assert_eq!(parsed, base);
+
+    let mut cand = base.clone();
+    cand.buildop.insert("warnings".to_string(), 2);
+    cand.buildop.insert("js_direct_recursion".to_string(), 0);
+    cand.diag_counts.remove("JS_DIRECT_RECURSION");
+    cand.wasm_modules[0].fnv1a64 = "0000000000000002".to_string();
+    cand.wasm_modules[0].total_bytes = 1950;
+    cand.wasm_modules[0].f32_div_ops = 2;
+
+    let d_imp = diff_ops_snapshots(&base, &cand);
+    assert_eq!(d_imp.verdict, "improved");
+    assert!(!d_imp.regressed);
+    assert_eq!(d_imp.diag_resolved, vec!["JS_DIRECT_RECURSION"]);
+    assert!(d_imp.wasm_deltas[0].hash_changed);
+
+    let d_reg = diff_ops_snapshots(&cand, &base);
+    assert_eq!(d_reg.verdict, "regressed");
+    assert!(d_reg.regressed);
+    assert_eq!(d_reg.diag_added, vec!["JS_DIRECT_RECURSION"]);
+
+    let d_eq = diff_ops_snapshots(&base, &base);
+    assert_eq!(d_eq.verdict, "unchanged");
+    assert!(!d_eq.regressed);
+}

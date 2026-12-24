@@ -201,12 +201,12 @@ fn main() {
             eprintln!("Usage: rattle_wasm_opt --ingest-spec <idl|css-json5|pdl> <path> [--out <file>]");
             std::process::exit(2);
         };
-        let mut out_path: Option<String> = None;
+        let mut out_path: Option<&str> = None;
         let mut i = 3usize;
         while i < args.len() {
             match args[i].as_str() {
                 "--out" => {
-                    out_path = args.get(i + 1).cloned();
+                    out_path = args.get(i + 1).map(String::as_str);
                     i += 2;
                 }
                 _ => i += 1,
@@ -288,6 +288,115 @@ fn main() {
             }
         }
     }
+    if args.first().map(|s| s.as_str()) == Some("--ops-snapshot") {
+        if args.len() < 2 {
+            eprintln!("Usage: rattle_wasm_opt --ops-snapshot <dir_or_file> [--out <snapshot.json>] [--json]");
+            process::exit(2);
+        }
+        let target = &args[1];
+        let mut out_path: Option<&str> = None;
+        let mut as_json = false;
+        let mut i = 2usize;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--json" => as_json = true,
+                "--out" if i + 1 < args.len() => {
+                    out_path = Some(args[i + 1].as_str());
+                    i += 1;
+                }
+                other => {
+                    eprintln!("Unknown --ops-snapshot flag: {other}");
+                    process::exit(2);
+                }
+            }
+            i += 1;
+        }
+        match rattle_wasm_verifier::wasm_opt::ops_snapshot::capture_ops_snapshot(std::path::Path::new(target)) {
+            Ok(snap) => {
+                if let Some(p) = out_path {
+                    let json = snap.to_json();
+                    if let Err(e) = std::fs::write(p, json) {
+                        eprintln!("Failed to write snapshot {p}: {e}");
+                        process::exit(1);
+                    }
+                    if as_json {
+                        println!("{}", snap.to_json());
+                    } else {
+                        print!("{}", snap.format_text());
+                    }
+                } else if as_json {
+                    println!("{}", snap.to_json());
+                } else {
+                    print!("{}", snap.format_text());
+                }
+                return;
+            }
+            Err(e) => {
+                eprintln!("ops-snapshot failed: {e}");
+                process::exit(1);
+            }
+        }
+    }
+
+    if args.first().map(|s| s.as_str()) == Some("--ops-diff") {
+        if args.len() < 3 {
+            eprintln!("Usage: rattle_wasm_opt --ops-diff <baseline.json> <candidate.json> [--fail-on-regression] [--json]");
+            process::exit(2);
+        }
+        let base_path = &args[1];
+        let cand_path = &args[2];
+        let mut as_json = false;
+        let mut fail_on_regression = false;
+        for a in args.iter().skip(3) {
+            match a.as_str() {
+                "--json" => as_json = true,
+                "--fail-on-regression" => fail_on_regression = true,
+                other => {
+                    eprintln!("Unknown --ops-diff flag: {other}");
+                    process::exit(2);
+                }
+            }
+        }
+        let base_raw = match std::fs::read_to_string(base_path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("Failed to read baseline {base_path}: {e}");
+                process::exit(1);
+            }
+        };
+        let cand_raw = match std::fs::read_to_string(cand_path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("Failed to read candidate {cand_path}: {e}");
+                process::exit(1);
+            }
+        };
+        let base = match rattle_wasm_verifier::wasm_opt::ops_snapshot::parse_ops_snapshot_json(&base_raw) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("Invalid baseline snapshot {base_path}: {e}");
+                process::exit(1);
+            }
+        };
+        let cand = match rattle_wasm_verifier::wasm_opt::ops_snapshot::parse_ops_snapshot_json(&cand_raw) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("Invalid candidate snapshot {cand_path}: {e}");
+                process::exit(1);
+            }
+        };
+        let diff = rattle_wasm_verifier::wasm_opt::ops_snapshot::diff_ops_snapshots(&base, &cand);
+        if as_json {
+            println!("{}", diff.to_json());
+        } else {
+            print!("{}", diff.format_text());
+        }
+        if fail_on_regression && diff.regressed {
+            process::exit(1);
+        }
+        return;
+    }
+
     if args.first().map(|s| s.as_str()) == Some("--profile-wasm") {
         let Some(wasm_path) = args.get(1) else {
             eprintln!("Usage: rattle_wasm_opt --profile-wasm <file.wasm> [--json]");
