@@ -78,7 +78,7 @@ jobs:
               - "examples/specs/**"
             rust:
               - "verifier-rust/**"
-      - "buildop-registry/**"
+              - "buildop-registry/**"
               - "examples/wasm-apps/**"
               - "examples/urtext-studio-wasm/src/**"
               - "scripts/build-wasm-target.sh"
