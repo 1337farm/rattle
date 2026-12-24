@@ -401,6 +401,68 @@ pub fn scan_js_extra_facts(masked: &str, label: &str, report: &mut BuildOpReport
             });
         }
     }
+    // Dynamic code execution (CSP violation, JIT deoptimization, security risk)
+    let eval_hits = usize::from(is_call_site(masked, "eval"))
+        + usize::from(masked.contains("new Function("));
+    if eval_hits > 0 {
+        report.summary.js_dynamic_eval += eval_hits as u64;
+        report.push_diag(BuildOpDiagnostic {
+            code: "JS_DYNAMIC_EVAL",
+            severity: BuildOpSeverity::Warn,
+            target: label.to_string(),
+            measured: format!("sites={eval_hits}"),
+            remediation: "Avoid `eval()` and `new Function()`; use explicit dispatch, JSON.parse, or precompiled modules for CSP and JIT safety.".into(),
+        });
+    }
+    // Parser-blocking document.write / document.writeln
+    if masked.contains("document.write(") || masked.contains("document.writeln(") {
+        report.summary.js_document_write += 1;
+        report.push_diag(BuildOpDiagnostic {
+            code: "JS_DOCUMENT_WRITE",
+            severity: BuildOpSeverity::Warn,
+            target: label.to_string(),
+            measured: "api=document.write".into(),
+            remediation: "Replace `document.write()`/`writeln()` with DOM node insertion (`appendChild`, `insertAdjacentHTML`) to avoid blocking the HTML parser.".into(),
+        });
+    }
+    // Synchronous XMLHttpRequest (blocks main thread)
+    if masked.contains("XMLHttpRequest") && contains_sync_xhr_open(masked) {
+        report.summary.js_sync_xhr += 1;
+        report.push_diag(BuildOpDiagnostic {
+            code: "JS_SYNC_XHR",
+            severity: BuildOpSeverity::Warn,
+            target: label.to_string(),
+            measured: "api=XMLHttpRequest.open(async=false)".into(),
+            remediation: "Use asynchronous `fetch()` or async `XMLHttpRequest` (`async=true`) instead of synchronous main-thread XHR.".into(),
+        });
+    }
+}
+
+fn contains_sync_xhr_open(masked: &str) -> bool {
+    let mut pos = 0usize;
+    while let Some(rel) = masked[pos..].find(".open(") {
+        let start = pos + rel + ".open(".len();
+        if let Some(end_rel) = masked[start..].find(')') {
+            let args = &masked[start..start + end_rel];
+            let mut commas = 0usize;
+            for ch in args.bytes() {
+                if ch == b',' {
+                    commas += 1;
+                }
+            }
+            if commas >= 2 {
+                if let Some(last) = args.rsplit(',').next() {
+                    if last.trim() == "false" {
+                        return true;
+                    }
+                }
+            }
+            pos = start + end_rel + 1;
+        } else {
+            break;
+        }
+    }
+    false
 }
 
 // =============================================================================
@@ -847,5 +909,267 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
             measured: format!("blocking_sites={block_in_loop}"),
             remediation: "Hoist repeated file/subprocess/sleep operations outside hot loops or batch work.".into(),
         });
+    }
+}
+
+
+// =============================================================================
+// 5. Web HTML (.html/.htm) & CSS (.css) Static BuildOp Frontends
+// =============================================================================
+
+fn strip_css_comments_keep_newlines(src: &str) -> String {
+    let b = src.as_bytes();
+    let n = b.len();
+    let mut out = vec![b' '; n];
+    let mut i = 0usize;
+    while i < n {
+        if b[i] == b'\n' {
+            out[i] = b'\n';
+            i += 1;
+            continue;
+        }
+        if b[i] == b'/' && i + 1 < n && b[i + 1] == b'*' {
+            i += 2;
+            while i + 1 < n && !(b[i] == b'*' && b[i + 1] == b'/') {
+                if b[i] == b'\n' {
+                    out[i] = b'\n';
+                }
+                i += 1;
+            }
+            i = (i + 2).min(n);
+            continue;
+        }
+        out[i] = b[i];
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+const CSS_LAYOUT_PROPS: &[&str] = &[
+    "width", "height", "top", "left", "right", "bottom", "margin", "padding",
+];
+
+pub fn analyze_css_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
+    report.summary.css_files += 1;
+    let stripped = strip_css_comments_keep_newlines(src);
+    let lower = stripped.to_ascii_lowercase();
+
+    // 1. @import waterfall
+    if lower.contains("@import") {
+        report.summary.css_perf_issues += 1;
+        report.push_diag(BuildOpDiagnostic {
+            code: "CSS_IMPORT_WATERFALL",
+            severity: BuildOpSeverity::Warn,
+            target: label.to_string(),
+            measured: "rule=@import".into(),
+            remediation: "Replace CSS `@import` with parallel `<link rel=\"stylesheet\">` tags or bundled CSS to eliminate render-blocking waterfalls.".into(),
+        });
+    }
+
+    // 2. transition: all / transition-property: all
+    let has_transition_all = lower.split(['{', '}', ';']).any(|decl| {
+        let t = decl.trim();
+        (t.starts_with("transition:") || t.starts_with("transition-property:"))
+            && t.split([':', ' ', '\t']).any(|tok| tok == "all")
+    });
+    if has_transition_all {
+        report.summary.css_perf_issues += 1;
+        report.push_diag(BuildOpDiagnostic {
+            code: "CSS_TRANSITION_ALL",
+            severity: BuildOpSeverity::Warn,
+            target: label.to_string(),
+            measured: "property=transition:all".into(),
+            remediation: "List explicit compositor-friendly properties (`transform`, `opacity`) instead of `transition: all`.".into(),
+        });
+    }
+
+    // 3. Layout-triggering properties animated inside @keyframes blocks
+    let mut brace_depth = 0usize;
+    let mut kf_depth: Option<usize> = None;
+    let mut layout_hits: BTreeSet<&'static str> = BTreeSet::new();
+    let mut cur = String::new();
+    for ch in lower.chars() {
+        match ch {
+            '{' => {
+                let hdr = cur.trim();
+                if kf_depth.is_none()
+                    && (hdr.starts_with("@keyframes") || hdr.starts_with("@-webkit-keyframes"))
+                {
+                    kf_depth = Some(brace_depth + 1);
+                }
+                brace_depth += 1;
+                cur.clear();
+            }
+            '}' => {
+                if kf_depth.is_some() {
+                    if let Some((prop, _val)) = cur.split_once(':') {
+                        let p = prop.trim();
+                        for &lp in CSS_LAYOUT_PROPS {
+                            if p == lp {
+                                layout_hits.insert(lp);
+                            }
+                        }
+                    }
+                }
+                cur.clear();
+                brace_depth = brace_depth.saturating_sub(1);
+                if let Some(kd) = kf_depth {
+                    if brace_depth < kd {
+                        kf_depth = None;
+                    }
+                }
+            }
+            ';' => {
+                if kf_depth.is_some() {
+                    if let Some((prop, _val)) = cur.split_once(':') {
+                        let p = prop.trim();
+                        for &lp in CSS_LAYOUT_PROPS {
+                            if p == lp {
+                                layout_hits.insert(lp);
+                            }
+                        }
+                    }
+                }
+                cur.clear();
+            }
+            _ => cur.push(ch),
+        }
+    }
+    if !layout_hits.is_empty() {
+        report.summary.css_perf_issues += 1;
+        let props: Vec<&str> = layout_hits.into_iter().collect();
+        report.push_diag(BuildOpDiagnostic {
+            code: "CSS_LAYOUT_ANIMATION",
+            severity: BuildOpSeverity::Warn,
+            target: label.to_string(),
+            measured: format!("props={}", props.join(",")),
+            remediation: "Animate compositor-only `transform`/`opacity` inside `@keyframes` instead of layout-triggering box properties.".into(),
+        });
+    }
+}
+
+const HTML_INLINE_EVENTS: &[&str] = &[
+    "onclick=", "onload=", "onerror=", "onchange=", "onsubmit=",
+    "oninput=", "onkeydown=", "onkeyup=", "onmouseover=",
+];
+
+pub fn analyze_html_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
+    report.summary.html_files += 1;
+    let lower = src.to_ascii_lowercase();
+
+    // Check <head> for render-blocking <script src=...> without defer/async/type=module
+    if let (Some(hs), Some(he_rel)) = (lower.find("<head"), lower.find("</head>")) {
+        if let Some(gt_rel) = lower[hs..].find('>') {
+            let head_start = hs + gt_rel + 1;
+            if head_start <= he_rel {
+                let head = &lower[head_start..he_rel];
+                let mut pos = 0usize;
+                while let Some(rel) = head[pos..].find("<script") {
+                    let s = pos + rel;
+                    let Some(gt) = head[s..].find('>') else {
+                        break;
+                    };
+                    let tag = &head[s..s + gt + 1];
+                    let has_src = tag.contains("src=");
+                    let non_blocking = tag.contains("defer")
+                        || tag.contains("async")
+                        || tag.contains("type=\"module\"")
+                        || tag.contains("type='module'");
+                    if has_src && !non_blocking {
+                        report.summary.html_blocking_scripts += 1;
+                        report.push_diag(BuildOpDiagnostic {
+                            code: "HTML_BLOCKING_SCRIPT",
+                            severity: BuildOpSeverity::Warn,
+                            target: label.to_string(),
+                            measured: "tag=<script src=...> in <head>".into(),
+                            remediation: "Add `defer`, `async`, or `type=\"module\"` to `<script src=...>` tags in `<head>` to avoid blocking initial HTML parsing.".into(),
+                        });
+                    }
+                    pos = s + gt + 1;
+                }
+            }
+        }
+    }
+
+    // Check inline event handler attributes (CSP / coupling)
+    let mut inline_events = 0u64;
+    let mut tpos = 0usize;
+    while let Some(rel_lt) = lower[tpos..].find('<') {
+        let s = tpos + rel_lt;
+        if lower[s..].starts_with("<!--") {
+            if let Some(end_c) = lower[s + 4..].find("-->") {
+                tpos = s + 4 + end_c + 3;
+                continue;
+            }
+            break;
+        }
+        let Some(gt) = lower[s..].find('>') else {
+            break;
+        };
+        let tag = &lower[s..s + gt + 1];
+        for &ev in HTML_INLINE_EVENTS {
+            if let Some(idx) = tag.find(ev) {
+                let prev_ok = idx == 0 || tag.as_bytes()[idx - 1].is_ascii_whitespace();
+                if prev_ok {
+                    inline_events += 1;
+                }
+            }
+        }
+        tpos = s + gt + 1;
+    }
+    if inline_events > 0 {
+        report.summary.html_inline_handlers += inline_events;
+        report.push_diag(BuildOpDiagnostic {
+            code: "HTML_INLINE_EVENT_HANDLER",
+            severity: BuildOpSeverity::Warn,
+            target: label.to_string(),
+            measured: format!("handlers={inline_events}"),
+            remediation: "Bind DOM events via `addEventListener()` in JS modules instead of inline `on*=` attributes for strict CSP compatibility.".into(),
+        });
+    }
+
+    // Forward inline <style> blocks to CSS analyzer
+    let mut spos = 0usize;
+    let mut sidx = 0usize;
+    while let Some(rel_open) = lower[spos..].find("<style") {
+        let open_start = spos + rel_open;
+        let Some(rel_gt) = lower[open_start..].find('>') else {
+            break;
+        };
+        let body_start = open_start + rel_gt + 1;
+        let Some(rel_close) = lower[body_start..].find("</style>") else {
+            break;
+        };
+        let body_end = body_start + rel_close;
+        analyze_css_build_op(&src[body_start..body_end], &format!("{label}#style[{sidx}]"), report);
+        sidx += 1;
+        spos = body_end + "</style>".len();
+    }
+
+    // Forward inline <script> blocks (skipping external src= and JSON data blocks)
+    let mut pos = 0usize;
+    let mut idx = 0usize;
+    while let Some(rel_open) = lower[pos..].find("<script") {
+        let open_start = pos + rel_open;
+        let Some(rel_gt) = lower[open_start..].find('>') else {
+            break;
+        };
+        let open_tag = &lower[open_start..open_start + rel_gt + 1];
+        let body_start = open_start + rel_gt + 1;
+        let Some(rel_close) = lower[body_start..].find("</script>") else {
+            break;
+        };
+        let body_end = body_start + rel_close;
+        let is_data = open_tag.contains("application/json")
+            || open_tag.contains("application/ld+json");
+        if !open_tag.contains("src=") && !is_data {
+            super::build_op::analyze_js_build_op(
+                &src[body_start..body_end],
+                &format!("{label}#script[{idx}]"),
+                report,
+            );
+        }
+        idx += 1;
+        pos = body_end + "</script>".len();
     }
 }

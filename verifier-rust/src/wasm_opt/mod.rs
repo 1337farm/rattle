@@ -17,6 +17,7 @@ pub mod sab_layout;
 mod sections;
 pub mod build_op;
 pub mod build_op_ext;
+pub mod iterate;
 pub mod registry;
 pub mod spec_ingest;
 pub mod cdp_workop;

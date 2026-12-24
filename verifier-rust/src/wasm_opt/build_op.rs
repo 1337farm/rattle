@@ -45,7 +45,7 @@ pub struct BuildOpDiagnostic {
     pub remediation: String,
 }
 
-fn json_esc(s: &str) -> String {
+pub(crate) fn json_esc(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
     for ch in s.chars() {
@@ -107,6 +107,13 @@ pub struct BuildOpSummary {
     pub wasm_gc_alloc_in_loops: u64,
     pub chrome_only_apis: u64,
     pub node_sync_io: u64,
+    pub js_dynamic_eval: u64,
+    pub js_document_write: u64,
+    pub js_sync_xhr: u64,
+    pub css_files: u64,
+    pub css_perf_issues: u64,
+    pub html_blocking_scripts: u64,
+    pub html_inline_handlers: u64,
     pub rust_files: u64,
     pub rust_funcs: u64,
     pub rust_direct_recursion: u64,
@@ -155,7 +162,7 @@ impl BuildOpReport {
         let hist: Vec<String> = s.wasm_loop_depth_hist.iter().map(|v| v.to_string()).collect();
         let diags: Vec<String> = self.diagnostics.iter().map(|d| d.to_json()).collect();
         format!(
-            "{{\"schema\":\"rattle.build_op.v2\",\"summary\":{{\"wasm_files\":{},\"js_ts_files\":{},\"html_files\":{},\"shader_files\":{},\"wasm_funcs\":{},\"wasm_max_loop_depth\":{},\"wasm_loop_depth_hist\":[{}],\"wasm_loops_depth_ge_16\":{},\"wasm_max_call_depth\":{},\"wasm_direct_recursion\":{},\"wasm_mutual_recursion_sccs\":{},\"wasm_unbounded_loops\":{},\"wasm_mem_grow_in_loops\":{},\"wasm_indirect_calls_in_loops\":{},\"wasm_int_divs_in_loops\":{},\"wasm_tail_calls\":{},\"wasm_gc_alloc_in_loops\":{},\"js_funcs\":{},\"js_max_loop_depth\":{},\"js_direct_recursion\":{},\"js_mutual_recursion_sccs\":{},\"js_unbounded_loops\":{},\"js_raf_violations\":{},\"js_reflow_in_loops\":{},\"js_dom_alloc_in_loops\":{},\"chrome_only_apis\":{},\"node_sync_io\":{},\"shader_unbounded_loops\":{},\"shader_barrier_in_branch\":{},\"rust_files\":{},\"rust_funcs\":{},\"rust_direct_recursion\":{},\"rust_mutual_recursion_sccs\":{},\"rust_unbounded_loops\":{},\"rust_unsafe_blocks\":{},\"rust_panic_calls\":{},\"rust_alloc_in_loops\":{},\"rust_await_in_loops\":{},\"rattle_files\":{},\"rattle_funcs\":{},\"rattle_direct_recursion\":{},\"rattle_mutual_recursion_sccs\":{},\"rattle_unbounded_loops\":{},\"rattle_unsafe_blocks\":{},\"rattle_contracts\":{},\"python_files\":{},\"python_funcs\":{},\"python_direct_recursion\":{},\"python_mutual_recursion_sccs\":{},\"python_unbounded_loops\":{},\"python_dynamic_eval\":{},\"errors\":{},\"warnings\":{},\"infos\":{}}},\"diagnostics\":[{}]}}",
+            "{{\"schema\":\"rattle.build_op.v2\",\"summary\":{{\"wasm_files\":{},\"js_ts_files\":{},\"html_files\":{},\"shader_files\":{},\"wasm_funcs\":{},\"wasm_max_loop_depth\":{},\"wasm_loop_depth_hist\":[{}],\"wasm_loops_depth_ge_16\":{},\"wasm_max_call_depth\":{},\"wasm_direct_recursion\":{},\"wasm_mutual_recursion_sccs\":{},\"wasm_unbounded_loops\":{},\"wasm_mem_grow_in_loops\":{},\"wasm_indirect_calls_in_loops\":{},\"wasm_int_divs_in_loops\":{},\"wasm_tail_calls\":{},\"wasm_gc_alloc_in_loops\":{},\"js_funcs\":{},\"js_max_loop_depth\":{},\"js_direct_recursion\":{},\"js_mutual_recursion_sccs\":{},\"js_unbounded_loops\":{},\"js_raf_violations\":{},\"js_reflow_in_loops\":{},\"js_dom_alloc_in_loops\":{},\"chrome_only_apis\":{},\"node_sync_io\":{},\"js_dynamic_eval\":{},\"js_document_write\":{},\"js_sync_xhr\":{},\"css_files\":{},\"css_perf_issues\":{},\"html_blocking_scripts\":{},\"html_inline_handlers\":{},\"shader_unbounded_loops\":{},\"shader_barrier_in_branch\":{},\"rust_files\":{},\"rust_funcs\":{},\"rust_direct_recursion\":{},\"rust_mutual_recursion_sccs\":{},\"rust_unbounded_loops\":{},\"rust_unsafe_blocks\":{},\"rust_panic_calls\":{},\"rust_alloc_in_loops\":{},\"rust_await_in_loops\":{},\"rattle_files\":{},\"rattle_funcs\":{},\"rattle_direct_recursion\":{},\"rattle_mutual_recursion_sccs\":{},\"rattle_unbounded_loops\":{},\"rattle_unsafe_blocks\":{},\"rattle_contracts\":{},\"python_files\":{},\"python_funcs\":{},\"python_direct_recursion\":{},\"python_mutual_recursion_sccs\":{},\"python_unbounded_loops\":{},\"python_dynamic_eval\":{},\"errors\":{},\"warnings\":{},\"infos\":{}}},\"diagnostics\":[{}]}}",
             s.wasm_files,
             s.js_ts_files,
             s.html_files,
@@ -183,6 +190,13 @@ impl BuildOpReport {
             s.js_dom_alloc_in_loops,
             s.chrome_only_apis,
             s.node_sync_io,
+            s.js_dynamic_eval,
+            s.js_document_write,
+            s.js_sync_xhr,
+            s.css_files,
+            s.css_perf_issues,
+            s.html_blocking_scripts,
+            s.html_inline_handlers,
             s.shader_unbounded_loops,
             s.shader_barrier_in_branch,
             s.rust_files,
@@ -1517,24 +1531,12 @@ fn visit_build_op(root: &Path, report: &mut BuildOpReport) -> Result<(), String>
         }
         "html" | "htm" => {
             if let Ok(txt) = fs::read_to_string(path) {
-                report.summary.html_files += 1;
-                let lower = txt.to_ascii_lowercase();
-                let mut pos = 0usize;
-                let mut idx = 0usize;
-                while let Some(rel_open) = lower[pos..].find("<script") {
-                    let open_start = pos + rel_open;
-                    let Some(rel_gt) = lower[open_start..].find('>') else {
-                        break;
-                    };
-                    let body_start = open_start + rel_gt + 1;
-                    let Some(rel_close) = lower[body_start..].find("</script>") else {
-                        break;
-                    };
-                    let body_end = body_start + rel_close;
-                    analyze_js_build_op(&txt[body_start..body_end], &format!("{label}#script[{idx}]"), report);
-                    idx += 1;
-                    pos = body_end + "</script>".len();
-                }
+                super::build_op_ext::analyze_html_build_op(&txt, &label, report);
+            }
+        }
+        "css" => {
+            if let Ok(txt) = fs::read_to_string(path) {
+                super::build_op_ext::analyze_css_build_op(&txt, &label, report);
             }
         }
         "wgsl" | "glsl" | "vert" | "frag" | "comp" => {

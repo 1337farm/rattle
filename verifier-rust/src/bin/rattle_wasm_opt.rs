@@ -17,6 +17,7 @@
 //   rattle_wasm_opt --check-browser-workop <baseline.json> <candidate.json>
 //   rattle_wasm_opt --check-platform-workop <baseline.json> <candidate.json>
 
+use rattle_wasm_verifier::wasm_opt::iterate::{build_iterate_plan, parse_baseline_json};
 use rattle_wasm_verifier::wasm_opt::sab_layout::{
     append_sab_custom_section, pack_slots, parse_manifest,
 };
@@ -326,9 +327,72 @@ fn main() {
             }
         }
     }
+    if args.first().map(|s| s.as_str()) == Some("--iterate") {
+        let Some(root_path) = args.get(1) else {
+            eprintln!("Usage: rattle_wasm_opt --iterate <dir_or_file> [--baseline <prev.json>] [--save-state <out.json>] [--top <N>] [--json]");
+            process::exit(2);
+        };
+        let mut baseline_path: Option<String> = None;
+        let mut save_state_path: Option<String> = None;
+        let mut top_n: usize = 8;
+        let mut as_json = false;
+        let mut i = 2usize;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--json" => as_json = true,
+                "--baseline" if i + 1 < args.len() => {
+                    baseline_path = Some(args[i + 1].clone());
+                    i += 1;
+                }
+                "--save-state" if i + 1 < args.len() => {
+                    save_state_path = Some(args[i + 1].clone());
+                    i += 1;
+                }
+                "--top" if i + 1 < args.len() => {
+                    top_n = args[i + 1].parse::<usize>().unwrap_or(8).max(1);
+                    i += 1;
+                }
+                other => {
+                    eprintln!("Unknown --iterate flag: {other}");
+                    process::exit(2);
+                }
+            }
+            i += 1;
+        }
+        let baseline = if let Some(bp) = baseline_path {
+            let raw = fs::read_to_string(&bp).unwrap_or_else(|e| {
+                eprintln!("Failed to read baseline {bp}: {e}");
+                process::exit(1);
+            });
+            Some(parse_baseline_json(&raw).unwrap_or_else(|e| {
+                eprintln!("Invalid baseline JSON {bp}: {e}");
+                process::exit(1);
+            }))
+        } else {
+            None
+        };
+        let rep = analyze_project_build_op(Path::new(root_path)).unwrap_or_else(|e| {
+            eprintln!("Iterate BuildOp analysis failed on {root_path}: {e}");
+            process::exit(1);
+        });
+        let plan = build_iterate_plan(&rep, baseline.as_ref(), top_n);
+        let json = plan.to_json();
+        if let Some(sp) = save_state_path {
+            fs::write(&sp, &json).unwrap_or_else(|e| {
+                eprintln!("Failed to save iterate state {sp}: {e}");
+                process::exit(1);
+            });
+        }
+        if as_json {
+            println!("{json}");
+        } else {
+            print!("{}", plan.render_text(&rep, root_path));
+        }
+        return;
+    }
     if args.first().map(|s| s.as_str()) == Some("--buildop") {
         let Some(root_path) = args.get(1) else {
-            eprintln!("Usage: rattle_wasm_opt --buildop <dir_or_file> [--json] | --antt-insights <dir_or_file> [--json]");
+            eprintln!("Usage: rattle_wasm_opt --buildop <dir_or_file> [--json] | --antt-insights <dir_or_file> [--json] | --iterate <dir_or_file> [--baseline <prev.json>] [--save-state <out.json>] [--top <N>] [--json]");
             process::exit(2);
         };
         let as_json = args.iter().any(|a| a == "--json");

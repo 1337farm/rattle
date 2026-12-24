@@ -2532,3 +2532,171 @@ fn test_wave129_zero_alloc_render_and_match_err_precision() {
     );
     assert_eq!(rep.summary.rust_alloc_in_loops, 0);
 }
+
+#[test]
+fn test_web_and_tools_ops_coverage() {
+    use super::build_op::{analyze_js_build_op, BuildOpReport};
+    use super::build_op_ext::{analyze_css_build_op, analyze_html_build_op};
+
+    // 1. JS dynamic eval, document.write, and sync XHR
+    let mut js_bad = BuildOpReport::default();
+    analyze_js_build_op(
+        r#"
+function bad(code, url) {
+  const fn = new Function("return 1");
+  eval(code);
+  document.write("<p>hi</p>");
+  const xhr = new XMLHttpRequest();
+  xhr.open("GET", url, false);
+  return fn();
+}
+"#,
+        "bad.js",
+        &mut js_bad,
+    );
+    assert_eq!(js_bad.summary.js_dynamic_eval, 2, "expected eval + new Function");
+    assert_eq!(js_bad.summary.js_document_write, 1);
+    assert_eq!(js_bad.summary.js_sync_xhr, 1);
+    assert!(js_bad.diagnostics.iter().any(|d| d.code == "JS_DYNAMIC_EVAL"));
+    assert!(js_bad.diagnostics.iter().any(|d| d.code == "JS_DOCUMENT_WRITE"));
+    assert!(js_bad.diagnostics.iter().any(|d| d.code == "JS_SYNC_XHR"));
+
+    // Clean JS: string literals & async XHR must not trigger false positives
+    let mut js_clean = BuildOpReport::default();
+    analyze_js_build_op(
+        r#"
+function good(url) {
+  const msg = "eval(x) new Function() document.write()";
+  const xhr = new XMLHttpRequest();
+  xhr.open("GET", url, true);
+  return msg;
+}
+"#,
+        "good.js",
+        &mut js_clean,
+    );
+    assert_eq!(js_clean.summary.js_dynamic_eval, 0);
+    assert_eq!(js_clean.summary.js_document_write, 0);
+    assert_eq!(js_clean.summary.js_sync_xhr, 0);
+
+    // 2. CSS @import waterfall, transition: all, layout property inside @keyframes
+    let mut css_bad = BuildOpReport::default();
+    analyze_css_build_op(
+        r#"
+@import url("other.css");
+.card {
+  transition: all 0.2s ease;
+}
+@keyframes slide {
+  from { left: 0px; width: 10px; }
+  to { left: 100px; width: 20px; }
+}
+"#,
+        "bad.css",
+        &mut css_bad,
+    );
+    assert_eq!(css_bad.summary.css_files, 1);
+    assert_eq!(css_bad.summary.css_perf_issues, 3);
+    assert!(css_bad.diagnostics.iter().any(|d| d.code == "CSS_IMPORT_WATERFALL"));
+    assert!(css_bad.diagnostics.iter().any(|d| d.code == "CSS_TRANSITION_ALL"));
+    assert!(css_bad.diagnostics.iter().any(|d| d.code == "CSS_LAYOUT_ANIMATION"));
+
+    // Clean CSS: comments masked & compositor-only @keyframes
+    let mut css_clean = BuildOpReport::default();
+    analyze_css_build_op(
+        r#"
+/* @import url("ignored.css"); */
+.card {
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+@keyframes fade {
+  from { opacity: 0; transform: translateX(0); }
+  to { opacity: 1; transform: translateX(10px); }
+}
+"#,
+        "good.css",
+        &mut css_clean,
+    );
+    assert_eq!(css_clean.summary.css_files, 1);
+    assert_eq!(css_clean.summary.css_perf_issues, 0);
+
+    // 3. HTML blocking script, inline event handler, inline <style> & <script> forwarding, JSON skip
+    let mut html_bad = BuildOpReport::default();
+    analyze_html_build_op(
+        r#"
+<html>
+<head>
+  <script src="blocking.js"></script>
+  <script defer src="ok.js"></script>
+  <script type="module" src="mod.js"></script>
+  <style>
+    .x { transition: all 0.3s; }
+  </style>
+</head>
+<body>
+  <button onclick="doIt()">Go</button>
+  <!-- <button onload="ignored()">Commented</button> -->
+  <script type="application/json">{"raw": "eval(1)"}</script>
+  <script>eval("1");</script>
+</body>
+</html>
+"#,
+        "index.html",
+        &mut html_bad,
+    );
+    assert_eq!(html_bad.summary.html_files, 1);
+    assert_eq!(html_bad.summary.html_blocking_scripts, 1);
+    assert_eq!(html_bad.summary.html_inline_handlers, 1);
+    assert_eq!(html_bad.summary.css_perf_issues, 1);
+    assert_eq!(html_bad.summary.js_dynamic_eval, 1);
+    assert!(html_bad.diagnostics.iter().any(|d| d.code == "HTML_BLOCKING_SCRIPT"));
+    assert!(html_bad.diagnostics.iter().any(|d| d.code == "HTML_INLINE_EVENT_HANDLER"));
+    assert!(html_bad.diagnostics.iter().any(|d| d.code == "CSS_TRANSITION_ALL"));
+    assert!(html_bad.diagnostics.iter().any(|d| d.code == "JS_DYNAMIC_EVAL"));
+    let json = html_bad.to_json();
+    assert!(json.contains("\"js_dynamic_eval\":1"));
+    assert!(json.contains("\"js_document_write\":0"));
+    assert!(json.contains("\"js_sync_xhr\":0"));
+    assert!(json.contains("\"css_files\":1"));
+    assert!(json.contains("\"css_perf_issues\":1"));
+    assert!(json.contains("\"html_blocking_scripts\":1"));
+    assert!(json.contains("\"html_inline_handlers\":1"));
+}
+
+#[test]
+fn test_iterate_plan_and_cycle_deltas() {
+    use super::build_op::{analyze_js_build_op, BuildOpReport};
+    use super::build_op_ext::{analyze_css_build_op, analyze_html_build_op};
+    use super::iterate::{build_iterate_plan, parse_baseline_json};
+
+    // Cycle 1: multiple web/tool issues across HTML, CSS, JS
+    let mut rep1 = BuildOpReport::default();
+    analyze_html_build_op(
+        r#"<html><head><script src="a.js"></script></head><body><button onclick="x()">X</button></body></html>"#,
+        "index.html",
+        &mut rep1,
+    );
+    analyze_css_build_op("@import url('x.css');\n.a { transition: all 0.2s; }\n", "style.css", &mut rep1);
+    analyze_js_build_op("eval('1'); document.write('x');", "app.js", &mut rep1);
+
+    let p1 = build_iterate_plan(&rep1, None, 5);
+    assert_eq!(p1.cycle, 1);
+    assert!(!p1.floor_reached);
+    assert!(p1.total_flow_cost > 0);
+    assert!(!p1.can_do_now.is_empty());
+    assert!(!p1.hotspots.is_empty());
+    let json1 = p1.to_json();
+    assert!(json1.contains("\"schema\":\"rattle.iterate.v1\""));
+
+    // Cycle 2: fix HTML & JS issues; CSS remains -> negative cost_delta & resolved_codes populated
+    let baseline = parse_baseline_json(&json1).expect("parse baseline json1");
+    let mut rep2 = BuildOpReport::default();
+    analyze_css_build_op(".a { transition: all 0.2s; }\n", "style.css", &mut rep2);
+    let p2 = build_iterate_plan(&rep2, Some(&baseline), 5);
+    assert_eq!(p2.cycle, 2);
+    assert!(p2.has_baseline);
+    assert!(p2.cost_delta < 0, "expected flow cost drop, got {}", p2.cost_delta);
+    assert!(p2.resolved_codes.contains(&"JS_DYNAMIC_EVAL".to_string()));
+    assert!(p2.resolved_codes.contains(&"HTML_BLOCKING_SCRIPT".to_string()));
+    assert!(!p2.plateaued);
+}
