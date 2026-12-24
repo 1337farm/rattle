@@ -2463,3 +2463,37 @@ fn test_wave126_registry_rejects_bad_axis_hash_and_severity() {
 
     let _ = fs::remove_dir_all(&base);
 }
+
+#[test]
+fn test_wave127_hot_alloc_ignores_cold_err_paths() {
+    use super::build_op::BuildOpReport;
+    use super::build_op_ext::analyze_rust_build_op;
+
+    let mut cold = BuildOpReport::default();
+    analyze_rust_build_op(
+        "fn f(xs: &[u32]) -> Result<(), String> {\n\
+           for x in xs {\n\
+             if *x == 0 {\n\
+               return Err(format!(\"bad {x}\"));\n\
+             }\n\
+           }\n\
+           Ok(())\n\
+         }\n",
+        "cold.rs",
+        &mut cold,
+    );
+    assert_eq!(cold.summary.rust_alloc_in_loops, 0);
+
+    let mut hot = BuildOpReport::default();
+    analyze_rust_build_op(
+        "fn g(xs: &[u32]) {\n\
+           let mut out = String::new();\n\
+           for x in xs {\n\
+             out.push_str(&x.to_string());\n\
+           }\n\
+         }\n",
+        "hot.rs",
+        &mut hot,
+    );
+    assert!(hot.summary.rust_alloc_in_loops >= 1);
+}

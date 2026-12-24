@@ -207,6 +207,25 @@ pub fn mask_non_code_keep_newlines(src: &str, is_js: bool) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+fn count_hot_rust_allocs(lbody: &str) -> u64 {
+    let mut count = 0u64;
+    for line in lbody.lines() {
+        let t = line.trim_start();
+        if t.starts_with("return Err(")
+            || t.starts_with(".map_err(")
+            || t.starts_with(".ok_or_else(")
+        {
+            continue;
+        }
+        for pat in ["Vec::new", "String::from", ".to_string(", ".clone(", "format!(", "Box::new"] {
+            if t.contains(pat) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
 fn is_ident(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_' || b == b'$'
 }
@@ -553,11 +572,7 @@ fn analyze_brace_lang(
                         if !contains_tok(lbody, "break") && !contains_tok(lbody, "return") {
                             unbounded_loops += 1;
                         }
-                        for pat in ["Vec::new", "String::from", ".to_string(", ".clone(", "format!(", "Box::new"] {
-                            if lbody.contains(pat) {
-                                alloc_in_loops += 1;
-                            }
-                        }
+                        alloc_in_loops += count_hot_rust_allocs(lbody);
                         if lbody.contains(".await") {
                             await_in_loops += 1;
                         }
@@ -583,11 +598,7 @@ fn analyze_brace_lang(
                 if k < n && b[k] == b'{' {
                     if let Some(close) = find_matching_brace(b, k) {
                         let lbody = &masked[k + 1..close];
-                        for pat in ["Vec::new", "String::from", ".to_string(", ".clone(", "format!(", "Box::new"] {
-                            if lbody.contains(pat) {
-                                alloc_in_loops += 1;
-                            }
-                        }
+                        alloc_in_loops += count_hot_rust_allocs(lbody);
                         if lbody.contains(".await") {
                             await_in_loops += 1;
                         }
