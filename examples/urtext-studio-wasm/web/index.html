@@ -12100,6 +12100,124 @@ V1:
 C5:4!rtie [E4,G4,C5]:4!arpUp [F4,A4,C5]:4!arpDown G4:4!snap | C5:2!sferm C5:2!lferm ||
 V2:
 C3:1 | [C2,G2,C3]:2!sferm [C2,G2,C3]:2!lferm ||`
+    },
+    {
+      id: 'w31_accidental_clef_change',
+      label: 'W31 Accidental Across Mid-Bar Clef Change',
+      dsl: `title: Wave 31: Accidental & Clef Change
+subtitle: Altered pitch repeated across mid-bar clef transition (accidental-clef-change.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 80
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf F#4:4 Fn4:4 @clef:bass F#3:4 Fn3:4 | @clef:treble Bb4:4 Bn4:4 @clef:bass Bb3:4 Bn3:4 ||
+V2:
+C3:1 | G2:1 ||`
+    },
+    {
+      id: 'w31_clef_change_at_end',
+      label: 'W31 Clef Change at Bar End',
+      dsl: `title: Wave 31: End-of-Measure Clef Change
+subtitle: Courtesy clef change at barline before next measure (clef-change-at-end.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: treble
+V1:
+C5:4 E5:4 G5:4 C5:4 @clef:bass | C3:4 E3:4 G3:4 C4:4 @clef:treble | E5:2 G5:2 ||`
+    },
+    {
+      id: 'w31_beam_auto_knee_candidate',
+      label: 'W31 Single-Staff Extreme Knee Beam',
+      dsl: `title: Wave 31: Single-Staff Beam Knee Candidate
+subtitle: Alternating wide leaps testing knee beaming geometry (beam-auto-knee.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 96
+time: 4/4
+key: C
+clef: treble
+V1:
+C4:8 G5:8 B3:8 A5:8 D4:8 F5:8 C4:8 E6:8 | C4:16 G5:16 D4:16 F5:16 E4:16 A5:16 C4:16 B5:16 C5:2 ||`
+    },
+    {
+      id: 'w31_tuplet_bracket_scripts_dir',
+      label: 'W31 Tuplet Bracket vs Scripts & Direction',
+      dsl: `title: Wave 31: Tuplet Bracket Scripts & Stem Direction
+subtitle: 5:4 & 3:2 brackets clearing articulations across stem-up/down groups (tuplet-bracket-avoid-scripts.ly, tuplet-bracket-direction.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: treble
+V1:
+@tup:5:4 C4:16!stac D4:16!ten E4:16!acc F4:16!marc G4:16!stac @tup:end @tup:3:2 C6:8!acc B5:8!ten A5:8!marc @tup:end G4:4 ||`
+    },
+    {
+      id: 'w31_dot_column_rest_collision',
+      label: 'W31 Dotted Chord vs Simultaneous Rest Collision',
+      dsl: `title: Wave 31: Dot Column vs Rest Collision
+subtitle: Simultaneous dotted notes/chords in V1 against rests in V1b (dot-column-rest-collision.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 80
+time: 4/4
+key: C
+clef: grand
+V1:
+[E5,F5]:4. G5:8 [A5,B5]:4. C6:8 | G5:2. F5:4 ||
+V1b:
+r:4 r:4 r:4 r:4 | r:2 r:4 C4:4 ||
+V2:
+C3:1 | G2:2 C3:2 ||`
+    },
+    {
+      id: 'w31_repeat_segno_in_volta',
+      label: 'W31 Segno Inside Volta Ending',
+      dsl: `title: Wave 31: Segno Inside Volta Ending
+subtitle: Repeat volta bracket containing inline @segno mark (repeat-segno-in-volta-end.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 100
+time: 4/4
+key: C
+clef: treble
+V1:
+|: C5:4 D5:4 E5:4 F5:4 | @volta:1. G5:2 @segno E5:2 :| @volta:2. G5:2 C5:2 @ds ||`
+    },
+    {
+      id: 'w31_glissando_accidental',
+      label: 'W31 Glissando With Accidentals',
+      dsl: `title: Wave 31: Glissando With Accidentals
+subtitle: Wavy glissando lines clearing sharps and flats on endpoints (glissando-accidental.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 76
+time: 4/4
+key: C
+clef: treble
+V1:
+C#4:2 @gliss Ab5:2 | G#5:2 @wgliss Db4:2 ||`
+    },
+    {
+      id: 'w31_cue_clef_transpose',
+      label: 'W31 Cue Note + Clef Switch + Transposition Badge',
+      dsl: `title: Wave 31: Cue + Clef + Transposition
+subtitle: Combined @trans, @clef, and @cue entry (cue-clef-transposition.ly)
+composer: Urtext Parity Suite
+instrument: strings
+tempo: 88
+time: 4/4
+key: F
+clef: treble
+V1:
+@trans:Bb @clef:bass @cue:Vcl. F3:4 @cue G3:4 @cue A3:4 @cue Bb3:4 | @clef:treble @mf F5:2 C5:2 ||`
     }
   ];
 

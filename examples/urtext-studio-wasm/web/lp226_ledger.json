@@ -11,9 +11,9 @@
   "upstream_branch": "stable/2.26",
   "counts": {
     "total_ly": 2248,
-    "mapped": 17,
-    "partial": 0,
-    "missing": 2202,
+    "mapped": 43,
+    "partial": 2,
+    "missing": 2174,
     "out_of_scope": 29,
     "verified_svg": 0
   },
@@ -111,13 +111,22 @@
       "verified_svg": false
     },
     "accidental-cautionary.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "gould_cautionary_parens",
+        "lp_accidental_teaching",
+        "gould_courtesy_barline_acc"
+      ],
       "verified_svg": false
     },
     "accidental-clef-change.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "w31_accidental_clef_change",
+        "gould_midbar_clef_change",
+        "lp_clef_triple_switch",
+        "w17_clef_treble_alto_tenor_bass"
+      ],
       "verified_svg": false
     },
     "accidental-collision.ly": {
@@ -131,8 +140,11 @@
       "verified_svg": false
     },
     "accidental-double.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "lp_all_keys_enharmonic_stress",
+        "gould_double_accidentals"
+      ],
       "verified_svg": false
     },
     "accidental-fingering-collision.ly": {
@@ -156,8 +168,10 @@
       "verified_svg": false
     },
     "accidental-octave.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "lp_accidental_octave_cancellation"
+      ],
       "verified_svg": false
     },
     "accidental-piano.ly": {
@@ -194,8 +208,11 @@
       "verified_svg": false
     },
     "accidental-quarter.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "ext_microtonal_quartertones",
+        "w14_lp_microtonal_acc_stack"
+      ],
       "verified_svg": false
     },
     "accidental-single-double.ly": {
@@ -519,8 +536,11 @@
       "verified_svg": false
     },
     "arpeggio-collision.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "lp_arpeggio_extreme_chord",
+        "gould_arpeggio_acc_collision"
+      ],
       "verified_svg": false
     },
     "arpeggio-no-overshoot.ly": {
@@ -599,8 +619,10 @@
       "verified_svg": false
     },
     "articulation-snappizzicato.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "w30_lp226_articulations"
+      ],
       "verified_svg": false
     },
     "augmentum.ly": {
@@ -1329,8 +1351,13 @@
       "verified_svg": false
     },
     "beam-auto-knee.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "partial",
+      "tests": [
+        "w31_beam_auto_knee_candidate",
+        "w13_cross_staff_beam",
+        "w14_lp_beam_cross_staff_up",
+        "lp_beam_steep_leaps"
+      ],
       "verified_svg": false
     },
     "beam-auto.ly": {
@@ -1349,8 +1376,11 @@
       "verified_svg": false
     },
     "beam-beat-grouping.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "w16_lp_compound_vs_simple_beams",
+        "w15_lp_meter_compound_68_98"
+      ],
       "verified_svg": false
     },
     "beam-break-no-bar.ly": {
@@ -1701,8 +1731,10 @@
       "verified_svg": false
     },
     "beam-rest.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "lp_beam_rest_breaks"
+      ],
       "verified_svg": false
     },
     "beam-second.ly": {
@@ -2462,8 +2494,12 @@
       "verified_svg": false
     },
     "clef-change-at-end.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "w31_clef_change_at_end",
+        "gould_midbar_clef_change",
+        "ext_rest_clef_key_change"
+      ],
       "verified_svg": false
     },
     "clef-force.ly": {
@@ -2995,8 +3031,13 @@
       "verified_svg": false
     },
     "cue-clef-transposition.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "w31_cue_clef_transpose",
+        "lp_cue_clef_switch",
+        "w15_lp_cue_note_transpose",
+        "w29_ch19_divisi_transpose"
+      ],
       "verified_svg": false
     },
     "cue-clef.ly": {
@@ -3085,8 +3126,10 @@
       "verified_svg": false
     },
     "dot-column-rest-collision.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "w31_dot_column_rest_collision"
+      ],
       "verified_svg": false
     },
     "dot-column-vertical-positioning.ly": {
@@ -3395,8 +3438,11 @@
       "verified_svg": false
     },
     "fermata-rest-position.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "gould_mmr_fermata_rest",
+        "lp_fermata_bar_repeat"
+      ],
       "verified_svg": false
     },
     "ferneyhough-hairpins.ly": {
@@ -3405,8 +3451,11 @@
       "verified_svg": false
     },
     "figured-bass-alteration.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "lp_figured_bass_alt",
+        "w15_lp_figured_bass_chromatics"
+      ],
       "verified_svg": false
     },
     "figured-bass-continuation-center.ly": {
@@ -3490,8 +3539,10 @@
       "verified_svg": false
     },
     "figured-bass.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "ext_figured_bass_baroque"
+      ],
       "verified_svg": false
     },
     "fill-line-test.ly": {
@@ -3780,8 +3831,11 @@
       "verified_svg": false
     },
     "fret-diagrams-capo.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "partial",
+      "tests": [
+        "w19_guitar_chord_grids",
+        "w15_lp_guitar_tab_capo_barre"
+      ],
       "verified_svg": false
     },
     "fret-diagrams-dot-color.ly": {
@@ -3870,8 +3924,13 @@
       "verified_svg": false
     },
     "glissando-accidental.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "w31_glissando_accidental",
+        "gould_glissando_lines",
+        "w15_lp_glissando_chords_clef",
+        "w23_wavy_glissando"
+      ],
       "verified_svg": false
     },
     "glissando-broken-multiple.ly": {
@@ -4284,8 +4343,12 @@
       "verified_svg": false
     },
     "harp-pedals.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "w19_harp_pedal_diagrams",
+        "w19_harp_enharmonic_bisbigl",
+        "w29_ch14_harp_reflow_enh"
+      ],
       "verified_svg": false
     },
     "header-book-multiple.ly": {
@@ -4566,8 +4629,10 @@
       "verified_svg": false
     },
     "key-signature-cancellation.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "lp_key_change_cancellation"
+      ],
       "verified_svg": false
     },
     "key-signature-left-edge.ly": {
@@ -4629,8 +4694,10 @@
       "verified_svg": false
     },
     "laissez-vibrer-chords.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "w18_laissez_vibrer_harp"
+      ],
       "verified_svg": false
     },
     "laissez-vibrer-tie-beam.ly": {
@@ -6265,8 +6332,11 @@
       "verified_svg": false
     },
     "multi-measure-rest-center.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "gould_mmr_fermata_rest",
+        "w15_lp_mmr_multi_bar_rests"
+      ],
       "verified_svg": false
     },
     "multi-measure-rest-center2.ly": {
@@ -6495,8 +6565,12 @@
       "verified_svg": false
     },
     "note-head-harmonic.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "gould_harmonics_diamond",
+        "w15_lp_harmonics_bowing_strings",
+        "w25_diamond_harmonics"
+      ],
       "verified_svg": false
     },
     "note-head-sacred-harp.ly": {
@@ -8575,8 +8649,10 @@
       "verified_svg": false
     },
     "repeat-segno-in-volta-end.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "w31_repeat_segno_in_volta"
+      ],
       "verified_svg": false
     },
     "repeat-segno-in-volta-middle.ly": {
@@ -8833,8 +8909,11 @@
       "verified_svg": false
     },
     "rest-collision.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "lp_rest_collision_poly",
+        "gould_poly_rest_dodge"
+      ],
       "verified_svg": false
     },
     "rest-dot-position.ly": {
@@ -10540,8 +10619,11 @@
       "verified_svg": false
     },
     "tie-chord.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "lp_tie_chord_dense",
+        "gould_ties_chords_barline"
+      ],
       "verified_svg": false
     },
     "tie-dash.ly": {
@@ -10902,8 +10984,12 @@
       "verified_svg": false
     },
     "tuplet-bracket-avoid-scripts.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "w31_tuplet_bracket_scripts_dir",
+        "lp_tuplet_bracket_mixed",
+        "lp_extreme_tuplet_grace_mix"
+      ],
       "verified_svg": false
     },
     "tuplet-bracket-avoid-string-number.ly": {
@@ -10922,8 +11008,12 @@
       "verified_svg": false
     },
     "tuplet-bracket-direction.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "w31_tuplet_bracket_scripts_dir",
+        "lp_tuplet_bracket_mixed",
+        "slanted_triplet_slur"
+      ],
       "verified_svg": false
     },
     "tuplet-bracket-max-slope.ly": {
