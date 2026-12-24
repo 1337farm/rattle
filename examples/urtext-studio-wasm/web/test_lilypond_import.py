@@ -9,7 +9,7 @@ Tests `UrtextIO.importLilyPond` / `importLilyPondDetailed` across:
   1. All 60 `dual_suite/*.ly` files (exact event/measure/staff parity, 0 header diffs,
      and exact pitch+duration parity on non-directive cases).
   2. All 101 `lp226_verbatim/*.ly` unmodified upstream LilyPond v2.26 regression files.
-  3. 16 synthetic LilyPond edge-case checks (keys, clefs, chords, 16th/32nd/64th/dotted
+  3. 22 synthetic LilyPond edge-case checks (keys, clefs, chords, 16th/32nd/64th/dotted
      durations, repeats, PianoStaff, variables, chordmode, R*N rests, warnings, fallbacks).
   4. All 161 `.ly` files round-tripped in live Headless Chrome (import -> engrave SVG check:
      0 errors, 0 DSL warnings, 0 NaN/Infinity/undefined).
@@ -98,7 +98,7 @@ for (const f of verbFiles) {
   }
 }
 
-// Synthetic edge-case regression matrix (16 checks)
+// Synthetic edge-case regression matrix (22 checks)
 const regChecks = {
   d31_sixteenth: UrtextIO.importLilyPondDetailed(fs.readFileSync(path.join(webDir, 'dual_suite/d31_sixteenth_beamed_runs.ly'), 'utf8')).dsl.includes('C4:16 D4:16 E4:16 F4:16'),
   d52_sixteenth: UrtextIO.importLilyPondDetailed(fs.readFileSync(path.join(webDir, 'dual_suite/d52_sixteenth_arpeggio_e_major.ly'), 'utf8')).dsl.includes('E4:16 G#4:16 B4:16 E5:16'),
@@ -127,6 +127,12 @@ const regChecks = {
     const r = UrtextIO.importLilyPondDetailed("ch = \\chordmode { c1 d1:m7 }\n\\score { \\new Staff { \\ch } }");
     return r.noteCount >= 2;
   })(),
+  diamond_head: UrtextIO.importLilyPondDetailed(fs.readFileSync(path.join(webDir, 'dual_suite/d06_diamond_harmonics.ly'), 'utf8')).dsl.includes('G4:4!diamond B4:4!diamond'),
+  square_head: UrtextIO.importLilyPondDetailed(fs.readFileSync(path.join(webDir, 'dual_suite/d21_square_noteheads_chant.ly'), 'utf8')).dsl.includes('C4:4!sq D4:4!sq'),
+  trill_ornament: UrtextIO.importLilyPondDetailed(fs.readFileSync(path.join(webDir, 'dual_suite/d32_ornaments_trill_study.ly'), 'utf8')).dsl.includes('G4:2!tr'),
+  tuplet_3_2: UrtextIO.importLilyPondDetailed("\\score { { \\tuplet 3/2 { c'8 d'8 e'8 } f'4 } }").dsl.includes('@tup:3:2 C4:8 D4:8 E4:8 @tup:end F4:4'),
+  times_2_3: UrtextIO.importLilyPondDetailed("\\score { { \\times 2/3 { g'8 a'8 b'8 } c''4 } }").dsl.includes('@tup:3:2 G4:8 A4:8 B4:8 @tup:end C5:4'),
+  long_articulations: UrtextIO.importLilyPondDetailed("\\score { { c'4\\staccato d'4\\tenuto e'4\\marcato f'4\\fermata } }").dsl.includes('C4:4!stac D4:4!ten E4:4!marc F4:4!ferm'),
   empty_fallback: (() => {
     const r = UrtextIO.importLilyPondDetailed("% just a comment\n\\version \"2.26.0\"\n");
     return r.dsl.includes('V1:') && r.dsl.includes('r:1') && r.warnings.length > 0;
@@ -160,7 +166,7 @@ console.log(JSON.stringify({
     ok = (
         data["ds_ok"] == data["ds_total"]
         and data["ds_header_diffs"] == 0
-        and data["ds_exact_pitch_dur"] >= 59
+        and data["ds_exact_pitch_dur"] >= 65
         and data["verb_ok"] == data["verb_total"]
         and data["verb_err"] == 0
         and data["verb_with_notes"] >= int(data["verb_total"] * 0.90)

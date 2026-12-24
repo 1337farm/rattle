@@ -975,11 +975,12 @@
 
   function _lyNormClef(raw) {
     const c = (raw || '').replace(/['"]/g, '').toLowerCase();
-    if (c === 'bass' || c === 'f') return 'bass';
+    if (c === 'bass' || c === 'f' || c === 'subbass' || c === 'bass_8' || c === 'bass^8') return 'bass';
     if (c === 'alto' || c === 'c') return 'alto';
     if (c === 'tenor') return 'tenor';
     if (c === 'mezzosoprano' || c === 'mezzo') return 'mezzo';
-    if (c === 'baritone') return 'baritone';
+    if (c === 'soprano') return 'soprano';
+    if (c === 'baritone' || c === 'varbaritone') return 'baritone';
     if (c === 'percussion') return 'percussion';
     return 'treble';
   }
@@ -1062,14 +1063,15 @@
     return blocks;
   }
 
-  function _lyParseBody(body, relRef) {
+  function _lyParseBody(body, relRef, initRelState, initPrevDur) {
     let clef = 'treble';
     let key = 'C';
     let time = '4/4';
     let tempo = null;
-    let prevDur = '4';
-    let relState = null;
-    if (relRef) {
+    let prevDur = initPrevDur || '4';
+    let noteHeadStyle = null;
+    let relState = initRelState ? { oct: initRelState.oct, step: initRelState.step } : null;
+    if (!relState && relRef) {
       const rp = _lyPitchToParts(relRef);
       if (rp) relState = { oct: 3 + rp.octShift, step: rp.step };
     }
@@ -1082,6 +1084,21 @@
 
     const pushNoteToken = (tok) => {
       bars[bars.length - 1].push(tok);
+    };
+
+    const prependTagToLastEvent = (tag) => {
+      const curBar = bars[bars.length - 1];
+      let idx = curBar.length - 1;
+      while (idx >= 0 && (curBar[idx] === ')' || curBar[idx] === '(' || curBar[idx].startsWith('@'))) {
+        idx--;
+      }
+      if (idx >= 0) {
+        // Avoid duplicating the exact same tag immediately before the event
+        if (idx > 0 && curBar[idx - 1] === tag) return;
+        curBar.splice(idx, 0, tag);
+      } else {
+        curBar.push(tag);
+      }
     };
 
     while (i < n) {
@@ -1136,7 +1153,21 @@
         continue;
       }
       if (ch === '\\') {
-        const cm = /^\\([a-zA-Z]+)/.exec(body.slice(i));
+        if (body[i + 1] === '<') {
+          prependTagToLastEvent('@<');
+          i += 2;
+          continue;
+        }
+        if (body[i + 1] === '>') {
+          prependTagToLastEvent('@>');
+          i += 2;
+          continue;
+        }
+        if (body[i + 1] === '!') {
+          i += 2;
+          continue;
+        }
+        const cm = /^\\([a-zA-Z-]+)/.exec(body.slice(i));
         if (!cm) { i++; continue; }
         const cmd = cm[1];
         i += cm[0].length;
@@ -1154,7 +1185,53 @@
           if (tmp && tmp[1]) tempo = parseInt(tmp[1], 10);
           if (tmp) i += tmp[0].length;
         } else if (cmd === 'override' || cmd === 'set' || cmd === 'unset' || cmd === 'revert' || cmd === 'tweak') {
-          while (i < n && body[i] !== '\n' && body[i] !== '}') i++;
+          let lineEnd = i;
+          while (lineEnd < n && body[lineEnd] !== '\n' && body[lineEnd] !== '}') lineEnd++;
+          const directive = body.slice(i, lineEnd);
+          if (cmd === 'override' && /NoteHead\s*\.\s*style\s*=\s*#'([a-zA-Z-]+)/.test(directive)) {
+            const st = RegExp.$1.toLowerCase();
+            if (st === 'harmonic' || st === 'diamond' || st === 'harmonic-mixed') noteHeadStyle = 'diamond';
+            else if (st === 'mensural' || st === 'neomensural' || st === 'square') noteHeadStyle = 'sq';
+            else noteHeadStyle = null;
+          } else if (cmd === 'revert' && /NoteHead\s*\.\s*style/.test(directive)) {
+            noteHeadStyle = null;
+          }
+          i = lineEnd;
+        } else if (cmd === 'tuplet' || cmd === 'times') {
+          const tm2 = /^\s+(\d+)\/(\d+)\s*/.exec(body.slice(i));
+          if (tm2) {
+            const num = cmd === 'tuplet' ? tm2[1] : tm2[2];
+            const den = cmd === 'tuplet' ? tm2[2] : tm2[1];
+            i += tm2[0].length;
+            if (body[i] === '{') {
+              const end = _lyMatchBrace(body, i);
+              if (end > i) {
+                const sub = _lyParseBody(body.slice(i + 1, end), null, relState, prevDur);
+                // Re-parse preserving relative/prevDur via inline tokens
+                const flatToks = sub.bars.flat();
+                if (flatToks.length > 0 && parseInt(num, 10) >= 2 && parseInt(den, 10) >= 2) {
+                  bars[bars.length - 1].push(`@tup:${num}:${den}`);
+                  for (const ft of flatToks) bars[bars.length - 1].push(ft);
+                  bars[bars.length - 1].push('@tup:end');
+                  noteCount += sub.noteCount;
+                  restCount += sub.restCount;
+                  if (sub.endRelState) relState = sub.endRelState;
+                  if (sub.endPrevDur) prevDur = sub.endPrevDur;
+                }
+                i = end + 1;
+                continue;
+              }
+            }
+          }
+        } else if (cmd === 'staccato' || cmd === 'tenuto' || cmd === 'accent' || cmd === 'marcato' || cmd === 'portato' || cmd === 'fermata' || cmd === 'trill' || cmd === 'prall' || cmd === 'mordent' || cmd === 'turn') {
+          const artMap = {
+            staccato: '!stac', tenuto: '!ten', accent: '!acc', marcato: '!marc',
+            portato: '!port', fermata: '!ferm', trill: '!tr', prall: '!mord', mordent: '!mord', turn: '!turn'
+          };
+          const curBar = bars[bars.length - 1];
+          if (curBar.length > 0 && !curBar[curBar.length - 1].includes('!') && curBar[curBar.length - 1] !== '(' && curBar[curBar.length - 1] !== ')') {
+            curBar[curBar.length - 1] += artMap[cmd];
+          }
         } else if (cmd === 'repeat') {
           const rm2 = /^\s+(percent|volta|unfold|tremolo)\s+(\d+)\s*/.exec(body.slice(i));
           if (rm2) {
@@ -1182,6 +1259,33 @@
         } else if (cmd === 'bar' || cmd === 'mark' || cmd === 'ottava' || cmd === 'tag' || cmd === 'version') {
           const am = /^\s*(?:"[^"]*"|#\S+|\\[a-zA-Z]+)/.exec(body.slice(i));
           if (am) i += am[0].length;
+        } else if (cmd === 'ppppp' || cmd === 'pppp' || cmd === 'ppp' || cmd === 'pp' || cmd === 'p' ||
+                   cmd === 'mp' || cmd === 'mf' || cmd === 'f' || cmd === 'ff' || cmd === 'fff' ||
+                   cmd === 'ffff' || cmd === 'fffff' || cmd === 'sfz' || cmd === 'rfz' || cmd === 'fp' ||
+                   cmd === 'sfp' || cmd === 'sf' || cmd === 'fz' || cmd === 'rf' || cmd === 'n') {
+          const dynMap = {
+            ppppp: 'ppp', pppp: 'ppp', ffff: 'fff', fffff: 'fff',
+            sf: 'sfz', fz: 'sfz', rf: 'rfz'
+          };
+          prependTagToLastEvent('@' + (dynMap[cmd] || cmd));
+        } else if (cmd === 'markup' || cmd === 'harp-pedal') {
+          // Skip standalone markup blocks / strings so text letters never parse as notes
+          while (i < n && /\s/.test(body[i])) i++;
+          if (body[i] === '\\') {
+            const sub = /^\\([a-zA-Z-]+)/.exec(body.slice(i));
+            if (sub) {
+              i += sub[0].length;
+              while (i < n && /\s/.test(body[i])) i++;
+            }
+          }
+          if (body[i] === '{') {
+            const end = _lyMatchBrace(body, i);
+            i = end > i ? end + 1 : i + 1;
+          } else if (body[i] === '"') {
+            i++;
+            while (i < n && body[i] !== '"') { if (body[i] === '\\') i++; i++; }
+            if (i < n) i++;
+          }
         } else if (cmd === 'breve' || cmd === 'longa') {
           // ignored standalone
         }
@@ -1211,7 +1315,7 @@
         }
       }
       // Rest: r, R, s
-      const rm = /^(r|R|s)(64|32|16|8|4|2|1)?(\.{0,2})(?:\*(\d+))?(?=[\s|~()[\]{}<>\\]|$)/.exec(body.slice(i));
+      const rm = /^(r|R|s)(64|32|16|8|4|2|1)?(\.{0,2})(?:\*(\d+))?(?=[\s|~()[\]{}<>\\^_\-]|$)/.exec(body.slice(i));
       if (rm) {
         const dur = rm[2] ? (rm[2] + (rm[3] || '')) : prevDur;
         if (rm[2]) prevDur = dur;
@@ -1235,9 +1339,15 @@
           i += nm[0].length;
           // Check simple LilyPond articulation suffix immediately following
           let art = '';
-          if (body.startsWith('-.', i)) { art = '!stac'; i += 2; }
-          else if (body.startsWith('--', i)) { art = '!ten'; i += 2; }
-          else if (body.startsWith('->', i)) { art = '!acc'; i += 2; }
+          while (i + 1 < n) {
+            if (body.startsWith('-.', i)) { if (!art) art = '!stac'; i += 2; }
+            else if (body.startsWith('--', i)) { if (!art) art = '!ten'; i += 2; }
+            else if (body.startsWith('->', i)) { if (!art) art = '!acc'; i += 2; }
+            else if (body.startsWith('-^', i)) { if (!art) art = '!marc'; i += 2; }
+            else if (body.startsWith('-_', i)) { if (!art) art = '!port'; i += 2; }
+            else break;
+          }
+          if (!art && noteHeadStyle) art = `!${noteHeadStyle}`;
           pushNoteToken(`${pp.letter}${pp.acc}${oct}:${dur}${art}`);
           noteCount++;
           continue;
@@ -1263,7 +1373,7 @@
     for (let bi = 0; bi < cleanBars.length; bi++) {
       cleanBars[bi] = cleanBars[bi].filter(t => t !== null);
     }
-    const finalBars = cleanBars.filter(b => b.length > 0); if (finalBars.length === 0) finalBars.push(['r:1']); return { clef, key, time, tempo, bars: finalBars, noteCount, restCount };
+    const finalBars = cleanBars.filter(b => b.length > 0); if (finalBars.length === 0) finalBars.push(['r:1']); return { clef, key, time, tempo, bars: finalBars, noteCount, restCount, endRelState: relState, endPrevDur: prevDur };
   }
 
   function _lyExpandVars(clean) {

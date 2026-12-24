@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mei xmlns="http://www.music-encoding.org/ns/mei" meiversion="5.0">
+  <!-- Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing -->
+  <meiHead>
+    <fileDesc><titleStmt><title>E Major Bass Sixteenth Run</title></titleStmt><pubStmt/></fileDesc>
+  </meiHead>
+  <music><body><mdiv><score>
+    <scoreDef>
+      <staffGrp>
+        <staffDef n="1" lines="5" clef.shape="F" clef.line="4" keysig="4s" meter.count="2" meter.unit="4"/>
+      </staffGrp>
+    </scoreDef>
+    <section>
+      <measure n="1">
+        <staff n="1"><layer n="1">
+          <note pname="e" oct="3" dur="16"/>
+          <note pname="f" oct="3" dur="16" accid="s"/>
+          <note pname="g" oct="3" dur="16" accid="s"/>
+          <note pname="a" oct="3" dur="16"/>
+          <note pname="b" oct="3" dur="4"/>
+        </layer></staff>
+      </measure>
+      <measure n="2">
+        <staff n="1"><layer n="1">
+          <note pname="a" oct="3" dur="8"/>
+          <note pname="g" oct="3" dur="8" accid="s"/>
+          <note pname="f" oct="3" dur="8" accid="s"/>
+          <note pname="e" oct="3" dur="8"/>
+        </layer></staff>
+      </measure>
+    </section>
+  </score></mdiv></body></music>
+</mei>

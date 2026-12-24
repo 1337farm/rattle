@@ -1,0 +1,45 @@
+{
+  "total_files": 101,
+  "full_intent_matches": 101,
+  "gap_files": 0,
+  "render_errors": 0,
+  "lp_svg_ok": 101,
+  "chrome_checked": false,
+  "feature_rates": {
+    "dyn": {
+      "matched": 2,
+      "present": 2
+    },
+    "hairpin": {
+      "matched": 3,
+      "present": 3
+    },
+    "slur": {
+      "matched": 2,
+      "present": 2
+    },
+    "tie": {
+      "matched": 3,
+      "present": 3
+    },
+    "tuplet": {
+      "matched": 6,
+      "present": 6
+    },
+    "ferm": {
+      "matched": 1,
+      "present": 1
+    },
+    "stac": {
+      "matched": 1,
+      "present": 1
+    },
+    "marc": {
+      "matched": 1,
+      "present": 1
+    }
+  },
+  "gap_counts": {},
+  "gaps": [],
+  "elapsed_s": 0.22
+}

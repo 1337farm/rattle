@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: String Quartet A Major 66-Case Capstone
+tempo: 96
+time: 4/4
+key: A
+clefs: treble,treble,alto,bass
+parts: Violin I,Violin II,Viola,Cello
+V1:
+( @p A4:4 C#5:4 E5:4 A5:4 | G#5:2 E5:2 ) ||
+V2:
+E4:2 A4:2 | B4:2 A4:2 ||
+V3:
+C#4:2 E4:2 | E4:2 C#4:2 ||
+V4:
+A2:2 A2:2 | E2:2 A2:2 ||

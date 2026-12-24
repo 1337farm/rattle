@@ -924,6 +924,119 @@ CANONICAL_CASES = [
             },
         ],
     },
+    {
+        "id": "d61_asymmetric_7_8_dance",
+        "title": "Asymmetric 7/8 Balkan Dance",
+        "clef": "treble",
+        "key": "D",
+        "time": "7/8",
+        "tempo": 132,
+        "articulation": "acc",
+        "measures": [
+            [("D", 4, 8), ("E", 4, 8), ("F#", 4, 8), ("G", 4, 8), ("A", 4, 8), ("B", 4, 8), ("A", 4, 8)],
+            [("F#", 4, 4), ("E", 4, 8), ("D", 4, 2)],
+        ],
+    },
+    {
+        "id": "d62_triple_3_8_gigue",
+        "title": "Sprightly 3/8 Gigue",
+        "clef": "treble",
+        "key": "G",
+        "time": "3/8",
+        "tempo": 108,
+        "articulation": "stac",
+        "measures": [
+            [("G", 4, 8), ("B", 4, 8), ("D", 5, 8)],
+            [("C", 5, 8), ("A", 4, 8), ("F#", 4, 8)],
+            [("G", 4, "4.")],
+        ],
+    },
+    {
+        "id": "d63_compound_6_4_chorale",
+        "title": "Broad 6/4 Chorale",
+        "clef": "alto",
+        "key": "Bb",
+        "time": "6/4",
+        "tempo": 72,
+        "articulation": "ten",
+        "measures": [
+            [("Bb", 3, 2), ("D", 4, 4), ("F", 4, 2), ("D", 4, 4)],
+            [("Eb", 4, 2), ("C", 4, 4), ("Bb", 3, "2.")],
+        ],
+    },
+    {
+        "id": "d64_e_major_bass_16th_walk",
+        "title": "E Major Bass Sixteenth Run",
+        "clef": "bass",
+        "key": "E",
+        "time": "2/4",
+        "tempo": 80,
+        "measures": [
+            [("E", 3, 16), ("F#", 3, 16), ("G#", 3, 16), ("A", 3, 16), ("B", 3, 4)],
+            [("A", 3, 8), ("G#", 3, 8), ("F#", 3, 8), ("E", 3, 8)],
+        ],
+    },
+    {
+        "id": "d65_baritone_eb_syncopated",
+        "title": "Baritone Eb Major Syncopation",
+        "clef": "baritone",
+        "key": "Eb",
+        "time": "4/4",
+        "tempo": 90,
+        "dynamic": "mf",
+        "measures": [
+            [("r", 0, 4), ("Eb", 3, 4), ("G", 3, 4), ("Bb", 3, 4)],
+            [("Ab", 3, 2), ("G", 3, 4), ("Eb", 3, 4)],
+        ],
+    },
+    {
+        "id": "d66_quartet_a_major_capstone",
+        "title": "String Quartet A Major 66-Case Capstone",
+        "clef": "treble",
+        "key": "A",
+        "time": "4/4",
+        "tempo": 96,
+        "dynamic": "p",
+        "slur": True,
+        "staves": [
+            {
+                "name": "Violin I",
+                "clef": "treble",
+                "voice": "V1",
+                "measures": [
+                    [("A", 4, 4), ("C#", 5, 4), ("E", 5, 4), ("A", 5, 4)],
+                    [("G#", 5, 2), ("E", 5, 2)],
+                ],
+            },
+            {
+                "name": "Violin II",
+                "clef": "treble",
+                "voice": "V2",
+                "measures": [
+                    [("E", 4, 2), ("A", 4, 2)],
+                    [("B", 4, 2), ("A", 4, 2)],
+                ],
+            },
+            {
+                "name": "Viola",
+                "clef": "alto",
+                "voice": "V3",
+                "measures": [
+                    [("C#", 4, 2), ("E", 4, 2)],
+                    [("E", 4, 2), ("C#", 4, 2)],
+                ],
+            },
+            {
+                "name": "Cello",
+                "clef": "bass",
+                "voice": "V4",
+                "measures": [
+                    [("A", 2, 2), ("A", 2, 2)],
+                    [("E", 2, 2), ("A", 2, 2)],
+                ],
+            },
+        ],
+    },
 ]
 
 LP_CLEF_MAP = {

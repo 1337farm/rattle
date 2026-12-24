@@ -7,7 +7,7 @@
     "canonical_hub": "https://github.com/1337farm/licensing"
   },
   "external_engines": {
-    "lilypond": "/home/spark/.local/bin/lilypond",
+    "lilypond": null,
     "musescore": null,
     "verovio": "python:verovio"
   },
@@ -1090,6 +1090,114 @@
         "lilypond": "d60_woodwind_trio_60_capstone.ly",
         "musicxml": "d60_woodwind_trio_60_capstone.musicxml",
         "mei": "d60_woodwind_trio_60_capstone.mei"
+      }
+    },
+    {
+      "id": "d61_asymmetric_7_8_dance",
+      "title": "Asymmetric 7/8 Balkan Dance",
+      "clef": "treble",
+      "staves": 1,
+      "key": "D",
+      "time": "7/8",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 10,
+      "expected_urtext_note_hits": 10,
+      "files": {
+        "urtext": "d61_asymmetric_7_8_dance.urtext",
+        "lilypond": "d61_asymmetric_7_8_dance.ly",
+        "musicxml": "d61_asymmetric_7_8_dance.musicxml",
+        "mei": "d61_asymmetric_7_8_dance.mei"
+      }
+    },
+    {
+      "id": "d62_triple_3_8_gigue",
+      "title": "Sprightly 3/8 Gigue",
+      "clef": "treble",
+      "staves": 1,
+      "key": "G",
+      "time": "3/8",
+      "measures": 3,
+      "measures_per_staff": 3,
+      "note_count": 7,
+      "expected_urtext_note_hits": 7,
+      "files": {
+        "urtext": "d62_triple_3_8_gigue.urtext",
+        "lilypond": "d62_triple_3_8_gigue.ly",
+        "musicxml": "d62_triple_3_8_gigue.musicxml",
+        "mei": "d62_triple_3_8_gigue.mei"
+      }
+    },
+    {
+      "id": "d63_compound_6_4_chorale",
+      "title": "Broad 6/4 Chorale",
+      "clef": "alto",
+      "staves": 1,
+      "key": "Bb",
+      "time": "6/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 7,
+      "expected_urtext_note_hits": 7,
+      "files": {
+        "urtext": "d63_compound_6_4_chorale.urtext",
+        "lilypond": "d63_compound_6_4_chorale.ly",
+        "musicxml": "d63_compound_6_4_chorale.musicxml",
+        "mei": "d63_compound_6_4_chorale.mei"
+      }
+    },
+    {
+      "id": "d64_e_major_bass_16th_walk",
+      "title": "E Major Bass Sixteenth Run",
+      "clef": "bass",
+      "staves": 1,
+      "key": "E",
+      "time": "2/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 9,
+      "expected_urtext_note_hits": 9,
+      "files": {
+        "urtext": "d64_e_major_bass_16th_walk.urtext",
+        "lilypond": "d64_e_major_bass_16th_walk.ly",
+        "musicxml": "d64_e_major_bass_16th_walk.musicxml",
+        "mei": "d64_e_major_bass_16th_walk.mei"
+      }
+    },
+    {
+      "id": "d65_baritone_eb_syncopated",
+      "title": "Baritone Eb Major Syncopation",
+      "clef": "baritone",
+      "staves": 1,
+      "key": "Eb",
+      "time": "4/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 7,
+      "expected_urtext_note_hits": 6,
+      "files": {
+        "urtext": "d65_baritone_eb_syncopated.urtext",
+        "lilypond": "d65_baritone_eb_syncopated.ly",
+        "musicxml": "d65_baritone_eb_syncopated.musicxml",
+        "mei": "d65_baritone_eb_syncopated.mei"
+      }
+    },
+    {
+      "id": "d66_quartet_a_major_capstone",
+      "title": "String Quartet A Major 66-Case Capstone",
+      "clef": "treble",
+      "staves": 4,
+      "key": "A",
+      "time": "4/4",
+      "measures": 8,
+      "measures_per_staff": 2,
+      "note_count": 18,
+      "expected_urtext_note_hits": 18,
+      "files": {
+        "urtext": "d66_quartet_a_major_capstone.urtext",
+        "lilypond": "d66_quartet_a_major_capstone.ly",
+        "musicxml": "d66_quartet_a_major_capstone.musicxml",
+        "mei": "d66_quartet_a_major_capstone.mei"
       }
     }
   ]
