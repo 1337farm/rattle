@@ -893,8 +893,8 @@ def to_mei(case):
     beats, beat_type = case["time"].split("/")
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
-        f"<!-- {HEADER_COMMENT} -->",
         '<mei xmlns="http://www.music-encoding.org/ns/mei" meiversion="5.0">',
+        f"  <!-- {HEADER_COMMENT} -->",
         "  <meiHead>",
         f"    <fileDesc><titleStmt><title>{xml_escape(case['title'])}</title></titleStmt><pubStmt/></fileDesc>",
         "  </meiHead>",

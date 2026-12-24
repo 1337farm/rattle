@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing -->
 <mei xmlns="http://www.music-encoding.org/ns/mei" meiversion="5.0">
+  <!-- Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing -->
   <meiHead>
     <fileDesc><titleStmt><title>Strings Divisi &amp; Unisono</title></titleStmt><pubStmt/></fileDesc>
   </meiHead>
