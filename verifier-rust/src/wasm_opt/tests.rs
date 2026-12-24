@@ -4282,3 +4282,21 @@ fn test_fix_plan_skips_inline_cfg_test_module() {
     let lines: Vec<u64> = edits.iter().map(|e| e.line).collect();
     assert_eq!(lines, vec![2, 12], "expected only prod lines outside #[cfg(test)], got: {lines:?}");
 }
+
+#[test]
+fn test_fix_plan_skips_arc_rc_clone_mutate_push() {
+    use super::fix_plan::scan_rust_fix_plan_source;
+
+    let rs = concat!(
+        "fn f(state: &State, buf: &Vec<u8>) {\n",
+        "    let mut app = router(Arc::new(state.clone()));\n",
+        "    let mut copy = buf.clone();\n",
+        "    copy.push(1);\n",
+        "}\n",
+    );
+    let mut loop_lines = Vec::new();
+    let mut edits = Vec::new();
+    scan_rust_fix_plan_source(rs, "srv.rs", &mut loop_lines, &mut edits);
+    let lines: Vec<u64> = edits.iter().map(|e| e.line).collect();
+    assert_eq!(lines, vec![3], "expected only buf.clone() hit, got: {lines:?}");
+}

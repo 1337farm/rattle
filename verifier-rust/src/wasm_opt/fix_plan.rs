@@ -90,7 +90,11 @@ fn detect_source_lang(path: &Path) -> Option<SourceLang> {
     }
 }
 
-fn is_test_source_file(path: &Path) -> bool {
+fn is_test_source_file(root: &Path, path: &Path) -> bool {
+    let rel = path.strip_prefix(root).unwrap_or(path);
+    if rel.components().any(|c| c.as_os_str() == "tests") {
+        return true;
+    }
     match path.file_name().and_then(|s| s.to_str()) {
         Some(name) => {
             name == "tests.rs"
@@ -133,7 +137,7 @@ fn collect_source_files(root: &Path) -> Result<Vec<PathBuf>, String> {
                         stack.push(path);
                     }
                 }
-            } else if detect_source_lang(&path).is_some() && !is_test_source_file(&path) {
+            } else if detect_source_lang(&path).is_some() && !is_test_source_file(root, &path) {
                 out.push(path);
             }
         }
@@ -528,7 +532,7 @@ fn scan_line_patterns(
             }
 
             // Rule B: `let mut x = y.clone();` (Pattern 1: clone-to-mutate-then-push)
-            if t.starts_with("let mut ") && t.contains(".clone()") {
+            if t.starts_with("let mut ") && t.contains(".clone()") && !t.contains("Arc::new(") && !t.contains("Rc::new(") {
                 if let Some(rel) = mline.find(".clone()") {
                     let s = byte_off + rel;
                     push_line_edit(
