@@ -2832,3 +2832,108 @@ fn test_wasm_loop_block_bypass_vs_true_infinite_loop() {
     analyze_wasm_build_op(&infinite, "infinite.wasm", &mut rep_bad).expect("infinite");
     assert_eq!(rep_bad.summary.wasm_unbounded_loops, 1, "bare loop {{ br 0 }} must still be flagged");
 }
+
+#[test]
+fn regression_profile_real_urtext_and_showcase() {
+    use super::profile::profile_wasm_bytes;
+
+    let urtext = std::fs::read("../examples/urtext-studio-wasm/web/urtext_engine.wasm").unwrap();
+    let ur = profile_wasm_bytes(&urtext).expect("urtext profile");
+    assert_eq!(ur.total_bytes, 5549);
+    assert_eq!(ur.function_count, 10);
+    assert_eq!(ur.total_insns, 2390);
+    assert_eq!(ur.repeated_addr_patterns, 9);
+    assert_eq!(ur.live_redundant_addr_calcs, 0);
+    assert_eq!(ur.set_end_get_same, 9);
+    assert_eq!(ur.f32_div_ops, 8);
+    assert_eq!(ur.f32_div_const_local_sites, 0);
+    assert!(ur.f32_div_const_locals.is_empty());
+    let ur_json = ur.to_json();
+    assert!(ur_json.contains("\"live_redundant_addr_calcs\":0"));
+    assert!(ur_json.contains("\"f32_div_const_local_sites\":0"));
+
+    let showcase =
+        std::fs::read("../examples/wasm-dom-showcase/web/rattle_dom_showcase.wasm").unwrap();
+    let sc = profile_wasm_bytes(&showcase).expect("showcase profile");
+    assert_eq!(sc.total_bytes, 11060);
+    assert_eq!(sc.function_count, 21);
+    assert_eq!(sc.total_insns, 5238);
+    assert_eq!(sc.repeated_addr_patterns, 26);
+    assert_eq!(sc.live_redundant_addr_calcs, 0);
+    assert_eq!(sc.set_end_get_same, 12);
+    assert_eq!(sc.f32_div_ops, 47);
+    assert_eq!(sc.f32_div_const_local_sites, 28);
+    assert_eq!(sc.f32_div_const_locals.len(), 2);
+    assert_eq!(sc.f32_div_const_locals[0].func_name, "step_boids_flock");
+    assert_eq!(sc.f32_div_const_locals[0].local_index, 81);
+    assert_eq!(sc.f32_div_const_locals[0].use_count, 24);
+    assert_eq!(sc.f32_div_const_locals[0].value, 32767.5);
+    assert!(!sc.f32_div_const_locals[0].is_pow2);
+    assert_eq!(sc.f32_div_const_locals[1].func_name, "seed_boids");
+    assert_eq!(sc.f32_div_const_locals[1].local_index, 12);
+    assert_eq!(sc.f32_div_const_locals[1].use_count, 4);
+    assert_eq!(sc.f32_div_const_locals[1].value, 32767.5);
+    assert!(!sc.f32_div_const_locals[1].is_pow2);
+}
+
+#[test]
+fn regression_fdiv_recip_default_vs_optin_showcase() {
+    use super::profile::profile_wasm_bytes;
+    use super::work_op::{analyze_wasm_work_op, WorkOpVerdict};
+
+    let showcase =
+        std::fs::read("../examples/wasm-dom-showcase/web/rattle_dom_showcase.wasm").unwrap();
+    let w_before = analyze_wasm_work_op(&showcase).expect("work_op before");
+
+    // Default mode MUST stay bit-exact and leave all 28 non-pow2 f32.div sites untouched.
+    let (opt_def, rep_def) =
+        optimize_wasm_bytes(&showcase, &OptConfig::default()).expect("default opt");
+    assert_eq!(opt_def.len(), 10990);
+    assert_eq!(rep_def.fdiv_const_local_opts, 0);
+    let w_def = analyze_wasm_work_op(&opt_def).expect("work_op default");
+    assert_eq!(w_def.fp_ops, 745);
+    assert_eq!(w_def.fp_trans, 54);
+    assert_eq!(w_def.compare(&w_before), WorkOpVerdict::Equal);
+    assert_eq!(w_def.compare_sr(&w_before), WorkOpVerdict::Equal);
+    let p_def = profile_wasm_bytes(&opt_def).expect("profile default");
+    assert_eq!(p_def.f32_div_ops, 47);
+    assert_eq!(p_def.f32_div_const_local_sites, 28);
+
+    // Opt-in --allow-f32-recip rewrites all 28 sites in place (0 extra bytes/locals)
+    // and strictly dominates under the strength-reduction basis compare_sr().
+    let cfg_rec = OptConfig {
+        allow_f32_recip: true,
+        ..OptConfig::default()
+    };
+    let (opt_rec, rep_rec) = optimize_wasm_bytes(&showcase, &cfg_rec).expect("recip opt");
+    assert_eq!(opt_rec.len(), 10990);
+    assert_eq!(rep_rec.fdiv_const_local_opts, 28);
+    let w_rec = analyze_wasm_work_op(&opt_rec).expect("work_op recip");
+    assert_eq!(w_rec.fp_ops, 773);
+    assert_eq!(w_rec.fp_trans, 26);
+    assert_eq!(w_rec.compare(&w_before), WorkOpVerdict::Tradeoff);
+    assert_eq!(w_rec.compare_sr(&w_before), WorkOpVerdict::Dominates);
+    assert!(w_rec.dominates_sr(&w_before));
+    assert!(w_rec.non_regressing_sr(&w_before));
+    assert_eq!(w_before.compare_sr(&w_rec), WorkOpVerdict::Regressed);
+    let p_rec = profile_wasm_bytes(&opt_rec).expect("profile recip");
+    assert_eq!(p_rec.f32_div_ops, 19);
+    assert_eq!(p_rec.f32_div_const_local_sites, 0);
+}
+
+#[test]
+fn regression_fdiv_recip_urtext_noop() {
+    use super::work_op::{analyze_wasm_work_op, WorkOpVerdict};
+
+    let urtext = std::fs::read("../examples/urtext-studio-wasm/web/urtext_engine.wasm").unwrap();
+    let w_before = analyze_wasm_work_op(&urtext).expect("work_op before");
+    let cfg_rec = OptConfig {
+        allow_f32_recip: true,
+        ..OptConfig::default()
+    };
+    let (out, rep) = optimize_wasm_bytes(&urtext, &cfg_rec).expect("urtext recip opt");
+    assert_eq!(rep.fdiv_const_local_opts, 0);
+    assert_eq!(out.len(), urtext.len());
+    let w_after = analyze_wasm_work_op(&out).expect("work_op after");
+    assert_eq!(w_after.compare_sr(&w_before), WorkOpVerdict::Equal);
+}
