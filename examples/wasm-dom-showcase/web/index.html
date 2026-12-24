@@ -1074,6 +1074,7 @@
     }
 
     // Build Demo Example buttons with matching custom sprite thumbnails
+    const demosFrag = document.createDocumentFragment();
     for (const demo of FLOCK_DEMOS) {
       const btn = document.createElement("button");
       btn.className = "demo-btn";
@@ -1115,9 +1116,10 @@
         }
         pushDomRingUpdate(demo.name);
       });
-      demosGrid.appendChild(btn);
+      demosFrag.appendChild(btn);
       demoButtons.set(demo.id, btn);
     }
+    demosGrid.appendChild(demosFrag);
 
     applySimConfig(FLOCK_DEMOS[0], false);
     await pushDomRingUpdate(FLOCK_DEMOS[0].name);
@@ -1135,7 +1137,7 @@
       }
       btnClearMagnets.textContent = `Clear (${magnets.length}/${MAX_MAGNETS})`;
       btnClearMagnets.disabled = magnets.length === 0;
-      magnetLayer.replaceChildren();
+      const magnetFrag = document.createDocumentFragment();
       const compact = magnets.length > 20 ? " compact" : "";
       magnets.forEach((m, idx) => {
         const el = document.createElement("div");
@@ -1150,8 +1152,9 @@
           magnets.splice(idx, 1);
           syncMagnetsToSab();
         });
-        magnetLayer.appendChild(el);
+        magnetFrag.appendChild(el);
       });
+      magnetLayer.replaceChildren(magnetFrag);
     }
 
     function loadBumperCourseMagnets() {
