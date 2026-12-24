@@ -117,7 +117,7 @@
       }
       dynStyle.textContent = useLandscape
         ? '@page { size: letter landscape; margin: 0.35in; } @media print { #pages-container .paper-sheet, #pages-container svg { max-width: 10.2in !important; max-height: 7.5in !important; } }'
-        : '@page { size: letter portrait; margin: 0.35in; } @media print { #pages-container .paper-sheet, #pages-container svg { max-width: 7.8in !important; max-height: 10.2in !important; } }';
+        : '@page { size: letter portrait; margin: 0.22in; } @media print { #pages-container .paper-sheet, #pages-container svg { max-width: 7.8in !important; max-height: 10.2in !important; } }';
       if (location.protocol.startsWith('http')) {
         try {
           const resp = await fetch('/api/render-pdf', {

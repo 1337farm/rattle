@@ -807,7 +807,7 @@
         frag.appendChild(sheet);
 
         // Compute exact skyline-driven Y positions for each system on this page (in `sp`)
-        const headerBottom = pageIdx === 0 ? (score.meta.subtitle ? 11.2 : 9.4) : 4.2;
+        const headerBottom = pageIdx === 0 ? ((fitOnePage && !fitWide) ? (score.meta.subtitle ? 9.6 : 7.8) : (score.meta.subtitle ? 11.2 : 9.4)) : 4.2;
         const sysYs = [];
         let cursorY = 0;
         pageSystems.forEach((sys, localIdx) => {
@@ -897,7 +897,8 @@
         if (pageIdx === 0) {
           const rawTitle = score.meta.title || '';
           const titleSingleSize = fitTextSize(rawTitle, 3.0, true);
-          let titleBottomY = 5.0;
+          const _titleY = (fitOnePage && !fitWide) ? 3.4 : 5.0;
+          let titleBottomY = _titleY;
           if (titleSingleSize < 1.75 && rawTitle.includes(' ')) {
             // Wrap long title cleanly across 2 balanced centered lines on narrow mobile screens
             const words = rawTitle.split(/\s+/);
@@ -933,11 +934,11 @@
             pageGuard.addRect(b2.x0, b2.y0, b2.x1, b2.y1, 'header');
           } else {
             el('text', {
-              x: pageW_sp * 0.5, y: 5.0, 'text-anchor': 'middle',
+              x: pageW_sp * 0.5, y: _titleY, 'text-anchor': 'middle',
               'font-family': 'Georgia, "Palatino Linotype", serif',
               'font-size': titleSingleSize, 'font-weight': '600', 'letter-spacing': '0.03', fill: ink
             }, headerG).textContent = rawTitle;
-            const tBox = PagePixelGuard.textOutlineBox(rawTitle, pageW_sp * 0.5, 5.0, titleSingleSize, 'middle', true);
+            const tBox = PagePixelGuard.textOutlineBox(rawTitle, pageW_sp * 0.5, _titleY, titleSingleSize, 'middle', true);
             pageGuard.addRect(tBox.x0, tBox.y0, tBox.x1, tBox.y1, 'header');
           }
 
