@@ -10,7 +10,7 @@
 -- Proves ULEB128 single-byte identity, continuation bit structure, and tight
 -- maximum encoded byte-length bounds for u32 (<= 5 bytes) and u64 (<= 10 bytes).
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
 
 unfoldable pub leb_payload_radix : ℕ
 leb_payload_radix = 128

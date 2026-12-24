@@ -13,7 +13,7 @@
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌
 from std.List use List, [], ◌∷◌
-from std.Path use ◌≡◌
+from std.Path use ◌≡◌, refl
 
 -- Total stack bytes allocated across a stack of active MIR `WithStorage` frames.
 unfoldable pub total_storage : List ℕ → ℕ
