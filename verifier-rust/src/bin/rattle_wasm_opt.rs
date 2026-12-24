@@ -432,7 +432,7 @@ fn main() {
         let mut port: u16 = 9360;
         let mut live_probe = true;
         let mut calibrate_model = false;
-        let mut json_out: Option<String> = None;
+        let mut json_out: Option<&str> = None;
         let mut i = 2usize;
         while i < args.len() {
             match args[i].as_str() {
@@ -443,7 +443,7 @@ fn main() {
                     i += 1;
                 }
                 "--json" if i + 1 < args.len() => {
-                    json_out = Some(args[i + 1].clone());
+                    json_out = Some(args[i + 1].as_str());
                     i += 1;
                 }
                 _ => {}

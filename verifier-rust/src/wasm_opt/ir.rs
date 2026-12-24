@@ -311,7 +311,7 @@ pub(super) fn decode_insns(body: &[u8]) -> Result<Vec<Insn>, String> {
                     9 | 11 | 13 | 15..=17 => {
                         let _ = read_uleb32(body, &mut i)?;
                     }
-                    _ => return Err(format!("unsupported 0xFC subopcode {sub}")),
+                    _ => return Err(err_unsupported_fc(sub)),
                 }
                 Insn::Raw(body[start..i].to_vec())
             }
@@ -382,3 +382,8 @@ pub(super) fn decode_insns(body: &[u8]) -> Result<Vec<Insn>, String> {
     Ok(insns)
 }
 
+
+#[cold]
+fn err_unsupported_fc(sub: u32) -> String {
+    format!("unsupported 0xFC subopcode {sub}")
+}

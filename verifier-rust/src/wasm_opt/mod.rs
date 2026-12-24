@@ -148,7 +148,7 @@ pub fn optimize_wasm_bytes(input: &[u8], cfg: &OptConfig) -> Result<(Vec<u8>, Op
         i += 1;
         let slen = read_uleb32(input, &mut i)? as usize;
         if i + slen > input.len() {
-            return Err(format!("section {sid} truncated"));
+            return Err(err_section_truncated(sid));
         }
         let payload = input[i..i + slen].to_vec();
         i += slen;
@@ -257,3 +257,8 @@ pub fn optimize_wasm_bytes(input: &[u8], cfg: &OptConfig) -> Result<(Vec<u8>, Op
     Ok((out, report))
 }
 
+
+#[cold]
+fn err_section_truncated(sid: u8) -> String {
+    format!("section {sid} truncated")
+}

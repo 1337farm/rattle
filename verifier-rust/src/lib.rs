@@ -367,8 +367,9 @@ pub fn emit_shared_bus_module(target: WasmTarget, shared: bool, include_atomics:
     ];
     let mut s10 = Vec::new();
     uleb32(bodies.len() as u32, &mut s10);
+    let mut body = Vec::new();
     for (locs, code) in bodies {
-        let mut body = Vec::new();
+        body.clear();
         uleb32(locs.len() as u32, &mut body);
         for (c, vt) in locs { uleb32(c, &mut body); body.push(vt as u8); }
         body.extend_from_slice(&code.b);
