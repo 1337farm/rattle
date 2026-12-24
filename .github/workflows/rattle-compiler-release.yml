@@ -55,6 +55,30 @@ jobs:
           rustup toolchain install nightly-2026-08-15 --profile minimal --component clippy,rustfmt
           rustup target add --toolchain nightly-2026-08-15 x86_64-unknown-linux-musl
 
+      - name: Cache AnTT release binary
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            antt/target/release/antt
+          key: antt-bin-${{ runner.os }}-${{ hashFiles('antt/Cargo.lock', 'antt/rust-toolchain.toml', 'antt/crates/**') }}
+          restore-keys: |
+            antt-bin-${{ runner.os }}-
+            antt-${{ runner.os }}-
+
+      - name: Build AnTT proof checker (skipped on cache hit)
+        working-directory: antt
+        run: |
+          if [ ! -x target/release/antt ]; then
+            cargo build --release -p antt
+          fi
+
+      - name: Build rattle_wasm_opt CLI (stable)
+        run: |
+          rustup toolchain install stable --profile minimal
+          cargo +stable build --release --manifest-path verifier-rust/Cargo.toml
+
       - name: Download optional seed compiler
         id: seed
         if: inputs.seed_compiler_url != ''
@@ -99,23 +123,41 @@ jobs:
         run: |
           bazel build --output_groups=code //library/{core,os,access,heap,global,alloc,std}
 
-      - name: Package reusable toolchain tarball
+      - name: Package reusable toolchain tarball and standalone binaries
         run: |
           mkdir -p dist/rattle-toolchain/lib
           cp rattle/build/rattle dist/rattle-toolchain/rattle
-          chmod +x dist/rattle-toolchain/rattle
+          cp antt/target/release/antt dist/rattle-toolchain/antt
+          cp verifier-rust/target/release/rattle_wasm_opt dist/rattle-toolchain/rattle_wasm_opt
+          chmod +x dist/rattle-toolchain/rattle dist/rattle-toolchain/antt dist/rattle-toolchain/rattle_wasm_opt
           for c in core os access heap global alloc std; do
             cp "rattle/bazel-bin/library/${c}/${c}.rti" "dist/rattle-toolchain/lib/${c}.rti"
           done
           git rev-parse HEAD > dist/rattle-toolchain/COMMIT
+          {
+            echo "commit=$(git rev-parse HEAD)"
+            echo "nightly=$(rustc +nightly-2026-08-15 --version)"
+            echo "stable=$(rustc +stable --version)"
+            echo "bazel=$(bazel --version)"
+          } > dist/rattle-toolchain/TOOLCHAIN_VERSIONS
           (
             cd dist/rattle-toolchain
-            sha256sum rattle lib/*.rti COMMIT > SHA256SUMS
+            sha256sum rattle antt rattle_wasm_opt lib/*.rti COMMIT TOOLCHAIN_VERSIONS > SHA256SUMS
           )
           tar -C dist -czf dist/rattle-toolchain-linux-x86_64.tar.gz rattle-toolchain
+          cp antt/target/release/antt dist/antt-linux-x86_64
+          cp verifier-rust/target/release/rattle_wasm_opt dist/rattle_wasm_opt-linux-x86_64
+          chmod +x dist/antt-linux-x86_64 dist/rattle_wasm_opt-linux-x86_64
           (
             cd dist
             sha256sum rattle-toolchain-linux-x86_64.tar.gz > rattle-toolchain-linux-x86_64.tar.gz.sha256
+            sha256sum antt-linux-x86_64 > antt-linux-x86_64.sha256
+            sha256sum rattle_wasm_opt-linux-x86_64 > rattle_wasm_opt-linux-x86_64.sha256
+            sha256sum \
+              rattle-toolchain-linux-x86_64.tar.gz \
+              antt-linux-x86_64 \
+              rattle_wasm_opt-linux-x86_64 \
+              > SHA256SUMS
           )
           ls -lh dist/
 
@@ -126,6 +168,11 @@ jobs:
           path: |
             dist/rattle-toolchain-linux-x86_64.tar.gz
             dist/rattle-toolchain-linux-x86_64.tar.gz.sha256
+            dist/antt-linux-x86_64
+            dist/antt-linux-x86_64.sha256
+            dist/rattle_wasm_opt-linux-x86_64
+            dist/rattle_wasm_opt-linux-x86_64.sha256
+            dist/SHA256SUMS
           retention-days: 90
 
       - name: Publish GitHub Release (optional or tagged)
@@ -138,12 +185,22 @@ jobs:
             gh release upload "$TAG" \
               dist/rattle-toolchain-linux-x86_64.tar.gz \
               dist/rattle-toolchain-linux-x86_64.tar.gz.sha256 \
+              dist/antt-linux-x86_64 \
+              dist/antt-linux-x86_64.sha256 \
+              dist/rattle_wasm_opt-linux-x86_64 \
+              dist/rattle_wasm_opt-linux-x86_64.sha256 \
+              dist/SHA256SUMS \
               --clobber
           else
             gh release create "$TAG" \
               dist/rattle-toolchain-linux-x86_64.tar.gz \
               dist/rattle-toolchain-linux-x86_64.tar.gz.sha256 \
+              dist/antt-linux-x86_64 \
+              dist/antt-linux-x86_64.sha256 \
+              dist/rattle_wasm_opt-linux-x86_64 \
+              dist/rattle_wasm_opt-linux-x86_64.sha256 \
+              dist/SHA256SUMS \
               --title "Rattle Toolchain ($TAG)" \
-              --notes "Reusable Rattle compiler and stdlib .rti bundle built from $(git rev-parse --short HEAD)." \
+              --notes "Reusable Rattle compiler, AnTT proof checker, rattle_wasm_opt CLI, and stdlib .rti bundle built from $(git rev-parse --short HEAD)." \
               --latest=false
           fi
