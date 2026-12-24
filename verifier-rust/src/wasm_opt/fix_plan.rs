@@ -606,6 +606,35 @@ pub fn filter_non_overlapping_edits(mut edits: Vec<FixEdit>) -> (Vec<FixEdit>, u
     (kept, skipped)
 }
 
+fn is_js_method_def_raf(mline: &str) -> bool {
+    let Some(pos) = mline.find("requestAnimationFrame(") else {
+        return false;
+    };
+    let after_open = &mline[pos + "requestAnimationFrame(".len()..];
+    let trimmed_arg = after_open.trim_start();
+    if trimmed_arg.starts_with("function") || trimmed_arg.starts_with('(') {
+        return false;
+    }
+    let ab = after_open.as_bytes();
+    let mut depth = 1usize;
+    let mut i = 0usize;
+    while i < ab.len() {
+        match ab[i] {
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    let rest = after_open[i + 1..].trim_start();
+                    return rest.starts_with('{');
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    false
+}
+
 pub fn scan_js_fix_plan_source(src: &str, file_label: &str, loop_lines: &mut Vec<bool>, edits: &mut Vec<FixEdit>) {
     let masked = mask_non_code_keep_newlines(src, true);
     mark_loop_lines(&masked, loop_lines);
@@ -619,7 +648,7 @@ pub fn scan_js_fix_plan_source(src: &str, file_label: &str, loop_lines: &mut Vec
         let line_no = (idx as u64) + 1;
         let in_loop = loop_lines.get(idx).copied().unwrap_or(false);
 
-        if mline.contains("requestAnimationFrame(") {
+        if mline.contains("requestAnimationFrame(") && !is_js_method_def_raf(mline) {
             push_line_edit(
                 src, file_label, line_no, byte_off, byte_off + line_len,
                 "js_raf_loop", FixConfidence::ReviewPatch, in_loop, "",

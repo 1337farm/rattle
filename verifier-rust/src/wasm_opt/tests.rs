@@ -4220,3 +4220,21 @@ fn test_fix_plan_skips_vendor_and_expanded_non_copy_markers() {
     assert_eq!(edits.len(), 1, "expected only i32 cloned_to_copied, got: {:?}", edits.iter().map(|e| e.line).collect::<Vec<_>>());
     assert_eq!(edits[0].line, 4);
 }
+
+#[test]
+fn test_js_raf_loop_skips_mock_method_definition() {
+    use super::fix_plan::scan_js_fix_plan_source;
+
+    let js = concat!(
+        "const win = {\n",
+        "  requestAnimationFrame(cb) { q.push(cb); },\n",
+        "};\n",
+        "requestAnimationFrame(function () { step(); });\n",
+        "requestAnimationFrame(step);\n",
+    );
+    let mut loop_lines = Vec::new();
+    let mut edits = Vec::new();
+    scan_js_fix_plan_source(js, "mock.js", &mut loop_lines, &mut edits);
+    let lines: Vec<u64> = edits.iter().map(|e| e.line).collect();
+    assert_eq!(lines, vec![4, 5], "expected only real rAF calls, got: {lines:?}");
+}
