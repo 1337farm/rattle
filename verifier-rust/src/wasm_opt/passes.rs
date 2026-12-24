@@ -74,28 +74,33 @@ pub(super) fn arm_targets_enclosing_if(arm: &[Insn]) -> bool {
 
 /// Emit `arm` with all escaping branch labels (`d > inner`) decremented by 1
 /// (BytecodeOpt.antt::unwrap_escape_depth_sound).
-pub(super) fn push_unwrapped_arm(arm: &[Insn], out: &mut Vec<Insn>) {
+pub(super) fn push_unwrapped_arm(arm: &mut [Insn], out: &mut Vec<Insn>) {
     let mut inner = 0u32;
-    for insn in arm {
-        match insn {
-            Insn::Block(_, _) => {
+    for insn in arm.iter_mut() {
+        let moved = std::mem::replace(insn, Insn::Simple(0x01));
+        match moved {
+            Insn::Block(op, bt) => {
                 inner += 1;
-                out.push(insn.clone());
+                out.push(Insn::Block(op, bt));
             }
             Insn::Simple(0x0B) => {
                 inner = inner.saturating_sub(1);
-                out.push(insn.clone());
+                out.push(Insn::Simple(0x0B));
             }
             Insn::U32(op @ (0x0C | 0x0D), d) => {
-                let nd = if *d > inner { *d - 1 } else { *d };
-                out.push(Insn::U32(*op, nd));
+                let nd = if d > inner { d - 1 } else { d };
+                out.push(Insn::U32(op, nd));
             }
-            Insn::BrTable(ts, def) => {
-                let nts: Vec<u32> = ts.iter().map(|&d| if d > inner { d - 1 } else { d }).collect();
-                let ndef = if *def > inner { *def - 1 } else { *def };
-                out.push(Insn::BrTable(nts, ndef));
+            Insn::BrTable(mut ts, def) => {
+                for d in ts.iter_mut() {
+                    if *d > inner {
+                        *d -= 1;
+                    }
+                }
+                let ndef = if def > inner { def - 1 } else { def };
+                out.push(Insn::BrTable(ts, ndef));
             }
-            _ => out.push(insn.clone()),
+            other => out.push(other),
         }
     }
 }
@@ -209,8 +214,9 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
                     out.extend_from_slice(&insns[(else_pos + 1)..end_pos]);
                     // Insert header right before the arm we just copied
                     let hdr_pos = out.len() - (end_pos - (else_pos + 1));
-                    let bt_moved = match &mut insns[i + 1] { Insn::Block(0x04, v) => std::mem::take(v), _ => Vec::new() };
-                    out.insert(hdr_pos, Insn::Block(0x04, bt_moved));
+                    if let Insn::Block(0x04, v) = &mut insns[i + 1] {
+                        out.insert(hdr_pos, Insn::Block(0x04, std::mem::take(v)));
+                    }
                     out.push(Insn::Simple(0x05));
                     out.extend_from_slice(&insns[(i + 2)..else_pos]);
                     out.push(Insn::Simple(0x0B));
@@ -225,28 +231,37 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
         // 4c3. BytecodeOpt.antt::if_const_true_sound / if_const_false_sound / unwrap_escape_depth_sound:
         //      `i32.const C; if(bt) A [else B] end` -> live arm (unwrapped if no self-branch, else `block(bt)`)
         if i + 1 < n {
-            if let (Insn::I32Const(c), Insn::Block(0x04, bt)) = (&insns[i], &insns[i + 1]) {
-                if bt.len() == 1 && matches!(bt[0], 0x40 | 0x7B..=0x7F) {
+            let const_if = match (&insns[i], &insns[i + 1]) {
+                (Insn::I32Const(c), Insn::Block(0x04, bt))
+                    if bt.len() == 1 && matches!(bt[0], 0x40 | 0x7B..=0x7F) =>
+                {
+                    Some(*c)
+                }
+                _ => None,
+            };
+            if let Some(c) = const_if {
+                {
                     if let Some((else_pos, end_pos)) = find_if_bounds(insns, i + 1) {
-                        let arm: &[Insn] = if *c != 0 {
+                        let (arm_s, arm_e) = if c != 0 {
                             match else_pos {
-                                Some(ep) => &insns[(i + 2)..ep],
-                                None => &insns[(i + 2)..end_pos],
+                                Some(ep) => (i + 2, ep),
+                                None => (i + 2, end_pos),
                             }
                         } else {
                             match else_pos {
-                                Some(ep) => &insns[(ep + 1)..end_pos],
-                                None => &[],
+                                Some(ep) => (ep + 1, end_pos),
+                                None => (end_pos, end_pos),
                             }
                         };
-                        if arm_targets_enclosing_if(arm) {
+                        if arm_targets_enclosing_if(&insns[arm_s..arm_e]) {
                             let hdr_pos = out.len();
-                            out.extend_from_slice(arm);
-                            let bt_moved = match &mut insns[i + 1] { Insn::Block(0x04, v) => std::mem::take(v), _ => Vec::new() };
-                            out.insert(hdr_pos, Insn::Block(0x02, bt_moved));
+                            out.extend_from_slice(&insns[arm_s..arm_e]);
+                            if let Insn::Block(0x04, v) = &mut insns[i + 1] {
+                                out.insert(hdr_pos, Insn::Block(0x02, std::mem::take(v)));
+                            }
                             out.push(Insn::Simple(0x0B));
                         } else {
-                            push_unwrapped_arm(arm, &mut out);
+                            push_unwrapped_arm(&mut insns[arm_s..arm_e], &mut out);
                         }
                         report.cf_folds += 1;
                         changed = true;
@@ -1479,7 +1494,14 @@ pub(super) fn local_value_prop_pass(insns: &mut [Insn], report: &mut OptReport) 
                 let mut keep_existing = false;
                 if i > 0 && !is_cf_or_call_barrier(&insns[i - 1]) {
                     if const_insn_len(&insns[i - 1]).is_some() {
-                        new_const = Some(insns[i - 1].clone());
+                        new_const = match insns[i - 1] {
+                            Insn::I32Const(v) => Some(Insn::I32Const(v)),
+                            Insn::I64Const(v) => Some(Insn::I64Const(v)),
+                            Insn::F32Const(v) => Some(Insn::F32Const(v)),
+                            Insn::F64Const(v) => Some(Insn::F64Const(v)),
+                            Insn::V128Const(v) => Some(Insn::V128Const(v)),
+                            _ => None,
+                        };
                     } else if let Insn::U32(0x20, y) = insns[i - 1] {
                         if y == x {
                             keep_existing = true;
@@ -2036,7 +2058,7 @@ pub(super) fn unused_block_elim_pass(insns: &mut Vec<Insn>, report: &mut OptRepo
                 }
                 if let Some(end) = end_idx {
                     if !targeted {
-                        push_unwrapped_arm(&insns[i + 1..end], &mut out);
+                        push_unwrapped_arm(&mut insns[i + 1..end], &mut out);
                         report.unused_blocks_removed += 1;
                         changed = true;
                         i = end + 1;
@@ -2045,13 +2067,11 @@ pub(super) fn unused_block_elim_pass(insns: &mut Vec<Insn>, report: &mut OptRepo
                 }
             }
         }
-        out.push(insns[i].clone());
+        out.push(std::mem::replace(&mut insns[i], Insn::Simple(0x01)));
         i += 1;
     }
 
-    if changed {
-        *insns = out;
-    }
+    *insns = out;
     changed
 }
 
