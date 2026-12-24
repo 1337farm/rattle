@@ -77,6 +77,7 @@ enum SourceLang {
     Html,
     Css,
     Shader,
+    Python,
 }
 
 fn detect_source_lang(path: &Path) -> Option<SourceLang> {
@@ -86,6 +87,7 @@ fn detect_source_lang(path: &Path) -> Option<SourceLang> {
         Some("html" | "htm") => Some(SourceLang::Html),
         Some("css") => Some(SourceLang::Css),
         Some("wgsl" | "glsl" | "vert" | "frag" | "comp") => Some(SourceLang::Shader),
+        Some("py") => Some(SourceLang::Python),
         _ => None,
     }
 }
@@ -105,6 +107,8 @@ fn is_test_source_file(root: &Path, path: &Path) -> bool {
                 || name.ends_with(".test.ts")
                 || name.ends_with(".spec.js")
                 || name.ends_with(".spec.ts")
+                || (name.starts_with("test_") && name.ends_with(".py"))
+                || name.ends_with("_test.py")
         }
         None => false,
     }
@@ -1022,6 +1026,7 @@ fn scan_one_file(target: &Path, path: &Path, loop_lines: &mut Vec<bool>, edits: 
         SourceLang::Html => scan_html_fix_plan_source(&src, &label, edits),
         SourceLang::Css => scan_css_fix_plan_source(&src, &label, edits),
         SourceLang::Shader => scan_shader_fix_plan_source(&src, &label, edits),
+        SourceLang::Python => scan_python_fix_plan_source(&src, &label, edits),
     }
     Ok(())
 }
@@ -1031,6 +1036,457 @@ pub fn scan_rust_fix_plan_source(src: &str, file_label: &str, loop_lines: &mut V
     mark_loop_lines(&masked, loop_lines);
     scan_derive_copy_enums(src, &masked, file_label, edits);
     scan_line_patterns(src, &masked, file_label, loop_lines, edits);
+}
+
+fn mask_python_non_code_keep_newlines(src: &str) -> String {
+    let bytes = src.as_bytes();
+    let mut out = vec![b' '; bytes.len()];
+    let mut i = 0usize;
+    let n = bytes.len();
+    let mut state: u8 = 0; // 0=code, 1=comment, 2=squote, 3=dquote, 4=triple_squote, 5=triple_dquote
+    while i < n {
+        let b = bytes[i];
+        if state == 0 {
+            if b == b'#' {
+                state = 1;
+                i += 1;
+                continue;
+            }
+            if b == b'\'' {
+                if i + 2 < n && bytes[i + 1] == b'\'' && bytes[i + 2] == b'\'' {
+                    state = 4;
+                    i += 3;
+                } else {
+                    state = 2;
+                    i += 1;
+                }
+                continue;
+            }
+            if b == b'"' {
+                if i + 2 < n && bytes[i + 1] == b'"' && bytes[i + 2] == b'"' {
+                    state = 5;
+                    i += 3;
+                } else {
+                    state = 3;
+                    i += 1;
+                }
+                continue;
+            }
+            out[i] = b;
+            i += 1;
+        } else if state == 1 {
+            if b == b'\n' {
+                out[i] = b'\n';
+                state = 0;
+            }
+            i += 1;
+        } else if state == 2 || state == 3 {
+            let quote = if state == 2 { b'\'' } else { b'"' };
+            if b == b'\n' {
+                out[i] = b'\n';
+                state = 0;
+                i += 1;
+            } else if b == b'\\' && i + 1 < n {
+                if bytes[i + 1] == b'\n' {
+                    out[i + 1] = b'\n';
+                }
+                i += 2;
+            } else if b == quote {
+                state = 0;
+                i += 1;
+            } else {
+                i += 1;
+            }
+        } else {
+            let quote = if state == 4 { b'\'' } else { b'"' };
+            if b == b'\n' {
+                out[i] = b'\n';
+                i += 1;
+            } else if b == b'\\' && i + 1 < n {
+                if bytes[i + 1] == b'\n' {
+                    out[i + 1] = b'\n';
+                }
+                i += 2;
+            } else if b == quote && i + 2 < n && bytes[i + 1] == quote && bytes[i + 2] == quote {
+                state = 0;
+                i += 3;
+            } else {
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8(out).unwrap_or_default()
+}
+
+fn py_indent_cols(line: &str) -> usize {
+    let mut cols = 0usize;
+    for b in line.bytes() {
+        match b {
+            b' ' => cols += 1,
+            b'\t' => cols += 4,
+            _ => break,
+        }
+    }
+    cols
+}
+
+fn is_py_word_char(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+fn find_py_bare_call(line: &str, name: &str) -> Option<usize> {
+    let bytes = line.as_bytes();
+    let nb = name.as_bytes();
+    let mut search = 0usize;
+    while let Some(rel) = line.get(search..).and_then(|s| s.find(name)) {
+        let pos = search + rel;
+        let after = pos + nb.len();
+        let prev_ok = if pos == 0 {
+            true
+        } else {
+            let pb = bytes[pos - 1];
+            !is_py_word_char(pb) && pb != b'.'
+        };
+        let next_ok = bytes.get(after).copied() == Some(b'(');
+        if prev_ok && next_ok {
+            return Some(pos);
+        }
+        search = pos + nb.len();
+    }
+    None
+}
+
+fn is_py_while_true_header(trimmed: &str) -> bool {
+    if !trimmed.ends_with(':') {
+        return false;
+    }
+    let inner = trimmed.get(.."while".len()).unwrap_or("");
+    if inner != "while" {
+        return false;
+    }
+    let rest = trimmed
+        .get("while".len()..trimmed.len().saturating_sub(1))
+        .unwrap_or("")
+        .trim();
+    rest == "True" || rest == "1"
+}
+
+fn is_py_for_or_while_header(trimmed: &str) -> bool {
+    if !trimmed.ends_with(':') {
+        return false;
+    }
+    let starts_for = trimmed.starts_with("for ") || trimmed.starts_with("async for ");
+    let starts_while = trimmed.starts_with("while ");
+    starts_for || starts_while
+}
+
+fn py_line_has_exit_stmt(trimmed: &str) -> bool {
+    if trimmed == "break" || trimmed == "return" || trimmed.starts_with("return ") {
+        return true;
+    }
+    if trimmed == "raise" || trimmed.starts_with("raise ") {
+        return true;
+    }
+    if trimmed.contains("sys.exit(") || trimmed.contains("os._exit(") || trimmed.contains("os.execv") {
+        return true;
+    }
+    false
+}
+
+fn is_py_daemon_fn_name(name: &str) -> bool {
+    name.contains("serve") || name.contains("watch") || name.contains("daemon") || name.contains("run_forever")
+}
+
+#[derive(Clone, Copy)]
+struct PyLoopFrame {
+    indent: usize,
+    is_unbounded_candidate: bool,
+    has_exit: bool,
+    line_num: u64,
+    start_byte: usize,
+    end_byte: usize,
+}
+
+fn finalize_py_loop_frame(
+    frame: PyLoopFrame,
+    src: &str,
+    file_label: &str,
+    edits: &mut Vec<FixEdit>,
+) {
+    if !frame.is_unbounded_candidate || frame.has_exit {
+        return;
+    }
+    let orig = src.get(frame.start_byte..frame.end_byte).unwrap_or("");
+    if orig.is_empty() {
+        return;
+    }
+    let mut repl = String::with_capacity(orig.len() + 40);
+    repl.push_str(orig);
+    repl.push_str("  # rattle:add stop condition or pragma");
+    edits.push(FixEdit {
+        file: file_label.to_string(),
+        line: frame.line_num,
+        start_byte: frame.start_byte,
+        end_byte: frame.end_byte,
+        rule: "py_unbounded_loop",
+        confidence: FixConfidence::ReviewPatch,
+        in_loop: true,
+        original: orig.to_string(),
+        replacement: repl,
+        reason: "Python while True/1 loop has no break, return, raise, or exit call".to_string(),
+        risk: "Verify daemon/watcher loops intentionally run forever or add # rattle:allow-unbounded.",
+    });
+}
+
+fn extract_py_def_name(trimmed: &str) -> Option<&str> {
+    let rest = if let Some(r) = trimmed.strip_prefix("async def ") {
+        r
+    } else {
+        trimmed.strip_prefix("def ")?
+    };
+    let end = rest.find('(')?;
+    Some(rest.get(..end)?.trim())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_py_edit(
+    edits: &mut Vec<FixEdit>,
+    file_label: &str,
+    line_num: u64,
+    start_byte: usize,
+    end_byte: usize,
+    rule: &'static str,
+    in_loop: bool,
+    original: &str,
+    replacement: &str,
+    reason: &str,
+    risk: &'static str,
+) {
+    edits.push(FixEdit {
+        file: file_label.to_string(),
+        line: line_num,
+        start_byte,
+        end_byte,
+        rule,
+        confidence: FixConfidence::ReviewPatch,
+        in_loop,
+        original: original.to_string(),
+        replacement: replacement.to_string(),
+        reason: reason.to_string(),
+        risk,
+    });
+}
+
+pub fn scan_python_fix_plan_source(src: &str, file_label: &str, edits: &mut Vec<FixEdit>) {
+    let masked = mask_python_non_code_keep_newlines(src);
+    let mut loop_stack: Vec<PyLoopFrame> = Vec::with_capacity(8);
+    let mut def_stack: Vec<(usize, bool)> = Vec::with_capacity(8);
+    let mut line_start = 0usize;
+    let mut line_idx = 0usize;
+
+    let src_bytes = src.as_bytes();
+    while line_start <= src_bytes.len() {
+        let line_end = match src.get(line_start..).and_then(|s| s.find('\n')) {
+            Some(rel) => line_start + rel,
+            None => src_bytes.len(),
+        };
+        if line_start == src_bytes.len() && line_idx > 0 {
+            break;
+        }
+        let raw_line = src.get(line_start..line_end).unwrap_or("");
+        let code_line = masked.get(line_start..line_end).unwrap_or("");
+        let trimmed = code_line.trim();
+        let line_num = (line_idx as u64) + 1;
+        let has_allow_unbounded = raw_line.contains("rattle:allow-unbounded");
+
+        if !trimmed.is_empty() {
+            let indent = py_indent_cols(code_line);
+            while let Some(top) = loop_stack.last().copied() {
+                if indent <= top.indent {
+                    loop_stack.pop();
+                    finalize_py_loop_frame(top, src, file_label, edits);
+                } else {
+                    break;
+                }
+            }
+            while let Some(&(d_indent, _)) = def_stack.last() {
+                if indent <= d_indent {
+                    def_stack.pop();
+                } else {
+                    break;
+                }
+            }
+
+            let in_daemon_fn = def_stack.iter().any(|&(_, is_d)| is_d);
+            let in_loop = !loop_stack.is_empty();
+
+            if in_loop && py_line_has_exit_stmt(trimmed) {
+                if let Some(top) = loop_stack.last_mut() {
+                    top.has_exit = true;
+                }
+            }
+
+            if in_loop {
+                let blocking_pat = if code_line.contains("time.sleep(") {
+                    Some(("time.sleep(", "time.sleep() blocks inside a Python loop"))
+                } else if code_line.contains("subprocess.run(") {
+                    Some(("subprocess.run(", "subprocess.run() blocks inside a Python loop"))
+                } else if code_line.contains("urllib.request.urlopen(") {
+                    Some(("urllib.request.urlopen(", "blocking network urlopen() inside a Python loop"))
+                } else {
+                    None
+                };
+                if let Some((pat, reason)) = blocking_pat {
+                    if let Some(rel) = code_line.find(pat) {
+                        let sb = line_start + rel;
+                        let eb = sb + pat.len();
+                        let orig = src.get(sb..eb).unwrap_or(pat);
+                        push_py_edit(
+                            edits,
+                            file_label,
+                            line_num,
+                            sb,
+                            eb,
+                            "py_blocking_in_loop",
+                            true,
+                            orig,
+                            orig,
+                            reason,
+                            "Verify deadline/backoff polling or move blocking work outside hot loops.",
+                        );
+                    }
+                }
+            }
+
+            let dyn_call = if let Some(rel) = find_py_bare_call(code_line, "eval") {
+                Some((rel, "eval", "dynamic eval() call risks arbitrary code execution"))
+            } else {
+                find_py_bare_call(code_line, "exec")
+                    .map(|rel| (rel, "exec", "dynamic exec() call risks arbitrary code execution"))
+            };
+            if let Some((rel, name, reason)) = dyn_call {
+                if !trimmed.starts_with("def ") && !trimmed.starts_with("async def ") {
+                    let sb = line_start + rel;
+                    let eb = sb + name.len();
+                    let orig = src.get(sb..eb).unwrap_or(name);
+                    push_py_edit(
+                        edits,
+                        file_label,
+                        line_num,
+                        sb,
+                        eb,
+                        "py_dynamic_eval",
+                        in_loop,
+                        orig,
+                        orig,
+                        reason,
+                        "Replace with ast.literal_eval() or an explicit dispatch table.",
+                    );
+                }
+            }
+
+            if let Some(rel) = find_py_bare_call(code_line, "open") {
+                let prefix = code_line.get(..rel).unwrap_or("").trim_start();
+                let is_with = prefix.starts_with("with ") || code_line.contains(" with ");
+                let is_def = trimmed.starts_with("def ") || trimmed.starts_with("async def ");
+                if !is_with && !is_def {
+                    let sb = line_start + rel;
+                    let eb = sb + 4;
+                    let orig = src.get(sb..eb).unwrap_or("open");
+                    push_py_edit(
+                        edits,
+                        file_label,
+                        line_num,
+                        sb,
+                        eb,
+                        "py_open_without_with",
+                        in_loop,
+                        orig,
+                        "with open",
+                        "open() without a `with` context manager can leak file handles",
+                        "Wrap in `with open(...) as f:` unless ownership intentionally escapes the function.",
+                    );
+                }
+            }
+
+            if trimmed == "except:" {
+                if let Some(rel) = code_line.find("except:") {
+                    let sb = line_start + rel;
+                    let eb = sb + "except:".len();
+                    push_py_edit(
+                        edits,
+                        file_label,
+                        line_num,
+                        sb,
+                        eb,
+                        "py_bare_except",
+                        in_loop,
+                        "except:",
+                        "except Exception:",
+                        "bare `except:` catches BaseException including KeyboardInterrupt and SystemExit",
+                        "Narrow to a specific exception class or `except Exception:`.",
+                    );
+                }
+            }
+
+            let none_cmp = if let Some(rel) = code_line.find(" == None") {
+                Some((rel, " == None", " is None"))
+            } else {
+                code_line
+                    .find(" != None")
+                    .map(|rel| (rel, " != None", " is not None"))
+            };
+            if let Some((rel, pat, repl)) = none_cmp {
+                let after = rel + pat.len();
+                let next_ok = code_line
+                    .as_bytes()
+                    .get(after)
+                    .map(|b| !is_py_word_char(*b))
+                    .unwrap_or(true);
+                if next_ok {
+                    let sb = line_start + rel;
+                    let eb = sb + pat.len();
+                    push_py_edit(
+                        edits,
+                        file_label,
+                        line_num,
+                        sb,
+                        eb,
+                        "py_eq_none",
+                        in_loop,
+                        pat,
+                        repl,
+                        "compare against None using `is` / `is not` instead of equality",
+                        "Skip for NumPy/pandas objects whose __eq__ returns element-wise arrays.",
+                    );
+                }
+            }
+
+            if let Some(def_name) = extract_py_def_name(trimmed) {
+                def_stack.push((indent, is_py_daemon_fn_name(def_name)));
+            } else if is_py_for_or_while_header(trimmed) {
+                let is_unbounded = is_py_while_true_header(trimmed) && !in_daemon_fn && !has_allow_unbounded;
+                loop_stack.push(PyLoopFrame {
+                    indent,
+                    is_unbounded_candidate: is_unbounded,
+                    has_exit: false,
+                    line_num,
+                    start_byte: line_start,
+                    end_byte: line_end,
+                });
+            }
+        }
+
+        if line_end == src_bytes.len() {
+            break;
+        }
+        line_start = line_end + 1;
+        line_idx += 1;
+    }
+
+    while let Some(top) = loop_stack.pop() {
+        finalize_py_loop_frame(top, src, file_label, edits);
+    }
 }
 
 pub fn generate_fix_plan(target: &Path) -> Result<FixPlanReport, String> {
@@ -1210,6 +1666,12 @@ fn parse_one_fix_edit(item: &JsonVal) -> FixEdit {
         "css_layout_anim_prop" => "css_layout_anim_prop",
         "shader_unbounded_loop" => "shader_unbounded_loop",
         "shader_barrier_uniformity" => "shader_barrier_uniformity",
+        "py_unbounded_loop" => "py_unbounded_loop",
+        "py_blocking_in_loop" => "py_blocking_in_loop",
+        "py_dynamic_eval" => "py_dynamic_eval",
+        "py_open_without_with" => "py_open_without_with",
+        "py_bare_except" => "py_bare_except",
+        "py_eq_none" => "py_eq_none",
         _ => "unknown",
     };
     let conf_s = item.get("confidence").and_then(|v| v.as_str()).unwrap_or("review_patch");

@@ -4591,3 +4591,48 @@ fn test_wave171_conformance_check() {
     let bad = r#"{"totals":{"facts":10,"classified":9,"unspecified":1}}"#;
     assert!(super::spec_ingest::conformance_check_generated(bad, a, e, m).is_err());
 }
+
+#[test]
+fn fix_plan_python_rules_and_guards() {
+    use super::fix_plan::scan_python_fix_plan_source;
+    let py = concat!(
+        "def helper(x):\n",
+        "    \"\"\"while True: eval('x') open('a')\"\"\"\n",
+        "    if x == None:\n",
+        "        return None\n",
+        "    try:\n",
+        "        f = open('data.txt')\n",
+        "        with open('safe.txt') as sf:\n",
+        "            _ = sf.read()\n",
+        "        _ = f.read()\n",
+        "        _ = eval('1+1')\n",
+        "    except:\n",
+        "        pass\n",
+        "    while True:\n",
+        "        time.sleep(0.1)\n",
+        "\n",
+        "def bounded_nested():\n",
+        "    while True:\n",
+        "        for i in range(3):\n",
+        "            if i == 2:\n",
+        "                break\n",
+        "\n",
+        "def watch_loop():\n",
+        "    while True:\n",
+        "        time.sleep(1.0)\n",
+        "\n",
+        "def allowed_loop():\n",
+        "    while True:  # rattle:allow-unbounded\n",
+        "        pass\n",
+    );
+    let mut edits = Vec::new();
+    scan_python_fix_plan_source(py, "sample.py", &mut edits);
+    let count = |r: &str| edits.iter().filter(|e| e.rule == r).count();
+    assert_eq!(count("py_eq_none"), 1);
+    assert_eq!(count("py_open_without_with"), 1);
+    assert_eq!(count("py_dynamic_eval"), 1);
+    assert_eq!(count("py_bare_except"), 1);
+    assert_eq!(count("py_blocking_in_loop"), 2);
+    // helper's while True + bounded_nested's outer while True (inner break must NOT suppress outer!)
+    assert_eq!(count("py_unbounded_loop"), 2);
+}
