@@ -1691,8 +1691,9 @@ pub fn emit_dom_showcase_module() -> Vec<u8> {
     ];
     let mut s10 = Vec::new();
     uleb32(bodies.len() as u32, &mut s10);
+    let mut body = Vec::with_capacity(256);
     for (locs, code) in bodies {
-        let mut body = Vec::new();
+        body.clear();
         uleb32(locs.len() as u32, &mut body);
         for (c, vt) in locs { uleb32(c, &mut body); body.push(vt as u8); }
         body.extend_from_slice(&code.b);

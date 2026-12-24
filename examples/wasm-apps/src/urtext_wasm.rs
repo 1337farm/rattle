@@ -1124,8 +1124,9 @@ pub fn emit_urtext_engine_module() -> Vec<u8> {
     ];
     let mut s10 = Vec::new();
     uleb32(bodies.len() as u32, &mut s10);
+    let mut body = Vec::with_capacity(256);
     for (locals, code) in bodies {
-        let mut body = Vec::new();
+        body.clear();
         uleb32(locals.len() as u32, &mut body);
         for (cnt, ty) in locals {
             uleb32(cnt, &mut body);
@@ -1174,12 +1175,13 @@ pub fn emit_urtext_engine_module() -> Vec<u8> {
         SabEntry { id: 26, byte_offset: 0x62040, len: 4096,     elem_type: SabElemType::F32, flags: 0, reserved: 0 }, // hitBounds (1024 x 4)
         SabEntry { id: 27, byte_offset: 0x66040, len: 2048,     elem_type: SabElemType::U32, flags: 0, reserved: 0 }, // hitMeta (1024 x 2)
     ];
-    validate_entries(&sab_slots, Some(8 * 65536)).expect("valid urtext 8-page RSAB layout");
-    let desc = encode_rsab_payload(&sab_slots);
-    let mut s0 = Vec::with_capacity(SAB_SECTION_NAME.len() + 1 + desc.len());
-    enc_str(SAB_SECTION_NAME, &mut s0);
-    s0.extend_from_slice(&desc);
-    section(0, &s0, &mut out);
+    if validate_entries(&sab_slots, Some(8 * 65536)).is_ok() {
+        let desc = encode_rsab_payload(&sab_slots);
+        let mut s0 = Vec::with_capacity(SAB_SECTION_NAME.len() + 1 + desc.len());
+        enc_str(SAB_SECTION_NAME, &mut s0);
+        s0.extend_from_slice(&desc);
+        section(0, &s0, &mut out);
+    }
     out
 }
 

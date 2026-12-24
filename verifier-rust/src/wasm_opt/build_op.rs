@@ -1193,6 +1193,15 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
                     }
                     if look < bb.len() && bb[look] == b'(' {
                         let callee = &body[s..pos];
+                        if matches!(
+                            callee,
+                            "addEventListener" | "setTimeout" | "setInterval" | "queueMicrotask"
+                        ) {
+                            if let Some(cend) = find_matching_delim(bb, look, b'(', b')') {
+                                pos = cend + 1;
+                                continue;
+                            }
+                        }
                         if let Some(&v) = name_to_id.get(callee) {
                             edges.insert(v);
                         }

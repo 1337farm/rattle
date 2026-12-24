@@ -3081,3 +3081,32 @@ fn test_count_hot_rust_allocs_skips_inline_map_err_and_ok_or_else() {
     );
     assert_eq!(rep.summary.rust_alloc_in_loops, 0, "inline .map_err/.ok_or_else cold closures must not trigger");
 }
+
+#[test]
+fn test_js_async_listener_callback_not_direct_recursion() {
+    let mut rep_cb = super::build_op::BuildOpReport::default();
+    let js_cb = r#"
+        function syncUi() {
+            el.addEventListener("pointerdown", () => {
+                syncUi();
+            });
+        }
+    "#;
+    super::build_op::analyze_js_build_op(js_cb, "cb.js", &mut rep_cb);
+    assert_eq!(
+        rep_cb.summary.js_direct_recursion, 0,
+        "deferred event listener callback must not be flagged as direct recursion"
+    );
+
+    let mut rep_rec = super::build_op::BuildOpReport::default();
+    let js_rec = r#"
+        function walk(n) {
+            if (n > 0) { walk(n - 1); }
+        }
+    "#;
+    super::build_op::analyze_js_build_op(js_rec, "rec.js", &mut rep_rec);
+    assert_eq!(
+        rep_rec.summary.js_direct_recursion, 1,
+        "true synchronous direct recursion must still be flagged"
+    );
+}
