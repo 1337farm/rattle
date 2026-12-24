@@ -66,7 +66,7 @@ pub struct FixPlanReport {
 fn should_skip_dir(name: &str) -> bool {
     matches!(
         name,
-        ".git" | ".agents" | "target" | "node_modules" | "dist" | "build" | "__pycache__" | ".next"
+        ".git" | ".agents" | "target" | "node_modules" | "vendor" | "dist" | "build" | "__pycache__" | ".next"
     )
 }
 
@@ -443,6 +443,11 @@ fn is_obviously_non_copy_cloned_line(mline: &str) -> bool {
         ": BTreeMap<",
         ": HashSet<",
         ": BTreeSet<",
+        "PathBuf",
+        "OsString",
+        "Arc::",
+        "Rc::",
+        ".ends_with(",
     ];
     NON_COPY_MARKERS.iter().any(|m| mline.contains(m))
 }

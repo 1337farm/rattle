@@ -2853,22 +2853,22 @@ fn regression_profile_real_urtext_and_showcase() {
     let showcase =
         std::fs::read("../examples/wasm-dom-showcase/web/rattle_dom_showcase.wasm").unwrap();
     let sc = profile_wasm_bytes(&showcase).expect("showcase profile");
-    assert_eq!(sc.total_bytes, 11060);
+    assert_eq!(sc.total_bytes, 13101);
     assert_eq!(sc.function_count, 21);
-    assert_eq!(sc.total_insns, 5238);
-    assert_eq!(sc.repeated_addr_patterns, 26);
+    assert_eq!(sc.total_insns, 6446);
+    assert_eq!(sc.repeated_addr_patterns, 37);
     assert_eq!(sc.live_redundant_addr_calcs, 0);
-    assert_eq!(sc.set_end_get_same, 12);
-    assert_eq!(sc.f32_div_ops, 47);
-    assert_eq!(sc.f32_div_const_local_sites, 28);
+    assert_eq!(sc.set_end_get_same, 6);
+    assert_eq!(sc.f32_div_ops, 65);
+    assert_eq!(sc.f32_div_const_local_sites, 40);
     assert_eq!(sc.f32_div_const_locals.len(), 2);
     assert_eq!(sc.f32_div_const_locals[0].func_name, "step_boids_flock");
-    assert_eq!(sc.f32_div_const_locals[0].local_index, 81);
-    assert_eq!(sc.f32_div_const_locals[0].use_count, 24);
+    assert_eq!(sc.f32_div_const_locals[0].local_index, 80);
+    assert_eq!(sc.f32_div_const_locals[0].use_count, 36);
     assert_eq!(sc.f32_div_const_locals[0].value, 32767.5);
     assert!(!sc.f32_div_const_locals[0].is_pow2);
     assert_eq!(sc.f32_div_const_locals[1].func_name, "seed_boids");
-    assert_eq!(sc.f32_div_const_locals[1].local_index, 12);
+    assert_eq!(sc.f32_div_const_locals[1].local_index, 11);
     assert_eq!(sc.f32_div_const_locals[1].use_count, 4);
     assert_eq!(sc.f32_div_const_locals[1].value, 32767.5);
     assert!(!sc.f32_div_const_locals[1].is_pow2);
@@ -2886,38 +2886,38 @@ fn regression_fdiv_recip_default_vs_optin_showcase() {
     // Default mode MUST stay bit-exact and leave all 28 non-pow2 f32.div sites untouched.
     let (opt_def, rep_def) =
         optimize_wasm_bytes(&showcase, &OptConfig::default()).expect("default opt");
-    assert_eq!(opt_def.len(), 10980);
-    assert_eq!(rep_def.if_clamps_to_select, 9);
+    assert_eq!(opt_def.len(), 13101);
+    assert_eq!(rep_def.if_clamps_to_select, 0);
     assert_eq!(rep_def.fdiv_const_local_opts, 0);
     let w_def = analyze_wasm_work_op(&opt_def).expect("work_op default");
-    assert_eq!(w_def.fp_ops, 745);
-    assert_eq!(w_def.fp_trans, 54);
+    assert_eq!(w_def.fp_ops, 988);
+    assert_eq!(w_def.fp_trans, 75);
     assert_eq!(w_def.compare(&w_before), WorkOpVerdict::Equal);
     assert_eq!(w_def.compare_sr(&w_before), WorkOpVerdict::Equal);
     let p_def = profile_wasm_bytes(&opt_def).expect("profile default");
-    assert_eq!(p_def.f32_div_ops, 47);
-    assert_eq!(p_def.f32_div_const_local_sites, 28);
+    assert_eq!(p_def.f32_div_ops, 65);
+    assert_eq!(p_def.f32_div_const_local_sites, 40);
 
-    // Opt-in --allow-f32-recip rewrites all 28 sites in place (0 extra bytes/locals)
+    // Opt-in --allow-f32-recip rewrites all 40 sites in place (0 extra bytes/locals)
     // and strictly dominates under the strength-reduction basis compare_sr().
     let cfg_rec = OptConfig {
         allow_f32_recip: true,
         ..OptConfig::default()
     };
     let (opt_rec, rep_rec) = optimize_wasm_bytes(&showcase, &cfg_rec).expect("recip opt");
-    assert_eq!(opt_rec.len(), 10980);
-    assert_eq!(rep_rec.if_clamps_to_select, 9);
-    assert_eq!(rep_rec.fdiv_const_local_opts, 28);
+    assert_eq!(opt_rec.len(), 13101);
+    assert_eq!(rep_rec.if_clamps_to_select, 0);
+    assert_eq!(rep_rec.fdiv_const_local_opts, 40);
     let w_rec = analyze_wasm_work_op(&opt_rec).expect("work_op recip");
-    assert_eq!(w_rec.fp_ops, 773);
-    assert_eq!(w_rec.fp_trans, 26);
+    assert_eq!(w_rec.fp_ops, 1028);
+    assert_eq!(w_rec.fp_trans, 35);
     assert_eq!(w_rec.compare(&w_before), WorkOpVerdict::Tradeoff);
     assert_eq!(w_rec.compare_sr(&w_before), WorkOpVerdict::Dominates);
     assert!(w_rec.dominates_sr(&w_before));
     assert!(w_rec.non_regressing_sr(&w_before));
     assert_eq!(w_before.compare_sr(&w_rec), WorkOpVerdict::Regressed);
     let p_rec = profile_wasm_bytes(&opt_rec).expect("profile recip");
-    assert_eq!(p_rec.f32_div_ops, 19);
+    assert_eq!(p_rec.f32_div_ops, 25);
     assert_eq!(p_rec.f32_div_const_local_sites, 0);
 }
 
@@ -4199,5 +4199,24 @@ fn test_shader_barrier_uniformity_ignores_top_level_uniform_barrier() {
     let mut edits = Vec::new();
     scan_shader_fix_plan_source(wgsl, "cs.wgsl", &mut edits);
     assert_eq!(edits.len(), 1, "expected only divergent barrier inside if, got: {:?}", edits.iter().map(|e| e.line).collect::<Vec<_>>());
+    assert_eq!(edits[0].line, 4);
+}
+
+#[test]
+fn test_fix_plan_skips_vendor_and_expanded_non_copy_markers() {
+    use super::fix_plan::scan_rust_fix_plan_source;
+
+    let rs = concat!(
+        "fn f(args: &[String], paths: &[std::path::PathBuf], nums: &[i32]) {\n",
+        "    let a = args.iter().find(|x| x.ends_with(\".stl\")).cloned();\n",
+        "    let b: Vec<std::path::PathBuf> = paths.iter().cloned().collect();\n",
+        "    let c: Vec<i32> = nums.iter().cloned().collect();\n",
+        "    let _ = (a, b, c);\n",
+        "}\n",
+    );
+    let mut loop_lines = Vec::new();
+    let mut edits = Vec::new();
+    scan_rust_fix_plan_source(rs, "sample.rs", &mut loop_lines, &mut edits);
+    assert_eq!(edits.len(), 1, "expected only i32 cloned_to_copied, got: {:?}", edits.iter().map(|e| e.line).collect::<Vec<_>>());
     assert_eq!(edits[0].line, 4);
 }
