@@ -3363,6 +3363,9 @@ fn test_js_method_call_same_name_not_direct_recursion() {
         rep.summary.js_direct_recursion, 0,
         "member calls like o.stop() / o?.stop() must not collide with free function stop()"
     );
+}
+
+#[test]
 fn test_wave139_live_chromium_json5_keys_and_pdl_includes() {
     use super::spec_ingest::{ingest_spec, ingest_spec_file, SpecKind};
 
