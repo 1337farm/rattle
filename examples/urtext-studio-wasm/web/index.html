@@ -1099,6 +1099,65 @@
     opacity: 0.65;
     cursor: default;
   }
+
+/* === Normal Print Size / Single-Page Letter PDF Export === */
+@page {
+  size: letter portrait;
+  margin: 0.4in;
+}
+@media print {
+  html, body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  header, .topbar, .quickstrip, .toolbar, .drawer, .sidebar, .studio-drawer,
+  .toast, .modal, .floating-controls, #score-dd-menu, #debug-panel, #dsl-panel,
+  #bottom-bar, .page-nav, .piano-roll, #piano-dock, #side-panel, .panel-resizer,
+  #right-panel, #status-bar, .status-bar {
+    display: none !important;
+  }
+  #app, .app-shell, #workspace, #stage, .stage-wrap, #score-viewport, #pages-container {
+    display: block !important;
+    position: static !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    border: none !important;
+    transform: none !important;
+  }
+  #pages-container > *,
+  #pages-container .score-page,
+  #pages-container .page-sheet,
+  #pages-container svg {
+    display: block !important;
+    width: 100% !important;
+    max-width: 7.7in !important;
+    height: auto !important;
+    max-height: 10.2in !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    border: none !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+}
 </style>
 </head>
 <body data-theme="cream">
@@ -1117,6 +1176,7 @@
         <option value="petzold_minuet_g">Petzold / Bach — Minuet in G Major (BWV Anh. 114)</option>
         <option value="tarrega_lagrima">Tárrega — Lágrima (Classical Guitar + TAB)</option>
         <option value="violin_bassoon_duo">Chamber Duo — Violin &amp; Bassoon in G Minor (Multi-Staff)</option>
+        <option value="holly_and_ivy">Traditional — The Holly and the Ivy (Quartet, Alto→Bass Clef)</option>
       </select>
       <button type="button" id="score-dd-btn" class="urtext-dd-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="score-dd-menu" title="Choose Repertoire Score">
         <span class="dd-label" id="score-dd-label">Bach — Prelude in C Major</span>
@@ -1210,6 +1270,22 @@
       <span>Part</span>
       <select id="part-select" style="height:24px;font-size:11px;">
         <option value="all">Full Score</option>
+      </select>
+      <span>Clef</span>
+      <select id="clef-staff-select" style="height:24px;font-size:11px;" aria-label="Target Staff for Clef Change" title="Choose which staff to re-clef">
+        <option value="0">S1</option>
+      </select>
+      <select id="clef-select" style="height:24px;font-size:11px;" aria-label="Display Clef Override" title="Change display clef without altering sounding pitches">
+        <option value="default">Default</option>
+        <option value="treble">Treble</option>
+        <option value="alto">Alto</option>
+        <option value="tenor">Tenor</option>
+        <option value="bass">Bass</option>
+        <option value="treble8vb">Treble 8vb</option>
+        <option value="bass8vb">Bass 8vb</option>
+        <option value="soprano">Soprano</option>
+        <option value="mezzo">Mezzo</option>
+        <option value="baritone">Baritone</option>
       </select>
       <span>Synth</span>
       <select id="synth-plugin-select" style="height:24px;font-size:11px;" aria-label="Synth Instrument Plugin">
@@ -2073,6 +2149,102 @@ V2:
 (D3:4 F#3:4) (G3:4 Eb3:4) |
 @> (C3:4 G2:4) (D3:4 D2:4) |
 @p G2:1!ferm`
+    },
+
+    holly_and_ivy: {
+      id: 'holly_and_ivy',
+      dsl: `title: The Holly and the Ivy
+subtitle: Traditional English · 4-Part Score (Use Clef control to view Staff 4 in Bass Clef)
+composer: Traditional English
+instrument: violin
+parts: Melody, Harmony I, Harmony II, Bass (Alto)
+instruments: violin, violin, violin, bassoon
+clefs: treble, treble, treble, alto
+groups: 0-3:bracket
+tempo: 108
+tempoText: Allegretto
+time: 3/4
+key: D
+
+# Staff 1 — Melody (Treble Clef)
+V1:
+D5:4 |
+@mf (D5:8 D5:8) D5:4 B5:4 |
+(A5:4 F#5:4) D5:4 |
+(D5:8 D5:8) D5:4 B5:4 |
+A5:2 (A5:8 G5:8) |
+(F#5:8 E5:8) D5:4 (F#5:8 F#5:8) |
+(B4:8 B4:8) A4:4 (D5:8 E5:8) |
+(F#5:8 G5:8) F#5:4 E5:4 |
+D5:2 r:4 |
+@p D5:4 F#5:4 G5:4 |
+F#5:4 A5:4 F#5:4 |
+B5:4 A5:4 G5:4 |
+A5:2. |
+(A5:8 G5:8) (F#5:8 E5:8) (D5:8 F#5:8) |
+@mf (B4:8 B4:8) A4:4 (D5:8 E5:8) |
+(F#5:8 G5:8) F#5:4 E5:4 |
+D5:2.
+
+# Staff 2 — Harmony I (Treble Clef)
+V2:
+r:4 |
+@p A4:4 B4:4 C#5:4 |
+D5:2. |
+D5:2 D5:4 |
+D5:4 C#5:4 (D5:8 E5:8) |
+A4:2 A4:4 |
+G4:2 G4:4 |
+A4:4 B4:4 C#5:4 |
+A4:2 r:4 |
+@p (D5:8 A4:8 D5:8 A4:8 D5:8 A4:8) |
+(D5:8 A4:8 D5:8 A4:8 D5:8 A4:8) |
+(C#5:8 A4:8 C#5:8 A4:8 C#5:8 D5:8) |
+(E5:8 A4:8 E5:8 A4:8 E5:8 D5:8) |
+(C#5:8 A4:8 C#5:8 A4:8 C#5:8 D5:8) |
+(A4:8 G4:8) F#4:4 F#4:4 |
+(F#4:8 G4:8) F#4:4 E4:4 |
+D4:2.
+
+# Staff 3 — Harmony II (Treble Clef)
+V3:
+r:4 |
+@p F#4:4 G4:4 D4:4 |
+F#4:4 A4:4 A4:4 |
+B4:4 A4:4 G4:4 |
+F#4:2 (E4:8 D4:8) |
+(D4:8 E4:8) (F#4:8 F#4:8) E4:4 |
+(G4:8 F#4:8 E4:4) E4:4 |
+D4:2 G4:4 |
+(G4:4 F#4:4) A3:4 |
+@mf (F#4:8 F#4:8) F#4:4 B4:4 |
+(A4:4 F#4:4) E4:4 |
+(F#4:8 F#4:8) F#4:4 B4:4 |
+A4:2 (G4:8 F#4:8) |
+(F#4:8 E4:8) D4:4 F#4:4 |
+@p (G4:8 F#4:8) E4:4 E4:4 |
+E4:4 A3:4 B3:4 |
+F#4:2.
+
+# Staff 4 — Bass (Written in Alto Clef; switch Clef dropdown to Bass without converting notes)
+V4:
+r:4 |
+@p D3:2 D3:4 |
+D3:2 G3:4 |
+G3:4 F#3:4 E3:4 |
+A3:2 (A3:8 B3:8) |
+D4:2 D4:4 |
+D4:4 (D4:8 C#4:8) B3:4 |
+A3:4 G3:4 A3:4 |
+D3:2. |
+@p D3:2. |
+D3:2. |
+D3:2. |
+D3:2. |
+D3:2. |
+D4:4 (D4:8 C#4:8) B3:4 |
+A3:2 A3:4 |
+D3:2.`
     }
   };
 
@@ -3686,7 +3858,8 @@ V2:
         capo = 0,
         paperTheme = 'cream',
         overlays = { skylines: false, springs: false, beziers: false },
-        activePage = 0
+        activePage = 0,
+        clefOverrides = {}
       } = opts;
 
       const pal = PAPER_THEMES[paperTheme] || PAPER_THEMES.cream;
@@ -3725,6 +3898,11 @@ V2:
         : numStaves === 2 ? ['treble', 'bass']
         : [score.meta.clef];
       const staffClefs = Array.from({ length: numStaves }, (_, si) =>
+        (clefOverrides && clefOverrides[si]) ? clefOverrides[si] :
+        (score.meta.clefs && score.meta.clefs[si]) ? score.meta.clefs[si] : defaultClefs[si]
+      );
+      this.lastStaffClefs = staffClefs.slice();
+      this.lastDefaultClefs = Array.from({ length: numStaves }, (_, si) =>
         (score.meta.clefs && score.meta.clefs[si]) ? score.meta.clefs[si] : defaultClefs[si]
       );
       const isGuitar = !isOrch && score.meta.instrument === 'guitar';
@@ -4719,8 +4897,8 @@ V2:
           if (isOrch) {
             for (let si = 0; si < numStaves; si++) drawClef(staffClefs[si], yStaves[si]);
           } else {
-            if (showStd) drawClef(isGrand ? 'treble' : score.meta.clef, yStaff1);
-            if (isGrand) drawClef('bass', yStaff2);
+            if (showStd) drawClef(staffClefs[0] || (isGrand ? 'treble' : score.meta.clef), yStaff1);
+            if (isGrand) drawClef(staffClefs[1] || 'bass', yStaff2);
           }
           if (showTab) {
             const ty0 = guitarView === 'both' ? yStaff2 : yStaff1;
@@ -5203,9 +5381,9 @@ V2:
                     if (ev.keyChangeSig) {
                       const ks = ev.keyChangeSig;
                       const kx0 = mStartX + (ev.tsChange ? 1.85 : 0.45) + (ev.clefChange ? 1.95 : 0);
-                      const activeC = ev.clefChange || (staffIdx === 1 ? 'bass' : 'treble');
-                      const sharpPos = activeC === 'bass' ? [6, 3, 7, 4, 1, 5, 2] : (activeC === 'tenor' ? [5, 2, 6, 3, 7, 4, 1] : [8, 5, 9, 6, 3, 7, 4]);
-                      const flatPos = activeC === 'bass' ? [2, 5, 1, 4, 0, 3, -1] : (activeC === 'tenor' ? [1, 4, 0, 3, -1, 2, -2] : [4, 7, 3, 6, 2, 5, 1]);
+                      const activeC = ev.clefChange || staffClefs[staffIdx] || (staffIdx === 1 ? 'bass' : 'treble');
+                      const sharpPos = activeC === 'bass' ? [6, 3, 7, 4, 1, 5, 2] : activeC === 'alto' ? [7, 4, 8, 5, 2, 6, 3] : (activeC === 'tenor' ? [5, 2, 6, 3, 7, 4, 1] : [8, 5, 9, 6, 3, 7, 4]);
+                      const flatPos = activeC === 'bass' ? [2, 5, 1, 4, 0, 3, -1] : activeC === 'alto' ? [3, 6, 2, 5, 1, 4, 0] : (activeC === 'tenor' ? [1, 4, 0, 3, -1, 2, -2] : [4, 7, 3, 6, 2, 5, 1]);
                       const posArr = ks.type > 0 ? sharpPos : flatPos;
                       if (ks.acc === 0) {
                         el('line', { x1: f3(kx0 + 0.4), y1: f3(sy + 0.5), x2: f3(kx0 + 0.4), y2: f3(sy + 3.5), stroke: ink, 'stroke-width': 0.12, 'stroke-dasharray': '0.35,0.3' }, sysG);
@@ -5473,9 +5651,9 @@ V2:
                   const baseColX = evX - (ev.voiceDx || 0);
                   const kx0 = baseColX + ev.keyChangeOffset;
                   const ks = ev.keyChangeSig;
-                  const activeC = ev.clefChange || (staffIdx === 1 ? 'bass' : 'treble');
-                  const sharpPos = activeC === 'bass' ? [6, 3, 7, 4, 1, 5, 2] : (activeC === 'tenor' ? [5, 2, 6, 3, 7, 4, 1] : [8, 5, 9, 6, 3, 7, 4]);
-                  const flatPos = activeC === 'bass' ? [2, 5, 1, 4, 0, 3, -1] : (activeC === 'tenor' ? [1, 4, 0, 3, -1, 2, -2] : [4, 7, 3, 6, 2, 5, 1]);
+                  const activeC = ev.clefChange || staffClefs[staffIdx] || (staffIdx === 1 ? 'bass' : 'treble');
+                  const sharpPos = activeC === 'bass' ? [6, 3, 7, 4, 1, 5, 2] : activeC === 'alto' ? [7, 4, 8, 5, 2, 6, 3] : (activeC === 'tenor' ? [5, 2, 6, 3, 7, 4, 1] : [8, 5, 9, 6, 3, 7, 4]);
+                  const flatPos = activeC === 'bass' ? [2, 5, 1, 4, 0, 3, -1] : activeC === 'alto' ? [3, 6, 2, 5, 1, 4, 0] : (activeC === 'tenor' ? [1, 4, 0, 3, -1, 2, -2] : [4, 7, 3, 6, 2, 5, 1]);
                   const posArr = ks.type > 0 ? sharpPos : flatPos;
                   if (ks.acc === 0) {
                     el('line', { x1: f3(kx0 + 0.4), y1: f3(sy + 0.5), x2: f3(kx0 + 0.4), y2: f3(sy + 3.5), stroke: ink, 'stroke-width': 0.12, 'stroke-dasharray': '0.35,0.3' }, sysG);
@@ -7665,6 +7843,7 @@ V2:
     hand: 'both',
     guitarView: 'both',
     capo: 0,
+    clefOverrides: {},
     metronome: false,
     loopEnabled: false,
     loopStartBar: 1,
@@ -7857,10 +8036,12 @@ V2:
         capo: state.capo,
         paperTheme: state.theme,
         overlays: state.overlays,
-        activePage: state.currentPage
+        activePage: state.currentPage,
+        clefOverrides: state.clefOverrides
       });
 
       if (state.currentPage >= engraver.pageCount) state.currentPage = Math.max(0, engraver.pageCount - 1);
+      syncClefControls();
       syncPageVisibility();
       rebuildFlatEvents();
 
@@ -8568,6 +8749,7 @@ V2:
     state.currentPage = 0;
     state.lastScrolledSys = -1;
     state.transpose = 0;
+    state.clefOverrides = {};
     $('tr-val').textContent = '0';
     reEngrave();
     if (state.score) {
@@ -8583,6 +8765,46 @@ V2:
   }
 
   // Wire UI Events
+  function syncClefControls() {
+    const staffSel = $('clef-staff-select');
+    const clefSel = $('clef-select');
+    if (!staffSel || !clefSel || !state.score) return;
+    const defClefs = engraver.lastDefaultClefs || ['treble'];
+    const parts = Array.isArray(state.score.meta.parts) ? state.score.meta.parts : [];
+    const prevIdx = clamp(parseInt(staffSel.value || '0', 10) || 0, 0, Math.max(0, defClefs.length - 1));
+    staffSel.innerHTML = '';
+    defClefs.forEach((c, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      const label = parts[idx] ? `S${idx + 1}: ${parts[idx]}` : `Staff ${idx + 1}`;
+      opt.textContent = label;
+      staffSel.appendChild(opt);
+    });
+    const targetIdx = defClefs.length > 0 ? prevIdx : 0;
+    staffSel.value = String(targetIdx);
+    const curOverride = state.clefOverrides && state.clefOverrides[targetIdx];
+    clefSel.value = curOverride || 'default';
+    const defOpt = clefSel.querySelector('option[value="default"]');
+    if (defOpt) {
+      const defName = defClefs[targetIdx] || 'treble';
+      defOpt.textContent = `Default (${defName})`;
+    }
+  }
+
+  if ($('clef-staff-select')) {
+    $('clef-staff-select').addEventListener('change', () => syncClefControls());
+  }
+  if ($('clef-select')) {
+    $('clef-select').addEventListener('change', (e) => {
+      const staffIdx = parseInt(($('clef-staff-select') && $('clef-staff-select').value) || '0', 10) || 0;
+      const val = e.target.value;
+      if (!state.clefOverrides) state.clefOverrides = {};
+      if (val === 'default') delete state.clefOverrides[staffIdx];
+      else state.clefOverrides[staffIdx] = val;
+      reEngrave();
+    });
+  }
+
   $('score-select').addEventListener('change', (e) => loadPreset(e.target.value));
 
   $('btn-play').addEventListener('click', () => {
@@ -20402,7 +20624,7 @@ V1:
           const resp = await fetch('/api/render-pdf', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ dsl, paper: 'letter', landscape: false })
+            body: JSON.stringify({ dsl, paper: 'letter', landscape: false, fitOnePage: true, clefOverrides: state.clefOverrides })
           });
           if (resp.ok) {
             const pdfBlob = await resp.blob();
@@ -20647,6 +20869,7 @@ V1:
     petzold_minuet_g: 'Piano · Grand Staff · BWV Anh. 114',
     tarrega_lagrima: 'Classical Guitar · Standard + 6-String TAB',
     violin_bassoon_duo: 'Multi-Staff · Solo Violin & Bassoon',
+    holly_and_ivy: 'Quartet · D major · 3/4 (Staff 4: Alto → Bass clef switch)',
   };
   function initCustomScoreDropdown() {
     const sel = $('score-select');
