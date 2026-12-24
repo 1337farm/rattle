@@ -10,17 +10,17 @@ use std::env;
 use std::fs;
 use std::path::Path;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out_path = env::args()
         .nth(1)
         .unwrap_or_else(|| "../wasm-dom-showcase/web/rattle_dom_showcase.wasm".to_string());
     let raw = rattle_wasm_apps::emit_dom_showcase_module();
     let (bytes, rep) = optimize_wasm_bytes(&raw, &OptConfig::default())
-        .expect("rattle_wasm_opt failed on rattle_dom_showcase.wasm");
+        .map_err(|e| format!("rattle_wasm_opt failed on rattle_dom_showcase.wasm: {e}"))?;
     if let Some(parent) = Path::new(&out_path).parent() {
-        fs::create_dir_all(parent).expect("failed to create output directory");
+        fs::create_dir_all(parent)?;
     }
-    fs::write(&out_path, &bytes).expect("failed to write rattle_dom_showcase.wasm");
+    fs::write(&out_path, &bytes)?;
     println!(
         "Wrote {} ({} -> {} bytes, {:.1}% saved, memarg_folds={}, set_get_tee={})",
         out_path,
@@ -51,4 +51,5 @@ fn main() {
             ea.max_loop_depth,
         );
     }
+    Ok(())
 }

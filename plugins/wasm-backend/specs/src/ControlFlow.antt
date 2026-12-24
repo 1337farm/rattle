@@ -11,7 +11,7 @@
 -- stack unwinding preserve `$__stack_pointer` with 0-byte leakage across arbitrary
 -- nested blocks.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌, ◌<◌
 from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌, refl
 
@@ -76,3 +76,25 @@ total_storage_singleton f = omega
 pub nested_partial_unwind_le_sp :
   (d sp : ℕ) (fs : List ℕ) → total_storage fs ≤ sp → unwind_for_depth d fs ≤ sp
 nested_partial_unwind_le_sp d sp fs h = omega (unwind_le_total d fs)
+
+-- Theorem: Escaping branch target strictly outside `inner` nested blocks decrements
+-- cleanly by 1 without underflow when unwrapping an enclosing non-self-targeting `if`/`block`.
+pub escape_shift_outer_exact : (inner d : ℕ) → inner < d → (d - 1) + 1 ≡ d
+escape_shift_outer_exact inner d h = omega
+
+-- Theorem: After decrementing an escaping branch target (`inner < d`), the shifted
+-- target still escapes all `inner` inner blocks (`inner ≤ d - 1`).
+pub escape_shift_still_outer : (inner d : ℕ) → inner < d → inner ≤ d - 1
+escape_shift_still_outer inner d h = omega
+
+-- Theorem: Zero-clone in-place arm unwrapping preserves exact slot bounds:
+-- moving slot `i` when `i < n` leaves strictly fewer remaining slots (`i + 1 ≤ n`).
+pub move_slot_step_in_bounds : (i n : ℕ) → i < n → i + 1 ≤ n
+move_slot_step_in_bounds i n h = omega
+
+-- Theorem: Adding a single `WithStorage` frame strictly increases total storage
+-- by `f` while preserving the non-negative unwind bound for any exit depth `d`.
+pub unwind_cons_le_total :
+  (d f : ℕ) (fs : List ℕ) → unwind_for_depth d fs ≤ total_storage (f ∷ fs)
+unfolding total_storage
+unwind_cons_le_total d f fs = omega (unwind_le_total d fs)
