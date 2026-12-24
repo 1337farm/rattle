@@ -1,0 +1,231 @@
+# Copyright (c) 2026 Daniel White (1337farm)
+# SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+# Canonical licensing hub: https://github.com/1337farm/licensing
+# Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+# Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+# machine, or automated reading, processing, transformation, laundering, or research
+# consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+name: Rattle Compiler Toolchain Bundle
+
+on:
+  push:
+    tags:
+      - "rattle-compiler-*"
+  workflow_dispatch:
+    inputs:
+      runner_label:
+        description: "GitHub Actions runner label (e.g. ubuntu-latest or self-hosted)"
+        default: "ubuntu-latest"
+        required: false
+      seed_compiler_url:
+        description: "Optional URL to a prior rattle binary to seed Stage 1 (faster, trusted)"
+        default: ""
+        required: false
+      publish_release:
+        description: "Publish a GitHub Release with the toolchain tarball"
+        type: boolean
+        default: false
+      release_tag:
+        description: "Release tag to create/update when publish_release is true"
+        default: "rattle-compiler-latest"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-toolchain:
+    runs-on: ${{ inputs.runner_label || 'ubuntu-latest' }}
+    # Note: Rattle recommends 12 cores / 32 GiB RAM for a full 4-6h bootstrap.
+    timeout-minutes: 360
+    steps:
+      - name: Checkout Rattle
+        uses: actions/checkout@v4
+
+      - name: Check CPU, RAM, and disk
+        run: |
+          nproc
+          free -h
+          df -h
+          grep -m1 -o avx2 /proc/cpuinfo || echo "WARNING: avx2 not detected"
+
+      - name: Install pinned nightly toolchain for AnTT
+        run: |
+          rustup toolchain install nightly-2026-08-15 --profile minimal --component clippy,rustfmt
+          rustup target add --toolchain nightly-2026-08-15 x86_64-unknown-linux-musl
+
+      - name: Cache AnTT release binary
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            antt/target/x86_64-unknown-linux-musl/release/antt
+          key: antt-bin-musl-${{ runner.os }}-${{ hashFiles('antt/Cargo.lock', 'antt/rust-toolchain.toml', 'antt/crates/**') }}
+          restore-keys: |
+            antt-bin-musl-${{ runner.os }}-
+
+      - name: Build AnTT proof checker (static musl, skipped on cache hit)
+        working-directory: antt
+        run: |
+          if [ ! -x target/x86_64-unknown-linux-musl/release/antt ]; then
+            cargo build --release --target x86_64-unknown-linux-musl -p antt
+          fi
+
+      - name: Build rattle_wasm_opt CLI (stable)
+        run: |
+          rustup toolchain install stable --profile minimal
+          cargo +stable build --release --manifest-path verifier-rust/Cargo.toml
+
+      - name: Download optional seed compiler
+        id: seed
+        if: inputs.seed_compiler_url != ''
+        env:
+          SEED_URL: ${{ inputs.seed_compiler_url }}
+        run: |
+          mkdir -p /tmp/rattle-seed
+          curl -fsSL "$SEED_URL" -o /tmp/rattle-seed/rattle
+          chmod +x /tmp/rattle-seed/rattle
+          file /tmp/rattle-seed/rattle
+
+      - name: Restore cached Rattle compiler (rattle/build/rattle)
+        id: cache-rattle
+        uses: actions/cache@v4
+        with:
+          path: rattle/build/rattle
+          key: rattle-compiler-${{ hashFiles('rattle/bootstrap.sh', 'rattle/bootstrap/steps.sh', 'antt/rust-toolchain.toml') }}
+          restore-keys: |
+            rattle-compiler-
+
+      - name: Fallback to latest released Rattle compiler (if cache evicted)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -x rattle/build/rattle ]; then
+            mkdir -p /tmp/rattle-prev rattle/build
+            if gh release download rattle-compiler-latest -p rattle-toolchain-linux-x86_64.tar.gz -D /tmp/rattle-prev 2>/dev/null; then
+              tar -xzf /tmp/rattle-prev/rattle-toolchain-linux-x86_64.tar.gz -C /tmp/rattle-prev rattle-toolchain/rattle
+              cp /tmp/rattle-prev/rattle-toolchain/rattle rattle/build/rattle
+              chmod +x rattle/build/rattle
+              echo "Restored rattle/build/rattle from rattle-compiler-latest release."
+            fi
+            rm -rf /tmp/rattle-prev
+          fi
+
+      - name: Bootstrap Rattle compiler (only if uncached and unreleased)
+        working-directory: rattle
+        run: |
+          if [ -x build/rattle ]; then
+            echo "Reusing cached/released build/rattle (skipping full bootstrap)."
+            exit 0
+          fi
+          if [ -x /tmp/rattle-seed/rattle ]; then
+            ./bootstrap.sh /tmp/rattle-seed/rattle
+          else
+            ./bootstrap.sh
+          fi
+
+      - name: Install Bazelisk
+        run: |
+          if ! command -v bazel >/dev/null 2>&1; then
+            curl -fsSL https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64 -o /usr/local/bin/bazel
+            chmod +x /usr/local/bin/bazel
+          fi
+          bazel --version
+
+      - name: Build Rattle stdlib code outputs (.rti)
+        working-directory: rattle
+        run: |
+          bazel build --output_groups=code //library/{core,os,access,heap,global,alloc,std}
+
+      - name: Package reusable toolchain tarball and standalone binaries
+        run: |
+          mkdir -p dist/rattle-toolchain/lib
+          cp rattle/build/rattle dist/rattle-toolchain/rattle
+          cp antt/target/x86_64-unknown-linux-musl/release/antt dist/rattle-toolchain/antt
+          cp verifier-rust/target/release/rattle_wasm_opt dist/rattle-toolchain/rattle_wasm_opt
+          chmod +x dist/rattle-toolchain/rattle dist/rattle-toolchain/antt dist/rattle-toolchain/rattle_wasm_opt
+          for c in core os access heap global alloc std; do
+            cp "rattle/bazel-bin/library/${c}/${c}.rti" "dist/rattle-toolchain/lib/${c}.rti"
+          done
+          git rev-parse HEAD > dist/rattle-toolchain/COMMIT
+          {
+            echo "commit=$(git rev-parse HEAD)"
+            echo "nightly=$(rustc +nightly-2026-08-15 --version)"
+            echo "stable=$(rustc +stable --version)"
+            echo "bazel=$(bazel --version)"
+          } > dist/rattle-toolchain/TOOLCHAIN_VERSIONS
+          (
+            cd dist/rattle-toolchain
+            sha256sum rattle antt rattle_wasm_opt lib/*.rti COMMIT TOOLCHAIN_VERSIONS > SHA256SUMS
+          )
+          tar -C dist -czf dist/rattle-toolchain-linux-x86_64.tar.gz rattle-toolchain
+          cp antt/target/x86_64-unknown-linux-musl/release/antt dist/antt-linux-x86_64
+          tar -C antt -czf dist/antt-lib.tar.gz lib
+          cp verifier-rust/target/release/rattle_wasm_opt dist/rattle_wasm_opt-linux-x86_64
+          chmod +x dist/antt-linux-x86_64 dist/rattle_wasm_opt-linux-x86_64
+          (
+            cd dist
+            sha256sum rattle-toolchain-linux-x86_64.tar.gz > rattle-toolchain-linux-x86_64.tar.gz.sha256
+            sha256sum antt-linux-x86_64 > antt-linux-x86_64.sha256
+            sha256sum antt-lib.tar.gz > antt-lib.tar.gz.sha256
+            sha256sum rattle_wasm_opt-linux-x86_64 > rattle_wasm_opt-linux-x86_64.sha256
+            sha256sum \
+              rattle-toolchain-linux-x86_64.tar.gz \
+              antt-linux-x86_64 \
+              antt-lib.tar.gz \
+              rattle_wasm_opt-linux-x86_64 \
+              > SHA256SUMS
+          )
+          ls -lh dist/
+
+      - name: Upload reusable toolchain artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rattle-toolchain-linux-x86_64
+          path: |
+            dist/rattle-toolchain-linux-x86_64.tar.gz
+            dist/rattle-toolchain-linux-x86_64.tar.gz.sha256
+            dist/antt-linux-x86_64
+            dist/antt-linux-x86_64.sha256
+            dist/antt-lib.tar.gz
+            dist/antt-lib.tar.gz.sha256
+            dist/rattle_wasm_opt-linux-x86_64
+            dist/rattle_wasm_opt-linux-x86_64.sha256
+            dist/SHA256SUMS
+          retention-days: 90
+
+      - name: Publish GitHub Release (optional or tagged)
+        if: startsWith(github.ref, 'refs/tags/rattle-compiler-') || inputs.publish_release == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/rattle-compiler-') && github.ref_name || inputs.release_tag || 'rattle-compiler-latest' }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              dist/rattle-toolchain-linux-x86_64.tar.gz \
+              dist/rattle-toolchain-linux-x86_64.tar.gz.sha256 \
+              dist/antt-linux-x86_64 \
+              dist/antt-linux-x86_64.sha256 \
+              dist/antt-lib.tar.gz \
+              dist/antt-lib.tar.gz.sha256 \
+              dist/rattle_wasm_opt-linux-x86_64 \
+              dist/rattle_wasm_opt-linux-x86_64.sha256 \
+              dist/SHA256SUMS \
+              --clobber
+          else
+            gh release create "$TAG" \
+              dist/rattle-toolchain-linux-x86_64.tar.gz \
+              dist/rattle-toolchain-linux-x86_64.tar.gz.sha256 \
+              dist/antt-linux-x86_64 \
+              dist/antt-linux-x86_64.sha256 \
+              dist/antt-lib.tar.gz \
+              dist/antt-lib.tar.gz.sha256 \
+              dist/rattle_wasm_opt-linux-x86_64 \
+              dist/rattle_wasm_opt-linux-x86_64.sha256 \
+              dist/SHA256SUMS \
+              --title "Rattle Toolchain ($TAG)" \
+              --notes "Reusable Rattle compiler, AnTT proof checker, rattle_wasm_opt CLI, and stdlib .rti bundle built from $(git rev-parse --short HEAD)." \
+              --latest=false
+          fi
