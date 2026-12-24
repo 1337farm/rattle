@@ -217,7 +217,7 @@ fn count_hot_rust_allocs(lbody: &str) -> u64 {
         {
             continue;
         }
-        for pat in ["Vec::new", "String::from", ".to_string(", ".clone(", "format!(", "Box::new"] {
+        for pat in ["Vec::new", "String::from(", ".to_string(", ".clone(", "format!(", "Box::new"] {
             if t.contains(pat) {
                 count += 1;
             }

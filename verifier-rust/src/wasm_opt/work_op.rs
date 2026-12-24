@@ -1009,8 +1009,7 @@ pub(crate) fn scan_css_block(css: &str, out: &mut StaticWebWorkOp) {
     for ch in clean.chars() {
         match ch {
             '{' => {
-                let header = buf.trim().to_string();
-                buf.clear();
+                let header = buf.trim();
                 if !header.is_empty() && !header.starts_with('@') {
                     out.css_rules += 1;
                     for sel in header.split(',') {
@@ -1030,6 +1029,7 @@ pub(crate) fn scan_css_block(css: &str, out: &mut StaticWebWorkOp) {
                         out.css_combinator_cost += cost;
                     }
                 }
+                buf.clear();
                 depth += 1;
             }
             '}' => {

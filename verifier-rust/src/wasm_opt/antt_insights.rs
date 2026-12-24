@@ -166,8 +166,7 @@ pub fn analyze_antt_path(root: &Path) -> Result<AnTTProjectReport, String> {
 
     let mut report = AnTTProjectReport::default();
         for f in &files {
-        let bytes = fs::read(f).map_err(|e| err_read_file(f, e))?;
-        let txt = String::from_utf8(bytes).map_err(|e| err_utf8(f, e))?;
+        let txt = fs::read_to_string(f).map_err(|e| err_read_file(f, e))?;
         let rel = f
             .strip_prefix(root)
             .ok()
@@ -313,10 +312,6 @@ fn err_read_file(p: &Path, e: std::io::Error) -> String {
     format!("read {}: {e}", p.display())
 }
 
-#[cold]
-fn err_utf8(p: &Path, e: std::string::FromUtf8Error) -> String {
-    format!("utf8 {}: {e}", p.display())
-}
 
 #[cfg(test)]
 mod tests {
