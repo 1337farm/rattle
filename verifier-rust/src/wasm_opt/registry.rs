@@ -8,6 +8,7 @@
 // Clean-room, zero-dependency BuildOp Registry v2 checker, builder, and semantic
 // spec differ. Reuses `cdp_workop::parse_json`. Zero `.unwrap()`, zero warnings.
 
+use std::fmt::Write as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -30,6 +31,14 @@ fn push_json_esc(out: &mut String, s: &str) {
             c => out.push(c),
         }
     }
+}
+
+fn format_quoted_esc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    out.push_str(&json_esc(s));
+    out.push('"');
+    out
 }
 
 fn json_esc(s: &str) -> String {
@@ -87,7 +96,7 @@ struct PackMeta {
 
 fn discover_pack_dirs(root: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     let mut stack = vec![root.to_path_buf()];
-    let mut entries: Vec<PathBuf> = Vec::new();
+    let mut entries: Vec<PathBuf> = Vec::with_capacity(8);
     let mut visited: usize = 0;
     while let Some(dir) = stack.pop() {
         if !dir.is_dir() {
@@ -98,7 +107,7 @@ fn discover_pack_dirs(root: &Path, out: &mut Vec<PathBuf>) -> Result<(), String>
             return Err("registry directory scan limit (16384) exceeded".into());
         }
         if dir.join("pack.json").is_file() {
-            out.push(dir.clone());
+            out.push(dir.to_path_buf());
         }
         entries.clear();
         for entry in fs::read_dir(&dir)
@@ -144,14 +153,14 @@ fn load_pack(dir: &Path) -> Result<PackMeta, String> {
     let extends: Vec<String> = jarr(&pv, "extends")
         .iter()
         .filter_map(|x| match x {
-            JsonVal::Str(s) => Some(s.clone()),
+            JsonVal::Str(s) => Some(s.to_owned()),
             _ => None,
         })
         .collect();
     let proof_refs: Vec<String> = jarr(&pv, "proof_refs")
         .iter()
         .filter_map(|x| match x {
-            JsonVal::Str(s) => Some(s.clone()),
+            JsonVal::Str(s) => Some(s.to_owned()),
             _ => None,
         })
         .collect();
@@ -191,7 +200,7 @@ fn load_pack(dir: &Path) -> Result<PackMeta, String> {
         };
         (t, list)
     } else {
-        (String::new(), Vec::new())
+        (String::new(), Vec::with_capacity(0))
     };
 
     let agent_path = dir.join("AGENT.md");
@@ -228,7 +237,7 @@ fn load_pack(dir: &Path) -> Result<PackMeta, String> {
         }
     }
 
-    let mut hash_buf = Vec::new();
+    let mut hash_buf = Vec::with_capacity(256);
     hash_buf.extend_from_slice(pack_txt.as_bytes());
     hash_buf.extend_from_slice(facts_txt.as_bytes());
     hash_buf.extend_from_slice(rules_txt.as_bytes());
@@ -260,7 +269,7 @@ fn load_all_packs(root: &Path) -> Result<BTreeMap<String, PackMeta>, String> {
         if packs.contains_key(&meta.id) {
             return Err(format!("duplicate pack id `{}`", meta.id));
         }
-        packs.insert(meta.id.clone(), meta);
+        packs.insert(meta.id.to_owned(), meta);
     }
     Ok(packs)
 }
@@ -444,7 +453,7 @@ pub fn check_registry(root: &Path) -> Result<(usize, usize, usize), String> {
             let wanted: Vec<String> = jarr(&pv, "packs")
                 .iter()
                 .filter_map(|x| match x {
-                    JsonVal::Str(s) => Some(s.clone()),
+                    JsonVal::Str(s) => Some(s.to_owned()),
                     _ => None,
                 })
                 .collect();
@@ -462,12 +471,12 @@ pub fn check_registry(root: &Path) -> Result<(usize, usize, usize), String> {
             for pr in &meta.proof_refs {
                 if let Some(rest) = pr.strip_prefix("antt://wasm_refinement/") {
                     if let Some((mod_name, thm)) = rest.split_once('#') {
-                        let mpath = asrc.join(format!("{mod_name}.antt"));
+                        let mut fname = String::with_capacity(mod_name.len() + 5); let _ = write!(fname, "{mod_name}.antt"); let mpath = asrc.join(fname);
                         let txt = fs::read_to_string(&mpath).map_err(|e| {
-                            format!("{}: proof_ref `{pr}` module missing ({e})", meta.id)
+                            { let mut em = String::with_capacity(meta.id.len() + pr.len() + 32); let _ = write!(em, "{}: proof_ref `{pr}` module missing ({e})", meta.id); em }
                         })?;
-                        let decl1 = format!("pub {thm} ");
-                        let decl2 = format!("pub {thm}:");
+                        let mut decl1 = String::with_capacity(thm.len() + 5); let _ = write!(decl1, "pub {thm} ");
+                        let mut decl2 = String::with_capacity(thm.len() + 5); let _ = write!(decl2, "pub {thm}:");
                         if !txt.contains(&decl1) && !txt.contains(&decl2) {
                             return Err(format!(
                                 "{}: proof_ref `{pr}` theorem `{thm}` not found in {}.antt",
@@ -638,7 +647,7 @@ pub fn build_registry(
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or("profile")
-            .to_string();
+            .to_owned();
         if let Some(target) = only_profile {
             if stem != target {
                 continue;
@@ -649,7 +658,7 @@ pub fn build_registry(
         let wanted: Vec<String> = jarr(&pv, "packs")
             .iter()
             .filter_map(|x| match x {
-                JsonVal::Str(s) => Some(s.clone()),
+                JsonVal::Str(s) => Some(s.to_owned()),
                 _ => None,
             })
             .collect();
@@ -658,7 +667,7 @@ pub fn build_registry(
         let out_path = if let Some(ov) = out_override {
             ov.to_path_buf()
         } else {
-            root.join("dist").join(format!("{stem}.spec.json"))
+            { let mut fname = String::with_capacity(stem.len() + 10); let _ = write!(fname, "{stem}.spec.json"); root.join("dist").join(fname) }
         };
         if let Some(parent) = out_path.parent() {
             if !parent.as_os_str().is_empty() {

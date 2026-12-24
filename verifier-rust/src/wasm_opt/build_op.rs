@@ -69,14 +69,10 @@ pub(crate) fn json_esc(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-<<<<<<< HEAD
             c if (c as u32) < 0x20 => {
                 use std::fmt::Write;
                 let _ = write!(out, "\\u{:04x}", c as u32);
             }
-=======
-            c if (c as u32) < 0x20 => { let _ = write!(out, "\\u{:04x}", c as u32); }
->>>>>>> 113328f1d (perf(buildop,spec_ingest,cdp): clear BuildOp warnings 6->2 (140->68 sites))
             c => out.push(c),
         }
     }
@@ -1161,11 +1157,7 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
                             if let Some(bend) = find_matching_delim(b, bstart, b'{', b'}') {
                                 if !name_to_id.contains_key(name) {
                                     let id = fn_names.len();
-<<<<<<< HEAD
                                     name_to_id.insert(name, id);
-=======
-                                    name_to_id.insert(name.to_owned(), id);
->>>>>>> 113328f1d (perf(buildop,spec_ingest,cdp): clear BuildOp warnings 6->2 (140->68 sites))
                                     fn_names.push(name);
                                     fn_bodies.push((bstart + 1, bend));
                                 }
@@ -1224,11 +1216,7 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
         }
         for scc in cg.mutual_sccs {
             report.summary.js_mutual_recursion_sccs += 1;
-<<<<<<< HEAD
             let names: Vec<&str> = scc.iter().map(|&u| fn_names[u]).collect();
-=======
-            let names: Vec<&str> = scc.iter().map(|&u| fn_names[u].as_str()).collect();
->>>>>>> 113328f1d (perf(buildop,spec_ingest,cdp): clear BuildOp warnings 6->2 (140->68 sites))
             report.push_diag(BuildOpDiagnostic {
                 code: "JS_MUTUAL_RECURSION",
                 severity: BuildOpSeverity::Warn,
@@ -1549,13 +1537,7 @@ fn visit_build_op(root: &Path, report: &mut BuildOpReport) -> Result<(), String>
                 entries.push(entry.path());
             }
             entries.sort();
-<<<<<<< HEAD
             stack.extend(entries.drain(..).rev());
-=======
-            for p in entries.iter().rev() {
-                stack.push(p.to_path_buf());
-            }
->>>>>>> 113328f1d (perf(buildop,spec_ingest,cdp): clear BuildOp warnings 6->2 (140->68 sites))
             continue;
         }
     let ext = path
