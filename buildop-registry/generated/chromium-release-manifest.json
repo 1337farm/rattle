@@ -1,0 +1,39 @@
+{
+  "schema": "buildop.release_manifest.v1",
+  "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+  "attribution_url": "https://github.com/1337farm/licensing",
+  "captured_at": "2026-12-23",
+  "chromium_ref": "main",
+  "cdp_ref": "master",
+  "artifacts": {
+    "chromium-css-invalidation.spec.json": {
+      "source_url": "https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/core/css/css_properties.json5",
+      "raw_sha256": "fee709f548ae9f91a1aece91ac23fb0c078ba56d6b24e6996354ea33b17d0491",
+      "extra_fields_url": "https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/core/style/computed_style_extra_fields.json5",
+      "extra_fields_raw_sha256": "a10ddd3f53287c17ad504d25df2df7d4bd027fc9693367f3343a8ada782555f0",
+      "output_sha256": "873d4446c1fd74c0d4670afebe6e86f351b7824f9674263c197f8b48563cbb88",
+      "fact_count": 837,
+      "by_cost_class": {
+        "compositor_thread": 30,
+        "descriptor_only": 33,
+        "forced_reflow": 305,
+        "no_visual_diff": 33,
+        "paint_invalidation": 197,
+        "unspecified": 239
+      }
+    },
+    "chromium-cdp-browser.spec.json": {
+      "source_url": "https://raw.githubusercontent.com/ChromeDevTools/devtools-protocol/master/pdl/browser_protocol.pdl",
+      "included_domain_files": 53,
+      "raw_sha256": "f1aa425c26e6c00459f7f5880d3adfc63d3c79762ba7658fdb88b31a59161775",
+      "output_sha256": "6e6aa9edc9f04d2fd16ef520c735cafa83abda9d973561527b95f52c2b2f973e",
+      "fact_count": 811
+    },
+    "chromium-cdp-js.spec.json": {
+      "source_url": "https://raw.githubusercontent.com/ChromeDevTools/devtools-protocol/master/pdl/js_protocol.pdl",
+      "raw_sha256": "639361856fa95aa357284ef9411543837f7cbc9094739bff0c2764b9bfb2121f",
+      "output_sha256": "44c62f37c7d539c7ff0fb6e1573a96ec9485f5d21ad03f78c3eebedb4fc41a59",
+      "fact_count": 104
+    }
+  }
+}

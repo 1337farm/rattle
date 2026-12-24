@@ -251,10 +251,12 @@ fn main() {
         let (old_p, new_p) = match (args.get(1), args.get(2)) {
             (Some(a), Some(b)) => (a, b),
             _ => {
-                eprintln!("Usage: rattle_wasm_opt --registry-diff <old.spec.json> <new.spec.json>");
+                eprintln!("Usage: rattle_wasm_opt --registry-diff <old.spec.json> <new.spec.json> [--fail-on-diff|--fail-on-breaking]");
                 std::process::exit(2);
             }
         };
+        let fail_on_diff = args.iter().skip(3).any(|s| s == "--fail-on-diff");
+        let fail_on_breaking = args.iter().skip(3).any(|s| s == "--fail-on-breaking");
         let old_s = match std::fs::read_to_string(old_p) {
             Ok(s) => s,
             Err(e) => {
@@ -272,6 +274,12 @@ fn main() {
         match rattle_wasm_verifier::wasm_opt::diff_built_specs(&old_s, &new_s) {
             Ok(d) => {
                 print!("{d}");
+                if fail_on_breaking && d.contains("\"recommended_bump\":\"major\"") {
+                    std::process::exit(1);
+                }
+                if fail_on_diff && !d.contains("\"recommended_bump\":\"none\"") {
+                    std::process::exit(1);
+                }
                 return;
             }
             Err(e) => {

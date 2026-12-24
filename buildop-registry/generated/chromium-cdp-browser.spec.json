@@ -1,0 +1,6492 @@
+{
+  "facts": [
+    {
+      "id": "cdp.accessibility.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c151cc1a7f0438ae"
+    },
+    {
+      "id": "cdp.accessibility.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8adef4db8d6ac6bf"
+    },
+    {
+      "id": "cdp.accessibility.get_ax_node_and_ancestors",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "134aec589b16f1fc"
+    },
+    {
+      "id": "cdp.accessibility.get_child_ax_nodes",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b1f1f65548b3b86d"
+    },
+    {
+      "id": "cdp.accessibility.get_full_ax_tree",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5363d1740dc31ebd"
+    },
+    {
+      "id": "cdp.accessibility.get_partial_ax_tree",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "428de32ab643de37"
+    },
+    {
+      "id": "cdp.accessibility.get_root_ax_node",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "77bd5dfea651a402"
+    },
+    {
+      "id": "cdp.accessibility.load_complete",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "e8dfa0bf17066715"
+    },
+    {
+      "id": "cdp.accessibility.nodes_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "26bc1c5751857418"
+    },
+    {
+      "id": "cdp.accessibility.query_ax_tree",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8c97a7f2644d537d"
+    },
+    {
+      "id": "cdp.ads.get_ad_metrics",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "23487b8a9108e852"
+    },
+    {
+      "id": "cdp.ads.get_ad_scripts",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "430234e91764b905"
+    },
+    {
+      "id": "cdp.animation.animation_canceled",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "ae3f3f7830ba8b1d"
+    },
+    {
+      "id": "cdp.animation.animation_created",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "bfcaffe988952b5e"
+    },
+    {
+      "id": "cdp.animation.animation_started",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "239e54e584e32851"
+    },
+    {
+      "id": "cdp.animation.animation_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "38213495217198ab"
+    },
+    {
+      "id": "cdp.animation.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "153409fcce29d14c"
+    },
+    {
+      "id": "cdp.animation.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "653c3e44a2d9be29"
+    },
+    {
+      "id": "cdp.animation.get_current_time",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "1fa8bbf4eb446a3e"
+    },
+    {
+      "id": "cdp.animation.get_playback_rate",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "632a727d4d86f051"
+    },
+    {
+      "id": "cdp.animation.release_animations",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b2c52109bfd07d83"
+    },
+    {
+      "id": "cdp.animation.resolve_animation",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0d834196be022437"
+    },
+    {
+      "id": "cdp.animation.seek_animations",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "39359c6c120af2a6"
+    },
+    {
+      "id": "cdp.animation.set_paused",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5c0197b906fd6d15"
+    },
+    {
+      "id": "cdp.animation.set_playback_rate",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e33d986299ed8685"
+    },
+    {
+      "id": "cdp.animation.set_timing",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "7212819af4eefe09"
+    },
+    {
+      "id": "cdp.audits.check_forms_issues",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "202b3d15a4f70c65"
+    },
+    {
+      "id": "cdp.audits.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b370c37b4749066a"
+    },
+    {
+      "id": "cdp.audits.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6ddea06586cbb2fb"
+    },
+    {
+      "id": "cdp.audits.get_encoded_response",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f02b8f3d2adeab45"
+    },
+    {
+      "id": "cdp.audits.issue_added",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "81e285c8191bfbb5"
+    },
+    {
+      "id": "cdp.autofill.address_form_filled",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "4770039ca45e4271"
+    },
+    {
+      "id": "cdp.autofill.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e76f9a59417dd90c"
+    },
+    {
+      "id": "cdp.autofill.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "1b2c6b6f1e25bae9"
+    },
+    {
+      "id": "cdp.autofill.set_addresses",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ff0cf196cd36155d"
+    },
+    {
+      "id": "cdp.autofill.trigger",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "3f909d51ee3202fc"
+    },
+    {
+      "id": "cdp.background_service.background_service_event_received",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "7c49ac46234e87b6"
+    },
+    {
+      "id": "cdp.background_service.clear_events",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "87bf0cd2987a2cdb"
+    },
+    {
+      "id": "cdp.background_service.recording_state_changed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "9af35b6b927edc0d"
+    },
+    {
+      "id": "cdp.background_service.set_recording",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "4c454a4a08f95b46"
+    },
+    {
+      "id": "cdp.background_service.start_observing",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6512464519784c4e"
+    },
+    {
+      "id": "cdp.background_service.stop_observing",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "576c3ca438ed196e"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.add_characteristic",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "06a0fbeeccfe2914"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.add_descriptor",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6a78764da1e2efd0"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.add_service",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6cfe5f0e7997cb2c"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.characteristic_operation_received",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "2a3bbb9caa9e9c15"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.descriptor_operation_received",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "87136575254d6081"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "03a74abd40ceb2e1"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "68d8e08339bbc4fe"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.gatt_operation_received",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "036b9430d8d521bc"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.remove_characteristic",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f5c97f31379c46e1"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.remove_descriptor",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6c6440ef5d54f211"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.remove_service",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6c1be396ddba173f"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.set_simulated_central_state",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d90d30ef978bd17e"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.simulate_advertisement",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "cc80793b5ad2e6ab"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.simulate_characteristic_operation_response",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f69d9848b0fdb361"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.simulate_descriptor_operation_response",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "236af3930591944d"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.simulate_gatt_disconnection",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c2a9dd9a76b02e09"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.simulate_gatt_mtu_change",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "173443e46d7b5cf4"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.simulate_gatt_operation_response",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "9fe51c6956c10e40"
+    },
+    {
+      "id": "cdp.bluetooth_emulation.simulate_preconnected_peripheral",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "9ac8baf6ff845ccf"
+    },
+    {
+      "id": "cdp.browser.add_mock_camera",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8f64c9bbba2dedce"
+    },
+    {
+      "id": "cdp.browser.cancel_download",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a353b38f9d340a07"
+    },
+    {
+      "id": "cdp.browser.close",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "577b04c3fcb58445"
+    },
+    {
+      "id": "cdp.browser.crash",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "faf21206126d58e3"
+    },
+    {
+      "id": "cdp.browser.crash_gpu_process",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f537f1e788dcaf6a"
+    },
+    {
+      "id": "cdp.browser.download_progress",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "8ff9251dd8fce8e1"
+    },
+    {
+      "id": "cdp.browser.download_will_begin",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "8414bad6515ca7c2"
+    },
+    {
+      "id": "cdp.browser.execute_browser_command",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e627321170982768"
+    },
+    {
+      "id": "cdp.browser.get_browser_command_line",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "114ee5ecdf67a7da"
+    },
+    {
+      "id": "cdp.browser.get_global_privacy_control",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "23007bbff74edc9b"
+    },
+    {
+      "id": "cdp.browser.get_histogram",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "3f7c66340a775745"
+    },
+    {
+      "id": "cdp.browser.get_histograms",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ef47be1bbb30d6f8"
+    },
+    {
+      "id": "cdp.browser.get_version",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "072671016fdacdf8"
+    },
+    {
+      "id": "cdp.browser.get_window_bounds",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d24398dd4425821b"
+    },
+    {
+      "id": "cdp.browser.get_window_for_target",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "9b19af7ed0144fbb"
+    },
+    {
+      "id": "cdp.browser.grant_permissions",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "01cbbaad25a1978a"
+    },
+    {
+      "id": "cdp.browser.reset_permissions",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "13a3735e89cef45d"
+    },
+    {
+      "id": "cdp.browser.set_contents_size",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c72af1e34e9fc6fd"
+    },
+    {
+      "id": "cdp.browser.set_dock_tile",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "714240ff381ff9ff"
+    },
+    {
+      "id": "cdp.browser.set_download_behavior",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c0405164a05c115a"
+    },
+    {
+      "id": "cdp.browser.set_global_privacy_control",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f0760e4e99311427"
+    },
+    {
+      "id": "cdp.browser.set_permission",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c7459c8a7ce4d3f0"
+    },
+    {
+      "id": "cdp.browser.set_window_bounds",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "3c72352731cda6af"
+    },
+    {
+      "id": "cdp.cache_storage.delete_cache",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "63d3099b49e131a8"
+    },
+    {
+      "id": "cdp.cache_storage.delete_entry",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "9ae61a9a3e3b8f86"
+    },
+    {
+      "id": "cdp.cache_storage.request_cache_names",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e86f203631f08547"
+    },
+    {
+      "id": "cdp.cache_storage.request_cached_response",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "4f9ac28d1dafd188"
+    },
+    {
+      "id": "cdp.cache_storage.request_entries",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "212221471846ed7c"
+    },
+    {
+      "id": "cdp.cast.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "2b36f4275c014903"
+    },
+    {
+      "id": "cdp.cast.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0403aa872167d48c"
+    },
+    {
+      "id": "cdp.cast.issue_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "c5565851213b134f"
+    },
+    {
+      "id": "cdp.cast.set_sink_to_use",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "63d27fb822b8dc7d"
+    },
+    {
+      "id": "cdp.cast.sinks_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "6ef7bc739d7ae712"
+    },
+    {
+      "id": "cdp.cast.start_desktop_mirroring",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ccb848195e29270c"
+    },
+    {
+      "id": "cdp.cast.start_tab_mirroring",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b454856a5d413cad"
+    },
+    {
+      "id": "cdp.cast.stop_casting",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "1160329d22268193"
+    },
+    {
+      "id": "cdp.crash_report_context.get_entries",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "68224b28dc83072d"
+    },
+    {
+      "id": "cdp.css.add_rule",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "63b7ab646569b05b"
+    },
+    {
+      "id": "cdp.css.collect_class_names",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "aafba71305d1cb61"
+    },
+    {
+      "id": "cdp.css.computed_style_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "f663822fed9c32db"
+    },
+    {
+      "id": "cdp.css.create_style_sheet",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "39525d838a691a83"
+    },
+    {
+      "id": "cdp.css.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "69b18e325916059b"
+    },
+    {
+      "id": "cdp.css.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8fd3355f34987334"
+    },
+    {
+      "id": "cdp.css.fonts_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "6804a571cecc4824"
+    },
+    {
+      "id": "cdp.css.force_position_try_option",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8af10394def9dfa2"
+    },
+    {
+      "id": "cdp.css.force_pseudo_state",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "bbafe9c068b7eb4d"
+    },
+    {
+      "id": "cdp.css.force_starting_style",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d539fbb12b83f92b"
+    },
+    {
+      "id": "cdp.css.get_animated_styles_for_node",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "04e9d0ce4b4dca4d"
+    },
+    {
+      "id": "cdp.css.get_background_colors",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a0d092f71135d93d"
+    },
+    {
+      "id": "cdp.css.get_computed_style_for_node",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "908abc86c1d96bc0"
+    },
+    {
+      "id": "cdp.css.get_environment_variables",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "875ec90cf995ba83"
+    },
+    {
+      "id": "cdp.css.get_inline_styles_for_node",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6f3523b6964ef275"
+    },
+    {
+      "id": "cdp.css.get_layers_for_node",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "04090162d7c2cebb"
+    },
+    {
+      "id": "cdp.css.get_location_for_selector",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "75f3f0c2ead452cd"
+    },
+    {
+      "id": "cdp.css.get_longhand_properties",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c27de863449d6119"
+    },
+    {
+      "id": "cdp.css.get_matched_styles_for_node",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b1f300e1f262a5ce"
+    },
+    {
+      "id": "cdp.css.get_media_queries",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "1250e48d2cb825fb"
+    },
+    {
+      "id": "cdp.css.get_platform_fonts_for_node",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "7ac43024756179b7"
+    },
+    {
+      "id": "cdp.css.get_style_sheet_text",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ee547d6a46ed35b9"
+    },
+    {
+      "id": "cdp.css.media_query_result_changed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "ace11dd0a36d3da2"
+    },
+    {
+      "id": "cdp.css.resolve_values",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "3ef3b35f48c5ca74"
+    },
+    {
+      "id": "cdp.css.set_container_query_condition_text",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b2df9226ae9fc966"
+    },
+    {
+      "id": "cdp.css.set_container_query_text",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ef23af3133ef8007"
+    },
+    {
+      "id": "cdp.css.set_effective_property_value_for_node",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a2b313377346f894"
+    },
+    {
+      "id": "cdp.css.set_keyframe_key",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b8b3b983e7cadb3a"
+    },
+    {
+      "id": "cdp.css.set_local_fonts_enabled",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5a864dc80b6538fa"
+    },
+    {
+      "id": "cdp.css.set_media_text",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "da27127e150abb68"
+    },
+    {
+      "id": "cdp.css.set_navigation_text",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "cc9cf14c773130b2"
+    },
+    {
+      "id": "cdp.css.set_property_rule_property_name",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "dd1412f335b84a14"
+    },
+    {
+      "id": "cdp.css.set_rule_selector",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "75e7d4f86119c988"
+    },
+    {
+      "id": "cdp.css.set_scope_text",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "1c6cf609b0a5285c"
+    },
+    {
+      "id": "cdp.css.set_style_sheet_text",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "4526393f43d21b7d"
+    },
+    {
+      "id": "cdp.css.set_style_texts",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "cc9327b06412b544"
+    },
+    {
+      "id": "cdp.css.set_supports_text",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "057932217c5cbb2c"
+    },
+    {
+      "id": "cdp.css.start_rule_usage_tracking",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "44a23e2690d7edb8"
+    },
+    {
+      "id": "cdp.css.stop_rule_usage_tracking",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "9fa6093311ff2a12"
+    },
+    {
+      "id": "cdp.css.style_sheet_added",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "ec82f8c82c3bf3c2"
+    },
+    {
+      "id": "cdp.css.style_sheet_changed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "7172abfb3d572490"
+    },
+    {
+      "id": "cdp.css.style_sheet_removed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "7500ed831c3c1700"
+    },
+    {
+      "id": "cdp.css.take_computed_style_updates",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e9da3f0a9a93808b"
+    },
+    {
+      "id": "cdp.css.take_coverage_delta",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "974cd300d077a536"
+    },
+    {
+      "id": "cdp.css.track_computed_style_updates",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "690d22664ec84819"
+    },
+    {
+      "id": "cdp.css.track_computed_style_updates_for_node",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "50f8f47dc1c5036c"
+    },
+    {
+      "id": "cdp.device_access.cancel_prompt",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "856f66493f1577f2"
+    },
+    {
+      "id": "cdp.device_access.device_request_prompted",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "b4f58ac95f7394a2"
+    },
+    {
+      "id": "cdp.device_access.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0ccf7af378c66fe1"
+    },
+    {
+      "id": "cdp.device_access.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c5d4f665ecc493fe"
+    },
+    {
+      "id": "cdp.device_access.select_prompt",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5620db59fca97450"
+    },
+    {
+      "id": "cdp.device_orientation.clear_device_orientation_override",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d3790282edd4a90d"
+    },
+    {
+      "id": "cdp.device_orientation.set_device_orientation_override",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c38858bc0498e9be"
+    },
+    {
+      "id": "cdp.digital_credentials.set_virtual_wallet_behavior",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "692750cda18d0858"
+    },
+    {
+      "id": "cdp.dom.ad_related_state_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "b084ac713ba58a0a"
+    },
+    {
+      "id": "cdp.dom.adopted_style_sheets_modified",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "7a56ec8e4b37d8ab"
+    },
+    {
+      "id": "cdp.dom.affected_by_starting_styles_flag_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "b5552543465b7f46"
+    },
+    {
+      "id": "cdp.dom.attribute_modified",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "b6766dbef49a3dde"
+    },
+    {
+      "id": "cdp.dom.attribute_removed",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "78be0e4aa96504a9"
+    },
+    {
+      "id": "cdp.dom.character_data_modified",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "4c1b930fc435ce86"
+    },
+    {
+      "id": "cdp.dom.child_node_count_updated",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "efa18ff0484a79b9"
+    },
+    {
+      "id": "cdp.dom.child_node_inserted",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "5cf6c367e68d33b0"
+    },
+    {
+      "id": "cdp.dom.child_node_removed",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "9916ee80cad0561c"
+    },
+    {
+      "id": "cdp.dom.clear_text_markers",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8f89e93df0ffa52d"
+    },
+    {
+      "id": "cdp.dom.collect_class_names_from_subtree",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e67bc156bc8ecfc4"
+    },
+    {
+      "id": "cdp.dom.copy_to",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "87b503d2dfb09193"
+    },
+    {
+      "id": "cdp.dom.describe_node",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "265faf3fc5aac4cb"
+    },
+    {
+      "id": "cdp.dom.disable",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5f06b13c0c686c05"
+    },
+    {
+      "id": "cdp.dom.discard_search_results",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "01f91f70697f5188"
+    },
+    {
+      "id": "cdp.dom.distributed_nodes_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "a5c6fac0252e68a6"
+    },
+    {
+      "id": "cdp.dom.document_updated",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "c4ae557fa6161a53"
+    },
+    {
+      "id": "cdp.dom.enable",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "38e0aafdb16e3bd0"
+    },
+    {
+      "id": "cdp.dom.focus",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d36bdc7be0901fd1"
+    },
+    {
+      "id": "cdp.dom.force_show_interest",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "dc7afb1e2febc8a2"
+    },
+    {
+      "id": "cdp.dom.force_show_popover",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "22347118124f0357"
+    },
+    {
+      "id": "cdp.dom.get_anchor_element",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "55f98c3c41b7daa3"
+    },
+    {
+      "id": "cdp.dom.get_attributes",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "59754fb890ce79f1"
+    },
+    {
+      "id": "cdp.dom.get_box_model",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "66ed74b6ac41d9c1"
+    },
+    {
+      "id": "cdp.dom.get_container_for_node",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8a54619c20742c91"
+    },
+    {
+      "id": "cdp.dom.get_content_quads",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f784bd0dd484a469"
+    },
+    {
+      "id": "cdp.dom.get_detached_dom_nodes",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5ed1dde7f9127b18"
+    },
+    {
+      "id": "cdp.dom.get_document",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "cd77a02132107439"
+    },
+    {
+      "id": "cdp.dom.get_element_by_relation",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "45f1db792afc5a00"
+    },
+    {
+      "id": "cdp.dom.get_file_info",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "814621474fd0b5b6"
+    },
+    {
+      "id": "cdp.dom.get_flattened_document",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "86959275124efc65"
+    },
+    {
+      "id": "cdp.dom.get_frame_owner",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c721d7f716e258a8"
+    },
+    {
+      "id": "cdp.dom.get_implicit_anchor_candidates",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "9b7fe99bb20ee5dd"
+    },
+    {
+      "id": "cdp.dom.get_node_for_location",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "24e265dc89f24f7a"
+    },
+    {
+      "id": "cdp.dom.get_node_stack_traces",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5e743686bf8e65f9"
+    },
+    {
+      "id": "cdp.dom.get_nodes_for_subtree_by_style",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "20e5135814b0c57f"
+    },
+    {
+      "id": "cdp.dom.get_outer_html",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d7936c3607981cb1"
+    },
+    {
+      "id": "cdp.dom.get_querying_descendants_for_container",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "afebbdb1d0369dc8"
+    },
+    {
+      "id": "cdp.dom.get_relayout_boundary",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d79f4fe03a070e91"
+    },
+    {
+      "id": "cdp.dom.get_search_results",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e142b7615ef617da"
+    },
+    {
+      "id": "cdp.dom.get_top_layer_elements",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "bb1b3da0f806faf8"
+    },
+    {
+      "id": "cdp.dom.get_visible_content_quads",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "29e2d114e3a7bf1a"
+    },
+    {
+      "id": "cdp.dom.hide_highlight",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b11a74a2ab9ce61c"
+    },
+    {
+      "id": "cdp.dom.highlight_node",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8585c8d3e339fb3a"
+    },
+    {
+      "id": "cdp.dom.highlight_rect",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "52630e3e8e3fd0cc"
+    },
+    {
+      "id": "cdp.dom.inline_style_invalidated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "3514fcf169ced93e"
+    },
+    {
+      "id": "cdp.dom.mark_undoable_state",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5103857139023368"
+    },
+    {
+      "id": "cdp.dom.move_to",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0252e13dd421ab98"
+    },
+    {
+      "id": "cdp.dom.perform_search",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "4347ddcdee2c09c4"
+    },
+    {
+      "id": "cdp.dom.pseudo_element_added",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "dcc26f827993f52f"
+    },
+    {
+      "id": "cdp.dom.pseudo_element_removed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "fa15adb2fbbfdf49"
+    },
+    {
+      "id": "cdp.dom.push_node_by_path_to_frontend",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "827d29ef6d392e4c"
+    },
+    {
+      "id": "cdp.dom.push_nodes_by_backend_ids_to_frontend",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ce5c63e9d3789529"
+    },
+    {
+      "id": "cdp.dom.query_selector",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "08498c234432a71d"
+    },
+    {
+      "id": "cdp.dom.query_selector_all",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "648662886ab20e95"
+    },
+    {
+      "id": "cdp.dom.redo",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "438df34eba47b1aa"
+    },
+    {
+      "id": "cdp.dom.remove_attribute",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5fba05139262aed8"
+    },
+    {
+      "id": "cdp.dom.remove_node",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "29ad065f7b513f02"
+    },
+    {
+      "id": "cdp.dom.request_child_nodes",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "9e331daf7e170f03"
+    },
+    {
+      "id": "cdp.dom.request_node",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "76c54f1cc922e3f7"
+    },
+    {
+      "id": "cdp.dom.resolve_node",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "66c1faef2ddf87d6"
+    },
+    {
+      "id": "cdp.dom.scroll_into_view_if_needed",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "dc2879b0650d688f"
+    },
+    {
+      "id": "cdp.dom.scrollable_flag_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "9886801c52f04a2b"
+    },
+    {
+      "id": "cdp.dom.set_attribute_value",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b12ae242758ed7f6"
+    },
+    {
+      "id": "cdp.dom.set_attributes_as_text",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0593ba85658d83c2"
+    },
+    {
+      "id": "cdp.dom.set_child_nodes",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "9f2e5a416322ff4d"
+    },
+    {
+      "id": "cdp.dom.set_file_input_files",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "818b6d7d52b247dd"
+    },
+    {
+      "id": "cdp.dom.set_inspected_node",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ffb6ba9eb3244bff"
+    },
+    {
+      "id": "cdp.dom.set_node_name",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "7c6f6f6c3012230a"
+    },
+    {
+      "id": "cdp.dom.set_node_stack_traces_enabled",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "beecc0100bf7edfb"
+    },
+    {
+      "id": "cdp.dom.set_node_value",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f1fa1e37c14b78d8"
+    },
+    {
+      "id": "cdp.dom.set_outer_html",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "4e44e84a7f9fa0dd"
+    },
+    {
+      "id": "cdp.dom.set_text_marker",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "dbdc110219e9b1e5"
+    },
+    {
+      "id": "cdp.dom.shadow_root_popped",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "4f95557058f58a85"
+    },
+    {
+      "id": "cdp.dom.shadow_root_pushed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "5a4256075aace1a6"
+    },
+    {
+      "id": "cdp.dom.top_layer_elements_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "763bbd0fd04d9b26"
+    },
+    {
+      "id": "cdp.dom.undo",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a2b9a6d4379efdf4"
+    },
+    {
+      "id": "cdp.dom_debugger.get_event_listeners",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5ec83e006f14d344"
+    },
+    {
+      "id": "cdp.dom_debugger.remove_dom_breakpoint",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "574d9b27184a7afa"
+    },
+    {
+      "id": "cdp.dom_debugger.remove_event_listener_breakpoint",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5949bca0430c1c29"
+    },
+    {
+      "id": "cdp.dom_debugger.remove_instrumentation_breakpoint",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "4c8d78940a8cfde0"
+    },
+    {
+      "id": "cdp.dom_debugger.remove_xhr_breakpoint",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "4fa4ef02cf567ca8"
+    },
+    {
+      "id": "cdp.dom_debugger.set_break_on_csp_violation",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "3f9cf8b6727423eb"
+    },
+    {
+      "id": "cdp.dom_debugger.set_dom_breakpoint",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "44fdc6d2822d0b22"
+    },
+    {
+      "id": "cdp.dom_debugger.set_event_listener_breakpoint",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "aecf2bb215910231"
+    },
+    {
+      "id": "cdp.dom_debugger.set_instrumentation_breakpoint",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c78386e947311388"
+    },
+    {
+      "id": "cdp.dom_debugger.set_xhr_breakpoint",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8fa4286cccc77e70"
+    },
+    {
+      "id": "cdp.dom_snapshot.capture_snapshot",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f4cd96f7f523616a"
+    },
+    {
+      "id": "cdp.dom_snapshot.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a88c407f8525aa85"
+    },
+    {
+      "id": "cdp.dom_snapshot.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "4bcbc29d16a9c2f2"
+    },
+    {
+      "id": "cdp.dom_snapshot.get_snapshot",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "41df1e5cd103d237"
+    },
+    {
+      "id": "cdp.dom_storage.clear",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e0595846bdd1cf9f"
+    },
+    {
+      "id": "cdp.dom_storage.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5ad294892952cd08"
+    },
+    {
+      "id": "cdp.dom_storage.dom_storage_item_added",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "6b9492197e75ab6a"
+    },
+    {
+      "id": "cdp.dom_storage.dom_storage_item_removed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "9435623c5e7e74c8"
+    },
+    {
+      "id": "cdp.dom_storage.dom_storage_item_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "5c83137e56699c1d"
+    },
+    {
+      "id": "cdp.dom_storage.dom_storage_items_cleared",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "06cca0208e6495df"
+    },
+    {
+      "id": "cdp.dom_storage.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "37f68ab5edf5eda5"
+    },
+    {
+      "id": "cdp.dom_storage.get_dom_storage_items",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "1c1ac932e1e62dde"
+    },
+    {
+      "id": "cdp.dom_storage.remove_dom_storage_item",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6bbac9f4e9d21cbf"
+    },
+    {
+      "id": "cdp.dom_storage.set_dom_storage_item",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e84d8aa1ab2d2927"
+    },
+    {
+      "id": "cdp.emulation.add_screen",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "83caeed59e4354a6"
+    },
+    {
+      "id": "cdp.emulation.can_emulate",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "cb46c40c128d99bd"
+    },
+    {
+      "id": "cdp.emulation.clear_device_metrics_override",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f64d9fe0fee42890"
+    },
+    {
+      "id": "cdp.emulation.clear_device_posture_override",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "1321ddb2c3a90aea"
+    },
+    {
+      "id": "cdp.emulation.clear_display_features_override",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d37f4f056d36f65f"
+    },
+    {
+      "id": "cdp.emulation.clear_geolocation_override",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "dafc224f9a98fce6"
+    },
+    {
+      "id": "cdp.emulation.clear_idle_override",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ee9920ccd75ffa82"
+    },
+    {
+      "id": "cdp.emulation.get_overridden_sensor_information",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c9fc7bce1af2bbe1"
+    },
+    {
+      "id": "cdp.emulation.get_screen_infos",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "3bf9f4e3bea8c497"
+    },
+    {
+      "id": "cdp.emulation.remove_screen",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "21ce20b6413844c5"
+    },
+    {
+      "id": "cdp.emulation.reset_page_scale_factor",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "24bdf5f159384772"
+    },
+    {
+      "id": "cdp.emulation.screen_orientation_lock_changed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "2a0c2977ae3e6eb9"
+    },
+    {
+      "id": "cdp.emulation.set_auto_dark_mode_override",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8dbaaa574279e0aa"
+    },
+    {
+      "id": "cdp.emulation.set_automation_override",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5d784cca31e3758f"
+    },
+    {
+      "id": "cdp.emulation.set_cpu_performance_override",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "cd0d150f25c9bddd"
+    },
+    {
+      "id": "cdp.emulation.set_cpu_throttling_rate",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "453137b8d41a1de9"
+    },
+    {
+      "id": "cdp.emulation.set_data_saver_override",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "94a2d34795cb0646"
+    },
+    {
+      "id": "cdp.emulation.set_default_background_color_override",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ee7f71d9bf7dbda5"
+    },
+    {
+      "id": "cdp.emulation.set_device_metrics_override",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c72907de08967e47"
+    },
+    {
+      "id": "cdp.emulation.set_device_posture_override",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b4e42faedc0a3bf9"
+    },
+    {
+      "id": "cdp.emulation.set_disabled_image_types",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "1933bf06eb9f2b65"
+    },
+    {
+      "id": "cdp.emulation.set_display_features_override",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f0eaf18410e85554"
+    },
+    {
+      "id": "cdp.emulation.set_document_cookie_disabled",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "31ba77e464100ba2"
+    },
+    {
+      "id": "cdp.emulation.set_emit_touch_events_for_mouse",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "06b914b704dc26a8"
+    },
+    {
+      "id": "cdp.emulation.set_emulated_media",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "753c404ad7e86c1e"
+    },
+    {
+      "id": "cdp.emulation.set_emulated_os_text_scale",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "07dca67861c69a09"
+    },
+    {
+      "id": "cdp.emulation.set_emulated_vision_deficiency",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "05ba067c2eb8ba86"
+    },
+    {
+      "id": "cdp.emulation.set_focus_emulation_enabled",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ef104bf7839692c0"
+    },
+    {
+      "id": "cdp.emulation.set_geolocation_override",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "35efc28f093bb5db"
+    },
+    {
+      "id": "cdp.emulation.set_hardware_concurrency_override",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "021841cf5c2471c4"
+    },
+    {
+      "id": "cdp.emulation.set_idle_override",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "80649b79f3231c99"
+    },
+    {
+      "id": "cdp.emulation.set_locale_override",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "4d0cd52f9d6e74ea"
+    },
+    {
+      "id": "cdp.emulation.set_navigator_overrides",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "95af8b9e571de1c5"
+    },
+    {
+      "id": "cdp.emulation.set_page_scale_factor",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e08e519672b3a493"
+    },
+    {
+      "id": "cdp.emulation.set_pressure_source_override_enabled",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "62e0d44a15c4c79d"
+    },
+    {
+      "id": "cdp.emulation.set_pressure_state_override",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "477802700d0408fd"
+    },
+    {
+      "id": "cdp.emulation.set_primary_screen",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8541fba7fad49ff0"
+    },
+    {
+      "id": "cdp.emulation.set_safe_area_insets_override",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f6a62abdb647caee"
+    },
+    {
+      "id": "cdp.emulation.set_script_execution_disabled",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "340cc1b159e93169"
+    },
+    {
+      "id": "cdp.emulation.set_scrollbars_hidden",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "84e80b9a4b6f01f7"
+    },
+    {
+      "id": "cdp.emulation.set_sensor_override_enabled",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "7694318c7e2fc210"
+    },
+    {
+      "id": "cdp.emulation.set_sensor_override_readings",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a9dfc7f7bbc75fda"
+    },
+    {
+      "id": "cdp.emulation.set_small_viewport_height_difference_override",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "241189806bdf98ea"
+    },
+    {
+      "id": "cdp.emulation.set_timezone_override",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f394629b4b0f58b4"
+    },
+    {
+      "id": "cdp.emulation.set_touch_emulation_enabled",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "53cb724dc6db306e"
+    },
+    {
+      "id": "cdp.emulation.set_user_agent_override",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "03ba3a3ff30750fe"
+    },
+    {
+      "id": "cdp.emulation.set_virtual_time_policy",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6da5da48ce4166f7"
+    },
+    {
+      "id": "cdp.emulation.set_visible_size",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a6af0b1c8fe67c84"
+    },
+    {
+      "id": "cdp.emulation.update_screen",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "feb1624b17211d8c"
+    },
+    {
+      "id": "cdp.emulation.virtual_time_budget_expired",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "388ea61ab21df2dc"
+    },
+    {
+      "id": "cdp.event_breakpoints.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "773b3642498d587b"
+    },
+    {
+      "id": "cdp.event_breakpoints.remove_instrumentation_breakpoint",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "1f7906fed676970c"
+    },
+    {
+      "id": "cdp.event_breakpoints.set_instrumentation_breakpoint",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "aa06797568d294ea"
+    },
+    {
+      "id": "cdp.extensions.clear_storage_items",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d25c3060ffeb2c44"
+    },
+    {
+      "id": "cdp.extensions.get_extensions",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6d4c0063075554cd"
+    },
+    {
+      "id": "cdp.extensions.get_storage_items",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "4bc4a4e22b394a2b"
+    },
+    {
+      "id": "cdp.extensions.load_unpacked",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "84224c86cb372756"
+    },
+    {
+      "id": "cdp.extensions.remove_storage_items",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "968740699c2e4c0f"
+    },
+    {
+      "id": "cdp.extensions.set_storage_items",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a964f2d99b5475e7"
+    },
+    {
+      "id": "cdp.extensions.trigger_action",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8b655a7bef37c9c1"
+    },
+    {
+      "id": "cdp.extensions.uninstall",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "be3f08e01356810a"
+    },
+    {
+      "id": "cdp.fed_cm.click_dialog_button",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "23a8041b092de718"
+    },
+    {
+      "id": "cdp.fed_cm.dialog_closed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "8fdc2c41d237bccc"
+    },
+    {
+      "id": "cdp.fed_cm.dialog_shown",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "56fe76c6f8d11c8d"
+    },
+    {
+      "id": "cdp.fed_cm.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "81d1205c95e68426"
+    },
+    {
+      "id": "cdp.fed_cm.dismiss_dialog",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "9f398ae436057021"
+    },
+    {
+      "id": "cdp.fed_cm.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "4e562474632547c7"
+    },
+    {
+      "id": "cdp.fed_cm.open_url",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e9138f43c4e94990"
+    },
+    {
+      "id": "cdp.fed_cm.reset_cooldown",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6f78759a2c928731"
+    },
+    {
+      "id": "cdp.fed_cm.select_account",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "3c7c6fe6abeff966"
+    },
+    {
+      "id": "cdp.fetch.auth_required",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "b7ccd23384ad5b7a"
+    },
+    {
+      "id": "cdp.fetch.continue_request",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "aebf9d5f791b8150"
+    },
+    {
+      "id": "cdp.fetch.continue_response",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "503a32861e6a26ed"
+    },
+    {
+      "id": "cdp.fetch.continue_with_auth",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a28914f35e3ee5c6"
+    },
+    {
+      "id": "cdp.fetch.disable",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6bdffa560d5ec821"
+    },
+    {
+      "id": "cdp.fetch.enable",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "822027380bc8051c"
+    },
+    {
+      "id": "cdp.fetch.fail_request",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "3dc2dde6ceda5e27"
+    },
+    {
+      "id": "cdp.fetch.fulfill_request",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "17e5841f29443d99"
+    },
+    {
+      "id": "cdp.fetch.get_response_body",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "25cbc75602cf43c8"
+    },
+    {
+      "id": "cdp.fetch.request_paused",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "4c2b5bcfb9d54148"
+    },
+    {
+      "id": "cdp.fetch.take_response_body_as_stream",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "3f456f44e42b5a1b"
+    },
+    {
+      "id": "cdp.file_system.get_directory",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "bbf501b5d57b3b38"
+    },
+    {
+      "id": "cdp.find_in_page.find_first",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "40518044f8a98eef"
+    },
+    {
+      "id": "cdp.find_in_page.find_next",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b409a4fe15da0748"
+    },
+    {
+      "id": "cdp.find_in_page.find_prev",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a00ef074fe430e40"
+    },
+    {
+      "id": "cdp.find_in_page.stop",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "aeb1ffd213b9190d"
+    },
+    {
+      "id": "cdp.headless_experimental.begin_frame",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "2c3277bc35ccb74d"
+    },
+    {
+      "id": "cdp.headless_experimental.disable",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f50e51f7f9b78453"
+    },
+    {
+      "id": "cdp.headless_experimental.enable",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a46a908a9d0f6cca"
+    },
+    {
+      "id": "cdp.indexed_db.clear_object_store",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e532e30de4a1dee7"
+    },
+    {
+      "id": "cdp.indexed_db.delete_database",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0782013e512d1bb1"
+    },
+    {
+      "id": "cdp.indexed_db.delete_object_store_entries",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "3ba6eaf50d799d54"
+    },
+    {
+      "id": "cdp.indexed_db.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d46939dc5ed4fdf2"
+    },
+    {
+      "id": "cdp.indexed_db.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "7e80c66f859b7753"
+    },
+    {
+      "id": "cdp.indexed_db.get_metadata",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e4a4f0bba1bbcf56"
+    },
+    {
+      "id": "cdp.indexed_db.request_data",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0e34ce82a6d6f604"
+    },
+    {
+      "id": "cdp.indexed_db.request_database",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8826d7cc051f0937"
+    },
+    {
+      "id": "cdp.indexed_db.request_database_names",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "9482a5999a280fca"
+    },
+    {
+      "id": "cdp.input.cancel_dragging",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "120b88d2fe97407f"
+    },
+    {
+      "id": "cdp.input.dispatch_drag_event",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e59d3e5f74fd19bc"
+    },
+    {
+      "id": "cdp.input.dispatch_key_event",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "1bb213458e4f0d2e"
+    },
+    {
+      "id": "cdp.input.dispatch_mouse_event",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "83abe77eabe77516"
+    },
+    {
+      "id": "cdp.input.dispatch_touch_event",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0a5f3e00101b239a"
+    },
+    {
+      "id": "cdp.input.drag_intercepted",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "d56f244318a3382d"
+    },
+    {
+      "id": "cdp.input.emulate_touch_from_mouse_event",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6931d1e3fc051e9d"
+    },
+    {
+      "id": "cdp.input.ime_set_composition",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "12ac0a1fb63a44ff"
+    },
+    {
+      "id": "cdp.input.insert_text",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6da97408d7400c51"
+    },
+    {
+      "id": "cdp.input.set_ignore_input_events",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "58f473e3334b3a3d"
+    },
+    {
+      "id": "cdp.input.set_intercept_drags",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "fb3971c3fbc7be31"
+    },
+    {
+      "id": "cdp.input.synthesize_pinch_gesture",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "9b7cdf5a4a797cbb"
+    },
+    {
+      "id": "cdp.input.synthesize_scroll_gesture",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "acc73b4ea3e833ba"
+    },
+    {
+      "id": "cdp.input.synthesize_tap_gesture",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "87c2e0b49277de70"
+    },
+    {
+      "id": "cdp.inspector.detached",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "a2c8eeec10c18b24"
+    },
+    {
+      "id": "cdp.inspector.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8c94f09c80403365"
+    },
+    {
+      "id": "cdp.inspector.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d11d1072736b79d2"
+    },
+    {
+      "id": "cdp.inspector.target_crashed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "af2e2c4664978bfa"
+    },
+    {
+      "id": "cdp.inspector.target_reloaded_after_crash",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "aa3b0f33854b4815"
+    },
+    {
+      "id": "cdp.inspector.worker_script_loaded",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "dd51485cc9895462"
+    },
+    {
+      "id": "cdp.io.close",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "aafb3541c89eef49"
+    },
+    {
+      "id": "cdp.io.read",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8ce5a339be9657c5"
+    },
+    {
+      "id": "cdp.io.resolve_blob",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "274a5fe962eeae5f"
+    },
+    {
+      "id": "cdp.layer_tree.compositing_reasons",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0c3d52c72c99bd9a"
+    },
+    {
+      "id": "cdp.layer_tree.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "76352724ca495f58"
+    },
+    {
+      "id": "cdp.layer_tree.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0c8737101a9f25f5"
+    },
+    {
+      "id": "cdp.layer_tree.layer_painted",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "a9d5f313b6ce6640"
+    },
+    {
+      "id": "cdp.layer_tree.layer_tree_did_change",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "507f02982d99d0a6"
+    },
+    {
+      "id": "cdp.layer_tree.load_snapshot",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "3b2ecef2830592fb"
+    },
+    {
+      "id": "cdp.layer_tree.make_snapshot",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "1f5793c4df18cc15"
+    },
+    {
+      "id": "cdp.layer_tree.profile_snapshot",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "22fa60d62e079f2a"
+    },
+    {
+      "id": "cdp.layer_tree.release_snapshot",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "7b4f8f9564767b72"
+    },
+    {
+      "id": "cdp.layer_tree.replay_snapshot",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ed28fee6b307b838"
+    },
+    {
+      "id": "cdp.layer_tree.snapshot_command_log",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8c7ff42ec6906b59"
+    },
+    {
+      "id": "cdp.log.clear",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "29f229b6f1e308f4"
+    },
+    {
+      "id": "cdp.log.disable",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "96c445074dad43ff"
+    },
+    {
+      "id": "cdp.log.enable",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "4d38608042ec7e8e"
+    },
+    {
+      "id": "cdp.log.entry_added",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "24f1aaec877d4931"
+    },
+    {
+      "id": "cdp.log.start_violations_report",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e99e6b69078c2a6f"
+    },
+    {
+      "id": "cdp.log.stop_violations_report",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "9b8da1ab16b9ad6b"
+    },
+    {
+      "id": "cdp.media.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "4e0c772012518f2a"
+    },
+    {
+      "id": "cdp.media.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "3981f438bb7312bb"
+    },
+    {
+      "id": "cdp.media.player_created",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "2c35f182bf90d811"
+    },
+    {
+      "id": "cdp.media.player_errors_raised",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "b1235498939adf65"
+    },
+    {
+      "id": "cdp.media.player_events_added",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "bb9c33230d71d5a9"
+    },
+    {
+      "id": "cdp.media.player_messages_logged",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "f87d82d36a2c8848"
+    },
+    {
+      "id": "cdp.media.player_properties_changed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "8f8c79fc1256701b"
+    },
+    {
+      "id": "cdp.memory.forcibly_purge_java_script_memory",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0bb397308da9d514"
+    },
+    {
+      "id": "cdp.memory.get_all_time_sampling_profile",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0463c82054aab1a1"
+    },
+    {
+      "id": "cdp.memory.get_browser_sampling_profile",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e9e88f3dfeb837e8"
+    },
+    {
+      "id": "cdp.memory.get_dom_counters",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "13da7853b11cd216"
+    },
+    {
+      "id": "cdp.memory.get_dom_counters_for_leak_detection",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "bfad9a912b110c68"
+    },
+    {
+      "id": "cdp.memory.get_sampling_profile",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8c55d4a884ebdfef"
+    },
+    {
+      "id": "cdp.memory.prepare_for_leak_detection",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d468a2953604ec80"
+    },
+    {
+      "id": "cdp.memory.set_pressure_notifications_suppressed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "db27ff688e88a223"
+    },
+    {
+      "id": "cdp.memory.simulate_pressure_notification",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "449c26811f761107"
+    },
+    {
+      "id": "cdp.memory.start_sampling",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "9df8a364f40431c1"
+    },
+    {
+      "id": "cdp.memory.stop_sampling",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "709e3f0771b7d143"
+    },
+    {
+      "id": "cdp.network.can_clear_browser_cache",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "992c45acdb53a1d1"
+    },
+    {
+      "id": "cdp.network.can_clear_browser_cookies",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6c64380b77a863a6"
+    },
+    {
+      "id": "cdp.network.can_emulate_network_conditions",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "817576d273055053"
+    },
+    {
+      "id": "cdp.network.clear_browser_cache",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c0948eaad33996a6"
+    },
+    {
+      "id": "cdp.network.clear_browser_cookies",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "32662f8cdf40bcf5"
+    },
+    {
+      "id": "cdp.network.configure_durable_messages",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c8b112a0ca164197"
+    },
+    {
+      "id": "cdp.network.data_received",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "d41305e0033622b0"
+    },
+    {
+      "id": "cdp.network.delete_cookies",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0c6b8c0cbc0ac7be"
+    },
+    {
+      "id": "cdp.network.delete_device_bound_session",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "3316f2be66bf48ea"
+    },
+    {
+      "id": "cdp.network.device_bound_session_event_occurred",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "eff73b486f3f2e52"
+    },
+    {
+      "id": "cdp.network.device_bound_sessions_added",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "f6da41a4d9a943cf"
+    },
+    {
+      "id": "cdp.network.direct_tcp_socket_aborted",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "32115bb528cc5980"
+    },
+    {
+      "id": "cdp.network.direct_tcp_socket_chunk_received",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "064684d6fa6cf2a2"
+    },
+    {
+      "id": "cdp.network.direct_tcp_socket_chunk_sent",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "042f598cac85af41"
+    },
+    {
+      "id": "cdp.network.direct_tcp_socket_closed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "a1553f9d4ab9b72d"
+    },
+    {
+      "id": "cdp.network.direct_tcp_socket_created",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "99e1179c102d6255"
+    },
+    {
+      "id": "cdp.network.direct_tcp_socket_opened",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "df8f5e8a45c43e36"
+    },
+    {
+      "id": "cdp.network.direct_udp_socket_aborted",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "9142120ffbf32af0"
+    },
+    {
+      "id": "cdp.network.direct_udp_socket_chunk_received",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "d93dc5db3b16a272"
+    },
+    {
+      "id": "cdp.network.direct_udp_socket_chunk_sent",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "7cf819e9f6cd6391"
+    },
+    {
+      "id": "cdp.network.direct_udp_socket_closed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "55171eac6fbdc25d"
+    },
+    {
+      "id": "cdp.network.direct_udp_socket_created",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "1b0c7c3899cbfe05"
+    },
+    {
+      "id": "cdp.network.direct_udp_socket_joined_multicast_group",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "447287a35b8b80e5"
+    },
+    {
+      "id": "cdp.network.direct_udp_socket_left_multicast_group",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "d6101adff96ad475"
+    },
+    {
+      "id": "cdp.network.direct_udp_socket_opened",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "32f4d733e16f3ae6"
+    },
+    {
+      "id": "cdp.network.disable",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a5d897b3d3951dc3"
+    },
+    {
+      "id": "cdp.network.emulate_network_conditions",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "102afe92e838e0fa"
+    },
+    {
+      "id": "cdp.network.emulate_network_conditions_by_rule",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "23d1e224ef1359e4"
+    },
+    {
+      "id": "cdp.network.enable",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6b03e6dddf712392"
+    },
+    {
+      "id": "cdp.network.enable_device_bound_sessions",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "1aacd8419f35e8b5"
+    },
+    {
+      "id": "cdp.network.enable_reporting_api",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b7c631fba1c9dda7"
+    },
+    {
+      "id": "cdp.network.event_source_message_received",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "b205353d7a706ef4"
+    },
+    {
+      "id": "cdp.network.fetch_schemeful_site",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "2e0934c347a984a3"
+    },
+    {
+      "id": "cdp.network.get_all_cookies",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "4dd366c0225a794f"
+    },
+    {
+      "id": "cdp.network.get_certificate",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a94ccc19014f22bc"
+    },
+    {
+      "id": "cdp.network.get_cookies",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "47a1d79d6349bcbf"
+    },
+    {
+      "id": "cdp.network.get_request_post_data",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "26eb6728de1edbed"
+    },
+    {
+      "id": "cdp.network.get_response_body",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f9295a0f3b956532"
+    },
+    {
+      "id": "cdp.network.get_security_isolation_status",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b962f5e9f5c07c91"
+    },
+    {
+      "id": "cdp.network.load_network_resource",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "dc5cc97c6df675ae"
+    },
+    {
+      "id": "cdp.network.loading_failed",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "99a0fe7dda81746a"
+    },
+    {
+      "id": "cdp.network.loading_finished",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "5fab58ffaf495f07"
+    },
+    {
+      "id": "cdp.network.override_network_state",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "fd3f56fb044afe85"
+    },
+    {
+      "id": "cdp.network.policy_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "5d0d2439f37cd657"
+    },
+    {
+      "id": "cdp.network.replay_xhr",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "3e446a22acfff732"
+    },
+    {
+      "id": "cdp.network.reporting_api_endpoints_changed_for_origin",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "223e34121202747b"
+    },
+    {
+      "id": "cdp.network.reporting_api_report_added",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "209f1c0dfb1cdeb6"
+    },
+    {
+      "id": "cdp.network.reporting_api_report_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "6c282eabca35be61"
+    },
+    {
+      "id": "cdp.network.request_served_from_cache",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "051fc65b49401c05"
+    },
+    {
+      "id": "cdp.network.request_will_be_sent",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "cd81ab992c92ab81"
+    },
+    {
+      "id": "cdp.network.request_will_be_sent_extra_info",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "c806a92304632e6a"
+    },
+    {
+      "id": "cdp.network.resource_changed_priority",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "856da8cc4577a859"
+    },
+    {
+      "id": "cdp.network.response_received",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "c82092f638cf3cfb"
+    },
+    {
+      "id": "cdp.network.response_received_early_hints",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "21cfe4802167926b"
+    },
+    {
+      "id": "cdp.network.response_received_extra_info",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "fcbd4a566f791664"
+    },
+    {
+      "id": "cdp.network.search_in_response_body",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "512969eb6eac6597"
+    },
+    {
+      "id": "cdp.network.set_attach_debug_stack",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "49e94094bbfacbe5"
+    },
+    {
+      "id": "cdp.network.set_blocked_ur_ls",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "70efe0a0b067aec7"
+    },
+    {
+      "id": "cdp.network.set_bypass_service_worker",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "60c37f0589f4b287"
+    },
+    {
+      "id": "cdp.network.set_cache_disabled",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6c77d6d1f347aded"
+    },
+    {
+      "id": "cdp.network.set_cookie",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "163fbace427b617a"
+    },
+    {
+      "id": "cdp.network.set_cookie_controls",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "62b7757b0595a9ee"
+    },
+    {
+      "id": "cdp.network.set_cookies",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f74bdf09cc98e5d3"
+    },
+    {
+      "id": "cdp.network.set_extra_http_headers",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "095a8b6abf5a3b9a"
+    },
+    {
+      "id": "cdp.network.set_user_agent_override",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "15dfb45da58d1604"
+    },
+    {
+      "id": "cdp.network.signed_exchange_received",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "f6ddb16e0ac34dfb"
+    },
+    {
+      "id": "cdp.network.stream_resource_content",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "2ab0cec48a068ea9"
+    },
+    {
+      "id": "cdp.network.trust_token_operation_done",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "d03ada996867fe3c"
+    },
+    {
+      "id": "cdp.network.web_socket_closed",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "da306ce7e68b9c83"
+    },
+    {
+      "id": "cdp.network.web_socket_created",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "7c35081c839eab9d"
+    },
+    {
+      "id": "cdp.network.web_socket_frame_error",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "b13db6085ca03239"
+    },
+    {
+      "id": "cdp.network.web_socket_frame_received",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "3738ffd446dd4d54"
+    },
+    {
+      "id": "cdp.network.web_socket_frame_sent",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "885b3437c7ff7bd3"
+    },
+    {
+      "id": "cdp.network.web_socket_handshake_response_received",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "91b3d05b338c4ee6"
+    },
+    {
+      "id": "cdp.network.web_socket_will_send_handshake_request",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "f7b2448f68d53c48"
+    },
+    {
+      "id": "cdp.network.web_transport_closed",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "ebb3faca36fa06a1"
+    },
+    {
+      "id": "cdp.network.web_transport_connection_established",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "64be30adda5312ca"
+    },
+    {
+      "id": "cdp.network.web_transport_created",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "5d778a423fa5e2a3"
+    },
+    {
+      "id": "cdp.overlay.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "7d2ac9e9284845ee"
+    },
+    {
+      "id": "cdp.overlay.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "af57885af7b689ff"
+    },
+    {
+      "id": "cdp.overlay.get_grid_highlight_objects_for_test",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "7bd549bb58bcba50"
+    },
+    {
+      "id": "cdp.overlay.get_highlight_object_for_test",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0871a08b0e7281ae"
+    },
+    {
+      "id": "cdp.overlay.get_source_order_highlight_object_for_test",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "92957b672a293b8f"
+    },
+    {
+      "id": "cdp.overlay.hide_highlight",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "55c869a8375459ab"
+    },
+    {
+      "id": "cdp.overlay.highlight_frame",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "be206b818d0aa07b"
+    },
+    {
+      "id": "cdp.overlay.highlight_node",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "86dc07d79de5fafd"
+    },
+    {
+      "id": "cdp.overlay.highlight_quad",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c1a3c0cf6b67c33c"
+    },
+    {
+      "id": "cdp.overlay.highlight_rect",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "89f0c7e275c7d9eb"
+    },
+    {
+      "id": "cdp.overlay.highlight_source_order",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "9231dfbd360d44b3"
+    },
+    {
+      "id": "cdp.overlay.inspect_mode_canceled",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "71a9e4eb8f7804d7"
+    },
+    {
+      "id": "cdp.overlay.inspect_node_requested",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "66f058afdd7f9485"
+    },
+    {
+      "id": "cdp.overlay.inspect_panel_show_requested",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "2261144928185adb"
+    },
+    {
+      "id": "cdp.overlay.inspected_element_window_restored",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "02a5be7bf3a4cde9"
+    },
+    {
+      "id": "cdp.overlay.node_highlight_requested",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "e5d8484783249d67"
+    },
+    {
+      "id": "cdp.overlay.screenshot_requested",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "5d65c004d5df1ef6"
+    },
+    {
+      "id": "cdp.overlay.set_inspect_mode",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "89252b6751d0e70f"
+    },
+    {
+      "id": "cdp.overlay.set_paused_in_debugger_message",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e16d9466f1a2da03"
+    },
+    {
+      "id": "cdp.overlay.set_show_ad_highlights",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "3ba920cd1924720e"
+    },
+    {
+      "id": "cdp.overlay.set_show_container_query_overlays",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "612e006dcf01d1d1"
+    },
+    {
+      "id": "cdp.overlay.set_show_debug_borders",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b0b60fa4afa2fad6"
+    },
+    {
+      "id": "cdp.overlay.set_show_display_cutout",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "347499c5c251bd94"
+    },
+    {
+      "id": "cdp.overlay.set_show_flex_overlays",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8639907a3355af70"
+    },
+    {
+      "id": "cdp.overlay.set_show_fps_counter",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ce547465ca9993a3"
+    },
+    {
+      "id": "cdp.overlay.set_show_grid_overlays",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "29eecc41c5701e53"
+    },
+    {
+      "id": "cdp.overlay.set_show_hinge",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8729605a683b7f2e"
+    },
+    {
+      "id": "cdp.overlay.set_show_hit_test_borders",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6fba0bfca00b1080"
+    },
+    {
+      "id": "cdp.overlay.set_show_inspected_element_anchor",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "205dcb6840d6987f"
+    },
+    {
+      "id": "cdp.overlay.set_show_isolated_elements",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d789a65550d40fd0"
+    },
+    {
+      "id": "cdp.overlay.set_show_layout_shift_regions",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "352f48c6a63571d8"
+    },
+    {
+      "id": "cdp.overlay.set_show_paint_rects",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "fe13b45f1c8ac0eb"
+    },
+    {
+      "id": "cdp.overlay.set_show_scroll_bottleneck_rects",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "99a9428fec8922a4"
+    },
+    {
+      "id": "cdp.overlay.set_show_scroll_snap_overlays",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "59fb6a526e114393"
+    },
+    {
+      "id": "cdp.overlay.set_show_viewport_size_on_resize",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "22995881dcb90602"
+    },
+    {
+      "id": "cdp.overlay.set_show_web_vitals",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "7daa4fe7b4641f0a"
+    },
+    {
+      "id": "cdp.overlay.set_show_window_controls_overlay",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0bda18c5a638b813"
+    },
+    {
+      "id": "cdp.page.add_compilation_cache",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b1585ce454d47bed"
+    },
+    {
+      "id": "cdp.page.add_script_to_evaluate_on_load",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5e0a4284ab9e340a"
+    },
+    {
+      "id": "cdp.page.add_script_to_evaluate_on_new_document",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "09ddd7edae766628"
+    },
+    {
+      "id": "cdp.page.back_forward_cache_not_used",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "c13ab688c5e3c820"
+    },
+    {
+      "id": "cdp.page.bring_to_front",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "704ed3fae21aeb0a"
+    },
+    {
+      "id": "cdp.page.capture_screenshot",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d8bc373a9d6afe6b"
+    },
+    {
+      "id": "cdp.page.capture_snapshot",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5ad057cc1e49a2ec"
+    },
+    {
+      "id": "cdp.page.clear_compilation_cache",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "cd8077f61862baef"
+    },
+    {
+      "id": "cdp.page.clear_device_metrics_override",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "9248ce201985b2f1"
+    },
+    {
+      "id": "cdp.page.clear_device_orientation_override",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "2a9c423263ce7642"
+    },
+    {
+      "id": "cdp.page.clear_geolocation_override",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "cba7632e7203f209"
+    },
+    {
+      "id": "cdp.page.close",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b53a3e6f5979a060"
+    },
+    {
+      "id": "cdp.page.compilation_cache_produced",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "49b1bd7508e96b6d"
+    },
+    {
+      "id": "cdp.page.crash",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b4dbc1d8b533b6ce"
+    },
+    {
+      "id": "cdp.page.create_isolated_world",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "35c303dd90daf9ab"
+    },
+    {
+      "id": "cdp.page.delete_cookie",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b480ecf486fdf13a"
+    },
+    {
+      "id": "cdp.page.disable",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e142dda2035387bc"
+    },
+    {
+      "id": "cdp.page.document_opened",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "49049ce2947e688b"
+    },
+    {
+      "id": "cdp.page.dom_content_event_fired",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "f4edcfa2016cb87f"
+    },
+    {
+      "id": "cdp.page.download_progress",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "90f07b1fdc3a66c3"
+    },
+    {
+      "id": "cdp.page.download_will_begin",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "e54fe777773af2c4"
+    },
+    {
+      "id": "cdp.page.enable",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "209ad67956b238d7"
+    },
+    {
+      "id": "cdp.page.file_chooser_opened",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "f36da948c7d31129"
+    },
+    {
+      "id": "cdp.page.frame_attached",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "02aac8cdd778c72d"
+    },
+    {
+      "id": "cdp.page.frame_cleared_scheduled_navigation",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "db7befecf8a06304"
+    },
+    {
+      "id": "cdp.page.frame_detached",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "18c960026956fa4f"
+    },
+    {
+      "id": "cdp.page.frame_navigated",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "07f9c5216ee74030"
+    },
+    {
+      "id": "cdp.page.frame_requested_navigation",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "62d0d67fc6eee0f3"
+    },
+    {
+      "id": "cdp.page.frame_resized",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "4e2ed0e147ca3fdc"
+    },
+    {
+      "id": "cdp.page.frame_scheduled_navigation",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "d5719a7bedfe51c3"
+    },
+    {
+      "id": "cdp.page.frame_started_loading",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "22c628455eb8867a"
+    },
+    {
+      "id": "cdp.page.frame_started_navigating",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "4ca8288071db8f00"
+    },
+    {
+      "id": "cdp.page.frame_stopped_loading",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "692273bd53e4f2da"
+    },
+    {
+      "id": "cdp.page.frame_subtree_will_be_detached",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "34550bcd9dbe2d56"
+    },
+    {
+      "id": "cdp.page.generate_test_report",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "2374b11cac98293c"
+    },
+    {
+      "id": "cdp.page.get_ad_script_ancestry",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "af2072de1a932d03"
+    },
+    {
+      "id": "cdp.page.get_annotated_page_content",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "40b770b22ac9d87e"
+    },
+    {
+      "id": "cdp.page.get_app_id",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "06d1603840fb1e21"
+    },
+    {
+      "id": "cdp.page.get_app_manifest",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "61c7ea59715c5516"
+    },
+    {
+      "id": "cdp.page.get_frame_tree",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "3212dffe988e8503"
+    },
+    {
+      "id": "cdp.page.get_installability_errors",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d434e16972a60b57"
+    },
+    {
+      "id": "cdp.page.get_layout_metrics",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "dd59171f3a547fa1"
+    },
+    {
+      "id": "cdp.page.get_manifest_icons",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "4069cd676a782f61"
+    },
+    {
+      "id": "cdp.page.get_navigation_history",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "edcf40386e38c23a"
+    },
+    {
+      "id": "cdp.page.get_origin_trials",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "7b09dd11bc5d34cc"
+    },
+    {
+      "id": "cdp.page.get_permissions_policy_state",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b08a745016935f61"
+    },
+    {
+      "id": "cdp.page.get_resource_content",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ecce70cfbd5c93e0"
+    },
+    {
+      "id": "cdp.page.get_resource_tree",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ba2bef34e6ee1e75"
+    },
+    {
+      "id": "cdp.page.get_sibling_sub_apps",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d7ab6ad002a814b6"
+    },
+    {
+      "id": "cdp.page.get_spell_check_custom_dictionary",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d00621928352d7cc"
+    },
+    {
+      "id": "cdp.page.get_sub_apps",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d9db9c6aae105b23"
+    },
+    {
+      "id": "cdp.page.handle_file_chooser",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "79ba8d65245cd796"
+    },
+    {
+      "id": "cdp.page.handle_java_script_dialog",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "74e5b2ce794966d4"
+    },
+    {
+      "id": "cdp.page.interstitial_hidden",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "71d5143c86af6fd0"
+    },
+    {
+      "id": "cdp.page.interstitial_shown",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "99435345ed726163"
+    },
+    {
+      "id": "cdp.page.javascript_dialog_closed",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "4f0753343f2f8e74"
+    },
+    {
+      "id": "cdp.page.javascript_dialog_opening",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "ebcd23e3cd5ef0ac"
+    },
+    {
+      "id": "cdp.page.lifecycle_event",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "0b2702cd94a9032c"
+    },
+    {
+      "id": "cdp.page.load_event_fired",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "34633ce6bb975df7"
+    },
+    {
+      "id": "cdp.page.navigate",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a175f4701f76ae8b"
+    },
+    {
+      "id": "cdp.page.navigate_to_history_entry",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0e3b52687a3616d3"
+    },
+    {
+      "id": "cdp.page.navigated_within_document",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "2900dafb1923b9e3"
+    },
+    {
+      "id": "cdp.page.print_to_pdf",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "36763d2ab17ed3f6"
+    },
+    {
+      "id": "cdp.page.produce_compilation_cache",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "190b81b5bbd50b90"
+    },
+    {
+      "id": "cdp.page.reload",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5f3a3c62b8b8132d"
+    },
+    {
+      "id": "cdp.page.remove_script_to_evaluate_on_load",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f0cb267419cf18b3"
+    },
+    {
+      "id": "cdp.page.remove_script_to_evaluate_on_new_document",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "158ebb0a36006409"
+    },
+    {
+      "id": "cdp.page.reset_navigation_history",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f7a69da4ebe8ebcd"
+    },
+    {
+      "id": "cdp.page.screencast_frame",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "3f9614be2b9cceb3"
+    },
+    {
+      "id": "cdp.page.screencast_frame_ack",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "47ae537e463c7a48"
+    },
+    {
+      "id": "cdp.page.screencast_visibility_changed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "aee8f1bbd007173f"
+    },
+    {
+      "id": "cdp.page.search_in_resource",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a8dc659718e2cf44"
+    },
+    {
+      "id": "cdp.page.set_ad_blocking_enabled",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a663ea762ee0355b"
+    },
+    {
+      "id": "cdp.page.set_bypass_csp",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "452ce38b692da4ba"
+    },
+    {
+      "id": "cdp.page.set_device_metrics_override",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "822bcd006f403baa"
+    },
+    {
+      "id": "cdp.page.set_device_orientation_override",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "1c4d15409e4ab9a9"
+    },
+    {
+      "id": "cdp.page.set_document_content",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "17ed8d082294edec"
+    },
+    {
+      "id": "cdp.page.set_download_behavior",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b45ec108f95f6330"
+    },
+    {
+      "id": "cdp.page.set_font_families",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "871e20a433198b24"
+    },
+    {
+      "id": "cdp.page.set_font_sizes",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5b2ce56adb25b64a"
+    },
+    {
+      "id": "cdp.page.set_geolocation_override",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "18ea9afde970e210"
+    },
+    {
+      "id": "cdp.page.set_input_visualization",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "79b0ade7c43d0d77"
+    },
+    {
+      "id": "cdp.page.set_intercept_file_chooser_dialog",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a781a29adc1a4871"
+    },
+    {
+      "id": "cdp.page.set_lifecycle_events_enabled",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "be53b0f66f89384b"
+    },
+    {
+      "id": "cdp.page.set_prerendering_allowed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "7ead8df0e2338f86"
+    },
+    {
+      "id": "cdp.page.set_rph_registration_mode",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "631268a2080e216a"
+    },
+    {
+      "id": "cdp.page.set_spc_transaction_mode",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b8615af7e7ef709f"
+    },
+    {
+      "id": "cdp.page.set_touch_emulation_enabled",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d97497eae36102b7"
+    },
+    {
+      "id": "cdp.page.set_web_lifecycle_state",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "681460fe5e29a513"
+    },
+    {
+      "id": "cdp.page.start_screen_recording",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "2d22115cb731cc2e"
+    },
+    {
+      "id": "cdp.page.start_screencast",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5c467ca690764587"
+    },
+    {
+      "id": "cdp.page.stop_loading",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d971ad6161c957a3"
+    },
+    {
+      "id": "cdp.page.stop_screen_recording",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b956a2d874a9c908"
+    },
+    {
+      "id": "cdp.page.stop_screencast",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a245ec70ce6fc305"
+    },
+    {
+      "id": "cdp.page.wait_for_debugger",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e027f56174019e9c"
+    },
+    {
+      "id": "cdp.page.window_open",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "9485db739accd5b2"
+    },
+    {
+      "id": "cdp.performance.disable",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8a9a1840c3f406e3"
+    },
+    {
+      "id": "cdp.performance.enable",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "95c351dfb7f7ca32"
+    },
+    {
+      "id": "cdp.performance.get_metrics",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "1824d8919068d0e9"
+    },
+    {
+      "id": "cdp.performance.metrics",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "9e21d8c224259979"
+    },
+    {
+      "id": "cdp.performance.set_time_domain",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "1f907402d103fe00"
+    },
+    {
+      "id": "cdp.performance_timeline.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0be88a89255f5ddf"
+    },
+    {
+      "id": "cdp.performance_timeline.timeline_event_added",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "53f9751c5cb486c8"
+    },
+    {
+      "id": "cdp.preload.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "efd7671bb66203b9"
+    },
+    {
+      "id": "cdp.preload.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "cb5afd2533f30cc6"
+    },
+    {
+      "id": "cdp.preload.prefetch_status_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "12b01270d1b162b2"
+    },
+    {
+      "id": "cdp.preload.preload_enabled_state_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "08e3f6e7a2bac4d7"
+    },
+    {
+      "id": "cdp.preload.preloading_attempt_sources_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "175e02e33cc97d3e"
+    },
+    {
+      "id": "cdp.preload.prerender_status_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "566b48a04c403342"
+    },
+    {
+      "id": "cdp.preload.rule_set_removed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "1f0e746da6f8b9ec"
+    },
+    {
+      "id": "cdp.preload.rule_set_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "a5b5511ae6cd0869"
+    },
+    {
+      "id": "cdp.pwa.change_app_user_settings",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "db2502b5009873bc"
+    },
+    {
+      "id": "cdp.pwa.get_os_app_state",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "5469c28e261daa11"
+    },
+    {
+      "id": "cdp.pwa.install",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "fa6804fd2853ebab"
+    },
+    {
+      "id": "cdp.pwa.launch",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "04b872da1689bbd7"
+    },
+    {
+      "id": "cdp.pwa.launch_files_in_app",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "62d61816f1395bf7"
+    },
+    {
+      "id": "cdp.pwa.open_current_page_in_app",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "247b9f1d29cd2e30"
+    },
+    {
+      "id": "cdp.pwa.uninstall",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "40e7d3cac59115f8"
+    },
+    {
+      "id": "cdp.security.certificate_error",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "7b2ed00afa2b2d14"
+    },
+    {
+      "id": "cdp.security.disable",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "50582bbdf7d27c13"
+    },
+    {
+      "id": "cdp.security.enable",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "358b97b1d7ccba62"
+    },
+    {
+      "id": "cdp.security.handle_certificate_error",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "58e5a0380c6bfd66"
+    },
+    {
+      "id": "cdp.security.security_state_changed",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "92453223de655bcb"
+    },
+    {
+      "id": "cdp.security.set_ignore_certificate_errors",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "14c9fc0bfe3a0f36"
+    },
+    {
+      "id": "cdp.security.set_override_certificate_errors",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0a60b9bcf0c4f3e0"
+    },
+    {
+      "id": "cdp.security.visible_security_state_changed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "9b9b523958f3b76d"
+    },
+    {
+      "id": "cdp.service_worker.deliver_push_message",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "86ea824c71cdd866"
+    },
+    {
+      "id": "cdp.service_worker.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ebbee1f3721eb3a0"
+    },
+    {
+      "id": "cdp.service_worker.dispatch_periodic_sync_event",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "7f26e7bac74955ad"
+    },
+    {
+      "id": "cdp.service_worker.dispatch_sync_event",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "833a13cbf633004d"
+    },
+    {
+      "id": "cdp.service_worker.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "69d6ffd19efdc2cd"
+    },
+    {
+      "id": "cdp.service_worker.set_force_update_on_page_load",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "7dd020e9e22f23e9"
+    },
+    {
+      "id": "cdp.service_worker.skip_waiting",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "aa93e606b8a8b31d"
+    },
+    {
+      "id": "cdp.service_worker.start_worker",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "eba1492319241d29"
+    },
+    {
+      "id": "cdp.service_worker.stop_all_workers",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "4cb9f1e7916b0f6c"
+    },
+    {
+      "id": "cdp.service_worker.stop_worker",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "fe7920adc3407c9d"
+    },
+    {
+      "id": "cdp.service_worker.unregister",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b34924e2dcfe959e"
+    },
+    {
+      "id": "cdp.service_worker.update_registration",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "63695bf26ad2cef9"
+    },
+    {
+      "id": "cdp.service_worker.worker_error_reported",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "eeb8f9c54afa0dc4"
+    },
+    {
+      "id": "cdp.service_worker.worker_registration_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "ed0abb922ef69dc7"
+    },
+    {
+      "id": "cdp.service_worker.worker_version_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "c360c1dd08dff306"
+    },
+    {
+      "id": "cdp.smart_card_emulation.begin_transaction_requested",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "e0a23c1dfc7f5089"
+    },
+    {
+      "id": "cdp.smart_card_emulation.cancel_requested",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "0e7e3aa4bb52e843"
+    },
+    {
+      "id": "cdp.smart_card_emulation.connect_requested",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "6dd564a01b4c5b91"
+    },
+    {
+      "id": "cdp.smart_card_emulation.control_requested",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "b73f11392f35f848"
+    },
+    {
+      "id": "cdp.smart_card_emulation.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f835dfa877d7604b"
+    },
+    {
+      "id": "cdp.smart_card_emulation.disconnect_requested",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "d4b1b6ef24404ff7"
+    },
+    {
+      "id": "cdp.smart_card_emulation.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "0df493a0ee17d124"
+    },
+    {
+      "id": "cdp.smart_card_emulation.end_transaction_requested",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "1a119fbb885df2b5"
+    },
+    {
+      "id": "cdp.smart_card_emulation.establish_context_requested",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "4fdda7e261eb55a6"
+    },
+    {
+      "id": "cdp.smart_card_emulation.get_attrib_requested",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "aa4242969f8c71a2"
+    },
+    {
+      "id": "cdp.smart_card_emulation.get_status_change_requested",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "8f9cb1cc7e9ec50b"
+    },
+    {
+      "id": "cdp.smart_card_emulation.list_readers_requested",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "81e5362f5ce6d890"
+    },
+    {
+      "id": "cdp.smart_card_emulation.release_context_requested",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "078cab592d6f79b8"
+    },
+    {
+      "id": "cdp.smart_card_emulation.report_begin_transaction_result",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ad8159dba19a49a0"
+    },
+    {
+      "id": "cdp.smart_card_emulation.report_connect_result",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c217ab87edc17250"
+    },
+    {
+      "id": "cdp.smart_card_emulation.report_data_result",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a1f3f0d3d565d576"
+    },
+    {
+      "id": "cdp.smart_card_emulation.report_error",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ed2caa44a8529080"
+    },
+    {
+      "id": "cdp.smart_card_emulation.report_establish_context_result",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "bf45571c519d149d"
+    },
+    {
+      "id": "cdp.smart_card_emulation.report_get_status_change_result",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d63d9494f896d1ce"
+    },
+    {
+      "id": "cdp.smart_card_emulation.report_list_readers_result",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "bdac722ec7f99ead"
+    },
+    {
+      "id": "cdp.smart_card_emulation.report_plain_result",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "14a582507e6d059a"
+    },
+    {
+      "id": "cdp.smart_card_emulation.report_release_context_result",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6a9cf6fda0523343"
+    },
+    {
+      "id": "cdp.smart_card_emulation.report_status_result",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "89992b01ec25141c"
+    },
+    {
+      "id": "cdp.smart_card_emulation.set_attrib_requested",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "5dc8e36c32e53406"
+    },
+    {
+      "id": "cdp.smart_card_emulation.status_requested",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "d9dfa99b459b15d3"
+    },
+    {
+      "id": "cdp.smart_card_emulation.transmit_requested",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "bbcb863f35ca5a95"
+    },
+    {
+      "id": "cdp.storage.cache_storage_content_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "2430c27101861e0e"
+    },
+    {
+      "id": "cdp.storage.cache_storage_list_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "849b3a3fb62c3fc5"
+    },
+    {
+      "id": "cdp.storage.clear_cookies",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c60936304bccb5ca"
+    },
+    {
+      "id": "cdp.storage.clear_data_for_origin",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b2b4acb27dd3f606"
+    },
+    {
+      "id": "cdp.storage.clear_data_for_storage_key",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "3dd0a74a029b393f"
+    },
+    {
+      "id": "cdp.storage.clear_private_verification_tokens",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "55e37079dac64d25"
+    },
+    {
+      "id": "cdp.storage.clear_trust_tokens",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "84381695565cc74a"
+    },
+    {
+      "id": "cdp.storage.delete_private_verification_token",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "130114b0fb47d7c6"
+    },
+    {
+      "id": "cdp.storage.delete_storage_bucket",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "bd62447dfc4b79b5"
+    },
+    {
+      "id": "cdp.storage.get_cookies",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "4ac972ee522d9929"
+    },
+    {
+      "id": "cdp.storage.get_private_verification_tokens",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "3c42fe75bd541816"
+    },
+    {
+      "id": "cdp.storage.get_private_verification_tokens_issuer_configs",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "cac189f4d11a1c08"
+    },
+    {
+      "id": "cdp.storage.get_storage_key",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "30f44926478cf0b7"
+    },
+    {
+      "id": "cdp.storage.get_storage_key_for_frame",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "31faa7e1b43a9942"
+    },
+    {
+      "id": "cdp.storage.get_trust_tokens",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6d849e433d353263"
+    },
+    {
+      "id": "cdp.storage.get_usage_and_quota",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "30f46ec8920595be"
+    },
+    {
+      "id": "cdp.storage.indexed_db_content_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "4f2e495f78b28294"
+    },
+    {
+      "id": "cdp.storage.indexed_db_list_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "54a566319dd807e3"
+    },
+    {
+      "id": "cdp.storage.override_quota_for_origin",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e26f0103473a823b"
+    },
+    {
+      "id": "cdp.storage.private_verification_tokens_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "b62f6e715f94e3da"
+    },
+    {
+      "id": "cdp.storage.run_bounce_tracking_mitigations",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "a24408bfac5ec80a"
+    },
+    {
+      "id": "cdp.storage.set_cookies",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "23beb90b73aea67d"
+    },
+    {
+      "id": "cdp.storage.set_private_verification_tokens_tracking",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "7e81d814d0247e7a"
+    },
+    {
+      "id": "cdp.storage.set_storage_bucket_tracking",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8b2c8fc25864c66c"
+    },
+    {
+      "id": "cdp.storage.storage_bucket_created_or_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "d34a770c76add0ff"
+    },
+    {
+      "id": "cdp.storage.storage_bucket_deleted",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "a7efec70422d85cc"
+    },
+    {
+      "id": "cdp.storage.track_cache_storage_for_origin",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "61fdb32cea43216e"
+    },
+    {
+      "id": "cdp.storage.track_cache_storage_for_storage_key",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "078f0b2445cfd7d7"
+    },
+    {
+      "id": "cdp.storage.track_indexed_db_for_origin",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e1fb8d6085a06c78"
+    },
+    {
+      "id": "cdp.storage.track_indexed_db_for_storage_key",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ca12e61f5de15b65"
+    },
+    {
+      "id": "cdp.storage.untrack_cache_storage_for_origin",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c86b1d0ab8d9678b"
+    },
+    {
+      "id": "cdp.storage.untrack_cache_storage_for_storage_key",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b8b076231b64fe94"
+    },
+    {
+      "id": "cdp.storage.untrack_indexed_db_for_origin",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "cd72f137712174a7"
+    },
+    {
+      "id": "cdp.storage.untrack_indexed_db_for_storage_key",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "9e8276605659e770"
+    },
+    {
+      "id": "cdp.system_info.get_feature_state",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "95234d1dbe158735"
+    },
+    {
+      "id": "cdp.system_info.get_info",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "cd8435d4285f74fb"
+    },
+    {
+      "id": "cdp.system_info.get_process_info",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "42134bb4330bc445"
+    },
+    {
+      "id": "cdp.system_info.get_supported_scrollbar_types",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "7321daee29f818ba"
+    },
+    {
+      "id": "cdp.target.activate_target",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "978df1c1c1a23c4f"
+    },
+    {
+      "id": "cdp.target.attach_to_browser_target",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c147f3d841557a47"
+    },
+    {
+      "id": "cdp.target.attach_to_target",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d0cae03c1cc9124f"
+    },
+    {
+      "id": "cdp.target.attached_to_target",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "0d316221ba2ba156"
+    },
+    {
+      "id": "cdp.target.auto_attach_related",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "07e4f868335496fa"
+    },
+    {
+      "id": "cdp.target.close_target",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8a2619a74d08e988"
+    },
+    {
+      "id": "cdp.target.create_browser_context",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8822137a08a3c51d"
+    },
+    {
+      "id": "cdp.target.create_target",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "478629e32d3606b2"
+    },
+    {
+      "id": "cdp.target.detach_from_target",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "74ef356280165a80"
+    },
+    {
+      "id": "cdp.target.detached_from_target",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "498390d7d5901e0d"
+    },
+    {
+      "id": "cdp.target.dispose_browser_context",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "69523607aa98ea20"
+    },
+    {
+      "id": "cdp.target.expose_dev_tools_protocol",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b787164e2bd2af86"
+    },
+    {
+      "id": "cdp.target.get_browser_contexts",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "64c8bd79f597ba60"
+    },
+    {
+      "id": "cdp.target.get_dev_tools_target",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "91c952df538261b3"
+    },
+    {
+      "id": "cdp.target.get_target_info",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "bf48ed7a8b2f287e"
+    },
+    {
+      "id": "cdp.target.get_targets",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "8f315d0d28046d0d"
+    },
+    {
+      "id": "cdp.target.load_target",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "21184ac7886b85f5"
+    },
+    {
+      "id": "cdp.target.open_dev_tools",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ca57dd5283e4123b"
+    },
+    {
+      "id": "cdp.target.received_message_from_target",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "2e7b74098c7b36fd"
+    },
+    {
+      "id": "cdp.target.send_message_to_target",
+      "status": "deprecated",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "70d586b8f0fd8aba"
+    },
+    {
+      "id": "cdp.target.set_auto_attach",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "aa17f0ea10d744a4"
+    },
+    {
+      "id": "cdp.target.set_discover_targets",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "b602b13bd66e2cf1"
+    },
+    {
+      "id": "cdp.target.set_remote_locations",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f60f0a77f8804c0f"
+    },
+    {
+      "id": "cdp.target.target_crashed",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "97fc4bf40bbba2c5"
+    },
+    {
+      "id": "cdp.target.target_created",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "f6bfec729ae9e3a3"
+    },
+    {
+      "id": "cdp.target.target_destroyed",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "aa3285fffb71dcd6"
+    },
+    {
+      "id": "cdp.target.target_info_changed",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "e8144c2c025f2860"
+    },
+    {
+      "id": "cdp.tethering.accepted",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "0b6150a0311a8158"
+    },
+    {
+      "id": "cdp.tethering.bind",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "4df27b135eff9cdb"
+    },
+    {
+      "id": "cdp.tethering.unbind",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "fb645eb4cc3df1ea"
+    },
+    {
+      "id": "cdp.tracing.buffer_usage",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "e10a717524ae69e3"
+    },
+    {
+      "id": "cdp.tracing.clone",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6c51ba08fd51bac7"
+    },
+    {
+      "id": "cdp.tracing.data_collected",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "57e6553ca1858f95"
+    },
+    {
+      "id": "cdp.tracing.end",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f7abb12432a4383c"
+    },
+    {
+      "id": "cdp.tracing.flush",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ca4a5ead583c88ee"
+    },
+    {
+      "id": "cdp.tracing.get_categories",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d7cf428fc340d80b"
+    },
+    {
+      "id": "cdp.tracing.get_track_event_descriptor",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "7660715401b7dec3"
+    },
+    {
+      "id": "cdp.tracing.record_clock_sync_marker",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "94c97f9d49286fcf"
+    },
+    {
+      "id": "cdp.tracing.request_memory_dump",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "77ed041f0bb196e0"
+    },
+    {
+      "id": "cdp.tracing.start",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f579ae75def045af"
+    },
+    {
+      "id": "cdp.tracing.tracing_complete",
+      "status": "standard",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "dbcfe214052b37c2"
+    },
+    {
+      "id": "cdp.web_audio.audio_listener_created",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "1c4cda1504addfa4"
+    },
+    {
+      "id": "cdp.web_audio.audio_listener_will_be_destroyed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "e2ff7d594c502120"
+    },
+    {
+      "id": "cdp.web_audio.audio_node_created",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "df04bc79263bd478"
+    },
+    {
+      "id": "cdp.web_audio.audio_node_will_be_destroyed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "75ee21783e862d14"
+    },
+    {
+      "id": "cdp.web_audio.audio_param_created",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "27286fb2275cb997"
+    },
+    {
+      "id": "cdp.web_audio.audio_param_will_be_destroyed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "353da510732a5aa3"
+    },
+    {
+      "id": "cdp.web_audio.context_changed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "86c8af7c8e8e5a9e"
+    },
+    {
+      "id": "cdp.web_audio.context_created",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "73e3ddcbbe781022"
+    },
+    {
+      "id": "cdp.web_audio.context_will_be_destroyed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "218c286889b4f45a"
+    },
+    {
+      "id": "cdp.web_audio.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "dc25507a1c15171b"
+    },
+    {
+      "id": "cdp.web_audio.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e7ee02e9ab555bb4"
+    },
+    {
+      "id": "cdp.web_audio.get_realtime_data",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "1321aefef2e0f408"
+    },
+    {
+      "id": "cdp.web_audio.node_param_connected",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "77ed7d56ae50ee6e"
+    },
+    {
+      "id": "cdp.web_audio.node_param_disconnected",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "c4ea630097b35b8a"
+    },
+    {
+      "id": "cdp.web_audio.nodes_connected",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "ef0e1d65d40b3439"
+    },
+    {
+      "id": "cdp.web_audio.nodes_disconnected",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "f5030b6a5e5c1083"
+    },
+    {
+      "id": "cdp.web_authn.add_credential",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "363ce8578420278c"
+    },
+    {
+      "id": "cdp.web_authn.add_virtual_authenticator",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "eb62111159427940"
+    },
+    {
+      "id": "cdp.web_authn.clear_credentials",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ef068e613c5f8a79"
+    },
+    {
+      "id": "cdp.web_authn.credential_added",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "bbc5798d191f1c16"
+    },
+    {
+      "id": "cdp.web_authn.credential_asserted",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "ee9ce7464fb146db"
+    },
+    {
+      "id": "cdp.web_authn.credential_deleted",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "cfbb56b308a0dfab"
+    },
+    {
+      "id": "cdp.web_authn.credential_updated",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "87fe3b216a8d5441"
+    },
+    {
+      "id": "cdp.web_authn.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "598e9b3f617fa23d"
+    },
+    {
+      "id": "cdp.web_authn.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "d34bf6da519c179a"
+    },
+    {
+      "id": "cdp.web_authn.get_credential",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "6e803394eaad07b7"
+    },
+    {
+      "id": "cdp.web_authn.get_credentials",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "2f095c8d23fa9d6a"
+    },
+    {
+      "id": "cdp.web_authn.remove_credential",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "024ea6f90ce7c8ed"
+    },
+    {
+      "id": "cdp.web_authn.remove_virtual_authenticator",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f0ea73a38f658227"
+    },
+    {
+      "id": "cdp.web_authn.set_automatic_presence_simulation",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "e144aa3671a59933"
+    },
+    {
+      "id": "cdp.web_authn.set_credential_properties",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "11d38da7f92984a5"
+    },
+    {
+      "id": "cdp.web_authn.set_response_override_bits",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "855aa47bbf99432b"
+    },
+    {
+      "id": "cdp.web_authn.set_user_verified",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "f435af4dfe0e8344"
+    },
+    {
+      "id": "cdp.web_mcp.cancel_invocation",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "7d1edb7f5d41ca0e"
+    },
+    {
+      "id": "cdp.web_mcp.disable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "ac75bc8a64d5f4d5"
+    },
+    {
+      "id": "cdp.web_mcp.enable",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "c22b1c396a8a5142"
+    },
+    {
+      "id": "cdp.web_mcp.invoke_tool",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_command",
+      "semantic_hash": "dbf56099cc2d0a48"
+    },
+    {
+      "id": "cdp.web_mcp.tool_invoked",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "5709d467f247dbe5"
+    },
+    {
+      "id": "cdp.web_mcp.tool_responded",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "8145c0061efe2eb5"
+    },
+    {
+      "id": "cdp.web_mcp.tools_added",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "700e39d541b23952"
+    },
+    {
+      "id": "cdp.web_mcp.tools_removed",
+      "status": "experimental",
+      "since": "CDP-1.3",
+      "exposed_in": ["Browser"],
+      "cost_class": "cdp_event",
+      "semantic_hash": "3292e10ab4aa9590"
+    }
+  ]
+}

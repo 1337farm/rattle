@@ -1,0 +1,75 @@
+# SPDX-FileCopyrightText: 2026 Daniel White (1337farm)
+# SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+# https://github.com/1337farm/licensing
+name: Chromium Ops Sync
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      chromium_ref:
+        description: 'Chromium branch or tag (e.g., main or refs/tags/134.0.6998.88)'
+        required: false
+        default: 'main'
+      cdp_ref:
+        description: 'ChromeDevTools/devtools-protocol branch or tag'
+        required: false
+        default: 'master'
+
+permissions:
+  contents: read
+
+jobs:
+  sync-and-diff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: verifier-rust
+
+      - name: Build rattle_wasm_opt
+        run: cargo build --release --manifest-path verifier-rust/Cargo.toml --bin rattle_wasm_opt
+
+      - name: Fetch Chromium CSS properties and CDP PDL specs
+        env:
+          CHROMIUM_REF: ${{ inputs.chromium_ref || 'main' }}
+          CDP_REF: ${{ inputs.cdp_ref || 'master' }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/chromium_sync/generated
+          curl -fsSL "https://raw.githubusercontent.com/chromium/chromium/${CHROMIUM_REF}/third_party/blink/renderer/core/css/css_properties.json5" \
+            -o /tmp/chromium_sync/css_properties.json5
+          git clone --depth 1 --branch "${CDP_REF}" https://github.com/ChromeDevTools/devtools-protocol.git /tmp/chromium_sync/cdp
+          echo "chromium_css_sha256=$(sha256sum /tmp/chromium_sync/css_properties.json5 | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+          echo "cdp_commit=$(git -C /tmp/chromium_sync/cdp rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Ingest specs with rattle_wasm_opt and diff against checked-in baseline
+        run: |
+          set -euo pipefail
+          BIN="verifier-rust/target/release/rattle_wasm_opt"
+          "$BIN" --ingest-spec css-json5 /tmp/chromium_sync/css_properties.json5 --out /tmp/chromium_sync/generated/chromium-css-invalidation.spec.json
+          "$BIN" --ingest-spec pdl /tmp/chromium_sync/cdp/pdl/browser_protocol.pdl --out /tmp/chromium_sync/generated/chromium-cdp-browser.spec.json
+          "$BIN" --ingest-spec pdl /tmp/chromium_sync/cdp/pdl/js_protocol.pdl --out /tmp/chromium_sync/generated/chromium-cdp-js.spec.json
+
+          {
+            echo "## Chromium Ops Spec Diff"
+            for f in chromium-css-invalidation.spec.json chromium-cdp-browser.spec.json chromium-cdp-js.spec.json; do
+              echo "### $f"
+              echo '```json'
+              "$BIN" --registry-diff "buildop-registry/generated/$f" "/tmp/chromium_sync/generated/$f"
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          "$BIN" --registry-check buildop-registry
+
+      - name: Upload generated snapshot artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chromium-ops-specs
+          path: /tmp/chromium_sync/generated/*.spec.json

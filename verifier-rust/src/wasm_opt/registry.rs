@@ -714,9 +714,20 @@ pub fn diff_built_specs(old_json: &str, new_json: &str) -> Result<String, String
     }
 
     let mut breaking = String::new();
+    let mut removed = String::new();
     let mut lifecycle = String::new();
+    let mut cost_class_changes = String::new();
+    let mut semantic_hash_changes = String::new();
     let mut added = String::new();
     let mut metadata = String::new();
+
+    let mut added_count: usize = 0;
+    let mut removed_count: usize = 0;
+    let mut changed_status_count: usize = 0;
+    let mut changed_cost_class_count: usize = 0;
+    let mut changed_semantic_hash_count: usize = 0;
+    let mut metadata_count: usize = 0;
+
     let push_quoted = |buf: &mut String, prefix: &str, val: &str| {
         if !buf.is_empty() {
             buf.push(',');
@@ -726,43 +737,73 @@ pub fn diff_built_specs(old_json: &str, new_json: &str) -> Result<String, String
         buf.push_str(&json_esc(val));
         buf.push('"');
     };
+    let push_change = |buf: &mut String, id: &str, from: &str, to: &str| {
+        if !buf.is_empty() {
+            buf.push(',');
+        }
+        let _ = write!(
+            buf,
+            "{{\"id\":\"{}\",\"from\":\"{}\",\"to\":\"{}\"}}",
+            json_esc(id),
+            json_esc(from),
+            json_esc(to)
+        );
+    };
 
     for (&id, &nf) in &new_facts {
         match old_facts.get(id) {
-            None => push_quoted(&mut added, "", id),
+            None => {
+                push_quoted(&mut added, "", id);
+                added_count += 1;
+            }
             Some(&of) => {
                 let os = jstr(of, "status").unwrap_or("");
                 let ns = jstr(nf, "status").unwrap_or("");
+                let oc = jstr(of, "cost_class").unwrap_or("");
+                let nc = jstr(nf, "cost_class").unwrap_or("");
                 let oh = jstr(of, "semantic_hash").unwrap_or("");
                 let nh = jstr(nf, "semantic_hash").unwrap_or("");
+
+                let mut any_structured = false;
                 if os != ns {
-                    if !lifecycle.is_empty() {
-                        lifecycle.push(',');
+                    push_change(&mut lifecycle, id, os, ns);
+                    changed_status_count += 1;
+                    any_structured = true;
+                }
+                if oc != nc {
+                    push_change(&mut cost_class_changes, id, oc, nc);
+                    changed_cost_class_count += 1;
+                    any_structured = true;
+                }
+                if !oh.is_empty() && !nh.is_empty() && oh != nh {
+                    push_change(&mut semantic_hash_changes, id, oh, nh);
+                    changed_semantic_hash_count += 1;
+                    if os == ns {
+                        push_quoted(&mut breaking, "", id);
                     }
-                    let _ = write!(
-                        lifecycle,
-                        "{{\"id\":\"{}\",\"from\":\"{}\",\"to\":\"{}\"}}",
-                        json_esc(id),
-                        json_esc(os),
-                        json_esc(ns)
-                    );
-                } else if !oh.is_empty() && !nh.is_empty() && oh != nh {
-                    push_quoted(&mut breaking, "", id);
-                } else if json_val_to_string(of) != json_val_to_string(nf) {
+                    any_structured = true;
+                }
+                if !any_structured && json_val_to_string(of) != json_val_to_string(nf) {
                     push_quoted(&mut metadata, "", id);
+                    metadata_count += 1;
                 }
             }
         }
     }
     for &id in old_facts.keys() {
         if !new_facts.contains_key(id) {
+            push_quoted(&mut removed, "", id);
             push_quoted(&mut breaking, "", id);
+            removed_count += 1;
         }
     }
 
     for (&code, &nr) in &new_rules {
         match old_rules.get(code) {
-            None => push_quoted(&mut added, "rule:", code),
+            None => {
+                push_quoted(&mut added, "rule:", code);
+                added_count += 1;
+            }
             Some(&or) => {
                 let osev = severity_rank(jstr(or, "severity").unwrap_or(""));
                 let nsev = severity_rank(jstr(nr, "severity").unwrap_or(""));
@@ -770,17 +811,20 @@ pub fn diff_built_specs(old_json: &str, new_json: &str) -> Result<String, String
                     push_quoted(&mut breaking, "rule:", code);
                 } else if json_val_to_string(or) != json_val_to_string(nr) {
                     push_quoted(&mut metadata, "rule:", code);
+                    metadata_count += 1;
                 }
             }
         }
     }
     for &code in old_rules.keys() {
         if !new_rules.contains_key(code) {
+            push_quoted(&mut removed, "rule:", code);
             push_quoted(&mut breaking, "rule:", code);
+            removed_count += 1;
         }
     }
 
-    let bump = if !breaking.is_empty() {
+    let bump = if !breaking.is_empty() || changed_cost_class_count > 0 {
         "major"
     } else if !lifecycle.is_empty() || !added.is_empty() {
         "minor"
@@ -791,7 +835,22 @@ pub fn diff_built_specs(old_json: &str, new_json: &str) -> Result<String, String
     };
 
     Ok(format!(
-        "{{\"schema\":\"buildop.diff.v1\",\"recommended_bump\":\"{}\",\"breaking\":[{}],\"lifecycle\":[{}],\"added\":[{}],\"metadata\":[{}]}}\n",
-        bump, breaking, lifecycle, added, metadata
+        "{{\"schema\":\"buildop.diff.v1\",\"recommended_bump\":\"{}\",\"counts\":{{\"old_facts\":{},\"new_facts\":{},\"added\":{},\"removed\":{},\"changed_status\":{},\"changed_cost_class\":{},\"changed_semantic_hash\":{},\"metadata\":{}}},\"breaking\":[{}],\"removed\":[{}],\"lifecycle\":[{}],\"cost_class_changes\":[{}],\"semantic_hash_changes\":[{}],\"added\":[{}],\"metadata\":[{}]}}\n",
+        bump,
+        old_facts.len(),
+        new_facts.len(),
+        added_count,
+        removed_count,
+        changed_status_count,
+        changed_cost_class_count,
+        changed_semantic_hash_count,
+        metadata_count,
+        breaking,
+        removed,
+        lifecycle,
+        cost_class_changes,
+        semantic_hash_changes,
+        added,
+        metadata
     ))
 }

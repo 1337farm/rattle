@@ -3447,3 +3447,23 @@ fn test_wave145_css_blink_extra_fields_shorthands_and_aliases() {
     assert_eq!(by_id("blink.css.cycle_a"), Some("unspecified"));
     assert_eq!(by_id("blink.css.cycle_b"), Some("unspecified"));
 }
+
+#[test]
+fn test_wave146_diff_built_specs_independent_fields() {
+    let old_json = r#"{"facts":[
+        {"id":"blink.css.foo","status":"experimental","cost_class":"paint_invalidation","semantic_hash":"1111111111111111"},
+        {"id":"blink.css.gone","status":"standard","cost_class":"forced_reflow","semantic_hash":"2222222222222222"}
+    ]}"#;
+    let new_json = r#"{"facts":[
+        {"id":"blink.css.foo","status":"standard","cost_class":"compositor_thread","semantic_hash":"3333333333333333"},
+        {"id":"blink.css.added","status":"standard","cost_class":"unspecified","semantic_hash":"4444444444444444"}
+    ]}"#;
+    let diff = super::registry::diff_built_specs(old_json, new_json).expect("diff ok");
+    assert!(diff.contains(r#""recommended_bump":"major""#), "got: {diff}");
+    assert!(diff.contains(r#""added":1"#), "got: {diff}");
+    assert!(diff.contains(r#""removed":1"#), "got: {diff}");
+    assert!(diff.contains(r#""changed_status":1"#), "got: {diff}");
+    assert!(diff.contains(r#""changed_cost_class":1"#), "got: {diff}");
+    assert!(diff.contains(r#""changed_semantic_hash":1"#), "got: {diff}");
+    assert!(diff.contains(r#""cost_class_changes":[{"id":"blink.css.foo","from":"paint_invalidation","to":"compositor_thread"}]"#), "got: {diff}");
+}
