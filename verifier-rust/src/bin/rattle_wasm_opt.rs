@@ -279,6 +279,31 @@ fn main() {
             }
         }
     }
+    if args.first().map(|s| s.as_str()) == Some("--profile-wasm") {
+        let Some(wasm_path) = args.get(1) else {
+            eprintln!("Usage: rattle_wasm_opt --profile-wasm <file.wasm> [--json]");
+            process::exit(2);
+        };
+        let as_json = args.iter().skip(2).any(|a| a == "--json");
+        let bytes = fs::read(wasm_path).unwrap_or_else(|e| {
+            eprintln!("Failed to read {wasm_path}: {e}");
+            process::exit(1);
+        });
+        match rattle_wasm_verifier::wasm_opt::profile::profile_wasm_bytes(&bytes) {
+            Ok(report) => {
+                if as_json {
+                    println!("{}", report.to_json());
+                } else {
+                    print!("{}", report.format_text(wasm_path));
+                }
+                return;
+            }
+            Err(e) => {
+                eprintln!("profile-wasm error: {e}");
+                process::exit(1);
+            }
+        }
+    }
     if args.first().map(|s| s.as_str()) == Some("--antt-insights") {
         if args.len() < 2 {
             eprintln!("Usage: rattle_wasm_opt --antt-insights <dir_or_file> [--json]");
@@ -694,7 +719,7 @@ fn main() {
         [flag, path] if *flag == "--in-place" || *flag == "-i" => (*path, *path),
         [inp, outp] => (*inp, *outp),
         _ => {
-            eprintln!("Usage: rattle_wasm_opt [--slots <manifest>] <input.wasm> <output.wasm> [--work-op-json] | --in-place <file.wasm> | --verify-rsab <file.wasm> | --buildop <dir_or_file> [--json] | --registry-check <dir> | --registry-build <dir> [--profile <name>] [--out <file>] | --registry-diff <old.json> <new.json> | --ingest-spec <idl|css-json5|pdl> <path> [--out <file>] | --analyze-web <file.html> [--json] | --analyze-project <dir> [--json] | --profile-cdp <index.html> [--calibrate-model] [--json <out.json>] | --check-browser-workop <base.json> <cand.json> | --check-platform-workop <base.json> <cand.json>");
+            eprintln!("Usage: rattle_wasm_opt [--slots <manifest>] <input.wasm> <output.wasm> [--work-op-json] | --in-place <file.wasm> | --verify-rsab <file.wasm> | --buildop <dir_or_file> [--json] | --registry-check <dir> | --registry-build <dir> [--profile <name>] [--out <file>] | --registry-diff <old.json> <new.json> | --ingest-spec <idl|css-json5|pdl> <path> [--out <file>] | --analyze-web <file.html> [--json] | --analyze-project <dir> [--json] | --profile-cdp <index.html> [--calibrate-model] [--json <out.json>] | --check-browser-workop <base.json> <cand.json> | --check-platform-workop <base.json> <cand.json> | --profile-wasm <file.wasm> [--json]");
             process::exit(2);
         }
     };
