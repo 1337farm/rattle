@@ -3279,3 +3279,88 @@ fn regression_if_clamp_to_select_rules_and_guards() {
     assert!(!if_clamp_to_select_pass(&mut bad_local, &mut rep_bl));
     assert_eq!(rep_bl.if_clamps_to_select, 0);
 }
+
+#[test]
+fn test_js_es6_const_arrow_recursion_and_mutual_recursion() {
+    let mut rep_dir = super::build_op::BuildOpReport::default();
+    let js_dir = r#"
+        const walk = (n) => {
+            if (n > 0) { walk(n - 1); }
+        };
+        const helper = function(x) {
+            return x > 0 ? helper(x - 1) : 0;
+        };
+        const deferred = () => {
+            el.addEventListener("click", () => { deferred(); });
+        };
+    "#;
+    super::build_op::analyze_js_build_op(js_dir, "es6_dir.js", &mut rep_dir);
+    assert_eq!(rep_dir.summary.js_funcs, 3);
+    assert_eq!(
+        rep_dir.summary.js_direct_recursion, 2,
+        "const arrow + const function expression recursion must both be detected, while deferred listener must not"
+    );
+
+    let mut rep_mut = super::build_op::BuildOpReport::default();
+    let js_mut = r#"
+        const ping = (n) => n > 0 ? pong(n - 1) : 0;
+        const pong = (n) => n > 0 ? ping(n - 1) : 0;
+    "#;
+    super::build_op::analyze_js_build_op(js_mut, "es6_mut.js", &mut rep_mut);
+    assert_eq!(rep_mut.summary.js_mutual_recursion_sccs, 1);
+}
+
+#[test]
+fn test_js_closure_scoped_loop_depth_and_dom_alloc() {
+    let mut rep_def = super::build_op::BuildOpReport::default();
+    let js_def = r#"
+        for (let i = 0; i < btns.length; i++) {
+            btns[i].addEventListener("click", () => {
+                const r = el.getBoundingClientRect();
+                const d = document.createElement("div");
+                for (let a = 0; a < 2; a++) {
+                    for (let b = 0; b < 2; b++) {
+                        for (let c = 0; c < 2; c++) {
+                            sum += r.width + a + b + c;
+                        }
+                    }
+                }
+            });
+        }
+    "#;
+    super::build_op::analyze_js_build_op(js_def, "deferred_in_loop.js", &mut rep_def);
+    assert_eq!(rep_def.summary.js_reflow_in_loops, 0, "deferred click handler must not inherit registration loop depth");
+    assert_eq!(rep_def.summary.js_dom_alloc_in_loops, 0, "deferred click handler must not count as DOM alloc in loop");
+    assert_eq!(rep_def.summary.js_max_loop_depth, 3, "inner 3-deep loop inside deferred handler must not add outer loop depth");
+
+    let mut rep_sync = super::build_op::BuildOpReport::default();
+    let js_sync = r#"
+        for (let i = 0; i < rows.length; i++) {
+            rows[i].cells.forEach(() => {
+                const d = document.createElement("span");
+                const r = d.getBoundingClientRect();
+            });
+        }
+    "#;
+    super::build_op::analyze_js_build_op(js_sync, "sync_in_loop.js", &mut rep_sync);
+    assert_eq!(rep_sync.summary.js_dom_alloc_in_loops, 1, "synchronous forEach inside loop must still flag DOM alloc");
+    assert_eq!(rep_sync.summary.js_reflow_in_loops, 1, "synchronous forEach inside loop must still flag forced reflow");
+}
+
+#[test]
+fn test_js_method_call_same_name_not_direct_recursion() {
+    let mut rep = super::build_op::BuildOpReport::default();
+    let js = r#"
+        const stop = (rel) => {
+            for (const o of oscs) {
+                o.stop(rel);
+                o?.stop(rel);
+            }
+        };
+    "#;
+    super::build_op::analyze_js_build_op(js, "method_stop.js", &mut rep);
+    assert_eq!(
+        rep.summary.js_direct_recursion, 0,
+        "member calls like o.stop() / o?.stop() must not collide with free function stop()"
+    );
+}

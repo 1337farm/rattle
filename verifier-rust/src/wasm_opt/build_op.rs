@@ -1220,6 +1220,14 @@ fn match_js_fn_expr(bb: &[u8], start: usize, end: usize) -> Option<(usize, usize
     None
 }
 
+fn is_member_callee(bb: &[u8], ident_start: usize) -> bool {
+    let mut k = ident_start;
+    while k > 0 && bb[k - 1].is_ascii_whitespace() {
+        k -= 1;
+    }
+    k > 0 && bb[k - 1] == b'.'
+}
+
 fn is_invoked_next(bb: &[u8], after: usize, end: usize) -> bool {
     let k = skip_ws_bytes(bb, after, end);
     k < end && bb[k] == b'('
@@ -1283,8 +1291,10 @@ fn scan_sync_js_call_edges(
                     continue;
                 }
                 if look < rend && bb[look] == b'(' {
-                    if let Some(&v) = name_to_id.get(tok) {
-                        edges.insert(v);
+                    if !is_member_callee(bb, s) {
+                        if let Some(&v) = name_to_id.get(tok) {
+                            edges.insert(v);
+                        }
                     }
                     if is_sync_js_hof(tok) {
                         if let Some(cend) = find_matching_delim(&bb[..rend], look, b'(', b')') {
@@ -1343,26 +1353,27 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
         });
     }
 
-    // 2. Collect top-level & nested `function name(...) { ... }` definitions for call-graph Tarjan SCC
+    // 2. Collect JS function definitions (`function name(...)`, `const/let/var name = (...) => ...`,
+    //    and `const/let/var name = function(...) { ... }`) for call-graph Tarjan SCC.
     let mut fn_names: Vec<&str> = Vec::new();
     let mut fn_bodies: Vec<(usize, usize)> = Vec::new();
     let mut name_to_id: BTreeMap<&str, usize> = BTreeMap::new();
 
     let mut i = 0usize;
-    while i + 9 < b.len() {
-        if &b[i..i + 8] == b"function"
-            && (i == 0 || !is_ident_b(b[i - 1]))
-            && !is_ident_b(b[i + 8])
-        {
-            let mut k = i + 8;
-            while k < b.len() && b[k].is_ascii_whitespace() {
-                k += 1;
-            }
+    while i < b.len() {
+        if !is_ident_b(b[i]) {
+            i += 1;
+            continue;
+        }
+        let s = i;
+        while i < b.len() && is_ident_b(b[i]) {
+            i += 1;
+        }
+        let kw = &clean[s..i];
+        if kw == "function" {
+            let mut k = skip_ws_bytes(b, i, b.len());
             if k < b.len() && b[k] == b'*' {
-                k += 1;
-                while k < b.len() && b[k].is_ascii_whitespace() {
-                    k += 1;
-                }
+                k = skip_ws_bytes(b, k + 1, b.len());
             }
             let nstart = k;
             while k < b.len() && is_ident_b(b[k]) {
@@ -1370,15 +1381,10 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
             }
             if k > nstart {
                 let name = &clean[nstart..k];
-                while k < b.len() && b[k].is_ascii_whitespace() {
-                    k += 1;
-                }
+                k = skip_ws_bytes(b, k, b.len());
                 if k < b.len() && b[k] == b'(' {
                     if let Some(p_end) = find_matching_delim(b, k, b'(', b')') {
-                        let mut bstart = p_end + 1;
-                        while bstart < b.len() && b[bstart].is_ascii_whitespace() {
-                            bstart += 1;
-                        }
+                        let bstart = skip_ws_bytes(b, p_end + 1, b.len());
                         if bstart < b.len() && b[bstart] == b'{' {
                             if let Some(bend) = find_matching_delim(b, bstart, b'{', b'}') {
                                 if !name_to_id.contains_key(name) {
@@ -1392,9 +1398,26 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
                     }
                 }
             }
-            i += 8;
-        } else {
-            i += 1;
+        } else if matches!(kw, "const" | "let" | "var") {
+            let nstart = skip_ws_bytes(b, i, b.len());
+            let mut nend = nstart;
+            while nend < b.len() && is_ident_b(b[nend]) {
+                nend += 1;
+            }
+            if nend > nstart {
+                let eq = skip_ws_bytes(b, nend, b.len());
+                if eq < b.len() && b[eq] == b'=' && (eq + 1 >= b.len() || b[eq + 1] != b'=') {
+                    if let Some((bs, be, _)) = match_js_fn_expr(b, eq + 1, b.len()) {
+                        let name = &clean[nstart..nend];
+                        if !name_to_id.contains_key(name) {
+                            let id = fn_names.len();
+                            name_to_id.insert(name, id);
+                            fn_names.push(name);
+                            fn_bodies.push((bs, be));
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1433,14 +1456,118 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
         }
     }
 
-    // 3. Lexical loop-nesting, unbounded loops, forced reflow in loops & DOM alloc in loops
-    let mut brace_is_loop: Vec<bool> = Vec::with_capacity(32);
+    // 3. Closure-aware lexical loop-nesting, unbounded loops, forced reflow & DOM alloc in loops.
+    //    Deferred `function` / arrow closures suspend the enclosing `loop_depth` so callbacks
+    //    registered inside a loop (e.g. `el.addEventListener("click", () => ...)`) do not inherit
+    //    the registration loop's depth. Synchronous HOF callbacks (`forEach`, `map`, etc.) keep it.
+    enum JsBraceScope {
+        Normal,
+        Loop,
+        DeferredFn(u64),
+    }
+    let mut brace_scopes: Vec<JsBraceScope> = Vec::with_capacity(32);
+    let mut deferred_braces: BTreeSet<usize> = BTreeSet::new();
+    let mut sync_braces: BTreeSet<usize> = BTreeSet::new();
     let mut loop_depth = 0u64;
     let mut file_max_loop_depth = 0u64;
     let mut pending_loop_brace = false;
     let mut line = 1u64;
     let mut reflow_in_loops = 0u64;
     let mut dom_alloc_in_loops = 0u64;
+
+    // Pre-mark opening `{` positions of deferred function / arrow bodies.
+    let mut mp = 0usize;
+    while mp < b.len() {
+        if b[mp] == b'(' {
+            if let Some(pend) = find_matching_delim(b, mp, b'(', b')') {
+                let after = skip_ws_bytes(b, pend + 1, b.len());
+                if after + 1 < b.len() && b[after] == b'=' && b[after + 1] == b'>' {
+                    let bs = skip_ws_bytes(b, after + 2, b.len());
+                    if bs < b.len() && b[bs] == b'{' {
+                        if let Some(bend) = find_matching_delim(b, bs, b'{', b'}') {
+                            if !is_invoked_next(b, bend + 1, b.len()) {
+                                deferred_braces.insert(bs);
+                            }
+                        }
+                    }
+                }
+            }
+            mp += 1;
+            continue;
+        }
+        if is_ident_b(b[mp]) {
+            let ms = mp;
+            while mp < b.len() && is_ident_b(b[mp]) {
+                mp += 1;
+            }
+            let tok = &clean[ms..mp];
+            if tok == "function" {
+                let mut k = skip_ws_bytes(b, mp, b.len());
+                if k < b.len() && b[k] == b'*' {
+                    k = skip_ws_bytes(b, k + 1, b.len());
+                }
+                while k < b.len() && is_ident_b(b[k]) {
+                    k += 1;
+                }
+                k = skip_ws_bytes(b, k, b.len());
+                if k < b.len() && b[k] == b'(' {
+                    if let Some(pend) = find_matching_delim(b, k, b'(', b')') {
+                        let bs = skip_ws_bytes(b, pend + 1, b.len());
+                        if bs < b.len() && b[bs] == b'{' {
+                            if let Some(bend) = find_matching_delim(b, bs, b'{', b'}') {
+                                if !is_invoked_next(b, bend + 1, b.len()) {
+                                    deferred_braces.insert(bs);
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if is_sync_js_hof(tok) {
+                let look = skip_ws_bytes(b, mp, b.len());
+                if look < b.len() && b[look] == b'(' {
+                    if let Some(cend) = find_matching_delim(b, look, b'(', b')') {
+                        // Direct callback arg of a synchronous HOF runs synchronously — keep loop_depth.
+                        let mut astart = look + 1;
+                        let (mut pd, mut bd, mut cd) = (0usize, 0usize, 0usize);
+                        let mut k = astart;
+                        while k <= cend {
+                            let at_sep = k == cend
+                                || (b[k] == b',' && pd == 0 && bd == 0 && cd == 0);
+                            if at_sep {
+                                if let Some((bs, _, _)) = match_js_fn_expr(b, astart, k) {
+                                    if bs > 0 && bs - 1 < b.len() && b[bs - 1] == b'{' {
+                                        sync_braces.insert(bs - 1);
+                                    }
+                                }
+                                astart = k + 1;
+                            } else {
+                                match b[k] {
+                                    b'(' => pd += 1,
+                                    b')' => pd = pd.saturating_sub(1),
+                                    b'[' => bd += 1,
+                                    b']' => bd = bd.saturating_sub(1),
+                                    b'{' => cd += 1,
+                                    b'}' => cd = cd.saturating_sub(1),
+                                    _ => {}
+                                }
+                            }
+                            k += 1;
+                        }
+                    }
+                }
+            } else {
+                let look = skip_ws_bytes(b, mp, b.len());
+                if look + 1 < b.len() && b[look] == b'=' && b[look + 1] == b'>' {
+                    let bs = skip_ws_bytes(b, look + 2, b.len());
+                    if bs < b.len() && b[bs] == b'{' {
+                        deferred_braces.insert(bs);
+                    }
+                }
+            }
+            continue;
+        }
+        mp += 1;
+    }
 
     let mut pos = 0usize;
     while pos < b.len() {
@@ -1470,8 +1597,12 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
             continue;
         }
         if c == b'{' {
-            brace_is_loop.push(pending_loop_brace);
-            if pending_loop_brace {
+            if deferred_braces.contains(&pos) && !sync_braces.contains(&pos) {
+                brace_scopes.push(JsBraceScope::DeferredFn(loop_depth));
+                loop_depth = 0;
+                pending_loop_brace = false;
+            } else if pending_loop_brace {
+                brace_scopes.push(JsBraceScope::Loop);
                 loop_depth += 1;
                 if loop_depth > file_max_loop_depth {
                     file_max_loop_depth = loop_depth;
@@ -1480,14 +1611,18 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
                     report.summary.js_max_loop_depth = loop_depth;
                 }
                 pending_loop_brace = false;
+            } else {
+                brace_scopes.push(JsBraceScope::Normal);
             }
             pos += 1;
             continue;
         }
         if c == b'}' {
-            if let Some(was_loop) = brace_is_loop.pop() {
-                if was_loop {
-                    loop_depth = loop_depth.saturating_sub(1);
+            if let Some(scope) = brace_scopes.pop() {
+                match scope {
+                    JsBraceScope::Loop => loop_depth = loop_depth.saturating_sub(1),
+                    JsBraceScope::DeferredFn(saved) => loop_depth = saved,
+                    JsBraceScope::Normal => {}
                 }
             }
             pos += 1;
