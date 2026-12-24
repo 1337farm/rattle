@@ -172,7 +172,7 @@ pub fn analyze_antt_path(root: &Path) -> Result<AnTTProjectReport, String> {
             .ok()
             .filter(|r| !r.as_os_str().is_empty())
             .unwrap_or(f.as_path());
-        let st = analyze_antt_source(rel.display().to_string(), &txt);
+        let st = analyze_antt_rel(rel, &txt);
 
         report.total_files += 1;
         report.total_lines += st.total_lines;
@@ -351,4 +351,8 @@ bound_ok d h = omega
             assert!(json.contains("\"schema\":\"rattle.antt_insights.v1\""));
         }
     }
+}
+
+fn analyze_antt_rel(rel: &Path, txt: &str) -> AnTTModuleStats {
+    analyze_antt_source(rel.display().to_string(), txt)
 }
