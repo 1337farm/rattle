@@ -204,10 +204,13 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
         // 4c2. BytecodeOpt.antt::if_eqz_swap_zero / if_eqz_swap_nonzero:
         //      `i32.eqz; if(bt) A else B end` -> `if(bt) B else A end`
         if i + 1 < n {
-            if let (Insn::Simple(0x45), Insn::Block(0x04, bt)) = (&insns[i], &insns[i + 1]) {
+            if matches!((&insns[i], &insns[i + 1]), (Insn::Simple(0x45), Insn::Block(0x04, _))) {
                 if let Some((Some(else_pos), end_pos)) = find_if_bounds(insns, i + 1) {
-                    out.push(Insn::Block(0x04, bt.clone()));
                     out.extend_from_slice(&insns[(else_pos + 1)..end_pos]);
+                    // Insert header right before the arm we just copied
+                    let hdr_pos = out.len() - (end_pos - (else_pos + 1));
+                    let bt_moved = match &mut insns[i + 1] { Insn::Block(0x04, v) => std::mem::take(v), _ => Vec::new() };
+                    out.insert(hdr_pos, Insn::Block(0x04, bt_moved));
                     out.push(Insn::Simple(0x05));
                     out.extend_from_slice(&insns[(i + 2)..else_pos]);
                     out.push(Insn::Simple(0x0B));
@@ -237,8 +240,10 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
                             }
                         };
                         if arm_targets_enclosing_if(arm) {
-                            out.push(Insn::Block(0x02, bt.clone()));
+                            let hdr_pos = out.len();
                             out.extend_from_slice(arm);
+                            let bt_moved = match &mut insns[i + 1] { Insn::Block(0x04, v) => std::mem::take(v), _ => Vec::new() };
+                            out.insert(hdr_pos, Insn::Block(0x02, bt_moved));
                             out.push(Insn::Simple(0x0B));
                         } else {
                             push_unwrapped_arm(arm, &mut out);
@@ -310,7 +315,8 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
             && matches!(insns[i + 3], Insn::Simple(0x1B))
         {
             if let Insn::I32Const(c) = insns[i + 2] {
-                out.push(if c != 0 { insns[i].clone() } else { insns[i + 1].clone() });
+                let pick = if c != 0 { i } else { i + 1 };
+                out.push(std::mem::replace(&mut insns[pick], Insn::Simple(0x01)));
                 report.select_folds += 1;
                 changed = true;
                 i += 4;
@@ -324,7 +330,7 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
             && matches!(insns[i + 1], Insn::Simple(0x45))
             && matches!(insns[i + 2], Insn::Block(0x04, _) | Insn::U32(0x0D, _))
         {
-            out.push(insns[i + 2].clone());
+            out.push(std::mem::replace(&mut insns[i + 2], Insn::Simple(0x01)));
             report.branch_cond_opts += 1;
             changed = true;
             i += 3;
@@ -337,7 +343,7 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
             && matches!(insns[i + 1], Insn::Simple(0x47))
             && matches!(insns[i + 2], Insn::Block(0x04, _) | Insn::U32(0x0D, _))
         {
-            out.push(insns[i + 2].clone());
+            out.push(std::mem::replace(&mut insns[i + 2], Insn::Simple(0x01)));
             report.branch_cond_opts += 1;
             changed = true;
             i += 3;
@@ -927,7 +933,7 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
                 && insns[i] == insns[i + 1]
                 && matches!(insns[i + 2], Insn::U32(0x20, _) | Insn::I32Const(_))
             {
-                out.push(insns[i].clone());
+                out.push(std::mem::replace(&mut insns[i], Insn::Simple(0x01)));
                 report.select_folds += 1;
                 changed = true;
                 i += 4;
@@ -942,9 +948,9 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
             && insns[i + 1].is_pure_push()
             && insns[i + 2].is_pure_push()
         {
-            out.push(insns[i + 1].clone());
-            out.push(insns[i].clone());
-            out.push(insns[i + 2].clone());
+            out.push(std::mem::replace(&mut insns[i + 1], Insn::Simple(0x01)));
+            out.push(std::mem::replace(&mut insns[i], Insn::Simple(0x01)));
+            out.push(std::mem::replace(&mut insns[i + 2], Insn::Simple(0x01)));
             out.push(Insn::Simple(0x1B));
             report.select_folds += 1;
             changed = true;
@@ -1313,7 +1319,7 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
             insns[i],
             Insn::Simple(0x00 | 0x0F) | Insn::U32(0x0C, _) | Insn::BrTable(_, _)
         ) {
-            out.push(insns[i].clone());
+            out.push(std::mem::replace(&mut insns[i], Insn::Simple(0x01)));
             i += 1;
             let mut depth = 0usize;
             while i < n {
@@ -1344,7 +1350,7 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
             continue;
         }
 
-        out.push(insns[i].clone());
+        out.push(std::mem::replace(&mut insns[i], Insn::Simple(0x01)));
         i += 1;
     }
 
@@ -1959,7 +1965,7 @@ pub(super) fn simd_rewrite_pass(insns: &mut Vec<Insn>, report: &mut OptReport) -
             }
         }
 
-        out.push(insns[i].clone());
+        out.push(std::mem::replace(&mut insns[i], Insn::Simple(0x01)));
         i += 1;
     }
 
