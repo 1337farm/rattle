@@ -4153,3 +4153,32 @@ fn test_mask_non_code_lexer_raw_strings_nested_comments_chars_and_js_regex() {
     assert!(!m_js.contains("{b}"), "regex literal after return must be masked");
     assert!(m_js.contains("obj.return / 2;"), "division after member `.return` must NOT be masked as regex");
 }
+
+#[test]
+fn test_node_sync_io_remediation_and_cloned_non_copy_guard() {
+    use super::build_op::BuildOpReport;
+    use super::build_op_ext::scan_js_extra_facts;
+    use super::fix_plan::scan_rust_fix_plan_source;
+
+    // 1. spawnSync / execSync suggest child_process rather than fs/promises
+    let mut rep = BuildOpReport::default();
+    scan_js_extra_facts("const r = spawnSync('ls'); const d = readFileSync('x');", "t.mjs", &mut rep);
+    let spawn_diag = rep.diagnostics.iter().find(|d| d.measured == "api=spawnSync").expect("spawnSync diag");
+    let read_diag = rep.diagnostics.iter().find(|d| d.measured == "api=readFileSync").expect("readFileSync diag");
+    assert!(spawn_diag.remediation.contains("child_process"), "got: {}", spawn_diag.remediation);
+    assert!(read_diag.remediation.contains("fs/promises"), "got: {}", read_diag.remediation);
+
+    // 2. cloned_to_copied skips obvious std non-Copy annotations while keeping Copy candidates
+    let rs = concat!(
+        "fn f(m: &std::collections::HashMap<String, u32>, nums: &[u32]) {\n",
+        "    let a: Vec<String> = m.keys().cloned().collect();\n",
+        "    let b: Vec<u32> = nums.iter().cloned().collect();\n",
+        "    let _ = (a, b);\n",
+        "}\n",
+    );
+    let mut loop_lines = Vec::new();
+    let mut edits = Vec::new();
+    scan_rust_fix_plan_source(rs, "sample.rs", &mut loop_lines, &mut edits);
+    assert_eq!(edits.len(), 1, "expected only u32 cloned_to_copied, got: {:?}", edits.iter().map(|e| e.line).collect::<Vec<_>>());
+    assert_eq!(edits[0].line, 3);
+}

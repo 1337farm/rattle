@@ -593,8 +593,12 @@ pub fn scan_js_extra_facts(masked: &str, label: &str, report: &mut BuildOpReport
             report.summary.node_sync_io += 1;
             let mut measured = String::with_capacity(sym.len() + 8);
             let _ = write!(measured, "api={sym}");
-            let mut remediation = String::with_capacity(sym.len() + 104);
-            let _ = write!(remediation, "Replace synchronous `{sym}` with async fs/promises or worker-thread I/O to avoid blocking the Node.js event loop.");
+            let mut remediation = String::with_capacity(sym.len() + 128);
+            if *sym == "execSync" || *sym == "spawnSync" {
+                let _ = write!(remediation, "Replace synchronous `{sym}` with async child_process (`spawn`/`execFile`) or worker-thread execution to avoid blocking the Node.js event loop.");
+            } else {
+                let _ = write!(remediation, "Replace synchronous `{sym}` with async fs/promises or worker-thread I/O to avoid blocking the Node.js event loop.");
+            }
             report.push_diag(BuildOpDiagnostic {
                 code: "NODE_SYNC_IO",
                 severity: BuildOpSeverity::Warn,

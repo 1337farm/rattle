@@ -432,6 +432,21 @@ fn mark_loop_lines(masked: &str, out: &mut Vec<bool>) {
     }
 }
 
+fn is_obviously_non_copy_cloned_line(mline: &str) -> bool {
+    const NON_COPY_MARKERS: &[&str] = &[
+        "Vec<String>",
+        "Vec<Vec<",
+        "Option<String>",
+        "Result<String",
+        ": String =",
+        ": HashMap<",
+        ": BTreeMap<",
+        ": HashSet<",
+        ": BTreeSet<",
+    ];
+    NON_COPY_MARKERS.iter().any(|m| mline.contains(m))
+}
+
 fn scan_line_patterns(
     src: &str,
     masked: &str,
@@ -459,7 +474,9 @@ fn scan_line_patterns(
         if !skip_cold {
             // Rule A: `.cloned()` -> `.copied()` (rustc_gated) — find all sites on line
             let mut coff = 0usize;
-            while let Some(rel) = mline[coff..].find(".cloned()") {
+            let skip_cloned = is_obviously_non_copy_cloned_line(mline);
+            while !skip_cloned && mline[coff..].contains(".cloned()") {
+                let Some(rel) = mline[coff..].find(".cloned()") else { break; };
                 let s = byte_off + coff + rel;
                 push_line_edit(
                     src,
