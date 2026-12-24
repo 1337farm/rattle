@@ -57,12 +57,21 @@ jobs:
             -o /tmp/chromium_sync/at_rule_names.json5
           curl -fsSL "https://raw.githubusercontent.com/w3c/webref/curated/ed/css.json" \
             -o /tmp/chromium_sync/webref_css.json
+          curl -fsSL "https://raw.githubusercontent.com/WebKit/WebKit/main/Source/WebCore/css/CSSProperties.json" \
+            -o /tmp/chromium_sync/webkit_css_properties.json
+          curl -fsSL "https://raw.githubusercontent.com/mozilla-firefox/firefox/main/servo/components/style/properties/longhands.toml" \
+            -o /tmp/chromium_sync/gecko_longhands.toml
+          curl -fsSL "https://raw.githubusercontent.com/mozilla-firefox/firefox/main/servo/components/style/properties/shorthands.toml" \
+            -o /tmp/chromium_sync/gecko_shorthands.toml
           git clone --depth 1 --branch "${CDP_REF}" https://github.com/ChromeDevTools/devtools-protocol.git /tmp/chromium_sync/cdp
 
           CSS_SHA=$(sha256sum /tmp/chromium_sync/css_properties.json5 | awk '{print $1}')
           EXTRA_SHA=$(sha256sum /tmp/chromium_sync/computed_style_extra_fields.json5 | awk '{print $1}')
           AT_RULE_SHA=$(sha256sum /tmp/chromium_sync/at_rule_names.json5 | awk '{print $1}')
           WEBREF_SHA=$(sha256sum /tmp/chromium_sync/webref_css.json | awk '{print $1}')
+          WEBKIT_SHA=$(sha256sum /tmp/chromium_sync/webkit_css_properties.json | awk '{print $1}')
+          GECKO_L_SHA=$(sha256sum /tmp/chromium_sync/gecko_longhands.toml | awk '{print $1}')
+          GECKO_S_SHA=$(sha256sum /tmp/chromium_sync/gecko_shorthands.toml | awk '{print $1}')
           CDP_SHA=$(git -C /tmp/chromium_sync/cdp rev-parse HEAD)
 
           {
@@ -70,6 +79,9 @@ jobs:
             echo "extra_fields_sha256=${EXTRA_SHA}"
             echo "at_rule_sha256=${AT_RULE_SHA}"
             echo "webref_sha256=${WEBREF_SHA}"
+            echo "webkit_sha256=${WEBKIT_SHA}"
+            echo "gecko_longhands_sha256=${GECKO_L_SHA}"
+            echo "gecko_shorthands_sha256=${GECKO_S_SHA}"
             echo "cdp_commit=${CDP_SHA}"
           } >> "$GITHUB_OUTPUT"
 
@@ -89,13 +101,16 @@ jobs:
           "$BIN" --ingest-spec css-json5 /tmp/chromium_sync/css_properties.json5 --out /tmp/chromium_sync/generated/chromium-css-invalidation.spec.json
           "$BIN" --ingest-spec at-rule-names /tmp/chromium_sync/at_rule_names.json5 --out /tmp/chromium_sync/generated/blink-at-rule-descriptors.spec.json
           "$BIN" --ingest-spec webref-css /tmp/chromium_sync/webref_css.json --out /tmp/chromium_sync/generated/w3c-webref-css.spec.json
+          "$BIN" --ingest-spec webkit-css /tmp/chromium_sync/webkit_css_properties.json --out /tmp/chromium_sync/generated/webkit-css.spec.json
+          "$BIN" --ingest-spec gecko-stylo-toml /tmp/chromium_sync/gecko_longhands.toml --out /tmp/chromium_sync/generated/gecko-longhands.spec.json
+          "$BIN" --ingest-spec gecko-stylo-toml /tmp/chromium_sync/gecko_shorthands.toml --out /tmp/chromium_sync/generated/gecko-shorthands.spec.json
           "$BIN" --ingest-spec pdl /tmp/chromium_sync/cdp/pdl/browser_protocol.pdl --out /tmp/chromium_sync/generated/chromium-cdp-browser.spec.json
           "$BIN" --ingest-spec pdl /tmp/chromium_sync/cdp/pdl/js_protocol.pdl --out /tmp/chromium_sync/generated/chromium-cdp-js.spec.json
 
           HAS_DIFF=0
           {
-            echo "## Chromium Ops Spec Diff"
-            for f in chromium-css-invalidation.spec.json blink-at-rule-descriptors.spec.json w3c-webref-css.spec.json chromium-cdp-browser.spec.json chromium-cdp-js.spec.json; do
+            echo "## Chromium & Cross-Engine CSS Ops Spec Diff"
+            for f in chromium-css-invalidation.spec.json blink-at-rule-descriptors.spec.json w3c-webref-css.spec.json webkit-css.spec.json gecko-longhands.spec.json gecko-shorthands.spec.json chromium-cdp-browser.spec.json chromium-cdp-js.spec.json; do
               echo "### $f"
               echo '```json'
               if ! "$BIN" --registry-diff "buildop-registry/generated/$f" "/tmp/chromium_sync/generated/$f" --fail-on-diff; then

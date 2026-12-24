@@ -1,0 +1,301 @@
+{
+  "schema": "buildop.cross_engine_invalidation_audit.v1",
+  "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+  "attribution_url": "https://github.com/1337farm/licensing",
+  "captured_at": "2026-12-24",
+  "counts": {
+    "shared_properties": 489,
+    "compared_both_classified": 404,
+    "agree": 347,
+    "disagree": 57,
+    "gecko_unspecified": 85,
+    "agreement_pct": 85.89
+  },
+  "disagreements": [
+    {
+      "property": "anchor_name",
+      "blink": "forced_reflow",
+      "gecko": "no_visual_diff"
+    },
+    {
+      "property": "anchor_scope",
+      "blink": "forced_reflow",
+      "gecko": "no_visual_diff"
+    },
+    {
+      "property": "appearance",
+      "blink": "forced_reflow",
+      "gecko": "paint_invalidation"
+    },
+    {
+      "property": "backdrop_filter",
+      "blink": "compositor_thread",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "backface_visibility",
+      "blink": "compositor_thread",
+      "gecko": "paint_invalidation"
+    },
+    {
+      "property": "background_color",
+      "blink": "compositor_thread",
+      "gecko": "paint_invalidation"
+    },
+    {
+      "property": "box_shadow",
+      "blink": "paint_invalidation",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "clip",
+      "blink": "paint_invalidation",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "clip_path",
+      "blink": "compositor_thread",
+      "gecko": "paint_invalidation"
+    },
+    {
+      "property": "column_rule_color",
+      "blink": "forced_reflow",
+      "gecko": "paint_invalidation"
+    },
+    {
+      "property": "column_rule_style",
+      "blink": "forced_reflow",
+      "gecko": "paint_invalidation"
+    },
+    {
+      "property": "cursor",
+      "blink": "no_visual_diff",
+      "gecko": "paint_invalidation"
+    },
+    {
+      "property": "empty_cells",
+      "blink": "forced_reflow",
+      "gecko": "paint_invalidation"
+    },
+    {
+      "property": "filter",
+      "blink": "compositor_thread",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "interactivity",
+      "blink": "no_visual_diff",
+      "gecko": "paint_invalidation"
+    },
+    {
+      "property": "math_depth",
+      "blink": "forced_reflow",
+      "gecko": "no_visual_diff"
+    },
+    {
+      "property": "object_fit",
+      "blink": "paint_invalidation",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "object_position",
+      "blink": "paint_invalidation",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "offset_anchor",
+      "blink": "compositor_thread",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "offset_distance",
+      "blink": "compositor_thread",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "offset_path",
+      "blink": "compositor_thread",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "offset_position",
+      "blink": "compositor_thread",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "offset_rotate",
+      "blink": "compositor_thread",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "opacity",
+      "blink": "compositor_thread",
+      "gecko": "paint_invalidation"
+    },
+    {
+      "property": "outline_offset",
+      "blink": "paint_invalidation",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "outline_style",
+      "blink": "paint_invalidation",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "outline_width",
+      "blink": "paint_invalidation",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "page_orientation",
+      "blink": "descriptor_only",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "perspective",
+      "blink": "compositor_thread",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "perspective_origin",
+      "blink": "compositor_thread",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "resize",
+      "blink": "paint_invalidation",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "rotate",
+      "blink": "compositor_thread",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "scale",
+      "blink": "compositor_thread",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "scroll_snap_align",
+      "blink": "forced_reflow",
+      "gecko": "paint_invalidation"
+    },
+    {
+      "property": "scroll_snap_stop",
+      "blink": "no_visual_diff",
+      "gecko": "paint_invalidation"
+    },
+    {
+      "property": "scroll_snap_type",
+      "blink": "no_visual_diff",
+      "gecko": "paint_invalidation"
+    },
+    {
+      "property": "scrollbar_color",
+      "blink": "forced_reflow",
+      "gecko": "paint_invalidation"
+    },
+    {
+      "property": "shape_outside",
+      "blink": "paint_invalidation",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "size",
+      "blink": "descriptor_only",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "stroke",
+      "blink": "forced_reflow",
+      "gecko": "paint_invalidation"
+    },
+    {
+      "property": "stroke_dasharray",
+      "blink": "forced_reflow",
+      "gecko": "paint_invalidation"
+    },
+    {
+      "property": "text_decoration_inset",
+      "blink": "paint_invalidation",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "text_decoration_line",
+      "blink": "paint_invalidation",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "text_decoration_skip_ink",
+      "blink": "paint_invalidation",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "text_decoration_style",
+      "blink": "paint_invalidation",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "text_decoration_thickness",
+      "blink": "paint_invalidation",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "text_overflow",
+      "blink": "forced_reflow",
+      "gecko": "paint_invalidation"
+    },
+    {
+      "property": "text_underline_offset",
+      "blink": "paint_invalidation",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "text_underline_position",
+      "blink": "paint_invalidation",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "transform",
+      "blink": "compositor_thread",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "transform_box",
+      "blink": "compositor_thread",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "transform_origin",
+      "blink": "compositor_thread",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "transform_style",
+      "blink": "compositor_thread",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "translate",
+      "blink": "compositor_thread",
+      "gecko": "forced_reflow"
+    },
+    {
+      "property": "user_select",
+      "blink": "paint_invalidation",
+      "gecko": "no_visual_diff"
+    },
+    {
+      "property": "view_transition_name",
+      "blink": "compositor_thread",
+      "gecko": "no_visual_diff"
+    },
+    {
+      "property": "will_change",
+      "blink": "compositor_thread",
+      "gecko": "forced_reflow"
+    }
+  ]
+}

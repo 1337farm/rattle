@@ -107,6 +107,17 @@
       "raw_sha256": "7323abed86d6c25c7a08bb6f02579eded3b60e12c0fd5d6cc9a6f961bbb747b2",
       "output_sha256": "7228dab0f2c244d54464804d31fd0a1f0053ec41844bb94e44d7de1c507829cb",
       "fact_count": 94
+    },
+    "cross-engine-invalidation-audit.json": {
+      "output_sha256": "bb03044633ccc7d602a4a78d819a6006c0fabd17aeb97d6187bbcb9eb9b978ce",
+      "counts": {
+        "shared_properties": 489,
+        "compared_both_classified": 404,
+        "agree": 347,
+        "disagree": 57,
+        "gecko_unspecified": 85,
+        "agreement_pct": 85.89
+      }
     }
   }
 }
