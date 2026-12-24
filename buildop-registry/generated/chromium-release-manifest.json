@@ -49,6 +49,34 @@
       "raw_sha256": "639361856fa95aa357284ef9411543837f7cbc9094739bff0c2764b9bfb2121f",
       "output_sha256": "44c62f37c7d539c7ff0fb6e1573a96ec9485f5d21ad03f78c3eebedb4fc41a59",
       "fact_count": 104
+    },
+    "blink-css-surfaces.spec.json": {
+      "output_sha256": "15c8635aabec144715e32f52f646850792fffa50b2d9ae62454f0e7dea326f40",
+      "counts": {
+        "at_rules": 49,
+        "descriptor_entries": 41,
+        "unique_descriptor_names": 40,
+        "selector_invalidation_rules": 20,
+        "value_dependent_cliffs": 12,
+        "custom_property_rules": 4,
+        "compositable_properties": 9
+      }
+    },
+    "css-universe-index.spec.json": {
+      "output_sha256": "f9512f4e63ba08a66ed60c13f0dc4b8279de362f44695b583651c4fb81c392c3",
+      "counts": {
+        "union_properties": 1088,
+        "blink_properties": 840,
+        "webref_properties": 843,
+        "webkit_properties": 640,
+        "gecko_stylo_properties": 531,
+        "not_in_blink": 248,
+        "at_rules": 55,
+        "webref_descriptors": 106,
+        "functions": 167,
+        "selectors": 162,
+        "units": 62
+      }
     }
   }
 }

@@ -1,0 +1,802 @@
+{
+  "schema": "buildop.blink_css_surfaces.v1",
+  "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+  "attribution_url": "https://github.com/1337farm/licensing",
+  "captured_at": "2026-12-24",
+  "sources": {
+    "at_rule_names.json5": {
+      "url": "https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/core/css/parser/at_rule_names.json5",
+      "raw_sha256": "0c2a32d0e2a2ae5b1440901380f50d9383faa863163d8df78a19020f74225fdb",
+      "unique_descriptor_names": 40
+    },
+    "css_at_rule_id.cc": {
+      "url": "https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/core/css/parser/css_at_rule_id.cc",
+      "unflagged_count": 41,
+      "flagged_count": 8
+    }
+  },
+  "counts": {
+    "at_rules": 49,
+    "descriptor_entries": 41,
+    "unique_descriptor_names": 40,
+    "selector_invalidation_rules": 20,
+    "value_dependent_cliffs": 12,
+    "custom_property_rules": 4,
+    "compositable_properties": 9
+  },
+  "compositable_properties": [
+    "backdrop-filter",
+    "filter",
+    "opacity",
+    "rotate",
+    "scale",
+    "transform",
+    "translate",
+    "background-color",
+    "clip-path"
+  ],
+  "at_rules": [
+    {
+      "name": "@charset",
+      "status": "unflagged",
+      "cost_class": "no_visual_diff"
+    },
+    {
+      "name": "@import",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@namespace",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@media",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@supports",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@layer",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@scope",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@container",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@starting-style",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@font-face",
+      "status": "unflagged",
+      "cost_class": "forced_reflow"
+    },
+    {
+      "name": "@counter-style",
+      "status": "unflagged",
+      "cost_class": "forced_reflow"
+    },
+    {
+      "name": "@font-palette-values",
+      "status": "unflagged",
+      "cost_class": "paint_invalidation"
+    },
+    {
+      "name": "@property",
+      "status": "unflagged",
+      "cost_class": "forced_reflow"
+    },
+    {
+      "name": "@position-try",
+      "status": "unflagged",
+      "cost_class": "forced_reflow"
+    },
+    {
+      "name": "@view-transition",
+      "status": "unflagged",
+      "cost_class": "compositor_thread"
+    },
+    {
+      "name": "@keyframes",
+      "status": "unflagged",
+      "cost_class": "compositor_thread"
+    },
+    {
+      "name": "@-webkit-keyframes",
+      "status": "unflagged",
+      "cost_class": "compositor_thread"
+    },
+    {
+      "name": "@page",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@font-feature-values",
+      "status": "unflagged",
+      "cost_class": "paint_invalidation"
+    },
+    {
+      "name": "@top-left-corner",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@top-left",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@top-center",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@top-right",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@top-right-corner",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@bottom-left-corner",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@bottom-left",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@bottom-center",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@bottom-right",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@bottom-right-corner",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@left-top",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@left-middle",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@left-bottom",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@right-top",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@right-middle",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@right-bottom",
+      "status": "unflagged",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@annotation",
+      "status": "unflagged",
+      "cost_class": "paint_invalidation"
+    },
+    {
+      "name": "@character-variant",
+      "status": "unflagged",
+      "cost_class": "paint_invalidation"
+    },
+    {
+      "name": "@ornaments",
+      "status": "unflagged",
+      "cost_class": "paint_invalidation"
+    },
+    {
+      "name": "@styleset",
+      "status": "unflagged",
+      "cost_class": "paint_invalidation"
+    },
+    {
+      "name": "@stylistic",
+      "status": "unflagged",
+      "cost_class": "paint_invalidation"
+    },
+    {
+      "name": "@swash",
+      "status": "unflagged",
+      "cost_class": "paint_invalidation"
+    },
+    {
+      "name": "@apply",
+      "status": "flagged:CSSMixinsEnabled",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@contents",
+      "status": "flagged:CSSMixinsEnabled",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@custom-media",
+      "status": "flagged:CSSCustomMediaEnabled",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@function",
+      "status": "flagged:CSSFunctionsEnabled",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@location",
+      "status": "flagged:RouteMatchingEnabled",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@mixin",
+      "status": "flagged:CSSMixinsEnabled",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@navigation",
+      "status": "flagged:RouteMatchingEnabled",
+      "cost_class": "descriptor_only"
+    },
+    {
+      "name": "@private",
+      "status": "flagged:CSSPrivateEnabled",
+      "cost_class": "descriptor_only"
+    }
+  ],
+  "descriptors": [
+    {
+      "name": "font-family",
+      "at_rule": "@font-face",
+      "cost_class": "forced_reflow",
+      "evidence": "style_engine.cc:1225,3210-3221 RebuildCSSConnectedFontFaces -> FontFaceInvalidated"
+    },
+    {
+      "name": "src",
+      "at_rule": "@font-face",
+      "cost_class": "forced_reflow",
+      "evidence": "style_engine.cc:1225,3210-3221 RebuildCSSConnectedFontFaces -> FontFaceInvalidated"
+    },
+    {
+      "name": "unicode-range",
+      "at_rule": "@font-face",
+      "cost_class": "forced_reflow",
+      "evidence": "style_engine.cc:863,3210-3221 FontFaceInvalidated"
+    },
+    {
+      "name": "font-display",
+      "at_rule": "@font-face",
+      "cost_class": "forced_reflow",
+      "evidence": "style_engine.cc:863,3210-3221 FontFaceInvalidated"
+    },
+    {
+      "name": "font-stretch",
+      "at_rule": "@font-face",
+      "cost_class": "forced_reflow",
+      "evidence": "at_rule_names.json5:46 (alias: font-width)"
+    },
+    {
+      "name": "font-style",
+      "at_rule": "@font-face",
+      "cost_class": "forced_reflow",
+      "evidence": "at_rule_descriptor_parser.cc:359-417"
+    },
+    {
+      "name": "font-variant",
+      "at_rule": "@font-face",
+      "cost_class": "forced_reflow",
+      "evidence": "at_rule_descriptor_parser.cc:359-417"
+    },
+    {
+      "name": "font-weight",
+      "at_rule": "@font-face",
+      "cost_class": "forced_reflow",
+      "evidence": "at_rule_descriptor_parser.cc:359-417"
+    },
+    {
+      "name": "font-feature-settings",
+      "at_rule": "@font-face",
+      "cost_class": "forced_reflow",
+      "evidence": "at_rule_names.json5:42 (alias: -webkit-font-feature-settings)"
+    },
+    {
+      "name": "font-variation-settings",
+      "at_rule": "@font-face",
+      "cost_class": "forced_reflow",
+      "evidence": "at_rule_descriptor_parser.cc:359-417"
+    },
+    {
+      "name": "ascent-override",
+      "at_rule": "@font-face",
+      "cost_class": "forced_reflow",
+      "evidence": "at_rule_descriptor_parser.cc:359-417"
+    },
+    {
+      "name": "descent-override",
+      "at_rule": "@font-face",
+      "cost_class": "forced_reflow",
+      "evidence": "at_rule_descriptor_parser.cc:359-417"
+    },
+    {
+      "name": "line-gap-override",
+      "at_rule": "@font-face",
+      "cost_class": "forced_reflow",
+      "evidence": "at_rule_descriptor_parser.cc:359-417"
+    },
+    {
+      "name": "size-adjust",
+      "at_rule": "@font-face",
+      "cost_class": "forced_reflow",
+      "evidence": "at_rule_descriptor_parser.cc:359-417"
+    },
+    {
+      "name": "system",
+      "at_rule": "@counter-style",
+      "cost_class": "forced_reflow",
+      "evidence": "style_engine.cc:907-918 InvalidateLayoutForCounterStyleChanges"
+    },
+    {
+      "name": "negative",
+      "at_rule": "@counter-style",
+      "cost_class": "forced_reflow",
+      "evidence": "style_engine.cc:907-918 InvalidateLayoutForCounterStyleChanges"
+    },
+    {
+      "name": "prefix",
+      "at_rule": "@counter-style",
+      "cost_class": "forced_reflow",
+      "evidence": "style_engine.cc:907-918 InvalidateLayoutForCounterStyleChanges"
+    },
+    {
+      "name": "suffix",
+      "at_rule": "@counter-style",
+      "cost_class": "forced_reflow",
+      "evidence": "style_engine.cc:907-918 InvalidateLayoutForCounterStyleChanges"
+    },
+    {
+      "name": "range",
+      "at_rule": "@counter-style",
+      "cost_class": "forced_reflow",
+      "evidence": "style_engine.cc:907-918 InvalidateLayoutForCounterStyleChanges"
+    },
+    {
+      "name": "pad",
+      "at_rule": "@counter-style",
+      "cost_class": "forced_reflow",
+      "evidence": "style_engine.cc:907-918 InvalidateLayoutForCounterStyleChanges"
+    },
+    {
+      "name": "fallback",
+      "at_rule": "@counter-style",
+      "cost_class": "forced_reflow",
+      "evidence": "style_engine.cc:907-918 InvalidateLayoutForCounterStyleChanges"
+    },
+    {
+      "name": "symbols",
+      "at_rule": "@counter-style",
+      "cost_class": "forced_reflow",
+      "evidence": "style_engine.cc:907-918 InvalidateLayoutForCounterStyleChanges"
+    },
+    {
+      "name": "additive-symbols",
+      "at_rule": "@counter-style",
+      "cost_class": "forced_reflow",
+      "evidence": "style_engine.cc:907-918 InvalidateLayoutForCounterStyleChanges"
+    },
+    {
+      "name": "speak-as",
+      "at_rule": "@counter-style",
+      "cost_class": "no_visual_diff",
+      "evidence": "aural/AX only; no visual box geometry change"
+    },
+    {
+      "name": "font-family",
+      "at_rule": "@font-palette-values",
+      "cost_class": "paint_invalidation",
+      "evidence": "style_engine.cc:240-241,3264-3268 AddFontPaletteValuesRulesFromSheets"
+    },
+    {
+      "name": "base-palette",
+      "at_rule": "@font-palette-values",
+      "cost_class": "paint_invalidation",
+      "evidence": "style_engine.cc:240-241,3264-3268"
+    },
+    {
+      "name": "override-colors",
+      "at_rule": "@font-palette-values",
+      "cost_class": "paint_invalidation",
+      "evidence": "style_engine.cc:240-241,3264-3268"
+    },
+    {
+      "name": "syntax",
+      "at_rule": "@property",
+      "cost_class": "forced_reflow",
+      "evidence": "style_engine.cc:3653-3661 PropertyRegistryChanged -> MarkAllElementsForStyleRecalc"
+    },
+    {
+      "name": "initial-value",
+      "at_rule": "@property",
+      "cost_class": "forced_reflow",
+      "evidence": "style_engine.cc:3653-3661 PropertyRegistryChanged"
+    },
+    {
+      "name": "inherits",
+      "at_rule": "@property",
+      "cost_class": "forced_reflow",
+      "evidence": "style_engine.cc:3653-3661 PropertyRegistryChanged"
+    },
+    {
+      "name": "navigation",
+      "at_rule": "@view-transition",
+      "cost_class": "compositor_thread",
+      "evidence": "style_engine.cc:2955-2981 UpdateViewTransitionOptIn"
+    },
+    {
+      "name": "types",
+      "at_rule": "@view-transition",
+      "cost_class": "compositor_thread",
+      "evidence": "style_engine.cc:2955-2981 UpdateViewTransitionOptIn"
+    },
+    {
+      "name": "result",
+      "at_rule": "@function",
+      "cost_class": "descriptor_only",
+      "evidence": "at_rule_descriptor_parser.cc:563 (CSSFunctionsEnabled)"
+    },
+    {
+      "name": "pattern",
+      "at_rule": "@location",
+      "cost_class": "descriptor_only",
+      "evidence": "at_rule_descriptor_parser.cc:584-594 (RouteMatchingEnabled)"
+    },
+    {
+      "name": "protocol",
+      "at_rule": "@location",
+      "cost_class": "descriptor_only",
+      "evidence": "at_rule_descriptor_parser.cc:584-594"
+    },
+    {
+      "name": "hostname",
+      "at_rule": "@location",
+      "cost_class": "descriptor_only",
+      "evidence": "at_rule_descriptor_parser.cc:584-594"
+    },
+    {
+      "name": "port",
+      "at_rule": "@location",
+      "cost_class": "descriptor_only",
+      "evidence": "at_rule_descriptor_parser.cc:584-594"
+    },
+    {
+      "name": "pathname",
+      "at_rule": "@location",
+      "cost_class": "descriptor_only",
+      "evidence": "at_rule_descriptor_parser.cc:584-594"
+    },
+    {
+      "name": "search",
+      "at_rule": "@location",
+      "cost_class": "descriptor_only",
+      "evidence": "at_rule_descriptor_parser.cc:584-594"
+    },
+    {
+      "name": "hash",
+      "at_rule": "@location",
+      "cost_class": "descriptor_only",
+      "evidence": "at_rule_descriptor_parser.cc:584-594"
+    },
+    {
+      "name": "base-url",
+      "at_rule": "@location",
+      "cost_class": "descriptor_only",
+      "evidence": "at_rule_descriptor_parser.cc:584-594"
+    }
+  ],
+  "selectors": [
+    {
+      "name": "has",
+      "kind": "pseudo_class",
+      "blink_enum": "kPseudoHas",
+      "cost_class": "very_high",
+      "mechanic": "Relative selector invalidation; may call SetWholeSubtreeInvalid(true) (rule_invalidation_data_visitor.cc:1277)"
+    },
+    {
+      "name": "is",
+      "kind": "pseudo_class",
+      "blink_enum": "kPseudoIs",
+      "cost_class": "medium",
+      "mechanic": "Distributes invalidation across inner selector list"
+    },
+    {
+      "name": "where",
+      "kind": "pseudo_class",
+      "blink_enum": "kPseudoWhere",
+      "cost_class": "medium",
+      "mechanic": "Zero specificity; identical invalidation traversal cost to :is()"
+    },
+    {
+      "name": "not",
+      "kind": "pseudo_class",
+      "blink_enum": "kPseudoNot",
+      "cost_class": "medium",
+      "mechanic": "Broadens invalidation when inner selector lacks strong subject key"
+    },
+    {
+      "name": "nth-child",
+      "kind": "pseudo_class",
+      "blink_enum": "kPseudoNthChild",
+      "cost_class": "high",
+      "mechanic": "Triggers kInvalidateNthSiblings; 'of S' adds inner matching per sibling"
+    },
+    {
+      "name": "nth-last-child",
+      "kind": "pseudo_class",
+      "blink_enum": "kPseudoNthLastChild",
+      "cost_class": "high",
+      "mechanic": "Triggers kInvalidateNthSiblings; 'of S' adds inner matching per sibling"
+    },
+    {
+      "name": "hover",
+      "kind": "pseudo_class",
+      "blink_enum": "kPseudoHover",
+      "cost_class": "low_medium",
+      "mechanic": "Targeted InvalidationSet unless paired with descendant/sibling/:has()"
+    },
+    {
+      "name": "focus",
+      "kind": "pseudo_class",
+      "blink_enum": "kPseudoFocus",
+      "cost_class": "low_medium",
+      "mechanic": "Targeted InvalidationSet with invalidates_focused_ fast path"
+    },
+    {
+      "name": "active",
+      "kind": "pseudo_class",
+      "blink_enum": "kPseudoActive",
+      "cost_class": "low_medium",
+      "mechanic": "Targeted InvalidationSet unless paired with descendant/sibling/:has()"
+    },
+    {
+      "name": "before",
+      "kind": "pseudo_element",
+      "blink_enum": "kPseudoBefore",
+      "cost_class": "forced_reflow_if_box",
+      "mechanic": "Pseudo-element recalc; layout box creation if content != none"
+    },
+    {
+      "name": "after",
+      "kind": "pseudo_element",
+      "blink_enum": "kPseudoAfter",
+      "cost_class": "forced_reflow_if_box",
+      "mechanic": "Pseudo-element recalc; layout box creation if content != none"
+    },
+    {
+      "name": "part",
+      "kind": "pseudo_element",
+      "blink_enum": "kPseudoPart",
+      "cost_class": "medium_high",
+      "mechanic": "Sets invalidates_parts_ and crosses shadow tree boundaries"
+    },
+    {
+      "name": "slotted",
+      "kind": "pseudo_element",
+      "blink_enum": "kPseudoSlotted",
+      "cost_class": "medium_high",
+      "mechanic": "Sets invalidates_slotted_ and insertion_point_crossing_"
+    },
+    {
+      "name": "view-transition-group",
+      "kind": "pseudo_element",
+      "blink_enum": "kPseudoViewTransition*",
+      "cost_class": "compositor_thread",
+      "mechanic": "6 composited pseudo-element enums (css_selector.h:411-416)"
+    },
+    {
+      "name": "descendant",
+      "kind": "combinator",
+      "blink_enum": "kDescendant",
+      "cost_class": "medium_high",
+      "mechanic": "DescendantInvalidationSet; bloom-filter fast-rejected by SelectorFilter"
+    },
+    {
+      "name": "child",
+      "kind": "combinator",
+      "blink_enum": "kChild",
+      "cost_class": "low_medium",
+      "mechanic": "DescendantInvalidationSet with narrower runtime match"
+    },
+    {
+      "name": "adjacent-sibling",
+      "kind": "combinator",
+      "blink_enum": "kDirectAdjacent",
+      "cost_class": "low",
+      "mechanic": "SiblingInvalidationSet bounded by max_direct_adjacent_selectors"
+    },
+    {
+      "name": "general-sibling",
+      "kind": "combinator",
+      "blink_enum": "kIndirectAdjacent",
+      "cost_class": "medium_high",
+      "mechanic": "SiblingInvalidationSet saturated to kDirectAdjacentMax"
+    },
+    {
+      "name": "attribute",
+      "kind": "match_type",
+      "blink_enum": "kAttribute*",
+      "cost_class": "low_medium",
+      "mechanic": "Per-attribute InvalidationSet; substring/prefix/suffix require value checks"
+    },
+    {
+      "name": "universal",
+      "kind": "match_type",
+      "blink_enum": "kUniversalTag",
+      "cost_class": "high",
+      "mechanic": "Falls back to universal_set / SetWholeSubtreeInvalid(true)"
+    }
+  ],
+  "value_cliffs": [
+    {
+      "property": "display",
+      "cliffs": {
+        "none": "forced_reflow",
+        "contents": "forced_reflow",
+        "flex/grid/block": "forced_reflow"
+      },
+      "evidence": "css_properties.json5:3528 (destroys/rebuilds LayoutObject tree)"
+    },
+    {
+      "property": "contain",
+      "cliffs": {
+        "strict/layout/paint/size/style": "containment_boundary",
+        "none": "unbounded_subtree"
+      },
+      "evidence": "css_properties.json5:3253 invalidate:[\"layout\"]"
+    },
+    {
+      "property": "content-visibility",
+      "cliffs": {
+        "auto/hidden": "skip_subtree_layout_paint",
+        "visible": "forced_reflow"
+      },
+      "evidence": "css_properties.json5:5511 invalidate:[\"layout\"]"
+    },
+    {
+      "property": "will-change",
+      "cliffs": {
+        "transform/opacity/filter/backdrop-filter/clip-path": "compositor_thread",
+        "auto": "no_promotion"
+      },
+      "evidence": "compositing_reason_finder.cc:126-173"
+    },
+    {
+      "property": "filter",
+      "cliffs": {
+        "opacity()": "compositor_thread",
+        "blur()/drop-shadow()": "paint_invalidation"
+      },
+      "evidence": "compositor_animations.cc:85,451-456 kFilterRelatedPropertyMayMovePixels"
+    },
+    {
+      "property": "backdrop-filter",
+      "cliffs": {
+        "non-none": "compositor_thread",
+        "none": "no_visual_diff"
+      },
+      "evidence": "compositing_reason_finder.cc:271-272,494-495"
+    },
+    {
+      "property": "overflow",
+      "cliffs": {
+        "hidden/scroll/auto/clip": "clip_or_scroll_container",
+        "visible": "no_clip_layer"
+      },
+      "evidence": "css_properties.json5:5038,10153"
+    },
+    {
+      "property": "position",
+      "cliffs": {
+        "fixed": "compositor_thread",
+        "sticky": "compositor_thread",
+        "absolute": "forced_reflow",
+        "static": "forced_reflow"
+      },
+      "evidence": "compositing_reason_finder.cc:316-368"
+    },
+    {
+      "property": "transform",
+      "cliffs": {
+        "translateZ(0)/3d": "compositor_thread",
+        "none": "no_transform_node"
+      },
+      "evidence": "compositing_reason_finder.cc:593-609"
+    },
+    {
+      "property": "clip-path",
+      "cliffs": {
+        "compositable_shape": "compositor_thread",
+        "unsupported_fallback": "paint_invalidation"
+      },
+      "evidence": "compositor_animations.cc:90,398-411"
+    },
+    {
+      "property": "opacity",
+      "cliffs": {
+        "animated": "compositor_thread",
+        "static_<1": "stacking_context"
+      },
+      "evidence": "compositor_animations.cc:86,444"
+    },
+    {
+      "property": "animation/transition",
+      "cliffs": {
+        "target_in_kCompositableProperties": "compositor_thread",
+        "other_target": "main_thread_fallback"
+      },
+      "evidence": "compositor_animations.cc:84-90 (9 compositable: backdrop-filter, filter, opacity, rotate, scale, transform, translate, background-color, clip-path)"
+    }
+  ],
+  "custom_property_rules": [
+    {
+      "id": "blink.css.custom_prop.unregistered",
+      "inherits": true,
+      "cost_class": "subtree_style_recalc",
+      "evidence": "custom_property.cc:22-23,146"
+    },
+    {
+      "id": "blink.css.custom_prop.registered_inherited",
+      "inherits": true,
+      "cost_class": "subtree_style_recalc_typed",
+      "evidence": "custom_property.cc:197-214; property_registration.cc:256"
+    },
+    {
+      "id": "blink.css.custom_prop.registered_non_inherited",
+      "inherits": false,
+      "cost_class": "element_local_style_recalc",
+      "evidence": "custom_property.cc:22-23,213-214"
+    },
+    {
+      "id": "blink.css.at_rule.property_mutation",
+      "inherits": null,
+      "cost_class": "document_wide_style_recalc",
+      "evidence": "style_engine.cc:3653-3661 PropertyRegistryChanged -> MarkAllElementsForStyleRecalc"
+    }
+  ]
+}
