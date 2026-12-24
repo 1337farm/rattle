@@ -365,19 +365,27 @@ const NODE_SYNC_IO_IN_LOOP: &[&str] = &[
 ];
 
 pub fn scan_js_extra_facts(masked: &str, label: &str, report: &mut BuildOpReport) {
-    let mut chrome_hits = Vec::new();
+    let mut chrome_hits: Vec<(&str, &str)> = Vec::new();
     for &(sym, desc) in CHROME_ONLY_APIS {
         if masked.contains(sym) {
-            chrome_hits.push(format!("{sym} ({desc})"));
+            chrome_hits.push((sym, desc));
         }
     }
     if !chrome_hits.is_empty() {
+        use std::fmt::Write;
+        let mut measured = String::from("apis=");
+        for (i, &(sym, desc)) in chrome_hits.iter().enumerate() {
+            if i > 0 {
+                measured.push_str("; ");
+            }
+            let _ = write!(measured, "{sym} ({desc})");
+        }
         report.summary.chrome_only_apis += chrome_hits.len() as u64;
         report.push_diag(BuildOpDiagnostic {
             code: "CHROME_ONLY_API",
             severity: BuildOpSeverity::Info,
             target: label.to_string(),
-            measured: format!("apis={}", chrome_hits.join("; ")),
+            measured,
             remediation: "Guard Chromium-only APIs with feature detection and document non-standard fallback behavior for cross-browser portability.".into(),
         });
     }
@@ -688,7 +696,7 @@ pub fn analyze_rattle_build_op(src: &str, label: &str, report: &mut BuildOpRepor
 
 pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
     report.summary.python_files += 1;
-    let mut funcs: Vec<(String, usize, usize, usize)> = Vec::new(); // (name, indent, start_line, end_line)
+    let mut funcs: Vec<(&str, usize, usize, usize)> = Vec::new(); // (name, indent, start_line, end_line)
     let lines: Vec<&str> = src.lines().collect();
 
     let mut i = 0usize;
@@ -718,7 +726,7 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
                     }
                     end += 1;
                 }
-                funcs.push((name.to_string(), indent, i + 1, end));
+                funcs.push((name, indent, i + 1, end));
             }
         }
         i += 1;
@@ -728,23 +736,26 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
 
     let mut name_to_idx: BTreeMap<&str, usize> = BTreeMap::new();
     for (idx, (name, _, _, _)) in funcs.iter().enumerate() {
-        name_to_idx.entry(name.as_str()).or_insert(idx);
+        name_to_idx.entry(*name).or_insert(idx);
     }
     let mut adj: Vec<Vec<usize>> = vec![Vec::new(); funcs.len()];
+    let mut body = String::new();
+    let mut callees: BTreeSet<usize> = BTreeSet::new();
     for (idx, (_, _, s, e)) in funcs.iter().enumerate() {
-        let body = lines[*s..*e]
-            .iter()
-            .filter(|l| !l.trim_start().starts_with('#'))
-            .copied()
-            .collect::<Vec<_>>()
-            .join("\n");
-        let mut callees = BTreeSet::new();
+        body.clear();
+        for &l in &lines[*s..*e] {
+            if !l.trim_start().starts_with('#') {
+                body.push_str(l);
+                body.push('\n');
+            }
+        }
+        callees.clear();
         for (cname, &cidx) in &name_to_idx {
             if is_call_site(&body, cname) {
                 callees.insert(cidx);
             }
         }
-        adj[idx] = callees.into_iter().collect();
+        adj[idx].extend(callees.iter().copied());
     }
 
     let cg = analyze_call_graph(&adj);
@@ -760,7 +771,7 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
     }
     for scc in &cg.mutual_sccs {
         report.summary.python_mutual_recursion_sccs += 1;
-        let members: Vec<&str> = scc.iter().map(|&idx| funcs[idx].0.as_str()).collect();
+        let members: Vec<&str> = scc.iter().map(|&idx| funcs[idx].0).collect();
         report.push_diag(BuildOpDiagnostic {
             code: "PY_MUTUAL_RECURSION",
             severity: BuildOpSeverity::Warn,
