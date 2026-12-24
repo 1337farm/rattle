@@ -1,0 +1,500 @@
+{
+  "facts": [
+    {
+      "id": "css.unit.Hz",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "frequency",
+      "semantic_hash": "eedf4d17afd66531"
+    },
+    {
+      "id": "css.unit.Q",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "absolute_length",
+      "semantic_hash": "6d918f3708d74212"
+    },
+    {
+      "id": "css.unit.cap",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "font_relative",
+      "semantic_hash": "af57717fe235b1a3"
+    },
+    {
+      "id": "css.unit.ch",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "font_relative",
+      "semantic_hash": "1f70eaffe0efc596"
+    },
+    {
+      "id": "css.unit.cm",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "absolute_length",
+      "semantic_hash": "2f29851f763b449f"
+    },
+    {
+      "id": "css.unit.cqb",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "container_relative",
+      "semantic_hash": "a3343b83fe9553c5"
+    },
+    {
+      "id": "css.unit.cqh",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "container_relative",
+      "semantic_hash": "25413d7dca64ee47"
+    },
+    {
+      "id": "css.unit.cqi",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "container_relative",
+      "semantic_hash": "81256af57031f24c"
+    },
+    {
+      "id": "css.unit.cqmax",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "container_relative",
+      "semantic_hash": "7b4b7bcd648f6579"
+    },
+    {
+      "id": "css.unit.cqmin",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "container_relative",
+      "semantic_hash": "b395288131854d0f"
+    },
+    {
+      "id": "css.unit.cqw",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "container_relative",
+      "semantic_hash": "7243b478836addce"
+    },
+    {
+      "id": "css.unit.deg",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "angle",
+      "semantic_hash": "760d965eecfb3c02"
+    },
+    {
+      "id": "css.unit.dpcm",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "resolution",
+      "semantic_hash": "3b30f10ddaf2a649"
+    },
+    {
+      "id": "css.unit.dpi",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "resolution",
+      "semantic_hash": "e2a05148db637a86"
+    },
+    {
+      "id": "css.unit.dppx",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "resolution",
+      "semantic_hash": "8c1567700627fab9"
+    },
+    {
+      "id": "css.unit.dvb",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "42b0a0bd9941119e"
+    },
+    {
+      "id": "css.unit.dvh",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "f3eef751899fb0cc"
+    },
+    {
+      "id": "css.unit.dvi",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "ce783dbaf4d5d419"
+    },
+    {
+      "id": "css.unit.dvmax",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "4acb559a99c83be6"
+    },
+    {
+      "id": "css.unit.dvmin",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "dedf4c4ae6f50ed8"
+    },
+    {
+      "id": "css.unit.dvw",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "3bd4163958bd061f"
+    },
+    {
+      "id": "css.unit.em",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "font_relative",
+      "semantic_hash": "5cf3f58847d93f11"
+    },
+    {
+      "id": "css.unit.ex",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "font_relative",
+      "semantic_hash": "988dcd183f51b0b4"
+    },
+    {
+      "id": "css.unit.fr",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "grid_flex",
+      "semantic_hash": "c63fe82bb93607a3"
+    },
+    {
+      "id": "css.unit.grad",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "angle",
+      "semantic_hash": "45e63bb8c0362c1e"
+    },
+    {
+      "id": "css.unit.ic",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "font_relative",
+      "semantic_hash": "bc9e0399a6efd9ff"
+    },
+    {
+      "id": "css.unit.in",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "absolute_length",
+      "semantic_hash": "be13c0571f7540ae"
+    },
+    {
+      "id": "css.unit.kHz",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "frequency",
+      "semantic_hash": "f5c17a9fa66cc856"
+    },
+    {
+      "id": "css.unit.lh",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "font_relative",
+      "semantic_hash": "ba61fedb06c76687"
+    },
+    {
+      "id": "css.unit.lvb",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "467d1d84c4a97e96"
+    },
+    {
+      "id": "css.unit.lvh",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "975f1c2d26aa5cd4"
+    },
+    {
+      "id": "css.unit.lvi",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "53c94b300fd9dfa1"
+    },
+    {
+      "id": "css.unit.lvmax",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "25843055cb70991e"
+    },
+    {
+      "id": "css.unit.lvmin",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "04d2d208cd9f4480"
+    },
+    {
+      "id": "css.unit.lvw",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "40c65fcad321ca37"
+    },
+    {
+      "id": "css.unit.mm",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "absolute_length",
+      "semantic_hash": "b5cb00917c546cdd"
+    },
+    {
+      "id": "css.unit.ms",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "time",
+      "semantic_hash": "76b11d15f2340eb6"
+    },
+    {
+      "id": "css.unit.pc",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "absolute_length",
+      "semantic_hash": "e13fdd9dc1245cc0"
+    },
+    {
+      "id": "css.unit.pt",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "absolute_length",
+      "semantic_hash": "f8946529ffc0ef23"
+    },
+    {
+      "id": "css.unit.px",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "absolute_length",
+      "semantic_hash": "9b586b4e3948b067"
+    },
+    {
+      "id": "css.unit.rad",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "angle",
+      "semantic_hash": "256481e5ddd70a7f"
+    },
+    {
+      "id": "css.unit.rcap",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "font_relative",
+      "semantic_hash": "c4cc2e4e58e5f171"
+    },
+    {
+      "id": "css.unit.rch",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "font_relative",
+      "semantic_hash": "c5175377d6ee6880"
+    },
+    {
+      "id": "css.unit.rem",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "font_relative",
+      "semantic_hash": "b7c5dada2d22bd87"
+    },
+    {
+      "id": "css.unit.rex",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "font_relative",
+      "semantic_hash": "4a836d6073bfdcda"
+    },
+    {
+      "id": "css.unit.ric",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "font_relative",
+      "semantic_hash": "30e59abcfbb8b819"
+    },
+    {
+      "id": "css.unit.rlh",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "font_relative",
+      "semantic_hash": "0aeefc7ae522be5d"
+    },
+    {
+      "id": "css.unit.s",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "time",
+      "semantic_hash": "895e43723390a41f"
+    },
+    {
+      "id": "css.unit.svb",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "59a6f043f7ad1699"
+    },
+    {
+      "id": "css.unit.svh",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "d2c7e9249eb5b65b"
+    },
+    {
+      "id": "css.unit.svi",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "cddf53469c18541e"
+    },
+    {
+      "id": "css.unit.svmax",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "f9675749661348f1"
+    },
+    {
+      "id": "css.unit.svmin",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "5382dbe666c9ca47"
+    },
+    {
+      "id": "css.unit.svw",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "fad4dce7fa3c62b0"
+    },
+    {
+      "id": "css.unit.turn",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "angle",
+      "semantic_hash": "57bf619b420d9473"
+    },
+    {
+      "id": "css.unit.vb",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "552eedd79c0b379e"
+    },
+    {
+      "id": "css.unit.vh",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "066d446b8c69d6cc"
+    },
+    {
+      "id": "css.unit.vi",
+      "status": "standard",
+      "since": "CSS-Values-4",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "e0f68ad4f79ffa19"
+    },
+    {
+      "id": "css.unit.vmax",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "d6bbc4d297da51e6"
+    },
+    {
+      "id": "css.unit.vmin",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "6acfbb82e50724d8"
+    },
+    {
+      "id": "css.unit.vw",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "viewport_relative",
+      "semantic_hash": "4e5263535b872c1f"
+    },
+    {
+      "id": "css.unit.x",
+      "status": "standard",
+      "since": "MDN-data",
+      "exposed_in": ["CSS"],
+      "cost_class": "resolution",
+      "semantic_hash": "d1aee2656cb5b689"
+    }
+  ]
+}

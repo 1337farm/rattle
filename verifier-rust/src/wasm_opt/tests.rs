@@ -3881,3 +3881,19 @@ engine = "gecko"
     assert_eq!(gk_by("gecko.css.speak_as"), Some(("Gecko+Servo-Stylo", "no_visual_diff")));
     assert_eq!(gk_by("gecko.css.scroll_margin"), Some(("Gecko-Stylo", "no_visual_diff")));
 }
+
+#[test]
+fn test_wave154_mdn_units_json_ingest() {
+    use super::spec_ingest::{ingest_spec, SpecKind};
+
+    let json = r#"{ "px": { "groups": ["CSS Lengths"] }, "rem": {}, "fr": {}, "deg": {}, "dvh": {} }"#;
+    let facts = ingest_spec(SpecKind::MdnUnitsJson, json).expect("mdn-units parse");
+    let by_id = |k: &str| facts.iter().find(|f| f.id == k).map(|f| (f.since.as_str(), f.cost_class.as_str()));
+    assert_eq!(by_id("css.unit.px"), Some(("MDN-data", "absolute_length")));
+    assert_eq!(by_id("css.unit.rem"), Some(("MDN-data", "font_relative")));
+    assert_eq!(by_id("css.unit.fr"), Some(("MDN-data", "grid_flex")));
+    assert_eq!(by_id("css.unit.deg"), Some(("MDN-data", "angle")));
+    assert_eq!(by_id("css.unit.dvh"), Some(("MDN-data", "viewport_relative")));
+    assert_eq!(by_id("css.unit.cqi"), Some(("CSS-Values-4", "container_relative")));
+    assert_eq!(by_id("css.unit.rlh"), Some(("CSS-Values-4", "font_relative")));
+}

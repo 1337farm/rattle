@@ -27,6 +27,7 @@ pub enum SpecKind {
     WebrefCss,
     WebkitCssJson,
     GeckoStyloToml,
+    MdnUnitsJson,
 }
 
 impl SpecKind {
@@ -39,8 +40,9 @@ impl SpecKind {
             "webref-css" => Ok(Self::WebrefCss),
             "webkit-css" => Ok(Self::WebkitCssJson),
             "gecko-stylo-toml" => Ok(Self::GeckoStyloToml),
+            "mdn-units" => Ok(Self::MdnUnitsJson),
             other => Err(format!(
-                "unknown spec kind `{other}` (expected idl|css-json5|pdl|at-rule-names|webref-css|webkit-css|gecko-stylo-toml)"
+                "unknown spec kind `{other}` (expected idl|css-json5|pdl|at-rule-names|webref-css|webkit-css|gecko-stylo-toml|mdn-units)"
             )),
         }
     }
@@ -54,6 +56,7 @@ impl SpecKind {
             Self::WebrefCss => "webref-css",
             Self::WebkitCssJson => "webkit-css",
             Self::GeckoStyloToml => "gecko-stylo-toml",
+            Self::MdnUnitsJson => "mdn-units",
         }
     }
 }
@@ -1327,6 +1330,66 @@ fn parse_gecko_stylo_toml(input: &str) -> Result<Vec<IngestedFact>, String> {
     Ok(out)
 }
 
+
+const CURATED_MODERN_CSS_UNITS: &[(&str, &str)] = &[
+    ("svw", "viewport_relative"), ("svh", "viewport_relative"), ("svi", "viewport_relative"),
+    ("svb", "viewport_relative"), ("svmin", "viewport_relative"), ("svmax", "viewport_relative"),
+    ("lvw", "viewport_relative"), ("lvh", "viewport_relative"), ("lvi", "viewport_relative"),
+    ("lvb", "viewport_relative"), ("lvmin", "viewport_relative"), ("lvmax", "viewport_relative"),
+    ("dvw", "viewport_relative"), ("dvh", "viewport_relative"), ("dvi", "viewport_relative"),
+    ("dvb", "viewport_relative"), ("dvmin", "viewport_relative"), ("dvmax", "viewport_relative"),
+    ("vb", "viewport_relative"), ("vi", "viewport_relative"),
+    ("cqw", "container_relative"), ("cqh", "container_relative"), ("cqi", "container_relative"),
+    ("cqb", "container_relative"), ("cqmin", "container_relative"), ("cqmax", "container_relative"),
+    ("lh", "font_relative"), ("rlh", "font_relative"), ("rex", "font_relative"),
+    ("rch", "font_relative"), ("rcap", "font_relative"), ("ric", "font_relative"),
+];
+
+fn classify_css_unit(unit: &str) -> &'static str {
+    match unit {
+        "px" | "cm" | "mm" | "Q" | "in" | "pc" | "pt" => "absolute_length",
+        "em" | "rem" | "ex" | "ch" | "cap" | "ic" | "lh" | "rlh" | "rex" | "rch" | "rcap" | "ric" => "font_relative",
+        "vw" | "vh" | "vmin" | "vmax" | "vb" | "vi"
+        | "svw" | "svh" | "svi" | "svb" | "svmin" | "svmax"
+        | "lvw" | "lvh" | "lvi" | "lvb" | "lvmin" | "lvmax"
+        | "dvw" | "dvh" | "dvi" | "dvb" | "dvmin" | "dvmax" => "viewport_relative",
+        "cqw" | "cqh" | "cqi" | "cqb" | "cqmin" | "cqmax" => "container_relative",
+        "fr" => "grid_flex",
+        "deg" | "grad" | "rad" | "turn" => "angle",
+        "s" | "ms" => "time",
+        "Hz" | "kHz" => "frequency",
+        "dpi" | "dpcm" | "dppx" | "x" => "resolution",
+        _ => "css_unit",
+    }
+}
+
+fn parse_mdn_units_json(input: &str) -> Result<Vec<IngestedFact>, String> {
+    let root = parse_json(input).map_err(|e| format!("mdn-units json: {e}"))?;
+    let Some(JsonVal::Obj(units)) = root.get("data").or(Some(&root)) else {
+        return Err("mdn-units json: expected object map".to_string());
+    };
+    let mut out = Vec::new();
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    for (unit, _) in units {
+        if unit.is_empty() {
+            continue;
+        }
+        seen.insert(unit.as_str());
+        let mut id = String::with_capacity(unit.len() + 10);
+        let _ = write!(id, "css.unit.{}", unit);
+        out.push(make_fact(id, "standard", "MDN-data", &["CSS"], classify_css_unit(unit)));
+    }
+    for &(unit, cat) in CURATED_MODERN_CSS_UNITS {
+        if seen.contains(unit) {
+            continue;
+        }
+        let mut id = String::with_capacity(unit.len() + 10);
+        let _ = write!(id, "css.unit.{}", unit);
+        out.push(make_fact(id, "standard", "CSS-Values-4", &["CSS"], cat));
+    }
+    Ok(out)
+}
+
 pub fn ingest_spec(kind: SpecKind, input: &str) -> Result<Vec<IngestedFact>, String> {
     let raw = match kind {
         SpecKind::Idl => parse_webidl(input)?,
@@ -1336,6 +1399,7 @@ pub fn ingest_spec(kind: SpecKind, input: &str) -> Result<Vec<IngestedFact>, Str
         SpecKind::WebrefCss => parse_webref_css(input)?,
         SpecKind::WebkitCssJson => parse_webkit_css_json(input)?,
         SpecKind::GeckoStyloToml => parse_gecko_stylo_toml(input)?,
+        SpecKind::MdnUnitsJson => parse_mdn_units_json(input)?,
     };
     let mut map: BTreeMap<String, IngestedFact> = BTreeMap::new();
     for fact in raw {

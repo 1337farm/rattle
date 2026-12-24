@@ -118,6 +118,12 @@
         "gecko_unspecified": 85,
         "agreement_pct": 85.89
       }
+    },
+    "css-units.spec.json": {
+      "source_url": "https://raw.githubusercontent.com/mdn/data/main/css/units.json",
+      "raw_sha256": "4034c340172ce697ef6d8f7246d788486146e8eb35735cbd9c57e6175bb8f81d",
+      "output_sha256": "11d882c5559fcf5ff65ddf79b1fec2a6c85813c99a23976c8d1c7cb63bfe684a",
+      "fact_count": 62
     }
   }
 }

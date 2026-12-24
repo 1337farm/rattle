@@ -63,6 +63,8 @@ jobs:
             -o /tmp/chromium_sync/gecko_longhands.toml
           curl -fsSL "https://raw.githubusercontent.com/mozilla-firefox/firefox/main/servo/components/style/properties/shorthands.toml" \
             -o /tmp/chromium_sync/gecko_shorthands.toml
+          curl -fsSL "https://raw.githubusercontent.com/mdn/data/main/css/units.json" \
+            -o /tmp/chromium_sync/mdn_units.json
           git clone --depth 1 --branch "${CDP_REF}" https://github.com/ChromeDevTools/devtools-protocol.git /tmp/chromium_sync/cdp
 
           CSS_SHA=$(sha256sum /tmp/chromium_sync/css_properties.json5 | awk '{print $1}')
@@ -104,13 +106,14 @@ jobs:
           "$BIN" --ingest-spec webkit-css /tmp/chromium_sync/webkit_css_properties.json --out /tmp/chromium_sync/generated/webkit-css.spec.json
           "$BIN" --ingest-spec gecko-stylo-toml /tmp/chromium_sync/gecko_longhands.toml --out /tmp/chromium_sync/generated/gecko-longhands.spec.json
           "$BIN" --ingest-spec gecko-stylo-toml /tmp/chromium_sync/gecko_shorthands.toml --out /tmp/chromium_sync/generated/gecko-shorthands.spec.json
+          "$BIN" --ingest-spec mdn-units /tmp/chromium_sync/mdn_units.json --out /tmp/chromium_sync/generated/css-units.spec.json
           "$BIN" --ingest-spec pdl /tmp/chromium_sync/cdp/pdl/browser_protocol.pdl --out /tmp/chromium_sync/generated/chromium-cdp-browser.spec.json
           "$BIN" --ingest-spec pdl /tmp/chromium_sync/cdp/pdl/js_protocol.pdl --out /tmp/chromium_sync/generated/chromium-cdp-js.spec.json
 
           HAS_DIFF=0
           {
             echo "## Chromium & Cross-Engine CSS Ops Spec Diff"
-            for f in chromium-css-invalidation.spec.json blink-at-rule-descriptors.spec.json w3c-webref-css.spec.json webkit-css.spec.json gecko-longhands.spec.json gecko-shorthands.spec.json chromium-cdp-browser.spec.json chromium-cdp-js.spec.json; do
+            for f in chromium-css-invalidation.spec.json blink-at-rule-descriptors.spec.json w3c-webref-css.spec.json webkit-css.spec.json gecko-longhands.spec.json gecko-shorthands.spec.json css-units.spec.json chromium-cdp-browser.spec.json chromium-cdp-js.spec.json; do
               echo "### $f"
               echo '```json'
               if ! "$BIN" --registry-diff "buildop-registry/generated/$f" "/tmp/chromium_sync/generated/$f" --fail-on-diff; then
