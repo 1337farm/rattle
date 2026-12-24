@@ -2760,3 +2760,75 @@ fn test_precision_eval_method_and_rust_err_exit_alloc() {
     );
     assert_eq!(rs_ok.summary.rust_alloc_in_loops, 0, "cold return Err(format!(...)) should not trigger");
 }
+
+#[test]
+fn test_wasm_loop_br_inside_if_is_not_unbounded() {
+    use super::build_op::{analyze_wasm_build_op, BuildOpReport};
+
+    // Minimal valid WASM module with 1 function:
+    //   loop (void)
+    //     i32.const 1
+    //     if (void)
+    //       br 1      ;; conditional back-edge inside `if`, NOT unconditional infinite loop
+    //     end
+    //   end
+    //   end
+    let wasm = [
+        0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00, // magic + version
+        0x01, 0x04, 0x01, 0x60, 0x00, 0x00,             // type section: () -> ()
+        0x03, 0x02, 0x01, 0x00,                         // func section: 1 func of type 0
+        0x0A, 0x0E, 0x01,                               // code section: 1 body
+        0x0C, 0x00,                                     // body len 10, 0 locals
+        0x03, 0x40,                                     // loop
+        0x41, 0x01,                                     //   i32.const 1
+        0x04, 0x40,                                     //   if
+        0x0C, 0x01,                                     //     br 1
+        0x0B,                                           //   end (if)
+        0x0B,                                           // end (loop)
+        0x0B,                                           // end (func)
+    ];
+    let mut rep = BuildOpReport::default();
+    analyze_wasm_build_op(&wasm, "cond_if.wasm", &mut rep).expect("analyze cond_if.wasm");
+    assert_eq!(rep.summary.wasm_unbounded_loops, 0, "br inside `if` must not be flagged unbounded");
+}
+
+#[test]
+fn test_wasm_loop_block_bypass_vs_true_infinite_loop() {
+    use super::build_op::{analyze_wasm_build_op, BuildOpReport};
+
+    // Bounded: loop { block { i32.const 1; br_if 0; br 1 } } (br_if 0 bypasses br 1 and falls through end)
+    let bounded = [
+        0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00,
+        0x01, 0x04, 0x01, 0x60, 0x00, 0x00,
+        0x03, 0x02, 0x01, 0x00,
+        0x0A, 0x10, 0x01,
+        0x0E, 0x00,
+        0x03, 0x40, // loop
+        0x02, 0x40, //   block
+        0x41, 0x01, //     i32.const 1
+        0x0D, 0x00, //     br_if 0 (bypasses br 1)
+        0x0C, 0x01, //     br 1 (restarts loop only if br_if not taken)
+        0x0B,       //   end (block)
+        0x0B,       // end (loop -> fallthrough exit)
+        0x0B,       // end (func)
+    ];
+    let mut rep_ok = BuildOpReport::default();
+    analyze_wasm_build_op(&bounded, "bounded_bypass.wasm", &mut rep_ok).expect("bounded");
+    assert_eq!(rep_ok.summary.wasm_unbounded_loops, 0, "block-bypassed br must not be flagged unbounded");
+
+    // True infinite: loop { br 0 }
+    let infinite = [
+        0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00,
+        0x01, 0x04, 0x01, 0x60, 0x00, 0x00,
+        0x03, 0x02, 0x01, 0x00,
+        0x0A, 0x09, 0x01,
+        0x07, 0x00,
+        0x03, 0x40, // loop
+        0x0C, 0x00, //   br 0
+        0x0B,       // end (loop)
+        0x0B,       // end (func)
+    ];
+    let mut rep_bad = BuildOpReport::default();
+    analyze_wasm_build_op(&infinite, "infinite.wasm", &mut rep_bad).expect("infinite");
+    assert_eq!(rep_bad.summary.wasm_unbounded_loops, 1, "bare loop {{ br 0 }} must still be flagged");
+}

@@ -413,6 +413,8 @@ fn read_sleb64(buf: &[u8], i: &mut usize) -> Result<i64, String> {
 #[derive(Clone, Copy)]
 struct WasmCfFrame {
     is_loop: bool,
+    is_if: bool,
+    has_branch_to_self: bool,
     /// For `loop` frames: whether any instruction inside exits strictly outside this loop
     has_outward_exit: bool,
     /// Unconditional `br` back-edge targeting this loop (`0x0C`)
@@ -439,11 +441,19 @@ fn mark_outward_exits(cf: &mut [WasmCfFrame], rel_depth: u32, is_conditional: bo
     }
     let target_idx = n - 1 - d;
     if cf[target_idx].is_loop {
-        if is_conditional {
+        // A `br` inside a nested `if` or inside a `block` that has a branch
+        // skipping past it only executes conditionally; falling out of that
+        // frame reaches the loop `end` and terminates the loop.
+        let nested_bypass = cf[target_idx + 1..]
+            .iter()
+            .any(|f| f.is_if || (!f.is_loop && f.has_branch_to_self));
+        if is_conditional || nested_bypass {
             cf[target_idx].has_cond_back_edge = true;
         } else {
             cf[target_idx].has_uncond_back_edge = true;
         }
+    } else {
+        cf[target_idx].has_branch_to_self = true;
     }
     for f in cf.iter_mut().skip(target_idx + 1) {
         if f.is_loop {
@@ -621,8 +631,11 @@ pub fn analyze_wasm_build_op(wasm: &[u8], label: &str, report: &mut BuildOpRepor
                         let _ = read_sleb64(body, &mut c)?;
                     }
                     let is_loop = op == 0x03;
+                    let is_if = op == 0x04;
                     cf.push(WasmCfFrame {
                         is_loop,
+                        is_if,
+                        has_branch_to_self: false,
                         has_outward_exit: false,
                         has_uncond_back_edge: false,
                         has_cond_back_edge: false,
