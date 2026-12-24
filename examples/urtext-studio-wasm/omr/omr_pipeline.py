@@ -433,16 +433,17 @@ def _count_intersecting_beams(beam_boxes: List[Tuple[int, int, int, int]], cx: f
     return min(2, hits)
 
 
-def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode: str, key_sig: str = "") -> List[DetectedNote]:
+def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode: str, key_sig: str = "", per_staff_clefs: Optional[List[str]] = None) -> List[DetectedNote]:
     """
     Detect noteheads & durations on each staff using connected components +
     morphological opening (to isolate elliptical noteheads from stems).
     """
     h, w = no_staff.shape
-    bottom_step = _CLEF_BOTTOM_STEP.get(clef, _CLEF_BOTTOM_STEP["treble"])
     all_notes: List[DetectedNote] = []
 
     for st in staves:
+        st_clef = per_staff_clefs[st.index] if (per_staff_clefs and st.index < len(per_staff_clefs)) else clef
+        bottom_step = _CLEF_BOTTOM_STEP.get(st_clef, _CLEF_BOTTOM_STEP["treble"])
         sp = st.staff_space
         if sp < 4.0:
             continue
@@ -905,6 +906,43 @@ def detect_quarter_rests(no_staff: np.ndarray, staves: List[StaffInfo], existing
     return rests
 
 
+
+def group_systems(no_staff: np.ndarray, staves: List[StaffInfo]) -> List[List[int]]:
+    """
+    Group adjacent staves into multi-staff systems by checking whether a continuous
+    vertical opening barline / system bracket connects the vertical gap between
+    consecutive staves on the left side.
+    """
+    if not staves:
+        return []
+    if len(staves) == 1:
+        return [[0]]
+
+    h, w = no_staff.shape
+    systems: List[List[int]] = [[0]]
+    for i in range(len(staves) - 1):
+        s_a, s_b = staves[i], staves[i + 1]
+        sp = 0.5 * (s_a.staff_space + s_b.staff_space)
+        y0 = max(0, int(round(s_a.y_lines[-1] + 0.15 * sp)))
+        y1 = min(h, int(round(s_b.y_lines[0] - 0.15 * sp)))
+        connected = False
+        if y1 > y0 + 2:
+            gap_h = y1 - y0
+            x_min = max(0, min(s_a.x_start, s_b.x_start))
+            x_max = min(w, x_min + int(round(sp * 11.0)))
+            if x_max > x_min:
+                band = no_staff[y0:y1, x_min:x_max] > 0
+                col_coverage = np.sum(band, axis=0) / max(1.0, float(gap_h))
+                # A system barline/bracket spans >= 82% of the inter-staff gap continuously
+                if float(np.max(col_coverage)) >= 0.82:
+                    connected = True
+        if connected:
+            systems[-1].append(i + 1)
+        else:
+            systems.append([i + 1])
+    return systems
+
+
 def ocr_title_header(gray: np.ndarray, staves: List[StaffInfo]) -> str:
     """Optionally read the score title above the first staff via Tesseract."""
     if pytesseract is None or not staves:
@@ -924,39 +962,63 @@ def ocr_title_header(gray: np.ndarray, staves: List[StaffInfo]) -> str:
     return "Scanned Score (OMR Draft)"
 
 
-def emit_dsl(title: str, clef: str, staves: List[StaffInfo], notes: List[DetectedNote], mode: str, key_sig: str = "C", time_sig: str = "4/4") -> str:
-    """Emit loadable Urtext Studio DSL with barlines and review warning comments."""
-    lines = [
-        f"title: {title}",
-        f"subtitle: OMR v4 Draft ({mode} mode — verify pitches, accidentals, beams & rhythms)",
-        "composer: Unknown (Scanned)",
-        f"clef: {clef}",
-        f"time: {time_sig or '4/4'}",
-        f"key: {key_sig or 'C'}",
-        "",
-        "V1:",
-    ]
+def emit_dsl(
+    title: str,
+    clef: str,
+    staves: List[StaffInfo],
+    notes: List[DetectedNote],
+    mode: str,
+    key_sig: str = "C",
+    time_sig: str = "4/4",
+    systems: Optional[List[List[int]]] = None,
+    per_staff_clefs: Optional[List[str]] = None,
+) -> str:
+    """Emit loadable Urtext Studio DSL (single-voice or multi-voice systems) with barlines."""
+    eff_systems = systems if systems else [[s.index] for s in staves]
+    n_voices = max((len(sys_g) for sys_g in eff_systems), default=1)
     by_staff: dict[int, dict[int, List[DetectedNote]]] = {}
     for n in notes:
         by_staff.setdefault(n.staff_index, {}).setdefault(n.measure_index, []).append(n)
 
-    bar_strs: List[str] = []
-    for st in staves:
-        s_meas = by_staff.get(st.index, {})
-        max_m = max(len(st.barlines_x), max(s_meas.keys(), default=0) + 1)
-        for m in range(max_m):
-            m_notes = s_meas.get(m, [])
-            if not m_notes:
+    lines = [
+        f"title: {title}",
+        f"subtitle: OMR v5 Draft ({mode} mode — verify pitches, accidentals, beams & rhythms)",
+        "composer: Unknown (Scanned)",
+    ]
+    if n_voices > 1:
+        v_clefs = []
+        for vi in range(n_voices):
+            first_idx = next((sg[vi] for sg in eff_systems if vi < len(sg)), 0)
+            c = per_staff_clefs[first_idx] if (per_staff_clefs and first_idx < len(per_staff_clefs)) else clef
+            v_clefs.append(c)
+        lines.append(f"voices: {n_voices}")
+        lines.append(f"clefs: {', '.join(v_clefs)}")
+    else:
+        lines.append(f"clef: {clef}")
+    lines.append(f"time: {time_sig or '4/4'}")
+    lines.append(f"key: {key_sig or 'C'}")
+
+    for vi in range(n_voices):
+        lines.append("")
+        lines.append(f"V{vi + 1}:")
+        bar_strs: List[str] = []
+        for sg in eff_systems:
+            if vi >= len(sg):
                 continue
-            tokens = [f"{n.pitch}:{n.duration}" for n in m_notes]
-            bar_strs.append(" ".join(tokens))
-
-    if not bar_strs:
-        bar_strs.append("r:1")
-
-    for i, b in enumerate(bar_strs):
-        suffix = " |" if i < len(bar_strs) - 1 else ""
-        lines.append(f"{b}{suffix}")
+            st = staves[sg[vi]]
+            s_meas = by_staff.get(st.index, {})
+            max_m = max(len(st.barlines_x), max(s_meas.keys(), default=0) + 1)
+            for m in range(max_m):
+                m_notes = s_meas.get(m, [])
+                if not m_notes:
+                    continue
+                tokens = [f"{n.pitch}:{n.duration}" for n in m_notes]
+                bar_strs.append(" ".join(tokens))
+        if not bar_strs:
+            bar_strs.append("r:1")
+        for i, b in enumerate(bar_strs):
+            suffix = " |" if i < len(bar_strs) - 1 else ""
+            lines.append(f"{b}{suffix}")
     return "\n".join(lines) + "\n"
 
 
@@ -1006,13 +1068,18 @@ def run_omr(
     time_sig, time_sig_x = detect_time_signature(no_staff, staves)
     eff_clef = detect_clef_auto(no_staff, staves[0]) if (staves and (not clef or clef == "auto")) else (clef if clef and clef != "auto" else "treble")
     per_staff_clefs = [detect_clef_auto(no_staff, s) if (not clef or clef == "auto") else eff_clef for s in staves]
+    systems = group_systems(no_staff, staves)
     eff_key = detect_key_signature_auto(no_staff, staves, time_sig_x) if (not key_sig or key_sig == "auto") else key_sig
-    notes = detect_notes(no_staff, staves, eff_clef, mode, key_sig=eff_key)
+    notes = detect_notes(no_staff, staves, eff_clef, mode, key_sig=eff_key, per_staff_clefs=per_staff_clefs)
     rests = detect_quarter_rests(no_staff, staves, notes, mode)
     notes.extend(rests)
     notes.sort(key=lambda n: (n.staff_index, n.x, n.y))
     title = ocr_title_header(gray_proc, staves)
-    dsl = emit_dsl(title, eff_clef, staves, notes, mode, key_sig=eff_key, time_sig=time_sig)
+    dsl = emit_dsl(
+        title, eff_clef, staves, notes, mode,
+        key_sig=eff_key, time_sig=time_sig,
+        systems=systems, per_staff_clefs=per_staff_clefs,
+    )
 
     if overlay_path:
         draw_debug_overlay(gray_proc, staves, notes, overlay_path)
@@ -1031,6 +1098,7 @@ def run_omr(
         "mode": mode,
         "clef": eff_clef,
         "per_staff_clefs": per_staff_clefs,
+        "systems": systems,
         "key_sig": eff_key,
         "time_sig": time_sig,
         "title": title,
