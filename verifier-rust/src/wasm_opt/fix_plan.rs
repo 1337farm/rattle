@@ -462,6 +462,9 @@ fn scan_line_patterns(
     let mb = masked.as_bytes();
     let mut byte_off = 0usize;
     let mut idx = 0usize;
+    let mut brace_depth = 0usize;
+    let mut pending_cfg_test = false;
+    let mut cfg_test_start_depth: Option<usize> = None;
     while byte_off < mb.len() {
         let (line_end, next_start) = next_line_span(mb, byte_off);
         let mline = &masked[byte_off..line_end];
@@ -470,7 +473,31 @@ fn scan_line_patterns(
         let in_loop = loop_lines.get(idx).copied().unwrap_or(false);
         let t = mline.trim_start();
 
-        let skip_cold = t.starts_with("return Err(")
+        if t.starts_with("#[cfg(test)]") || t.contains("#[cfg(all(test") {
+            pending_cfg_test = true;
+        }
+        let line_in_cfg_test = cfg_test_start_depth.is_some();
+        for &ch in mline.as_bytes() {
+            if ch == b'{' {
+                brace_depth += 1;
+                if pending_cfg_test && cfg_test_start_depth.is_none() {
+                    cfg_test_start_depth = Some(brace_depth);
+                    pending_cfg_test = false;
+                }
+            } else if ch == b'}' {
+                if cfg_test_start_depth == Some(brace_depth) {
+                    cfg_test_start_depth = None;
+                }
+                brace_depth = brace_depth.saturating_sub(1);
+            }
+        }
+        if pending_cfg_test && t.trim_end().ends_with(';') && !mline.contains('{') {
+            pending_cfg_test = false;
+        }
+
+        let skip_cold = line_in_cfg_test
+            || cfg_test_start_depth.is_some()
+            || t.starts_with("return Err(")
             || t.starts_with(".map_err(")
             || t.starts_with(".ok_or_else(")
             || t.contains("=> return Err(")

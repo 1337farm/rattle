@@ -4256,3 +4256,29 @@ fn test_js_dom_alloc_ignores_inner_html_reads() {
     let lines: Vec<u64> = edits.iter().map(|e| e.line).collect();
     assert_eq!(lines, vec![4], "expected only .innerHTML write, got: {lines:?}");
 }
+
+#[test]
+fn test_fix_plan_skips_inline_cfg_test_module() {
+    use super::fix_plan::scan_rust_fix_plan_source;
+
+    let rs = concat!(
+        "fn prod(v: &[u32]) -> Vec<u32> {\n",
+        "    v.iter().cloned().collect()\n",
+        "}\n",
+        "#[cfg(test)]\n",
+        "mod tests {\n",
+        "    fn t(data: &Vec<u8>) {\n",
+        "        let mut bad = data.clone();\n",
+        "        bad.push(1);\n",
+        "    }\n",
+        "}\n",
+        "fn prod_after(v: &[u32]) -> Vec<u32> {\n",
+        "    v.iter().cloned().collect()\n",
+        "}\n",
+    );
+    let mut loop_lines = Vec::new();
+    let mut edits = Vec::new();
+    scan_rust_fix_plan_source(rs, "mod.rs", &mut loop_lines, &mut edits);
+    let lines: Vec<u64> = edits.iter().map(|e| e.line).collect();
+    assert_eq!(lines, vec![2, 12], "expected only prod lines outside #[cfg(test)], got: {lines:?}");
+}
