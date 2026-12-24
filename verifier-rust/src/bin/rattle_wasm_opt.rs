@@ -872,8 +872,9 @@ fn main() {
         analyze_wasm_work_op_extended(&optimized),
     ) {
         let verdict = w_after.compare(&w_before);
+        let sr_verdict = w_after.compare_sr(&w_before);
         println!(
-            "work_op(static): br={} mem={} idiv={} fp={} fpt={} call={} grow={} | verdict={} | ext(insns={}->{} locals={} simd={} loops={} max_depth={} w_mem={})",
+            "work_op(static): br={} mem={} idiv={} fp={} fpt={} call={} grow={} | verdict={} sr_verdict={} | ext(insns={}->{} locals={} simd={} loops={} max_depth={} w_mem={})",
             w_after.branches,
             w_after.mem_ops,
             w_after.int_divs,
@@ -882,6 +883,7 @@ fn main() {
             w_after.calls,
             w_after.alloc_ops,
             verdict.as_str(),
+            sr_verdict.as_str(),
             e_before.total_insns,
             e_after.total_insns,
             e_after.local_ops,
@@ -892,8 +894,9 @@ fn main() {
         );
         if work_op_json {
             println!(
-                "{{\"verdict\":\"{}\",\"before\":{},\"after\":{},\"extended_before\":{},\"extended_after\":{}}}",
+                "{{\"verdict\":\"{}\",\"sr_verdict\":\"{}\",\"before\":{},\"after\":{},\"extended_before\":{},\"extended_after\":{}}}",
                 verdict.as_str(),
+                sr_verdict.as_str(),
                 w_before.to_json(),
                 w_after.to_json(),
                 e_before.to_json(),

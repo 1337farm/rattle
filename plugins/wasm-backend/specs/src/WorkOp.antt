@@ -643,3 +643,25 @@ css_cost_bounded (suc _) _ _ = omega
 css_cost_bounded zero (suc _) _ = omega
 css_cost_bounded zero zero (suc _) = omega
 css_cost_bounded zero zero zero = omega
+
+-- Wave 133: Strength-reduction unimodular basis Phi(f, t) = (f + t, t)
+-- Replacing `k` expensive FP div/sqrt ops (`fp_trans`) with `k` cheap FP mul ops
+-- (`fp_ops`) keeps `fp_total = f + t` invariant while strictly lowering `fp_trans`,
+-- so strength reduction strictly Pareto-dominates in the Phi basis.
+unfoldable pub fp_total : ℕ → ℕ → ℕ
+fp_total f t = f + t
+
+pub sr_total_invariant_div_to_mul : (f t k : ℕ) → fp_total (f + k) t ≡ fp_total f (t + k)
+unfolding fp_total
+sr_total_invariant_div_to_mul f t k = omega
+
+pub sr_trans_strict_drop_div_to_mul : (t k : ℕ) → t < t + suc k
+sr_trans_strict_drop_div_to_mul t k = omega
+
+pub sr_preserves_raw_total_le : (f1 t1 f2 t2 : ℕ) → f1 ≤ f2 → t1 ≤ t2 → fp_total f1 t1 ≤ fp_total f2 t2
+unfolding fp_total
+sr_preserves_raw_total_le f1 t1 f2 t2 h1 h2 = omega
+
+pub sr_antisymm_f_eq : (f1 t1 f2 t2 : ℕ) → fp_total f1 t1 ≡ fp_total f2 t2 → t1 ≡ t2 → f1 ≡ f2
+unfolding fp_total
+sr_antisymm_f_eq f1 t1 f2 t2 htot ht = omega

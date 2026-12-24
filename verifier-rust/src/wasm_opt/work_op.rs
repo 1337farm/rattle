@@ -101,6 +101,53 @@ impl WorkOp {
         self.compare(baseline).is_non_regressing()
     }
 
+    /// Strength-reduction-aware Pareto comparison using the exact unimodular basis
+    /// `Phi(fp_ops, fp_trans) = (fp_ops + fp_trans, fp_trans)` in `u128` (zero overflow).
+    /// Replacing `k` expensive `f32`/`f64` `div`/`sqrt` ops with `k` cheaper `mul` ops
+    /// leaves `fp_total` invariant while strictly lowering `fp_trans`, so it evaluates to
+    /// `WorkOpVerdict::Dominates` instead of a spurious `Tradeoff`.
+    /// All other 10 counters compare identically to `compare()`.
+    pub fn compare_sr(&self, baseline: &Self) -> WorkOpVerdict {
+        let mut any_lt = false;
+        let mut any_gt = false;
+        let cw = self.to_words();
+        let bw = baseline.to_words();
+        // Compare all counters except index 3 (fp_ops), which is replaced by exact fp_total.
+        for i in 0..12 {
+            if i == 3 {
+                continue;
+            }
+            if cw[i] < bw[i] {
+                any_lt = true;
+            } else if cw[i] > bw[i] {
+                any_gt = true;
+            }
+        }
+        let c_total = (self.fp_ops as u128) + (self.fp_trans as u128);
+        let b_total = (baseline.fp_ops as u128) + (baseline.fp_trans as u128);
+        if c_total < b_total {
+            any_lt = true;
+        } else if c_total > b_total {
+            any_gt = true;
+        }
+        match (any_lt, any_gt) {
+            (false, false) => WorkOpVerdict::Equal,
+            (true, false) => WorkOpVerdict::Dominates,
+            (false, true) => WorkOpVerdict::Regressed,
+            (true, true) => WorkOpVerdict::Tradeoff,
+        }
+    }
+
+    /// Returns `true` iff `self` strictly dominates `other` under `compare_sr`.
+    pub fn dominates_sr(&self, other: &Self) -> bool {
+        self.compare_sr(other) == WorkOpVerdict::Dominates
+    }
+
+    /// Returns `true` iff `self` is `Equal` or `Dominates` under `compare_sr`.
+    pub fn non_regressing_sr(&self, baseline: &Self) -> bool {
+        self.compare_sr(baseline).is_non_regressing()
+    }
+
     /// Returns the 12 `u64` words in exact `#[repr(C)]` memory order.
     pub fn to_words(&self) -> [u64; 12] {
         [
@@ -1314,3 +1361,53 @@ pub fn analyze_web_static(html: &str) -> StaticWebWorkOp {
 #[cold] fn err_bwop_u64(k: &str, v: &str) -> String { format!("invalid u64 for {k}: {v}") }
 #[cold] fn err_bwop_missing(k: &str) -> String { format!("missing BrowserWorkOp field: {k}") }
 #[cold] fn err_wop_sec_trunc(sid: u8) -> String { format!("section {sid} truncated") }
+
+#[cfg(test)]
+mod sr_compare_tests {
+    use super::*;
+
+    #[test]
+    fn compare_sr_treats_div_to_mul_as_dominates_and_reverse_as_regressed() {
+        let base = WorkOp { fp_ops: 745, fp_trans: 54, ..WorkOp::default() };
+        let cand = WorkOp { fp_ops: 773, fp_trans: 26, ..WorkOp::default() };
+
+        // Raw coordinate comparison sees a spurious Tradeoff
+        assert_eq!(cand.compare(&base), WorkOpVerdict::Tradeoff);
+        assert!(!cand.non_regressing(&base));
+
+        // Strength-reduction basis Phi(f, t) = (f + t, t) sees strict Dominance
+        assert_eq!(cand.compare_sr(&base), WorkOpVerdict::Dominates);
+        assert!(cand.dominates_sr(&base));
+        assert!(cand.non_regressing_sr(&base));
+
+        // Flip symmetry: reverse de-optimization is strictly Regressed
+        assert_eq!(base.compare_sr(&cand), WorkOpVerdict::Regressed);
+        assert!(!base.non_regressing_sr(&cand));
+
+        // Antisymmetry: identical vectors are Equal
+        assert_eq!(base.compare_sr(&base), WorkOpVerdict::Equal);
+    }
+
+    #[test]
+    fn compare_sr_reports_honest_tradeoff_when_div_costs_two_muls() {
+        let base = WorkOp { fp_ops: 10, fp_trans: 4, ..WorkOp::default() };
+        let cand = WorkOp { fp_ops: 12, fp_trans: 3, ..WorkOp::default() };
+        assert_eq!(cand.compare_sr(&base), WorkOpVerdict::Tradeoff);
+        assert_eq!(base.compare_sr(&cand), WorkOpVerdict::Tradeoff);
+    }
+
+    #[test]
+    fn compare_sr_preserves_raw_dominance_and_handles_u64_max_without_overflow() {
+        let base = WorkOp { branches: 5, fp_ops: u64::MAX - 1, fp_trans: 10, ..WorkOp::default() };
+        let cand = WorkOp { branches: 5, fp_ops: u64::MAX, fp_trans: 9, ..WorkOp::default() };
+        assert_eq!(cand.compare_sr(&base), WorkOpVerdict::Dominates);
+
+        let reg = WorkOp { branches: 5, fp_ops: u64::MAX, fp_trans: 10, ..WorkOp::default() };
+        assert_eq!(reg.compare_sr(&base), WorkOpVerdict::Regressed);
+
+        let raw_dom = WorkOp { branches: 4, fp_ops: 1, fp_trans: 2, ..WorkOp::default() };
+        let raw_base = WorkOp { branches: 5, fp_ops: 1, fp_trans: 2, ..WorkOp::default() };
+        assert_eq!(raw_dom.compare(&raw_base), WorkOpVerdict::Dominates);
+        assert_eq!(raw_dom.compare_sr(&raw_base), WorkOpVerdict::Dominates);
+    }
+}
