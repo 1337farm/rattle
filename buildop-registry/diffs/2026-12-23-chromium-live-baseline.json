@@ -1,0 +1,66 @@
+{
+  "schema": "buildop.ingest_baseline.v1",
+  "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+  "attribution_url": "https://github.com/1337farm/licensing",
+  "captured_at": "2026-12-23",
+  "sources": {
+    "css_properties_json5": {
+      "url": "https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/core/css/css_properties.json5",
+      "ingested": {
+        "fact_count": 837,
+        "output_sha256": "2d83d4974219d17d6db9031cdf901ae320197d6d85ab3a32f0847625188f267a",
+        "by_status": {
+          "experimental": 84,
+          "standard": 753
+        },
+        "by_cost_class": {
+          "compositor_thread": 7,
+          "forced_reflow": 44,
+          "paint_invalidation": 786
+        },
+        "distinct_domains": 1
+      }
+    },
+    "cdp_browser_protocol_pdl": {
+      "url": "https://raw.githubusercontent.com/ChromeDevTools/devtools-protocol/master/pdl/browser_protocol.pdl",
+      "included_domain_files": 53,
+      "ingested": {
+        "fact_count": 811,
+        "output_sha256": "6e6aa9edc9f04d2fd16ef520c735cafa83abda9d973561527b95f52c2b2f973e",
+        "by_status": {
+          "deprecated": 43,
+          "experimental": 593,
+          "standard": 175
+        },
+        "by_cost_class": {
+          "cdp_command": 601,
+          "cdp_event": 210
+        },
+        "distinct_domains": 53
+      }
+    },
+    "cdp_js_protocol_pdl": {
+      "url": "https://raw.githubusercontent.com/ChromeDevTools/devtools-protocol/master/pdl/js_protocol.pdl",
+      "ingested": {
+        "fact_count": 104,
+        "output_sha256": "44c62f37c7d539c7ff0fb6e1573a96ec9485f5d21ad03f78c3eebedb4fc41a59",
+        "by_status": {
+          "deprecated": 9,
+          "experimental": 34,
+          "standard": 61
+        },
+        "by_cost_class": {
+          "cdp_command": 82,
+          "cdp_event": 22
+        },
+        "distinct_domains": 6
+      }
+    },
+    "webidl_samples": {
+      "html_canvas_element.idl": 1,
+      "offscreen_canvas.idl": 1,
+      "audio_worklet_processor.idl": 1
+    }
+  },
+  "total_facts": 1755
+}

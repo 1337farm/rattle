@@ -3363,4 +3363,46 @@ fn test_js_method_call_same_name_not_direct_recursion() {
         rep.summary.js_direct_recursion, 0,
         "member calls like o.stop() / o?.stop() must not collide with free function stop()"
     );
+fn test_wave139_live_chromium_json5_keys_and_pdl_includes() {
+    use super::spec_ingest::{ingest_spec, ingest_spec_file, SpecKind};
+
+    // Unquoted JSON5 keys + live Blink fields (compositable, layout_dependent, runtime_flag)
+    let json5 = r#"{
+        parameters: { layout_dependent: { default: false } },
+        data: [
+            { name: "transform", compositable: true, note: "a:b, {c}" },
+            { name: "width", layout_dependent: true },
+            { name: "custom-exp", runtime_flag: "CustomExp", },
+        ],
+    }"#;
+    let css = ingest_spec(SpecKind::CssJson5, json5).expect("json5 unquoted keys parse");
+    assert_eq!(css.len(), 3);
+    assert_eq!(css[0].id, "blink.css.custom_exp");
+    assert_eq!(css[0].status, "experimental");
+    assert_eq!(css[1].id, "blink.css.transform");
+    assert_eq!(css[1].cost_class, "compositor_thread");
+    assert_eq!(css[2].id, "blink.css.width");
+    assert_eq!(css[2].cost_class, "forced_reflow");
+
+    // PDL include expansion + path-traversal rejection
+    let dir = std::env::temp_dir().join(format!("rattle_pdl_inc_{}", std::process::id()));
+    let dom_dir = dir.join("domains");
+    std::fs::create_dir_all(&dom_dir).expect("mkdir");
+    std::fs::write(
+        dir.join("browser.pdl"),
+        "version\n  major 1\ninclude domains/Mini.pdl\n",
+    )
+    .expect("write manifest");
+    std::fs::write(
+        dom_dir.join("Mini.pdl"),
+        "domain Mini\n  command ping\n  event pong\n",
+    )
+    .expect("write domain");
+    let (cnt, json) = ingest_spec_file(SpecKind::Pdl, &dir.join("browser.pdl")).expect("pdl include ok");
+    assert_eq!(cnt, 2);
+    assert!(json.contains("cdp.mini.ping") && json.contains("cdp.mini.pong"));
+
+    std::fs::write(dir.join("bad.pdl"), "include ../escape.pdl\n").expect("write bad manifest");
+    assert!(ingest_spec_file(SpecKind::Pdl, &dir.join("bad.pdl")).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
 }
