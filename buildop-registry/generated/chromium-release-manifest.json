@@ -109,7 +109,7 @@
       "fact_count": 94
     },
     "cross-engine-invalidation-audit.json": {
-      "output_sha256": "bb03044633ccc7d602a4a78d819a6006c0fabd17aeb97d6187bbcb9eb9b978ce",
+      "output_sha256": "bbeaef8e5ffb31c22e7f42c4f2348d0affa2a71f68f12f3bc84c36fbb9279fc0",
       "counts": {
         "shared_properties": 489,
         "compared_both_classified": 404,
@@ -117,7 +117,8 @@
         "disagree": 57,
         "gecko_unspecified": 85,
         "agreement_pct": 85.89
-      }
+      },
+      "generator": "rattle_wasm_opt --css-cross-engine-audit"
     },
     "css-units.spec.json": {
       "source_url": "https://raw.githubusercontent.com/mdn/data/main/css/units.json",

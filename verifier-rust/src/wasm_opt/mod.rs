@@ -31,7 +31,7 @@ mod work_op;
 
 pub use sab_layout::{append_sab_custom_section, decode_rsab_payload, encode_rsab_payload, pack_slots, parse_manifest, strip_sab_custom_sections, validate_entries, SabDescriptor, SabElemType, SabEntry, SabSlotDecl, SAB_FLAG_ALIAS, SAB_FLAG_ATOMIC, SAB_SECTION_NAME};
 pub use registry::{build_registry, check_registry, diff_built_specs};
-pub use spec_ingest::{ingest_spec, ingest_spec_file, render_facts_json, to_snake_case, IngestedFact, SpecKind};
+pub use spec_ingest::{ingest_spec, cross_engine_css_audit, ingest_spec_file, render_facts_json, to_snake_case, IngestedFact, SpecKind};
 pub use build_op_ext::{analyze_python_build_op, analyze_rattle_build_op, analyze_rust_build_op, mask_non_code_keep_newlines};
 pub use build_op::{analyze_call_graph, analyze_js_build_op, analyze_project_build_op, analyze_shader_build_op, analyze_wasm_build_op, BuildOpDiagnostic, BuildOpReport, BuildOpSeverity, BuildOpSummary, CallGraphAnalysis};
 pub use cdp_workop::{fit_ridge_loocv, parse_json, run_cdp_workop_profile, ws_accept_key, CdpProfileReport, RidgeFit};

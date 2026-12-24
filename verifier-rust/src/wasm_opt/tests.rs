@@ -3897,3 +3897,24 @@ fn test_wave154_mdn_units_json_ingest() {
     assert_eq!(by_id("css.unit.cqi"), Some(("CSS-Values-4", "container_relative")));
     assert_eq!(by_id("css.unit.rlh"), Some(("CSS-Values-4", "font_relative")));
 }
+
+#[test]
+fn test_wave155_cross_engine_css_audit() {
+    let b = r#"{"facts":[
+        {"id":"blink.css.display","cost_class":"forced_reflow"},
+        {"id":"blink.css.filter","cost_class":"compositor_thread"},
+        {"id":"blink.css.unknown","cost_class":"no_visual_diff"}
+    ]}"#;
+    let gl = r#"{"facts":[
+        {"id":"gecko.css.display","cost_class":"forced_reflow"},
+        {"id":"gecko.css.filter","cost_class":"forced_reflow"}
+    ]}"#;
+    let gs = r#"{"facts":[
+        {"id":"gecko.css.unknown","cost_class":"unspecified"}
+    ]}"#;
+    let (shared, agree, disagree, json) =
+        super::spec_ingest::cross_engine_css_audit(b, gl, gs).expect("audit ok");
+    assert_eq!((shared, agree, disagree), (3, 1, 1));
+    assert!(json.contains(r#""agreement_pct": 50.00"#), "got: {json}");
+    assert!(json.contains(r#""property": "filter""#), "got: {json}");
+}

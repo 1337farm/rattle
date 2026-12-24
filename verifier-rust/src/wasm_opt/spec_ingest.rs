@@ -1496,3 +1496,87 @@ pub fn ingest_spec_file(kind: SpecKind, path: &Path) -> Result<(usize, String), 
     let count = facts.len();
     Ok((count, render_facts_json(&facts)))
 }
+
+/// Pure-Rust cross-engine CSS invalidation audit comparing Blink `buildop.facts.v1`
+/// against Gecko Stylo longhands + shorthands `buildop.facts.v1`.
+pub fn cross_engine_css_audit(
+    blink_json: &str,
+    gecko_long_json: &str,
+    gecko_short_json: &str,
+) -> Result<(usize, usize, usize, String), String> {
+    let blink_root = parse_json(blink_json).map_err(|e| format!("blink facts json: {e}"))?;
+    let gl_root = parse_json(gecko_long_json).map_err(|e| format!("gecko longhands json: {e}"))?;
+    let gs_root = parse_json(gecko_short_json).map_err(|e| format!("gecko shorthands json: {e}"))?;
+
+    let mut b_map: BTreeMap<&str, &str> = BTreeMap::new();
+    if let Some(JsonVal::Arr(arr)) = blink_root.get("facts") {
+        for f in arr {
+            if let (Some(id), Some(cc)) = (jstr(f, "id"), jstr(f, "cost_class")) {
+                let key = id.strip_prefix("blink.css.").unwrap_or(id);
+                b_map.insert(key, cc);
+            }
+        }
+    }
+    let mut g_map: BTreeMap<&str, &str> = BTreeMap::new();
+    for root in [&gl_root, &gs_root] {
+        if let Some(JsonVal::Arr(arr)) = root.get("facts") {
+            for f in arr {
+                if let (Some(id), Some(cc)) = (jstr(f, "id"), jstr(f, "cost_class")) {
+                    let key = id.strip_prefix("gecko.css.").unwrap_or(id);
+                    g_map.insert(key, cc);
+                }
+            }
+        }
+    }
+
+    let mut shared = 0usize;
+    let mut agree = 0usize;
+    let mut gecko_unspec = 0usize;
+    let mut disagree: Vec<(&str, &str, &str)> = Vec::new();
+    for (&name, &bc) in &b_map {
+        let Some(&gc) = g_map.get(name) else {
+            continue;
+        };
+        shared += 1;
+        if gc == "unspecified" {
+            gecko_unspec += 1;
+        } else if bc == gc {
+            agree += 1;
+        } else {
+            disagree.push((name, bc, gc));
+        }
+    }
+    let compared = agree + disagree.len();
+    let pct_x100 = if compared == 0 {
+        0usize
+    } else {
+        (agree * 10_000 + compared / 2) / compared
+    };
+
+    let mut out = String::with_capacity(512 + disagree.len() * 88);
+    out.push_str("{\n  \"schema\": \"buildop.cross_engine_invalidation_audit.v1\",\n");
+    out.push_str("  \"license\": \"LicenseRef-DanielWhite-Mandatory-Attribution-1.0\",\n");
+    out.push_str("  \"attribution_url\": \"https://github.com/1337farm/licensing\",\n");
+    out.push_str("  \"counts\": {\n");
+    let _ = writeln!(out, "    \"shared_properties\": {shared},");
+    let _ = writeln!(out, "    \"compared_both_classified\": {compared},");
+    let _ = writeln!(out, "    \"agree\": {agree},");
+    let _ = writeln!(out, "    \"disagree\": {},", disagree.len());
+    let _ = writeln!(out, "    \"gecko_unspecified\": {gecko_unspec},");
+    let _ = writeln!(out, "    \"agreement_pct\": {}.{:02}", pct_x100 / 100, pct_x100 % 100);
+    out.push_str("  },\n  \"disagreements\": [\n");
+    for (idx, (name, bc, gc)) in disagree.iter().enumerate() {
+        let comma = if idx + 1 < disagree.len() { "," } else { "" };
+        out.push_str("    {\"property\": \"");
+        push_json_esc(&mut out, name);
+        out.push_str("\", \"blink\": \"");
+        push_json_esc(&mut out, bc);
+        out.push_str("\", \"gecko\": \"");
+        push_json_esc(&mut out, gc);
+        out.push_str("\"}");
+        out.push_str(comma);
+        out.push('\n');
+    }
+    out.push_str("  ]\n}\n");
+    Ok((shared, agree, disagree.len(), out))
+}

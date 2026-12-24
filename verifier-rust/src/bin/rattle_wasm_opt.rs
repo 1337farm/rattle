@@ -196,9 +196,47 @@ fn main() {
             }
         }
     }
+    if args.first().map(|s| s.as_str()) == Some("--css-cross-engine-audit") {
+        let (Some(blink_p), Some(gl_p), Some(gs_p)) = (args.get(1), args.get(2), args.get(3)) else {
+            eprintln!("Usage: rattle_wasm_opt --css-cross-engine-audit <blink.json> <gecko_longhands.json> <gecko_shorthands.json> [--out <file>]");
+            std::process::exit(2);
+        };
+        let mut out_path: Option<&str> = None;
+        let mut i = 4usize;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--out" => {
+                    out_path = args.get(i + 1).map(String::as_str);
+                    i += 2;
+                }
+                _ => i += 1,
+            }
+        }
+        let b_txt = match std::fs::read_to_string(blink_p) { Ok(v) => v, Err(e) => { eprintln!("read {blink_p}: {e}"); std::process::exit(2); } };
+        let gl_txt = match std::fs::read_to_string(gl_p) { Ok(v) => v, Err(e) => { eprintln!("read {gl_p}: {e}"); std::process::exit(2); } };
+        let gs_txt = match std::fs::read_to_string(gs_p) { Ok(v) => v, Err(e) => { eprintln!("read {gs_p}: {e}"); std::process::exit(2); } };
+        match rattle_wasm_verifier::wasm_opt::cross_engine_css_audit(&b_txt, &gl_txt, &gs_txt) {
+            Ok((shared, agree, disagree, json)) => {
+                if let Some(op) = out_path {
+                    if let Err(e) = std::fs::write(op, json.as_bytes()) {
+                        eprintln!("write {op}: {e}");
+                        std::process::exit(2);
+                    }
+                    println!("cross-engine-audit: shared={shared} agree={agree} disagree={disagree} -> {op}");
+                } else {
+                    print!("{json}");
+                }
+                return;
+            }
+            Err(e) => {
+                eprintln!("cross-engine-audit: FAIL: {e}");
+                std::process::exit(2);
+            }
+        }
+    }
     if args.first().map(|s| s.as_str()) == Some("--ingest-spec") {
         let (Some(kind_s), Some(in_path)) = (args.get(1), args.get(2)) else {
-            eprintln!("Usage: rattle_wasm_opt --ingest-spec <idl|css-json5|pdl> <path> [--out <file>]");
+            eprintln!("Usage: rattle_wasm_opt --ingest-spec <idl|css-json5|pdl|at-rule-names|webref-css|webkit-css|gecko-stylo-toml|mdn-units> <path> [--out <file>]");
             std::process::exit(2);
         };
         let mut out_path: Option<&str> = None;
