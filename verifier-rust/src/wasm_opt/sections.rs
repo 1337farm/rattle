@@ -390,7 +390,7 @@ pub(super) fn dce_unused_functions(sections: &mut [(u8, Vec<u8>)], report: &mut 
         roots.push(idx);
     }
     // Parse standard active (flags == 0) Element segments; bail out conservatively on exotic elem flags
-    let mut parsed_elems: Option<Vec<(Vec<u8>, Vec<u32>)>> = None;
+    let mut parsed_elems: Option<Vec<((usize, usize), Vec<u32>)>> = None;
     if let Some(el_si) = elem_sec_idx {
         let payload = &sections[el_si].1;
         let mut p = 0usize;
@@ -417,7 +417,7 @@ pub(super) fn dce_unused_functions(sections: &mut [(u8, Vec<u8>)], report: &mut 
                 return Err("EOF in elem offset expr".into());
             }
             p += 1; // consume 0x0B
-            let expr_bytes = payload[expr_start..p].to_vec();
+            let expr_range = (expr_start, p);
             let n_funcs = read_uleb32(payload, &mut p)? as usize;
             let mut fidxs = Vec::with_capacity(n_funcs);
             for _ in 0..n_funcs {
@@ -425,13 +425,13 @@ pub(super) fn dce_unused_functions(sections: &mut [(u8, Vec<u8>)], report: &mut 
                 roots.push(fi);
                 fidxs.push(fi);
             }
-            segs.push((expr_bytes, fidxs));
+            segs.push((expr_range, fidxs));
         }
         parsed_elems = Some(segs);
     }
 
     // Parse Code section into (locals_raw, insns)
-    let mut bodies: Vec<(Vec<u8>, Vec<Insn>)> = Vec::with_capacity(n_def);
+    let mut bodies: Vec<((usize, usize), Vec<Insn>)> = Vec::with_capacity(n_def);
     {
         let payload = &sections[c_si].1;
         let mut p = 0usize;
@@ -441,6 +441,7 @@ pub(super) fn dce_unused_functions(sections: &mut [(u8, Vec<u8>)], report: &mut 
         }
         for _ in 0..count {
             let blen = read_uleb32(payload, &mut p)? as usize;
+            let body_start = p;
             let body = &payload[p..p + blen];
             p += blen;
             let mut bp = 0usize;
@@ -449,9 +450,9 @@ pub(super) fn dce_unused_functions(sections: &mut [(u8, Vec<u8>)], report: &mut 
                 let _ = read_uleb32(body, &mut bp)?;
                 bp += 1;
             }
-            let locals_raw = body[..bp].to_vec();
+            let locals_range = (body_start, body_start + bp);
             let insns = decode_insns(&body[bp..])?;
-            bodies.push((locals_raw, insns));
+            bodies.push((locals_range, insns));
         }
     }
 
@@ -487,7 +488,7 @@ pub(super) fn dce_unused_functions(sections: &mut [(u8, Vec<u8>)], report: &mut 
         remap.insert(imp, imp);
     }
     let mut new_func_types: Vec<u32> = Vec::with_capacity(reachable.len());
-    let mut new_bodies: Vec<(Vec<u8>, Vec<Insn>)> = Vec::with_capacity(reachable.len());
+    let mut new_bodies: Vec<((usize, usize), Vec<Insn>)> = Vec::with_capacity(reachable.len());
     let mut next_idx = num_imported_funcs;
     for (def_i, (tidx, body)) in func_types.into_iter().zip(bodies.into_iter()).enumerate() {
         let old_idx = num_imported_funcs + def_i as u32;
@@ -510,9 +511,11 @@ pub(super) fn dce_unused_functions(sections: &mut [(u8, Vec<u8>)], report: &mut 
     sections[f_si].1 = s3;
 
     // Rewrite Code section (10) with remapped call / ref.func indices
-    let mut s10 = Vec::new();
+    let old_c = &sections[c_si].1;
+    let mut s10 = Vec::with_capacity(old_c.len());
+    let mut b: Vec<u8> = Vec::new();
     write_uleb32(new_bodies.len() as u32, &mut s10);
-    for (locals_raw, mut insns) in new_bodies {
+    for ((ls, le), mut insns) in new_bodies {
         for insn in &mut insns {
             if let Insn::U32(0x10 | 0xD2, callee) = insn {
                 if let Some(&mapped) = remap.get(callee) {
@@ -520,7 +523,8 @@ pub(super) fn dce_unused_functions(sections: &mut [(u8, Vec<u8>)], report: &mut 
                 }
             }
         }
-        let mut b = locals_raw;
+        b.clear();
+        b.extend_from_slice(&old_c[ls..le]);
         for insn in &insns {
             insn.encode(&mut b);
         }
@@ -567,11 +571,12 @@ pub(super) fn dce_unused_functions(sections: &mut [(u8, Vec<u8>)], report: &mut 
 
     // Rewrite Element section (9)
     if let (Some(el_si), Some(segs)) = (elem_sec_idx, parsed_elems) {
-        let mut s9 = Vec::new();
+        let old_el = &sections[el_si].1;
+        let mut s9 = Vec::with_capacity(old_el.len());
         write_uleb32(segs.len() as u32, &mut s9);
-        for (expr_bytes, fidxs) in segs {
+        for ((es, ee), fidxs) in segs {
             write_uleb32(0, &mut s9);
-            s9.extend_from_slice(&expr_bytes);
+            s9.extend_from_slice(&old_el[es..ee]);
             write_uleb32(fidxs.len() as u32, &mut s9);
             for fi in fidxs {
                 let mapped = *remap.get(&fi).ok_or("elem func missing from remap")?;
@@ -604,7 +609,7 @@ pub(super) fn compact_unused_types(sections: &mut [(u8, Vec<u8>)], report: &mut 
     let Some(t_si) = type_si else { return Ok(()); };
 
     // Parse raw functypes
-    let raw_types: Vec<Vec<u8>> = {
+    let raw_types: Vec<(usize, usize)> = {
         let payload = &sections[t_si].1;
         let mut p = 0usize;
         let count = read_uleb32(payload, &mut p)? as usize;
@@ -622,7 +627,7 @@ pub(super) fn compact_unused_types(sections: &mut [(u8, Vec<u8>)], report: &mut 
             if p > payload.len() {
                 return Err("EOF in functype".into());
             }
-            out.push(payload[start..p].to_vec());
+            out.push((start, p));
         }
         out
     };
@@ -703,7 +708,7 @@ pub(super) fn compact_unused_types(sections: &mut [(u8, Vec<u8>)], report: &mut 
     }
 
     let mut remap: Vec<u32> = vec![0; raw_types.len()];
-    let mut kept: Vec<Vec<u8>> = Vec::with_capacity(used.len());
+    let mut kept: Vec<(usize, usize)> = Vec::with_capacity(used.len());
     for (old_i, raw) in raw_types.into_iter().enumerate() {
         if used.contains(&(old_i as u32)) {
             remap[old_i] = kept.len() as u32;
@@ -717,10 +722,11 @@ pub(super) fn compact_unused_types(sections: &mut [(u8, Vec<u8>)], report: &mut 
     report.dead_types_removed += removed;
 
     // Rewrite Section 1
-    let mut s1 = Vec::new();
+    let old_t = &sections[t_si].1;
+    let mut s1 = Vec::with_capacity(old_t.len());
     write_uleb32(kept.len() as u32, &mut s1);
-    for t in kept {
-        s1.extend_from_slice(&t);
+    for (ts, te) in kept {
+        s1.extend_from_slice(&old_t[ts..te]);
     }
     sections[t_si].1 = s1;
 

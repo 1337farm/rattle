@@ -378,7 +378,7 @@ fn main() {
 
     if args.first().map(|s| s.as_str()) == Some("--apply-fix-plan") {
         if args.len() < 2 {
-            eprintln!("Usage: rattle_wasm_opt --apply-fix-plan <plan.json> [--allow-rustc-gated] [--write] [--json]");
+            eprintln!("Usage: rattle_wasm_opt --apply-fix-plan <plan.json> [--allow-rustc-gated] [--write] [--verify-cargo <dir>] [--verify-cmd <cmd>] [--json]");
             process::exit(2);
         }
         let plan_path = &args[1];
@@ -434,6 +434,9 @@ fn main() {
                     println!("{}", rep.to_json());
                 } else {
                     print!("{}", rep.format_text());
+                }
+                if rep.rolled_back {
+                    process::exit(1);
                 }
                 return;
             }
@@ -1108,7 +1111,7 @@ fn main() {
         [flag, path] if *flag == "--in-place" || *flag == "-i" => (*path, *path),
         [inp, outp] => (*inp, *outp),
         _ => {
-            eprintln!("Usage: rattle_wasm_opt [--slots <manifest>] <input.wasm> <output.wasm> [--work-op-json] | --in-place <file.wasm> | --verify-rsab <file.wasm> | --buildop <dir_or_file> [--json] | --antt-insights <dir_or_file> [--json] | --iterate <dir_or_file> [--baseline <prev.json>] [--save-state <out.json>] [--top <N>] [--fail-on-regression] [--json] | --ops-snapshot <dir_or_file> [--out <snapshot.json>] [--json] | --ops-diff <baseline.json> <candidate.json> [--fail-on-regression] [--json] | --fix-plan <dir_or_file> [--out <plan.json>] [--json] | --apply-fix-plan <plan.json> [--allow-rustc-gated] [--write] [--json] | --mir-facts <file.mir> [--out <facts.json>] [--top <N>] [--json] | --css-cross-engine-audit <blink.json> <gecko_longhands.json> <gecko_shorthands.json> [--out <file>] | --registry-check <dir> | --registry-build <dir> [--profile <name>] [--out <file>] | --registry-diff <old.json> <new.json> | --ingest-spec <kind> <path> [--out <file>] | --analyze-web <file.html> [--json] | --analyze-project <dir> [--json] | --profile-cdp <index.html> [--calibrate-model] [--json <out.json>] | --check-browser-workop <base.json> <cand.json> | --check-platform-workop <base.json> <cand.json> | --profile-wasm <file.wasm> [--json]");
+            eprintln!("Usage: rattle_wasm_opt [--slots <manifest>] <input.wasm> <output.wasm> [--work-op-json] | --in-place <file.wasm> | --verify-rsab <file.wasm> | --buildop <dir_or_file> [--json] | --antt-insights <dir_or_file> [--json] | --iterate <dir_or_file> [--baseline <prev.json>] [--save-state <out.json>] [--top <N>] [--fail-on-regression] [--json] | --ops-snapshot <dir_or_file> [--out <snapshot.json>] [--json] | --ops-diff <baseline.json> <candidate.json> [--fail-on-regression] [--json] | --fix-plan <dir_or_file> [--out <plan.json>] [--json] | --apply-fix-plan <plan.json> [--allow-rustc-gated] [--write] [--verify-cargo <dir>] [--verify-cmd <cmd>] [--json] | --mir-facts <file.mir> [--out <facts.json>] [--top <N>] [--json] | --css-cross-engine-audit <blink.json> <gecko_longhands.json> <gecko_shorthands.json> [--out <file>] | --registry-check <dir> | --registry-build <dir> [--profile <name>] [--out <file>] | --registry-diff <old.json> <new.json> | --ingest-spec <kind> <path> [--out <file>] | --analyze-web <file.html> [--json] | --analyze-project <dir> [--json] | --profile-cdp <index.html> [--calibrate-model] [--json <out.json>] | --check-browser-workop <base.json> <cand.json> | --check-platform-workop <base.json> <cand.json> | --profile-wasm <file.wasm> [--json]");
             process::exit(2);
         }
     };
