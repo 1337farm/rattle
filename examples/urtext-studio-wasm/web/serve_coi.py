@@ -86,6 +86,8 @@ class COIRequestHandler(http.server.SimpleHTTPRequestHandler):
                 "margins": None,
                 "part": None,
                 "page_numbers": False,
+                "fit_one_page": False,
+                "clef_overrides": None,
             }
             if "application/json" in ctype:
                 payload = json.loads(raw)
@@ -95,6 +97,10 @@ class COIRequestHandler(http.server.SimpleHTTPRequestHandler):
                 opts["margins"] = payload.get("margins")
                 opts["part"] = payload.get("part")
                 opts["page_numbers"] = bool(payload.get("pageNumbers", payload.get("page_numbers", False)))
+                opts["fit_one_page"] = bool(payload.get("fitOnePage", payload.get("fit_one_page", False)))
+                raw_clefs = payload.get("clefOverrides", payload.get("clef_overrides"))
+                if isinstance(raw_clefs, dict):
+                    opts["clef_overrides"] = raw_clefs
             else:
                 dsl = raw
             pdf_bytes = self.pdf_pool.render(dsl, **opts)

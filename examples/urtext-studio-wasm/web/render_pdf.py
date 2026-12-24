@@ -194,6 +194,8 @@ class WarmPdfRenderer:
         margins: dict | None = None,
         part: str | None = None,
         page_numbers: bool = False,
+        fit_one_page: bool = False,
+        clef_overrides: dict | None = None,
     ) -> bytes:
         clean_dsl = strip_comments(filter_dsl_part(dsl_text, part))
         if not clean_dsl:
@@ -225,9 +227,35 @@ class WarmPdfRenderer:
                     if status and "⚠" in status:
                         raise ValueError(f"Urtext DSL parse warning: {status}")
 
+                    allowed_clefs = {
+                        "treble", "alto", "tenor", "bass",
+                        "treble8vb", "bass8vb", "soprano", "mezzo", "baritone",
+                    }
+                    safe_ov = {
+                        str(k): str(v)
+                        for k, v in (clef_overrides or {}).items()
+                        if str(k).isdigit() and str(v) in allowed_clefs
+                    }
+                    ov_json = json.dumps(safe_ov)
+                    self._cdp.eval(f"""(() => {{
+                        const staffSel = document.getElementById('clef-staff-select');
+                        const clefSel = document.getElementById('clef-select');
+                        if (!staffSel || !clefSel) return;
+                        const ov = {ov_json};
+                        for (const opt of Array.from(staffSel.options)) {{
+                            staffSel.value = opt.value;
+                            staffSel.dispatchEvent(new Event('change'));
+                            const target = Object.prototype.hasOwnProperty.call(ov, opt.value) ? ov[opt.value] : 'default';
+                            if (clefSel.value !== target) {{
+                                clefSel.value = target;
+                                clefSel.dispatchEvent(new Event('change'));
+                            }}
+                        }}
+                    }})()""")
+
                     pdf_params = {
                         "printBackground": True,
-                        "preferCSSPageSize": False,
+                        "preferCSSPageSize": bool(fit_one_page),
                         "paperWidth": paper_w,
                         "paperHeight": paper_h,
                         "landscape": bool(landscape),
