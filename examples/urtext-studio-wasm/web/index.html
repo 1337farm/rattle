@@ -12350,6 +12350,138 @@ key: D
 clef: treble
 V1:
 @pp D5:1!harm | F#5:2.!diamond A5:4!harm | D6:4.!harm E6:8!diamond [A4,D5]:2!harm ||`
+    },
+    {
+      id: 'w33_barline_double_repeat',
+      label: 'W33 Double Repeat Barlines & MMR Threshold',
+      dsl: `title: Wave 33: Double Repeat Barlines & MMR Threshold
+subtitle: Back-to-back repeat sections and 2-bar vs 4-bar multi-measure rests (bar-line-built-in-double-repeat.ly, multi-measure-rest-number-threshold.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 108
+time: 4/4
+key: C
+clef: treble
+V1:
+@reh:A |: C5:4 D5:4 E5:4 F5:4 | G5:2 E5:2 :| |: A5:4 G5:4 F5:4 E5:4 | @mmr:2 r:1 | @mmr:4 r:1 | C5:1 :|`
+    },
+    {
+      id: 'w33_breath_caesura_fermata',
+      label: 'W33 Breath, Caesura & Fermata Variants',
+      dsl: `title: Wave 33: Breath Marks, Caesura & Fermata Lengths
+subtitle: One-voice breath comma and caesura paired with short/long fermatas (breathing-sign-types-one-voice.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 76
+time: 4/4
+key: F
+clef: treble
+V1:
+@p F4:4 A4:4 C5:4 @breath D5:4 | C5:2!sferm @caesura Bb4:2!ferm | A4:1!lferm ||`
+    },
+    {
+      id: 'w33_chord_names_slash_bass',
+      label: 'W33 Slash-Bass Chord Symbols',
+      dsl: `title: Wave 33: Slash-Bass Chord Symbols
+subtitle: Inverted harmony chord names with alternate bass pitches (chord-names-bass.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 104
+time: 4/4
+key: C
+clef: grand
+V1:
+@ch:Cmaj7/E G4:2 @ch:Dm7/C F4:2 | @ch:G7/B F4:2 @ch:C/G E4:2 ||
+V2:
+E3:2 C3:2 | B2:2 G2:2 ||`
+    },
+    {
+      id: 'w33_clef_transposition_oct',
+      label: 'W33 Octave Clefs & Key Change Padding',
+      dsl: `title: Wave 33: Transposed Octave Clefs & Key Padding
+subtitle: treble8vb, treble8va, and bass8vb switches with multi-accidental key signatures (clef-transposition-visibility.ly, key-signature-padding.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: F#
+clef: treble
+V1:
+@clef:treble8vb F#3:2 C#4:2 | @key:Gb @clef:treble8va Gb5:2 Db6:2 | @key:C @clef:bass8vb C2:2 G2:2 ||`
+    },
+    {
+      id: 'w33_hairpin_slur_dynamics',
+      label: 'W33 Hairpin Endpoints & Slur Clearance',
+      dsl: `title: Wave 33: Hairpin Endpoints & Slur-Dynamic Clearance
+subtitle: Consecutive crescendo/decrescendo hairpins anchored under slurred phrases (dynamics-hairpin-endpoint-alignment.ly, slur-dynamics.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: treble
+V1:
+@p (@< C5:4 D5:4 E5:4 F5:4) | @f (@> G5:4 F5:4 E5:4 D5:4) | @mp C5:2!ten E5:2 ||`
+    },
+    {
+      id: 'w33_fingering_directions_chord',
+      label: 'W33 Chord & Multi-Voice Fingering Directions',
+      dsl: `title: Wave 33: Chord & Multi-Voice Fingering Directions
+subtitle: Simultaneous upper/lower voices with ^1-^5 fingerings (fingering-directions.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 78
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf C5:4^1 E5:4^3 G5:4^5 F5:4^4 | [E5,G5]:2^3 [D5,F5]:2^2 ||
+V2:
+C3:4^5 E3:4^3 G3:4^1 F3:4^2 | [C3,G3]:2^5 [B2,G3]:2^4 ||`
+    },
+    {
+      id: 'w33_glissando_chords',
+      label: 'W33 Chord-to-Chord Glissando',
+      dsl: `title: Wave 33: Chord-to-Chord Glissando
+subtitle: Parallel straight and wavy glissando spans between chords (glissando-chord.ly)
+composer: Urtext Parity Suite
+instrument: harp
+tempo: 72
+time: 4/4
+key: C
+clef: grand
+V1:
+[C4,E4,G4]:2 @gliss [D4,F4,A4]:2 | [E4,G4,B4]:2 @wgliss [F4,A4,C5]:2 ||
+V2:
+C3:1 | E3:1 ||`
+    },
+    {
+      id: 'w33_repeat_ds_al_fine',
+      label: 'W33 D.S. al Fine Navigation',
+      dsl: `title: Wave 33: D.S. al Fine Repeat Navigation
+subtitle: Explicit @segno, @fine, and @ds jump sequence (repeat-ds-al-fine.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 100
+time: 4/4
+key: C
+clef: treble
+V1:
+C5:4 D5:4 E5:4 F5:4 | @segno G5:4 A5:4 G5:4 F5:4 | E5:2 C5:2 @fine | D5:2 G5:2 @ds ||`
+    },
+    {
+      id: 'w33_trill_spanner_consecutive',
+      label: 'W33 Consecutive Trill Spanners',
+      dsl: `title: Wave 33: Consecutive Trill Spanners
+subtitle: Back-to-back @trill / @trill* spans across a barline (trill-spanner-consecutive.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf @trill G5:2 @trill* @trill A5:2 @trill* | @trill B5:2 @trill* C6:2!ferm ||`
     }
   ];
 

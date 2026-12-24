@@ -11,9 +11,9 @@
   "upstream_branch": "stable/2.26",
   "counts": {
     "total_ly": 2248,
-    "mapped": 58,
-    "partial": 17,
-    "missing": 2144,
+    "mapped": 78,
+    "partial": 32,
+    "missing": 2109,
     "out_of_scope": 29,
     "verified_svg": 0
   },
@@ -930,8 +930,12 @@
       "verified_svg": false
     },
     "bar-line-built-in-double-repeat.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "partial",
+      "tests": [
+        "w33_barline_double_repeat",
+        "gould_volta_repeats",
+        "gould_dashed_barlines"
+      ],
       "verified_svg": false
     },
     "bar-line-built-in-empty.ly": {
@@ -950,8 +954,12 @@
       "verified_svg": false
     },
     "bar-line-built-in-end-repeat.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "gould_volta_repeats",
+        "lp_repeat_volta_open_end",
+        "w20_quartet_repeats_volta"
+      ],
       "verified_svg": false
     },
     "bar-line-built-in-end-section.ly": {
@@ -990,8 +998,11 @@
       "verified_svg": false
     },
     "bar-line-built-in-start-repeat.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "gould_volta_repeats",
+        "w20_quartet_repeats_volta"
+      ],
       "verified_svg": false
     },
     "bar-line-built-in-start-section.ly": {
@@ -2100,8 +2111,12 @@
       "verified_svg": false
     },
     "breathing-sign-types-one-voice.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "partial",
+      "tests": [
+        "w33_breath_caesura_fermata",
+        "gould_breath_caesura",
+        "w15_lp_barlines_dashed_fermata"
+      ],
       "verified_svg": false
     },
     "breathing-sign.ly": {
@@ -2173,8 +2188,11 @@
       "verified_svg": false
     },
     "caesura-style-comma.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "gould_breath_caesura",
+        "lp_breath_caesura_grand"
+      ],
       "verified_svg": false
     },
     "caesura-style-default.ly": {
@@ -2340,13 +2358,19 @@
       "verified_svg": false
     },
     "chord-name-major7.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "ext_chord_symbols_leadsheet",
+        "ext_leadsheet_transpose_check"
+      ],
       "verified_svg": false
     },
     "chord-name-minor.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "ext_chord_symbols_leadsheet",
+        "w18_slash_volta_leadsheet"
+      ],
       "verified_svg": false
     },
     "chord-name-override-text.ly": {
@@ -2355,8 +2379,11 @@
       "verified_svg": false
     },
     "chord-names-bass.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "partial",
+      "tests": [
+        "w33_chord_names_slash_bass",
+        "ext_chord_symbols_leadsheet"
+      ],
       "verified_svg": false
     },
     "chord-names-in-grand-staff.ly": {
@@ -2485,8 +2512,11 @@
       "verified_svg": false
     },
     "chord-tremolo.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "lp_tremolo_chord_variety",
+        "gould_tremolo_slashes"
+      ],
       "verified_svg": false
     },
     "chord-voicings.ly": {
@@ -2544,8 +2574,12 @@
       "verified_svg": false
     },
     "clef-transposition-visibility.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "partial",
+      "tests": [
+        "w33_clef_transposition_oct",
+        "w31_cue_clef_transpose",
+        "w23_ottava_15ma_15mb"
+      ],
       "verified_svg": false
     },
     "clef-transposition.ly": {
@@ -3327,13 +3361,20 @@
       "verified_svg": false
     },
     "dynamics-glyphs.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "grand_hairpin_corridor",
+        "w12_cresc_dim_spanner"
+      ],
       "verified_svg": false
     },
     "dynamics-hairpin-endpoint-alignment.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "partial",
+      "tests": [
+        "w33_hairpin_slur_dynamics",
+        "w32_dynamics_hairpin_barbreak",
+        "grand_hairpin_corridor"
+      ],
       "verified_svg": false
     },
     "dynamics-hairpin-length.ly": {
@@ -3668,8 +3709,12 @@
       "verified_svg": false
     },
     "fingering-directions.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "partial",
+      "tests": [
+        "w33_fingering_directions_chord",
+        "gould_fingering_digits",
+        "w32_tuplet_fingering_clearance"
+      ],
       "verified_svg": false
     },
     "fingering-no-stencil.ly": {
@@ -3683,8 +3728,11 @@
       "verified_svg": false
     },
     "fingering.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "gould_fingering_digits",
+        "w32_accidental_fingering_collision"
+      ],
       "verified_svg": false
     },
     "flag-stem-begin-position.ly": {
@@ -3991,8 +4039,11 @@
       "verified_svg": false
     },
     "glissando-chord.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "partial",
+      "tests": [
+        "w33_glissando_chords",
+        "w15_lp_glissando_chords_clef"
+      ],
       "verified_svg": false
     },
     "glissando-consecutive.ly": {
@@ -4051,8 +4102,12 @@
       "verified_svg": false
     },
     "glissando.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "gould_glissando_lines",
+        "w23_wavy_glissando",
+        "w31_glissando_accidental"
+      ],
       "verified_svg": false
     },
     "grace-alternative.ly": {
@@ -4066,8 +4121,11 @@
       "verified_svg": false
     },
     "grace-auto-beam.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "partial",
+      "tests": [
+        "gould_grace_notes_slur",
+        "w14_lp_grace_before_barline"
+      ],
       "verified_svg": false
     },
     "grace-bar-line.ly": {
@@ -4117,8 +4175,12 @@
       "verified_svg": false
     },
     "grace-multiple.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "gould_grace_notes_slur",
+        "extreme_keysig_7flats",
+        "lp_extreme_tuplet_grace_mix"
+      ],
       "verified_svg": false
     },
     "grace-music-override.ly": {
@@ -4682,8 +4744,12 @@
       "verified_svg": false
     },
     "key-signature-padding.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "partial",
+      "tests": [
+        "w33_clef_transposition_oct",
+        "lp_key_change_cancellation",
+        "gould_midscore_keychange"
+      ],
       "verified_svg": false
     },
     "key-signature-scordatura-persist.ly": {
@@ -4973,8 +5039,11 @@
       "verified_svg": false
     },
     "lyric-combine.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "w28_vocal_3verse_hymn",
+        "w28_vocal_elision_italian"
+      ],
       "verified_svg": false
     },
     "lyric-extender-broken.ly": {
@@ -4998,8 +5067,10 @@
       "verified_svg": false
     },
     "lyric-extender-rest.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "partial",
+      "tests": [
+        "w28_vocal_3verse_hymn"
+      ],
       "verified_svg": false
     },
     "lyric-extender-right-margin.ly": {
@@ -6413,8 +6484,11 @@
       "verified_svg": false
     },
     "multi-measure-rest-number-threshold.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "partial",
+      "tests": [
+        "w33_barline_double_repeat",
+        "w15_lp_mmr_multi_bar_rests"
+      ],
       "verified_svg": false
     },
     "multi-measure-rest-reminder.ly": {
@@ -6456,8 +6530,11 @@
       "verified_svg": false
     },
     "multi-measure-rest.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "gould_mmr_fermata_rest",
+        "w15_lp_mmr_multi_bar_rests"
+      ],
       "verified_svg": false
     },
     "multiple-time-sig-settings.ly": {
@@ -6610,8 +6687,11 @@
       "verified_svg": false
     },
     "note-head-harmonic-whole.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "w25_diamond_harmonics",
+        "w32_harmonic_dotted_whole"
+      ],
       "verified_svg": false
     },
     "note-head-harmonic.ly": {
@@ -8087,13 +8167,20 @@
       "verified_svg": false
     },
     "pedal-end.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "gould_pedal_markings",
+        "w12_pedal_line_bracket",
+        "w13_pedal_change_notch"
+      ],
       "verified_svg": false
     },
     "pedal-ped.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "gould_pedal_markings",
+        "w12_pedal_line_bracket"
+      ],
       "verified_svg": false
     },
     "persian-accidental-glyphs.ly": {
@@ -8482,8 +8569,11 @@
       "verified_svg": false
     },
     "rehearsal-mark-letter.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "gould_rehearsal_marks",
+        "gould_full_parity_etude"
+      ],
       "verified_svg": false
     },
     "rehearsal-mark-number.ly": {
@@ -8597,13 +8687,20 @@
       "verified_svg": false
     },
     "repeat-ds-al-coda.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "gould_segno_coda_nav",
+        "w32_repeat_dc_coda_fine"
+      ],
       "verified_svg": false
     },
     "repeat-ds-al-fine.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "partial",
+      "tests": [
+        "w33_repeat_ds_al_fine",
+        "gould_segno_coda_nav",
+        "w32_repeat_dc_coda_fine"
+      ],
       "verified_svg": false
     },
     "repeat-ds-bar-line.ly": {
@@ -8975,8 +9072,11 @@
       "verified_svg": false
     },
     "rest-dot-position.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "partial",
+      "tests": [
+        "w17_double_dotted_rhythm",
+        "w31_dot_column_rest_collision"
+      ],
       "verified_svg": false
     },
     "rest-hanging-breve.ly": {
@@ -9544,8 +9644,12 @@
       "verified_svg": false
     },
     "slur-dynamics.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "partial",
+      "tests": [
+        "w33_hairpin_slur_dynamics",
+        "grand_hairpin_corridor",
+        "w32_slur_dot_tie_collisions"
+      ],
       "verified_svg": false
     },
     "slur-extreme.ly": {
@@ -9559,8 +9663,12 @@
       "verified_svg": false
     },
     "slur-grace.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "beethoven_moonlight",
+        "petzold_minuet_g",
+        "gould_grace_notes_slur"
+      ],
       "verified_svg": false
     },
     "slur-height-capping.ly": {
@@ -10768,8 +10876,11 @@
       "verified_svg": false
     },
     "tie-single.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "gould_ties_chords_barline",
+        "lp_tie_chord_dense"
+      ],
       "verified_svg": false
     },
     "tie-unterminated.ly": {
@@ -10850,8 +10961,11 @@
       "verified_svg": false
     },
     "time-signature-midmeasure.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "mapped",
+      "tests": [
+        "gould_midbar_timesig",
+        "lp_time_sig_common_cut"
+      ],
       "verified_svg": false
     },
     "time-signature-note-flag-style.ly": {
@@ -10985,8 +11099,12 @@
       "verified_svg": false
     },
     "trill-spanner-consecutive.ly": {
-      "status": "missing",
-      "tests": [],
+      "status": "partial",
+      "tests": [
+        "w33_trill_spanner_consecutive",
+        "w12_trill_spanner",
+        "w15_lp_ornaments_trill_chain"
+      ],
       "verified_svg": false
     },
     "trill-spanner-direction.ly": {
