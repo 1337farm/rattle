@@ -179,13 +179,17 @@ jobs:
           UNPROVED: ${{ inputs.unproved }}
         working-directory: rattle_ws/rattle
         run: |
-          EXTRA_FLAGS=""
+          EXTRA_FLAGS=()
           if [ "$UNPROVED" = "true" ]; then
-            EXTRA_FLAGS="--unproved"
+            EXTRA_FLAGS+=(--unproved)
           fi
-          build/rattle build ${EXTRA_FLAGS} --crate-name "$CRATE_NAME" --output "build/${CRATE_NAME}" \
+          LIB_ARGS=()
+          for c in core os access heap global alloc std; do
+            LIB_ARGS+=("${c}=${RTI_DIR}/${c}.rti")
+          done
+          build/rattle build "${EXTRA_FLAGS[@]}" --crate-name "$CRATE_NAME" --output "build/${CRATE_NAME}" \
             --library-crates core,os,access,heap,global,alloc,std \
-            $(for c in core os access heap global alloc std; do echo "${c}=${RTI_DIR}/${c}.rti"; done) \
+            "${LIB_ARGS[@]}" \
             "${CRATE_NAME}=${CRATE_NAME}/src/lib.rt,${CRATE_DEPS}"
           file "build/${CRATE_NAME}"
 
