@@ -22,18 +22,20 @@
       "raw_sha256": "fee709f548ae9f91a1aece91ac23fb0c078ba56d6b24e6996354ea33b17d0491",
       "ingested": {
         "fact_count": 837,
-        "output_sha256": "ba3565814f71f1b72c9311dad1029ba7b4b53f1d2e5f6fc2f604500e6ff46529",
+        "output_sha256": "873d4446c1fd74c0d4670afebe6e86f351b7824f9674263c197f8b48563cbb88",
         "by_status": {
           "experimental": 84,
           "standard": 753
         },
         "by_cost_class": {
-          "compositor_thread": 21,
-          "forced_reflow": 174,
-          "paint_invalidation": 117,
-          "unspecified": 525
+          "compositor_thread": 30,
+          "descriptor_only": 33,
+          "forced_reflow": 305,
+          "no_visual_diff": 33,
+          "paint_invalidation": 197,
+          "unspecified": 239
         },
-        "cost_class_precedence": "compositable/compositor -> invalidate:{layout,reshape,inset,scrollbar-style} -> invalidate:{paint,visual-overflow,border-visual,color,text-decoration,border-outline-visited-color,outline,background-color,box-paint-property,accent-color,clip,filter-data,z-index} -> invalidate:{compositing,transform-other,transform-data,has-transform} -> unspecified (layout_dependent excluded)"
+        "cost_class_precedence": "direct(compositable/compositor -> invalidate:layout/reshape/border-width/inset/stroke/gap-decorations/scrollbar-style -> invalidate:paint/visual-overflow/border-visual/border-image/border-radius/border-shape/background/color/currentcolor/mask/text-decoration/border-outline-visited-color/outline/background-color/box-paint-property/accent-color/clip/filter-data/scrollbar-color/z-index -> invalidate:compositing/transform-other/transform-data/transform-property/has-transform/opacity/clip-path/blend-mode) -> extra_fields(zoom/line-height/font-* -> forced_reflow; background-*/mask-*/-webkit-mask-*/border-image-*/text-emphasis-* -> paint_invalidation; cursor/animation-*/transition-* -> no_visual_diff) -> is_descriptor -> descriptor_only -> fixed_point(alias_for, shorthand max-rank over longhands) -> unspecified"
       }
     },
     "cdp_browser_protocol_pdl": {
@@ -90,6 +92,11 @@
         "fact_count": 1,
         "cost_class": "webidl_interface"
       }
+    },
+    "computed_style_extra_fields_json5": {
+      "url": "https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/core/style/computed_style_extra_fields.json5",
+      "raw_sha256": "a10ddd3f53287c17ad504d25df2df7d4bd027fc9693367f3343a8ada782555f0",
+      "note": "Replaced deleted computed_style_diff_functions.json5 in Blink's May 2024 [field-diff] refactor"
     }
   }
 }

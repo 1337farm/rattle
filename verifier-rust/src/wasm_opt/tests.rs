@@ -3410,3 +3410,37 @@ fn test_wave139_live_chromium_json5_keys_and_pdl_includes() {
     assert!(ingest_spec_file(SpecKind::Pdl, &dir.join("bad.pdl")).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_wave145_css_blink_extra_fields_shorthands_and_aliases() {
+    use super::spec_ingest::{ingest_spec, SpecKind};
+
+    let json5 = r#"{
+        data: [
+            { name: "margin-top", invalidate: ["layout"] },
+            { name: "margin-alias", alias_for: "margin-shorthand" },
+            { name: "margin-shorthand", longhands: ["color", "margin-top"] },
+            { name: "color", invalidate: ["color"] },
+            { name: "font-size" },
+            { name: "background-repeat" },
+            { name: "animation-name" },
+            { name: "cursor" },
+            { name: "syntax", is_descriptor: true },
+            { name: "cycle-a", alias_for: "cycle-b" },
+            { name: "cycle-b", alias_for: "cycle-a" },
+        ],
+    }"#;
+    let facts = ingest_spec(SpecKind::CssJson5, json5).expect("wave145 css json5 parse");
+    let by_id = |k: &str| facts.iter().find(|f| f.id == k).map(|f| f.cost_class.as_str());
+    assert_eq!(by_id("blink.css.margin_top"), Some("forced_reflow"));
+    assert_eq!(by_id("blink.css.color"), Some("paint_invalidation"));
+    assert_eq!(by_id("blink.css.margin_shorthand"), Some("forced_reflow"));
+    assert_eq!(by_id("blink.css.margin_alias"), Some("forced_reflow"));
+    assert_eq!(by_id("blink.css.font_size"), Some("forced_reflow"));
+    assert_eq!(by_id("blink.css.background_repeat"), Some("paint_invalidation"));
+    assert_eq!(by_id("blink.css.animation_name"), Some("no_visual_diff"));
+    assert_eq!(by_id("blink.css.cursor"), Some("no_visual_diff"));
+    assert_eq!(by_id("blink.css.syntax"), Some("descriptor_only"));
+    assert_eq!(by_id("blink.css.cycle_a"), Some("unspecified"));
+    assert_eq!(by_id("blink.css.cycle_b"), Some("unspecified"));
+}

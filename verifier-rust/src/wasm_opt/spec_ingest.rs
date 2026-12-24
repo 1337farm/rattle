@@ -489,6 +489,107 @@ fn parse_webidl(input: &str) -> Result<Vec<IngestedFact>, String> {
 // 2. CSS css_properties.json5 Parser
 // =============================================================================
 
+fn css_cost_rank(cost: &str) -> u8 {
+    match cost {
+        "forced_reflow" => 3,
+        "paint_invalidation" => 2,
+        "compositor_thread" => 1,
+        _ => 0,
+    }
+}
+
+/// Family-level rules derived from Blink's `computed_style_extra_fields.json5`
+/// (which replaced `computed_style_diff_functions.json5` in Chromium main).
+fn classify_css_extra_field(name: &str) -> Option<&'static str> {
+    if name == "zoom" || name == "line-height" || name.starts_with("font-") {
+        Some("forced_reflow")
+    } else if name.starts_with("background-")
+        || name.starts_with("mask-")
+        || name.starts_with("-webkit-mask-")
+        || name.starts_with("border-image-")
+        || name.starts_with("text-emphasis-")
+    {
+        Some("paint_invalidation")
+    } else if name == "cursor"
+        || name.starts_with("animation-")
+        || name.starts_with("transition-")
+    {
+        // Per computed_style.cc:877-883, animation/transition/cursor produce no layout/paint diff.
+        Some("no_visual_diff")
+    } else {
+        None
+    }
+}
+
+fn classify_css_direct<'a>(entry: &'a JsonVal, name: &str) -> &'static str {
+    let explicit_cost = jstr(entry, "cost_class");
+    let inv = entry.get("invalidate").and_then(|v| v.as_arr());
+    let has_inv = |needle: &str| -> bool {
+        inv.map(|arr| arr.iter().any(|x| x.as_str() == Some(needle)))
+            .unwrap_or(false)
+    };
+    if jbool(entry, "compositor_only")
+        || jbool(entry, "compositor")
+        || jbool(entry, "is_compositable")
+        || jbool(entry, "compositable")
+        || explicit_cost == Some("compositor_thread")
+    {
+        "compositor_thread"
+    } else if jbool(entry, "layout_trigger")
+        || explicit_cost == Some("forced_reflow")
+        || has_inv("layout")
+        || has_inv("reshape")
+        || has_inv("border-width")
+        || has_inv("inset")
+        || has_inv("stroke")
+        || has_inv("gap-decorations")
+        || has_inv("scrollbar-style")
+    {
+        "forced_reflow"
+    } else if jbool(entry, "paint_trigger")
+        || jbool(entry, "paint_only")
+        || explicit_cost == Some("paint_invalidation")
+        || has_inv("paint")
+        || has_inv("visual-overflow")
+        || has_inv("border-visual")
+        || has_inv("border-image")
+        || has_inv("border-radius")
+        || has_inv("border-shape")
+        || has_inv("background")
+        || has_inv("color")
+        || has_inv("currentcolor")
+        || has_inv("mask")
+        || has_inv("text-decoration")
+        || has_inv("border-outline-visited-color")
+        || has_inv("outline")
+        || has_inv("background-color")
+        || has_inv("box-paint-property")
+        || has_inv("accent-color")
+        || has_inv("clip")
+        || has_inv("filter-data")
+        || has_inv("scrollbar-color")
+        || has_inv("z-index")
+    {
+        "paint_invalidation"
+    } else if has_inv("compositing")
+        || has_inv("transform-other")
+        || has_inv("transform-data")
+        || has_inv("transform-property")
+        || has_inv("has-transform")
+        || has_inv("opacity")
+        || has_inv("clip-path")
+        || has_inv("blend-mode")
+    {
+        "compositor_thread"
+    } else if let Some(extra) = classify_css_extra_field(name) {
+        extra
+    } else if jbool(entry, "is_descriptor") {
+        "descriptor_only"
+    } else {
+        "unspecified"
+    }
+}
+
 fn parse_css_json5(input: &str) -> Result<Vec<IngestedFact>, String> {
     let no_comments = strip_c_comments(input, true)
         .map_err(|e| format!("css-json5: {e}"))?;
@@ -505,7 +606,17 @@ fn parse_css_json5(input: &str) -> Result<Vec<IngestedFact>, String> {
         _ => return Err("css-json5: unexpected root JSON value".into()),
     };
 
-    let mut out = Vec::new();
+    struct CssMeta<'a> {
+        prop: String,
+        status: &'static str,
+        cost: &'static str,
+        alias_for: Option<&'a str>,
+        longhands: Option<&'a [JsonVal]>,
+    }
+
+    let mut metas: Vec<CssMeta<'_>> = Vec::with_capacity(items.len());
+    let mut name_to_idx: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+
     for entry in items {
         let Some(name) = jstr(entry, "name") else {
             continue;
@@ -514,55 +625,7 @@ fn parse_css_json5(input: &str) -> Result<Vec<IngestedFact>, String> {
         if prop.is_empty() {
             continue;
         }
-        let explicit_cost = jstr(entry, "cost_class");
-        let inv = entry.get("invalidate").and_then(|v| v.as_arr());
-        let has_inv = |needle: &str| -> bool {
-            inv.map(|arr| arr.iter().any(|x| x.as_str() == Some(needle)))
-                .unwrap_or(false)
-        };
-        let cost_class = if jbool(entry, "compositor_only")
-            || jbool(entry, "compositor")
-            || jbool(entry, "is_compositable")
-            || jbool(entry, "compositable")
-            || explicit_cost == Some("compositor_thread")
-        {
-            "compositor_thread"
-        } else if jbool(entry, "layout_trigger")
-            || explicit_cost == Some("forced_reflow")
-            || has_inv("layout")
-            || has_inv("reshape")
-            || has_inv("inset")
-            || has_inv("scrollbar-style")
-        {
-            "forced_reflow"
-        } else if jbool(entry, "paint_trigger")
-            || jbool(entry, "paint_only")
-            || explicit_cost == Some("paint_invalidation")
-            || has_inv("paint")
-            || has_inv("visual-overflow")
-            || has_inv("border-visual")
-            || has_inv("color")
-            || has_inv("text-decoration")
-            || has_inv("border-outline-visited-color")
-            || has_inv("outline")
-            || has_inv("background-color")
-            || has_inv("box-paint-property")
-            || has_inv("accent-color")
-            || has_inv("clip")
-            || has_inv("filter-data")
-            || has_inv("z-index")
-        {
-            "paint_invalidation"
-        } else if has_inv("compositing")
-            || has_inv("transform-other")
-            || has_inv("transform-data")
-            || has_inv("has-transform")
-        {
-            "compositor_thread"
-        } else {
-            "unspecified"
-        };
-
+        let cost = classify_css_direct(entry, name);
         let status = if jstr(entry, "status") == Some("deprecated") {
             "deprecated"
         } else if jstr(entry, "runtime_flag").is_some() {
@@ -570,18 +633,68 @@ fn parse_css_json5(input: &str) -> Result<Vec<IngestedFact>, String> {
         } else {
             "standard"
         };
-        let since = if cost_class == "compositor_thread" {
+        let alias_for = jstr(entry, "alias_for");
+        let longhands = entry.get("longhands").and_then(|v| v.as_arr());
+        let idx = metas.len();
+        name_to_idx.entry(name).or_insert(idx);
+        metas.push(CssMeta { prop, status, cost, alias_for, longhands });
+    }
+
+    // Bounded fixed-point resolution for `shorthand` (`longhands`) and `alias_for` chains.
+    // Cycle-safe and strictly monotonic (never downgrades an already classified property).
+    for _pass in 0..6 {
+        let mut changed = false;
+        let len = metas.len();
+        for i in 0..len {
+            if metas[i].cost != "unspecified" {
+                continue;
+            }
+            if let Some(target) = metas[i].alias_for {
+                if let Some(&tidx) = name_to_idx.get(target) {
+                    let tcost = metas[tidx].cost;
+                    if tcost != "unspecified" {
+                        metas[i].cost = tcost;
+                        changed = true;
+                        continue;
+                    }
+                }
+            }
+            if let Some(lhs) = metas[i].longhands {
+                let mut best: &'static str = "unspecified";
+                let mut best_rank: u8 = 0;
+                for lh in lhs {
+                    if let Some(lh_name) = lh.as_str() {
+                        if let Some(&lidx) = name_to_idx.get(lh_name) {
+                            let lcost = metas[lidx].cost;
+                            let r = css_cost_rank(lcost);
+                            if r > best_rank {
+                                best_rank = r;
+                                best = lcost;
+                            }
+                        }
+                    }
+                }
+                if best_rank > 0 {
+                    metas[i].cost = best;
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    let mut out = Vec::with_capacity(metas.len());
+    for m in metas {
+        let since = if m.cost == "compositor_thread" {
             "CSS-3"
         } else {
             "CSS-2"
         };
-        out.push(make_fact(
-            { let mut id = String::with_capacity(prop.len() + 10); let _ = write!(id, "blink.css.{prop}"); id },
-            status,
-            since,
-            &["Window"],
-            cost_class,
-        ));
+        let mut id = String::with_capacity(m.prop.len() + 10);
+        let _ = write!(id, "blink.css.{}", m.prop);
+        out.push(make_fact(id, m.status, since, &["Window"], m.cost));
     }
 
     Ok(out)
