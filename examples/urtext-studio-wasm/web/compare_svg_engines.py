@@ -249,10 +249,23 @@ def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str 
                     entry["lilypond"] = None
                     entry["comparison_status"] = "LILYPOND_SVG_NOT_PRESENT"
 
-                # Check for Verovio MEI 5.0 SVG
+                # Check for Verovio MEI 5.0 SVG (cached file or live Python verovio module)
                 vrv_path = os.path.join(verovio_svg_dir, f"{cid}.svg") if verovio_svg_dir else ""
+                vrv_svg_text = None
                 if vrv_path and os.path.isfile(vrv_path):
-                    vrv_metrics = parse_svg_metrics(Path(vrv_path).read_text(encoding="utf-8"))
+                    vrv_svg_text = Path(vrv_path).read_text(encoding="utf-8")
+                elif "mei" in c.get("files", {}):
+                    mei_file = os.path.join(dual_suite_dir, c["files"]["mei"])
+                    if os.path.isfile(mei_file):
+                        try:
+                            import verovio as _vrv_mod
+                            _tk = _vrv_mod.toolkit()
+                            _tk.loadData(Path(mei_file).read_text(encoding="utf-8"))
+                            vrv_svg_text = _tk.renderToSVG(1)
+                        except Exception:
+                            vrv_svg_text = None
+                if vrv_svg_text:
+                    vrv_metrics = parse_svg_metrics(vrv_svg_text)
                     entry["verovio"] = vrv_metrics
                     entry["verovio_status"] = "COMPARED"
                     entry["verovio_aspect_ratio_delta"] = round(ur_metrics["aspect_ratio"] - vrv_metrics["aspect_ratio"], 4)

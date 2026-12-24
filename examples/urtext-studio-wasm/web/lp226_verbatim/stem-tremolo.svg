@@ -1,0 +1,974 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.2" width="210.00mm" height="297.00mm" viewBox="0.0000 -0.0000 119.5016 169.0094">
+<style type="text/css">
+<![CDATA[
+tspan { white-space: pre; }
+]]>
+</style>
+<g transform="translate(17.0717, 17.3554)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="93.8441" y2="0"/>
+</g>
+<g transform="translate(17.0717, 16.3554)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="93.8441" y2="0"/>
+</g>
+<g transform="translate(17.0717, 15.3554)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="93.8441" y2="0"/>
+</g>
+<g transform="translate(17.0717, 14.3554)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="93.8441" y2="0"/>
+</g>
+<g transform="translate(17.0717, 13.3554)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="93.8441" y2="0"/>
+</g>
+<g transform="translate(55.2163, 15.3554)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(99.5432, 15.3554)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(78.9336, 15.3554)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(31.4991, 15.3554)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(39.4048, 15.3554)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(86.8394, 15.3554)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(63.1221, 15.3554)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(110.7757, 15.3554)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(47.3106, 15.3554)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(71.0279, 15.3554)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 18.3554)">
+<rect x="71.9351" y="-0.1000" width="2.9430" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 19.3554)">
+<rect x="71.9351" y="-0.1000" width="2.9430" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 12.3554)">
+<rect x="64.0293" y="-0.1000" width="2.9430" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:32:2:3">
+<g transform="translate(87.9116, 15.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(89.1508, 15.3554)">
+<rect x="-0.0650" y="-3.0000" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:30:2:3">
+<g transform="translate(73.0557, 12.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M213 112c-48 0 -70 -40 -70 -84c0 -80 57 -140 135 -140c48 0 70 40 70 84c0 80 -57 140 -135 140zM491 0c0 -43 -34 -75 -72 -96c-53 -29 -114 -40 -174 -40s-120 11 -173 40c-38 21 -72 53 -72 96s34 75 72 96c53 29 113 40 173 40s121 -11 174 -40
+c38 -21 72 -53 72 -96z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:30:4:5">
+<g transform="translate(73.2867, 15.6629)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(73.2867, 14.8529)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(73.2867, 14.0429)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:30:8:9">
+<g transform="translate(80.9614, 19.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M213 112c-48 0 -70 -40 -70 -84c0 -80 57 -140 135 -140c48 0 70 40 70 84c0 80 -57 140 -135 140zM491 0c0 -43 -34 -75 -72 -96c-53 -29 -114 -40 -174 -40s-120 11 -173 40c-38 21 -72 53 -72 96s34 75 72 96c53 29 113 40 173 40s121 -11 174 -40
+c38 -21 72 -53 72 -96z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:30:11:12">
+<g transform="translate(81.1924, 16.4229)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(81.1924, 17.2329)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(81.1924, 18.0429)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<g transform="translate(107.7814, 15.3554)">
+<rect x="-0.0650" y="-3.1250" width="0.1300" height="3.3660" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:32:24:25">
+<g transform="translate(103.5422, 15.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(104.7814, 15.3554)">
+<rect x="-0.0650" y="-3.1250" width="0.1300" height="3.4388" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:32:25:26">
+<g transform="translate(104.0314, 14.8479)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(104.0314, 14.0379)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(104.0314, 13.2279)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:32:27:28">
+<g transform="translate(106.4690, 15.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M303 37c7 9 11 18 11 27c0 22 -20 42 -43 42c-4 0 -7 0 -11 -1c-31 -9 -78 -40 -115 -64s-84 -53 -104 -78c-7 -9 -10 -18 -10 -27c0 -22 20 -42 43 -42c4 0 7 0 11 1c31 9 77 40 114 64s84 53 104 78zM262 136c46 0 82 -21 82 -71c0 -19 -4 -39 -10 -57
+c-12 -37 -32 -72 -64 -94c-53 -36 -113 -50 -187 -50c-46 0 -83 21 -83 71c0 19 5 39 11 57c12 37 31 72 63 94c53 36 114 50 188 50z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:32:29:30">
+<g transform="translate(107.0314, 14.8479)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(107.0314, 14.0379)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(107.0314, 13.2279)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<g transform="translate(96.8466, 15.3554)">
+<rect x="-0.0650" y="-0.3138" width="0.1300" height="3.4388" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:32:8:9">
+<g transform="translate(90.9281, 14.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(90.9931, 15.3554)">
+<rect x="-0.0650" y="-0.3138" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:32:9:10">
+<g transform="translate(90.2431, 17.7329)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:32:12:13">
+<g transform="translate(93.7652, 15.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(95.0044, 15.3554)">
+<rect x="-0.0650" y="-3.0000" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:32:13:14">
+<g transform="translate(94.2544, 14.1629)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(94.2544, 13.3529)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:32:17:18">
+<g transform="translate(96.7816, 14.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:32:18:19">
+<g transform="translate(96.0966, 16.2379)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(96.0966, 17.0479)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(96.0966, 17.8579)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:32:22:23">
+<g transform="translate(100.6154, 15.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(101.8546, 15.3554)">
+<rect x="-0.0650" y="-3.0000" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:29:21:22">
+<g transform="translate(41.4326, 14.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M213 112c-48 0 -70 -40 -70 -84c0 -80 57 -140 135 -140c48 0 70 40 70 84c0 80 -57 140 -135 140zM491 0c0 -43 -34 -75 -72 -96c-53 -29 -114 -40 -174 -40s-120 11 -173 40c-38 21 -72 53 -72 96s34 75 72 96c53 29 113 40 173 40s121 -11 174 -40
+c38 -21 72 -53 72 -96z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:29:25:26">
+<g transform="translate(41.4326, 8.2834)">
+<text font-family="serif" font-size="2.2000" text-anchor="start" fill="currentColor">
+<tspan>:16</tspan>
+</text>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:29:22:23">
+<g transform="translate(41.6636, 17.3529)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(41.6636, 16.5429)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:29:32:33">
+<g transform="translate(49.3384, 15.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M213 112c-48 0 -70 -40 -70 -84c0 -80 57 -140 135 -140c48 0 70 40 70 84c0 80 -57 140 -135 140zM491 0c0 -43 -34 -75 -72 -96c-53 -29 -114 -40 -174 -40s-120 11 -173 40c-38 21 -72 53 -72 96s34 75 72 96c53 29 113 40 173 40s121 -11 174 -40
+c38 -21 72 -53 72 -96z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:29:36:37">
+<g transform="translate(49.3384, 8.2834)">
+<text font-family="serif" font-size="2.2000" text-anchor="start" fill="currentColor">
+<tspan>:32</tspan>
+</text>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:29:2:3">
+<g transform="translate(25.6211, 15.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M213 112c-48 0 -70 -40 -70 -84c0 -80 57 -140 135 -140c48 0 70 40 70 84c0 80 -57 140 -135 140zM491 0c0 -43 -34 -75 -72 -96c-53 -29 -114 -40 -174 -40s-120 11 -173 40c-38 21 -72 53 -72 96s34 75 72 96c53 29 113 40 173 40s121 -11 174 -40
+c38 -21 72 -53 72 -96z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:29:6:7">
+<g transform="translate(25.6211, 8.2900)">
+<text font-family="serif" font-size="2.2000" text-anchor="start" fill="currentColor">
+<tspan>:4</tspan>
+</text>
+</g>
+</a>
+<g transform="translate(17.8717, 16.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M266 -635h-6c-108 0 -195 88 -195 197c0 58 53 103 112 103c54 0 95 -47 95 -103c0 -52 -43 -95 -95 -95c-11 0 -21 2 -31 6c26 -39 68 -65 117 -65h4zM401 151c24 -116 46 -231 60 -354c77 27 112 92 112 160c0 90 -62 183 -172 194zM74 28c0 -135 129 -247 264 -247
+c28 0 55 2 82 6c-14 127 -37 245 -63 364c-79 -8 -124 -61 -124 -119c0 -44 25 -91 81 -123c5 -5 7 -10 7 -15c0 -11 -10 -22 -22 -22c-3 0 -6 1 -9 2c-80 43 -117 115 -117 185c0 88 58 174 160 197c-14 58 -29 117 -46 175c-107 -121 -213 -243 -213 -403zM250 553
+c-29 96 -52 193 -52 310c0 142 40 249 149 328c3 2 7 3 10 3c4 0 7 0 10 -3c71 -84 133 -245 133 -358c0 -143 -86 -255 -180 -364c21 -68 39 -138 56 -207c5 0 10 1 14 1c155 0 255 -129 255 -261c0 -76 -33 -155 -107 -210c-22 -17 -47 -28 -73 -36c3 -35 5 -70 5 -105
+c0 -19 -1 -39 -2 -58c-7 -119 -88 -225 -202 -228l1 43c93 2 153 92 159 191c1 18 2 37 2 55c0 31 -1 61 -4 92c-29 -5 -58 -8 -89 -8c-188 0 -333 172 -333 374c0 177 131 306 248 441zM247 780c0 -71 17 -129 35 -188c80 97 147 200 147 327c0 39 -7 82 -21 126
+c-104 -50 -161 -146 -161 -265z" fill="currentColor"/>
+</g>
+<g transform="translate(21.9567, 15.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M359 27c-49 0 -75 42 -75 75c0 38 27 77 72 77c4 0 9 0 14 -1c-28 37 -72 59 -120 59c-106 0 -113 -73 -113 -186v-51v-51c0 -113 7 -187 113 -187c80 0 139 70 158 151c2 7 7 10 12 10c6 0 13 -4 13 -12c0 -1 -1 -2 -1 -3c-21 -92 -90 -171 -182 -171
+c-68 0 -137 21 -184 70c-49 51 -66 122 -66 193s17 142 66 193c47 49 116 69 184 69c87 0 160 -63 175 -149c1 -5 1 -10 1 -14c0 -40 -30 -72 -67 -72z" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:29:12:13">
+<g transform="translate(33.5269, 15.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M213 112c-48 0 -70 -40 -70 -84c0 -80 57 -140 135 -140c48 0 70 40 70 84c0 80 -57 140 -135 140zM491 0c0 -43 -34 -75 -72 -96c-53 -29 -114 -40 -174 -40s-120 11 -173 40c-38 21 -72 53 -72 96s34 75 72 96c53 29 113 40 173 40s121 -11 174 -40
+c38 -21 72 -53 72 -96z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:29:15:16">
+<g transform="translate(33.5269, 8.2834)">
+<text font-family="serif" font-size="2.2000" text-anchor="start" fill="currentColor">
+<tspan>:8</tspan>
+</text>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:29:13:14">
+<g transform="translate(33.7579, 14.5429)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:29:44:45">
+<g transform="translate(57.2441, 8.3054)">
+<text font-family="serif" font-size="2.2000" text-anchor="start" fill="currentColor">
+<tspan>x</tspan>
+</text>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:29:49:50">
+<g transform="translate(65.1499, 15.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M213 112c-48 0 -70 -40 -70 -84c0 -80 57 -140 135 -140c48 0 70 40 70 84c0 80 -57 140 -135 140zM491 0c0 -43 -34 -75 -72 -96c-53 -29 -114 -40 -174 -40s-120 11 -173 40c-38 21 -72 53 -72 96s34 75 72 96c53 29 113 40 173 40s121 -11 174 -40
+c38 -21 72 -53 72 -96z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:29:51:52">
+<g transform="translate(65.1499, 8.2900)">
+<text font-family="serif" font-size="2.2000" text-anchor="start" fill="currentColor">
+<tspan>:</tspan>
+</text>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:29:50:51">
+<g transform="translate(65.3809, 12.9229)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(65.3809, 13.7329)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(65.3809, 14.5429)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:29:43:44">
+<g transform="translate(57.2441, 15.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M213 112c-48 0 -70 -40 -70 -84c0 -80 57 -140 135 -140c48 0 70 40 70 84c0 80 -57 140 -135 140zM491 0c0 -43 -34 -75 -72 -96c-53 -29 -114 -40 -174 -40s-120 11 -173 40c-38 21 -72 53 -72 96s34 75 72 96c53 29 113 40 173 40s121 -11 174 -40
+c38 -21 72 -53 72 -96z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:29:33:34">
+<g transform="translate(49.5694, 12.9229)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(49.5694, 13.7329)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(49.5694, 14.5429)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<g transform="translate(8.5358, 29.3554)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="102.3799" y2="0"/>
+</g>
+<g transform="translate(8.5358, 28.3554)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="102.3799" y2="0"/>
+</g>
+<g transform="translate(8.5358, 27.3554)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="102.3799" y2="0"/>
+</g>
+<g transform="translate(8.5358, 26.3554)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="102.3799" y2="0"/>
+</g>
+<g transform="translate(8.5358, 25.3554)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="102.3799" y2="0"/>
+</g>
+<g transform="translate(8.5358, 30.3554)">
+<rect x="97.1247" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 31.3554)">
+<rect x="97.1247" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 32.3554)">
+<rect x="97.1247" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 33.3554)">
+<rect x="97.1247" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 30.3554)">
+<rect x="94.5755" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 31.3554)">
+<rect x="94.5755" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 32.3554)">
+<rect x="94.5755" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 30.3554)">
+<rect x="72.0730" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 30.3554)">
+<rect x="67.9334" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 31.3554)">
+<rect x="67.9334" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 24.3554)">
+<rect x="40.8287" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 24.3554)">
+<rect x="38.2795" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 24.3554)">
+<rect x="35.7302" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 24.3554)">
+<rect x="33.1810" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 30.3554)">
+<rect x="17.3146" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 24.3554)">
+<rect x="9.6708" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(52.0612, 27.3554)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(102.0970, 27.3554)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(79.5945, 27.3554)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(30.1233, 27.3554)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:43:2:3">
+<g transform="translate(80.9349, 30.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:42:15:16">
+<g transform="translate(77.5604, 26.7953)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.1014 -0.1769 0.9738 0.1152 0.8468 0.4945 -0.0256 0.2024"/>
+</g>
+</a>
+<g transform="translate(78.0345, 27.3554)">
+<rect x="-0.0650" y="-1.2114" width="0.1300" height="5.0252" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:42:14:15">
+<g transform="translate(76.7953, 31.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:42:12:13">
+<g transform="translate(75.2611, 26.0395)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.1014 -0.1769 0.9738 0.1152 0.8468 0.4945 -0.0256 0.2024"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:43:9:10">
+<g transform="translate(84.4941, 26.2784)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="-0.0187 -0.2031 0.8630 -0.4656 0.9772 -0.0822 0.0954 0.1803"/>
+</g>
+<g transform="translate(84.4941, 25.4684)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="-0.0187 -0.2031 0.8630 -0.4656 0.9772 -0.0822 0.0954 0.1803"/>
+</g>
+</a>
+<g transform="translate(84.9733, 27.3554)">
+<rect x="-0.0650" y="-2.8397" width="0.1300" height="4.1535" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:43:8:9">
+<g transform="translate(83.7341, 28.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(82.1741, 27.3554)">
+<rect x="-0.0650" y="-2.0191" width="0.1300" height="4.8329" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:43:4:5">
+<g transform="translate(81.6949, 27.0990)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="-0.0187 -0.2031 0.8630 -0.4656 0.9772 -0.0822 0.0954 0.1803"/>
+</g>
+<g transform="translate(81.6949, 26.2890)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="-0.0187 -0.2031 0.8630 -0.4656 0.9772 -0.0822 0.0954 0.1803"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:41:29:30">
+<g transform="translate(67.7208, 27.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(66.9333, 27.3554)">
+<rect x="-0.0650" y="-3.0424" width="0.1300" height="3.3562" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:41:27:28">
+<g transform="translate(65.6941, 27.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(68.9600, 27.3554)">
+<rect x="-0.0650" y="-2.8172" width="0.1300" height="3.1310" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:41:25:26">
+<g transform="translate(64.4098, 25.6515)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0623 -0.1942 0.9764 -0.0905 0.9313 0.3070 0.0172 0.2032"/>
+</g>
+</a>
+<g transform="translate(64.9066, 27.3554)">
+<rect x="-0.0650" y="-3.2676" width="0.1300" height="3.5814" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:41:24:25">
+<g transform="translate(63.6674, 27.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:41:20:21">
+<g transform="translate(62.3831, 25.4263)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0623 -0.1942 0.9764 -0.0905 0.9313 0.3070 0.0172 0.2032"/>
+</g>
+</a>
+<g transform="translate(82.1091, 25.3554)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="8.4877 -2.7000 8.4877 -2.3000 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:42:11:12">
+<g transform="translate(74.4961, 29.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:42:9:10">
+<g transform="translate(72.9619, 25.2838)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.1014 -0.1769 0.9738 0.1152 0.8468 0.4945 -0.0256 0.2024"/>
+</g>
+</a>
+<g transform="translate(73.4360, 27.3554)">
+<rect x="-0.0650" y="-2.7229" width="0.1300" height="3.5367" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:42:8:9">
+<g transform="translate(72.1968, 28.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(75.7353, 27.3554)">
+<rect x="-0.0650" y="-1.9671" width="0.1300" height="4.2809" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:42:4:5">
+<g transform="translate(70.6626, 24.5280)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.1014 -0.1769 0.9738 0.1152 0.8468 0.4945 -0.0256 0.2024"/>
+</g>
+</a>
+<g transform="translate(71.1368, 27.3554)">
+<rect x="-0.0650" y="-3.4786" width="0.1300" height="2.7924" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:42:2:3">
+<g transform="translate(69.8976, 26.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(104.7416, 25.7520)">
+<path transform="scale(0.0040, -0.0040)" d="M0 0v-375h-16v375h16zM0 0c0 -197 207 -336 207 -533c0 -71 -15 -141 -41 -207c-5 -8 -13 -12 -20 -12c-12 0 -23 9 -23 23v4c26 61 42 126 42 192c0 103 -94 208 -165 283v250z" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:44:44:45">
+<g transform="translate(105.9866, 33.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:44:34:35">
+<g transform="translate(104.1915, 31.0983)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="-0.0097 -0.2037 0.8828 -0.4269 0.9798 -0.0388 0.0873 0.1843"/>
+</g>
+<g transform="translate(104.1915, 30.2883)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="-0.0097 -0.2037 0.8828 -0.4269 0.9798 -0.0388 0.0873 0.1843"/>
+</g>
+<g transform="translate(104.1915, 29.4783)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="-0.0097 -0.2037 0.8828 -0.4269 0.9798 -0.0388 0.0873 0.1843"/>
+</g>
+<g transform="translate(104.1915, 28.6683)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="-0.0097 -0.2037 0.8828 -0.4269 0.9798 -0.0388 0.0873 0.1843"/>
+</g>
+<g transform="translate(104.1915, 27.8583)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="-0.0097 -0.2037 0.8828 -0.4269 0.9798 -0.0388 0.0873 0.1843"/>
+</g>
+</a>
+<g transform="translate(104.6766, 27.3554)">
+<rect x="-0.0650" y="-1.6434" width="0.1300" height="6.4572" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:44:31:32">
+<g transform="translate(103.4374, 32.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:44:62:63">
+<g transform="translate(108.3540, 28.7554)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.8000 1.4600 -0.4000 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:44:8:9">
+<g transform="translate(91.9001, 34.1654)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="5.1885 -0.2000 5.1885 0.2000 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<g transform="translate(71.0718, 23.8554)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="6.9877 2.1100 6.9877 2.5100 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(62.8149, 23.8554)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="6.1702 0.4900 6.1702 0.8900 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(62.8149, 24.6654)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="6.1702 0.4900 6.1702 0.8900 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(53.5338, 30.0454)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="6.1702 -0.8900 6.1702 -0.4900 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(53.5338, 30.8554)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="6.1702 -0.8900 6.1702 -0.4900 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(42.0428, 27.5454)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="7.7377 -0.3900 7.7377 0.0100 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(31.5959, 30.5454)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="7.7377 -0.5800 7.7377 -0.1800 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(109.1690, 30.8454)">
+<path transform="scale(0.0040, -0.0040)" d="M0 205c91 51 211 131 211 233c0 24 -5 48 -14 70c-79 -89 -197 -160 -197 -282v-21zM234 752c30 0 33 -64 33 -89c0 -44 -16 -82 -39 -116c16 -35 25 -71 25 -109c0 -181 -253 -257 -253 -438h-16v555h16v-125c97 49 224 128 224 233c0 21 -5 42 -13 62v4
+c0 14 11 23 23 23z" fill="currentColor"/>
+</g>
+<g transform="translate(99.6778, 31.7754)">
+<path transform="scale(0.0040, -0.0040)" d="M0 0h-16v375h16v-375zM0 0v250c97 59 224 148 224 259c0 57 -15 112 -40 163v5c0 14 11 22 23 22c7 0 15 -3 20 -11c25 -56 40 -117 40 -179c0 -203 -267 -306 -267 -509z" fill="currentColor"/>
+</g>
+<g transform="translate(109.1040, 27.3554)">
+<rect x="-0.0650" y="-0.3138" width="0.1300" height="3.8438" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:44:59:60">
+<g transform="translate(109.0390, 26.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(107.2908, 27.3954)">
+<path transform="scale(0.0040, -0.0040)" d="M0 0c0 -177 201 -293 201 -470c0 -33 -9 -65 -23 -95c18 -37 29 -75 29 -117c0 -63 -15 -125 -41 -183c-5 -8 -13 -12 -20 -12c-12 0 -23 9 -23 23v4c26 52 42 110 42 168c0 97 -94 190 -165 257v-125h-16v550h16zM151 -517c5 15 8 31 8 47c0 96 -91 190 -159 257
+c0 -118 90 -206 151 -304z" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:44:47:48">
+<g transform="translate(106.7408, 30.3117)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="-0.0097 -0.2037 0.8828 -0.4269 0.9798 -0.0388 0.0873 0.1843"/>
+</g>
+</a>
+<g transform="translate(107.2258, 27.3554)">
+<rect x="-0.0650" y="-0.0000" width="0.1300" height="6.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:43:15:16">
+<g transform="translate(90.0926, 24.6372)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="-0.0187 -0.2031 0.8630 -0.4656 0.9772 -0.0822 0.0954 0.1803"/>
+</g>
+<g transform="translate(90.0926, 23.8272)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="-0.0187 -0.2031 0.8630 -0.4656 0.9772 -0.0822 0.0954 0.1803"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:44:4:5">
+<g transform="translate(91.4651, 30.1154)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0400 -0.2000 0.9600 -0.2000 0.9600 0.2000 0.0400 0.2000"/>
+</g>
+<g transform="translate(91.4651, 30.9254)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0400 -0.2000 0.9600 -0.2000 0.9600 0.2000 0.0400 0.2000"/>
+</g>
+<g transform="translate(91.4651, 31.7354)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0400 -0.2000 0.9600 -0.2000 0.9600 0.2000 0.0400 0.2000"/>
+</g>
+<g transform="translate(91.4651, 32.5454)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0400 -0.2000 0.9600 -0.2000 0.9600 0.2000 0.0400 0.2000"/>
+</g>
+<g transform="translate(91.4651, 33.3554)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0400 -0.2000 0.9600 -0.2000 0.9600 0.2000 0.0400 0.2000"/>
+</g>
+</a>
+<g transform="translate(91.9651, 27.3554)">
+<rect x="-0.0650" y="-1.8138" width="0.1300" height="8.6238" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:44:2:3">
+<g transform="translate(91.9001, 25.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(90.5718, 27.3554)">
+<rect x="-0.0650" y="-4.4809" width="0.1300" height="2.7947" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:43:14:15">
+<g transform="translate(89.3326, 25.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:43:12:13">
+<g transform="translate(87.2933, 25.4578)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="-0.0187 -0.2031 0.8630 -0.4656 0.9772 -0.0822 0.0954 0.1803"/>
+</g>
+<g transform="translate(87.2933, 24.6478)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="-0.0187 -0.2031 0.8630 -0.4656 0.9772 -0.0822 0.0954 0.1803"/>
+</g>
+</a>
+<g transform="translate(87.7726, 27.3554)">
+<rect x="-0.0650" y="-3.6603" width="0.1300" height="3.4741" ry="0.0400" fill="currentColor"/>
+</g>
+<g transform="translate(97.0636, 27.3554)">
+<rect x="-0.0650" y="-1.8138" width="0.1300" height="8.6238" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:44:21:22">
+<g transform="translate(98.8628, 27.2554)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.8000 1.4600 -0.4000 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(98.8628, 28.0654)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.8000 1.4600 -0.4000 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(98.8628, 28.8754)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.8000 1.4600 -0.4000 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(98.8628, 29.6854)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.8000 1.4600 -0.4000 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(98.8628, 30.4954)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.8000 1.4600 -0.4000 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<g transform="translate(99.6128, 27.3554)">
+<rect x="-0.0650" y="-1.8138" width="0.1300" height="6.2738" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:44:20:21">
+<g transform="translate(99.5478, 25.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:44:17:18">
+<g transform="translate(96.5636, 30.1154)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0400 -0.2000 0.9600 -0.2000 0.9600 0.2000 0.0400 0.2000"/>
+</g>
+<g transform="translate(96.5636, 30.9254)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0400 -0.2000 0.9600 -0.2000 0.9600 0.2000 0.0400 0.2000"/>
+</g>
+<g transform="translate(96.5636, 31.7354)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0400 -0.2000 0.9600 -0.2000 0.9600 0.2000 0.0400 0.2000"/>
+</g>
+<g transform="translate(96.5636, 32.5454)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0400 -0.2000 0.9600 -0.2000 0.9600 0.2000 0.0400 0.2000"/>
+</g>
+<g transform="translate(96.5636, 33.3554)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0400 -0.2000 0.9600 -0.2000 0.9600 0.2000 0.0400 0.2000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:43:11:12">
+<g transform="translate(86.5334, 27.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:44:15:16">
+<g transform="translate(96.9986, 25.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:44:13:14">
+<g transform="translate(93.7643, 30.1154)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0400 -0.2000 0.9600 -0.2000 0.9600 0.2000 0.0400 0.2000"/>
+</g>
+<g transform="translate(93.7643, 30.9254)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0400 -0.2000 0.9600 -0.2000 0.9600 0.2000 0.0400 0.2000"/>
+</g>
+<g transform="translate(93.7643, 31.7354)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0400 -0.2000 0.9600 -0.2000 0.9600 0.2000 0.0400 0.2000"/>
+</g>
+<g transform="translate(93.7643, 32.5454)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0400 -0.2000 0.9600 -0.2000 0.9600 0.2000 0.0400 0.2000"/>
+</g>
+<g transform="translate(93.7643, 33.3554)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0400 -0.2000 0.9600 -0.2000 0.9600 0.2000 0.0400 0.2000"/>
+</g>
+</a>
+<g transform="translate(94.2643, 27.3554)">
+<rect x="-0.0650" y="1.6862" width="0.1300" height="5.1238" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:44:10:11">
+<g transform="translate(94.1993, 28.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(34.2101, 27.3554)">
+<rect x="-0.0650" y="-0.3138" width="0.1300" height="3.3761" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:39:9:10">
+<g transform="translate(34.1451, 26.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:39:5:6">
+<g transform="translate(31.1615, 29.7571)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0300 -0.2017 0.9489 -0.2474 0.9687 0.1521 0.0499 0.1978"/>
+</g>
+</a>
+<g transform="translate(31.6609, 27.3554)">
+<rect x="-0.0650" y="-0.3138" width="0.1300" height="3.5006" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:39:2:3">
+<g transform="translate(31.5959, 26.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(42.1078, 27.3554)">
+<rect x="-0.0650" y="-2.8138" width="0.1300" height="3.0022" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:40:2:3">
+<g transform="translate(42.0428, 24.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(62.8799, 27.3554)">
+<rect x="-0.0650" y="-3.4928" width="0.1300" height="3.8066" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:39:13:14">
+<g transform="translate(39.2436, 26.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(36.7594, 27.3554)">
+<rect x="-0.0650" y="-0.3138" width="0.1300" height="3.2515" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:39:11:12">
+<g transform="translate(36.6944, 26.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:35:4:5">
+<g transform="translate(14.8250, 26.8479)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(14.8250, 26.0379)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(14.8250, 25.2279)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<g transform="translate(15.5750, 27.3554)">
+<rect x="-0.0650" y="-3.1250" width="0.1300" height="3.4388" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:35:2:3">
+<g transform="translate(14.3358, 27.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(6.5555, 24.3054)">
+<text font-family="serif" font-size="1.7459" text-anchor="start" fill="currentColor">
+<tspan>11</tspan>
+</text>
+</g>
+<g transform="translate(9.3358, 28.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M266 -635h-6c-108 0 -195 88 -195 197c0 58 53 103 112 103c54 0 95 -47 95 -103c0 -52 -43 -95 -95 -95c-11 0 -21 2 -31 6c26 -39 68 -65 117 -65h4zM401 151c24 -116 46 -231 60 -354c77 27 112 92 112 160c0 90 -62 183 -172 194zM74 28c0 -135 129 -247 264 -247
+c28 0 55 2 82 6c-14 127 -37 245 -63 364c-79 -8 -124 -61 -124 -119c0 -44 25 -91 81 -123c5 -5 7 -10 7 -15c0 -11 -10 -22 -22 -22c-3 0 -6 1 -9 2c-80 43 -117 115 -117 185c0 88 58 174 160 197c-14 58 -29 117 -46 175c-107 -121 -213 -243 -213 -403zM250 553
+c-29 96 -52 193 -52 310c0 142 40 249 149 328c3 2 7 3 10 3c4 0 7 0 10 -3c71 -84 133 -245 133 -358c0 -143 -86 -255 -180 -364c21 -68 39 -138 56 -207c5 0 10 1 14 1c155 0 255 -129 255 -261c0 -76 -33 -155 -107 -210c-22 -17 -47 -28 -73 -36c3 -35 5 -70 5 -105
+c0 -19 -1 -39 -2 -58c-7 -119 -88 -225 -202 -228l1 43c93 2 153 92 159 191c1 18 2 37 2 55c0 31 -1 61 -4 92c-29 -5 -58 -8 -89 -8c-188 0 -333 172 -333 374c0 177 131 306 248 441zM247 780c0 -71 17 -129 35 -188c80 97 147 200 147 327c0 39 -7 82 -21 126
+c-104 -50 -161 -146 -161 -265z" fill="currentColor"/>
+</g>
+<g transform="translate(22.5446, 27.3554)">
+<rect x="-0.0650" y="-0.3138" width="0.1300" height="3.4388" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:37:12:13">
+<g transform="translate(25.4914, 31.7379)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(25.4914, 32.5479)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(25.4914, 33.3579)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(25.4914, 34.1679)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<g transform="translate(26.2414, 27.3554)">
+<rect x="-0.0650" y="3.1862" width="0.1300" height="4.2488" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:37:9:10">
+<g transform="translate(26.1764, 30.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:37:5:6">
+<g transform="translate(21.7946, 28.2379)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(21.7946, 29.0479)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(21.7946, 29.8579)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<g transform="translate(39.3086, 27.3554)">
+<rect x="-0.0650" y="-0.3138" width="0.1300" height="3.1270" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:37:2:3">
+<g transform="translate(22.4796, 26.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:35:11:12">
+<g transform="translate(19.0219, 23.3479)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(19.0219, 22.5379)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(19.0219, 21.7279)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<g transform="translate(19.0219, 20.9179)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="1.4600 -0.5750 1.4600 -0.1750 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<g transform="translate(19.7719, 27.3554)">
+<rect x="-0.0650" y="-7.4350" width="0.1300" height="4.2488" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:35:8:9">
+<g transform="translate(18.5327, 24.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:41:13:14">
+<g transform="translate(57.5872, 26.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:40:4:5">
+<g transform="translate(41.6080, 26.7463)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0350 -0.2009 0.9547 -0.2238 0.9647 0.1761 0.0450 0.1989"/>
+</g>
+</a>
+<g transform="translate(57.6522, 27.3554)">
+<rect x="-0.0650" y="-0.3138" width="0.1300" height="3.3562" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:41:6:7">
+<g transform="translate(53.1020, 29.2846)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0172 -0.2032 0.9313 -0.3070 0.9764 0.0905 0.0623 0.1942"/>
+</g>
+</a>
+<g transform="translate(53.5988, 27.3554)">
+<rect x="-0.0650" y="-0.3138" width="0.1300" height="3.8066" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:41:2:3">
+<g transform="translate(53.5338, 26.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:41:17:18">
+<g transform="translate(61.6407, 27.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:41:10:11">
+<g transform="translate(55.5605, 26.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(55.6255, 27.3554)">
+<rect x="-0.0650" y="-0.3138" width="0.1300" height="3.5814" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:41:11:12">
+<g transform="translate(55.1287, 29.0594)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0172 -0.2032 0.9313 -0.3070 0.9764 0.0905 0.0623 0.1942"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:40:6:7">
+<g transform="translate(44.5921, 24.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(44.6571, 27.3554)">
+<rect x="-0.0650" y="-2.8138" width="0.1300" height="2.9399" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:40:8:9">
+<g transform="translate(47.1413, 24.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(47.2063, 27.3554)">
+<rect x="-0.0650" y="-2.8138" width="0.1300" height="2.8777" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:40:9:10">
+<g transform="translate(46.7065, 26.6217)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="0.0350 -0.2009 0.9547 -0.2238 0.9647 0.1761 0.0450 0.1989"/>
+</g>
+</a>
+<g transform="translate(49.7556, 27.3554)">
+<rect x="-0.0650" y="-2.8138" width="0.1300" height="2.8154" ry="0.0400" fill="currentColor"/>
+</g>
+<g transform="translate(59.6790, 27.3554)">
+<rect x="-0.0650" y="-0.3138" width="0.1300" height="3.1310" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:40:11:12">
+<g transform="translate(49.6906, 24.3554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/stem-tremolo.ly:41:15:16">
+<g transform="translate(59.6140, 26.8554)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(51.1296, 162.7908)">
+<a xlink:href="https://lilypond.org">
+<rect x="0.0000" y="-0.5280" width="17.2424" height="2.2001" fill="none" stroke="none" stroke-width="0.0"/>
+</a>
+</g>
+<g transform="translate(51.1296, 162.7908)">
+<text font-family="serif" font-size="2.2000" text-anchor="start" fill="currentColor">
+<tspan>LilyPond v2.26.0</tspan>
+</text>
+</g>
+</svg>

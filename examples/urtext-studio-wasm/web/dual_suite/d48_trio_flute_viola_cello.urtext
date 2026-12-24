@@ -1,0 +1,13 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: Chamber Trio (Flute, Viola, Cello)
+tempo: 96
+time: 4/4
+key: D
+clefs: treble,alto,bass
+parts: Flute,Viola,Cello
+V1:
+( @mf D5:4 E5:4 F#5:4 A5:4 | G5:2 F#5:2 ) ||
+V2:
+F#4:2 A4:2 | B4:2 A4:2 ||
+V3:
+D3:2 D3:2 | G2:2 D3:2 ||

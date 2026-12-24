@@ -1,0 +1,809 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.2" width="210.00mm" height="297.00mm" viewBox="0.0000 -0.0000 119.5016 169.0094">
+<style type="text/css">
+<![CDATA[
+tspan { white-space: pre; }
+]]>
+</style>
+<g transform="translate(8.5358, 13.6906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="102.3799" y2="0"/>
+</g>
+<g transform="translate(8.5358, 12.6906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="102.3799" y2="0"/>
+</g>
+<g transform="translate(8.5358, 11.6906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="102.3799" y2="0"/>
+</g>
+<g transform="translate(8.5358, 10.6906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="102.3799" y2="0"/>
+</g>
+<g transform="translate(8.5358, 9.6906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="102.3799" y2="0"/>
+</g>
+<g transform="translate(39.3649, 11.6906)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(63.1685, 11.6906)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(86.9721, 11.6906)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(110.7757, 11.6906)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(93.0249, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:41:22:23">
+<g transform="translate(91.4945, 16.8648)">
+<rect x="-0.0500" y="-0.0914" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(91.4945, 16.8648)">
+<rect x="-0.0500" y="-0.8940" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(91.4945, 16.8648)">
+<rect x="-0.0500" y="-0.8940" width="0.1000" height="0.9026" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(92.8749, 16.8648)">
+<rect x="-0.3000" y="-0.0914" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(92.8749, 16.8648)">
+<rect x="-0.3000" y="-0.8940" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(92.8749, 16.8648)">
+<rect x="-0.0500" y="-0.8940" width="0.1000" height="0.9026" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(91.8945, 16.8648)">
+<text font-family="serif" font-size="1.2348" text-anchor="start" fill="currentColor">
+<tspan>?</tspan>
+</text>
+</g>
+<g transform="translate(93.0249, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M87 500c42 -7 84 -14 127 -14s85 7 127 14c2 0 5 1 7 1c17 0 27 -12 27 -22c0 -4 -1 -6 -4 -9c-61 -61 -144 -91 -230 -91c-17 0 -31 -14 -31 -31v-41c25 25 63 25 98 25h4c115 0 182 -55 182 -166c0 -99 -96 -166 -202 -166c-88 0 -169 52 -169 133c0 32 26 58 58 58
+s58 -26 58 -58c0 -22 -36 -26 -36 -48c0 -36 47 -42 89 -42c52 0 73 63 73 123c0 53 -7 112 -53 112c-41 0 -83 -1 -106 -33c-6 -8 -14 -11 -22 -11c-14 0 -28 10 -28 27v209c0 17 12 30 27 30h4z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(93.0899, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(97.4950, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:41:31:32">
+<g transform="translate(96.8146, 16.8648)">
+<text font-family="serif" font-size="1.2348" text-anchor="start" fill="currentColor">
+<tspan>?</tspan>
+</text>
+</g>
+<g transform="translate(97.4950, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M87 500c42 -7 84 -14 127 -14s85 7 127 14c2 0 5 1 7 1c17 0 27 -12 27 -22c0 -4 -1 -6 -4 -9c-61 -61 -144 -91 -230 -91c-17 0 -31 -14 -31 -31v-41c25 25 63 25 98 25h4c115 0 182 -55 182 -166c0 -99 -96 -166 -202 -166c-88 0 -169 52 -169 133c0 32 26 58 58 58
+s58 -26 58 -58c0 -22 -36 -26 -36 -48c0 -36 47 -42 89 -42c52 0 73 63 73 123c0 53 -7 112 -53 112c-41 0 -83 -1 -106 -33c-6 -8 -14 -11 -22 -11c-14 0 -28 10 -28 27v209c0 17 12 30 27 30h4z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(97.5600, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(101.9651, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:41:39:40">
+<g transform="translate(101.2847, 16.8648)">
+<text font-family="serif" font-size="1.2348" text-anchor="start" fill="currentColor">
+<tspan>?</tspan>
+</text>
+</g>
+<g transform="translate(101.9651, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M87 500c42 -7 84 -14 127 -14s85 7 127 14c2 0 5 1 7 1c17 0 27 -12 27 -22c0 -4 -1 -6 -4 -9c-61 -61 -144 -91 -230 -91c-17 0 -31 -14 -31 -31v-41c25 25 63 25 98 25h4c115 0 182 -55 182 -166c0 -99 -96 -166 -202 -166c-88 0 -169 52 -169 133c0 32 26 58 58 58
+s58 -26 58 -58c0 -22 -36 -26 -36 -48c0 -36 47 -42 89 -42c52 0 73 63 73 123c0 53 -7 112 -53 112c-41 0 -83 -1 -106 -33c-6 -8 -14 -11 -22 -11c-14 0 -28 10 -28 27v209c0 17 12 30 27 30h4z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:41:39:40">
+<g transform="translate(103.1370, 16.8734)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-1.1334" x2="-0.2000" y2="-1.1334"/>
+</g>
+<g transform="translate(103.1370, 16.8734)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="-0.2000" y2="-0.0000"/>
+</g>
+<g transform="translate(103.1370, 16.8734)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.0000" y2="-1.1334"/>
+</g>
+<g transform="translate(100.9347, 16.8734)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-1.1334" x2="0.2000" y2="-1.1334"/>
+</g>
+<g transform="translate(100.9347, 16.8734)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.2000" y2="-0.0000"/>
+</g>
+<g transform="translate(100.9347, 16.8734)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.0000" y2="-1.1334"/>
+</g>
+</a>
+<g transform="translate(102.0301, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(73.6914, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:37:5:6">
+<g transform="translate(73.6914, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M207 226c-44 0 -46 -40 -46 -92s2 -91 46 -91c46 0 55 38 55 91s-9 92 -55 92zM161 257c14 8 29 12 46 12c103 0 177 -41 177 -135s-74 -134 -177 -134c-114 0 -176 124 -176 250c0 129 77 250 197 250c75 0 141 -52 141 -123c0 -32 -26 -58 -58 -58s-58 26 -58 58
+c0 21 35 23 35 44c0 26 -31 36 -60 36c-61 0 -69 -60 -69 -129c0 -23 2 -48 2 -71z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:37:7:8">
+<g transform="translate(73.4450, 18.3648)">
+<rect x="-0.0500" y="0.0684" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(73.4450, 18.3648)">
+<rect x="-0.0500" y="-1.2909" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(73.4450, 18.3648)">
+<rect x="-0.0500" y="-1.2909" width="0.1000" height="1.4593" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(74.8596, 18.3648)">
+<rect x="-0.3000" y="0.0684" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(74.8596, 18.3648)">
+<rect x="-0.3000" y="-1.2909" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(74.8596, 18.3648)">
+<rect x="-0.0500" y="-1.2909" width="0.1000" height="1.4593" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(73.8450, 18.3648)">
+<path transform="scale(0.0022, -0.0022)" d="M0 347c0 14 9 28 22 33l30 12v108c0 14 11 25 25 25s26 -11 26 -25v-87l69 29v107c0 14 12 26 26 26s25 -12 25 -26v-87c5 2 11 4 16 4c19 0 36 -13 36 -35v-42c0 -14 -9 -28 -22 -33l-30 -12v-118c5 2 11 3 16 3c19 0 36 -13 36 -35v-41c0 -14 -9 -28 -22 -33l-30 -12
+v-108c0 -14 -11 -25 -25 -25s-26 11 -26 25v87l-69 -29v-107c0 -14 -12 -26 -26 -26s-25 12 -25 26v87c-5 -2 -11 -4 -16 -4c-19 0 -36 13 -36 35v42c0 14 9 28 22 33l30 12v118c-5 -2 -11 -3 -16 -3c-19 0 -36 13 -36 35v41zM172 323l-69 -29v-117l69 29v117z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(73.7564, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(78.1615, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:38:9:10">
+<g transform="translate(78.1615, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M207 226c-44 0 -46 -40 -46 -92s2 -91 46 -91c46 0 55 38 55 91s-9 92 -55 92zM161 257c14 8 29 12 46 12c103 0 177 -41 177 -135s-74 -134 -177 -134c-114 0 -176 124 -176 250c0 129 77 250 197 250c75 0 141 -52 141 -123c0 -32 -26 -58 -58 -58s-58 26 -58 58
+c0 21 35 23 35 44c0 26 -31 36 -60 36c-61 0 -69 -60 -69 -129c0 -23 2 -48 2 -71z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:38:11:12">
+<g transform="translate(77.9151, 18.3648)">
+<rect x="-0.0500" y="0.0100" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(77.9151, 18.3648)">
+<rect x="-0.0500" y="-1.2550" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(77.9151, 18.3648)">
+<rect x="-0.0500" y="-1.2550" width="0.1000" height="1.3650" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(79.3297, 18.3648)">
+<rect x="-0.3000" y="0.0100" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(79.3297, 18.3648)">
+<rect x="-0.3000" y="-1.2550" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(79.3297, 18.3648)">
+<rect x="-0.0500" y="-1.2550" width="0.1000" height="1.3650" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(78.3151, 18.3648)">
+<path transform="scale(0.0022, -0.0022)" d="M96 165l-2 -58v-10c0 -20 2 -40 5 -60c37 38 75 80 75 133c0 30 -9 60 -35 60c-29 0 -42 -32 -43 -65zM40 0l-16 549c11 6 23 10 35 10s24 -4 35 -10l-9 -311c23 29 58 46 95 46c48 0 71 -53 71 -107c0 -74 -71 -118 -123 -170c-20 -20 -27 -56 -57 -56
+c-22 0 -31 24 -31 49z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:38:11:12">
+<g transform="translate(79.6297, 18.4748)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-2.7325" x2="-0.2000" y2="-2.7325"/>
+</g>
+<g transform="translate(79.6297, 18.4748)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="-0.2000" y2="-0.0000"/>
+</g>
+<g transform="translate(79.6297, 18.4748)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.0000" y2="-2.7325"/>
+</g>
+<g transform="translate(77.6151, 18.4748)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-2.7325" x2="0.2000" y2="-2.7325"/>
+</g>
+<g transform="translate(77.6151, 18.4748)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.2000" y2="-0.0000"/>
+</g>
+<g transform="translate(77.6151, 18.4748)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.0000" y2="-2.7325"/>
+</g>
+</a>
+<g transform="translate(78.2265, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<g transform="translate(88.6198, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(82.6316, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:41:5:6">
+<g transform="translate(81.9512, 16.8648)">
+<text font-family="serif" font-size="1.2348" text-anchor="start" fill="currentColor">
+<tspan>?</tspan>
+</text>
+</g>
+<g transform="translate(82.6316, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M87 500c42 -7 84 -14 127 -14s85 7 127 14c2 0 5 1 7 1c17 0 27 -12 27 -22c0 -4 -1 -6 -4 -9c-61 -61 -144 -91 -230 -91c-17 0 -31 -14 -31 -31v-41c25 25 63 25 98 25h4c115 0 182 -55 182 -166c0 -99 -96 -166 -202 -166c-88 0 -169 52 -169 133c0 32 26 58 58 58
+s58 -26 58 -58c0 -22 -36 -26 -36 -48c0 -36 47 -42 89 -42c52 0 73 63 73 123c0 53 -7 112 -53 112c-41 0 -83 -1 -106 -33c-6 -8 -14 -11 -22 -11c-14 0 -28 10 -28 27v209c0 17 12 30 27 30h4z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(82.6966, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(88.5548, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:41:13:14">
+<g transform="translate(87.8743, 16.8648)">
+<text font-family="serif" font-size="1.2348" text-anchor="start" fill="currentColor">
+<tspan>?</tspan>
+</text>
+</g>
+<g transform="translate(88.5548, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M87 500c42 -7 84 -14 127 -14s85 7 127 14c2 0 5 1 7 1c17 0 27 -12 27 -22c0 -4 -1 -6 -4 -9c-61 -61 -144 -91 -230 -91c-17 0 -31 -14 -31 -31v-41c25 25 63 25 98 25h4c115 0 182 -55 182 -166c0 -99 -96 -166 -202 -166c-88 0 -169 52 -169 133c0 32 26 58 58 58
+s58 -26 58 -58c0 -22 -36 -26 -36 -48c0 -36 47 -42 89 -42c52 0 73 63 73 123c0 53 -7 112 -53 112c-41 0 -83 -1 -106 -33c-6 -8 -14 -11 -22 -11c-14 0 -28 10 -28 27v209c0 17 12 30 27 30h4z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:41:13:14">
+<g transform="translate(89.7267, 16.8734)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-1.1334" x2="-0.2000" y2="-1.1334"/>
+</g>
+<g transform="translate(89.7267, 16.8734)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="-0.2000" y2="-0.0000"/>
+</g>
+<g transform="translate(89.7267, 16.8734)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.0000" y2="-1.1334"/>
+</g>
+<g transform="translate(87.5243, 16.8734)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-1.1334" x2="0.2000" y2="-1.1334"/>
+</g>
+<g transform="translate(87.5243, 16.8734)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.2000" y2="-0.0000"/>
+</g>
+<g transform="translate(87.5243, 16.8734)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.0000" y2="-1.1334"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(106.4352, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:41:48:49">
+<g transform="translate(104.9048, 16.8648)">
+<rect x="-0.0500" y="-0.0914" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(104.9048, 16.8648)">
+<rect x="-0.0500" y="-0.8940" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(104.9048, 16.8648)">
+<rect x="-0.0500" y="-0.8940" width="0.1000" height="0.9026" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(106.2852, 16.8648)">
+<rect x="-0.3000" y="-0.0914" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(106.2852, 16.8648)">
+<rect x="-0.3000" y="-0.8940" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(106.2852, 16.8648)">
+<rect x="-0.0500" y="-0.8940" width="0.1000" height="0.9026" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(105.3048, 16.8648)">
+<text font-family="serif" font-size="1.2348" text-anchor="start" fill="currentColor">
+<tspan>?</tspan>
+</text>
+</g>
+<g transform="translate(106.4352, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M87 500c42 -7 84 -14 127 -14s85 7 127 14c2 0 5 1 7 1c17 0 27 -12 27 -22c0 -4 -1 -6 -4 -9c-61 -61 -144 -91 -230 -91c-17 0 -31 -14 -31 -31v-41c25 25 63 25 98 25h4c115 0 182 -55 182 -166c0 -99 -96 -166 -202 -166c-88 0 -169 52 -169 133c0 32 26 58 58 58
+s58 -26 58 -58c0 -22 -36 -26 -36 -48c0 -36 47 -42 89 -42c52 0 73 63 73 123c0 53 -7 112 -53 112c-41 0 -83 -1 -106 -33c-6 -8 -14 -11 -22 -11c-14 0 -28 10 -28 27v209c0 17 12 30 27 30h4z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(106.5002, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(30.5543, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:26:21:22">
+<g transform="translate(29.8397, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M0 347c0 14 9 28 22 33l30 12v108c0 14 11 25 25 25s26 -11 26 -25v-87l69 29v107c0 14 12 26 26 26s25 -12 25 -26v-87c5 2 11 4 16 4c19 0 36 -13 36 -35v-42c0 -14 -9 -28 -22 -33l-30 -12v-118c5 2 11 3 16 3c19 0 36 -13 36 -35v-41c0 -14 -9 -28 -22 -33l-30 -12
+v-108c0 -14 -11 -25 -25 -25s-26 11 -26 25v87l-69 -29v-107c0 -14 -12 -26 -26 -26s-25 12 -25 26v87c-5 -2 -11 -4 -16 -4c-19 0 -36 13 -36 35v42c0 14 9 28 22 33l30 12v118c-5 -2 -11 -3 -16 -3c-19 0 -36 13 -36 35v41zM172 323l-69 -29v-117l69 29v117z" fill="currentColor"/>
+</g>
+<g transform="translate(30.5543, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M190 457c-33 0 -68 -9 -68 -38c0 -19 31 -23 31 -42c0 -28 -22 -51 -50 -51s-51 23 -51 51c0 71 64 123 138 123c93 0 174 -31 174 -113c0 -36 -11 -65 -43 -80c-17 -8 -25 -25 -25 -41s8 -32 25 -40c37 -17 59 -45 59 -85c0 -94 -83 -141 -186 -141
+c-84 0 -159 54 -159 133c0 32 26 58 58 58s58 -26 58 -58c0 -22 -36 -26 -36 -48c0 -33 41 -42 79 -42c41 0 57 50 57 98v21c0 44 -3 77 -44 77h-65c-18 0 -27 14 -27 27s9 27 27 27h65c42 0 44 36 44 83v11c0 43 -20 70 -61 70z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(30.6193, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(35.0244, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:26:26:27">
+<g transform="translate(34.3098, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M172 250c25 -25 59 -39 95 -39c10 0 18 -7 18 -17l8 -82v-1c0 -9 -7 -16 -16 -16h-2l-81 8c-10 1 -18 8 -18 18c0 36 -13 70 -38 95c-25 -25 -39 -59 -39 -95c0 -10 -8 -17 -18 -18l-81 -8h-2c-9 0 -16 7 -16 16v1l8 82c0 10 8 17 18 17c36 0 70 14 95 39
+c-25 25 -59 39 -95 39c-10 0 -18 7 -18 17l-8 82v1c0 9 7 16 16 16h2l81 -8c10 -1 18 -8 18 -18c0 -36 14 -70 39 -95c25 25 38 59 38 95c0 10 8 17 18 18l81 8h2c9 0 16 -7 16 -16v-1l-8 -82c0 -10 -8 -17 -18 -17c-36 0 -70 -14 -95 -39z" fill="currentColor"/>
+</g>
+<g transform="translate(35.0244, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M190 457c-33 0 -68 -9 -68 -38c0 -19 31 -23 31 -42c0 -28 -22 -51 -50 -51s-51 23 -51 51c0 71 64 123 138 123c93 0 174 -31 174 -113c0 -36 -11 -65 -43 -80c-17 -8 -25 -25 -25 -41s8 -32 25 -40c37 -17 59 -45 59 -85c0 -94 -83 -141 -186 -141
+c-84 0 -159 54 -159 133c0 32 26 58 58 58s58 -26 58 -58c0 -22 -36 -26 -36 -48c0 -33 41 -42 79 -42c41 0 57 50 57 98v21c0 44 -3 77 -44 77h-65c-18 0 -27 14 -27 27s9 27 27 27h65c42 0 44 36 44 83v11c0 43 -20 70 -61 70z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(35.0894, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(40.9476, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:29:5:6">
+<g transform="translate(39.0757, 16.8648)">
+<rect x="-0.0500" y="0.0100" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(39.0757, 16.8648)">
+<rect x="-0.0500" y="-1.2550" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(39.0757, 16.8648)">
+<rect x="-0.0500" y="-1.2550" width="0.1000" height="1.3650" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(40.7976, 16.8648)">
+<rect x="-0.3000" y="0.0100" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(40.7976, 16.8648)">
+<rect x="-0.3000" y="-1.2550" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(40.7976, 16.8648)">
+<rect x="-0.0500" y="-1.2550" width="0.1000" height="1.3650" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(39.4757, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M243 165l-1 -58c0 -4 -1 -6 -1 -10c0 -21 2 -42 6 -63c41 38 82 81 82 136c0 30 -11 60 -38 60c-30 0 -47 -32 -48 -65zM241 549l-9 -311c25 29 61 46 99 46c50 0 82 -52 82 -107c0 -76 -79 -118 -134 -170c-21 -20 -30 -56 -60 -56c-22 0 -32 24 -32 49l-3 97
+c-24 -32 -56 -60 -84 -90c-18 -20 -23 -56 -52 -56c-22 0 -32 24 -32 49l-16 549c11 6 23 10 35 10s24 -4 35 -10l-9 -311c16 28 46 46 78 46c16 0 29 -6 40 -15l-8 280c11 6 23 10 35 10s24 -4 35 -10zM99 230c-47 0 -42 -85 -42 -134c0 -23 2 -45 6 -67
+c37 40 68 87 68 141c0 29 -7 60 -32 60z" fill="currentColor"/>
+</g>
+<g transform="translate(40.9476, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M190 457c-33 0 -68 -9 -68 -38c0 -19 31 -23 31 -42c0 -28 -22 -51 -50 -51s-51 23 -51 51c0 71 64 123 138 123c93 0 174 -31 174 -113c0 -36 -11 -65 -43 -80c-17 -8 -25 -25 -25 -41s8 -32 25 -40c37 -17 59 -45 59 -85c0 -94 -83 -141 -186 -141
+c-84 0 -159 54 -159 133c0 32 26 58 58 58s58 -26 58 -58c0 -22 -36 -26 -36 -48c0 -33 41 -42 79 -42c41 0 57 50 57 98v21c0 44 -3 77 -44 77h-65c-18 0 -27 14 -27 27s9 27 27 27h65c42 0 44 36 44 83v11c0 43 -20 70 -61 70z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(41.0126, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(45.4177, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(17.1440, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(9.3358, 10.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M557 -125c0 28 23 51 51 51s51 -23 51 -51s-23 -51 -51 -51s-51 23 -51 51zM557 125c0 28 23 51 51 51s51 -23 51 -51s-23 -51 -51 -51s-51 23 -51 51zM232 263c172 0 293 -88 293 -251c0 -263 -263 -414 -516 -521c-3 -3 -6 -4 -9 -4c-7 0 -13 6 -13 13c0 3 1 6 4 9
+c202 118 412 265 412 493c0 120 -63 235 -171 235c-74 0 -129 -54 -154 -126c11 5 22 8 34 8c55 0 100 -45 100 -100c0 -58 -44 -106 -100 -106c-60 0 -112 47 -112 106c0 133 102 244 232 244z" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:19:4:5">
+<g transform="translate(13.6758, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M48 500c45 -8 90 -13 135 -13s91 5 136 13h3c9 0 15 -5 15 -11c0 -2 -1 -4 -2 -5c-67 -67 -163 -93 -258 -93c-9 0 -16 -8 -16 -17v-96c28 28 64 43 103 43c115 0 185 -51 185 -161c0 -94 -87 -160 -186 -160c-82 0 -163 39 -163 113c0 36 30 66 66 66s65 -30 65 -66
+c0 -25 -40 -28 -40 -53c0 -30 37 -37 72 -37c57 0 70 71 70 137c0 63 -15 132 -69 132c-42 0 -82 -12 -106 -45c-3 -4 -8 -6 -12 -6c-8 0 -15 6 -15 15v228c0 9 7 16 15 16h2z" fill="currentColor"/>
+</g>
+<g transform="translate(13.5392, 13.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M196 117h117c0 -48 27 -94 72 -94c8 0 12 -5 12 -11s-4 -12 -12 -12c-44 0 -87 13 -131 13s-87 -13 -131 -13c-8 0 -12 6 -12 12s4 11 12 11c45 0 73 46 73 94zM204 307c22 14 44 29 60 50c11 15 19 33 27 50c2 4 5 6 9 6c6 0 13 -5 13 -14v-245h72c10 0 15 -7 15 -14
+s-5 -15 -15 -15h-72v-8h-117v8h-167c-23 0 -31 14 -31 23c0 3 1 5 2 6c80 93 138 207 138 330c0 9 6 16 13 16h3c23 -7 47 -13 71 -13s48 6 71 13c2 1 3 1 5 1c8 0 14 -6 14 -12c0 -2 -1 -3 -2 -5l-284 -330h167v131c0 8 1 17 8 22z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:26:5:6">
+<g transform="translate(16.1221, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M243 165l-1 -58c0 -4 -1 -6 -1 -10c0 -21 2 -42 6 -63c41 38 82 81 82 136c0 30 -11 60 -38 60c-30 0 -47 -32 -48 -65zM241 549l-9 -311c25 29 61 46 99 46c50 0 82 -52 82 -107c0 -76 -79 -118 -134 -170c-21 -20 -30 -56 -60 -56c-22 0 -32 24 -32 49l-3 97
+c-24 -32 -56 -60 -84 -90c-18 -20 -23 -56 -52 -56c-22 0 -32 24 -32 49l-16 549c11 6 23 10 35 10s24 -4 35 -10l-9 -311c16 28 46 46 78 46c16 0 29 -6 40 -15l-8 280c11 6 23 10 35 10s24 -4 35 -10zM99 230c-47 0 -42 -85 -42 -134c0 -23 2 -45 6 -67
+c37 40 68 87 68 141c0 29 -7 60 -32 60z" fill="currentColor"/>
+</g>
+<g transform="translate(17.1440, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M190 457c-33 0 -68 -9 -68 -38c0 -19 31 -23 31 -42c0 -28 -22 -51 -50 -51s-51 23 -51 51c0 71 64 123 138 123c93 0 174 -31 174 -113c0 -36 -11 -65 -43 -80c-17 -8 -25 -25 -25 -41s8 -32 25 -40c37 -17 59 -45 59 -85c0 -94 -83 -141 -186 -141
+c-84 0 -159 54 -159 133c0 32 26 58 58 58s58 -26 58 -58c0 -22 -36 -26 -36 -48c0 -33 41 -42 79 -42c41 0 57 50 57 98v21c0 44 -3 77 -44 77h-65c-18 0 -27 14 -27 27s9 27 27 27h65c42 0 44 36 44 83v11c0 43 -20 70 -61 70z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(17.2090, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(21.6141, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:26:11:12">
+<g transform="translate(20.8995, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M96 165l-2 -58v-10c0 -20 2 -40 5 -60c37 38 75 80 75 133c0 30 -9 60 -35 60c-29 0 -42 -32 -43 -65zM40 0l-16 549c11 6 23 10 35 10s24 -4 35 -10l-9 -311c23 29 58 46 95 46c48 0 71 -53 71 -107c0 -74 -71 -118 -123 -170c-20 -20 -27 -56 -57 -56
+c-22 0 -31 24 -31 49z" fill="currentColor"/>
+</g>
+<g transform="translate(21.6141, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M190 457c-33 0 -68 -9 -68 -38c0 -19 31 -23 31 -42c0 -28 -22 -51 -50 -51s-51 23 -51 51c0 71 64 123 138 123c93 0 174 -31 174 -113c0 -36 -11 -65 -43 -80c-17 -8 -25 -25 -25 -41s8 -32 25 -40c37 -17 59 -45 59 -85c0 -94 -83 -141 -186 -141
+c-84 0 -159 54 -159 133c0 32 26 58 58 58s58 -26 58 -58c0 -22 -36 -26 -36 -48c0 -33 41 -42 79 -42c41 0 57 50 57 98v21c0 44 -3 77 -44 77h-65c-18 0 -27 14 -27 27s9 27 27 27h65c42 0 44 36 44 83v11c0 43 -20 70 -61 70z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(21.6791, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(26.0842, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:26:16:17">
+<g transform="translate(25.3696, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M32 549c9 5 20 8 30 8s21 -3 30 -8l-3 -153l119 30h5c11 0 21 -9 21 -20l9 -455c-9 -5 -20 -8 -30 -8s-21 3 -30 8l3 153l-119 -30h-5c-11 0 -21 9 -21 20zM191 338l-104 -26l-3 -150l104 26z" fill="currentColor"/>
+</g>
+<g transform="translate(26.0842, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M190 457c-33 0 -68 -9 -68 -38c0 -19 31 -23 31 -42c0 -28 -22 -51 -50 -51s-51 23 -51 51c0 71 64 123 138 123c93 0 174 -31 174 -113c0 -36 -11 -65 -43 -80c-17 -8 -25 -25 -25 -41s8 -32 25 -40c37 -17 59 -45 59 -85c0 -94 -83 -141 -186 -141
+c-84 0 -159 54 -159 133c0 32 26 58 58 58s58 -26 58 -58c0 -22 -36 -26 -36 -48c0 -33 41 -42 79 -42c41 0 57 50 57 98v21c0 44 -3 77 -44 77h-65c-18 0 -27 14 -27 27s9 27 27 27h65c42 0 44 36 44 83v11c0 43 -20 70 -61 70z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(26.1492, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:29:34:35">
+<g transform="translate(57.2634, 16.8648)">
+<rect x="-0.0500" y="-0.3133" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(57.2634, 16.8648)">
+<rect x="-0.0500" y="-0.9093" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(57.2634, 16.8648)">
+<rect x="-0.0500" y="-0.9093" width="0.1000" height="0.6960" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(58.6780, 16.8648)">
+<rect x="-0.3000" y="-0.3133" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(58.6780, 16.8648)">
+<rect x="-0.3000" y="-0.9093" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(58.6780, 16.8648)">
+<rect x="-0.0500" y="-0.9093" width="0.1000" height="0.6960" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(57.6634, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M172 250c25 -25 59 -39 95 -39c10 0 18 -7 18 -17l8 -82v-1c0 -9 -7 -16 -16 -16h-2l-81 8c-10 1 -18 8 -18 18c0 36 -13 70 -38 95c-25 -25 -39 -59 -39 -95c0 -10 -8 -17 -18 -18l-81 -8h-2c-9 0 -16 7 -16 16v1l8 82c0 10 8 17 18 17c36 0 70 14 95 39
+c-25 25 -59 39 -95 39c-10 0 -18 7 -18 17l-8 82v1c0 9 7 16 16 16h2l81 -8c10 -1 18 -8 18 -18c0 -36 14 -70 39 -95c25 25 38 59 38 95c0 10 8 17 18 18l81 8h2c9 0 16 -7 16 -16v-1l-8 -82c0 -10 -8 -17 -18 -17c-36 0 -70 -14 -95 -39z" fill="currentColor"/>
+</g>
+<g transform="translate(58.8280, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M190 457c-33 0 -68 -9 -68 -38c0 -19 31 -23 31 -42c0 -28 -22 -51 -50 -51s-51 23 -51 51c0 71 64 123 138 123c93 0 174 -31 174 -113c0 -36 -11 -65 -43 -80c-17 -8 -25 -25 -25 -41s8 -32 25 -40c37 -17 59 -45 59 -85c0 -94 -83 -141 -186 -141
+c-84 0 -159 54 -159 133c0 32 26 58 58 58s58 -26 58 -58c0 -22 -36 -26 -36 -48c0 -33 41 -42 79 -42c41 0 57 50 57 98v21c0 44 -3 77 -44 77h-65c-18 0 -27 14 -27 27s9 27 27 27h65c42 0 44 36 44 83v11c0 43 -20 70 -61 70z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(58.8930, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(64.7512, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:33:5:6">
+<g transform="translate(63.1866, 16.8648)">
+<rect x="-0.0500" y="0.0684" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(63.1866, 16.8648)">
+<rect x="-0.0500" y="-1.2909" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(63.1866, 16.8648)">
+<rect x="-0.0500" y="-1.2909" width="0.1000" height="1.4593" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(64.6012, 16.8648)">
+<rect x="-0.3000" y="0.0684" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(64.6012, 16.8648)">
+<rect x="-0.3000" y="-1.2909" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(64.6012, 16.8648)">
+<rect x="-0.0500" y="-1.2909" width="0.1000" height="1.4593" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(63.5866, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M0 347c0 14 9 28 22 33l30 12v108c0 14 11 25 25 25s26 -11 26 -25v-87l69 29v107c0 14 12 26 26 26s25 -12 25 -26v-87c5 2 11 4 16 4c19 0 36 -13 36 -35v-42c0 -14 -9 -28 -22 -33l-30 -12v-118c5 2 11 3 16 3c19 0 36 -13 36 -35v-41c0 -14 -9 -28 -22 -33l-30 -12
+v-108c0 -14 -11 -25 -25 -25s-26 11 -26 25v87l-69 -29v-107c0 -14 -12 -26 -26 -26s-25 12 -25 26v87c-5 -2 -11 -4 -16 -4c-19 0 -36 13 -36 35v42c0 14 9 28 22 33l30 12v118c-5 -2 -11 -3 -16 -3c-19 0 -36 13 -36 35v41zM172 323l-69 -29v-117l69 29v117z" fill="currentColor"/>
+</g>
+<g transform="translate(64.7512, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M207 226c-44 0 -46 -40 -46 -92s2 -91 46 -91c46 0 55 38 55 91s-9 92 -55 92zM161 257c14 8 29 12 46 12c103 0 177 -41 177 -135s-74 -134 -177 -134c-114 0 -176 124 -176 250c0 129 77 250 197 250c75 0 141 -52 141 -123c0 -32 -26 -58 -58 -58s-58 26 -58 58
+c0 21 35 23 35 44c0 26 -31 36 -60 36c-61 0 -69 -60 -69 -129c0 -23 2 -48 2 -71z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:33:12:13">
+<g transform="translate(63.1866, 18.3882)">
+<rect x="-0.0500" y="0.0100" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(63.1866, 18.3882)">
+<rect x="-0.0500" y="-1.2550" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(63.1866, 18.3882)">
+<rect x="-0.0500" y="-1.2550" width="0.1000" height="1.3650" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(64.6012, 18.3882)">
+<rect x="-0.3000" y="0.0100" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(64.6012, 18.3882)">
+<rect x="-0.3000" y="-1.2550" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(64.6012, 18.3882)">
+<rect x="-0.0500" y="-1.2550" width="0.1000" height="1.3650" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(63.5866, 18.3882)">
+<path transform="scale(0.0022, -0.0022)" d="M96 165l-2 -58v-10c0 -20 2 -40 5 -60c37 38 75 80 75 133c0 30 -9 60 -35 60c-29 0 -42 -32 -43 -65zM40 0l-16 549c11 6 23 10 35 10s24 -4 35 -10l-9 -311c23 29 58 46 95 46c48 0 71 -53 71 -107c0 -74 -71 -118 -123 -170c-20 -20 -27 -56 -57 -56
+c-22 0 -31 24 -31 49z" fill="currentColor"/>
+</g>
+<g transform="translate(64.7512, 18.3882)">
+<path transform="scale(0.0022, -0.0022)" d="M190 457c-33 0 -68 -9 -68 -38c0 -19 31 -23 31 -42c0 -28 -22 -51 -50 -51s-51 23 -51 51c0 71 64 123 138 123c93 0 174 -31 174 -113c0 -36 -11 -65 -43 -80c-17 -8 -25 -25 -25 -41s8 -32 25 -40c37 -17 59 -45 59 -85c0 -94 -83 -141 -186 -141
+c-84 0 -159 54 -159 133c0 32 26 58 58 58s58 -26 58 -58c0 -22 -36 -26 -36 -48c0 -33 41 -42 79 -42c41 0 57 50 57 98v21c0 44 -3 77 -44 77h-65c-18 0 -27 14 -27 27s9 27 27 27h65c42 0 44 36 44 83v11c0 43 -20 70 -61 70z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(64.8162, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:29:13:14">
+<g transform="translate(43.8531, 16.8648)">
+<rect x="-0.0500" y="0.0100" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(43.8531, 16.8648)">
+<rect x="-0.0500" y="-1.2550" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(43.8531, 16.8648)">
+<rect x="-0.0500" y="-1.2550" width="0.1000" height="1.3650" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(45.2677, 16.8648)">
+<rect x="-0.3000" y="0.0100" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(45.2677, 16.8648)">
+<rect x="-0.3000" y="-1.2550" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(45.2677, 16.8648)">
+<rect x="-0.0500" y="-1.2550" width="0.1000" height="1.3650" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(44.2531, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M96 165l-2 -58v-10c0 -20 2 -40 5 -60c37 38 75 80 75 133c0 30 -9 60 -35 60c-29 0 -42 -32 -43 -65zM40 0l-16 549c11 6 23 10 35 10s24 -4 35 -10l-9 -311c23 29 58 46 95 46c48 0 71 -53 71 -107c0 -74 -71 -118 -123 -170c-20 -20 -27 -56 -57 -56
+c-22 0 -31 24 -31 49z" fill="currentColor"/>
+</g>
+<g transform="translate(45.4177, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M190 457c-33 0 -68 -9 -68 -38c0 -19 31 -23 31 -42c0 -28 -22 -51 -50 -51s-51 23 -51 51c0 71 64 123 138 123c93 0 174 -31 174 -113c0 -36 -11 -65 -43 -80c-17 -8 -25 -25 -25 -41s8 -32 25 -40c37 -17 59 -45 59 -85c0 -94 -83 -141 -186 -141
+c-84 0 -159 54 -159 133c0 32 26 58 58 58s58 -26 58 -58c0 -22 -36 -26 -36 -48c0 -33 41 -42 79 -42c41 0 57 50 57 98v21c0 44 -3 77 -44 77h-65c-18 0 -27 14 -27 27s9 27 27 27h65c42 0 44 36 44 83v11c0 43 -20 70 -61 70z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(69.2213, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:34:6:7">
+<g transform="translate(67.6567, 16.8648)">
+<rect x="-0.0500" y="0.0684" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(67.6567, 16.8648)">
+<rect x="-0.0500" y="-1.2909" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(67.6567, 16.8648)">
+<rect x="-0.0500" y="-1.2909" width="0.1000" height="1.4593" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(69.0713, 16.8648)">
+<rect x="-0.3000" y="0.0684" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(69.0713, 16.8648)">
+<rect x="-0.3000" y="-1.2909" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(69.0713, 16.8648)">
+<rect x="-0.0500" y="-1.2909" width="0.1000" height="1.4593" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(68.0567, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M0 347c0 14 9 28 22 33l30 12v108c0 14 11 25 25 25s26 -11 26 -25v-87l69 29v107c0 14 12 26 26 26s25 -12 25 -26v-87c5 2 11 4 16 4c19 0 36 -13 36 -35v-42c0 -14 -9 -28 -22 -33l-30 -12v-118c5 2 11 3 16 3c19 0 36 -13 36 -35v-41c0 -14 -9 -28 -22 -33l-30 -12
+v-108c0 -14 -11 -25 -25 -25s-26 11 -26 25v87l-69 -29v-107c0 -14 -12 -26 -26 -26s-25 12 -25 26v87c-5 -2 -11 -4 -16 -4c-19 0 -36 13 -36 35v42c0 14 9 28 22 33l30 12v118c-5 -2 -11 -3 -16 -3c-19 0 -36 13 -36 35v41zM172 323l-69 -29v-117l69 29v117z" fill="currentColor"/>
+</g>
+<g transform="translate(69.2213, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M207 226c-44 0 -46 -40 -46 -92s2 -91 46 -91c46 0 55 38 55 91s-9 92 -55 92zM161 257c14 8 29 12 46 12c103 0 177 -41 177 -135s-74 -134 -177 -134c-114 0 -176 124 -176 250c0 129 77 250 197 250c75 0 141 -52 141 -123c0 -32 -26 -58 -58 -58s-58 26 -58 58
+c0 21 35 23 35 44c0 26 -31 36 -60 36c-61 0 -69 -60 -69 -129c0 -23 2 -48 2 -71z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:35:4:5">
+<g transform="translate(67.6567, 18.3882)">
+<rect x="-0.0500" y="0.0100" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(67.6567, 18.3882)">
+<rect x="-0.0500" y="-1.2550" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(67.6567, 18.3882)">
+<rect x="-0.0500" y="-1.2550" width="0.1000" height="1.3650" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(69.0713, 18.3882)">
+<rect x="-0.3000" y="0.0100" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(69.0713, 18.3882)">
+<rect x="-0.3000" y="-1.2550" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(69.0713, 18.3882)">
+<rect x="-0.0500" y="-1.2550" width="0.1000" height="1.3650" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(68.0567, 18.3882)">
+<path transform="scale(0.0022, -0.0022)" d="M96 165l-2 -58v-10c0 -20 2 -40 5 -60c37 38 75 80 75 133c0 30 -9 60 -35 60c-29 0 -42 -32 -43 -65zM40 0l-16 549c11 6 23 10 35 10s24 -4 35 -10l-9 -311c23 29 58 46 95 46c48 0 71 -53 71 -107c0 -74 -71 -118 -123 -170c-20 -20 -27 -56 -57 -56
+c-22 0 -31 24 -31 49z" fill="currentColor"/>
+</g>
+<g transform="translate(69.2213, 18.3882)">
+<path transform="scale(0.0022, -0.0022)" d="M204 223c21 13 46 23 59 45c8 14 10 46 31 46c11 0 24 -8 24 -25v-110h70c18 0 27 -14 27 -27s-9 -27 -27 -27h-70c2 -45 58 -60 80 -82c14 0 22 -10 22 -21s-8 -22 -22 -22c-49 0 -96 14 -145 14s-97 -14 -146 -14c-14 0 -21 11 -21 22s7 21 21 21c44 0 79 37 81 82
+h-134c-43 0 -57 25 -57 42c0 5 1 10 3 12c73 81 123 182 123 291c0 23 12 29 27 29c21 0 50 -13 70 -13c23 0 45 8 67 14c3 1 6 1 9 1c15 0 26 -11 26 -21c0 -4 -1 -7 -4 -10l-264 -291h134v4c0 16 3 32 16 40z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:36:5:6">
+<g transform="translate(67.6567, 19.8882)">
+<rect x="-0.0500" y="0.0280" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(67.6567, 19.8882)">
+<rect x="-0.0500" y="-1.2505" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(67.6567, 19.8882)">
+<rect x="-0.0500" y="-1.2505" width="0.1000" height="1.3785" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(69.0713, 19.8882)">
+<rect x="-0.3000" y="0.0280" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(69.0713, 19.8882)">
+<rect x="-0.3000" y="-1.2505" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(69.0713, 19.8882)">
+<rect x="-0.0500" y="-1.2505" width="0.1000" height="1.3785" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(68.0567, 19.8882)">
+<path transform="scale(0.0022, -0.0022)" d="M32 549c9 5 20 8 30 8s21 -3 30 -8l-3 -153l119 30h5c11 0 21 -9 21 -20l9 -455c-9 -5 -20 -8 -30 -8s-21 3 -30 8l3 153l-119 -30h-5c-11 0 -21 9 -21 20zM191 338l-104 -26l-3 -150l104 26z" fill="currentColor"/>
+</g>
+<g transform="translate(69.2213, 19.8882)">
+<path transform="scale(0.0022, -0.0022)" d="M190 457c-33 0 -68 -9 -68 -38c0 -19 31 -23 31 -42c0 -28 -22 -51 -50 -51s-51 23 -51 51c0 71 64 123 138 123c93 0 174 -31 174 -113c0 -36 -11 -65 -43 -80c-17 -8 -25 -25 -25 -41s8 -32 25 -40c37 -17 59 -45 59 -85c0 -94 -83 -141 -186 -141
+c-84 0 -159 54 -159 133c0 32 26 58 58 58s58 -26 58 -58c0 -22 -36 -26 -36 -48c0 -33 41 -42 79 -42c41 0 57 50 57 98v21c0 44 -3 77 -44 77h-65c-18 0 -27 14 -27 27s9 27 27 27h65c42 0 44 36 44 83v11c0 43 -20 70 -61 70z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:35:4:5">
+<g transform="translate(70.3932, 18.4982)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-2.9243" x2="-0.2000" y2="-2.9243"/>
+</g>
+<g transform="translate(70.3932, 18.4982)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="-0.2000" y2="-0.0000"/>
+</g>
+<g transform="translate(70.3932, 18.4982)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.0000" y2="-2.9243"/>
+</g>
+<g transform="translate(67.2567, 18.4982)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-2.9243" x2="0.2000" y2="-2.9243"/>
+</g>
+<g transform="translate(67.2567, 18.4982)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.2000" y2="-0.0000"/>
+</g>
+<g transform="translate(67.2567, 18.4982)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.0000" y2="-2.9243"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:36:5:6">
+<g transform="translate(70.3932, 20.0161)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-1.3785" x2="-0.2000" y2="-1.3785"/>
+</g>
+<g transform="translate(70.3932, 20.0161)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="-0.2000" y2="-0.0000"/>
+</g>
+<g transform="translate(70.3932, 20.0161)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.0000" y2="-1.3785"/>
+</g>
+<g transform="translate(67.2567, 20.0161)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-1.3785" x2="0.2000" y2="-1.3785"/>
+</g>
+<g transform="translate(67.2567, 20.0161)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.2000" y2="-0.0000"/>
+</g>
+<g transform="translate(67.2567, 20.0161)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.0000" y2="-1.3785"/>
+</g>
+</a>
+<g transform="translate(69.2863, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(58.8280, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(45.4827, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(49.8878, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:29:20:21">
+<g transform="translate(48.3232, 16.8648)">
+<rect x="-0.0500" y="0.0280" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(48.3232, 16.8648)">
+<rect x="-0.0500" y="-1.2505" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(48.3232, 16.8648)">
+<rect x="-0.0500" y="-1.2505" width="0.1000" height="1.3785" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(49.7378, 16.8648)">
+<rect x="-0.3000" y="0.0280" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(49.7378, 16.8648)">
+<rect x="-0.3000" y="-1.2505" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(49.7378, 16.8648)">
+<rect x="-0.0500" y="-1.2505" width="0.1000" height="1.3785" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(48.7232, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M32 549c9 5 20 8 30 8s21 -3 30 -8l-3 -153l119 30h5c11 0 21 -9 21 -20l9 -455c-9 -5 -20 -8 -30 -8s-21 3 -30 8l3 153l-119 -30h-5c-11 0 -21 9 -21 20zM191 338l-104 -26l-3 -150l104 26z" fill="currentColor"/>
+</g>
+<g transform="translate(49.8878, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M190 457c-33 0 -68 -9 -68 -38c0 -19 31 -23 31 -42c0 -28 -22 -51 -50 -51s-51 23 -51 51c0 71 64 123 138 123c93 0 174 -31 174 -113c0 -36 -11 -65 -43 -80c-17 -8 -25 -25 -25 -41s8 -32 25 -40c37 -17 59 -45 59 -85c0 -94 -83 -141 -186 -141
+c-84 0 -159 54 -159 133c0 32 26 58 58 58s58 -26 58 -58c0 -22 -36 -26 -36 -48c0 -33 41 -42 79 -42c41 0 57 50 57 98v21c0 44 -3 77 -44 77h-65c-18 0 -27 14 -27 27s9 27 27 27h65c42 0 44 36 44 83v11c0 43 -20 70 -61 70z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(49.9528, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:21:22:23">
+<g transform="translate(54.3579, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/figured-bass-alteration.ly:29:27:28">
+<g transform="translate(52.7933, 16.8648)">
+<rect x="-0.0500" y="0.0684" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(52.7933, 16.8648)">
+<rect x="-0.0500" y="-1.2909" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(52.7933, 16.8648)">
+<rect x="-0.0500" y="-1.2909" width="0.1000" height="1.4593" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(54.2079, 16.8648)">
+<rect x="-0.3000" y="0.0684" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(54.2079, 16.8648)">
+<rect x="-0.3000" y="-1.2909" width="0.3500" height="0.1000" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(54.2079, 16.8648)">
+<rect x="-0.0500" y="-1.2909" width="0.1000" height="1.4593" ry="0.0475" fill="currentColor"/>
+</g>
+<g transform="translate(53.1933, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M0 347c0 14 9 28 22 33l30 12v108c0 14 11 25 25 25s26 -11 26 -25v-87l69 29v107c0 14 12 26 26 26s25 -12 25 -26v-87c5 2 11 4 16 4c19 0 36 -13 36 -35v-42c0 -14 -9 -28 -22 -33l-30 -12v-118c5 2 11 3 16 3c19 0 36 -13 36 -35v-41c0 -14 -9 -28 -22 -33l-30 -12
+v-108c0 -14 -11 -25 -25 -25s-26 11 -26 25v87l-69 -29v-107c0 -14 -12 -26 -26 -26s-25 12 -25 26v87c-5 -2 -11 -4 -16 -4c-19 0 -36 13 -36 35v42c0 14 9 28 22 33l30 12v118c-5 -2 -11 -3 -16 -3c-19 0 -36 13 -36 35v41zM172 323l-69 -29v-117l69 29v117z" fill="currentColor"/>
+</g>
+<g transform="translate(54.3579, 16.8648)">
+<path transform="scale(0.0022, -0.0022)" d="M190 457c-33 0 -68 -9 -68 -38c0 -19 31 -23 31 -42c0 -28 -22 -51 -50 -51s-51 23 -51 51c0 71 64 123 138 123c93 0 174 -31 174 -113c0 -36 -11 -65 -43 -80c-17 -8 -25 -25 -25 -41s8 -32 25 -40c37 -17 59 -45 59 -85c0 -94 -83 -141 -186 -141
+c-84 0 -159 54 -159 133c0 32 26 58 58 58s58 -26 58 -58c0 -22 -36 -26 -36 -48c0 -33 41 -42 79 -42c41 0 57 50 57 98v21c0 44 -3 77 -44 77h-65c-18 0 -27 14 -27 27s9 27 27 27h65c42 0 44 36 44 83v11c0 43 -20 70 -61 70z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(54.4229, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<g transform="translate(51.1296, 162.7908)">
+<a xlink:href="https://lilypond.org">
+<rect x="0.0000" y="-0.5280" width="17.2424" height="2.2001" fill="none" stroke="none" stroke-width="0.0"/>
+</a>
+</g>
+<g transform="translate(51.1296, 162.7908)">
+<text font-family="serif" font-size="2.2000" text-anchor="start" fill="currentColor">
+<tspan>LilyPond v2.26.0</tspan>
+</text>
+</g>
+</svg>

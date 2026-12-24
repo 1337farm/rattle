@@ -1888,13 +1888,28 @@ fn test_wave106_audit_remediations_utf8_surrogates_direct_scan_and_ridge_guards(
     assert_eq!(JsonVal::Num(-1.0).as_u64(), None);
     assert_eq!(JsonVal::Num(42.0).as_u64(), Some(42));
 
-    // 2. Direct project scan: zero phantom HTML nodes from .js/.css files
+    // 2. Direct project scan: zero phantom HTML nodes from .js/.mjs/.css files
+    // (copy top-level web bundle files so compiled .svg benchmark fixtures in subdirs do not skew HTML count)
+    let web_root = Path::new("../examples/urtext-studio-wasm/web");
     let single_html =
-        analyze_web_static(&std::fs::read_to_string("../examples/urtext-studio-wasm/web/index.html").unwrap());
-    let proj = analyze_project_static(Path::new("../examples/urtext-studio-wasm/web")).unwrap();
+        analyze_web_static(&std::fs::read_to_string(web_root.join("index.html")).unwrap());
+    let web_tmp = std::env::temp_dir().join("rattle_w106_urtext_web_bundle");
+    let _ = std::fs::remove_dir_all(&web_tmp);
+    std::fs::create_dir_all(&web_tmp).unwrap();
+    for entry in std::fs::read_dir(web_root).unwrap().flatten() {
+        let ep = entry.path();
+        if ep.is_file() {
+            let ext = ep.extension().and_then(|s| s.to_str()).unwrap_or("");
+            if matches!(ext, "html" | "htm" | "js" | "mjs" | "css") {
+                std::fs::copy(&ep, web_tmp.join(ep.file_name().unwrap())).unwrap();
+            }
+        }
+    }
+    let proj = analyze_project_static(&web_tmp).unwrap();
+    let _ = std::fs::remove_dir_all(&web_tmp);
     assert_eq!(
         proj.web.html_elements, single_html.html_elements,
-        "direct .js/.css scan must not add phantom HTML nodes"
+        "direct .js/.mjs/.css scan must not add phantom HTML nodes"
     );
 
     // 3. Multi-byte UTF-8 musical glyphs + literal "</script>" in JS + HTML prose false-positive isolation

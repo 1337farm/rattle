@@ -7,9 +7,9 @@
     "canonical_hub": "https://github.com/1337farm/licensing"
   },
   "external_engines": {
-    "lilypond": null,
+    "lilypond": "/home/spark/.local/bin/lilypond",
     "musescore": null,
-    "verovio": null
+    "verovio": "python:verovio"
   },
   "cases": [
     {
@@ -658,6 +658,438 @@
         "lilypond": "d36_master_4engine_capstone.ly",
         "musicxml": "d36_master_4engine_capstone.musicxml",
         "mei": "d36_master_4engine_capstone.mei"
+      }
+    },
+    {
+      "id": "d37_e_major_four_sharps",
+      "title": "E Major Four-Sharp Arpeggio",
+      "clef": "treble",
+      "staves": 1,
+      "key": "E",
+      "time": "4/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 8,
+      "expected_urtext_note_hits": 8,
+      "files": {
+        "urtext": "d37_e_major_four_sharps.urtext",
+        "lilypond": "d37_e_major_four_sharps.ly",
+        "musicxml": "d37_e_major_four_sharps.musicxml",
+        "mei": "d37_e_major_four_sharps.mei"
+      }
+    },
+    {
+      "id": "d38_bb_major_two_flats",
+      "title": "Bb Major Two-Flat Scale",
+      "clef": "treble",
+      "staves": 1,
+      "key": "Bb",
+      "time": "4/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 8,
+      "expected_urtext_note_hits": 8,
+      "files": {
+        "urtext": "d38_bb_major_two_flats.urtext",
+        "lilypond": "d38_bb_major_two_flats.ly",
+        "musicxml": "d38_bb_major_two_flats.musicxml",
+        "mei": "d38_bb_major_two_flats.mei"
+      }
+    },
+    {
+      "id": "d39_cut_time_2_2_alla_breve",
+      "title": "Cut Time (2/2) Alla Breve Study",
+      "clef": "treble",
+      "staves": 1,
+      "key": "G",
+      "time": "2/2",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 5,
+      "expected_urtext_note_hits": 5,
+      "files": {
+        "urtext": "d39_cut_time_2_2_alla_breve.urtext",
+        "lilypond": "d39_cut_time_2_2_alla_breve.ly",
+        "musicxml": "d39_cut_time_2_2_alla_breve.musicxml",
+        "mei": "d39_cut_time_2_2_alla_breve.mei"
+      }
+    },
+    {
+      "id": "d40_compound_9_8_pastoral",
+      "title": "Compound 9/8 Pastoral",
+      "clef": "treble",
+      "staves": 1,
+      "key": "F",
+      "time": "9/8",
+      "measures": 1,
+      "measures_per_staff": 1,
+      "note_count": 9,
+      "expected_urtext_note_hits": 9,
+      "files": {
+        "urtext": "d40_compound_9_8_pastoral.urtext",
+        "lilypond": "d40_compound_9_8_pastoral.ly",
+        "musicxml": "d40_compound_9_8_pastoral.musicxml",
+        "mei": "d40_compound_9_8_pastoral.mei"
+      }
+    },
+    {
+      "id": "d41_compound_12_8_blues",
+      "title": "Compound 12/8 Pulse",
+      "clef": "treble",
+      "staves": 1,
+      "key": "C",
+      "time": "12/8",
+      "measures": 1,
+      "measures_per_staff": 1,
+      "note_count": 4,
+      "expected_urtext_note_hits": 4,
+      "files": {
+        "urtext": "d41_compound_12_8_blues.urtext",
+        "lilypond": "d41_compound_12_8_blues.ly",
+        "musicxml": "d41_compound_12_8_blues.musicxml",
+        "mei": "d41_compound_12_8_blues.mei"
+      }
+    },
+    {
+      "id": "d42_wide_ledger_lines_high",
+      "title": "High Register Ledger Lines",
+      "clef": "treble",
+      "staves": 1,
+      "key": "C",
+      "time": "4/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 6,
+      "expected_urtext_note_hits": 6,
+      "files": {
+        "urtext": "d42_wide_ledger_lines_high.urtext",
+        "lilypond": "d42_wide_ledger_lines_high.ly",
+        "musicxml": "d42_wide_ledger_lines_high.musicxml",
+        "mei": "d42_wide_ledger_lines_high.mei"
+      }
+    },
+    {
+      "id": "d43_wide_ledger_lines_low",
+      "title": "Low Bass Ledger Lines",
+      "clef": "bass",
+      "staves": 1,
+      "key": "C",
+      "time": "4/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 6,
+      "expected_urtext_note_hits": 6,
+      "files": {
+        "urtext": "d43_wide_ledger_lines_low.urtext",
+        "lilypond": "d43_wide_ledger_lines_low.ly",
+        "musicxml": "d43_wide_ledger_lines_low.musicxml",
+        "mei": "d43_wide_ledger_lines_low.mei"
+      }
+    },
+    {
+      "id": "d44_tenor_clef_cello_cantabile",
+      "title": "Tenor Clef Cello Cantabile",
+      "clef": "tenor",
+      "staves": 1,
+      "key": "D",
+      "time": "3/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 5,
+      "expected_urtext_note_hits": 5,
+      "files": {
+        "urtext": "d44_tenor_clef_cello_cantabile.urtext",
+        "lilypond": "d44_tenor_clef_cello_cantabile.ly",
+        "musicxml": "d44_tenor_clef_cello_cantabile.musicxml",
+        "mei": "d44_tenor_clef_cello_cantabile.mei"
+      }
+    },
+    {
+      "id": "d45_baritone_clef_march",
+      "title": "Baritone Clef Staccato March",
+      "clef": "baritone",
+      "staves": 1,
+      "key": "F",
+      "time": "4/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 7,
+      "expected_urtext_note_hits": 7,
+      "files": {
+        "urtext": "d45_baritone_clef_march.urtext",
+        "lilypond": "d45_baritone_clef_march.ly",
+        "musicxml": "d45_baritone_clef_march.musicxml",
+        "mei": "d45_baritone_clef_march.mei"
+      }
+    },
+    {
+      "id": "d46_chord_inversions_grand",
+      "title": "Grand Staff Chord Inversions",
+      "clef": "treble",
+      "staves": 2,
+      "key": "C",
+      "time": "4/4",
+      "measures": 4,
+      "measures_per_staff": 2,
+      "note_count": 13,
+      "expected_urtext_note_hits": 13,
+      "files": {
+        "urtext": "d46_chord_inversions_grand.urtext",
+        "lilypond": "d46_chord_inversions_grand.ly",
+        "musicxml": "d46_chord_inversions_grand.musicxml",
+        "mei": "d46_chord_inversions_grand.mei"
+      }
+    },
+    {
+      "id": "d47_mixed_rests_syncopated_3_4",
+      "title": "Syncopated Rests (3/4)",
+      "clef": "treble",
+      "staves": 1,
+      "key": "G",
+      "time": "3/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 6,
+      "expected_urtext_note_hits": 4,
+      "files": {
+        "urtext": "d47_mixed_rests_syncopated_3_4.urtext",
+        "lilypond": "d47_mixed_rests_syncopated_3_4.ly",
+        "musicxml": "d47_mixed_rests_syncopated_3_4.musicxml",
+        "mei": "d47_mixed_rests_syncopated_3_4.mei"
+      }
+    },
+    {
+      "id": "d48_trio_flute_viola_cello",
+      "title": "Chamber Trio (Flute, Viola, Cello)",
+      "clef": "treble",
+      "staves": 3,
+      "key": "D",
+      "time": "4/4",
+      "measures": 6,
+      "measures_per_staff": 2,
+      "note_count": 14,
+      "expected_urtext_note_hits": 14,
+      "files": {
+        "urtext": "d48_trio_flute_viola_cello.urtext",
+        "lilypond": "d48_trio_flute_viola_cello.ly",
+        "musicxml": "d48_trio_flute_viola_cello.musicxml",
+        "mei": "d48_trio_flute_viola_cello.mei"
+      }
+    },
+    {
+      "id": "d49_eb_major_arpeggio_bass",
+      "title": "Eb Major Arpeggio (Bass Clef)",
+      "clef": "bass",
+      "staves": 1,
+      "key": "Eb",
+      "time": "3/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 5,
+      "expected_urtext_note_hits": 5,
+      "files": {
+        "urtext": "d49_eb_major_arpeggio_bass.urtext",
+        "lilypond": "d49_eb_major_arpeggio_bass.ly",
+        "musicxml": "d49_eb_major_arpeggio_bass.musicxml",
+        "mei": "d49_eb_major_arpeggio_bass.mei"
+      }
+    },
+    {
+      "id": "d50_a_major_alto_clef_scale",
+      "title": "A Major Scale (Alto Clef)",
+      "clef": "alto",
+      "staves": 1,
+      "key": "A",
+      "time": "4/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 8,
+      "expected_urtext_note_hits": 8,
+      "files": {
+        "urtext": "d50_a_major_alto_clef_scale.urtext",
+        "lilypond": "d50_a_major_alto_clef_scale.ly",
+        "musicxml": "d50_a_major_alto_clef_scale.musicxml",
+        "mei": "d50_a_major_alto_clef_scale.mei"
+      }
+    },
+    {
+      "id": "d51_mezzo_clef_dotted_melody",
+      "title": "Mezzo-Soprano Dotted Melody",
+      "clef": "mezzo",
+      "staves": 1,
+      "key": "G",
+      "time": "4/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 6,
+      "expected_urtext_note_hits": 6,
+      "files": {
+        "urtext": "d51_mezzo_clef_dotted_melody.urtext",
+        "lilypond": "d51_mezzo_clef_dotted_melody.ly",
+        "musicxml": "d51_mezzo_clef_dotted_melody.musicxml",
+        "mei": "d51_mezzo_clef_dotted_melody.mei"
+      }
+    },
+    {
+      "id": "d52_sixteenth_arpeggio_e_major",
+      "title": "E Major Sixteenth Arpeggio",
+      "clef": "treble",
+      "staves": 1,
+      "key": "E",
+      "time": "2/4",
+      "measures": 1,
+      "measures_per_staff": 1,
+      "note_count": 8,
+      "expected_urtext_note_hits": 8,
+      "files": {
+        "urtext": "d52_sixteenth_arpeggio_e_major.urtext",
+        "lilypond": "d52_sixteenth_arpeggio_e_major.ly",
+        "musicxml": "d52_sixteenth_arpeggio_e_major.musicxml",
+        "mei": "d52_sixteenth_arpeggio_e_major.mei"
+      }
+    },
+    {
+      "id": "d53_baritone_f_major_tenuto",
+      "title": "Baritone Tenuto Phrase (F Major)",
+      "clef": "baritone",
+      "staves": 1,
+      "key": "F",
+      "time": "3/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 5,
+      "expected_urtext_note_hits": 5,
+      "files": {
+        "urtext": "d53_baritone_f_major_tenuto.urtext",
+        "lilypond": "d53_baritone_f_major_tenuto.ly",
+        "musicxml": "d53_baritone_f_major_tenuto.musicxml",
+        "mei": "d53_baritone_f_major_tenuto.mei"
+      }
+    },
+    {
+      "id": "d54_tenor_clef_triplet_like_6_8",
+      "title": "Tenor Clef Compound 6/8",
+      "clef": "tenor",
+      "staves": 1,
+      "key": "C",
+      "time": "6/8",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 8,
+      "expected_urtext_note_hits": 8,
+      "files": {
+        "urtext": "d54_tenor_clef_triplet_like_6_8.urtext",
+        "lilypond": "d54_tenor_clef_triplet_like_6_8.ly",
+        "musicxml": "d54_tenor_clef_triplet_like_6_8.musicxml",
+        "mei": "d54_tenor_clef_triplet_like_6_8.mei"
+      }
+    },
+    {
+      "id": "d55_whole_half_chorale_d_major",
+      "title": "Whole & Half Note Chorale (D Major)",
+      "clef": "treble",
+      "staves": 1,
+      "key": "D",
+      "time": "4/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 3,
+      "expected_urtext_note_hits": 3,
+      "files": {
+        "urtext": "d55_whole_half_chorale_d_major.urtext",
+        "lilypond": "d55_whole_half_chorale_d_major.ly",
+        "musicxml": "d55_whole_half_chorale_d_major.musicxml",
+        "mei": "d55_whole_half_chorale_d_major.mei"
+      }
+    },
+    {
+      "id": "d56_bass_chromatic_walk",
+      "title": "Bass Chromatic Walking Line",
+      "clef": "bass",
+      "staves": 1,
+      "key": "C",
+      "time": "4/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 8,
+      "expected_urtext_note_hits": 8,
+      "files": {
+        "urtext": "d56_bass_chromatic_walk.urtext",
+        "lilypond": "d56_bass_chromatic_walk.ly",
+        "musicxml": "d56_bass_chromatic_walk.musicxml",
+        "mei": "d56_bass_chromatic_walk.mei"
+      }
+    },
+    {
+      "id": "d57_staccato_eighths_2_4",
+      "title": "Staccato Eighths (2/4)",
+      "clef": "treble",
+      "staves": 1,
+      "key": "Bb",
+      "time": "2/4",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 6,
+      "expected_urtext_note_hits": 6,
+      "files": {
+        "urtext": "d57_staccato_eighths_2_4.urtext",
+        "lilypond": "d57_staccato_eighths_2_4.ly",
+        "musicxml": "d57_staccato_eighths_2_4.musicxml",
+        "mei": "d57_staccato_eighths_2_4.mei"
+      }
+    },
+    {
+      "id": "d58_accented_syncopation_5_4",
+      "title": "Accented 5/4 Pulse",
+      "clef": "treble",
+      "staves": 1,
+      "key": "G",
+      "time": "5/4",
+      "measures": 1,
+      "measures_per_staff": 1,
+      "note_count": 5,
+      "expected_urtext_note_hits": 5,
+      "files": {
+        "urtext": "d58_accented_syncopation_5_4.urtext",
+        "lilypond": "d58_accented_syncopation_5_4.ly",
+        "musicxml": "d58_accented_syncopation_5_4.musicxml",
+        "mei": "d58_accented_syncopation_5_4.mei"
+      }
+    },
+    {
+      "id": "d59_rests_and_half_notes_2_2",
+      "title": "Cut Time Rests & Half Notes",
+      "clef": "treble",
+      "staves": 1,
+      "key": "F",
+      "time": "2/2",
+      "measures": 2,
+      "measures_per_staff": 2,
+      "note_count": 4,
+      "expected_urtext_note_hits": 2,
+      "files": {
+        "urtext": "d59_rests_and_half_notes_2_2.urtext",
+        "lilypond": "d59_rests_and_half_notes_2_2.ly",
+        "musicxml": "d59_rests_and_half_notes_2_2.musicxml",
+        "mei": "d59_rests_and_half_notes_2_2.mei"
+      }
+    },
+    {
+      "id": "d60_woodwind_trio_60_capstone",
+      "title": "Woodwind Trio 60-Case Capstone",
+      "clef": "treble",
+      "staves": 3,
+      "key": "Eb",
+      "time": "4/4",
+      "measures": 6,
+      "measures_per_staff": 2,
+      "note_count": 14,
+      "expected_urtext_note_hits": 14,
+      "files": {
+        "urtext": "d60_woodwind_trio_60_capstone.urtext",
+        "lilypond": "d60_woodwind_trio_60_capstone.ly",
+        "musicxml": "d60_woodwind_trio_60_capstone.musicxml",
+        "mei": "d60_woodwind_trio_60_capstone.mei"
       }
     }
   ]

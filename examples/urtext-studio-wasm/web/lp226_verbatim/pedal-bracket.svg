@@ -1,0 +1,535 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.2" width="210.00mm" height="297.00mm" viewBox="0.0000 -0.0000 119.5016 169.0094">
+<style type="text/css">
+<![CDATA[
+tspan { white-space: pre; }
+]]>
+</style>
+<g transform="translate(17.0717, 13.6906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="76.8082" y2="0"/>
+</g>
+<g transform="translate(17.0717, 12.6906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="76.8082" y2="0"/>
+</g>
+<g transform="translate(17.0717, 11.6906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="76.8082" y2="0"/>
+</g>
+<g transform="translate(17.0717, 10.6906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="76.8082" y2="0"/>
+</g>
+<g transform="translate(17.0717, 9.6906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="76.8082" y2="0"/>
+</g>
+<g transform="translate(8.5358, 8.6906)">
+<rect x="82.0186" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 14.6906)">
+<rect x="59.3970" y="-0.1000" width="1.8053" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 14.6906)">
+<rect x="37.5995" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 14.6906)">
+<rect x="32.4930" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(93.7399, 11.6906)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(37.5772, 11.6906)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(80.3444, 11.6906)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(66.0478, 11.6906)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(53.2606, 11.6906)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(66.9578, 15.1906)">
+<path transform="scale(0.0040, -0.0040)" d="M27 41l-1 -66v-11c0 -22 1 -44 4 -66c45 38 93 80 93 139c0 33 -14 67 -43 67c-31 0 -52 -30 -53 -63zM-15 -138l-12 595c8 5 18 8 27 8s19 -3 27 -8l-7 -345c25 21 58 34 91 34c52 0 89 -48 89 -102c0 -80 -86 -117 -147 -169c-15 -13 -24 -38 -45 -38
+c-13 0 -23 11 -23 25z" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:22:13:14">
+<g transform="translate(72.3704, 16.6126)">
+<text font-family="serif" font-style="italic" font-size="2.2000" text-anchor="start" fill="currentColor">
+<tspan>una corda</tspan>
+</text>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:18:46:47">
+<g transform="translate(71.5386, 11.1906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(71.6036, 11.6906)">
+<rect x="-0.0650" y="-0.3138" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:22:8:9">
+<g transform="translate(74.5409, 11.1906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(74.6059, 11.6906)">
+<rect x="-0.0650" y="-0.3138" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:22:11:12">
+<g transform="translate(77.5431, 10.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:17:42:43">
+<g transform="translate(57.3529, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M-23 -116c0 28 11 42 40 42c33 0 78 -13 119 -31l-132 158c-7 9 -10 17 -10 25c0 34 50 66 87 99c25 22 37 52 37 83c0 24 -8 49 -25 69l-35 42c-3 3 -4 7 -4 10c0 9 9 15 17 15c4 0 8 -1 11 -5l151 -180c7 -9 10 -17 10 -25c0 -34 -50 -66 -87 -99
+c-25 -22 -37 -52 -37 -83c0 -24 7 -49 24 -69l84 -99c3 -3 4 -7 4 -10c0 -9 -8 -16 -16 -16c-4 0 -9 2 -12 6c-18 21 -63 38 -97 38c-41 0 -53 -26 -53 -67c0 -35 11 -74 28 -94c1 -2 2 -4 2 -6c0 -4 -4 -7 -8 -7c-2 0 -4 0 -6 2c-45 54 -92 148 -92 202z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:18:12:13">
+<g transform="translate(60.0009, 12.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(61.2401, 11.6906)">
+<rect x="-0.0650" y="-2.5000" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:18:25:26">
+<g transform="translate(63.1751, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(63.2401, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<g transform="translate(62.0251, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M27 41l-1 -66v-11c0 -22 1 -44 4 -66c45 38 93 80 93 139c0 33 -14 67 -43 67c-31 0 -52 -30 -53 -63zM-15 -138l-12 595c8 5 18 8 27 8s19 -3 27 -8l-7 -345c25 21 58 34 91 34c52 0 89 -48 89 -102c0 -80 -86 -117 -147 -169c-15 -13 -24 -38 -45 -38
+c-13 0 -23 11 -23 25z" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:18:29:30">
+<g transform="translate(68.1078, 15.1906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(69.3470, 11.6906)">
+<rect x="-0.0650" y="-0.0000" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:22:29:30">
+<g transform="translate(90.8805, 8.1906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(90.9455, 11.6906)">
+<rect x="-0.0650" y="-3.3138" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:16:24:25">
+<g transform="translate(31.7023, 17.4856)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="9.1526" y1="-0.0000" x2="9.6526" y2="-1.0000"/>
+</g>
+<g transform="translate(31.7023, 17.4856)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.0000" y2="-1.0000"/>
+</g>
+<g transform="translate(31.7023, 17.4856)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="9.1526" y2="-0.0000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:16:54:55">
+<g transform="translate(41.3549, 17.4856)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="9.0648" y1="-0.0000" x2="9.5648" y2="-1.0000"/>
+</g>
+<g transform="translate(41.3549, 17.4856)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.5000" y1="-0.0000" x2="0.0000" y2="-1.0000"/>
+</g>
+<g transform="translate(41.3549, 17.4856)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.5000" y1="-0.0000" x2="9.0648" y2="-0.0000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:16:68:69">
+<g transform="translate(45.5313, 11.5006)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="2.1942 -0.0100 2.1942 0.3900 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:16:76:77">
+<g transform="translate(49.9897, 10.6906)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="2.1942 -0.2000 2.1942 0.2000 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:17:26:27">
+<g transform="translate(50.9197, 17.4856)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="6.4331" y1="-0.0000" x2="6.4331" y2="-1.0000"/>
+</g>
+<g transform="translate(50.9197, 17.4856)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.5000" y1="-0.0000" x2="0.0000" y2="-1.0000"/>
+</g>
+<g transform="translate(50.9197, 17.4856)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.5000" y1="-0.0000" x2="6.4331" y2="-0.0000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:18:14:15">
+<g transform="translate(60.0009, 17.9856)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="8.1069" y1="-0.0000" x2="8.1069" y2="-1.0000"/>
+</g>
+<g transform="translate(60.0009, 17.9856)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.0000" y2="-1.0000"/>
+</g>
+<g transform="translate(60.0009, 17.9856)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="8.1069" y2="-0.0000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:22:23:24">
+<g transform="translate(81.6237, 10.1906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(81.6887, 11.6906)">
+<rect x="-0.0650" y="-1.3138" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<g transform="translate(77.6081, 11.6906)">
+<rect x="-0.0650" y="-0.8138" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:22:25:26">
+<g transform="translate(84.6260, 9.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(84.6910, 11.6906)">
+<rect x="-0.0650" y="-1.8138" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:22:27:28">
+<g transform="translate(87.6282, 9.1906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(87.6932, 11.6906)">
+<rect x="-0.0650" y="-2.3138" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:16:20:21">
+<g transform="translate(31.7023, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(31.7673, 11.6906)">
+<rect x="-0.0650" y="-1.8138" width="0.1300" height="5.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:16:35:36">
+<g transform="translate(34.7045, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(34.7695, 11.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="3.1471" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:16:37:38">
+<g transform="translate(38.7994, 11.1906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:16:18:19">
+<g transform="translate(31.7023, 9.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(38.8644, 11.6906)">
+<rect x="-0.0650" y="-0.3138" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:16:39:40">
+<g transform="translate(41.3549, 14.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:22:13:14">
+<g transform="translate(83.7158, 16.6126)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="10.2140" y1="-0.0000" x2="10.2140" y2="-0.0000"/>
+</g>
+<g transform="translate(83.7158, 16.6126)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.0000" y2="-0.0000"/>
+</g>
+<g transform="translate(83.7158, 16.6126)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="10.2140" y2="-0.0000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:16:8:9">
+<g transform="translate(25.6567, 11.1906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(17.8717, 12.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M266 -635h-6c-108 0 -195 88 -195 197c0 58 53 103 112 103c54 0 95 -47 95 -103c0 -52 -43 -95 -95 -95c-11 0 -21 2 -31 6c26 -39 68 -65 117 -65h4zM401 151c24 -116 46 -231 60 -354c77 27 112 92 112 160c0 90 -62 183 -172 194zM74 28c0 -135 129 -247 264 -247
+c28 0 55 2 82 6c-14 127 -37 245 -63 364c-79 -8 -124 -61 -124 -119c0 -44 25 -91 81 -123c5 -5 7 -10 7 -15c0 -11 -10 -22 -22 -22c-3 0 -6 1 -9 2c-80 43 -117 115 -117 185c0 88 58 174 160 197c-14 58 -29 117 -46 175c-107 -121 -213 -243 -213 -403zM250 553
+c-29 96 -52 193 -52 310c0 142 40 249 149 328c3 2 7 3 10 3c4 0 7 0 10 -3c71 -84 133 -245 133 -358c0 -143 -86 -255 -180 -364c21 -68 39 -138 56 -207c5 0 10 1 14 1c155 0 255 -129 255 -261c0 -76 -33 -155 -107 -210c-22 -17 -47 -28 -73 -36c3 -35 5 -70 5 -105
+c0 -19 -1 -39 -2 -58c-7 -119 -88 -225 -202 -228l1 43c93 2 153 92 159 191c1 18 2 37 2 55c0 31 -1 61 -4 92c-29 -5 -58 -8 -89 -8c-188 0 -333 172 -333 374c0 177 131 306 248 441zM247 780c0 -71 17 -129 35 -188c80 97 147 200 147 327c0 39 -7 82 -21 126
+c-104 -50 -161 -146 -161 -265z" fill="currentColor"/>
+</g>
+<g transform="translate(21.9567, 11.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M359 27c-49 0 -75 42 -75 75c0 38 27 77 72 77c4 0 9 0 14 -1c-28 37 -72 59 -120 59c-106 0 -113 -73 -113 -186v-51v-51c0 -113 7 -187 113 -187c80 0 139 70 158 151c2 7 7 10 12 10c6 0 13 -4 13 -12c0 -1 -1 -2 -1 -3c-21 -92 -90 -171 -182 -171
+c-68 0 -137 21 -184 70c-49 51 -66 122 -66 193s17 142 66 193c47 49 116 69 184 69c87 0 160 -63 175 -149c1 -5 1 -10 1 -14c0 -40 -30 -72 -67 -72z" fill="currentColor"/>
+</g>
+<g transform="translate(25.7217, 11.6906)">
+<rect x="-0.0650" y="-0.3138" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:16:13:14">
+<g transform="translate(28.6589, 10.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(28.7239, 11.6906)">
+<rect x="-0.0650" y="-0.8138" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:16:16:17">
+<g transform="translate(30.4631, 10.1906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:16:74:75">
+<g transform="translate(48.8155, 13.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(50.0547, 11.6906)">
+<rect x="-0.0650" y="-1.0000" width="0.1300" height="2.8138" ry="0.0400" fill="currentColor"/>
+</g>
+<g transform="translate(42.5941, 11.6906)">
+<rect x="-0.0650" y="-0.5000" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:17:12:13">
+<g transform="translate(50.9197, 13.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(52.1589, 11.6906)">
+<rect x="-0.0650" y="-1.0000" width="0.1300" height="2.8138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:17:39:40">
+<g transform="translate(54.3506, 13.1906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(55.5898, 11.6906)">
+<rect x="-0.0650" y="-2.0000" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:16:66:67">
+<g transform="translate(44.3571, 14.1906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(45.5963, 11.6906)">
+<rect x="-0.0650" y="-0.1845" width="0.1300" height="2.4983" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:16:70:71">
+<g transform="translate(46.4613, 14.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(47.7005, 11.6906)">
+<rect x="-0.0650" y="-0.0055" width="0.1300" height="2.8193" ry="0.0400" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 25.6906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="39.1415" y2="0"/>
+</g>
+<g transform="translate(8.5358, 24.6906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="39.1415" y2="0"/>
+</g>
+<g transform="translate(8.5358, 23.6906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="39.1415" y2="0"/>
+</g>
+<g transform="translate(8.5358, 22.6906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="39.1415" y2="0"/>
+</g>
+<g transform="translate(8.5358, 21.6906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="39.1415" y2="0"/>
+</g>
+<g transform="translate(8.5358, 20.6906)">
+<rect x="18.7606" y="-0.1000" width="1.9053" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 19.6906)">
+<rect x="14.5826" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 20.6906)">
+<rect x="14.5826" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 19.6906)">
+<rect x="11.5804" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 20.6906)">
+<rect x="11.5804" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 20.6906)">
+<rect x="8.4762" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 19.6906)">
+<rect x="5.4740" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(8.5358, 20.6906)">
+<rect x="5.4740" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(39.3873, 23.6906)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(47.5374, 23.6906)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(26.3039, 23.6906)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:25:25:26">
+<g transform="translate(33.1851, 23.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(33.2501, 23.6906)">
+<rect x="-0.0650" y="0.1862" width="0.1300" height="2.6031" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:25:29:30">
+<g transform="translate(35.2893, 23.1906)">
+<path transform="scale(0.0040, -0.0040)" d="M303 37c7 9 11 18 11 27c0 22 -20 42 -43 42c-4 0 -7 0 -11 -1c-31 -9 -78 -40 -115 -64s-84 -53 -104 -78c-7 -9 -10 -18 -10 -27c0 -22 20 -42 43 -42c4 0 7 0 11 1c31 9 77 40 114 64s84 53 104 78zM262 136c46 0 82 -21 82 -71c0 -19 -4 -39 -10 -57
+c-12 -37 -32 -72 -64 -94c-53 -36 -113 -50 -187 -50c-46 0 -83 21 -83 71c0 19 5 39 11 57c12 37 31 72 63 94c53 36 114 50 188 50z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(35.3543, 23.6906)">
+<rect x="-0.0650" y="-0.2410" width="0.1300" height="3.2410" ry="0.0400" fill="currentColor"/>
+</g>
+<g transform="translate(31.3959, 23.6906)">
+<rect x="-0.0650" y="-0.8138" width="0.1300" height="3.0136" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:25:23:24">
+<g transform="translate(31.3309, 22.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(29.5417, 23.6906)">
+<rect x="-0.0650" y="-2.3138" width="0.1300" height="3.9240" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:25:21:22">
+<g transform="translate(29.4767, 21.1906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(27.6225, 24.6906)">
+<polygon stroke-linejoin="round" stroke-linecap="round" stroke-width="0.0800" fill="currentColor" stroke="currentColor" points="5.6526 1.6100 5.6526 2.0100 0.0400 0.2000 0.0400 -0.2000"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:25:10:11">
+<g transform="translate(27.6225, 27.9906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="9.2158" y1="-0.0000" x2="9.7158" y2="-1.0000"/>
+</g>
+<g transform="translate(27.6225, 27.9906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.0000" y2="-1.0000"/>
+</g>
+<g transform="translate(27.6225, 27.9906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="9.2158" y2="-0.0000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:26:8:9">
+<g transform="translate(41.4773, 24.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M213 112c-48 0 -70 -40 -70 -84c0 -80 57 -140 135 -140c48 0 70 40 70 84c0 80 -57 140 -135 140zM491 0c0 -43 -34 -75 -72 -96c-53 -29 -114 -40 -174 -40s-120 11 -173 40c-38 21 -72 53 -72 96s34 75 72 96c53 29 113 40 173 40s121 -11 174 -40
+c38 -21 72 -53 72 -96z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:24:10:11">
+<g transform="translate(17.3381, 20.1906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(14.4008, 23.6906)">
+<rect x="-0.0650" y="-3.8138" width="0.1300" height="3.8138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:24:8:9">
+<g transform="translate(14.3358, 19.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(17.4031, 23.6906)">
+<rect x="-0.0650" y="-3.3138" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<g transform="translate(7.5457, 20.6231)">
+<text font-family="serif" font-size="1.7459" text-anchor="start" fill="currentColor">
+<tspan>6</tspan>
+</text>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:23:8:9">
+<g transform="translate(6.1989, 18.6622)">
+<text font-family="serif" font-size="2.3308" text-anchor="start" fill="currentColor">
+<tspan>long mark</tspan>
+</text>
+</g>
+</a>
+<g transform="translate(9.3358, 24.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M266 -635h-6c-108 0 -195 88 -195 197c0 58 53 103 112 103c54 0 95 -47 95 -103c0 -52 -43 -95 -95 -95c-11 0 -21 2 -31 6c26 -39 68 -65 117 -65h4zM401 151c24 -116 46 -231 60 -354c77 27 112 92 112 160c0 90 -62 183 -172 194zM74 28c0 -135 129 -247 264 -247
+c28 0 55 2 82 6c-14 127 -37 245 -63 364c-79 -8 -124 -61 -124 -119c0 -44 25 -91 81 -123c5 -5 7 -10 7 -15c0 -11 -10 -22 -22 -22c-3 0 -6 1 -9 2c-80 43 -117 115 -117 185c0 88 58 174 160 197c-14 58 -29 117 -46 175c-107 -121 -213 -243 -213 -403zM250 553
+c-29 96 -52 193 -52 310c0 142 40 249 149 328c3 2 7 3 10 3c4 0 7 0 10 -3c71 -84 133 -245 133 -358c0 -143 -86 -255 -180 -364c21 -68 39 -138 56 -207c5 0 10 1 14 1c155 0 255 -129 255 -261c0 -76 -33 -155 -107 -210c-22 -17 -47 -28 -73 -36c3 -35 5 -70 5 -105
+c0 -19 -1 -39 -2 -58c-7 -119 -88 -225 -202 -228l1 43c93 2 153 92 159 191c1 18 2 37 2 55c0 31 -1 61 -4 92c-29 -5 -58 -8 -89 -8c-188 0 -333 172 -333 374c0 177 131 306 248 441zM247 780c0 -71 17 -129 35 -188c80 97 147 200 147 327c0 39 -7 82 -21 126
+c-104 -50 -161 -146 -161 -265z" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:25:49:50">
+<g transform="translate(37.3383, 27.9906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="10.3891" y1="-0.0000" x2="10.3891" y2="-1.0000"/>
+</g>
+<g transform="translate(37.3383, 27.9906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.5000" y1="-0.0000" x2="0.0000" y2="-1.0000"/>
+</g>
+<g transform="translate(37.3383, 27.9906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.5000" y1="-0.0000" x2="10.3891" y2="-0.0000"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:22:13:14">
+<g transform="translate(11.9008, 27.9906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="8.5414" y1="-0.0000" x2="8.5414" y2="-1.0000"/>
+</g>
+<g transform="translate(11.9008, 27.9906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="0.0000" y2="-0.0000"/>
+</g>
+<g transform="translate(11.9008, 27.9906)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0000" y1="-0.0000" x2="8.5414" y2="-0.0000"/>
+</g>
+</a>
+<g transform="translate(23.5095, 23.6906)">
+<rect x="-0.0650" y="-3.8138" width="0.1300" height="3.8138" ry="0.0400" fill="currentColor"/>
+</g>
+<g transform="translate(27.6875, 23.6906)">
+<rect x="-0.0650" y="-3.3138" width="0.1300" height="4.3345" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:25:8:9">
+<g transform="translate(27.6225, 20.1906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:24:38:39">
+<g transform="translate(23.4445, 19.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:24:18:19">
+<g transform="translate(19.1423, 20.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M42 278c-4 3 -6 8 -6 12c0 8 7 16 16 16c3 0 7 -1 10 -4l128 -107c8 -6 11 -13 11 -20c0 -24 -39 -51 -68 -78c-15 -14 -23 -34 -23 -53c0 -17 5 -33 17 -47l31 -25c4 -3 6 -8 6 -12c0 -8 -7 -16 -16 -16c-3 0 -7 1 -10 4l-128 107c-8 6 -11 13 -11 20c0 24 39 51 68 78
+c15 14 23 34 23 53c0 17 -5 33 -17 47z" fill="currentColor"/>
+</g>
+<g transform="translate(19.1423, 21.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M42 278c-4 3 -6 8 -6 12c0 8 7 16 16 16c3 0 7 -1 10 -4l128 -107c8 -6 11 -13 11 -20c0 -24 -39 -51 -68 -78c-15 -14 -23 -34 -23 -53c0 -17 5 -33 17 -47l31 -25c4 -3 6 -8 6 -12c0 -8 -7 -16 -16 -16c-3 0 -7 1 -10 4l-128 107c-8 6 -11 13 -11 20c0 24 39 51 68 78
+c15 14 23 34 23 53c0 17 -5 33 -17 47z" fill="currentColor"/>
+</g>
+<g transform="translate(19.1423, 22.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M42 278c-4 3 -6 8 -6 12c0 8 7 16 16 16c3 0 7 -1 10 -4l128 -107c8 -6 11 -13 11 -20c0 -24 -39 -51 -68 -78c-15 -14 -23 -34 -23 -53c0 -17 5 -33 17 -47l31 -25c4 -3 6 -8 6 -12c0 -8 -7 -16 -16 -16c-3 0 -7 1 -10 4l-128 107c-8 6 -11 13 -11 20c0 24 39 51 68 78
+c15 14 23 34 23 53c0 17 -5 33 -17 47z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(20.5073, 23.6906)">
+<rect x="-0.0650" y="-3.8138" width="0.1300" height="5.8138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:24:15:16">
+<g transform="translate(20.4423, 22.1906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/lp226_verbatim/pedal-bracket.ly:24:13:14">
+<g transform="translate(20.4423, 19.6906)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(51.1296, 162.7908)">
+<a xlink:href="https://lilypond.org">
+<rect x="0.0000" y="-0.5280" width="17.2424" height="2.2001" fill="none" stroke="none" stroke-width="0.0"/>
+</a>
+</g>
+<g transform="translate(51.1296, 162.7908)">
+<text font-family="serif" font-size="2.2000" text-anchor="start" fill="currentColor">
+<tspan>LilyPond v2.26.0</tspan>
+</text>
+</g>
+</svg>

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mei xmlns="http://www.music-encoding.org/ns/mei" meiversion="5.0">
+  <!-- Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing -->
+  <meiHead>
+    <fileDesc><titleStmt><title>Grand Staff Chord Inversions</title></titleStmt><pubStmt/></fileDesc>
+  </meiHead>
+  <music><body><mdiv><score>
+    <scoreDef>
+      <staffGrp>
+        <staffDef n="1" lines="5" clef.shape="G" clef.line="2" keysig="0" meter.count="4" meter.unit="4"/>
+        <staffDef n="2" lines="5" clef.shape="F" clef.line="4" keysig="0" meter.count="4" meter.unit="4"/>
+      </staffGrp>
+    </scoreDef>
+    <section>
+      <measure n="1">
+        <staff n="1"><layer n="1">
+          <chord dur="2">
+            <note pname="c" oct="4"/>
+            <note pname="e" oct="4"/>
+            <note pname="g" oct="4"/>
+          </chord>
+          <chord dur="2">
+            <note pname="e" oct="4"/>
+            <note pname="g" oct="4"/>
+            <note pname="c" oct="5"/>
+          </chord>
+        </layer></staff>
+        <staff n="2"><layer n="1">
+          <note pname="c" oct="3" dur="2"/>
+          <note pname="e" oct="3" dur="2"/>
+        </layer></staff>
+      </measure>
+      <measure n="2">
+        <staff n="1"><layer n="1">
+          <chord dur="1">
+            <note pname="g" oct="4"/>
+            <note pname="c" oct="5"/>
+            <note pname="e" oct="5"/>
+          </chord>
+        </layer></staff>
+        <staff n="2"><layer n="1">
+          <note pname="g" oct="2" dur="2"/>
+          <note pname="c" oct="3" dur="2"/>
+        </layer></staff>
+      </measure>
+    </section>
+  </score></mdiv></body></music>
+</mei>

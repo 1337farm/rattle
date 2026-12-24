@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.2" width="210.00mm" height="297.00mm" viewBox="0.0000 -0.0000 119.5016 169.0094">
+<style type="text/css">
+<![CDATA[
+tspan { white-space: pre; }
+]]>
+</style>
+<g transform="translate(30.5753, 12.3865)">
+<text font-family="serif" font-weight="bold" font-size="3.4923" text-anchor="start" fill="currentColor">
+<tspan>One-Bar Percent Repeat (@mrep)</tspan>
+</text>
+</g>
+<g transform="translate(17.0717, 21.7360)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="26.7398" y2="0"/>
+</g>
+<g transform="translate(17.0717, 20.7360)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="26.7398" y2="0"/>
+</g>
+<g transform="translate(17.0717, 19.7360)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="26.7398" y2="0"/>
+</g>
+<g transform="translate(17.0717, 18.7360)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="26.7398" y2="0"/>
+</g>
+<g transform="translate(17.0717, 17.7360)">
+<line stroke-linejoin="round" stroke-linecap="round" stroke-width="0.1000" stroke="currentColor" x1="0.0500" y1="0" x2="26.7398" y2="0"/>
+</g>
+<g transform="translate(8.5358, 22.7360)">
+<rect x="16.7948" y="-0.1000" width="1.9563" height="0.2000" ry="0.1000" fill="currentColor"/>
+</g>
+<g transform="translate(38.1614, 19.7360)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(43.6714, 19.7360)">
+<rect x="0.0000" y="-2.0000" width="0.1900" height="4.0000" ry="0.0000" fill="currentColor"/>
+</g>
+<g transform="translate(33.4003, 19.7360)">
+<rect x="-0.0650" y="-2.5000" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<g transform="translate(35.3895, 19.7360)">
+<rect x="-0.0650" y="-0.3138" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/dual_suite/d08_percent_mrep.ly:9:36:37">
+<g transform="translate(35.3245, 19.2360)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/dual_suite/d08_percent_mrep.ly:9:4:5">
+<g transform="translate(41.6009, 20.2360)">
+<path transform="scale(0.0040, -0.0040)" d="M0 0c0 31 25 56 56 56s56 -25 56 -56s-25 -56 -56 -56s-56 25 -56 56z" fill="currentColor"/>
+</g>
+<g transform="translate(39.9720, 19.2360)">
+<path transform="scale(0.0040, -0.0040)" d="M0 0c0 31 25 56 56 56s56 -25 56 -56s-25 -56 -56 -56s-56 25 -56 56z" fill="currentColor"/>
+</g>
+<g transform="translate(39.6720, 20.7360)">
+<path stroke-width="0" stroke-linejoin="round" stroke-linecap="round" stroke="currentColor" fill="currentColor" d="M0 0l0.6788 0l2.0000 -2.0000l-0.6788 0z"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/dual_suite/d08_percent_mrep.ly:9:24:25">
+<g transform="translate(25.6567, 22.7360)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(17.8717, 20.7360)">
+<path transform="scale(0.0040, -0.0040)" d="M266 -635h-6c-108 0 -195 88 -195 197c0 58 53 103 112 103c54 0 95 -47 95 -103c0 -52 -43 -95 -95 -95c-11 0 -21 2 -31 6c26 -39 68 -65 117 -65h4zM401 151c24 -116 46 -231 60 -354c77 27 112 92 112 160c0 90 -62 183 -172 194zM74 28c0 -135 129 -247 264 -247
+c28 0 55 2 82 6c-14 127 -37 245 -63 364c-79 -8 -124 -61 -124 -119c0 -44 25 -91 81 -123c5 -5 7 -10 7 -15c0 -11 -10 -22 -22 -22c-3 0 -6 1 -9 2c-80 43 -117 115 -117 185c0 88 58 174 160 197c-14 58 -29 117 -46 175c-107 -121 -213 -243 -213 -403zM250 553
+c-29 96 -52 193 -52 310c0 142 40 249 149 328c3 2 7 3 10 3c4 0 7 0 10 -3c71 -84 133 -245 133 -358c0 -143 -86 -255 -180 -364c21 -68 39 -138 56 -207c5 0 10 1 14 1c155 0 255 -129 255 -261c0 -76 -33 -155 -107 -210c-22 -17 -47 -28 -73 -36c3 -35 5 -70 5 -105
+c0 -19 -1 -39 -2 -58c-7 -119 -88 -225 -202 -228l1 43c93 2 153 92 159 191c1 18 2 37 2 55c0 31 -1 61 -4 92c-29 -5 -58 -8 -89 -8c-188 0 -333 172 -333 374c0 177 131 306 248 441zM247 780c0 -71 17 -129 35 -188c80 97 147 200 147 327c0 39 -7 82 -21 126
+c-104 -50 -161 -146 -161 -265z" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/dual_suite/d08_percent_mrep.ly:6:4:5">
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/dual_suite/d08_percent_mrep.ly:7:4:5">
+<g transform="translate(21.9567, 19.7360)">
+<path transform="scale(0.0040, -0.0040)" d="M359 27c-49 0 -75 42 -75 75c0 38 27 77 72 77c4 0 9 0 14 -1c-28 37 -72 59 -120 59c-106 0 -113 -73 -113 -186v-51v-51c0 -113 7 -187 113 -187c80 0 139 70 158 151c2 7 7 10 12 10c6 0 13 -4 13 -12c0 -1 -1 -2 -1 -3c-21 -92 -90 -171 -182 -171
+c-68 0 -137 21 -184 70c-49 51 -66 122 -66 193s17 142 66 193c47 49 116 69 184 69c87 0 160 -63 175 -149c1 -5 1 -10 1 -14c0 -40 -30 -72 -67 -72z" fill="currentColor"/>
+</g>
+</a>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/dual_suite/d08_percent_mrep.ly:8:4:5">
+<g transform="translate(21.9567, 16.3973)">
+<rect x="1.0449" y="-2.6727" width="0.1158" height="2.5129" ry="0.0193" fill="currentColor"/>
+</g>
+<g transform="translate(21.9567, 16.3973)">
+<path transform="scale(0.0036, -0.0036)" d="M214 137c57 0 112 -29 112 -92c0 -18 -5 -37 -13 -54c-30 -66 -111 -128 -202 -128c-57 0 -111 29 -111 92c0 18 5 37 13 54c30 66 110 128 201 128z" fill="currentColor"/>
+</g>
+<g transform="translate(23.1173, 16.8860)">
+<text font-family="serif" font-size="2.2000" text-anchor="start" fill="currentColor">
+<tspan> = 112</tspan>
+</text>
+</g>
+</a>
+<g transform="translate(26.8959, 19.7360)">
+<rect x="-0.0650" y="-0.5000" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/dual_suite/d08_percent_mrep.ly:9:32:33">
+<g transform="translate(32.1611, 20.7360)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(30.1481, 19.7360)">
+<rect x="-0.0650" y="-1.5000" width="0.1300" height="3.3138" ry="0.0400" fill="currentColor"/>
+</g>
+<a style="color:inherit;" xlink:href="textedit:///working_dir/c_0074b1698e3da0f8/rattle_repo/examples/urtext-studio-wasm/web/dual_suite/d08_percent_mrep.ly:9:28:29">
+<g transform="translate(28.9089, 21.7360)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</a>
+<g transform="translate(51.1296, 162.7908)">
+<a xlink:href="https://lilypond.org">
+<rect x="0.0000" y="-0.5280" width="17.2424" height="2.2001" fill="none" stroke="none" stroke-width="0.0"/>
+</a>
+</g>
+<g transform="translate(51.1296, 162.7908)">
+<text font-family="serif" font-size="2.2000" text-anchor="start" fill="currentColor">
+<tspan>LilyPond v2.26.0</tspan>
+</text>
+</g>
+</svg>

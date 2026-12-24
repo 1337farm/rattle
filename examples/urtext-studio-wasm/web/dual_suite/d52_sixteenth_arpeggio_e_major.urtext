@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: E Major Sixteenth Arpeggio
+tempo: 84
+time: 2/4
+key: E
+clef: treble
+V1:
+E4:16 G#4:16 B4:16 E5:16 D#5:16 B4:16 G#4:16 E4:16 ||

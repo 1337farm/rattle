@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mei xmlns="http://www.music-encoding.org/ns/mei" meiversion="5.0">
+  <!-- Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing -->
+  <meiHead>
+    <fileDesc><titleStmt><title>Accented 5/4 Pulse</title></titleStmt><pubStmt/></fileDesc>
+  </meiHead>
+  <music><body><mdiv><score>
+    <scoreDef>
+      <staffGrp>
+        <staffDef n="1" lines="5" clef.shape="G" clef.line="2" keysig="1s" meter.count="5" meter.unit="4"/>
+      </staffGrp>
+    </scoreDef>
+    <section>
+      <measure n="1">
+        <staff n="1"><layer n="1">
+          <note pname="g" oct="4" dur="4"/>
+          <note pname="a" oct="4" dur="4"/>
+          <note pname="b" oct="4" dur="4"/>
+          <note pname="c" oct="5" dur="4"/>
+          <note pname="d" oct="5" dur="4"/>
+        </layer></staff>
+      </measure>
+    </section>
+  </score></mdiv></body></music>
+</mei>

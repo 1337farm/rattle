@@ -7,7 +7,7 @@ from pathlib import Path
 """
 4-Engine manuscript comparison suite generator & diff verifier.
 
-From a single canonical spec (`CANONICAL_CASES`, 36 cases), generates paired files for:
+From a single canonical spec (`CANONICAL_CASES`, 60 cases), generates paired files for:
   - Urtext Studio DSL  (*.urtext)
   - LilyPond v2.26     (*.ly)
   - MusicXML 4.0       (*.musicxml — MuseScore / Finale / Dorico / Sibelius)
@@ -562,6 +562,368 @@ CANONICAL_CASES = [
             },
         ],
     },
+    {
+        "id": "d37_e_major_four_sharps",
+        "title": "E Major Four-Sharp Arpeggio",
+        "clef": "treble",
+        "key": "E",
+        "time": "4/4",
+        "tempo": 112,
+        "measures": [
+            [("E", 4, 4), ("G#", 4, 4), ("B", 4, 4), ("E", 5, 4)],
+            [("D#", 5, 4), ("B", 4, 4), ("G#", 4, 4), ("E", 4, 4)],
+        ],
+    },
+    {
+        "id": "d38_bb_major_two_flats",
+        "title": "Bb Major Two-Flat Scale",
+        "clef": "treble",
+        "key": "Bb",
+        "time": "4/4",
+        "tempo": 108,
+        "measures": [
+            [("Bb", 4, 4), ("C", 5, 4), ("D", 5, 4), ("Eb", 5, 4)],
+            [("F", 5, 4), ("Eb", 5, 4), ("D", 5, 4), ("Bb", 4, 4)],
+        ],
+    },
+    {
+        "id": "d39_cut_time_2_2_alla_breve",
+        "title": "Cut Time (2/2) Alla Breve Study",
+        "clef": "treble",
+        "key": "G",
+        "time": "2/2",
+        "tempo": 88,
+        "measures": [
+            [("G", 4, 2), ("B", 4, 2)],
+            [("D", 5, 4), ("C", 5, 4), ("B", 4, 2)],
+        ],
+    },
+    {
+        "id": "d40_compound_9_8_pastoral",
+        "title": "Compound 9/8 Pastoral",
+        "clef": "treble",
+        "key": "F",
+        "time": "9/8",
+        "tempo": 96,
+        "measures": [
+            [("F", 4, 8), ("G", 4, 8), ("A", 4, 8), ("Bb", 4, 8), ("A", 4, 8), ("G", 4, 8), ("F", 4, 8), ("A", 4, 8), ("C", 5, 8)],
+        ],
+    },
+    {
+        "id": "d41_compound_12_8_blues",
+        "title": "Compound 12/8 Pulse",
+        "clef": "treble",
+        "key": "C",
+        "time": "12/8",
+        "tempo": 104,
+        "measures": [
+            [("C", 4, "4."), ("E", 4, "4."), ("G", 4, "4."), ("A", 4, "4.")],
+        ],
+    },
+    {
+        "id": "d42_wide_ledger_lines_high",
+        "title": "High Register Ledger Lines",
+        "clef": "treble",
+        "key": "C",
+        "time": "4/4",
+        "tempo": 90,
+        "measures": [
+            [("A", 5, 4), ("C", 6, 4), ("E", 6, 4), ("G", 6, 4)],
+            [("E", 6, 2), ("C", 6, 2)],
+        ],
+    },
+    {
+        "id": "d43_wide_ledger_lines_low",
+        "title": "Low Bass Ledger Lines",
+        "clef": "bass",
+        "key": "C",
+        "time": "4/4",
+        "tempo": 80,
+        "measures": [
+            [("G", 2, 4), ("E", 2, 4), ("C", 2, 4), ("D", 2, 4)],
+            [("E", 2, 2), ("C", 2, 2)],
+        ],
+    },
+    {
+        "id": "d44_tenor_clef_cello_cantabile",
+        "title": "Tenor Clef Cello Cantabile",
+        "clef": "tenor",
+        "key": "D",
+        "time": "3/4",
+        "tempo": 72,
+        "dynamic": "p",
+        "slur": True,
+        "measures": [
+            [("D", 4, 4), ("F#", 4, 4), ("A", 4, 4)],
+            [("G", 4, 2), ("F#", 4, 4)],
+        ],
+    },
+    {
+        "id": "d45_baritone_clef_march",
+        "title": "Baritone Clef Staccato March",
+        "clef": "baritone",
+        "key": "F",
+        "time": "4/4",
+        "tempo": 116,
+        "articulation": "stac",
+        "measures": [
+            [("F", 3, 4), ("A", 3, 4), ("C", 4, 4), ("F", 3, 4)],
+            [("Bb", 3, 4), ("G", 3, 4), ("C", 3, 2)],
+        ],
+    },
+    {
+        "id": "d46_chord_inversions_grand",
+        "title": "Grand Staff Chord Inversions",
+        "clef": "treble",
+        "key": "C",
+        "time": "4/4",
+        "tempo": 84,
+        "staves": [
+            {
+                "name": "RH",
+                "clef": "treble",
+                "voice": "V1",
+                "measures": [
+                    [([("C", 4), ("E", 4), ("G", 4)], 0, 2), ([("E", 4), ("G", 4), ("C", 5)], 0, 2)],
+                    [([("G", 4), ("C", 5), ("E", 5)], 0, 1)],
+                ],
+            },
+            {
+                "name": "LH",
+                "clef": "bass",
+                "voice": "V2",
+                "measures": [
+                    [("C", 3, 2), ("E", 3, 2)],
+                    [("G", 2, 2), ("C", 3, 2)],
+                ],
+            },
+        ],
+    },
+    {
+        "id": "d47_mixed_rests_syncopated_3_4",
+        "title": "Syncopated Rests (3/4)",
+        "clef": "treble",
+        "key": "G",
+        "time": "3/4",
+        "tempo": 100,
+        "measures": [
+            [("r", 0, 4), ("G", 4, 4), ("B", 4, 4)],
+            [("D", 5, "4."), ("B", 4, 8), ("r", 0, 4)],
+        ],
+    },
+    {
+        "id": "d48_trio_flute_viola_cello",
+        "title": "Chamber Trio (Flute, Viola, Cello)",
+        "clef": "treble",
+        "key": "D",
+        "time": "4/4",
+        "tempo": 96,
+        "dynamic": "mf",
+        "slur": True,
+        "staves": [
+            {
+                "name": "Flute",
+                "clef": "treble",
+                "voice": "V1",
+                "measures": [
+                    [("D", 5, 4), ("E", 5, 4), ("F#", 5, 4), ("A", 5, 4)],
+                    [("G", 5, 2), ("F#", 5, 2)],
+                ],
+            },
+            {
+                "name": "Viola",
+                "clef": "alto",
+                "voice": "V2",
+                "measures": [
+                    [("F#", 4, 2), ("A", 4, 2)],
+                    [("B", 4, 2), ("A", 4, 2)],
+                ],
+            },
+            {
+                "name": "Cello",
+                "clef": "bass",
+                "voice": "V3",
+                "measures": [
+                    [("D", 3, 2), ("D", 3, 2)],
+                    [("G", 2, 2), ("D", 3, 2)],
+                ],
+            },
+        ],
+    },
+    {
+        "id": "d49_eb_major_arpeggio_bass",
+        "title": "Eb Major Arpeggio (Bass Clef)",
+        "clef": "bass",
+        "key": "Eb",
+        "time": "3/4",
+        "tempo": 92,
+        "measures": [
+            [("Eb", 2, 4), ("G", 2, 4), ("Bb", 2, 4)],
+            [("Eb", 3, 2), ("Bb", 2, 4)],
+        ],
+    },
+    {
+        "id": "d50_a_major_alto_clef_scale",
+        "title": "A Major Scale (Alto Clef)",
+        "clef": "alto",
+        "key": "A",
+        "time": "4/4",
+        "tempo": 104,
+        "measures": [
+            [("A", 3, 4), ("B", 3, 4), ("C#", 4, 4), ("D", 4, 4)],
+            [("E", 4, 4), ("F#", 4, 4), ("G#", 4, 4), ("A", 4, 4)],
+        ],
+    },
+    {
+        "id": "d51_mezzo_clef_dotted_melody",
+        "title": "Mezzo-Soprano Dotted Melody",
+        "clef": "mezzo",
+        "key": "G",
+        "time": "4/4",
+        "tempo": 88,
+        "slur": True,
+        "measures": [
+            [("G", 4, "4."), ("A", 4, 8), ("B", 4, 4), ("D", 5, 4)],
+            [("C", 5, 2), ("B", 4, 2)],
+        ],
+    },
+    {
+        "id": "d52_sixteenth_arpeggio_e_major",
+        "title": "E Major Sixteenth Arpeggio",
+        "clef": "treble",
+        "key": "E",
+        "time": "2/4",
+        "tempo": 84,
+        "measures": [
+            [("E", 4, 16), ("G#", 4, 16), ("B", 4, 16), ("E", 5, 16), ("D#", 5, 16), ("B", 4, 16), ("G#", 4, 16), ("E", 4, 16)],
+        ],
+    },
+    {
+        "id": "d53_baritone_f_major_tenuto",
+        "title": "Baritone Tenuto Phrase (F Major)",
+        "clef": "baritone",
+        "key": "F",
+        "time": "3/4",
+        "tempo": 76,
+        "articulation": "ten",
+        "measures": [
+            [("F", 3, 4), ("A", 3, 4), ("C", 4, 4)],
+            [("Bb", 3, 2), ("A", 3, 4)],
+        ],
+    },
+    {
+        "id": "d54_tenor_clef_triplet_like_6_8",
+        "title": "Tenor Clef Compound 6/8",
+        "clef": "tenor",
+        "key": "C",
+        "time": "6/8",
+        "tempo": 100,
+        "measures": [
+            [("C", 4, 8), ("E", 4, 8), ("G", 4, 8), ("F", 4, 8), ("D", 4, 8), ("B", 3, 8)],
+            [("C", 4, "4."), ("G", 3, "4.")],
+        ],
+    },
+    {
+        "id": "d55_whole_half_chorale_d_major",
+        "title": "Whole & Half Note Chorale (D Major)",
+        "clef": "treble",
+        "key": "D",
+        "time": "4/4",
+        "tempo": 68,
+        "dynamic": "pp",
+        "measures": [
+            [("D", 4, 1)],
+            [("F#", 4, 2), ("A", 4, 2)],
+        ],
+    },
+    {
+        "id": "d56_bass_chromatic_walk",
+        "title": "Bass Chromatic Walking Line",
+        "clef": "bass",
+        "key": "C",
+        "time": "4/4",
+        "tempo": 120,
+        "measures": [
+            [("C", 3, 4), ("C#", 3, 4), ("D", 3, 4), ("Eb", 3, 4)],
+            [("E", 3, 4), ("F", 3, 4), ("F#", 3, 4), ("G", 3, 4)],
+        ],
+    },
+    {
+        "id": "d57_staccato_eighths_2_4",
+        "title": "Staccato Eighths (2/4)",
+        "clef": "treble",
+        "key": "Bb",
+        "time": "2/4",
+        "tempo": 112,
+        "articulation": "stac",
+        "measures": [
+            [("Bb", 4, 8), ("D", 5, 8), ("F", 5, 8), ("D", 5, 8)],
+            [("Eb", 5, 4), ("Bb", 4, 4)],
+        ],
+    },
+    {
+        "id": "d58_accented_syncopation_5_4",
+        "title": "Accented 5/4 Pulse",
+        "clef": "treble",
+        "key": "G",
+        "time": "5/4",
+        "tempo": 108,
+        "articulation": "acc",
+        "measures": [
+            [("G", 4, 4), ("A", 4, 4), ("B", 4, 4), ("C", 5, 4), ("D", 5, 4)],
+        ],
+    },
+    {
+        "id": "d59_rests_and_half_notes_2_2",
+        "title": "Cut Time Rests & Half Notes",
+        "clef": "treble",
+        "key": "F",
+        "time": "2/2",
+        "tempo": 92,
+        "measures": [
+            [("r", 0, 2), ("F", 4, 2)],
+            [("A", 4, 2), ("r", 0, 2)],
+        ],
+    },
+    {
+        "id": "d60_woodwind_trio_60_capstone",
+        "title": "Woodwind Trio 60-Case Capstone",
+        "clef": "treble",
+        "key": "Eb",
+        "time": "4/4",
+        "tempo": 96,
+        "dynamic": "f",
+        "slur": True,
+        "staves": [
+            {
+                "name": "Oboe",
+                "clef": "treble",
+                "voice": "V1",
+                "measures": [
+                    [("Eb", 5, 4), ("G", 5, 4), ("Bb", 5, 4), ("G", 5, 4)],
+                    [("F", 5, 2), ("Eb", 5, 2)],
+                ],
+            },
+            {
+                "name": "Clarinet",
+                "clef": "treble",
+                "voice": "V2",
+                "measures": [
+                    [("G", 4, 2), ("Bb", 4, 2)],
+                    [("Ab", 4, 2), ("G", 4, 2)],
+                ],
+            },
+            {
+                "name": "Bassoon",
+                "clef": "bass",
+                "voice": "V3",
+                "measures": [
+                    [("Eb", 3, 2), ("Eb", 3, 2)],
+                    [("Bb", 2, 2), ("Eb", 3, 2)],
+                ],
+            },
+        ],
+    },
 ]
 
 LP_CLEF_MAP = {
@@ -938,10 +1300,17 @@ def to_mei(case):
 
 
 def detect_external_engines():
+    vrv = shutil.which("verovio")
+    if not vrv:
+        try:
+            import verovio as _vrv  # noqa: F401
+            vrv = "python:verovio"
+        except Exception:
+            vrv = None
     return {
         "lilypond": shutil.which("lilypond"),
         "musescore": shutil.which("musescore") or shutil.which("mscore"),
-        "verovio": shutil.which("verovio"),
+        "verovio": vrv,
     }
 
 

@@ -25,6 +25,7 @@ MANIFEST_PATH = WEB_DIR / "lp226_manifest.json"
 LEDGER_PATH = WEB_DIR / "lp226_ledger.json"
 INDEX_HTML = WEB_DIR / "index.html"
 SVG_DIFF_PATH = WEB_DIR / "svg_parity_diff.json"
+VERBATIM_REPORT_PATH = WEB_DIR / "lp226_verbatim_svg_report.json"
 
 ALLOWED_STATUSES = {"mapped", "partial", "missing", "out_of_scope"}
 
@@ -121,7 +122,20 @@ def validate() -> tuple[list[str], dict]:
         if val.get("verified_svg"):
             verified_svg_count += 1
 
-    if verified_svg_count > lp_svg_compared:
+    # 6b. Cross-check verified_svg entries directly against verbatim LilyPond SVG report when present
+    if VERBATIM_REPORT_PATH.exists():
+        vrep = json.loads(VERBATIM_REPORT_PATH.read_text(encoding="utf-8"))
+        ok_verbatim = {
+            r["file"] for r in vrep.get("entries", [])
+            if r.get("compile_ok") and r.get("svg_sha256")
+        }
+        flagged = {k for k, v in entries.items() if v.get("verified_svg")}
+        unbacked = sorted(flagged - ok_verbatim)
+        if unbacked:
+            errors.append(
+                f"{len(unbacked)} verified_svg entries not backed by compile_ok+sha256 in {VERBATIM_REPORT_PATH.name} (e.g. {unbacked[:5]})"
+            )
+    elif verified_svg_count > lp_svg_compared:
         errors.append(
             f"verified_svg count ({verified_svg_count}) exceeds actual svg_parity_diff.json lilypond_compared ({lp_svg_compared})"
         )

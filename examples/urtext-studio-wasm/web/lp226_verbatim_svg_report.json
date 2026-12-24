@@ -1,0 +1,3394 @@
+{
+  "_attribution": {
+    "author": "Daniel White",
+    "handle": "1337farm",
+    "repository": "https://github.com/1337farm/rattle",
+    "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+    "canonical_hub": "https://github.com/1337farm/licensing"
+  },
+  "timestamp_utc": "2026-12-24T14:31:40.602042+00:00",
+  "upstream_commit": "a637a269968247fd4874bc96d160c5002adeaf67",
+  "upstream_branch": "stable/2.26",
+  "lilypond_version": "GNU LilyPond 2.26.0 (running Guile 3.0)",
+  "total_cohort": 101,
+  "compiled_ok": 101,
+  "entries": [
+    {
+      "file": "accidental-cautionary.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/accidental-cautionary.ly",
+      "ly_sha256": "0d4f04cfcfe2a177cad2298d9350f4f56d7dbd43e55cca2d505a80707f16cb1b",
+      "ly_bytes": 425,
+      "urtext_tests": [
+        "gould_cautionary_parens",
+        "lp_accidental_teaching",
+        "gould_courtesy_barline_acc"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "accidental-cautionary.svg",
+      "svg_sha256": "935389de3f36d79deccfd68d122c04d1a8aba5ff3a669a7fdee7eecd60c9d412",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 13,
+          "line": 5,
+          "rect": 6,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 25
+        },
+        "draw_primitives": 25,
+        "bytes": 8727
+      }
+    },
+    {
+      "file": "accidental-clef-change.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/accidental-clef-change.ly",
+      "ly_sha256": "d129e56265b3b785f1004c213af4db3b38e45ac081ea5c27c8492a282e0e65fb",
+      "ly_bytes": 223,
+      "urtext_tests": [
+        "w31_accidental_clef_change",
+        "gould_midbar_clef_change",
+        "lp_clef_triple_switch",
+        "w17_clef_treble_alto_tenor_bass"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "accidental-clef-change.svg",
+      "svg_sha256": "3e1a9f500b2120f29865cfaf32a4ea31e3563cccb970902240e856f6cfe0dda2",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 16,
+          "line": 5,
+          "rect": 9,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 31
+        },
+        "draw_primitives": 31,
+        "bytes": 11333
+      }
+    },
+    {
+      "file": "arpeggio-collision.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/arpeggio-collision.ly",
+      "ly_sha256": "01718d86e04799ff6889b5d57dedace9563c4247ab1585f4955030e856eaddd5",
+      "ly_bytes": 380,
+      "urtext_tests": [
+        "lp_arpeggio_extreme_chord",
+        "gould_arpeggio_acc_collision"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "arpeggio-collision.svg",
+      "svg_sha256": "439a8316cf25a762016eff380d972970e6a1a78d4a0a233d6cda716aff6a67db",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 49,
+          "line": 5,
+          "rect": 17,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 72
+        },
+        "draw_primitives": 72,
+        "bytes": 26137
+      }
+    },
+    {
+      "file": "articulation-snappizzicato.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/articulation-snappizzicato.ly",
+      "ly_sha256": "d42d8df6e0b2035d9193df661825a226b4b93d2deebc63bcaf1225e856680173",
+      "ly_bytes": 149,
+      "urtext_tests": [
+        "w30_lp226_articulations"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "articulation-snappizzicato.svg",
+      "svg_sha256": "f1b1a258506a7aac9c6d989751c046edf4a8effa6e4540193c6a6c05ffe48f0a",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 4,
+          "line": 5,
+          "rect": 2,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 12
+        },
+        "draw_primitives": 12,
+        "bytes": 4348
+      }
+    },
+    {
+      "file": "beam-auto.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/beam-auto.ly",
+      "ly_sha256": "2e0bb01fbde43ff32f1d49ff84ab56c4990d5a8be17da01e57eea7ee6cf5c5c7",
+      "ly_bytes": 1668,
+      "urtext_tests": [
+        "w16_lp_compound_vs_simple_beams",
+        "w15_lp_meter_compound_68_98"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "beam-auto-1.svg",
+      "svg_sha256": "d84bb00c8582caf8f42a686bf5b7d5946c69bfb7dca6503d5597414820999909",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 432,
+          "line": 65,
+          "rect": 419,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 12,
+          "polygon": 136,
+          "g": 1064
+        },
+        "draw_primitives": 1064,
+        "bytes": 305144
+      }
+    },
+    {
+      "file": "beam-beat-grouping.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/beam-beat-grouping.ly",
+      "ly_sha256": "3f089581009ca1a7c5e45796e08170e911f1efa275ec4a95b74d7c093117124e",
+      "ly_bytes": 282,
+      "urtext_tests": [
+        "w16_lp_compound_vs_simple_beams",
+        "w15_lp_meter_compound_68_98"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "beam-beat-grouping.svg",
+      "svg_sha256": "fb0ac08f64a58f893c16cbd6a0abcd4b3015a3dcb452c93d7decd86c0d245664",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 10,
+          "line": 5,
+          "rect": 9,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 3,
+          "polygon": 4,
+          "g": 31
+        },
+        "draw_primitives": 31,
+        "bytes": 9858
+      }
+    },
+    {
+      "file": "breathing-sign.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/breathing-sign.ly",
+      "ly_sha256": "b65892511cecf41f3c265a2963187ce51146cb3f368c4749b16c24c0f51ed8d8",
+      "ly_bytes": 1295,
+      "urtext_tests": [
+        "gould_breath_caesura",
+        "gould_grace_notes_slur",
+        "gould_tremolo_slashes",
+        "lp_breath_caesura_grand",
+        "lp_extreme_tuplet_grace_mix",
+        "lp_tremolo_chord_variety",
+        "lp_tuplet_bracket_mixed"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "breathing-sign.svg",
+      "svg_sha256": "32976d7e78b0e8fe481083423a221a52882854b52a6096788e7cfd2b8a155d35",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 32,
+          "line": 5,
+          "rect": 31,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 69
+        },
+        "draw_primitives": 69,
+        "bytes": 20780
+      }
+    },
+    {
+      "file": "chord-changes.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/chord-changes.ly",
+      "ly_sha256": "41f3e9187b28af344b7cc28d27404f9c93efa7853bd00e59dbdcf5086d46a4fa",
+      "ly_bytes": 430,
+      "urtext_tests": [
+        "w18_rhythm_slashes_comp",
+        "w33_chord_names_slash_bass",
+        "lp_chord_name_slash_flats"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "chord-changes.svg",
+      "svg_sha256": "8cd6c0389405fb90f972f22a5cef0194998c0c5d87c76f51b6b8fb673eb6f120",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 44,
+          "line": 15,
+          "rect": 13,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 13,
+          "polygon": 0,
+          "g": 85
+        },
+        "draw_primitives": 85,
+        "bytes": 32550
+      }
+    },
+    {
+      "file": "chord-dots.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/chord-dots.ly",
+      "ly_sha256": "dab08eefd8bed5c19ab7fa910b95eddbac7e97fd1f079b1a4d1d427d24a86b16",
+      "ly_bytes": 383,
+      "urtext_tests": [
+        "w31_dot_column_rest_collision"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "chord-dots.svg",
+      "svg_sha256": "b167ef2a48ac47151fee0724e733a54da40208c7ae17fe01a987e7cadd62413a",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 45,
+          "line": 5,
+          "rect": 8,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 59
+        },
+        "draw_primitives": 59,
+        "bytes": 18650
+      }
+    },
+    {
+      "file": "clef-change-at-end.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/clef-change-at-end.ly",
+      "ly_sha256": "620f68749a86cd2b77a2b29deb7c2e76b9842ca9e1d80de1d0374b84a68f46d4",
+      "ly_bytes": 121,
+      "urtext_tests": [
+        "w31_clef_change_at_end",
+        "gould_midbar_clef_change",
+        "ext_rest_clef_key_change"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "clef-change-at-end.svg",
+      "svg_sha256": "b1951f9285cda97275205032747677f11a46dcebe507383d0b6eec0113320fd3",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 4,
+          "line": 5,
+          "rect": 2,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 12
+        },
+        "draw_primitives": 12,
+        "bytes": 4422
+      }
+    },
+    {
+      "file": "clef-ottava.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/clef-ottava.ly",
+      "ly_sha256": "4fe973755fb6dbb64898425eeaf1ada3ab22c75f70aca56fdd4e56f42395c9f8",
+      "ly_bytes": 332,
+      "urtext_tests": [
+        "w27_treble8va_mrep_etude",
+        "w27_bass8vb_mrep2_study",
+        "w23_ottava_15ma_15mb",
+        "gould_ottava_8va_8vb"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "clef-ottava.svg",
+      "svg_sha256": "b37d9f9c1a6c57d434a302ee8092f3f0f42fc7e33736d26f8118f5b59226d1b9",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 24,
+          "line": 14,
+          "rect": 34,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 4,
+          "polygon": 0,
+          "g": 76
+        },
+        "draw_primitives": 76,
+        "bytes": 20844
+      }
+    },
+    {
+      "file": "clefs.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/clefs.ly",
+      "ly_sha256": "2f948fdef6860e41763de1c852d7a951d7b263eccaadc629c4c1521a0d3801ff",
+      "ly_bytes": 1408,
+      "urtext_tests": [
+        "w17_clef_treble_alto_tenor_bass",
+        "w25_full_c_clef_family"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "clefs.svg",
+      "svg_sha256": "92fee0d700258a26a5259103da53a30df6e9e8950e22ab2b436351fdf0537dbc",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 88,
+          "line": 40,
+          "rect": 95,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 50,
+          "polygon": 0,
+          "g": 273
+        },
+        "draw_primitives": 273,
+        "bytes": 96767
+      }
+    },
+    {
+      "file": "cue-clef-transposition.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/cue-clef-transposition.ly",
+      "ly_sha256": "dc97713d577fae2d16dc102c93efaf53bcaaed0af42eccd405acf6839ac60076",
+      "ly_bytes": 493,
+      "urtext_tests": [
+        "w31_cue_clef_transpose",
+        "lp_cue_clef_switch",
+        "w15_lp_cue_note_transpose",
+        "w29_ch19_divisi_transpose"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "cue-clef-transposition.svg",
+      "svg_sha256": "37c2c3f71b94cb98069c2b446113ae6101264787b14f1770c4576e6350f1d4e5",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 40,
+          "line": 15,
+          "rect": 29,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 14,
+          "polygon": 0,
+          "g": 98
+        },
+        "draw_primitives": 98,
+        "bytes": 32656
+      }
+    },
+    {
+      "file": "dot-column-note-collision.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/dot-column-note-collision.ly",
+      "ly_sha256": "01c1c1f5e933518da20f2239000a471923f594f1c8f31c1fe637ed9ada72d6e1",
+      "ly_bytes": 209,
+      "urtext_tests": [
+        "gould_dotted_chord_stack",
+        "lp_multivoice_dotted_collision",
+        "w31_dot_column_rest_collision"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "dot-column-note-collision.svg",
+      "svg_sha256": "b9e1d7e334e570b9036e7c03d8747712b07abf25554e25a8dda68dd52bfed484",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 28,
+          "line": 5,
+          "rect": 12,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 46
+        },
+        "draw_primitives": 46,
+        "bytes": 13387
+      }
+    },
+    {
+      "file": "dot-column-rest-collision.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/dot-column-rest-collision.ly",
+      "ly_sha256": "74825b3f473cacad4461aa4e4870f963c5e8f75bb3c228353b2e88db033df97d",
+      "ly_bytes": 338,
+      "urtext_tests": [
+        "w31_dot_column_rest_collision"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "dot-column-rest-collision.svg",
+      "svg_sha256": "47854cba727c5f3c039119bb12a16629d043728433d77e9a0595b9d01853b5eb",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 26,
+          "line": 5,
+          "rect": 16,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 7,
+          "g": 55
+        },
+        "draw_primitives": 55,
+        "bytes": 16514
+      }
+    },
+    {
+      "file": "dynamics-glyphs.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/dynamics-glyphs.ly",
+      "ly_sha256": "1cedf14cd732be95f138150a286647280efc8fa98c78d1a2f4aec315d5760621",
+      "ly_bytes": 423,
+      "urtext_tests": [
+        "grand_hairpin_corridor",
+        "w12_cresc_dim_spanner"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "dynamics-glyphs.svg",
+      "svg_sha256": "2bf90ea63728e67ccc08a8d657f68db631e0cfde03bbb3765f101c977d6ebb13",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 31,
+          "line": 11,
+          "rect": 9,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 47
+        },
+        "draw_primitives": 52,
+        "bytes": 23963
+      }
+    },
+    {
+      "file": "dynamics-line.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/dynamics-line.ly",
+      "ly_sha256": "e0d1324a1f1f63727d0faf4f41413e03e63adb1548234f97d39fff05eb566a57",
+      "ly_bytes": 437,
+      "urtext_tests": [
+        "lp_dynamics_hairpin_stack",
+        "w15_lp_dynamics_hairpin_textspan"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "dynamics-line.svg",
+      "svg_sha256": "a26530c00b14e80b67700860e62b345dd7e8f8a38973be29f2a372d90945a881",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 20,
+          "line": 7,
+          "rect": 13,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 39
+        },
+        "draw_primitives": 41,
+        "bytes": 16222
+      }
+    },
+    {
+      "file": "fermata-rest-position.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/fermata-rest-position.ly",
+      "ly_sha256": "24b12ea0816d778b10c22a695564c34c49b50fe3c729c2d461ed7c925ce2177e",
+      "ly_bytes": 199,
+      "urtext_tests": [
+        "gould_mmr_fermata_rest",
+        "lp_fermata_bar_repeat"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "fermata-rest-position.svg",
+      "svg_sha256": "35f133a70d9d98f9c795b2c97e9b44cba92500a16e9e2f6191640e6bce0b2b90",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 6,
+          "line": 5,
+          "rect": 3,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 15
+        },
+        "draw_primitives": 15,
+        "bytes": 5404
+      }
+    },
+    {
+      "file": "figured-bass-alteration.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/figured-bass-alteration.ly",
+      "ly_sha256": "6c608d3f2ffe844a7c949b637f3c14f76393d072f52094b002f68082aac0a513",
+      "ly_bytes": 841,
+      "urtext_tests": [
+        "lp_figured_bass_alt",
+        "w15_lp_figured_bass_chromatics"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "figured-bass-alteration.svg",
+      "svg_sha256": "ce9f13e641fb2cef9d9bc8e4bb291dc2efb0a35770dde2ecbb42b340ff853031",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 63,
+          "line": 35,
+          "rect": 109,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 7,
+          "polygon": 0,
+          "g": 214
+        },
+        "draw_primitives": 214,
+        "bytes": 60641
+      }
+    },
+    {
+      "file": "fingering-adjacent-note-chord.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/fingering-adjacent-note-chord.ly",
+      "ly_sha256": "4a936805677f5e2b6a25d06606e9f039589fb046b72cda0c03d0f33e7a4f4a48",
+      "ly_bytes": 594,
+      "urtext_tests": [
+        "w33_fingering_directions_chord",
+        "w34_fingering_cross_column"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "fingering-adjacent-note-chord.svg",
+      "svg_sha256": "1e041404a3912cdabff4637976c8a53e7b3a8dd7e12b535eb3147f4f9d6164ea",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 41,
+          "line": 5,
+          "rect": 8,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 2,
+          "polygon": 0,
+          "g": 56
+        },
+        "draw_primitives": 56,
+        "bytes": 27877
+      }
+    },
+    {
+      "file": "grace-bar-line.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/grace-bar-line.ly",
+      "ly_sha256": "fb2f117cf0da49da6993446127f87df0fc4bff5e16c3caca528a8659a3df268b",
+      "ly_bytes": 189,
+      "urtext_tests": [
+        "w14_lp_accidental_chord_2nd",
+        "w14_lp_beam_16th_isolated_stub",
+        "w14_lp_beam_concave_flat",
+        "w14_lp_beam_cross_staff_up",
+        "w14_lp_grace_before_barline",
+        "w14_lp_grand_stress_112",
+        "w14_lp_lyric_melisma_tie",
+        "w14_lp_microtonal_acc_stack",
+        "w14_lp_ottava_cross_bar",
+        "w14_lp_poly_unison_seconds",
+        "w14_lp_stem_tremolo_beams",
+        "w14_lp_tuplet_streak_courtesy"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "grace-bar-line.svg",
+      "svg_sha256": "d6d7ac4863840b819a6bd58f9ed396e45e13aa0301809f39ab1049ecf83ec7d0",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 6,
+          "line": 5,
+          "rect": 6,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 2,
+          "g": 20
+        },
+        "draw_primitives": 20,
+        "bytes": 6337
+      }
+    },
+    {
+      "file": "hairpin-to-barline.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/hairpin-to-barline.ly",
+      "ly_sha256": "088aaab3759e5d558aeb781f5fcdccdd9ffacede325a626ac2d1bf3ecd445a44",
+      "ly_bytes": 202,
+      "urtext_tests": [
+        "w32_dynamics_hairpin_barbreak",
+        "w33_hairpin_slur_dynamics"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "hairpin-to-barline.svg",
+      "svg_sha256": "15f8ebce14191a140ec6e9231ce2ed7a5b1cdb5d12fba731ac7d7f94bb68fe4a",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 6,
+          "line": 7,
+          "rect": 5,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 19
+        },
+        "draw_primitives": 19,
+        "bytes": 6051
+      }
+    },
+    {
+      "file": "key-clefs.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/key-clefs.ly",
+      "ly_sha256": "fb31a2407a4572d60a7a2e7d1a5509e365bd6c60664ff0b3a7acadf31635fff0",
+      "ly_bytes": 1375,
+      "urtext_tests": [
+        "ext_rest_clef_key_change",
+        "gould_midscore_keychange"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "key-clefs.svg",
+      "svg_sha256": "1e67703a0331b9915b7082b55a1d65e416ecf5ce0fa81ed843dd7c48ac09e2db",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 149.3770 211.2617",
+        "viewBox_width": 149.38,
+        "viewBox_height": 211.26,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 546,
+          "line": 50,
+          "rect": 39,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 15,
+          "polygon": 0,
+          "g": 650
+        },
+        "draw_primitives": 650,
+        "bytes": 262329
+      }
+    },
+    {
+      "file": "ottava.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/ottava.ly",
+      "ly_sha256": "a9576b10e89072446262c9b0411bcfe6ee28f29ba35370341ee9f223214a79dd",
+      "ly_bytes": 1551,
+      "urtext_tests": [
+        "w23_176score_master_capstone",
+        "w23_bach_4voice_fugue_v2b",
+        "w23_contrabass_8vb",
+        "w23_ottava_15ma_15mb",
+        "w23_percent_measure_repeat",
+        "w23_piano_trio_groups",
+        "w23_piccolo_treble8va",
+        "w23_quartet_subbracket",
+        "w23_soprano_c_clef",
+        "w23_wavy_glissando"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "ottava.svg",
+      "svg_sha256": "3066c4f106240f06a9985963e4c1059f34e3b59af910c5a04f2a9a4408d72f76",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 33,
+          "line": 31,
+          "rect": 74,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 10,
+          "polygon": 0,
+          "g": 148
+        },
+        "draw_primitives": 148,
+        "bytes": 35607
+      }
+    },
+    {
+      "file": "rest-collision.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/rest-collision.ly",
+      "ly_sha256": "ff2e40ae2dd2d868c0274b783705bc69f288c8ce094b1e07349bf9272d469934",
+      "ly_bytes": 1001,
+      "urtext_tests": [
+        "lp_rest_collision_poly",
+        "gould_poly_rest_dodge"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "rest-collision.svg",
+      "svg_sha256": "c2cfc66a8fc9a0b19a5e47c5dbe6732572aa5568f2300b7d21c88c26d7765707",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 98,
+          "line": 10,
+          "rect": 62,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 2,
+          "polygon": 8,
+          "g": 180
+        },
+        "draw_primitives": 180,
+        "bytes": 60793
+      }
+    },
+    {
+      "file": "slur-clef.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/slur-clef.ly",
+      "ly_sha256": "bea03650f6467f36d4d0a5e85a177b82d7169afe3d47eb23d6644ca36d920822",
+      "ly_bytes": 189,
+      "urtext_tests": [
+        "gould_midbar_clef_change"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "slur-clef.svg",
+      "svg_sha256": "e00eb63bb2ff3f1334e26771ca7c66e9a00c5616c6909d1ed32f646a9ca6b8ba",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 9,
+          "line": 5,
+          "rect": 6,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 21
+        },
+        "draw_primitives": 21,
+        "bytes": 7264
+      }
+    },
+    {
+      "file": "tie-single.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/tie-single.ly",
+      "ly_sha256": "899f0064460ced05785eb3566183e399654a8442344069c4fe3fe33c7d28ceb3",
+      "ly_bytes": 720,
+      "urtext_tests": [
+        "gould_ties_chords_barline",
+        "lp_tie_chord_dense"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "tie-single.svg",
+      "svg_sha256": "8363b1ed6d7e762afd57c5334d69dd862edf67790cc3ab3d6f2bae0f3fc28f4e",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 99,
+          "line": 15,
+          "rect": 52,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 3,
+          "polygon": 36,
+          "g": 205
+        },
+        "draw_primitives": 205,
+        "bytes": 60181
+      }
+    },
+    {
+      "file": "tuplet-beam.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/tuplet-beam.ly",
+      "ly_sha256": "c572e8bc03b846d905bc4370945780543d2b196a4809ec57de0ec4ad01b15f67",
+      "ly_bytes": 343,
+      "urtext_tests": [
+        "w17_quintuplet_bracket",
+        "w17_septuplet_cadenza",
+        "lp_tuplet_bracket_mixed"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "tuplet-beam.svg",
+      "svg_sha256": "fadf7183dad264c88b96dd0b9c47da739c1d6f9b4b94bb0b30e656ff5c002e99",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 12,
+          "line": 13,
+          "rect": 10,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 4,
+          "polygon": 5,
+          "g": 44
+        },
+        "draw_primitives": 44,
+        "bytes": 14114
+      }
+    },
+    {
+      "file": "accidental-collision.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/accidental-collision.ly",
+      "ly_sha256": "2ac527ecee041bb81b12245790ca5bbd3546ff77423485c59835899d5135552d",
+      "ly_bytes": 164,
+      "urtext_tests": [
+        "w14_lp_accidental_chord_2nd",
+        "gould_double_accidentals"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "accidental-collision.svg",
+      "svg_sha256": "0a442540c4504e37013ac38492acd4c754fdda472393136c40c8000222ee2973",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 5,
+          "line": 5,
+          "rect": 4,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 15
+        },
+        "draw_primitives": 15,
+        "bytes": 4876
+      }
+    },
+    {
+      "file": "accidental-double.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/accidental-double.ly",
+      "ly_sha256": "a8869af5a133679285905df94dddd7035c82065517991007672037b91efe7761",
+      "ly_bytes": 284,
+      "urtext_tests": [
+        "lp_all_keys_enharmonic_stress",
+        "gould_double_accidentals"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "accidental-double.svg",
+      "svg_sha256": "796ab3e7786b9bf259ee1e302cea8794cf6783e926a7ffca65903d74be6868f5",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 9,
+          "line": 5,
+          "rect": 6,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 21
+        },
+        "draw_primitives": 21,
+        "bytes": 7670
+      }
+    },
+    {
+      "file": "accidental-ledger.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/accidental-ledger.ly",
+      "ly_sha256": "748c02d8aed4b9f4f15ed22ed6d221e56099c654c273543e262dd56ebcf66f11",
+      "ly_bytes": 2171,
+      "urtext_tests": [
+        "gould_ledger_accidental",
+        "extreme_ledger_leaps"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "accidental-ledger.svg",
+      "svg_sha256": "cbbca5b7923d6e2c439ee4fdeea405ff73a2664a572097ed5719284804c31bfc",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 396,
+          "line": 12,
+          "rect": 1321,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 1730
+        },
+        "draw_primitives": 1730,
+        "bytes": 381628
+      }
+    },
+    {
+      "file": "accidental-octave.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/accidental-octave.ly",
+      "ly_sha256": "cb5fc91a1115bd07bb22235e5186eecb15259abd2bd4204f45050e2f05865a08",
+      "ly_bytes": 480,
+      "urtext_tests": [
+        "lp_accidental_octave_cancellation"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "accidental-octave.svg",
+      "svg_sha256": "b5b16d97bba6e375143ec0140d4e2a418cc980ba65d2b3461461834507e26e4e",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 52,
+          "line": 10,
+          "rect": 28,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 24,
+          "polygon": 0,
+          "g": 114
+        },
+        "draw_primitives": 114,
+        "bytes": 43005
+      }
+    },
+    {
+      "file": "accidental-placement.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/accidental-placement.ly",
+      "ly_sha256": "8a1609d68c79c3c822e5fee7464a128b4dd14ef3255696826b44f50df76c69d5",
+      "ly_bytes": 591,
+      "urtext_tests": [
+        "w14_lp_accidental_chord_2nd",
+        "w14_lp_beam_16th_isolated_stub",
+        "w14_lp_beam_concave_flat",
+        "w14_lp_beam_cross_staff_up",
+        "w14_lp_grace_before_barline",
+        "w14_lp_grand_stress_112",
+        "w14_lp_lyric_melisma_tie",
+        "w14_lp_microtonal_acc_stack",
+        "w14_lp_ottava_cross_bar",
+        "w14_lp_poly_unison_seconds",
+        "w14_lp_stem_tremolo_beams",
+        "w14_lp_tuplet_streak_courtesy"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "accidental-placement.svg",
+      "svg_sha256": "2cb6b78cd916b9ff8127005a05d9fbe99ba5d4fd037e1d59b70242e021588ca0",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 81,
+          "line": 5,
+          "rect": 25,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 112
+        },
+        "draw_primitives": 112,
+        "bytes": 41354
+      }
+    },
+    {
+      "file": "accidental-quarter.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/accidental-quarter.ly",
+      "ly_sha256": "42c6f2d69c05e437d57492897f5c8004e65cd259079123f60a8aaf8ea9aaa4d2",
+      "ly_bytes": 244,
+      "urtext_tests": [
+        "ext_microtonal_quartertones",
+        "w14_lp_microtonal_acc_stack"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "accidental-quarter.svg",
+      "svg_sha256": "e3bef08618285ae22ed368c7b7d3a865008afbb05e882058a62cfbcda2419466",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 26,
+          "line": 5,
+          "rect": 11,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 43
+        },
+        "draw_primitives": 43,
+        "bytes": 15464
+      }
+    },
+    {
+      "file": "accidental-single-double.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/accidental-single-double.ly",
+      "ly_sha256": "e49be0bf99303f1a38229b9747889b98f71a8a8db92042ffbc54ee87a915e64b",
+      "ly_bytes": 310,
+      "urtext_tests": [
+        "gould_double_accidentals",
+        "w32_accidental_fingering_collision"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "accidental-single-double.svg",
+      "svg_sha256": "55a972a1cc43cf4978ee6f821be3e9e4da4699ddfcd6092d2bdf2a9c6421ffec",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 16,
+          "line": 5,
+          "rect": 6,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 5,
+          "polygon": 0,
+          "g": 32
+        },
+        "draw_primitives": 32,
+        "bytes": 12141
+      }
+    },
+    {
+      "file": "accidental.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/accidental.ly",
+      "ly_sha256": "1bf3f0368e778768a8b2241ce7b941ce58db172b9790f2073be039eb38c6be5c",
+      "ly_bytes": 305,
+      "urtext_tests": [
+        "gould_double_accidentals",
+        "gould_cautionary_parens",
+        "lp_accidental_octave_cancellation"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "accidental.svg",
+      "svg_sha256": "f3e54265cb594e8de9efc237c7132e0c0264c041afd4aa3f8cc5f6d02c142115",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 19,
+          "line": 5,
+          "rect": 6,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 6,
+          "polygon": 0,
+          "g": 36
+        },
+        "draw_primitives": 36,
+        "bytes": 13861
+      }
+    },
+    {
+      "file": "arpeggio.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/arpeggio.ly",
+      "ly_sha256": "4bfa1b47b0c1ea84a1aa21ce108083023aed6312b995cff6795c5bf459a86935",
+      "ly_bytes": 528,
+      "urtext_tests": [
+        "gould_arpeggio_acc_collision",
+        "lp_arpeggio_extreme_chord"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "arpeggio.svg",
+      "svg_sha256": "4952a688050ad92b979b74f4d168acba64efdba354c84739888d41ac7b6b0e5a",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 46,
+          "line": 10,
+          "rect": 14,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 71
+        },
+        "draw_primitives": 71,
+        "bytes": 25433
+      }
+    },
+    {
+      "file": "beam-center-slope.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/beam-center-slope.ly",
+      "ly_sha256": "7f24f4e60d9d4a4e3a158ca30b49b1201fb47311e59e28d4f185a5e6ce83a0ef",
+      "ly_bytes": 618,
+      "urtext_tests": [
+        "lp_beam_steep_leaps",
+        "w14_lp_beam_concave_flat"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "beam-center-slope.svg",
+      "svg_sha256": "0562576f8068bc4502743ac9f499d9b60cda6768de50ba09cb942fb076cc8dba",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 34,
+          "line": 5,
+          "rect": 65,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 3,
+          "polygon": 16,
+          "g": 123
+        },
+        "draw_primitives": 123,
+        "bytes": 33469
+      }
+    },
+    {
+      "file": "beam-concave.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/beam-concave.ly",
+      "ly_sha256": "d8ca4713314286ca1d6e213cde1814de21b01bf170a4f17d5dfbbcc363b528d2",
+      "ly_bytes": 1079,
+      "urtext_tests": [
+        "w14_lp_accidental_chord_2nd",
+        "w14_lp_beam_16th_isolated_stub",
+        "w14_lp_beam_concave_flat",
+        "w14_lp_beam_cross_staff_up",
+        "w14_lp_grace_before_barline",
+        "w14_lp_grand_stress_112",
+        "w14_lp_lyric_melisma_tie",
+        "w14_lp_microtonal_acc_stack",
+        "w14_lp_ottava_cross_bar",
+        "w14_lp_poly_unison_seconds",
+        "w14_lp_stem_tremolo_beams",
+        "w14_lp_tuplet_streak_courtesy"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "beam-concave.svg",
+      "svg_sha256": "c3e64961c77f25d902a2520704f9e5bf3c1ddd4e8166853f861fc83f5a15a2c9",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 114,
+          "line": 20,
+          "rect": 135,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 4,
+          "polygon": 24,
+          "g": 297
+        },
+        "draw_primitives": 297,
+        "bytes": 86386
+      }
+    },
+    {
+      "file": "beam-cross-staff.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/beam-cross-staff.ly",
+      "ly_sha256": "ec1ff6bbf50f46adfa82f4d4b0bd90a78b1cffe9d8e5177ebd3a9543fd36456b",
+      "ly_bytes": 654,
+      "urtext_tests": [
+        "w13_100score_milestone",
+        "w13_cross_staff_beam",
+        "w13_feathered_beams",
+        "w13_pedal_change_notch",
+        "w14_lp_accidental_chord_2nd",
+        "w14_lp_beam_16th_isolated_stub",
+        "w14_lp_beam_concave_flat",
+        "w14_lp_beam_cross_staff_up",
+        "w14_lp_grace_before_barline",
+        "w14_lp_grand_stress_112",
+        "w14_lp_lyric_melisma_tie",
+        "w14_lp_microtonal_acc_stack",
+        "w14_lp_ottava_cross_bar",
+        "w14_lp_poly_unison_seconds",
+        "w14_lp_stem_tremolo_beams",
+        "w14_lp_tuplet_streak_courtesy",
+        "w16_lp_compound_vs_simple_beams",
+        "w16_lp_xstaff_16th_arpeggio"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "beam-cross-staff.svg",
+      "svg_sha256": "1f285ec6ecfe0f48732f58fee3825b5617a6072661b7842e202521fbda72be72",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 28,
+          "line": 10,
+          "rect": 50,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 5,
+          "g": 94
+        },
+        "draw_primitives": 94,
+        "bytes": 24595
+      }
+    },
+    {
+      "file": "beam-feather.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/beam-feather.ly",
+      "ly_sha256": "705e993f0158ec3dcc1545f3737050cfad292b2a613a24c73e4e56456b6fe2d4",
+      "ly_bytes": 718,
+      "urtext_tests": [
+        "w13_100score_milestone",
+        "w13_cross_staff_beam",
+        "w13_feathered_beams",
+        "w13_pedal_change_notch"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "beam-feather.svg",
+      "svg_sha256": "7c6a509905f42a98742453f2dcb1f22502775de55595569d4ece6c565d837b80",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 10,
+          "line": 5,
+          "rect": 9,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 19,
+          "polygon": 2,
+          "g": 45
+        },
+        "draw_primitives": 45,
+        "bytes": 14105
+      }
+    },
+    {
+      "file": "beam-rest.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/beam-rest.ly",
+      "ly_sha256": "b7e559971ed74b43b0e99710409159b027221585404a4614b536f270b2a2b030",
+      "ly_bytes": 211,
+      "urtext_tests": [
+        "lp_beam_rest_breaks"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "beam-rest.svg",
+      "svg_sha256": "034715641e35c86e895037abaf2cf936c8604b2eb6effffa20e8ee5be62fd45f",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 15,
+          "line": 5,
+          "rect": 12,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 6,
+          "g": 39
+        },
+        "draw_primitives": 39,
+        "bytes": 11994
+      }
+    },
+    {
+      "file": "chord-name-major7.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/chord-name-major7.ly",
+      "ly_sha256": "155a08541de7b29748030f36f0f9a0194d71cec943b42708247f80598aeca62d",
+      "ly_bytes": 374,
+      "urtext_tests": [
+        "ext_chord_symbols_leadsheet",
+        "ext_leadsheet_transpose_check"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "chord-name-major7.svg",
+      "svg_sha256": "cd6614dce5974059eced81474d945613443e80ca9b42f1af3b91c618c6b15fe8",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 1,
+          "line": 0,
+          "rect": 1,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 7,
+          "polygon": 2,
+          "g": 11
+        },
+        "draw_primitives": 11,
+        "bytes": 3343
+      }
+    },
+    {
+      "file": "chord-name-minor.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/chord-name-minor.ly",
+      "ly_sha256": "02278c26c92855075f07333dbefb4ccc372650818c448d92362c2443b010e915",
+      "ly_bytes": 222,
+      "urtext_tests": [
+        "ext_chord_symbols_leadsheet",
+        "w18_slash_volta_leadsheet"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "chord-name-minor.svg",
+      "svg_sha256": "e0bc64fa55939e7b8859971a3b9c51828381d659709957f8f63976151bde9657",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 0,
+          "line": 0,
+          "rect": 1,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 11,
+          "polygon": 0,
+          "g": 12
+        },
+        "draw_primitives": 12,
+        "bytes": 2919
+      }
+    },
+    {
+      "file": "chord-tremolo.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/chord-tremolo.ly",
+      "ly_sha256": "fb242a94e11614dee1f83ec4fa7d336dd4a749ccd2f4aa7c4016a1403b6a2338",
+      "ly_bytes": 923,
+      "urtext_tests": [
+        "lp_tremolo_chord_variety",
+        "gould_tremolo_slashes"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "chord-tremolo.svg",
+      "svg_sha256": "90b71fd36f5977fc707ccf319dabd326a21c8b7ed4280964b38f2ed0eb3e8a60",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 41,
+          "line": 5,
+          "rect": 43,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 23,
+          "g": 113
+        },
+        "draw_primitives": 113,
+        "bytes": 36627
+      }
+    },
+    {
+      "file": "cue-clef.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/cue-clef.ly",
+      "ly_sha256": "d4bb1a6fde86769e23aceb0c8682b61fb7bf56d04208920982061539a02212e7",
+      "ly_bytes": 474,
+      "urtext_tests": [
+        "lp_cue_clef_switch",
+        "w15_lp_cue_note_transpose",
+        "w31_cue_clef_transpose"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "cue-clef.svg",
+      "svg_sha256": "1a9483bd476f0e2c576476f9308a61566fd01301f91516a8ac6d2a44c6993507",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 27,
+          "line": 5,
+          "rect": 21,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 54
+        },
+        "draw_primitives": 54,
+        "bytes": 18382
+      }
+    },
+    {
+      "file": "fingering.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/fingering.ly",
+      "ly_sha256": "7b413f7422187bff84842f33bb489930f076fc6d12d47c7c5a7c2495045ab522",
+      "ly_bytes": 214,
+      "urtext_tests": [
+        "gould_fingering_digits",
+        "w32_accidental_fingering_collision"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "fingering.svg",
+      "svg_sha256": "d7850437796278a1c7f699cad990a51f87f3b0e7cde31e4cdfdc7c00398b146b",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 16,
+          "line": 5,
+          "rect": 7,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 29
+        },
+        "draw_primitives": 29,
+        "bytes": 11911
+      }
+    },
+    {
+      "file": "glissando.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/glissando.ly",
+      "ly_sha256": "d89cadd4f66ea3f1e547da828296a5ac813cd79be1f40567e05c63f128d99db2",
+      "ly_bytes": 676,
+      "urtext_tests": [
+        "gould_glissando_lines",
+        "w23_wavy_glissando",
+        "w31_glissando_accidental"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "glissando.svg",
+      "svg_sha256": "23a7ae5c4fe1362282aa51e0d6369ff30e74c1cd61f33e7cd219059823198f58",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 20,
+          "line": 42,
+          "rect": 26,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 2,
+          "polygon": 3,
+          "g": 93
+        },
+        "draw_primitives": 93,
+        "bytes": 24616
+      }
+    },
+    {
+      "file": "clef-transposition-placement.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/clef-transposition-placement.ly",
+      "ly_sha256": "4a5ff77e12f3fed4429a28f1d4d651b946ce43b49b70bc6c6b990f91782e4360",
+      "ly_bytes": 1448,
+      "urtext_tests": [
+        "w33_clef_transposition_oct",
+        "w23_piccolo_treble8va",
+        "w23_contrabass_8vb"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "clef-transposition-placement.svg",
+      "svg_sha256": "da0b744abd83588a51ba84c437eefe53aee15cbc26748b97f37883ae106bdc2d",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 68.2866 96.5768",
+        "viewBox_width": 68.29,
+        "viewBox_height": 96.58,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 48,
+          "line": 30,
+          "rect": 14,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 50,
+          "polygon": 0,
+          "g": 142
+        },
+        "draw_primitives": 142,
+        "bytes": 58485
+      }
+    },
+    {
+      "file": "collision-merge-differently-headed.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/collision-merge-differently-headed.ly",
+      "ly_sha256": "accd2d39218506ecfc783c4105793c5c2c1dffa89f86b613853988e63879ed74",
+      "ly_bytes": 412,
+      "urtext_tests": [
+        "w14_lp_accidental_chord_2nd",
+        "w14_lp_beam_16th_isolated_stub",
+        "w14_lp_beam_concave_flat",
+        "w14_lp_beam_cross_staff_up",
+        "w14_lp_grace_before_barline",
+        "w14_lp_grand_stress_112",
+        "w14_lp_lyric_melisma_tie",
+        "w14_lp_microtonal_acc_stack",
+        "w14_lp_ottava_cross_bar",
+        "w14_lp_poly_unison_seconds",
+        "w14_lp_stem_tremolo_beams",
+        "w14_lp_tuplet_streak_courtesy"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "collision-merge-differently-headed.svg",
+      "svg_sha256": "02c453f5369f26c7ea84c24414cbe09f36596f6114278245b6c35d99f53ee3c1",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 12,
+          "line": 5,
+          "rect": 10,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 28
+        },
+        "draw_primitives": 28,
+        "bytes": 8778
+      }
+    },
+    {
+      "file": "figured-bass-durations.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/figured-bass-durations.ly",
+      "ly_sha256": "18d7bbc8b0b2a148d3484898d67a792846c71db8bf4c749acfacf954ff61a69e",
+      "ly_bytes": 509,
+      "urtext_tests": [
+        "ext_figured_bass_baroque",
+        "lp_figured_bass_alt"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "figured-bass-durations.svg",
+      "svg_sha256": "76ab6e36a8cbd014629ab526c79b2b7c8e67dc2061f1a6cce7ee52081e2067ae",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 13,
+          "line": 6,
+          "rect": 11,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 31
+        },
+        "draw_primitives": 31,
+        "bytes": 9957
+      }
+    },
+    {
+      "file": "figured-bass.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/figured-bass.ly",
+      "ly_sha256": "163e9d04a72853eb72d6dfb56655d92da267d1e9fc8448e83f1d4c95aafe93e5",
+      "ly_bytes": 591,
+      "urtext_tests": [
+        "ext_figured_bass_baroque"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "figured-bass.svg",
+      "svg_sha256": "244740f0bf412e7531b7a1e25bf788ac2a0eb325dd6b99b63217502bd9cf8fa4",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 45,
+          "line": 38,
+          "rect": 11,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 3,
+          "polygon": 3,
+          "g": 100
+        },
+        "draw_primitives": 100,
+        "bytes": 39315
+      }
+    },
+    {
+      "file": "glissando-accidental.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/glissando-accidental.ly",
+      "ly_sha256": "fd0cea5f0f3cfd7c383488487fb45ee53d4e07ba79c9a3dc4f6aadb6ff879849",
+      "ly_bytes": 389,
+      "urtext_tests": [
+        "w31_glissando_accidental",
+        "gould_glissando_lines",
+        "w15_lp_glissando_chords_clef",
+        "w23_wavy_glissando"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "glissando-accidental.svg",
+      "svg_sha256": "906f4a3add573ceb688a2c636918a91fc8fab05247bfec2a3289e05402dc6b24",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 31,
+          "line": 21,
+          "rect": 28,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 81
+        },
+        "draw_primitives": 81,
+        "bytes": 29469
+      }
+    },
+    {
+      "file": "glissando-no-break.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/glissando-no-break.ly",
+      "ly_sha256": "6e652370048639e4a2e0ecdeee59d48cb0be6b9de4dccf79b2737829140b6155",
+      "ly_bytes": 235,
+      "urtext_tests": [
+        "gould_glissando_lines",
+        "w15_lp_glissando_chords_clef"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "glissando-no-break.svg",
+      "svg_sha256": "2fef797983d86e1a3ae474f0e350f98a0a6854d5b20e513029efb8e2f5678f63",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 63,
+          "line": 34,
+          "rect": 123,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 221
+        },
+        "draw_primitives": 221,
+        "bytes": 71633
+      }
+    },
+    {
+      "file": "grace-beam.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/grace-beam.ly",
+      "ly_sha256": "524338957a03909822f0654e1a7f99da79e08946d415820152076414165458cb",
+      "ly_bytes": 280,
+      "urtext_tests": [
+        "w14_lp_grace_before_barline",
+        "gould_grace_notes_slur"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "grace-beam.svg",
+      "svg_sha256": "0af478d0963c2c15bffebd9fae9af1a9642347c9ed1468fda3eb8f5cd8ab7978",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 15,
+          "line": 5,
+          "rect": 14,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 5,
+          "g": 40
+        },
+        "draw_primitives": 40,
+        "bytes": 12103
+      }
+    },
+    {
+      "file": "grace-multiple.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/grace-multiple.ly",
+      "ly_sha256": "2e72958b9921b775863d171bc6eab6316363c9c1243779ba2197a8121b233b57",
+      "ly_bytes": 554,
+      "urtext_tests": [
+        "gould_grace_notes_slur",
+        "extreme_keysig_7flats",
+        "lp_extreme_tuplet_grace_mix"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "grace-multiple.svg",
+      "svg_sha256": "b4148485b52e0dfa470d18b913ae8b6a38eb928142e600cf6590a674de4c13cb",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 27,
+          "line": 20,
+          "rect": 19,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 2,
+          "g": 69
+        },
+        "draw_primitives": 69,
+        "bytes": 22525
+      }
+    },
+    {
+      "file": "harp-pedals.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/harp-pedals.ly",
+      "ly_sha256": "2d68e2b2506778013c4efe854b1c6ffe20d305bdfcd8314a7443c542a1f9abe8",
+      "ly_bytes": 1292,
+      "urtext_tests": [
+        "w19_harp_pedal_diagrams",
+        "w19_harp_enharmonic_bisbigl",
+        "w29_ch14_harp_reflow_enh"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "harp-pedals.svg",
+      "svg_sha256": "0b1f383c982f9947c0bfc728f922d67f9f4ba8e145438a0ed869346b57dc9a93",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 12,
+          "line": 11,
+          "rect": 20,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 44
+        },
+        "draw_primitives": 44,
+        "bytes": 11384
+      }
+    },
+    {
+      "file": "instrument-name.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/instrument-name.ly",
+      "ly_sha256": "13b30ac70c6bd005d312bb40ce43a8d6add28fa62cfa190766c8b19d99614829",
+      "ly_bytes": 642,
+      "urtext_tests": [
+        "violin_bassoon_duo",
+        "w20_166score_orch_capstone",
+        "w20_brass_quartet_fanfare",
+        "w20_orch_perc_trio",
+        "w20_piano_trio_3staff",
+        "w20_quartet_repeats_volta",
+        "w20_satb_choral_open",
+        "w20_string_quartet_haydn",
+        "w20_woodwind_quartet_4staff"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "instrument-name.svg",
+      "svg_sha256": "ffad845a40a439bfb787c55c26c29b3667348b28389f0f62bbca541b0343e959",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 12,
+          "line": 15,
+          "rect": 6,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 6,
+          "polygon": 0,
+          "g": 39
+        },
+        "draw_primitives": 39,
+        "bytes": 11793
+      }
+    },
+    {
+      "file": "key-signature-cancellation.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/key-signature-cancellation.ly",
+      "ly_sha256": "63a4deb56c800da712f6fa5c2510720711d1d33056821e066dad6ed6e8540a5d",
+      "ly_bytes": 334,
+      "urtext_tests": [
+        "lp_key_change_cancellation"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "key-signature-cancellation.svg",
+      "svg_sha256": "eba309f4af15b8d9ed06d8fd0d06a7544725435c6275bc6249709ab1a2eb70d2",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 36,
+          "line": 5,
+          "rect": 5,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 47
+        },
+        "draw_primitives": 47,
+        "bytes": 19608
+      }
+    },
+    {
+      "file": "key-signature-left-edge.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/key-signature-left-edge.ly",
+      "ly_sha256": "300def4294f8760eb6485a623e7dc2a3c2b1e1fa83d2d76dac2bd3f6a5fb59ea",
+      "ly_bytes": 386,
+      "urtext_tests": [
+        "lp_key_change_cancellation",
+        "gould_midscore_keychange"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "key-signature-left-edge.svg",
+      "svg_sha256": "f56a723d5acb88e7e379e5ffa2580bcf87e128f9a0b6534de1362365aa5bf0bb",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 9,
+          "line": 10,
+          "rect": 5,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 25
+        },
+        "draw_primitives": 25,
+        "bytes": 7752
+      }
+    },
+    {
+      "file": "key-signature-space.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/key-signature-space.ly",
+      "ly_sha256": "f1a01fe0165118c8c55dd5e052d46a426bd92282175c8f29a4fbbdb0874c51c0",
+      "ly_bytes": 264,
+      "urtext_tests": [
+        "lp_key_change_cancellation"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "key-signature-space.svg",
+      "svg_sha256": "6355fc035a8b17d5c651e1bac45910bb87fd018a56772a31452e94f14d13adc0",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 27,
+          "line": 10,
+          "rect": 16,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 1,
+          "g": 55
+        },
+        "draw_primitives": 55,
+        "bytes": 18908
+      }
+    },
+    {
+      "file": "laissez-vibrer-chords.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/laissez-vibrer-chords.ly",
+      "ly_sha256": "46b03b4225c8573f9bcbc641bf9988b0eba59340f866a0c858f58ef7a3288fa6",
+      "ly_bytes": 204,
+      "urtext_tests": [
+        "w18_laissez_vibrer_harp"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "laissez-vibrer-chords.svg",
+      "svg_sha256": "82ef43f4e655ecf9e778cddfb8acddad6c7ef220be23c9b7d2ed9a35bd67dd5d",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 9,
+          "line": 5,
+          "rect": 3,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 18
+        },
+        "draw_primitives": 18,
+        "bytes": 7090
+      }
+    },
+    {
+      "file": "lyric-combine.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/lyric-combine.ly",
+      "ly_sha256": "331c86460329bec5f6304da5b3f8ba1e07971f71b79fb8e09c3c9330c21cfe2d",
+      "ly_bytes": 1203,
+      "urtext_tests": [
+        "w28_vocal_3verse_hymn",
+        "w28_vocal_elision_italian"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "lyric-combine.svg",
+      "svg_sha256": "cd02b71971bac14cb2ffe6a68f8cc2f0a6f6d9a1b18a07c6687af541ccd5f436",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 79,
+          "line": 19,
+          "rect": 72,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 13,
+          "polygon": 26,
+          "g": 209
+        },
+        "draw_primitives": 209,
+        "bytes": 61172
+      }
+    },
+    {
+      "file": "multi-measure-rest-center.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/multi-measure-rest-center.ly",
+      "ly_sha256": "7114082dae7baa2b7f526513c9450f66dcb799ce74f49101881071aa2f164920",
+      "ly_bytes": 301,
+      "urtext_tests": [
+        "gould_mmr_fermata_rest",
+        "w15_lp_mmr_multi_bar_rests"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "multi-measure-rest-center.svg",
+      "svg_sha256": "7bb16bf7abf87e81f734af5f92367ed0a27403d952f4b0d6b12e1ff23c187ac9",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 6,
+          "line": 5,
+          "rect": 9,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 21
+        },
+        "draw_primitives": 21,
+        "bytes": 6522
+      }
+    },
+    {
+      "file": "multi-measure-rest-reminder.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/multi-measure-rest-reminder.ly",
+      "ly_sha256": "a80e689cafa121108a11548f64d448870fef1d792298f96967e4f8f24242e772",
+      "ly_bytes": 3561,
+      "urtext_tests": [
+        "w15_lp_mmr_multi_bar_rests",
+        "gould_mmr_fermata_rest"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "multi-measure-rest-reminder-1.svg",
+      "svg_sha256": "4897fc90a93782f4e98488f78f226d638eb0c35fec248b187e75d98283ac986f",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 42.1101 59.7508",
+        "viewBox_width": 42.11,
+        "viewBox_height": 59.75,
+        "aspect_ratio": 0.7048,
+        "primitives": {
+          "path": 9,
+          "line": 10,
+          "rect": 2,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 22
+        },
+        "draw_primitives": 22,
+        "bytes": 8082
+      }
+    },
+    {
+      "file": "multi-measure-rest-standard.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/multi-measure-rest-standard.ly",
+      "ly_sha256": "c2554201257f6d0395bf4a28dbc5bff3a6a9b0f44823cda25dc7af8180e43099",
+      "ly_bytes": 310,
+      "urtext_tests": [
+        "gould_mmr_fermata_rest",
+        "w15_lp_mmr_multi_bar_rests",
+        "w34_lyrics_mmr_combo"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "multi-measure-rest-standard.svg",
+      "svg_sha256": "17532f9716e4a9f8549f7fb8b8fcfb3554087ae26a74e3ec5c62534749cba7d8",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 21,
+          "line": 10,
+          "rect": 7,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 2,
+          "polygon": 0,
+          "g": 40
+        },
+        "draw_primitives": 40,
+        "bytes": 16391
+      }
+    },
+    {
+      "file": "multi-measure-rest.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/multi-measure-rest.ly",
+      "ly_sha256": "6fb4b3512c06f82502b446169d07d6887f11f54defe298c1fa277304b2066447",
+      "ly_bytes": 612,
+      "urtext_tests": [
+        "gould_mmr_fermata_rest",
+        "w15_lp_mmr_multi_bar_rests"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "multi-measure-rest.svg",
+      "svg_sha256": "44c424884da1a24e165a88d67e52959e1791ca36dcb985738279cd8a23540cd5",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 25,
+          "line": 5,
+          "rect": 12,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 43
+        },
+        "draw_primitives": 43,
+        "bytes": 16848
+      }
+    },
+    {
+      "file": "note-head-chord.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/note-head-chord.ly",
+      "ly_sha256": "9a7feba27414618bdeb2fd1df24af4239dd2518c27cc72f28a390e50abd7675b",
+      "ly_bytes": 284,
+      "urtext_tests": [
+        "w25_diamond_harmonics",
+        "w25_square_noteheads",
+        "beyond_cross_noteheads"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "note-head-chord.svg",
+      "svg_sha256": "ddcd3ba328840c0741bdaa4e1c65a252f7413ae8d03cbb3c4b08cc04d5c6e63e",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 19,
+          "line": 5,
+          "rect": 8,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 33
+        },
+        "draw_primitives": 33,
+        "bytes": 11961
+      }
+    },
+    {
+      "file": "note-head-harmonic-whole.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/note-head-harmonic-whole.ly",
+      "ly_sha256": "c0e10b92f399abf3e5ed006eec2bb835642ff520ba55b1e9e873c43aa96bae0b",
+      "ly_bytes": 836,
+      "urtext_tests": [
+        "w25_diamond_harmonics",
+        "w32_harmonic_dotted_whole"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "note-head-harmonic-whole.svg",
+      "svg_sha256": "d3dcf337cfb9a647e3d4e99d7107e61a26b4616bac40ee8300c634d473262cc8",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 78,
+          "line": 10,
+          "rect": 16,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 105
+        },
+        "draw_primitives": 105,
+        "bytes": 50396
+      }
+    },
+    {
+      "file": "note-head-harmonic.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/note-head-harmonic.ly",
+      "ly_sha256": "eb6816f767e66ad92a7e89164e01d266d93d28ac58b688bf761876e84c4e4168",
+      "ly_bytes": 454,
+      "urtext_tests": [
+        "gould_harmonics_diamond",
+        "w15_lp_harmonics_bowing_strings",
+        "w25_diamond_harmonics"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "note-head-harmonic.svg",
+      "svg_sha256": "a3ff9e86833fa05d76d5ad4f0793294efa4bfebebc2d882f109b156068415e0c",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 16,
+          "line": 5,
+          "rect": 5,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 27
+        },
+        "draw_primitives": 27,
+        "bytes": 10628
+      }
+    },
+    {
+      "file": "note-head-style.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/note-head-style.ly",
+      "ly_sha256": "8788f3912af9836932bee8881ad2a37d2dd3aa8ae26123563a127fd41a12d9c1",
+      "ly_bytes": 1700,
+      "urtext_tests": [
+        "w25_184_master_capstone",
+        "w25_baritone_clef",
+        "w25_diamond_harmonics",
+        "w25_full_c_clef_family",
+        "w25_mezzo_c_clef",
+        "w25_sostenuto_una_corda",
+        "w25_square_noteheads",
+        "w25_two_bar_mrep2",
+        "w27_190_master_capstone",
+        "w27_baritone_4voice_fugue",
+        "w27_bass8vb_mrep2_study",
+        "w27_piccolo_15mb_duo",
+        "w27_treble8va_mrep_etude",
+        "w27_v2b_15mb_keyboard"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "note-head-style.svg",
+      "svg_sha256": "d1c18f93c6d28aff8cd7b7768457a45651b1555db8de0e7c9bb1d025c07b743b",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 232,
+          "line": 40,
+          "rect": 141,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 24,
+          "polygon": 0,
+          "g": 437
+        },
+        "draw_primitives": 437,
+        "bytes": 156512
+      }
+    },
+    {
+      "file": "ottava-broken.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/ottava-broken.ly",
+      "ly_sha256": "5c8cade3d7e621d5d6d4bb842cf50b63d959a8a9d330b06e93043087c95bddf6",
+      "ly_bytes": 390,
+      "urtext_tests": [
+        "w14_lp_accidental_chord_2nd",
+        "w14_lp_beam_16th_isolated_stub",
+        "w14_lp_beam_concave_flat",
+        "w14_lp_beam_cross_staff_up",
+        "w14_lp_grace_before_barline",
+        "w14_lp_grand_stress_112",
+        "w14_lp_lyric_melisma_tie",
+        "w14_lp_microtonal_acc_stack",
+        "w14_lp_ottava_cross_bar",
+        "w14_lp_poly_unison_seconds",
+        "w14_lp_stem_tremolo_beams",
+        "w14_lp_tuplet_streak_courtesy"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "ottava-broken.svg",
+      "svg_sha256": "5a1bcd864c3cbb08b46a9ac29d2cf77866134d2da371e8258d9043d870ea88ff",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 20,
+          "line": 24,
+          "rect": 32,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 6,
+          "polygon": 0,
+          "g": 82
+        },
+        "draw_primitives": 82,
+        "bytes": 24164
+      }
+    },
+    {
+      "file": "pedal-bracket.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/pedal-bracket.ly",
+      "ly_sha256": "ee5f8048c1b747987cf1c2c2c6e73541eb1bc64df55b2134ee7c3e397320e822",
+      "ly_bytes": 876,
+      "urtext_tests": [
+        "w12_pedal_line_bracket",
+        "w13_pedal_change_notch"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "pedal-bracket.svg",
+      "svg_sha256": "17371c976cbff3149692bdd2b8907b090f843d672fb93428396ba27b4c407735",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 43,
+          "line": 34,
+          "rect": 51,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 4,
+          "polygon": 3,
+          "g": 135
+        },
+        "draw_primitives": 135,
+        "bytes": 38305
+      }
+    },
+    {
+      "file": "pedal-end.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/pedal-end.ly",
+      "ly_sha256": "42945d75b2ac12c86860a641c772490ba9dbb105771f93c5a66d4278333c1499",
+      "ly_bytes": 222,
+      "urtext_tests": [
+        "gould_pedal_markings",
+        "w12_pedal_line_bracket",
+        "w13_pedal_change_notch"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "pedal-end.svg",
+      "svg_sha256": "7c7262d8585e695a331d9e0d64447fd98bac433f4fc0a220d68e71e06a121492",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 3,
+          "line": 8,
+          "rect": 8,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 20
+        },
+        "draw_primitives": 20,
+        "bytes": 5388
+      }
+    },
+    {
+      "file": "pedal-ped.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/pedal-ped.ly",
+      "ly_sha256": "5b919de87521c85467e4d09c97426fb785452a487c8e9f263cf0f59d1528e62f",
+      "ly_bytes": 533,
+      "urtext_tests": [
+        "gould_pedal_markings",
+        "w12_pedal_line_bracket"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "pedal-ped.svg",
+      "svg_sha256": "b36fedc83350185a865637f87f87eedf2f13395f9577f1a8be3278fb927d98f1",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 42,
+          "line": 5,
+          "rect": 39,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 4,
+          "g": 91
+        },
+        "draw_primitives": 91,
+        "bytes": 32759
+      }
+    },
+    {
+      "file": "rehearsal-mark-align.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/rehearsal-mark-align.ly",
+      "ly_sha256": "7c82db8f1e67130d54efb5ea30f0306f9f6c345377801d031667d3b4cb98214b",
+      "ly_bytes": 493,
+      "urtext_tests": [
+        "gould_rehearsal_marks",
+        "w33_barline_double_repeat"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "rehearsal-mark-align.svg",
+      "svg_sha256": "790c159c941a8760a6333ba7d5a97c4dd385ce9ca5899ded3812327d303f8f1e",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 29,
+          "line": 5,
+          "rect": 8,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 4,
+          "polygon": 0,
+          "g": 46
+        },
+        "draw_primitives": 46,
+        "bytes": 18930
+      }
+    },
+    {
+      "file": "rehearsal-mark-letter.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/rehearsal-mark-letter.ly",
+      "ly_sha256": "894104e6065b39213881010e7985a926ec041aabb22bc3f788d0f4dc1fc65fcf",
+      "ly_bytes": 486,
+      "urtext_tests": [
+        "gould_rehearsal_marks",
+        "gould_full_parity_etude"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "rehearsal-mark-letter.svg",
+      "svg_sha256": "4093d1ea677cd1ab89bfe661e8406a22cb6f7e7bc44ff76bc51001ff1bd3fda1",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 11,
+          "line": 5,
+          "rect": 10,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 10,
+          "polygon": 0,
+          "g": 36
+        },
+        "draw_primitives": 36,
+        "bytes": 12665
+      }
+    },
+    {
+      "file": "rehearsal-mark-number.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/rehearsal-mark-number.ly",
+      "ly_sha256": "154dca852a0d180f50e185f970a3ccab2375cfb33037bc223799d7fda2f0e013",
+      "ly_bytes": 734,
+      "urtext_tests": [
+        "gould_rehearsal_marks",
+        "w15_lp_mmr_multi_bar_rests"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "rehearsal-mark-number.svg",
+      "svg_sha256": "9f9b2eb2d3bb405d9785644dbc38ada06176f433348351c005216a04d7576a68",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 8,
+          "line": 5,
+          "rect": 10,
+          "circle": 2,
+          "ellipse": 0,
+          "text": 5,
+          "polygon": 0,
+          "g": 30
+        },
+        "draw_primitives": 30,
+        "bytes": 9718
+      }
+    },
+    {
+      "file": "repeat-ds-al-coda.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/repeat-ds-al-coda.ly",
+      "ly_sha256": "115858f6f587149a2d8d09534ac58796b9c63d50a891d3378f61ce8c1c134236",
+      "ly_bytes": 585,
+      "urtext_tests": [
+        "gould_segno_coda_nav",
+        "w32_repeat_dc_coda_fine"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "repeat-ds-al-coda.svg",
+      "svg_sha256": "5d44dafb2335017d126c4ed098f5a22524182194958f56508f2fea3b31f750e7",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 29,
+          "line": 15,
+          "rect": 17,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 14,
+          "polygon": 0,
+          "g": 82
+        },
+        "draw_primitives": 75,
+        "bytes": 27882
+      }
+    },
+    {
+      "file": "repeat-percent.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/repeat-percent.ly",
+      "ly_sha256": "8bf70b365c16fb34c29d6fd9085bade9490799def22b87c719ac8b4e9111bb3e",
+      "ly_bytes": 364,
+      "urtext_tests": [
+        "w23_percent_measure_repeat",
+        "w25_two_bar_mrep2"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "repeat-percent.svg",
+      "svg_sha256": "351d63d877109cd50b4f306048f0fa2d2d9941ad30f1237e7e968cf1be30e923",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 43,
+          "line": 10,
+          "rect": 28,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 2,
+          "polygon": 7,
+          "g": 90
+        },
+        "draw_primitives": 90,
+        "bytes": 26531
+      }
+    },
+    {
+      "file": "repeat-segno-in-volta-end.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/repeat-segno-in-volta-end.ly",
+      "ly_sha256": "c359d2993f4d2830ffeb717ac04cc9af9c800de10b18c4d95b7d1c1424297848",
+      "ly_bytes": 430,
+      "urtext_tests": [
+        "w31_repeat_segno_in_volta"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "repeat-segno-in-volta-end.svg",
+      "svg_sha256": "0ef0eeeb2b6a9827858fdbd780d6f2c8ec139fa634cb845bcc5894ccdf6350e2",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 14,
+          "line": 10,
+          "rect": 16,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 18,
+          "polygon": 0,
+          "g": 66
+        },
+        "draw_primitives": 58,
+        "bytes": 19267
+      }
+    },
+    {
+      "file": "repeat-tie.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/repeat-tie.ly",
+      "ly_sha256": "1761c190f9a92cd3e12709fe9ed91853cfd4a611630bb981dfd83893724731d5",
+      "ly_bytes": 206,
+      "urtext_tests": [
+        "beethoven_moonlight",
+        "w30_lp226_articulations"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "repeat-tie.svg",
+      "svg_sha256": "9bf608fdf1620b090a0858f1909cf9e411fb1276408607c5fa798a7ddf8d5689",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 14,
+          "line": 5,
+          "rect": 4,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 24
+        },
+        "draw_primitives": 24,
+        "bytes": 9612
+      }
+    },
+    {
+      "file": "repeat-volta.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/repeat-volta.ly",
+      "ly_sha256": "294c8754674633262d26180625511f79c526516b07336bf641718914a8bc68f4",
+      "ly_bytes": 720,
+      "urtext_tests": [
+        "gould_dashed_barlines",
+        "gould_volta_repeats",
+        "lp_fermata_bar_repeat",
+        "lp_repeat_volta_open_end"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "repeat-volta.svg",
+      "svg_sha256": "91a36b1e37ff3ff4eca08223a88b0c4f32088250ccdafee8e9abf62478919d68",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 34,
+          "line": 17,
+          "rect": 22,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 4,
+          "polygon": 0,
+          "g": 74
+        },
+        "draw_primitives": 77,
+        "bytes": 20405
+      }
+    },
+    {
+      "file": "rest-note-collision.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/rest-note-collision.ly",
+      "ly_sha256": "0971b250fde574328a3246f8f5b474c7c9b86d4e38a55d54f886858289e75326",
+      "ly_bytes": 581,
+      "urtext_tests": [
+        "gould_poly_rest_dodge",
+        "lp_rest_collision_poly"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "rest-note-collision.svg",
+      "svg_sha256": "87a3c8a5f645bf3d74b9355e6ad44e5282c43c633bf188afb92eeb78e00d0f2a",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 138,
+          "line": 15,
+          "rect": 88,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 242
+        },
+        "draw_primitives": 242,
+        "bytes": 91939
+      }
+    },
+    {
+      "file": "rest-polyphonic.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/rest-polyphonic.ly",
+      "ly_sha256": "9f569bfe72b3d13e98fe449906f178d85e3737829c101993aa3d9b661880c7dd",
+      "ly_bytes": 493,
+      "urtext_tests": [
+        "w31_dot_column_rest_collision"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "rest-polyphonic.svg",
+      "svg_sha256": "6e5f0c06b821bc6b6c1eeed306895b4c043d53db893d0df6a27ea7ddc5e6fb00",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 26,
+          "line": 5,
+          "rect": 17,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 49
+        },
+        "draw_primitives": 49,
+        "bytes": 16797
+      }
+    },
+    {
+      "file": "rest.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/rest.ly",
+      "ly_sha256": "e23e07c3b41d31abda0928167578ae743f66cfefbb47c94abb30aa7bc7933461",
+      "ly_bytes": 446,
+      "urtext_tests": [
+        "rest_midpoint_44",
+        "gould_poly_rest_dodge"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "rest.svg",
+      "svg_sha256": "d5bb2d4a7d749ec6c1d229acfc08ed782a598fe9add5aa84078bb4060509c675",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 43,
+          "line": 10,
+          "rect": 7,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 2,
+          "polygon": 0,
+          "g": 62
+        },
+        "draw_primitives": 62,
+        "bytes": 30881
+      }
+    },
+    {
+      "file": "rhythmic-staff.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/rhythmic-staff.ly",
+      "ly_sha256": "7c83c70b2c0be26e70bcd8d0d10730d658283ccc0cbed4c958352c6998764b11",
+      "ly_bytes": 275,
+      "urtext_tests": [
+        "w18_laissez_vibrer_harp",
+        "w18_multipass_volta",
+        "w18_perc_1line_snare",
+        "w18_perc_5line_kit",
+        "w18_perc_tuplet_rolls",
+        "w18_rhythm_slashes_comp",
+        "w18_slash_volta_leadsheet",
+        "w18_triangle_cymbal_lv"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "rhythmic-staff.svg",
+      "svg_sha256": "cc51430cf62cb871838a304aeca702bf35017d27ccb78ffdafa38527b331a835",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 12,
+          "line": 1,
+          "rect": 8,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 22
+        },
+        "draw_primitives": 22,
+        "bytes": 7029
+      }
+    },
+    {
+      "file": "script-collision.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/script-collision.ly",
+      "ly_sha256": "a6a7507e94847729241d0fb9e916332582a0a35e490ce82851e99d6b172ebc6b",
+      "ly_bytes": 260,
+      "urtext_tests": [
+        "w31_tuplet_bracket_scripts_dir"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "script-collision.svg",
+      "svg_sha256": "9552fc9a8759adf8f9e5ce85dc82801b667d03633e617125b2abeda4e4ba7c2a",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 11,
+          "line": 5,
+          "rect": 7,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 24
+        },
+        "draw_primitives": 24,
+        "bytes": 8027
+      }
+    },
+    {
+      "file": "slur-grace.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/slur-grace.ly",
+      "ly_sha256": "b60a9544526c1f6469eec427b736255faffc02e032958c0c5e75d9c0f8464cda",
+      "ly_bytes": 282,
+      "urtext_tests": [
+        "beethoven_moonlight",
+        "petzold_minuet_g",
+        "gould_grace_notes_slur"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "slur-grace.svg",
+      "svg_sha256": "f4c98694b3c9139243bd9d47fe8c8722005ceb219eb05c519a3f11d9566486eb",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 26,
+          "line": 5,
+          "rect": 19,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 51
+        },
+        "draw_primitives": 51,
+        "bytes": 15495
+      }
+    },
+    {
+      "file": "stem-direction.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/stem-direction.ly",
+      "ly_sha256": "c3323a5d89ff3bcdeaca6d43da17f10bbfba684cb590d7913c0c05582ebf77be",
+      "ly_bytes": 302,
+      "urtext_tests": [
+        "gould_flags_artic_slur",
+        "w14_lp_poly_unison_seconds"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "stem-direction.svg",
+      "svg_sha256": "09465951a3572bc4dfcbfe2a75cc3e6320172e74222d397137966d6f24af1829",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 9,
+          "line": 5,
+          "rect": 7,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 1,
+          "g": 23
+        },
+        "draw_primitives": 23,
+        "bytes": 7382
+      }
+    },
+    {
+      "file": "stem-tremolo.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/stem-tremolo.ly",
+      "ly_sha256": "1b20c718dc6bcb4fa8e1cbc479102ae6ea2a53f6606ddfeb86686ac876bd15a8",
+      "ly_bytes": 1429,
+      "urtext_tests": [
+        "w14_lp_stem_tremolo_beams",
+        "gould_tremolo_slashes",
+        "lp_tremolo_chord_variety"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "stem-tremolo.svg",
+      "svg_sha256": "cd824dc90ff334bfc8d7494e43a56c547c7161f8aec23f0a65fa9b2a084b0ba8",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 57,
+          "line": 10,
+          "rect": 76,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 8,
+          "polygon": 96,
+          "g": 247
+        },
+        "draw_primitives": 247,
+        "bytes": 71487
+      }
+    },
+    {
+      "file": "system-start-bracket.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/system-start-bracket.ly",
+      "ly_sha256": "41a34eff709bab710733be5faf24f05a03dc359ae23408755cb5e3b972e638ec",
+      "ly_bytes": 319,
+      "urtext_tests": [
+        "violin_bassoon_duo",
+        "w20_166score_orch_capstone",
+        "w20_brass_quartet_fanfare",
+        "w20_orch_perc_trio",
+        "w20_piano_trio_3staff",
+        "w20_quartet_repeats_volta",
+        "w20_satb_choral_open",
+        "w20_string_quartet_haydn",
+        "w20_woodwind_quartet_4staff",
+        "w23_176score_master_capstone",
+        "w23_bach_4voice_fugue_v2b",
+        "w23_contrabass_8vb",
+        "w23_ottava_15ma_15mb",
+        "w23_percent_measure_repeat",
+        "w23_piano_trio_groups",
+        "w23_piccolo_treble8va",
+        "w23_quartet_subbracket",
+        "w23_soprano_c_clef",
+        "w23_wavy_glissando"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "system-start-bracket.svg",
+      "svg_sha256": "e6267ba91c5566f906eb41bced7364d17149b2e12ba1d079d6fbb78ca31deae4",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 12,
+          "line": 15,
+          "rect": 17,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 45
+        },
+        "draw_primitives": 45,
+        "bytes": 12992
+      }
+    },
+    {
+      "file": "tie-chord.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/tie-chord.ly",
+      "ly_sha256": "e546892e91b0c94cc32aad91fb79bc83a8aa689750426cf4d968d35fce991c2a",
+      "ly_bytes": 1837,
+      "urtext_tests": [
+        "lp_tie_chord_dense",
+        "gould_ties_chords_barline"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "tie-chord.svg",
+      "svg_sha256": "623d3f5aa816d3ac055d6bbf1b0b9b68e18ea03c4896394f6cb10de9126c864b",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 518,
+          "line": 40,
+          "rect": 149,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 8,
+          "polygon": 0,
+          "g": 715
+        },
+        "draw_primitives": 715,
+        "bytes": 253312
+      }
+    },
+    {
+      "file": "time-signature-c.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/time-signature-c.ly",
+      "ly_sha256": "32b3755d7c581ed7b65bb0fc255e3a0546df22e4656a589ce350b521018d835e",
+      "ly_bytes": 927,
+      "urtext_tests": [
+        "lp_time_sig_common_cut"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "time-signature-c.svg",
+      "svg_sha256": "6b568ba163e989eb3af6d5e453e8458b34cc28a6739bddba652ed6536eb3214d",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 20,
+          "line": 9,
+          "rect": 9,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 12,
+          "polygon": 0,
+          "g": 48
+        },
+        "draw_primitives": 50,
+        "bytes": 18127
+      }
+    },
+    {
+      "file": "time-signature-midmeasure.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/time-signature-midmeasure.ly",
+      "ly_sha256": "474c946d7a5dc04d97f727433f1d8d0404779be0054c01a866c17eba9c24dbc5",
+      "ly_bytes": 1555,
+      "urtext_tests": [
+        "gould_midbar_timesig",
+        "lp_time_sig_common_cut"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "time-signature-midmeasure.svg",
+      "svg_sha256": "dab8f0f53e4bad14991d2577a369b63691990bb46fb54782fae6ebda33905b96",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 70,
+          "line": 10,
+          "rect": 55,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 23,
+          "polygon": 2,
+          "g": 160
+        },
+        "draw_primitives": 160,
+        "bytes": 46962
+      }
+    },
+    {
+      "file": "trill-spanner-auto-stop.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/trill-spanner-auto-stop.ly",
+      "ly_sha256": "f71f7f2686e5d5b33a84ec70e3cebff8d32da88ed02aad409d012ae4e74118b9",
+      "ly_bytes": 331,
+      "urtext_tests": [
+        "w33_trill_spanner_consecutive",
+        "w34_tremolo_tuplet_trill",
+        "lp_ornament_chain"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "trill-spanner-auto-stop.svg",
+      "svg_sha256": "8cc914d9a596f7b4f51cfb3a2554354308680bbe56cff185e3432cc0dffb507f",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 48,
+          "line": 5,
+          "rect": 5,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 61
+        },
+        "draw_primitives": 59,
+        "bytes": 24170
+      }
+    },
+    {
+      "file": "trill-spanner.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/trill-spanner.ly",
+      "ly_sha256": "a80191a29119bdab143c7124f492bb733212a47005b9c3501bed90ef4ff329bd",
+      "ly_bytes": 248,
+      "urtext_tests": [
+        "w12_96score_milestone",
+        "w12_combined_spanners",
+        "w12_cresc_dim_spanner",
+        "w12_nonrolled_bracket",
+        "w12_pedal_line_bracket",
+        "w12_trill_spanner"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "trill-spanner.svg",
+      "svg_sha256": "622a6e51d8a97722a8ea4a472b06f059d01c26c8f45394f4ba7fa197202c7b62",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 8,
+          "line": 5,
+          "rect": 3,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 18
+        },
+        "draw_primitives": 17,
+        "bytes": 6830
+      }
+    },
+    {
+      "file": "tuplet-bracket-avoid-scripts.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/tuplet-bracket-avoid-scripts.ly",
+      "ly_sha256": "980314ad6b649dda9e65abb279b4e91eb3fa378272fca8622303d6a7c25181c5",
+      "ly_bytes": 154,
+      "urtext_tests": [
+        "w31_tuplet_bracket_scripts_dir",
+        "lp_tuplet_bracket_mixed",
+        "lp_extreme_tuplet_grace_mix"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "tuplet-bracket-avoid-scripts.svg",
+      "svg_sha256": "caba29ca65bec2928ea3463fb002edb638e541b875109476bd72a19829d979fb",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 9,
+          "line": 9,
+          "rect": 3,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 2,
+          "polygon": 0,
+          "g": 23
+        },
+        "draw_primitives": 23,
+        "bytes": 8136
+      }
+    },
+    {
+      "file": "tuplet-bracket-direction.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/tuplet-bracket-direction.ly",
+      "ly_sha256": "9c28c6f0d882b9b0d550e49dfbe2f4a919c258417fdb699d0f641b1a8daf8be6",
+      "ly_bytes": 409,
+      "urtext_tests": [
+        "w31_tuplet_bracket_scripts_dir",
+        "lp_tuplet_bracket_mixed",
+        "slanted_triplet_slur"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "tuplet-bracket-direction.svg",
+      "svg_sha256": "dd678d34fdd753775bd198bf0c8a1eb966bd9f4eb0fc6d5feaea68b48d125593",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 29,
+          "line": 41,
+          "rect": 28,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 10,
+          "polygon": 0,
+          "g": 108
+        },
+        "draw_primitives": 108,
+        "bytes": 33926
+      }
+    },
+    {
+      "file": "tuplet-nest.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/tuplet-nest.ly",
+      "ly_sha256": "caa2bb81ac9a748523015f78127da0dd7ec46053994a7b5c0d973a2dc9d34f85",
+      "ly_bytes": 649,
+      "urtext_tests": [
+        "w29_ch10_nested_tuplets",
+        "w29_ch14_harp_reflow_enh",
+        "w29_ch19_divisi_transpose",
+        "w29_ch20_time_bracket_vs"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "tuplet-nest.svg",
+      "svg_sha256": "16b566c20e9d7a67fbf6fc57787724810a530251b5db9d10f2e25d0e3388ca38",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 36,
+          "line": 37,
+          "rect": 32,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 15,
+          "polygon": 6,
+          "g": 126
+        },
+        "draw_primitives": 126,
+        "bytes": 39150
+      }
+    },
+    {
+      "file": "volta-multi-staff.ly",
+      "upstream_url": "https://raw.githubusercontent.com/lilypond/lilypond/a637a269968247fd4874bc96d160c5002adeaf67/input/regression/volta-multi-staff.ly",
+      "ly_sha256": "61378d4f70fa142b7f2d34c3ab70a620d26ab5bfc7af52b9c3d189c9d98d1c68",
+      "ly_bytes": 355,
+      "urtext_tests": [
+        "w20_quartet_repeats_volta",
+        "gould_volta_repeats"
+      ],
+      "compile_ok": true,
+      "lilypond_returncode": 0,
+      "svg_file": "volta-multi-staff.svg",
+      "svg_sha256": "898b1b0add1bed057e93df744334b6136f7849f2b131cfdb131663b264d9b3b5",
+      "svg_metrics": {
+        "viewBox": "0.0000 -0.0000 119.5016 169.0094",
+        "viewBox_width": 119.5,
+        "viewBox_height": 169.01,
+        "aspect_ratio": 0.7071,
+        "primitives": {
+          "path": 36,
+          "line": 26,
+          "rect": 28,
+          "circle": 0,
+          "ellipse": 0,
+          "text": 1,
+          "polygon": 0,
+          "g": 91
+        },
+        "draw_primitives": 91,
+        "bytes": 26691
+      }
+    }
+  ]
+}

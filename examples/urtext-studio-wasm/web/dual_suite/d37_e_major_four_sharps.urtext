@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: E Major Four-Sharp Arpeggio
+tempo: 112
+time: 4/4
+key: E
+clef: treble
+V1:
+E4:4 G#4:4 B4:4 E5:4 | D#5:4 B4:4 G#4:4 E4:4 ||

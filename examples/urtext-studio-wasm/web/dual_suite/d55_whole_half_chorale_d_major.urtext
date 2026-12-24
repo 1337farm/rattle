@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: Whole & Half Note Chorale (D Major)
+tempo: 68
+time: 4/4
+key: D
+clef: treble
+V1:
+@pp D4:1 | F#4:2 A4:2 ||

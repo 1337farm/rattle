@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: Baritone Clef Staccato March
+tempo: 116
+time: 4/4
+key: F
+clef: baritone
+V1:
+F3:4!stac A3:4!stac C4:4!stac F3:4!stac | Bb3:4!stac G3:4!stac C3:2!stac ||

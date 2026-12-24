@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: Bass Chromatic Walking Line
+tempo: 120
+time: 4/4
+key: C
+clef: bass
+V1:
+C3:4 C#3:4 D3:4 Eb3:4 | E3:4 F3:4 F#3:4 G3:4 ||

@@ -896,6 +896,464 @@
     canRedo() { return this._redo.length > 0; }
   }
 
+
+  // ── LilyPond (.ly) native importer ──────────────────────────────────────
+  function _lyStripComments(text) {
+    // Strip %{ ... %} block comments and % line comments while preserving newlines
+    let out = '';
+    let i = 0;
+    const n = text.length;
+    while (i < n) {
+      if (text[i] === '%' && text[i + 1] === '{') {
+        i += 2;
+        while (i < n && !(text[i] === '%' && text[i + 1] === '}')) {
+          if (text[i] === '\n') out += '\n';
+          i++;
+        }
+        i += 2;
+      } else if (text[i] === '%') {
+        while (i < n && text[i] !== '\n') i++;
+      } else {
+        out += text[i++];
+      }
+    }
+    return out;
+  }
+
+  function _lyMatchBrace(str, openIdx) {
+    let depth = 0;
+    let inStr = false;
+    for (let i = openIdx; i < str.length; i++) {
+      const ch = str[i];
+      if (ch === '\\' && inStr) { i++; continue; }
+      if (ch === '"') { inStr = !inStr; continue; }
+      if (inStr) continue;
+      if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth === 0) return i;
+      }
+    }
+    return -1;
+  }
+
+  function _lyPitchToParts(tok) {
+    // Supports Dutch/English LilyPond pitches: c, cis, des, ces, fis, bes, ees, as, cisis, ceses
+    const m = /^([a-g])(isis|eses|is|es|ss|ff|s|f)?([',]*)([!?]*)$/.exec(tok);
+    if (!m) return null;
+    const letter = m[1].toUpperCase();
+    const accRaw = m[2] || '';
+    const octMarks = m[3] || '';
+    let acc = '';
+    if (accRaw === 'is' || accRaw === 's') acc = '#';
+    else if (accRaw === 'es' || accRaw === 'f') acc = 'b';
+    else if (accRaw === 'isis' || accRaw === 'ss') acc = '##';
+    else if (accRaw === 'eses' || accRaw === 'ff') acc = 'bb';
+    let octShift = 0;
+    for (const c of octMarks) octShift += c === "'" ? 1 : -1;
+    const diatonicMap = { C: 0, D: 1, E: 2, F: 3, G: 4, A: 5, B: 6 };
+    return { letter, acc, octShift, step: diatonicMap[letter], hasMarks: octMarks.length > 0 };
+  }
+
+  function _lyResolveOctave(parts, relState) {
+    if (!relState) {
+      return Math.max(1, Math.min(7, 3 + parts.octShift));
+    }
+    // LilyPond \relative rule: pick octave minimizing diatonic step distance (<= 3)
+    const prevAbs = relState.oct * 7 + relState.step;
+    let bestOct = relState.oct;
+    let bestDiff = 999;
+    for (let o = 0; o <= 9; o++) {
+      const d = Math.abs((o * 7 + parts.step) - prevAbs);
+      if (d < bestDiff) { bestDiff = d; bestOct = o; }
+    }
+    const oct = Math.max(1, Math.min(7, bestOct + parts.octShift));
+    relState.oct = oct;
+    relState.step = parts.step;
+    return oct;
+  }
+
+  function _lyNormClef(raw) {
+    const c = (raw || '').replace(/['"]/g, '').toLowerCase();
+    if (c === 'bass' || c === 'f') return 'bass';
+    if (c === 'alto' || c === 'c') return 'alto';
+    if (c === 'tenor') return 'tenor';
+    if (c === 'mezzosoprano' || c === 'mezzo') return 'mezzo';
+    if (c === 'baritone') return 'baritone';
+    if (c === 'percussion') return 'percussion';
+    return 'treble';
+  }
+
+  function _lyNormKey(pitchTok, modeTok) {
+    const p = _lyPitchToParts(pitchTok);
+    if (!p) return 'C';
+    const isMinor = (modeTok || '').toLowerCase().includes('minor');
+    const name = p.letter + p.acc;
+    return isMinor ? `${name}m` : name;
+  }
+
+  function _lyCleanDur(durRaw) {
+    if (!durRaw) return null;
+    if (durRaw === '\\breve' || durRaw === 'breve') return '1';
+    if (durRaw === '\\longa' || durRaw === 'longa') return '1';
+    const m = /^(64|32|16|8|4|2|1)(\.{0,2})/.exec(durRaw);
+    return m ? (m[1] + m[2]) : null;
+  }
+
+  function _lyExtractStaffBlocks(clean) {
+    // Prefer explicit \new Staff ... { ... } blocks if present
+    const blocks = [];
+    const re = /\\new\s+(?:Staff|RhythmicStaff|TabStaff|GregorianTranscriptionStaff|MensuralStaff)(?:\s*=\s*"([^"]*)")?(?:\s*\\with\s*\{[^{}]*\})?/g;
+    let m;
+    while ((m = re.exec(clean)) !== null) {
+      let idx = m.index + m[0].length;
+      while (idx < clean.length && /\s/.test(clean[idx])) idx++;
+      // Allow \relative <pitch>? before {
+      let relRef = null;
+      const relMatch = /^\\relative(?:\s+([a-g](?:isis|eses|is|es|s|f)?[',]*))?\s*/.exec(clean.slice(idx));
+      if (relMatch) {
+        relRef = relMatch[1] || 'c';
+        idx += relMatch[0].length;
+      }
+      if (clean[idx] === '{') {
+        const end = _lyMatchBrace(clean, idx);
+        if (end > idx) {
+          blocks.push({ name: m[1] || `Part ${blocks.length + 1}`, body: clean.slice(idx + 1, end), relRef });
+          re.lastIndex = end + 1;
+        }
+      } else if (clean[idx] === '<' && clean[idx + 1] === '<') {
+        let depth = 1;
+        let j = idx + 2;
+        while (j < clean.length - 1 && depth > 0) {
+          if (clean[j] === '<' && clean[j + 1] === '<') { depth++; j += 2; continue; }
+          if (clean[j] === '>' && clean[j + 1] === '>') { depth--; if (depth === 0) break; j += 2; continue; }
+          j++;
+        }
+        if (depth === 0) {
+          blocks.push({ name: m[1] || `Part ${blocks.length + 1}`, body: clean.slice(idx + 2, j), relRef });
+          re.lastIndex = j + 2;
+        }
+      }
+    }
+    if (blocks.length > 0) return blocks;
+
+    // Fallback: look for \relative <ref>? { ... } or top-level music { ... }
+    const skipKw = /\\(header|layout|midi|paper|with|context|lyricmode|lyrics|addlyrics|figuremode|figures|drummode|drums)\s*$/;
+    let searchIdx = 0;
+    while (searchIdx < clean.length) {
+      const bIdx = clean.indexOf('{', searchIdx);
+      if (bIdx === -1) break;
+      const prefix = clean.slice(Math.max(0, bIdx - 48), bIdx);
+      const end = _lyMatchBrace(clean, bIdx);
+      if (end === -1) break;
+      if (!skipKw.test(prefix)) {
+        const relMatch = /\\relative(?:\s+([a-g](?:isis|eses|is|es|s|f)?[',]*))?\s*$/.exec(prefix);
+        const body = clean.slice(bIdx + 1, end);
+        // Ignore pure \score wrapper if it contains inner braces with music
+        if (/\\score\s*$/.test(prefix) && body.includes('{')) {
+          searchIdx = bIdx + 1;
+          continue;
+        }
+        blocks.push({ name: 'Part 1', body, relRef: relMatch ? (relMatch[1] || 'c') : null });
+        break;
+      }
+      searchIdx = end + 1;
+    }
+    return blocks;
+  }
+
+  function _lyParseBody(body, relRef) {
+    let clef = 'treble';
+    let key = 'C';
+    let time = '4/4';
+    let tempo = null;
+    let prevDur = '4';
+    let relState = null;
+    if (relRef) {
+      const rp = _lyPitchToParts(relRef);
+      if (rp) relState = { oct: 3 + rp.octShift, step: rp.step };
+    }
+
+    const bars = [[]];
+    let noteCount = 0;
+    let restCount = 0;
+    let i = 0;
+    const n = body.length;
+
+    const pushNoteToken = (tok) => {
+      bars[bars.length - 1].push(tok);
+    };
+
+    while (i < n) {
+      const ch = body[i];
+      if (/\s/.test(ch)) { i++; continue; }
+      if (ch === '|') {
+        if (bars[bars.length - 1].length > 0) bars.push([]);
+        i++;
+        continue;
+      }
+      if (ch === '~') {
+        const curBar = bars[bars.length - 1];
+        if (curBar.length > 0 && !curBar[curBar.length - 1].endsWith('~') && curBar[curBar.length - 1] !== '(' && curBar[curBar.length - 1] !== ')') {
+          curBar[curBar.length - 1] += '~';
+        }
+        i++;
+        continue;
+      }
+      if (ch === '(') {
+        // LilyPond places '(' after the note it starts; Urtext places '(' before that note
+        const curBar = bars[bars.length - 1];
+        if (curBar.length > 0 && curBar[curBar.length - 1] !== '(' && curBar[curBar.length - 1] !== ')') {
+          const last = curBar.pop();
+          curBar.push('(');
+          curBar.push(last);
+        }
+        i++;
+        continue;
+      }
+      if (ch === ')') {
+        bars[bars.length - 1].push(')');
+        i++;
+        continue;
+      }
+      if (ch === '[' || ch === ']' || ch === '{' || ch === '}') {
+        i++;
+        continue;
+      }
+      if (ch === '"' ) {
+        i++;
+        while (i < n && body[i] !== '"') { if (body[i] === '\\') i++; i++; }
+        i++;
+        continue;
+      }
+      if (ch === '#' && body[i + 1] === '(') {
+        let depth = 1; i += 2;
+        while (i < n && depth > 0) {
+          if (body[i] === '(') depth++;
+          else if (body[i] === ')') depth--;
+          i++;
+        }
+        continue;
+      }
+      if (ch === '\\') {
+        const cm = /^\\([a-zA-Z]+)/.exec(body.slice(i));
+        if (!cm) { i++; continue; }
+        const cmd = cm[1];
+        i += cm[0].length;
+        if (cmd === 'clef') {
+          const am = /^\s+"?([a-zA-Z0-9_]+)"?/.exec(body.slice(i));
+          if (am) { clef = _lyNormClef(am[1]); i += am[0].length; }
+        } else if (cmd === 'key') {
+          const km = /^\s+([a-g][a-z]*)\s+\\(major|minor)/.exec(body.slice(i));
+          if (km) { key = _lyNormKey(km[1], km[2]); i += km[0].length; }
+        } else if (cmd === 'time') {
+          const tm = /^\s+(\d+\/\d+)/.exec(body.slice(i));
+          if (tm) { time = tm[1]; i += tm[0].length; }
+        } else if (cmd === 'tempo') {
+          const tmp = /^\s*(?:"[^"]*"\s*)?(?:\d+\.*\s*=\s*(\d+))?/.exec(body.slice(i));
+          if (tmp && tmp[1]) tempo = parseInt(tmp[1], 10);
+          if (tmp) i += tmp[0].length;
+        } else if (cmd === 'override' || cmd === 'set' || cmd === 'unset' || cmd === 'revert' || cmd === 'tweak') {
+          while (i < n && body[i] !== '\n' && body[i] !== '}') i++;
+        } else if (cmd === 'repeat') {
+          const rm2 = /^\s+(percent|volta|unfold|tremolo)\s+(\d+)\s*/.exec(body.slice(i));
+          if (rm2) {
+            const repKind = rm2[1];
+            const repN = Math.max(1, Math.min(8, parseInt(rm2[2], 10)));
+            i += rm2[0].length;
+            if (body[i] === '{') {
+              const end = _lyMatchBrace(body, i);
+              if (end > i) {
+                const sub = _lyParseBody(body.slice(i + 1, end), null);
+                const copies = (repKind === 'percent' || repKind === 'unfold') ? repN : 1;
+                for (let c = 0; c < copies; c++) {
+                  for (const sb of sub.bars) {
+                    if (bars[bars.length - 1].length > 0) bars.push([]);
+                    for (const tok of sb) bars[bars.length - 1].push(tok);
+                  }
+                  noteCount += sub.noteCount;
+                  restCount += sub.restCount;
+                }
+                i = end + 1;
+                continue;
+              }
+            }
+          }
+        } else if (cmd === 'bar' || cmd === 'mark' || cmd === 'ottava' || cmd === 'tag' || cmd === 'version') {
+          const am = /^\s*(?:"[^"]*"|#\S+|\\[a-zA-Z]+)/.exec(body.slice(i));
+          if (am) i += am[0].length;
+        } else if (cmd === 'breve' || cmd === 'longa') {
+          // ignored standalone
+        }
+        continue;
+      }
+      // Chord: <c e g>4
+      if (ch === '<' && body[i + 1] !== '<') {
+        const close = body.indexOf('>', i + 1);
+        if (close !== -1) {
+          const inner = body.slice(i + 1, close).trim().split(/\s+/).filter(Boolean);
+          const pitches = [];
+          for (const pt of inner) {
+            const pp = _lyPitchToParts(pt);
+            if (!pp) continue;
+            const oct = _lyResolveOctave(pp, relState);
+            pitches.push(`${pp.letter}${pp.acc}${oct}`);
+          }
+          i = close + 1;
+          const dm = /^(64|32|16|8|4|2|1)(\.{0,2})/.exec(body.slice(i));
+          const dur = dm ? dm[1] + dm[2] : prevDur;
+          if (dm) { prevDur = dur; i += dm[0].length; }
+          if (pitches.length > 0) {
+            pushNoteToken(`[${pitches.join(',')}]:${dur}`);
+            noteCount += pitches.length;
+          }
+          continue;
+        }
+      }
+      // Rest: r, R, s
+      const rm = /^(r|R|s)(64|32|16|8|4|2|1)?(\.{0,2})(?:\*(\d+))?(?=[\s|~()[\]{}<>\\]|$)/.exec(body.slice(i));
+      if (rm) {
+        const dur = rm[2] ? (rm[2] + (rm[3] || '')) : prevDur;
+        if (rm[2]) prevDur = dur;
+        const mult = (rm[1] === 'R' && rm[4]) ? Math.max(1, Math.min(16, parseInt(rm[4], 10))) : 1;
+        for (let mIdx = 0; mIdx < mult; mIdx++) {
+          if (rm[1] === 'R' && bars[bars.length - 1].length > 0) bars.push([]);
+          pushNoteToken(`r:${dur}`);
+          restCount++;
+        }
+        i += rm[0].length;
+        continue;
+      }
+      // Pitched note
+      const nm = /^([a-g](?:isis|eses|is|es|ss|ff|s|f)?[',]*[!?]*)(64|32|16|8|4|2|1)?(\.{0,2})/.exec(body.slice(i));
+      if (nm) {
+        const pp = _lyPitchToParts(nm[1]);
+        if (pp) {
+          const oct = _lyResolveOctave(pp, relState);
+          const dur = nm[2] ? (nm[2] + (nm[3] || '')) : prevDur;
+          if (nm[2]) prevDur = dur;
+          i += nm[0].length;
+          // Check simple LilyPond articulation suffix immediately following
+          let art = '';
+          if (body.startsWith('-.', i)) { art = '!stac'; i += 2; }
+          else if (body.startsWith('--', i)) { art = '!ten'; i += 2; }
+          else if (body.startsWith('->', i)) { art = '!acc'; i += 2; }
+          pushNoteToken(`${pp.letter}${pp.acc}${oct}:${dur}${art}`);
+          noteCount++;
+          continue;
+        }
+      }
+      i++;
+    }
+
+    const cleanBars = bars.filter(b => b.length > 0);
+    if (cleanBars.length === 0) cleanBars.push(['r:1']);
+    // Balance slur markers across bars so unmatched LilyPond phrasing slurs never fail DSL parse
+    const openStack = [];
+    for (let bi = 0; bi < cleanBars.length; bi++) {
+      for (let ti = 0; ti < cleanBars[bi].length; ti++) {
+        if (cleanBars[bi][ti] === '(') openStack.push([bi, ti]);
+        else if (cleanBars[bi][ti] === ')') {
+          if (openStack.length > 0) openStack.pop();
+          else cleanBars[bi][ti] = null;
+        }
+      }
+    }
+    for (const [bi, ti] of openStack) cleanBars[bi][ti] = null;
+    for (let bi = 0; bi < cleanBars.length; bi++) {
+      cleanBars[bi] = cleanBars[bi].filter(t => t !== null);
+    }
+    const finalBars = cleanBars.filter(b => b.length > 0); if (finalBars.length === 0) finalBars.push(['r:1']); return { clef, key, time, tempo, bars: finalBars, noteCount, restCount };
+  }
+
+  function _lyExpandVars(clean) {
+    const vars = {};
+    const vRe = /(?:^|\n)\s*([a-zA-Z][a-zA-Z0-9_]*)\s*=\s*(?:\\(?:chordmode|relative|chords)(?:\s+[a-g][a-z',]*)?\s*)?\{/g;
+    let m;
+    while ((m = vRe.exec(clean)) !== null) {
+      const name = m[1];
+      if (['title', 'composer', 'tagline', 'texidoc', 'instrumentName', 'shortInstrumentName'].includes(name)) continue;
+      const bStart = clean.indexOf('{', m.index);
+      if (bStart === -1) continue;
+      const bEnd = _lyMatchBrace(clean, bStart);
+      if (bEnd > bStart) {
+        vars[name] = clean.slice(bStart + 1, bEnd);
+        vRe.lastIndex = bEnd + 1;
+      }
+    }
+    if (Object.keys(vars).length === 0) return clean;
+    // Substitute \varname (1 pass) so \new Staff { \music } resolves cleanly
+    return clean.replace(/\\([a-zA-Z][a-zA-Z0-9_]*)(?![a-zA-Z0-9_])/g, (full, nm) => {
+      return Object.prototype.hasOwnProperty.call(vars, nm) ? `{ ${vars[nm]} }` : full;
+    });
+  }
+
+  function importLilyPondDetailed(lyText) {
+    const raw = String(lyText || '');
+    const clean = _lyExpandVars(_lyStripComments(raw));
+    const titleM = /title\s*=\s*"([^"]+)"/.exec(clean);
+    const compM = /composer\s*=\s*"([^"]+)"/.exec(clean);
+    const title = titleM ? titleM[1].trim() : 'Imported LilyPond Score';
+    const composer = compM ? compM[1].trim() : '';
+
+    const staffBlocks = _lyExtractStaffBlocks(clean);
+    const warnings = [];
+    if (/\\include\s+"/.test(clean)) {
+      warnings.push('External \\include files are not loaded in standalone import.');
+    }
+    if (staffBlocks.length === 0) {
+      warnings.push('No music block found; emitted fallback rest bar.');
+      const dsl = [`title: ${title}`, ...(composer ? [`composer: ${composer}`] : []), 'clef: treble', 'key: C', 'time: 4/4', 'V1:', 'r:1 ||'].join('\n');
+      return { dsl, staves: 1, noteCount: 0, measureCount: 1, warnings };
+    }
+
+    let parsed = staffBlocks.map(sb => ({ name: sb.name, ..._lyParseBody(sb.body, sb.relRef) }));
+    if (parsed.length > 4) {
+      warnings.push(`Truncated ${parsed.length} staves to 4 voices (V1..V4).`);
+      parsed = parsed.slice(0, 4);
+    }
+    const first = parsed[0];
+    const lines = [
+      `title: ${title}`,
+      ...(composer ? [`composer: ${composer}`] : []),
+      ...(first.tempo ? [`tempo: ${first.tempo}`] : []),
+      `time: ${first.time}`,
+      `key: ${first.key}`,
+    ];
+    if (parsed.length > 1) {
+      lines.push(`clefs: ${parsed.map(st => st.clef).join(',')}`);
+      lines.push(`parts: ${parsed.map(st => st.name).join(',')}`);
+    } else {
+      lines.push(`clef: ${first.clef}`);
+    }
+
+    let totalNotes = 0;
+    let totalRests = 0;
+    let totalMeasures = 0;
+    parsed.forEach((st, idx) => {
+      const vid = `V${idx + 1}`;
+      totalNotes += st.noteCount;
+      totalRests += st.restCount;
+      totalMeasures += st.bars.length;
+      lines.push(`${vid}:`);
+      lines.push(`${st.bars.map(b => b.join(' ')).join(' | ')} ||`);
+    });
+
+    return {
+      dsl: lines.join('\n'),
+      staves: parsed.length,
+      noteCount: totalNotes,
+      restCount: totalRests,
+      eventCount: totalNotes + totalRests,
+      measureCount: totalMeasures,
+      warnings,
+    };
+  }
+
+  function importLilyPond(lyText) {
+    return importLilyPondDetailed(lyText).dsl;
+  }
+
   const UrtextIO = {
     exportSVG,
     exportMusicXML,
@@ -904,6 +1362,8 @@
     importMusicXML,
     importMEI,
     importMIDI,
+    importLilyPond,
+    importLilyPondDetailed,
     listDslParts,
     filterDslByPart,
     editNoteTokenInDsl,

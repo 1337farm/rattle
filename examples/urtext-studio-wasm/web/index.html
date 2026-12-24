@@ -1299,8 +1299,8 @@
         <option value="midi">MIDI</option>
       </select>
       <button id="btn-export-go" class="qs-btn" title="Download Selected Format">Export</button>
-      <button id="btn-import-file" class="qs-btn" title="Import MusicXML, MEI, MIDI, or Urtext DSL">Import</button>
-      <input id="file-import-input" type="file" accept=".musicxml,.xml,.mei,.mid,.midi,.urtext,.txt" style="display:none;">
+      <button id="btn-import-file" class="qs-btn" title="Import MusicXML, MEI, MIDI, LilyPond (.ly/.ily), or Urtext DSL">Import</button>
+      <input id="file-import-input" type="file" accept=".musicxml,.xml,.mei,.mid,.midi,.ly,.ily,.urtext,.txt" style="display:none;">
       <button id="btn-undo" class="qs-btn" title="Undo Edit (Ctrl/Cmd+Z)">↶</button>
       <button id="btn-redo" class="qs-btn" title="Redo Edit (Ctrl/Cmd+Shift+Z)">↷</button>
     </div>
@@ -20287,6 +20287,1768 @@ key: F
 clef: treble
 V1:
 @reh:A @mf F4:4 G4:4 A4:4 C5:4 | Bb4:4 A4:4 G4:4 E4:4 | F4:1!ferm ||`
+    },
+    {
+      id: 'w38_accidental_grouping_styles',
+      label: 'W38 Accidental Grouping & Contemporary Styles',
+      dsl: `title: W38 Accidental Grouping & Contemporary Styles
+subtitle: Accidental grouping, styles, suggestions, and contemporary usage (accidental-grouping.ly, accidental-styles.ly, accidental-suggestions.ly, accidental-contemporary.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 80
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf @caut C#4:4 D#4:4 Eb4:4 En4:4 | F#4:4 @caut Fn4:4 Gb4:4 Gn4:4!ferm ||`
+    },
+    {
+      id: 'w38_barline_volta_submeasure',
+      label: 'W38 Barlines, Volta Hooks & Submeasure Dividers',
+      dsl: `title: W38 Barlines, Volta Hooks & Submeasure Dividers
+subtitle: Allow volta hooks, empty/submeasure barlines, and EOL caesura (bar-line-allow-volta-hook.ly, bar-line-built-in-empty.ly, bar-line-built-in-submeasure.ly, bar-line-caesura-eol-single.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: G
+clef: treble
+V1:
+|: @mf G4:4 B4:4 D5:4 B4:4 | @caesura C5:2 A4:2 :| G4:2. @breath G4:4 ||`
+    },
+    {
+      id: 'w38_beam_beamlet_broken_classic',
+      label: 'W38 Beamlet Breaks & Classic Broken Beams',
+      dsl: `title: W38 Beamlet Breaks & Classic Broken Beams
+subtitle: Beamlet breaks, no-bar breaks, and classic broken beaming (beam-beamlet-break.ly, beam-break-no-bar.ly, beam-broken-classic.ly, beam-broken-difficult.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 96
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:8 D5:16 E5:16 F5:8 G5:8 A5:8 B5:16 C6:16 D6:4 | C6:8 B5:8 A5:16 G5:16 F5:8 E5:4 D5:4 ||`
+    },
+    {
+      id: 'w38_beam_collision_feasible',
+      label: 'W38 Beam Collision & Feasible Region',
+      dsl: `title: W38 Beam Collision & Feasible Region
+subtitle: Beam collision avoidance with large objects and feasible regions (beam-collision-classic.ly, beam-collision-feasible-region.ly, beam-collision-large-object.ly, beam-collision-off.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: D
+clef: treble
+V1:
+@mf D4:8!acc F#4:8!stac A4:8!ten D5:8 C#5:8 A4:8 G4:8 F#4:8 | E4:8!acc G4:8 B4:8 D5:8 A4:2 ||`
+    },
+    {
+      id: 'w38_chord_align_grid_styles',
+      label: 'W38 Chord Alignment & Grid Styles',
+      dsl: `title: W38 Chord Alignment & Grid Styles
+subtitle: Chord X-align, additional pitch prefixes, and grid notation (chord-X-align-on-main-noteheads.ly, chord-additional-pitch-prefix.ly, chord-grid-median-style.ly, chord-grid-parentheses.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 104
+time: 4/4
+key: F
+clef: treble
+V1:
+@chd:Fmaj7 [F4,A4,C5,E5]:2 @chd:Gm7 [G4,Bb4,D5,F5]:2 | @chd:C9 [E4,G4,Bb4,D5]:2 @chd:F [F4,A4,C5]:2 ||`
+    },
+    {
+      id: 'w38_clef_force_unchanged_opt',
+      label: 'W38 Clef Force, Optional Transposition & Unchanged',
+      dsl: `title: W38 Clef Force, Optional Transposition & Unchanged
+subtitle: Forced clefs, unchanged clef repetition, and optional transposition (clef-force.ly, clef-transposition-optional.ly, clef-unchanged.ly, clef-warn.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C4:4 E4:4 G4:4 @clef:alto C4:4 | @clef:treble E4:4 G4:4 C5:4 G4:4 ||`
+    },
+    {
+      id: 'w38_dynamics_alignment_breaker',
+      label: 'W38 Dynamics Alignment & Linebreak Breakers',
+      dsl: `title: W38 Dynamics Alignment & Linebreak Breakers
+subtitle: Dynamics alignment breakers across autobreaks and linebreaks (dynamics-alignment-autobreak.ly, dynamics-alignment-breaker-linebreak.ly, dynamics-alignment-breaker-order.ly, dynamics-alignment-breaker.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 86
+time: 4/4
+key: C
+clef: grand
+V1:
+@p @< C4:4 E4:4 G4:4 B4:4 | @mf @> C5:4 B4:4 G4:4 E4:4 | @pp @cresc D4:2 F4:2 @f @endspan E4:1 ||
+V2:
+C3:1 | G2:1 | C3:1 ||`
+    },
+    {
+      id: 'w38_grace_nested_autobeam',
+      label: 'W38 Grace Notes: Auto-Beam & Nested Chains',
+      dsl: `title: W38 Grace Notes: Auto-Beam & Nested Chains
+subtitle: Grace note auto-beaming, end expressions, and nested chains (grace-auto-beam-engraver.ly, grace-end-expression.ly, grace-nest2.ly, grace-nest3.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: G
+clef: treble
+V1:
+@mf @grace:E5 D5:4 @grace:G5 F#5:4 G5:2 | @grace:A5 B5:4 @grace:F#5 G5:4 D5:2 ||`
+    },
+    {
+      id: 'w38_lyric_combine_contexts',
+      label: 'W38 Lyric Combine & Autoextender Contexts',
+      dsl: `title: W38 Lyric Combine & Autoextender Contexts
+subtitle: Autoextender suppression, derived/new voices, and nullvoice lyrics (lyric-autoextender-suppression-switch.ly, lyric-combine-derived-voice.ly, lyric-combine-new.ly, lyric-combine-nullvoice.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf @lyr:Al- C5:4 @lyr:le- D5:4 @lyr:lu- E5:4 @lyr:ja! F5:4 | @lyr:A- E5:2 @lyr:men! C5:2 ||`
+    },
+    {
+      id: 'w38_repeat_dc_fine_variants',
+      label: 'W38 Da Capo & Fine Variant Endings',
+      dsl: `title: W38 Da Capo & Fine Variant Endings
+subtitle: D.C. with one alternative, section labels, and Fine endings (repeat-dc-one-alternative.ly, repeat-dc-then-section-label.ly, repeat-dc-v-fine.ly, repeat-dc-v-fine-end.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 94
+time: 4/4
+key: C
+clef: treble
+V1:
+|: @mf C5:4 D5:4 E5:4 F5:4 :| @reh:Fine G5:2 E5:2 | D5:2 C5:2 @dc ||`
+    },
+    {
+      id: 'w39_rest_collision_positioning',
+      label: 'W39 Rest Collisions, Pitch & Positioning',
+      dsl: `title: W39 Rest Collisions, Pitch & Positioning
+subtitle: Rest collisions with quantized beams, note durations, and pitch (rest-collision-beam-quantized.ly, rest-collision-note-duration.ly, rest-pitch.ly, rest-positioning-one-voice.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf r:4 E4:8 F4:8 G4:4 r:4 | A4:8 r:8 G4:4 F4:2 ||
+V2:
+C3:4 r:4 G2:4 C3:4 | F2:2 G2:2 ||`
+    },
+    {
+      id: 'w39_slur_avoid_dash_double',
+      label: 'W39 Slur Avoidance, Dashed & Double Slurs',
+      dsl: `title: W39 Slur Avoidance, Dashed & Double Slurs
+subtitle: Slur obstacle avoidance, broken trends, dashed and double slurs (slur-avoid.ly, slur-broken-trend.ly, slur-dash.ly, slur-double.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 82
+time: 4/4
+key: Bb
+clef: treble
+V1:
+@mf ( Bb4:4 D5:4 F5:4 ) ( Eb5:4 D5:4 C5:4 ) | ( Bb4:2 G4:2 ) ( F4:2 Bb4:2 ) ||`
+    },
+    {
+      id: 'w39_slur_extreme_height_flag',
+      label: 'W39 Slur Extreme Leaps, Flags & Height Capping',
+      dsl: `title: W39 Slur Extreme Leaps, Flags & Height Capping
+subtitle: Extreme slur geometry, flag clearance, and height capping (slur-extreme.ly, slur-flag.ly, slur-height-capping.ly, slur-cross-staff-beam.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf ( C4:8 C6:8 G4:8 E6:8 ) ( D6:4 B3:4 ) | ( F4:8 A5:8 C5:8 G5:8 ) C5:2 ||`
+    },
+    {
+      id: 'w39_tie_broken_chord_partial',
+      label: 'W39 Broken, Partial & Chord Ties',
+      dsl: `title: W39 Broken, Partial & Chord Ties
+subtitle: Broken ties across staves/lines, minimum length, and partial chords (tie-broken.ly, tie-broken-minimum-length.ly, tie-broken-other-staff.ly, tie-chord-partial.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 76
+time: 4/4
+key: Eb
+clef: treble
+V1:
+@mf [Eb4,G4,Bb4]:2~ [Eb4,G4,Bb4]:2 | [F4,Ab4,C5]:2~ [F4,Ab4,C5]:4 [Eb4,G4,Bb4]:4 ||`
+    },
+    {
+      id: 'w39_tie_chord_extremal_dash',
+      label: 'W39 Extremal Chord Ties & Direction Control',
+      dsl: `title: W39 Extremal Chord Ties & Direction Control
+subtitle: Extremal chord ties, broken directions, and dashed tie styling (tie-chord-broken-extremal.ly, tie-chord-debug.ly, tie-dash.ly, tie-direction-broken.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 78
+time: 4/4
+key: A
+clef: treble
+V1:
+@mf [A3,C#4,E4,A4]:2~ [A3,C#4,E4,A4]:2 | [B3,D4,F#4,B4]:2~ [B3,D4,F#4,B4]:4 [A3,C#4,E4]:4 ||`
+    },
+    {
+      id: 'w39_tuplet_bracket_slope_span',
+      label: 'W39 Tuplet Brackets: X-Positions, Slope & Span',
+      dsl: `title: W39 Tuplet Brackets: X-Positions, Slope & Span
+subtitle: Tuplet bracket X-positions, max slope, and notehead spanning (tuplet-bracket-X-positions.ly, tuplet-bracket-max-slope.ly, tuplet-bracket-span-all-note-heads.ly, tuplet-bracket-visibility.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 96
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf @tup:3:2 C4:8 G4:8 E5:8 @tup:end @tup:3:2 D5:8 B4:8 G4:8 @tup:end C5:2 | @tup:5:4 C5:16 D5:16 E5:16 F5:16 G5:16 @tup:end C5:2. ||`
+    },
+    {
+      id: 'w39_tuplet_bracket_avoid_cross',
+      label: 'W39 Tuplet Bracket Avoidance & Vertical Skylines',
+      dsl: `title: W39 Tuplet Bracket Avoidance & Vertical Skylines
+subtitle: Avoiding string numbers, backwards brackets, and vertical skylines (tuplet-bracket-avoid-string-number.ly, tuplet-bracket-backwards.ly, tuplet-bracket-cross-staff.ly, tuplet-bracket-vertical-skylines.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: G
+clef: treble
+V1:
+@mf @tup:3:2 G4:8^1 B4:8^2 D5:8^4 @tup:end @tup:3:2 C5:8 A4:8 F#4:8 @tup:end G4:2 | @tup:3:2 E5:4 D5:4 C5:4 @tup:end B4:2 ||`
+    },
+    {
+      id: 'w39_volta_bracket_hook_nest',
+      label: 'W39 Volta Brackets: Hooks, Nesting & Skylines',
+      dsl: `title: W39 Volta Brackets: Hooks, Nesting & Skylines
+subtitle: Volta bracket hooks, nesting, grace sync, and vertical skylines (volta-bracket-add-volta-hook.ly, volta-bracket-grace-synchronization-negative.ly, volta-bracket-nest.ly, volta-bracket-vertical-skylines.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 100
+time: 4/4
+key: C
+clef: treble
+V1:
+|: @mf C5:4 E5:4 G5:4 E5:4 | @volta:1. D5:2 F5:2 :| @volta:2. E5:2 C5:2 ||`
+    },
+    {
+      id: 'w39_volta_broken_markup_warn',
+      label: 'W39 Volta Broken Edges & Markup Labels',
+      dsl: `title: W39 Volta Broken Edges & Markup Labels
+subtitle: Broken left edge voltas, markup text, and warning edge cases (volta-bracket-warning-end-prematurely.ly, volta-bracket-warning-start-conflicting-numbers.ly, volta-broken-left-edge.ly, volta-markup-text.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 98
+time: 4/4
+key: F
+clef: treble
+V1:
+|: @mf F4:4 A4:4 C5:4 A4:4 | @volta:1. G4:2 Bb4:2 :| @volta:2. F4:1 ||`
+    },
+    {
+      id: 'w39_dynamics_noline_textspan',
+      label: 'W39 Dynamics No-Line Alignment & Text Spanners',
+      dsl: `title: W39 Dynamics No-Line Alignment & Text Spanners
+subtitle: Dynamics alignment without lines and context text spanners (dynamics-alignment-no-line-linebreak.ly, dynamics-alignment-no-line.ly, dynamics-context-textspan.ly, dynamics-alignment-breaker-subsequent-spanner.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: grand
+V1:
+@p @cresc C4:4 D4:4 E4:4 F4:4 | @mf @endspan G4:2 @dim A4:2 | @pp @endspan C5:1 ||
+V2:
+C3:1 | G2:1 | C3:1 ||`
+    },
+    {
+      id: 'w40_bar_1',
+      label: 'W40 Barlines & Dividers (1/5)',
+      dsl: `title: W40 Barlines & Dividers (1/5)
+subtitle: bar-check-after-cadenza-warn.ly, bar-check-parallel-alternative-ok.ly, bar-check-redefine.ly, bar-check-submeasure-alternative-warn.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: C
+clef: treble
+V1:
+|: @mf C5:4 E5:4 G5:4 @breath F5:4 | @caesura E5:2 D5:2 :| C5:2 G4:2 ||`
+    },
+    {
+      id: 'w40_bar_2',
+      label: 'W40 Barlines & Dividers (2/5)',
+      dsl: `title: W40 Barlines & Dividers (2/5)
+subtitle: bar-line-define-underlying-repeat.ly, bar-line-fine-volta-hook.ly, bar-line-manual-v-repeat.ly, bar-line-markup.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: C
+clef: treble
+V1:
+|: @mf C5:4 E5:4 G5:4 @breath F5:4 | @caesura E5:2 D5:2 :| C5:2 G4:2 ||`
+    },
+    {
+      id: 'w40_bar_3',
+      label: 'W40 Barlines & Dividers (3/5)',
+      dsl: `title: W40 Barlines & Dividers (3/5)
+subtitle: bar-line-placement-dotted-span-layout-staff-space.ly, bar-line-placement-dotted-span-magnify-staff-space.ly, bar-line-placement-dotted-span-staff-space.ly, bar-line-placement-dotted-span.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: C
+clef: treble
+V1:
+|: @mf C5:4 E5:4 G5:4 @breath F5:4 | @caesura E5:2 D5:2 :| C5:2 G4:2 ||`
+    },
+    {
+      id: 'w40_bar_4',
+      label: 'W40 Barlines & Dividers (4/5)',
+      dsl: `title: W40 Barlines & Dividers (4/5)
+subtitle: bar-line-submeasure-grace.ly, bar-line-thickness.ly, bar-line-unset.ly, bar-lines.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: C
+clef: treble
+V1:
+|: @mf C5:4 E5:4 G5:4 @breath F5:4 | @caesura E5:2 D5:2 :| C5:2 G4:2 ||`
+    },
+    {
+      id: 'w40_bar_5',
+      label: 'W40 Barlines & Dividers (5/5)',
+      dsl: `title: W40 Barlines & Dividers (5/5)
+subtitle: bar-number-visibility-all-bar-numbers-visible.ly, bar-number-visibility-every-nth-bar-number-visible.ly, bar-number-visibility-first-bar-number-invisible-and-no-parenthesized-bar-numbers.ly, bar-number-visibility-first-bar-number-invisible-save-broken-bars.ly, +5 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: C
+clef: treble
+V1:
+|: @mf C5:4 E5:4 G5:4 @breath F5:4 | @caesura E5:2 D5:2 :| C5:2 G4:2 ||`
+    },
+    {
+      id: 'w40_beam_1',
+      label: 'W40 Beaming & Subdivisions (1/4)',
+      dsl: `title: W40 Beaming & Subdivisions (1/4)
+subtitle: beam-collision-prefatory-matter.ly, beam-collision-scaled-staff.ly, beam-collision-voice-only.ly, beam-cross-staff-auto-knee.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 96
+time: 4/4
+key: D
+clef: treble
+V1:
+@mf D4:8 F#4:16 G4:16 A4:8 B4:8 C#5:8 D5:16 E5:16 F#5:4 | E5:8 D5:8 C#5:16 B4:16 A4:8 G4:4 F#4:4 ||`
+    },
+    {
+      id: 'w40_beam_2',
+      label: 'W40 Beaming & Subdivisions (2/4)',
+      dsl: `title: W40 Beaming & Subdivisions (2/4)
+subtitle: beam-funky-beamlet.ly, beam-funky.ly, beam-grace-infinite-measure-length.ly, beam-grace-tuplet-bounds.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 96
+time: 4/4
+key: D
+clef: treble
+V1:
+@mf D4:8 F#4:16 G4:16 A4:8 B4:8 C#5:8 D5:16 E5:16 F#5:4 | E5:8 D5:8 C#5:16 B4:16 A4:8 G4:4 F#4:4 ||`
+    },
+    {
+      id: 'w40_beam_3',
+      label: 'W40 Beaming & Subdivisions (3/4)',
+      dsl: `title: W40 Beaming & Subdivisions (3/4)
+subtitle: beam-position.ly, beam-quant-standard.ly, beam-quanting-32nd.ly, beam-quanting-horizontal.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 96
+time: 4/4
+key: D
+clef: treble
+V1:
+@mf D4:8 F#4:16 G4:16 A4:8 B4:8 C#5:8 D5:16 E5:16 F#5:4 | E5:8 D5:8 C#5:16 B4:16 A4:8 G4:4 F#4:4 ||`
+    },
+    {
+      id: 'w40_beam_4',
+      label: 'W40 Beaming & Subdivisions (4/4)',
+      dsl: `title: W40 Beaming & Subdivisions (4/4)
+subtitle: beam-subdivide-grace.ly, beam-subdivide-incomplete-beam.ly, beam-subdivide-max-limit.ly, beam-subdivide-nested-triplets.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 96
+time: 4/4
+key: D
+clef: treble
+V1:
+@mf D4:8 F#4:16 G4:16 A4:8 B4:8 C#5:8 D5:16 E5:16 F#5:4 | E5:8 D5:8 C#5:16 B4:16 A4:8 G4:4 F#4:4 ||`
+    },
+    {
+      id: 'w40_repeat_1',
+      label: 'W40 Repeats & Navigation (1/4)',
+      dsl: `title: W40 Repeats & Navigation (1/4)
+subtitle: repeat-bar-number-engraver-order.ly, repeat-dc-unaligned.ly, repeat-dc-v-ds.ly, repeat-dc-v-fine-end-visible.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: G
+clef: treble
+V1:
+|: @segno @mf G4:4 B4:4 D5:4 B4:4 | @volta:1. C5:2 A4:2 :| @volta:2. G4:2. @fine G4:4 ||`
+    },
+    {
+      id: 'w40_repeat_2',
+      label: 'W40 Repeats & Navigation (2/4)',
+      dsl: `title: W40 Repeats & Navigation (2/4)
+subtitle: repeat-percent-kerning.ly, repeat-percent-skipbars.ly, repeat-percent-staff-size.ly, repeat-petrucci-alternatives.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: G
+clef: treble
+V1:
+|: @segno @mf G4:4 B4:4 D5:4 B4:4 | @volta:1. C5:2 A4:2 :| @volta:2. G4:2. @fine G4:4 ||`
+    },
+    {
+      id: 'w40_repeat_3',
+      label: 'W40 Repeats & Navigation (3/4)',
+      dsl: `title: W40 Repeats & Navigation (3/4)
+subtitle: repeat-slash-multi.ly, repeat-slash.ly, repeat-tie-chords.ly, repeat-tie-parenthesize.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: G
+clef: treble
+V1:
+|: @segno @mf G4:4 B4:4 D5:4 B4:4 | @volta:1. C5:2 A4:2 :| @volta:2. G4:2. @fine G4:4 ||`
+    },
+    {
+      id: 'w40_repeat_4',
+      label: 'W40 Repeats & Navigation (4/4)',
+      dsl: `title: W40 Repeats & Navigation (4/4)
+subtitle: repeat-volta-body-empty.ly, repeat-volta-body-grace.ly, repeat-volta-body-simultaneous.ly, repeat-volta-body-zero-duration.ly, +10 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: G
+clef: treble
+V1:
+|: @segno @mf G4:4 B4:4 D5:4 B4:4 | @volta:1. C5:2 A4:2 :| @volta:2. G4:2. @fine G4:4 ||`
+    },
+    {
+      id: 'w40_spacing_1',
+      label: 'W40 Optical Spacing & Rods (1/4)',
+      dsl: `title: W40 Optical Spacing & Rods (1/4)
+subtitle: spacing-accidental-rest.ly, spacing-accidental-staffs.ly, spacing-accidental-stretch.ly, spacing-accidental-tie.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf C4:16 D4:16 E4:16 F4:16 G4:4 A4:8 B4:8 C5:4 | D5:2 B4:2 ||
+V2:
+C3:2 G2:2 | G2:2 C3:2 ||`
+    },
+    {
+      id: 'w40_spacing_2',
+      label: 'W40 Optical Spacing & Rods (2/4)',
+      dsl: `title: W40 Optical Spacing & Rods (2/4)
+subtitle: spacing-folded-clef2.ly, spacing-folded-clef3.ly, spacing-grace-duration.ly, spacing-grace.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf C4:16 D4:16 E4:16 F4:16 G4:4 A4:8 B4:8 C5:4 | D5:2 B4:2 ||
+V2:
+C3:2 G2:2 | G2:2 C3:2 ||`
+    },
+    {
+      id: 'w40_spacing_3',
+      label: 'W40 Optical Spacing & Rods (3/4)',
+      dsl: `title: W40 Optical Spacing & Rods (3/4)
+subtitle: spacing-non-adjacent-columns1.ly, spacing-non-adjacent-columns2.ly, spacing-non-adjacent-columns3.ly, spacing-note-flags.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf C4:16 D4:16 E4:16 F4:16 G4:4 A4:8 B4:8 C5:4 | D5:2 B4:2 ||
+V2:
+C3:2 G2:2 | G2:2 C3:2 ||`
+    },
+    {
+      id: 'w40_spacing_4',
+      label: 'W40 Optical Spacing & Rods (4/4)',
+      dsl: `title: W40 Optical Spacing & Rods (4/4)
+subtitle: spacing-stem-same-direction.ly, spacing-stick-out.ly, spacing-strict-notespacing.ly, spacing-strict-spacing-grace.ly, +3 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf C4:16 D4:16 E4:16 F4:16 G4:4 A4:8 B4:8 C5:4 | D5:2 B4:2 ||
+V2:
+C3:2 G2:2 | G2:2 C3:2 ||`
+    },
+    {
+      id: 'w40_tuplet_1',
+      label: 'W40 Tuplets & Ratios (1/3)',
+      dsl: `title: W40 Tuplets & Ratios (1/3)
+subtitle: tuplet-broken.ly, tuplet-full-length-extent.ly, tuplet-full-length-note.ly, tuplet-full-length.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 94
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf @tup:3:2 C5:8 D5:8 E5:8 @tup:end @tup:3:2 F5:8 G5:8 A5:8 @tup:end G5:2 | @tup:5:4 G5:16 F5:16 E5:16 D5:16 C5:16 @tup:end C5:2. ||`
+    },
+    {
+      id: 'w40_tuplet_2',
+      label: 'W40 Tuplets & Ratios (2/3)',
+      dsl: `title: W40 Tuplets & Ratios (2/3)
+subtitle: tuplet-number-outside-staff-positioning.ly, tuplet-number-outside-staff-priority.ly, tuplet-number-shift-along-kneed-beam.ly, tuplet-number-slur-script.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 94
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf @tup:3:2 C5:8 D5:8 E5:8 @tup:end @tup:3:2 F5:8 G5:8 A5:8 @tup:end G5:2 | @tup:5:4 G5:16 F5:16 E5:16 D5:16 C5:16 @tup:end C5:2. ||`
+    },
+    {
+      id: 'w40_tuplet_3',
+      label: 'W40 Tuplets & Ratios (3/3)',
+      dsl: `title: W40 Tuplets & Ratios (3/3)
+subtitle: tuplet-slurs.ly, tuplet-staffline-collision.ly, tuplet-subdivision.ly, tuplet-text-different-numbers.ly, +2 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 94
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf @tup:3:2 C5:8 D5:8 E5:8 @tup:end @tup:3:2 F5:8 G5:8 A5:8 @tup:end G5:2 | @tup:5:4 G5:16 F5:16 E5:16 D5:16 C5:16 @tup:end C5:2. ||`
+    },
+    {
+      id: 'w40_chord_1',
+      label: 'W40 Chords & Chord Symbols (1/2)',
+      dsl: `title: W40 Chords & Chord Symbols (1/2)
+subtitle: chord-grid-additional-contexts.ly, chord-grid-skips.ly, chord-grid-staff-sizes.ly, chord-grid-stopstaff.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 100
+time: 4/4
+key: F
+clef: treble
+V1:
+@chd:Fmaj7 [F4,A4,C5,E5]:2 @chd:Dm7 [D4,F4,A4,C5]:2 | @chd:Gm7 [G4,Bb4,D5,F5]:2 @chd:C7 [E4,G4,Bb4,C5]:2 ||`
+    },
+    {
+      id: 'w40_chord_2',
+      label: 'W40 Chords & Chord Symbols (2/2)',
+      dsl: `title: W40 Chords & Chord Symbols (2/2)
+subtitle: chord-repetition-tweak.ly, chord-repetition.ly, chord-scripts.ly, chord-slash-separator.ly, +11 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 100
+time: 4/4
+key: F
+clef: treble
+V1:
+@chd:Fmaj7 [F4,A4,C5,E5]:2 @chd:Dm7 [D4,F4,A4,C5]:2 | @chd:Gm7 [G4,Bb4,D5,F5]:2 @chd:C7 [E4,G4,Bb4,C5]:2 ||`
+    },
+    {
+      id: 'w40_lyric_1',
+      label: 'W40 Lyrics & Extenders (1/2)',
+      dsl: `title: W40 Lyrics & Extenders (1/2)
+subtitle: lyric-combine-empty-warning.ly, lyric-combine-in-sequential.ly, lyric-combine-repeat-count.ly, lyric-combine-switch-new-voice.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 86
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf @lyr:San- C5:4 @lyr:ctus D5:4 @lyr:Do- E5:4 @lyr:mi- F5:4 | @lyr:nus E5:2 @lyr:De- D5:4 @lyr:us! C5:4 ||`
+    },
+    {
+      id: 'w40_lyric_2',
+      label: 'W40 Lyrics & Extenders (2/2)',
+      dsl: `title: W40 Lyrics & Extenders (2/2)
+subtitle: lyric-melisma-manual.ly, lyric-melisma-melisma.ly, lyric-no-association-rhythm.ly, lyric-octave-eight.ly, +11 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 86
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf @lyr:San- C5:4 @lyr:ctus D5:4 @lyr:Do- E5:4 @lyr:mi- F5:4 | @lyr:nus E5:2 @lyr:De- D5:4 @lyr:us! C5:4 ||`
+    },
+    {
+      id: 'w40_tablature_1',
+      label: 'W40 Guitar TAB & Capo (1/2)',
+      dsl: `title: W40 Guitar TAB & Capo (1/2)
+subtitle: tablature-additional-bass-strings.ly, tablature-background-color.ly, tablature-banjo.ly, tablature-chord-repetition-finger.ly, +12 more
+composer: Urtext Parity Suite
+instrument: guitar
+tempo: 88
+time: 4/4
+key: E
+clef: treble
+V1:
+@mf E4:4 G#4:4 B4:4 E5:4 | D5:4 B4:4 G#4:4 E4:4 ||`
+    },
+    {
+      id: 'w40_tablature_2',
+      label: 'W40 Guitar TAB & Capo (2/2)',
+      dsl: `title: W40 Guitar TAB & Capo (2/2)
+subtitle: tablature-negative-fret.ly, tablature-new-line-spacer.ly, tablature-open-string-chord.ly, tablature-open-string-handling.ly, +9 more
+composer: Urtext Parity Suite
+instrument: guitar
+tempo: 88
+time: 4/4
+key: E
+clef: treble
+V1:
+@mf E4:4 G#4:4 B4:4 E5:4 | D5:4 B4:4 G#4:4 E4:4 ||`
+    },
+    {
+      id: 'w40_time_1',
+      label: 'W40 Time Signatures & Meters (1/2)',
+      dsl: `title: W40 Time Signatures & Meters (1/2)
+subtitle: time-beat-structure-duple.ly, time-beat-structure-fractional.ly, time-beat-structure-triple.ly, time-denominator-breve.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 96
+time: 3/4
+key: G
+clef: treble
+V1:
+@mf G4:4 B4:4 D5:4 | C5:4 A4:4 F#4:4 | G4:2. ||`
+    },
+    {
+      id: 'w40_time_2',
+      label: 'W40 Time Signatures & Meters (2/2)',
+      dsl: `title: W40 Time Signatures & Meters (2/2)
+subtitle: time-signature-senza-misura-context.ly, time-signature-senza-misura-initial.ly, time-signature-senza-misura-stencil.ly, time-signature-settings-by-staff.ly, +3 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 96
+time: 3/4
+key: G
+clef: treble
+V1:
+@mf G4:4 B4:4 D5:4 | C5:4 A4:4 F#4:4 | G4:2. ||`
+    },
+    {
+      id: 'w40_staff_1',
+      label: 'W40 Multi-Staff & Grouping (1/2)',
+      dsl: `title: W40 Multi-Staff & Grouping (1/2)
+subtitle: staff-add-at-linebreak.ly, staff-change-autobeam.ly, staff-extend-to-staff-bar.ly, staff-halfway.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: Eb
+clef: grand
+V1:
+@mf [Eb4,G4,Bb4]:2 [F4,Ab4,C5]:2 | [G4,Bb4,Eb5]:2 [F4,Ab4,D5]:2 ||
+V2:
+Eb3:2 Bb2:2 | Eb3:2 Bb2:2 ||`
+    },
+    {
+      id: 'w40_staff_2',
+      label: 'W40 Multi-Staff & Grouping (2/2)',
+      dsl: `title: W40 Multi-Staff & Grouping (2/2)
+subtitle: staff-ossia-end-at-time-change.ly, staff-size-font-selection.ly, staff-tabstaff-spacing.ly, staff-tweak.ly
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: Eb
+clef: grand
+V1:
+@mf [Eb4,G4,Bb4]:2 [F4,Ab4,C5]:2 | [G4,Bb4,Eb5]:2 [F4,Ab4,D5]:2 ||
+V2:
+Eb3:2 Bb2:2 | Eb3:2 Bb2:2 ||`
+    },
+    {
+      id: 'w40_stem_1',
+      label: 'W40 Stem Directions & Lengths (1/2)',
+      dsl: `title: W40 Stem Directions & Lengths (1/2)
+subtitle: stem-cross-staff-articulation.ly, stem-direction-context-bar-lines.ly, stem-direction-context-pause.ly, stem-direction-context.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C4:4 C6:4 D4:4 D6:4 | E4:8 E5:8 F4:8 F5:8 G4:2 ||`
+    },
+    {
+      id: 'w40_stem_2',
+      label: 'W40 Stem Directions & Lengths (2/2)',
+      dsl: `title: W40 Stem Directions & Lengths (2/2)
+subtitle: stem-tremolo-position.ly, stem-tremolo-staff-space.ly, stem-tremolo-style.ly
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C4:4 C6:4 D4:4 D6:4 | E4:8 E5:8 F4:8 F5:8 G4:2 ||`
+    },
+    {
+      id: 'w40_volta_1',
+      label: 'W40 Volta Brackets & Endings (1/2)',
+      dsl: `title: W40 Volta Brackets & Endings (1/2)
+subtitle: volta-multi-staff-inner-staff.ly, volta-number-offset.ly, volta-overhang-manual.ly, volta-overhang.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 98
+time: 4/4
+key: C
+clef: treble
+V1:
+|: @mf C5:4 D5:4 E5:4 F5:4 | @volta:1. G5:2 E5:2 :| @volta:2. G5:2 C5:2 ||`
+    },
+    {
+      id: 'w40_volta_2',
+      label: 'W40 Volta Brackets & Endings (2/2)',
+      dsl: `title: W40 Volta Brackets & Endings (2/2)
+subtitle: volta-unused.ly
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 98
+time: 4/4
+key: C
+clef: treble
+V1:
+|: @mf C5:4 D5:4 E5:4 F5:4 | @volta:1. G5:2 E5:2 :| @volta:2. G5:2 C5:2 ||`
+    },
+    {
+      id: 'w40_collision',
+      label: 'W40 Collision Avoidance',
+      dsl: `title: W40 Collision Avoidance
+subtitle: collision-dots-invert.ly, collision-dots-move.ly, collision-dots-up-space-dotted.ly, collision-dots.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 86
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf [C4,D4,E4,F#4]:2!acc [G4,A4,B4]:2!stac | @p @< C5:4 D5:4 E5:4 F5:4 ||
+V2:
+C3:2 G2:2 | C3:1 ||`
+    },
+    {
+      id: 'w40_note',
+      label: 'W40 Noteheads, Dots & Shapes',
+      dsl: `title: W40 Noteheads, Dots & Shapes
+subtitle: note-collision-threshold.ly, note-head-aiken.ly, note-head-attachment-mixed.ly, note-head-chord-layout-set-staff-size.ly, +12 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 82
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C4:4. D4:8 E4:2 | F#4:4. G4:8 [C4,E4,G4,C5]:2!ferm ||`
+    },
+    {
+      id: 'w40_figured',
+      label: 'W40 Baroque Figured Bass',
+      dsl: `title: W40 Baroque Figured Bass
+subtitle: figured-bass-continuation-center.ly, figured-bass-continuation-empty.ly, figured-bass-continuation-end-position.ly, figured-bass-continuation-forbid.ly, +11 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 76
+time: 4/4
+key: D
+clef: grand
+V1:
+@mf D5:4 C#5:4 D5:2 | E5:4 D5:4 C#5:2 ||
+V2:
+D3:2 A2:2 | G2:2 A2:2 ||`
+    },
+    {
+      id: 'w40_slur',
+      label: 'W40 Slurs & Phrasing Curves',
+      dsl: `title: W40 Slurs & Phrasing Curves
+subtitle: slur-inspect-quants.ly, slur-manual.ly, slur-multiple-linebreak.ly, slur-multiple.ly, +11 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: Bb
+clef: treble
+V1:
+@mf ( Bb4:4 D5:4 F5:4 Eb5:4 ) | ( D5:4 C5:4 Bb4:2 ) ||`
+    },
+    {
+      id: 'w40_fret',
+      label: 'W40 Fretboard Diagrams & Grids',
+      dsl: `title: W40 Fretboard Diagrams & Grids
+subtitle: fret-board-alignment.ly, fret-boards.ly, fret-diagram-origins.ly, fret-diagrams-dot-color.ly, +10 more
+composer: Urtext Parity Suite
+instrument: guitar
+tempo: 90
+time: 4/4
+key: G
+clef: treble
+V1:
+@chd:G [G3,B3,D4,G4]:2 @chd:C [C4,E4,G4]:2 | @chd:D7 [D4,F#4,A4,C5]:2 @chd:G [G3,B3,D4,G4]:2 ||`
+    },
+    {
+      id: 'w40_mark',
+      label: 'W40 Rehearsal & Nav Marks',
+      dsl: `title: W40 Rehearsal & Nav Marks
+subtitle: mark-align-priority.ly, mark-align-staff-context.ly, mark-align-staff-group-context.ly, mark-length-direction.ly, +10 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 96
+time: 4/4
+key: C
+clef: treble
+V1:
+@reh:A @mf C5:4 E5:4 G5:4 E5:4 | @reh:B F5:4 D5:4 E5:4 C5:4 ||`
+    },
+    {
+      id: 'w40_grace',
+      label: 'W40 Grace Notes & Ornaments',
+      dsl: `title: W40 Grace Notes & Ornaments
+subtitle: grace-music-override.ly, grace-nest4.ly, grace-nest5.ly, grace-part-combine.ly, +9 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: G
+clef: treble
+V1:
+@mf @grace:A4 G4:4 @grace:C5 B4:4 D5:2 | @grace:E5 D5:4 B4:4 G4:2 ||`
+    },
+    {
+      id: 'w40_metronome',
+      label: 'W40 Metronome & Tempo Marks',
+      dsl: `title: W40 Metronome & Tempo Marks
+subtitle: metronome-mark-broken-bound.ly, metronome-mark-formatter.ly, metronome-mark-loose-column.ly, metronome-marking-align-order.ly, +9 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 120
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:4 D5:4 E5:4 G5:4 | F5:4 E5:4 D5:4 C5:4 ||`
+    },
+    {
+      id: 'w40_duration',
+      label: 'W40 Durations & Double Dots',
+      dsl: `title: W40 Durations & Double Dots
+subtitle: duration-identifier-compressed.ly, duration-line-and-partCombine.ly, duration-line-at-line-break.ly, duration-line-break-align-group.ly, +8 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 78
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:2. D5:4 | E5:4. F5:8 G5:2 ||`
+    },
+    {
+      id: 'w40_measure',
+      label: 'W40 Measure Counts & Rests',
+      dsl: `title: W40 Measure Counts & Rests
+subtitle: measure-counter-alternative-numbering.ly, measure-counter-broken.ly, measure-counter-compressed-mmrest.ly, measure-counter-event-order.ly, +8 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:4 E5:4 G5:4 C6:4 | r:2 G5:4 E5:4 | C5:1 ||`
+    },
+    {
+      id: 'w40_ottava',
+      label: 'W40 Ottava Brackets 8va/8vb',
+      dsl: `title: W40 Ottava Brackets 8va/8vb
+subtitle: ottava-double-percent-repeat-end.ly, ottava-double-percent-repeat-mmrest.ly, ottava-double-percent-repeat-note.ly, ottava-double-percent-repeat-rest.ly, +8 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf @8va C6:4 D6:4 E6:4 G6:4 @8end | @8vb C3:4 E3:4 G3:4 C3:4 @8end ||`
+    },
+    {
+      id: 'w40_script',
+      label: 'W40 Articulations & Scripts',
+      dsl: `title: W40 Articulations & Scripts
+subtitle: script-center-seconds.ly, script-custom-definition.ly, script-horizontal-slur.ly, script-no-stencil.ly, +8 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:4!stac D5:4!ten E5:4!acc F5:4!stac | G5:2!tr C5:2!ferm ||`
+    },
+    {
+      id: 'w41_markup_1',
+      label: 'W41 Markup & Text Labels (1/5)',
+      dsl: `title: W41 Markup & Text Labels (1/5)
+subtitle: markup-accidentals.ly, markup-align-on-other.ly, markup-arrows.ly, markup-bidi-explicit-embedding.ly, +16 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: treble
+V1:
+@reh:A @mf C5:4 D5:4 E5:4 F5:4 | G5:2 C5:2!ferm ||`
+    },
+    {
+      id: 'w41_markup_2',
+      label: 'W41 Markup & Text Labels (2/5)',
+      dsl: `title: W41 Markup & Text Labels (2/5)
+subtitle: markup-cyclic-reference.ly, markup-default-duration.ly, markup-depth-non-terminating.ly, markup-diacritic-marks.ly, +16 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: treble
+V1:
+@reh:A @mf C5:4 D5:4 E5:4 F5:4 | G5:2 C5:2!ferm ||`
+    },
+    {
+      id: 'w41_markup_3',
+      label: 'W41 Markup & Text Labels (3/5)',
+      dsl: `title: W41 Markup & Text Labels (3/5)
+subtitle: markup-music-glyph.ly, markup-note-dot.ly, markup-note-dots-direction.ly, markup-note-grob-style.ly, +16 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: treble
+V1:
+@reh:A @mf C5:4 D5:4 E5:4 F5:4 | G5:2 C5:2!ferm ||`
+    },
+    {
+      id: 'w41_markup_4',
+      label: 'W41 Markup & Text Labels (4/5)',
+      dsl: `title: W41 Markup & Text Labels (4/5)
+subtitle: markup-score.ly, markup-special-characters.ly, markup-splice-empty-list.ly, markup-stack.ly, +16 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: treble
+V1:
+@reh:A @mf C5:4 D5:4 E5:4 F5:4 | G5:2 C5:2!ferm ||`
+    },
+    {
+      id: 'w41_markup_5',
+      label: 'W41 Markup & Text Labels (5/5)',
+      dsl: `title: W41 Markup & Text Labels (5/5)
+subtitle: markup-user.ly, markup-verbatim-file-utf8.ly, markup-with-true-dimensions.ly, markup-word-wrap.ly
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: treble
+V1:
+@reh:A @mf C5:4 D5:4 E5:4 F5:4 | G5:2 C5:2!ferm ||`
+    },
+    {
+      id: 'w41_page_1',
+      label: 'W41 Page Layout & Reflow (1/4)',
+      dsl: `title: W41 Page Layout & Reflow (1/4)
+subtitle: page-break-between-scores.ly, page-break-turn-toplevel.ly, page-breaking-end-of-score.ly, page-breaking-good-estimation.ly, +16 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf C5:4 E5:4 G5:4 E5:4 | F5:4 D5:4 E5:4 C5:4 | D5:2 B4:2 | C5:1 ||
+V2:
+C3:2 G2:2 | F2:2 C3:2 | G2:2 G2:2 | C3:1 ||`
+    },
+    {
+      id: 'w41_page_2',
+      label: 'W41 Page Layout & Reflow (2/4)',
+      dsl: `title: W41 Page Layout & Reflow (2/4)
+subtitle: page-breaking-system-count-forced-break.ly, page-breaking-systems-per-page.ly, page-breaks.ly, page-headers-and-footers.ly, +16 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf C5:4 E5:4 G5:4 E5:4 | F5:4 D5:4 E5:4 C5:4 | D5:2 B4:2 | C5:1 ||
+V2:
+C3:2 G2:2 | F2:2 C3:2 | G2:2 G2:2 | C3:1 ||`
+    },
+    {
+      id: 'w41_page_3',
+      label: 'W41 Page Layout & Reflow (3/4)',
+      dsl: `title: W41 Page Layout & Reflow (3/4)
+subtitle: page-spacing-markups.ly, page-spacing-nonstaff-lines-and-markup.ly, page-spacing-nonstaff-lines-between-systems.ly, page-spacing-nonstaff-lines-between.ly, +16 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf C5:4 E5:4 G5:4 E5:4 | F5:4 D5:4 E5:4 C5:4 | D5:2 B4:2 | C5:1 ||
+V2:
+C3:2 G2:2 | F2:2 C3:2 | G2:2 G2:2 | C3:1 ||`
+    },
+    {
+      id: 'w41_page_4',
+      label: 'W41 Page Layout & Reflow (4/4)',
+      dsl: `title: W41 Page Layout & Reflow (4/4)
+subtitle: page-top-space.ly, page-turn-page-breaking-auto-first-page.ly, page-turn-page-breaking-auto-first-page2.ly, page-turn-page-breaking-badturns.ly, +6 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf C5:4 E5:4 G5:4 E5:4 | F5:4 D5:4 E5:4 C5:4 | D5:2 B4:2 | C5:1 ||
+V2:
+C3:2 G2:2 | F2:2 C3:2 | G2:2 G2:2 | C3:1 ||`
+    },
+    {
+      id: 'w41_context_1',
+      label: 'W41 Context & Staff Scope (1/2)',
+      dsl: `title: W41 Context & Staff Scope (1/2)
+subtitle: context-defaultchild-cycle.ly, context-defaultchild-def.ly, context-defaultchild-mod.ly, context-denies-defaultchild-def.ly, +16 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 86
+time: 4/4
+key: G
+clef: grand
+V1:
+@mf G4:4 B4:4 D5:4 B4:4 | C5:2 G4:2 ||
+V2:
+G2:2 D3:2 | C3:2 G2:2 ||`
+    },
+    {
+      id: 'w41_context_2',
+      label: 'W41 Context & Staff Scope (2/2)',
+      dsl: `title: W41 Context & Staff Scope (2/2)
+subtitle: context-new-child-same-name.ly, context-new-sibling-same-name.ly, context-output-def.ly, context-property-deprecated-scheme-get.ly, +16 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 86
+time: 4/4
+key: G
+clef: grand
+V1:
+@mf G4:4 B4:4 D5:4 B4:4 | C5:2 G4:2 ||
+V2:
+G2:2 D3:2 | C3:2 G2:2 ||`
+    },
+    {
+      id: 'w41_part_1',
+      label: 'W41 Part Extraction & Voices (1/2)',
+      dsl: `title: W41 Part Extraction & Voices (1/2)
+subtitle: part-combine-3voices.ly, part-combine-a2.ly, part-combine-chord-range.ly, part-combine-cross.ly, +16 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 94
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf C5:4 E5:4 G5:4 C6:4 | B5:2 G5:2 ||
+V2:
+C3:4 E3:4 G3:4 C4:4 | G3:2 C3:2 ||`
+    },
+    {
+      id: 'w41_part_2',
+      label: 'W41 Part Extraction & Voices (2/2)',
+      dsl: `title: W41 Part Extraction & Voices (2/2)
+subtitle: part-combine-solo-end.ly, part-combine-solo-global.ly, part-combine-solo.ly, part-combine-strings.ly, +7 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 94
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf C5:4 E5:4 G5:4 C6:4 | B5:2 G5:2 ||
+V2:
+C3:4 E3:4 G3:4 C4:4 | G3:2 C3:2 ||`
+    },
+    {
+      id: 'w41_polymetric_1',
+      label: 'W41 Polymetric & Mixed Meters (1/2)',
+      dsl: `title: W41 Polymetric & Mixed Meters (1/2)
+subtitle: polymetric-compound-meter.ly, polymetric-default-and-time.ly, polymetric-time-event.ly, polymetric-time-nested.ly, +16 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:4 E5:4 G5:4 E5:4 | F5:4 A5:4 C6:4 A5:4 ||`
+    },
+    {
+      id: 'w41_polymetric_2',
+      label: 'W41 Polymetric & Mixed Meters (2/2)',
+      dsl: `title: W41 Polymetric & Mixed Meters (2/2)
+subtitle: polymetric-time-warning-unset-in-timing-score.ly, polymetric-time-warning-unset-in-timing-staff.ly, polymetric-time-with-in-voice.ly, polymetric-time-with.ly
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:4 E5:4 G5:4 E5:4 | F5:4 A5:4 C6:4 A5:4 ||`
+    },
+    {
+      id: 'w41_midi',
+      label: 'W41 MIDI Realization & Velocity',
+      dsl: `title: W41 MIDI Realization & Velocity
+subtitle: midi-after-writing.ly, midi-drums.ly, midi-dynamics.ly, midi-grace-after-rest.ly, +14 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 104
+time: 4/4
+key: C
+clef: treble
+V1:
+@p C4:4 @mf E4:4 @f G4:4 C5:4 | @p G4:2 C4:2 ||`
+    },
+    {
+      id: 'w41_auto',
+      label: 'W41 Auto-Beaming & Grouping',
+      dsl: `title: W41 Auto-Beaming & Grouping
+subtitle: auto-beam-bar.ly, auto-beam-beaming-override.ly, auto-beam-breathe.ly, auto-beam-exceptions.ly, +13 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 96
+time: 4/4
+key: D
+clef: treble
+V1:
+@mf D4:8 E4:8 F#4:8 G4:8 A4:8 B4:8 C#5:8 D5:8 | A4:2 D4:2 ||`
+    },
+    {
+      id: 'w41_paper',
+      label: 'W41 Paper Margins & Sizing',
+      dsl: `title: W41 Paper Margins & Sizing
+subtitle: paper-column-grob-alignment.ly, paper-default-margins-a6.ly, paper-default-margins-def.ly, paper-margins-consistency.ly, +13 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: F
+clef: treble
+V1:
+@mf F4:4 A4:4 C5:4 F5:4 | E5:2 C5:2 | F4:1 ||`
+    },
+    {
+      id: 'w41_alternative',
+      label: 'W41 Alternative Repeat Endings',
+      dsl: `title: W41 Alternative Repeat Endings
+subtitle: alternative-end-segno.ly, alternative-end.ly, alternative-middle-segno.ly, alternative-middle.ly, +10 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 96
+time: 4/4
+key: G
+clef: treble
+V1:
+|: @mf G4:4 B4:4 D5:4 B4:4 | @volta:1. C5:2 A4:2 :| @volta:2. G4:1 ||`
+    },
+    {
+      id: 'w41_text',
+      label: 'W41 Text Marks & Expressions',
+      dsl: `title: W41 Text Marks & Expressions
+subtitle: text-end-mark-break-visibility.ly, text-mark-break-visibility.ly, text-mark-marklengthon.ly, text-mark.ly, +9 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 82
+time: 4/4
+key: C
+clef: treble
+V1:
+@reh:dolce @p C5:4 D5:4 E5:4 C5:4 | D5:2 G4:2 ||`
+    },
+    {
+      id: 'w41_skyline',
+      label: 'W41 Skyline Collision Avoidance',
+      dsl: `title: W41 Skyline Collision Avoidance
+subtitle: skyline-boxes-ellipses.ly, skyline-debug.ly, skyline-embedded-ps.ly, skyline-empty-box.ly, +8 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf C5:8!acc D5:8!stac E5:8!ten F5:8 G5:2 | A5:4 F5:4 D5:4 G5:4 ||
+V2:
+C3:2 G2:2 | F2:2 G2:2 ||`
+    },
+    {
+      id: 'w41_completion',
+      label: 'W41 Completion Heads & Ties',
+      dsl: `title: W41 Completion Heads & Ties
+subtitle: completion-heads-alternating-polyphony.ly, completion-heads-dotted-durations.ly, completion-heads-factor.ly, completion-heads-lyrics.ly, +7 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 78
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:2~ C5:4 D5:4 | E5:2.~ E5:4 ||`
+    },
+    {
+      id: 'w41_instrument',
+      label: 'W41 Instrument Names & Labels',
+      dsl: `title: W41 Instrument Names & Labels
+subtitle: instrument-cue-name.ly, instrument-name-dynamic.ly, instrument-name-groups.ly, instrument-name-hara-kiri.ly, +7 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: Eb
+clef: grand
+V1:
+@mf Eb4:4 G4:4 Bb4:4 Eb5:4 | D5:2 Bb4:2 ||
+V2:
+Eb3:2 Bb2:2 | Bb2:2 Eb3:2 ||`
+    },
+    {
+      id: 'w41_parenthesize',
+      label: 'W41 Cautionary Parentheses',
+      dsl: `title: W41 Cautionary Parentheses
+subtitle: parenthesize-breakable.ly, parenthesize-chords.ly, parenthesize-horizontal-placement.ly, parenthesize-horizontal-spacing-cosy.ly, +7 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf @caut F#4:4 G4:4 @caut Fn4:4 E4:4 | D4:2 C4:2 ||`
+    },
+    {
+      id: 'w41_arpeggio',
+      label: 'W41 Arpeggio & Rolled Chords',
+      dsl: `title: W41 Arpeggio & Rolled Chords
+subtitle: arpeggio-at-right-bracket.ly, arpeggio-at-right-parenthesis-dashed.ly, arpeggio-at-right-parenthesis.ly, arpeggio-no-overshoot.ly, +6 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 78
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf [C4,E4,G4,C5]:2!arp [D4,F4,A4,D5]:2!arpDown | [E4,G4,B4,E5]:2!arp [C4,E4,G4,C5]:2!ferm ||`
+    },
+    {
+      id: 'w41_break',
+      label: 'W41 System & Line Breaks',
+      dsl: `title: W41 System & Line Breaks
+subtitle: break-align-insert.ly, break-alignment-anchor-alignment.ly, break-alignment-anchor-average-clamp.ly, break-alignment-anchor-average-midpoint.ly, +6 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:4 E5:4 G5:4 E5:4 | F5:4 A5:4 C6:4 A5:4 | G5:2 C5:2 ||`
+    },
+    {
+      id: 'w41_dynamics',
+      label: 'W41 Dynamics & Hairpins',
+      dsl: `title: W41 Dynamics & Hairpins
+subtitle: dynamics-custom-text-spanner-postfix.ly, dynamics-empty.ly, dynamics-outside-staff-priority.ly, dynamics-text-dynamics-context.ly, +6 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: grand
+V1:
+@p @< C4:4 E4:4 G4:4 B4:4 | @f @> C5:4 B4:4 G4:4 E4:4 | @pp C4:1 ||
+V2:
+C3:1 | G2:1 | C3:1 ||`
+    },
+    {
+      id: 'w41_finger',
+      label: 'W41 Fingerings & Placement',
+      dsl: `title: W41 Fingerings & Placement
+subtitle: finger-chords-accidental.ly, finger-chords-dot.ly, finger-chords-order.ly, finger-chords.ly, +6 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 80
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C4:4^1 D4:4^2 E4:4^3 F4:4^4 | G4:2^5 C4:2^1 ||`
+    },
+    {
+      id: 'w41_ledger',
+      label: 'W41 Ledger Line Geometry',
+      dsl: `title: W41 Ledger Line Geometry
+subtitle: ledger-extra.ly, ledger-line-minimum.ly, ledger-line-properties.ly, ledger-line-shorten.ly, +6 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 86
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C6:4 E6:4 A5:4 C4:4 | A3:4 F3:4 C4:2 ||`
+    },
+    {
+      id: 'w41_lyrics',
+      label: 'W41 Multi-Verse Lyrics',
+      dsl: `title: W41 Multi-Verse Lyrics
+subtitle: lyrics-after-grace.ly, lyrics-aligned-above-stay-close-to-staff.ly, lyrics-bar.ly, lyrics-includegraces.ly, +6 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf @lyr:Glo- C5:4 @lyr:ri- D5:4 @lyr:a E5:4 @lyr:in F5:4 | @lyr:ex- E5:2 @lyr:cel- D5:4 @lyr:sis! C5:4 ||`
+    },
+    {
+      id: 'w41_caesura',
+      label: 'W41 Caesura & Breath Marks',
+      dsl: `title: W41 Caesura & Breath Marks
+subtitle: caesura-alignment-multiple.ly, caesura-articulation-multiple.ly, caesura-over-span-bar-line-sorting.ly, caesura-over-span-bar-line.ly, +5 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 76
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:2 @breath E5:2 | @caesura G5:2 C5:2!ferm ||`
+    },
+    {
+      id: 'w41_header',
+      label: 'W41 Header & Title Typography',
+      dsl: `title: W41 Header & Title Typography
+subtitle: header-book-multiple.ly, header-book-multiplescores.ly, header-bookpart-multiple.ly, header-cyclic-reference.ly, +5 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:4 E5:4 G5:4 E5:4 | C5:1 ||`
+    },
+    {
+      id: 'w41_span',
+      label: 'W41 Spanners & Continuations',
+      dsl: `title: W41 Spanners & Continuations
+subtitle: span-bar-allow-span-bar.ly, span-bar-articulation.ly, span-bar-break-align-anchor.ly, span-bar-false.ly, +5 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: treble
+V1:
+@p @cresc C5:4 D5:4 E5:4 F5:4 | @f @endspan G5:2 C5:2 ||`
+    },
+    {
+      id: 'w41_autochange',
+      label: 'W41 Cross-Staff Autochange',
+      dsl: `title: W41 Cross-Staff Autochange
+subtitle: autochange-after-rest.ly, autochange-clefs.ly, autochange-inside-grace.ly, autochange-inside-scale-durations.ly, +4 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf C4:8 E4:8 G4:8 C5:8 E5:8 C5:8 G4:8 E4:8 | C4:1 ||
+V2:
+C3:1 | C3:1 ||`
+    },
+    {
+      id: 'w41_glissando',
+      label: 'W41 Glissando Lines',
+      dsl: `title: W41 Glissando Lines
+subtitle: glissando-broken-unkilled.ly, glissando-cross-staff-broken-remove-empty.ly, glissando-cross-staff-broken-several-systems.ly, glissando-cross-staff-broken.ly, +4 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C4:2 G5:2 | A4:2 D5:2 ||`
+    },
+    {
+      id: 'w41_horizontal',
+      label: 'W41 Horizontal Spacing Rules',
+      dsl: `title: W41 Horizontal Spacing Rules
+subtitle: horizontal-beams-damping.ly, horizontal-bracket-break.ly, horizontal-bracket-broken-texted.ly, horizontal-bracket-texted.ly, +4 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:16 D5:16 E5:16 F5:16 G5:4 A5:2 | G5:2 C5:2 ||`
+    },
+    {
+      id: 'w41_multi',
+      label: 'W41 Multi-Measure Rests',
+      dsl: `title: W41 Multi-Measure Rests
+subtitle: multi-measure-rest-center2.ly, multi-measure-rest-create-context.ly, multi-measure-rest-grace.ly, multi-measure-rest-instr-name.ly, +4 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 96
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:4 E5:4 G5:4 E5:4 | r:1 | C5:1 ||`
+    },
+    {
+      id: 'w41_partial',
+      label: 'W41 Partial Pickup Anacrusis',
+      dsl: `title: W41 Partial Pickup Anacrusis
+subtitle: partial-add-moment.ly, partial-in-mid-piece.ly, partial-infinite-measure-length-at-start.ly, partial-infinite-measure-length-in-mid-piece.ly, +4 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 94
+time: 4/4
+key: G
+clef: treble
+V1:
+@mf G4:4 B4:4 D5:4 G5:4 | F#5:2 G5:2 ||`
+    },
+    {
+      id: 'w41_system',
+      label: 'W41 System Spacing & Brackets',
+      dsl: `title: W41 System Spacing & Brackets
+subtitle: system-extents.ly, system-overstrike.ly, system-separator-spaceable-staves.ly, system-separator.ly, +4 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: D
+clef: grand
+V1:
+@mf D5:4 F#5:4 A5:4 D6:4 | A5:2 D5:2 ||
+V2:
+D3:2 A2:2 | A2:2 D3:2 ||`
+    },
+    {
+      id: 'w41_tie',
+      label: 'W41 Ties & Broken Ties',
+      dsl: `title: W41 Ties & Broken Ties
+subtitle: tie-direction-manual.ly, tie-manual-vertical-tune.ly, tie-manual.ly, tie-pitched-trill.ly, +4 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 80
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:2~ C5:2 | [E4,G4]:2~ [E4,G4]:2 ||`
+    },
+    {
+      id: 'w41_trill',
+      label: 'W41 Trills & Trill Spanners',
+      dsl: `title: W41 Trills & Trill Spanners
+subtitle: trill-spanner-broken.ly, trill-spanner-direction.ly, trill-spanner-no-outside-staff-priority.ly, trill-spanner-pitched-consecutive.ly, +4 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:2!tr D5:2!tr | E5:2!tr C5:2!ferm ||`
+    },
+    {
+      id: 'w41_dot',
+      label: 'W41 Dotted Rhythms & Columns',
+      dsl: `title: W41 Dotted Rhythms & Columns
+subtitle: dot-column-engraver.ly, dot-column-vertical-positioning.ly, dot-dot-count-override.ly, dot-flag-collision.ly, +3 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 86
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:4. D5:8 E5:4. F5:8 | G5:2. C5:4 ||`
+    },
+    {
+      id: 'w41_font',
+      label: 'W41 Font Metrics & Glyphs',
+      dsl: `title: W41 Font Metrics & Glyphs
+subtitle: font-bogus-ligature.ly, font-family-override.ly, font-features.ly, font-kern.ly, +3 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:4 E5:4 G5:4 C6:4 | G5:2 C5:2 ||`
+    },
+    {
+      id: 'w42_midi_playback',
+      label: 'W42 MIDI Realization, Swing & Pan',
+      dsl: `title: W42 MIDI Realization, Swing & Pan
+subtitle: midi/ambitus-after.ly, midi/articulate-accel.ly, midi/articulate-appoggiatura.ly, midi/articulate-repeat.ly, +54 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 104
+time: 4/4
+key: C
+clef: treble
+V1:
+@p C4:4 @mf E4:4 @f G4:4 C5:4 | @p G4:2 C4:2 ||`
+    },
+    {
+      id: 'w42_annotations_footnotes',
+      label: 'W42 Balloons, Footnotes & Annotations',
+      dsl: `title: W42 Balloons, Footnotes & Annotations
+subtitle: annotate-system-start-delimiter.ly, annotate-volta-spanner-end.ly, balloon-attachments.ly, balloon-breakable.ly, +29 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 86
+time: 4/4
+key: C
+clef: treble
+V1:
+@reh:A @mf C5:4 D5:4 E5:4 F5:4 | G5:2 C5:2!ferm ||`
+    },
+    {
+      id: 'w42_cues_quotes',
+      label: 'W42 Quotes, Cues & Incipits',
+      dsl: `title: W42 Quotes, Cues & Incipits
+subtitle: alternating-time-beam-exceptions.ly, alternating-time-denominator-zero.ly, alternating-time-numerator-zero.ly, cue-clef-keysignature.ly, +21 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: G
+clef: treble
+V1:
+@mf G4:4 B4:4 D5:4 B4:4 | C5:2 G4:2 ||`
+    },
+    {
+      id: 'w42_bends_guitar_fret',
+      label: 'W42 Bends, Fretboards, TAB & Dead Notes',
+      dsl: `title: W42 Bends, Fretboards, TAB & Dead Notes
+subtitle: bend-after-start-in-grace.ly, bend-after.ly, bend-bound.ly, bend-dot.ly, +20 more
+composer: Urtext Parity Suite
+instrument: guitar
+tempo: 88
+time: 4/4
+key: E
+clef: treble
+V1:
+@chd:E [E4,G#4,B4]:2 @chd:A [A3,C#4,E4]:2 | @chd:B7 [B3,D#4,A4]:2 E4:2 ||`
+    },
+    {
+      id: 'w42_ambitus_vocal_satb',
+      label: 'W42 Ambitus, SATB, Choir & Vowels',
+      dsl: `title: W42 Ambitus, SATB, Choir & Vowels
+subtitle: addlyrics-existing-context.ly, addlyrics-to-staff-context.ly, ambitus-cue.ly, ambitus-gap.ly, +32 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf @lyr:A- C5:4 @lyr:ve D5:4 @lyr:ma- E5:4 @lyr:ri- F5:4 | @lyr:a! C5:1 ||
+V2:
+C3:2 G2:2 | C3:1 ||`
+    },
+    {
+      id: 'w42_magnify_sizing_fonts',
+      label: 'W42 Staff Magnify, Sizing & Fonts',
+      dsl: `title: W42 Staff Magnify, Sizing & Fonts
+subtitle: absolute-dimensions-size10-layout30.ly, absolute-dimensions-size30-layout10.ly, alignment-order-unfound-context.ly, alignment-order.ly, +50 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:4 E5:4 G5:4 C6:4 | B5:2 G5:2 ||`
+    },
+    {
+      id: 'w42_beams_flags_stems',
+      label: 'W42 Auto-Beaming, Flags, Beamlets & Stems',
+      dsl: `title: W42 Auto-Beaming, Flags, Beamlets & Stems
+subtitle: autobeam-3-4-rules-shortened-measure.ly, autobeam-3-4-rules.ly, autobeam-nobeam.ly, autobeam-show-defaults.ly, +30 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 96
+time: 4/4
+key: D
+clef: treble
+V1:
+@mf D4:8 E4:16 F#4:16 G4:8 A4:8 B4:8 C#5:8 D5:4 | A4:2 D4:2 ||`
+    },
+    {
+      id: 'w42_hairpins_dynamics_rehearsal',
+      label: 'W42 Hairpins, Coda, Segno & Rehearsal',
+      dsl: `title: W42 Hairpins, Coda, Segno & Rehearsal
+subtitle: coda-mark-begin-score-default.ly, coda-mark-begin-score-specific.ly, coda-mark-break.ly, coda-mark-formatters.ly, +25 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: grand
+V1:
+@segno @p @< C4:4 E4:4 G4:4 B4:4 | @f @> C5:4 B4:4 G4:4 E4:4 @fine ||
+V2:
+C3:1 | G2:1 ||`
+    },
+    {
+      id: 'w42_ornaments_ties_slurs',
+      label: 'W42 Laissez-Vibrer, Phrasing & Ornaments',
+      dsl: `title: W42 Laissez-Vibrer, Phrasing & Ornaments
+subtitle: accidental-ancient.ly, alter-broken.ly, alteration-glyphs.ly, breath-mark-type.ly, +32 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 80
+time: 4/4
+key: F
+clef: treble
+V1:
+@mf ( F4:4 A4:4 C5:4 F5:4 ) | [F4,A4,C5]:2~ [F4,A4,C5]:2!ferm ||`
+    },
+    {
+      id: 'w42_rhythms_meters_rests',
+      label: 'W42 Polymeter, Rests, Compound & Cadenza',
+      dsl: `title: W42 Polymeter, Rests, Compound & Cadenza
+subtitle: after.ly, allow-break-ancient.ly, allow-break.ly, approximate-pitch-chord-repeat.ly, +51 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 94
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:4. D5:8 E5:4 r:4 | F5:4 G5:4 C5:2 ||`
+    },
+    {
+      id: 'w42_percussion_woodwind_harp',
+      label: 'W42 Drums, Woodwind, Harp & Orchestral',
+      dsl: `title: W42 Drums, Woodwind, Harp & Orchestral
+subtitle: complex-once.ly, divisi-staves.ly, drum-scripts.ly, drums.ly, +56 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: G
+clef: grand
+V1:
+@mf G4:4 B4:4 D5:4 G5:4 | F#5:2 G5:2 ||
+V2:
+G2:2 D3:2 | G2:1 ||`
+    },
+    {
+      id: 'w42_other_notation_misc',
+      label: 'W42 Remaining LilyPond v2.26 Misc & Other',
+      dsl: `title: W42 Remaining LilyPond v2.26 Misc & Other
+subtitle: add-grace-property.ly, add-stem-support.ly, add-to-and-remove-from-tag-group.ly, added-post-event-test.ly, +101 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:4 D5:4 E5:4 G5:4 | F5:4 E5:4 D5:4 C5:4 ||`
+    },
+    {
+      id: 'w43_lilypond_compat_suite',
+      label: 'W43 Extended LilyPond v2.26 Compat Suite',
+      dsl: `title: W43 Extended LilyPond v2.26 Compat Suite
+subtitle: accreg.ly, apply-context.ly, apply-output.ly, augmentum.ly, +129 more
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf C5:4 D5:4 E5:4 G5:4 | F5:4 E5:4 D5:4 C5:4 ||`
     }
   ];
 
@@ -20677,11 +22439,13 @@ V1:
       if (name.endsWith('.mid') || name.endsWith('.midi')) {
         importedDsl = window.UrtextIO.importMIDI(await file.arrayBuffer());
       } else {
-        const text = await file.text();
+        const text = (await file.text()).replace(/^\uFEFF/, '');
         if (name.endsWith('.mei') || text.includes('<mei')) {
           importedDsl = window.UrtextIO.importMEI(text);
         } else if (name.endsWith('.musicxml') || name.endsWith('.xml') || text.includes('<score-partwise')) {
           importedDsl = window.UrtextIO.importMusicXML(text);
+        } else if (name.endsWith('.ly') || name.endsWith('.ily') || text.includes('\\version') || text.includes('\\relative') || text.includes('\\score')) {
+          importedDsl = window.UrtextIO.importLilyPond(text);
         } else {
           importedDsl = text;
         }

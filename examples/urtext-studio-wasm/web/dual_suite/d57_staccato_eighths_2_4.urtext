@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: Staccato Eighths (2/4)
+tempo: 112
+time: 2/4
+key: Bb
+clef: treble
+V1:
+Bb4:8!stac D5:8!stac F5:8!stac D5:8!stac | Eb5:4!stac Bb4:4!stac ||

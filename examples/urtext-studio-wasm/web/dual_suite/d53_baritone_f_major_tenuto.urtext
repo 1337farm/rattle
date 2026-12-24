@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: Baritone Tenuto Phrase (F Major)
+tempo: 76
+time: 3/4
+key: F
+clef: baritone
+V1:
+F3:4!ten A3:4!ten C4:4!ten | Bb3:2!ten A3:4!ten ||

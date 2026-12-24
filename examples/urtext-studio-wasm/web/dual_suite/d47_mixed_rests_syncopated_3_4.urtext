@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: Syncopated Rests (3/4)
+tempo: 100
+time: 3/4
+key: G
+clef: treble
+V1:
+r:4 G4:4 B4:4 | D5:4. B4:8 r:4 ||

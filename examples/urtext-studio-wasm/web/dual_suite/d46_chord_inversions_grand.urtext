@@ -1,0 +1,11 @@
+# Copyright (c) 2026 Daniel White (1337farm) — LicenseRef-DanielWhite-Mandatory-Attribution-1.0 — https://github.com/1337farm/licensing
+title: Grand Staff Chord Inversions
+tempo: 84
+time: 4/4
+key: C
+clefs: treble,bass
+parts: RH,LH
+V1:
+[C4,E4,G4]:2 [E4,G4,C5]:2 | [G4,C5,E5]:1 ||
+V2:
+C3:2 E3:2 | G2:2 C3:2 ||

@@ -6,9 +6,9 @@
 # machine, or automated reading, processing, transformation, laundering, or research
 # consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
 
-"""Wave 45: Unified 13-Layer "ALL DONE" Parity Certification Runner for Urtext Studio.
+"""Wave 45+: Unified 18-Layer "ALL DONE" Parity Certification Runner for Urtext Studio.
 
-Runs all 13 independent verification layers sequentially and emits `parity_report.json`.
+Runs all 18 independent verification layers sequentially and emits `parity_report.json`.
 Prints `=== ALL DONE: 100% PARITY GATES PASSED ===` and exits 0 ONLY if every gate passes.
 
 Usage:
@@ -103,7 +103,7 @@ def run_static_gate() -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run all 13 Urtext Studio parity certification gates.")
+    parser = argparse.ArgumentParser(description="Run all 18 Urtext Studio parity certification gates.")
     parser.add_argument("--shots", default=None, help="Optional directory to save CDP audit screenshots")
     parser.add_argument("--fuzz-count", type=int, default=150, help="Number of randomized anti-cheat fuzz scores")
     args = parser.parse_args()
@@ -136,7 +136,19 @@ def main() -> int:
     cov_cmd = [sys.executable, str(WEB_DIR / "check_coverage_assertions.py")]
     gates.append(run_step("layer6_coverage_assertions", cov_cmd, WEB_DIR.parent.parent.parent))
 
-    # Layer 7: Dual-Suite 36-Case Live Chrome SVG Parity Gate
+    # Layer 7: Dual-Suite 36-Case Live Chrome SVG Parity Gate (auto-compile LilyPond SVGs when binary exists)
+    import shutil
+    lp_bin = shutil.which("lilypond")
+    if not lp_bin:
+        local_lp = Path.home() / ".local" / "bin" / "lilypond"
+        if local_lp.exists():
+            import os
+            os.environ["PATH"] = f"{local_lp.parent}:{os.environ.get('PATH', '')}"
+            lp_bin = str(local_lp)
+    ds_dir = WEB_DIR / "dual_suite"
+    expected_ds = len(json.loads((ds_dir / "manifest.json").read_text(encoding="utf-8")).get("cases", [])) if (ds_dir / "manifest.json").exists() else 0
+    if lp_bin and (expected_ds == 0 or len(list(ds_dir.glob("*.svg"))) < expected_ds):
+        subprocess.run([sys.executable, str(WEB_DIR / "generate_dual_suite.py"), "--verify"], cwd=str(WEB_DIR.parent.parent.parent), check=False)
     svg_cmd = [sys.executable, str(WEB_DIR / "compare_svg_engines.py")]
     gates.append(run_step("layer7_dual_suite_svg_parity", svg_cmd, WEB_DIR.parent.parent.parent))
 
@@ -167,6 +179,23 @@ def main() -> int:
     # Layer 14: 20-Voice Physical-Modeling Synth Acoustic Metrology & Latency Gate
     synth_cmd = ["node", str(WEB_DIR / "test_synth_acoustics.mjs")]
     gates.append(run_step("layer14_synth_acoustic_metrology", synth_cmd, WEB_DIR))
+
+    # Layer 15: Exact 2,248-file LilyPond v2.26.0 Ledger Validation
+    ledger_cmd = [sys.executable, str(WEB_DIR / "check_lp226_ledger.py")]
+    gates.append(run_step("layer15_lp226_exact_ledger", ledger_cmd, WEB_DIR.parent.parent.parent))
+
+    # Layer 16: Strict 3-Engine SVG + MusicXML/MEI Symbolic Parity Diff
+    diff_out = Path(tempfile.gettempdir()) / "lilypond_diff_report.json"
+    diff_cmd = [sys.executable, str(WEB_DIR / "diff_lilypond_parity.py"), "--strict", "--out", str(diff_out)]
+    gates.append(run_step("layer16_lilypond_verovio_symbolic_diff", diff_cmd, WEB_DIR.parent.parent.parent))
+
+    # Layer 17: Offline SHA-256 & SVG Validity Check for 101 Verbatim Upstream LilyPond v2.26 Regressions
+    verb_cmd = [sys.executable, str(WEB_DIR / "verify_lp226_verbatim.py"), "--check"]
+    gates.append(run_step("layer17_lp226_verbatim_svgs", verb_cmd, WEB_DIR.parent.parent.parent))
+
+    # Layer 18: Native LilyPond (.ly) Importer Suite (60 dual_suite exact + 101 verbatim + 8 live Chrome)
+    ly_imp_cmd = [sys.executable, str(WEB_DIR / "test_lilypond_import.py")]
+    gates.append(run_step("layer18_native_lilypond_import", ly_imp_cmd, WEB_DIR.parent.parent.parent))
 
     # Git HEAD metadata
     git_sha = "unknown"
