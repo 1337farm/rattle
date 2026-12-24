@@ -488,69 +488,99 @@ fn render_profile_spec(
     resolved: &[String],
     packs: &BTreeMap<String, PackMeta>,
 ) -> String {
-    let mut facts_map: BTreeMap<String, String> = BTreeMap::new();
-    let mut rules_map: BTreeMap<String, String> = BTreeMap::new();
-    let mut proof_refs = BTreeSet::new();
-    let mut pack_entries = Vec::new();
+    use std::fmt::Write;
+    let mut facts_map: BTreeMap<&str, String> = BTreeMap::new();
+    let mut rules_map: BTreeMap<&str, String> = BTreeMap::new();
+    let mut proof_refs: BTreeSet<&str> = BTreeSet::new();
+    let mut packs_buf = String::new();
 
     for pid in resolved {
         if let Some(m) = packs.get(pid) {
-            pack_entries.push(format!(
+            if !packs_buf.is_empty() {
+                packs_buf.push(',');
+            }
+            let _ = write!(
+                packs_buf,
                 "{{\"id\":\"{}\",\"version\":\"{}\",\"hash\":\"{}\"}}",
                 json_esc(&m.id),
                 json_esc(&m.version),
                 json_esc(&m.content_hash)
-            ));
+            );
             for pr in &m.proof_refs {
-                proof_refs.insert(pr.clone());
+                proof_refs.insert(pr.as_str());
             }
             for f in &m.facts_raw {
                 if let Some(fid) = jstr(f, "id") {
-                    facts_map.insert(fid.to_string(), json_val_to_string(f));
+                    facts_map.insert(fid, json_val_to_string(f));
                 }
             }
             for r in &m.rules_raw {
                 if let Some(code) = jstr(r, "code") {
-                    rules_map.insert(code.to_string(), json_val_to_string(r));
+                    rules_map.insert(code, json_val_to_string(r));
                 }
             }
             for ov in &m.overrides_raw {
                 if let Some(fid) = jstr(ov, "id") {
-                    facts_map.insert(fid.to_string(), json_val_to_string(ov));
+                    facts_map.insert(fid, json_val_to_string(ov));
                 }
                 if let Some(code) = jstr(ov, "code") {
-                    rules_map.insert(code.to_string(), json_val_to_string(ov));
+                    rules_map.insert(code, json_val_to_string(ov));
                 }
             }
         }
     }
 
-    let facts_vec: Vec<&str> = facts_map.values().map(|s| s.as_str()).collect();
-    let rules_vec: Vec<&str> = rules_map.values().map(|s| s.as_str()).collect();
-    let proofs_vec: Vec<String> = proof_refs
-        .iter()
-        .map(|s| format!("\"{}\"", json_esc(s)))
-        .collect();
-    let body_hash = fnv1a_hex(
-        format!(
-            "{}\n{}\n{}",
-            pack_entries.join(","),
-            facts_vec.join(","),
-            rules_vec.join(",")
-        )
-        .as_bytes(),
-    );
+    let mut hash_input = String::with_capacity(packs_buf.len() + 64);
+    hash_input.push_str(&packs_buf);
+    hash_input.push('\n');
+    for (i, v) in facts_map.values().enumerate() {
+        if i > 0 {
+            hash_input.push(',');
+        }
+        hash_input.push_str(v);
+    }
+    hash_input.push('\n');
+    for (i, v) in rules_map.values().enumerate() {
+        if i > 0 {
+            hash_input.push(',');
+        }
+        hash_input.push_str(v);
+    }
+    let body_hash = fnv1a_hex(hash_input.as_bytes());
 
-    format!(
-        "{{\"schema\":\"buildop.spec.v1\",\"license\":\"{}\",\"profile\":\"{}\",\"spec_hash\":\"{}\",\"packs\":[{}],\"proof_refs\":[{}],\"facts\":[{}],\"rules\":[{}]}}\n",
+    let mut out = String::with_capacity(hash_input.len() + 256);
+    let _ = write!(
+        out,
+        "{{\"schema\":\"buildop.spec.v1\",\"license\":\"{}\",\"profile\":\"{}\",\"spec_hash\":\"{}\",\"packs\":[{}],\"proof_refs\":[",
         REQUIRED_LICENSE,
         json_esc(profile_name),
         body_hash,
-        pack_entries.join(","),
-        proofs_vec.join(","),
-        facts_vec.join(","),
-        rules_vec.join(","),
-    )
+        packs_buf,
+    );
+    for (i, pr) in proof_refs.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push('"');
+        out.push_str(&json_esc(pr));
+        out.push('"');
+    }
+    out.push_str("],\"facts\":[");
+    for (i, v) in facts_map.values().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str(v);
+    }
+    out.push_str("],\"rules\":[");
+    for (i, v) in rules_map.values().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str(v);
+    }
+    out.push_str("]}\n");
+    out
 }
 
 pub fn build_registry(
@@ -648,84 +678,97 @@ pub fn diff_built_specs(old_json: &str, new_json: &str) -> Result<String, String
     let ov = parse_json(old_json).map_err(|e| format!("parse old spec: {e}"))?;
     let nv = parse_json(new_json).map_err(|e| format!("parse new spec: {e}"))?;
 
-    let mut old_facts: BTreeMap<String, &JsonVal> = BTreeMap::new();
-    let mut new_facts: BTreeMap<String, &JsonVal> = BTreeMap::new();
+    use std::fmt::Write;
+    let mut old_facts: BTreeMap<&str, &JsonVal> = BTreeMap::new();
+    let mut new_facts: BTreeMap<&str, &JsonVal> = BTreeMap::new();
     for f in jarr(&ov, "facts") {
         if let Some(id) = jstr(f, "id") {
-            old_facts.insert(id.to_string(), f);
+            old_facts.insert(id, f);
         }
     }
     for f in jarr(&nv, "facts") {
         if let Some(id) = jstr(f, "id") {
-            new_facts.insert(id.to_string(), f);
+            new_facts.insert(id, f);
         }
     }
 
-    let mut old_rules: BTreeMap<String, &JsonVal> = BTreeMap::new();
-    let mut new_rules: BTreeMap<String, &JsonVal> = BTreeMap::new();
+    let mut old_rules: BTreeMap<&str, &JsonVal> = BTreeMap::new();
+    let mut new_rules: BTreeMap<&str, &JsonVal> = BTreeMap::new();
     for r in jarr(&ov, "rules") {
         if let Some(code) = jstr(r, "code") {
-            old_rules.insert(code.to_string(), r);
+            old_rules.insert(code, r);
         }
     }
     for r in jarr(&nv, "rules") {
         if let Some(code) = jstr(r, "code") {
-            new_rules.insert(code.to_string(), r);
+            new_rules.insert(code, r);
         }
     }
 
-    let mut breaking = Vec::new();
-    let mut lifecycle = Vec::new();
-    let mut added = Vec::new();
-    let mut metadata = Vec::new();
+    let mut breaking = String::new();
+    let mut lifecycle = String::new();
+    let mut added = String::new();
+    let mut metadata = String::new();
+    let push_quoted = |buf: &mut String, prefix: &str, val: &str| {
+        if !buf.is_empty() {
+            buf.push(',');
+        }
+        buf.push('"');
+        buf.push_str(prefix);
+        buf.push_str(&json_esc(val));
+        buf.push('"');
+    };
 
-    for (id, &nf) in &new_facts {
+    for (&id, &nf) in &new_facts {
         match old_facts.get(id) {
-            None => added.push(format!("\"{}\"", json_esc(id))),
+            None => push_quoted(&mut added, "", id),
             Some(&of) => {
                 let os = jstr(of, "status").unwrap_or("");
                 let ns = jstr(nf, "status").unwrap_or("");
                 let oh = jstr(of, "semantic_hash").unwrap_or("");
                 let nh = jstr(nf, "semantic_hash").unwrap_or("");
                 if os != ns {
-                    lifecycle.push(format!(
+                    if !lifecycle.is_empty() {
+                        lifecycle.push(',');
+                    }
+                    let _ = write!(
+                        lifecycle,
                         "{{\"id\":\"{}\",\"from\":\"{}\",\"to\":\"{}\"}}",
                         json_esc(id),
                         json_esc(os),
                         json_esc(ns)
-                    ));
+                    );
                 } else if !oh.is_empty() && !nh.is_empty() && oh != nh {
-                    breaking.push(format!("\"{}\"", json_esc(id)));
+                    push_quoted(&mut breaking, "", id);
                 } else if json_val_to_string(of) != json_val_to_string(nf) {
-                    metadata.push(format!("\"{}\"", json_esc(id)));
+                    push_quoted(&mut metadata, "", id);
                 }
             }
         }
     }
-    for id in old_facts.keys() {
+    for &id in old_facts.keys() {
         if !new_facts.contains_key(id) {
-            breaking.push(format!("\"{}\"", json_esc(id)));
+            push_quoted(&mut breaking, "", id);
         }
     }
 
-    for (code, &nr) in &new_rules {
-        let rid = format!("rule:{code}");
+    for (&code, &nr) in &new_rules {
         match old_rules.get(code) {
-            None => added.push(format!("\"{}\"", json_esc(&rid))),
+            None => push_quoted(&mut added, "rule:", code),
             Some(&or) => {
                 let osev = severity_rank(jstr(or, "severity").unwrap_or(""));
                 let nsev = severity_rank(jstr(nr, "severity").unwrap_or(""));
                 if nsev > osev {
-                    breaking.push(format!("\"{}\"", json_esc(&rid)));
+                    push_quoted(&mut breaking, "rule:", code);
                 } else if json_val_to_string(or) != json_val_to_string(nr) {
-                    metadata.push(format!("\"{}\"", json_esc(&rid)));
+                    push_quoted(&mut metadata, "rule:", code);
                 }
             }
         }
     }
-    for code in old_rules.keys() {
+    for &code in old_rules.keys() {
         if !new_rules.contains_key(code) {
-            breaking.push(format!("\"rule:{}\"", json_esc(code)));
+            push_quoted(&mut breaking, "rule:", code);
         }
     }
 
@@ -741,10 +784,6 @@ pub fn diff_built_specs(old_json: &str, new_json: &str) -> Result<String, String
 
     Ok(format!(
         "{{\"schema\":\"buildop.diff.v1\",\"recommended_bump\":\"{}\",\"breaking\":[{}],\"lifecycle\":[{}],\"added\":[{}],\"metadata\":[{}]}}\n",
-        bump,
-        breaking.join(","),
-        lifecycle.join(","),
-        added.join(","),
-        metadata.join(",")
+        bump, breaking, lifecycle, added, metadata
     ))
 }

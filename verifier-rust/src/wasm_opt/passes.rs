@@ -1524,11 +1524,12 @@ pub(super) fn write_only_local_elim_pass(insns: &mut Vec<Insn>, report: &mut Opt
         return false;
     }
     let mut changed = false;
-    let mut out = Vec::with_capacity(insns.len());
-    for insn in insns.iter() {
-        match *insn {
+    let mut write_idx = 0usize;
+    for read_idx in 0..insns.len() {
+        match insns[read_idx] {
             Insn::U32(0x21, x) if !read_locals.contains(&x) => {
-                out.push(Insn::Simple(0x1A)); // drop
+                insns[write_idx] = Insn::Simple(0x1A); // drop
+                write_idx += 1;
                 report.dead_stores_removed += 1;
                 changed = true;
             }
@@ -1537,11 +1538,16 @@ pub(super) fn write_only_local_elim_pass(insns: &mut Vec<Insn>, report: &mut Opt
                 report.dead_stores_removed += 1;
                 changed = true;
             }
-            _ => out.push(insn.clone()),
+            _ => {
+                if write_idx != read_idx {
+                    insns.swap(write_idx, read_idx);
+                }
+                write_idx += 1;
+            }
         }
     }
     if changed {
-        *insns = out;
+        insns.truncate(write_idx);
     }
     changed
 }
@@ -2248,48 +2254,46 @@ pub(super) fn canonicalize_neg_fp_adds(insns: &mut [Insn], report: &mut OptRepor
 /// - Strips redundant `return` immediately before the function's final `end`.
 pub(super) fn tail_branch_cleanup_pass(insns: &mut Vec<Insn>, report: &mut OptReport) -> bool {
     let mut stack: Vec<u8> = Vec::new(); // enclosing block opcode (0x02, 0x03, 0x04)
-    let mut out: Vec<Insn> = Vec::with_capacity(insns.len());
     let mut changed = false;
     let n = insns.len();
-    let mut i = 0usize;
+    let mut write_idx = 0usize;
 
-    while i < n {
-        match &insns[i] {
+    for read_idx in 0..n {
+        match insns[read_idx] {
             Insn::Block(op, _) => {
-                stack.push(*op);
-                out.push(insns[i].clone());
-                i += 1;
+                stack.push(op);
             }
             Insn::Simple(0x0B) => {
                 // If previous emitted instruction was `br 0` and top of stack is `block` (0x02) or `if` (0x04), drop it
                 if matches!(stack.last(), Some(0x02 | 0x04))
-                    && matches!(out.last(), Some(Insn::U32(0x0C, 0)))
+                    && write_idx > 0
+                    && matches!(insns[write_idx - 1], Insn::U32(0x0C, 0))
                 {
-                    out.pop();
+                    write_idx -= 1;
                     report.cf_folds += 1;
                     changed = true;
                 } else if stack.is_empty()
-                    && i + 1 == n
-                    && matches!(out.last(), Some(Insn::Simple(0x0F)))
+                    && read_idx + 1 == n
+                    && write_idx > 0
+                    && matches!(insns[write_idx - 1], Insn::Simple(0x0F))
                 {
                     // Final `return; end` at function exit
-                    out.pop();
+                    write_idx -= 1;
                     report.cf_folds += 1;
                     changed = true;
                 }
                 stack.pop();
-                out.push(insns[i].clone());
-                i += 1;
             }
-            _ => {
-                out.push(insns[i].clone());
-                i += 1;
-            }
+            _ => {}
         }
+        if write_idx != read_idx {
+            insns.swap(write_idx, read_idx);
+        }
+        write_idx += 1;
     }
 
     if changed {
-        *insns = out;
+        insns.truncate(write_idx);
     }
     changed
 }
