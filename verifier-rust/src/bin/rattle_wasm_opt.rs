@@ -329,17 +329,19 @@ fn main() {
     }
     if args.first().map(|s| s.as_str()) == Some("--iterate") {
         let Some(root_path) = args.get(1) else {
-            eprintln!("Usage: rattle_wasm_opt --iterate <dir_or_file> [--baseline <prev.json>] [--save-state <out.json>] [--top <N>] [--json]");
+            eprintln!("Usage: rattle_wasm_opt --iterate <dir_or_file> [--baseline <prev.json>] [--save-state <out.json>] [--top <N>] [--fail-on-regression] [--json]");
             process::exit(2);
         };
         let mut baseline_path: Option<String> = None;
         let mut save_state_path: Option<String> = None;
         let mut top_n: usize = 8;
         let mut as_json = false;
+        let mut fail_on_regression = false;
         let mut i = 2usize;
         while i < args.len() {
             match args[i].as_str() {
                 "--json" => as_json = true,
+                "--fail-on-regression" => fail_on_regression = true,
                 "--baseline" if i + 1 < args.len() => {
                     baseline_path = Some(args[i + 1].clone());
                     i += 1;
@@ -388,11 +390,14 @@ fn main() {
         } else {
             print!("{}", plan.render_text(&rep, root_path));
         }
+        if fail_on_regression && plan.has_baseline && plan.regressed {
+            process::exit(1);
+        }
         return;
     }
     if args.first().map(|s| s.as_str()) == Some("--buildop") {
         let Some(root_path) = args.get(1) else {
-            eprintln!("Usage: rattle_wasm_opt --buildop <dir_or_file> [--json] | --antt-insights <dir_or_file> [--json] | --iterate <dir_or_file> [--baseline <prev.json>] [--save-state <out.json>] [--top <N>] [--json]");
+            eprintln!("Usage: rattle_wasm_opt --buildop <dir_or_file> [--json] | --antt-insights <dir_or_file> [--json] | --iterate <dir_or_file> [--baseline <prev.json>] [--save-state <out.json>] [--top <N>] [--fail-on-regression] [--json]");
             process::exit(2);
         };
         let as_json = args.iter().any(|a| a == "--json");

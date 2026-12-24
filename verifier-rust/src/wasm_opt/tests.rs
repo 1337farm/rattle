@@ -2700,3 +2700,39 @@ fn test_iterate_plan_and_cycle_deltas() {
     assert!(p2.resolved_codes.contains(&"HTML_BLOCKING_SCRIPT".to_string()));
     assert!(!p2.plateaued);
 }
+
+#[test]
+fn test_iterate_v2_waves_tooling_downgrade_and_partial_deltas() {
+    use super::build_op::{analyze_js_build_op, BuildOpReport};
+    use super::iterate::{build_iterate_plan, parse_baseline_json};
+
+    // Tooling script NODE_SYNC_IO gets downgraded vs runtime app NODE_SYNC_IO
+    let mut rep1 = BuildOpReport::default();
+    analyze_js_build_op("const a = fs.readFileSync('x');", "app/loader.js", &mut rep1);
+    analyze_js_build_op("const b = fs.readFileSync('y');", "scripts/bench.mjs", &mut rep1);
+    analyze_js_build_op("const c = fs.readFileSync('z');", "tests/check.test.mjs", &mut rep1);
+
+    let p1 = build_iterate_plan(&rep1, None, 8);
+    assert!(p1.runtime_flow_cost > p1.tooling_flow_cost, "runtime={} tooling={}", p1.runtime_flow_cost, p1.tooling_flow_cost);
+    assert_eq!(p1.can_do_now.len(), 1, "only runtime app/loader.js should be do_now");
+    assert!(p1.waves.iter().any(|w| w.batch == "scripts-and-tests" && w.action == "evaluate"));
+    let json1 = p1.to_json();
+    assert!(json1.contains("\"waves\":["));
+
+    // Cycle 2: fix app/loader.js -> NODE_SYNC_IO drops 3 -> 2 (improved_codes, not resolved yet)
+    let base = parse_baseline_json(&json1).expect("parse baseline");
+    let mut rep2 = BuildOpReport::default();
+    analyze_js_build_op("const b = fs.readFileSync('y');", "scripts/bench.mjs", &mut rep2);
+    analyze_js_build_op("const c = fs.readFileSync('z');", "tests/check.test.mjs", &mut rep2);
+    let p2 = build_iterate_plan(&rep2, Some(&base), 8);
+    assert_eq!(p2.cycle, 2);
+    assert!(p2.improved_codes.contains(&"NODE_SYNC_IO:3->2".to_string()), "got {:?}", p2.improved_codes);
+    assert!(!p2.regressed);
+    assert!(p2.can_do_now.is_empty(), "runtime do_now floor reached after fixing app/loader.js");
+
+    // Cycle 3: regression check
+    let base2 = parse_baseline_json(&p2.to_json()).expect("parse baseline 2");
+    let p3 = build_iterate_plan(&rep1, Some(&base2), 8);
+    assert!(p3.regressed);
+    assert!(p3.regressed_codes.contains(&"NODE_SYNC_IO:2->3".to_string()), "got {:?}", p3.regressed_codes);
+}
