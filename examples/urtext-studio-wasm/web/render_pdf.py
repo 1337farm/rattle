@@ -217,12 +217,24 @@ class WarmPdfRenderer:
                     self._ensure_alive_locked()
                     if fit_one_page:
                         self._cdp.call("Emulation.setDeviceMetricsOverride", {
-                            "width": 1520 if landscape else 1100,
-                            "height": 960,
+                            "width": 1520 if landscape else 980,
+                            "height": 960 if landscape else 1280,
                             "deviceScaleFactor": 1,
                             "mobile": False,
                         })
-                    self._cdp.eval(f"window.__urtextFitOnePage = {'true' if fit_one_page else 'false'};")
+                    orient_css = (
+                        "@page { size: letter landscape; margin: 0.35in; } @media print { #pages-container .paper-sheet, #pages-container svg { max-width: 10.2in !important; max-height: 7.5in !important; } }"
+                        if landscape else
+                        "@page { size: letter portrait; margin: 0.35in; } @media print { #pages-container .paper-sheet, #pages-container svg { max-width: 7.8in !important; max-height: 10.2in !important; } }"
+                    )
+                    orient_js = json.dumps(orient_css)
+                    self._cdp.eval(f"""(() => {{
+                        window.__urtextFitOnePage = {'true' if fit_one_page else 'false'};
+                        window.__urtextFitLandscape = {'true' if landscape else 'false'};
+                        let s = document.getElementById('urtext-print-orient-style');
+                        if (!s) {{ s = document.createElement('style'); s.id = 'urtext-print-orient-style'; document.head.appendChild(s); }}
+                        s.textContent = {orient_js};
+                    }})()""")
                     dsl_json = json.dumps(clean_dsl)
                     status = self._cdp.eval(f"""(() => {{
                         const ed = document.getElementById('dsl-editor');
@@ -263,9 +275,9 @@ class WarmPdfRenderer:
 
                     pdf_params = {
                         "printBackground": True,
-                        "preferCSSPageSize": bool(fit_one_page),
-                        "paperWidth": paper_w,
-                        "paperHeight": paper_h,
+                        "preferCSSPageSize": True,
+                        "paperWidth": paper_h if landscape else paper_w,
+                        "paperHeight": paper_w if landscape else paper_h,
                         "landscape": bool(landscape),
                         "marginTop": mt,
                         "marginBottom": mb,

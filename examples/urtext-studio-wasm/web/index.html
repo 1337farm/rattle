@@ -1102,7 +1102,7 @@
 
 /* === Normal Print Size / Single-Page Letter PDF Export === */
 @page {
-  size: letter landscape;
+  size: letter portrait;
   margin: 0.35in;
 }
 @media print {
@@ -1148,9 +1148,9 @@
   #pages-container svg {
     display: block !important;
     width: 100% !important;
-    max-width: 10.2in !important;
+    max-width: 7.8in !important;
     height: auto !important;
-    max-height: 7.5in !important;
+    max-height: 10.2in !important;
     margin: 0 auto !important;
     padding: 0 !important;
     background: #ffffff !important;
@@ -1295,6 +1295,7 @@
       <select id="synth-plugin-select" style="height:24px;font-size:11px;" aria-label="Synth Instrument Plugin">
         <option value="auto">Auto (Per-Part)</option>
       </select>
+      <select id="pdf-orient-select" style="height:24px;font-size:11px;" aria-label="PDF Page Orientation" title="PDF Orientation (Auto: Landscape for 2–4 part chamber full score; Portrait for single part or 5+ parts)"><option value="auto">Auto</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select>
       <button id="btn-export-pdf" class="qs-btn" title="Render Vector PDF (Server /api/render-pdf or Print)">PDF</button>
       <select id="export-format" style="height:24px;font-size:11px;" aria-label="Export Format">
         <option value="svg">SVG</option>
@@ -3840,7 +3841,20 @@ D3:2.`
 
       // Pure `sp` coordinate system: `sp` is only the physical px-per-sp display scale!
       const sp = 8.4 * zoom;
-      const pageW_sp = fitOnePage ? clamp(viewportWidth / sp, 175, 225) : clamp(viewportWidth / sp, 58, 114);
+      const fitWide = Boolean(window.__urtextFitLandscape);
+      const _preMultiPartDuo = Boolean(score.v2 && !score.v3 && !score.v4 && score.meta.clef !== 'grand' && score.meta.instrument !== 'piano' && (
+        (Array.isArray(score.meta.parts) && score.meta.parts.length >= 2) ||
+        (Array.isArray(score.meta.instruments) && score.meta.instruments.length >= 2) ||
+        (Array.isArray(score.meta.clefs) && score.meta.clefs.length >= 2)
+      ));
+      const _preIsOrch = Boolean(score.v3 || score.v4 || _preMultiPartDuo);
+      const _preIsGrand = !_preIsOrch && (score.meta.clef === 'grand' || (score.meta.instrument === 'piano' && score.v2));
+      const _preSingleStaff = !_preIsOrch && !_preIsGrand;
+      // Single-staff portrait export uses a narrower engraving width (~60-66 sp) so notes are
+      // larger and a typical 16-24 bar part breaks into ~4 balanced systems across the page.
+      const pageW_sp = fitOnePage
+        ? (fitWide ? clamp(viewportWidth / sp, 175, 225) : (_preSingleStaff ? clamp(viewportWidth / sp, 68, 76) : clamp(viewportWidth / sp, 92, 128)))
+        : clamp(viewportWidth / sp, 58, 114);
       const hasParts = Array.isArray(score.meta.parts) && score.meta.parts.length > 0;
       const marginX = hasParts ? 8.8 : 5.4;
       const contentWidth = Math.max(42, pageW_sp - marginX - 5.4);
@@ -4509,16 +4523,40 @@ D3:2.`
               : Math.max(headerBottom + 4.4, headerBottom + 2.8 - sys.topSky);
           } else {
             const prev = pageSystems[localIdx - 1];
-            const gap = Math.max(8.6, prev.botSky - sys.topSky + 4.4);
+            // LilyPond-aligned system-system-spacing: basic-distance ~12 sp (for 1-staff),
+            // minimum-distance ~8 sp, skyline padding >= 1 sp (here +4.4 covers staff-ref clearance).
+            const _baseSysDist = (fitOnePage && !fitWide && _preSingleStaff) ? 12.0 : 8.6;
+            const gap = Math.max(_baseSysDist, prev.botSky - sys.topSky + 4.4);
             cursorY = sysYs[localIdx - 1] + gap;
           }
           sysYs.push(cursorY);
         });
 
         const lastSys = pageSystems[pageSystems.length - 1];
-        const pageH_sp = lastSys
+        const _naturalH = lastSys
           ? Math.max(66, sysYs[sysYs.length - 1] + lastSys.botSky + 6.5)
           : 66;
+        let pageH_sp = _naturalH;
+        // LilyPond-aligned portrait pagination heuristic (ragged-last-bottom):
+        // - Always anchor pageH_sp to at least the true Letter printable ratio so the
+        //   page-number footer rests at the bottom margin rather than mid-page.
+        // - Only justify inter-system gaps when the page is already >= 70% full; even
+        //   then cap stretchability to <= 3.0 sp per gap so staves never drift apart.
+        if (fitOnePage && !fitWide && lastSys && pageSystems.length >= 2) {
+          const _targetPortraitH = pageW_sp * (10.2 / 7.8);
+          if (_targetPortraitH > _naturalH) {
+            const _fillRatio = _naturalH / _targetPortraitH;
+            if (_fillRatio >= 0.70) {
+              const _extra = _targetPortraitH - _naturalH;
+              const _gaps = pageSystems.length - 1;
+              const _perGap = Math.min(_gaps > 0 ? _extra / _gaps : 0, 3.0);
+              for (let _li = 1; _li < sysYs.length; _li++) {
+                sysYs[_li] += _perGap * _li;
+              }
+            }
+            pageH_sp = _targetPortraitH;
+          }
+        }
 
         // Pure `sp`-unit viewBox with geometricPrecision (zero pixel edges!)
         const svg = document.createElementNS(SVG_NS, 'svg');
@@ -22369,15 +22407,45 @@ V1:
     });
   }
 
+  function resolvePdfLandscape(activePart, choice) {
+    if (choice === 'landscape') return true;
+    if (choice === 'portrait') return false;
+    if (activePart && activePart !== 'all') return false; // Single-part export -> Portrait
+    const sc = state.score;
+    if (!sc) return false;
+    const isMultiPart = Boolean(sc.v2 && (
+      (Array.isArray(sc.meta.parts) && sc.meta.parts.length >= 2) ||
+      (Array.isArray(sc.meta.instruments) && sc.meta.instruments.length >= 2) ||
+      (Array.isArray(sc.meta.clefs) && sc.meta.clefs.length >= 2)
+    ));
+    const isOrchScore = Boolean(sc.v3 || sc.v4 || isMultiPart);
+    const numParts = Math.max(
+      sc.v4 ? 4 : sc.v3 ? 3 : isOrchScore ? 2 : 1,
+      Array.isArray(sc.meta.parts) ? sc.meta.parts.length : 0
+    );
+    return isOrchScore && numParts >= 2 && numParts <= 4; // Chamber full score -> Landscape; 5+ parts -> Portrait
+  }
+
   if ($('btn-export-pdf')) {
     $('btn-export-pdf').addEventListener('click', async () => {
       const dsl = $('dsl-editor').value;
+      const choice = ($('pdf-orient-select') && $('pdf-orient-select').value) || 'auto';
+      const useLandscape = resolvePdfLandscape(state.activePart, choice);
+      let dynStyle = document.getElementById('urtext-print-orient-style');
+      if (!dynStyle) {
+        dynStyle = document.createElement('style');
+        dynStyle.id = 'urtext-print-orient-style';
+        document.head.appendChild(dynStyle);
+      }
+      dynStyle.textContent = useLandscape
+        ? '@page { size: letter landscape; margin: 0.35in; } @media print { #pages-container .paper-sheet, #pages-container svg { max-width: 10.2in !important; max-height: 7.5in !important; } }'
+        : '@page { size: letter portrait; margin: 0.35in; } @media print { #pages-container .paper-sheet, #pages-container svg { max-width: 7.8in !important; max-height: 10.2in !important; } }';
       if (location.protocol.startsWith('http')) {
         try {
           const resp = await fetch('/api/render-pdf', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ dsl, paper: 'letter', landscape: true, fitOnePage: true, clefOverrides: state.clefOverrides })
+            body: JSON.stringify({ dsl, paper: 'letter', landscape: useLandscape, fitOnePage: true, clefOverrides: state.clefOverrides })
           });
           if (resp.ok) {
             const pdfBlob = await resp.blob();
