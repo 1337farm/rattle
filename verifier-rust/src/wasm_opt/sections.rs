@@ -146,8 +146,8 @@ pub(super) fn parse_type_param_counts(payload: &[u8]) -> Result<Vec<u32>, String
 pub(super) fn dedup_type_section(payload: &[u8], report: &mut OptReport) -> Result<(Vec<u8>, Vec<u32>), String> {
     let mut i = 0usize;
     let count = read_uleb32(payload, &mut i)? as usize;
-    let mut unique: Vec<Vec<u8>> = Vec::new();
-    let mut seen: HashMap<Vec<u8>, u32> = HashMap::new();
+    let mut unique: Vec<&[u8]> = Vec::new();
+    let mut seen: HashMap<&[u8], u32> = HashMap::new();
     let mut remap: Vec<u32> = Vec::with_capacity(count);
 
     for _ in 0..count {
@@ -163,13 +163,13 @@ pub(super) fn dedup_type_section(payload: &[u8], report: &mut OptReport) -> Resu
         if i > payload.len() {
             return Err("EOF in functype".into());
         }
-        let raw = payload[start..i].to_vec();
-        if let Some(&existing) = seen.get(&raw) {
+        let raw = &payload[start..i];
+        if let Some(&existing) = seen.get(raw) {
             remap.push(existing);
             report.types_deduped += 1;
         } else {
             let new_idx = unique.len() as u32;
-            seen.insert(raw.clone(), new_idx);
+            seen.insert(raw, new_idx);
             unique.push(raw);
             remap.push(new_idx);
         }
@@ -178,7 +178,7 @@ pub(super) fn dedup_type_section(payload: &[u8], report: &mut OptReport) -> Resu
     let mut out = Vec::new();
     write_uleb32(unique.len() as u32, &mut out);
     for t in unique {
-        out.extend_from_slice(&t);
+        out.extend_from_slice(t);
     }
     Ok((out, remap))
 }
@@ -726,6 +726,8 @@ pub(super) fn compact_unused_types(sections: &mut [(u8, Vec<u8>)], report: &mut 
 /// Applies a type-index remap across Section 2 (Import), Section 3 (Function),
 /// and Section 10 (Code `call_indirect`) so all sections remain mutually consistent.
 pub(super) fn apply_type_remap(sections: &mut [(u8, Vec<u8>)], remap: &[u32]) -> Result<(), String> {
+    let mut scratch = Vec::new();
+    let mut nb = Vec::new();
     for (sid, payload) in sections.iter_mut() {
         match *sid {
             2 => {
@@ -734,19 +736,20 @@ pub(super) fn apply_type_remap(sections: &mut [(u8, Vec<u8>)], remap: &[u32]) ->
             3 => {
                 let mut p = 0usize;
                 let count = read_uleb32(payload, &mut p)? as usize;
-                let mut s3 = Vec::new();
-                write_uleb32(count as u32, &mut s3);
+                scratch.clear();
+                write_uleb32(count as u32, &mut scratch);
                 for _ in 0..count {
                     let tidx = read_uleb32(payload, &mut p)? as usize;
-                    write_uleb32(remap[tidx], &mut s3);
+                    write_uleb32(remap[tidx], &mut scratch);
                 }
-                *payload = s3;
+                payload.clear();
+                payload.extend_from_slice(&scratch);
             }
             10 => {
                 let mut p = 0usize;
                 let count = read_uleb32(payload, &mut p)? as usize;
-                let mut s10 = Vec::new();
-                write_uleb32(count as u32, &mut s10);
+                scratch.clear();
+                write_uleb32(count as u32, &mut scratch);
                 for _ in 0..count {
                     let blen = read_uleb32(payload, &mut p)? as usize;
                     let body = &payload[p..p + blen];
@@ -760,14 +763,16 @@ pub(super) fn apply_type_remap(sections: &mut [(u8, Vec<u8>)], remap: &[u32]) ->
                     let locals_raw = &body[..bp];
                     let mut insns = decode_insns(&body[bp..])?;
                     remap_call_indirect(&mut insns, remap);
-                    let mut nb = locals_raw.to_vec();
+                    nb.clear();
+                    nb.extend_from_slice(locals_raw);
                     for insn in &insns {
                         insn.encode(&mut nb);
                     }
-                    write_uleb32(nb.len() as u32, &mut s10);
-                    s10.extend_from_slice(&nb);
+                    write_uleb32(nb.len() as u32, &mut scratch);
+                    scratch.extend_from_slice(&nb);
                 }
-                *payload = s10;
+                payload.clear();
+                payload.extend_from_slice(&scratch);
             }
             _ => {}
         }
@@ -1113,7 +1118,7 @@ pub(super) fn pool_module_globals(
         return Ok(());
     }
 
-    let mut global_map: HashMap<ConstKey, u32> = HashMap::new();
+    let mut global_map: HashMap<&ConstKey, u32> = HashMap::new();
     let mut new_globals_body = existing_global_body;
     let mut next_g = next_global_start;
     for (k, _) in &cands {
@@ -1121,7 +1126,7 @@ pub(super) fn pool_module_globals(
         new_globals_body.push(0x00); // immutable
         k.to_insn().encode(&mut new_globals_body);
         new_globals_body.push(0x0B); // end
-        global_map.insert(k.clone(), next_g);
+        global_map.insert(k, next_g);
         next_g += 1;
         report.consts_pooled += 1;
     }
@@ -1144,8 +1149,9 @@ pub(super) fn pool_module_globals(
     // Rewrite code section replacing pooled constants with `global.get g`
     let mut new_code = Vec::with_capacity(sections.iter().find(|(s, _)| *s == 10).map(|(_, p)| p.len()).unwrap_or(0));
     write_uleb32(nfuncs as u32, &mut new_code);
+    let mut body = Vec::new();
     for (locals, insns) in decoded_funcs {
-        let mut body = Vec::new();
+        body.clear();
         write_uleb32(locals.len() as u32, &mut body);
         for (cnt, vt) in locals {
             write_uleb32(cnt, &mut body);

@@ -165,7 +165,7 @@ pub fn analyze_antt_path(root: &Path) -> Result<AnTTProjectReport, String> {
     files.sort();
 
     let mut report = AnTTProjectReport::default();
-        for f in &files {
+    for f in &files {
         let txt = fs::read_to_string(f).map_err(|e| err_read_file(f, e))?;
         let rel = f
             .strip_prefix(root)
