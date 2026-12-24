@@ -114,9 +114,7 @@ fn discover_pack_dirs(root: &Path, out: &mut Vec<PathBuf>) -> Result<(), String>
             }
         }
         entries.sort();
-        for p in entries.iter().rev() {
-            stack.push(p.clone());
-        }
+        stack.extend(entries.drain(..).rev());
     }
     Ok(())
 }
@@ -271,13 +269,13 @@ fn topo_resolve(
     wanted: &[String],
     packs: &BTreeMap<String, PackMeta>,
 ) -> Result<Vec<String>, String> {
-    let mut state: BTreeMap<String, u8> = BTreeMap::new();
+    let mut state: BTreeMap<&str, u8> = BTreeMap::new();
     let mut order = Vec::new();
 
-    fn dfs(
-        id: &str,
-        packs: &BTreeMap<String, PackMeta>,
-        state: &mut BTreeMap<String, u8>,
+    fn dfs<'a>(
+        id: &'a str,
+        packs: &'a BTreeMap<String, PackMeta>,
+        state: &mut BTreeMap<&'a str, u8>,
         order: &mut Vec<String>,
     ) -> Result<(), String> {
         let st = state.get(id).copied().unwrap_or(0);
@@ -290,12 +288,12 @@ fn topo_resolve(
         let meta = packs
             .get(id)
             .ok_or_else(|| format!("unknown pack `{id}` referenced in extends/profile"))?;
-        state.insert(id.to_string(), 1);
+        state.insert(meta.id.as_str(), 1);
         for dep in &meta.extends {
-            dfs(dep, packs, state, order)?;
+            dfs(dep.as_str(), packs, state, order)?;
         }
-        state.insert(id.to_string(), 2);
-        order.push(id.to_string());
+        state.insert(meta.id.as_str(), 2);
+        order.push(meta.id.clone());
         Ok(())
     }
 
@@ -370,13 +368,13 @@ pub fn check_registry(root: &Path) -> Result<(usize, usize, usize), String> {
     let all_ids: Vec<String> = packs.keys().cloned().collect();
     let _ = topo_resolve(&all_ids, &packs)?;
 
-    let mut fact_ids = BTreeSet::new();
-    let mut rule_codes = BTreeSet::new();
+    let mut fact_ids: BTreeSet<&str> = BTreeSet::new();
+    let mut rule_codes: BTreeSet<&str> = BTreeSet::new();
     for meta in packs.values() {
         for f in &meta.facts_raw {
             let fid = jstr(f, "id")
                 .ok_or_else(|| format!("{}: fact missing string `id`", meta.id))?;
-            if !fact_ids.insert(fid.to_string()) {
+            if !fact_ids.insert(fid) {
                 return Err(format!("duplicate fact id `{fid}` (in `{}`)", meta.id));
             }
             if jstr(f, "status").is_none() {
@@ -396,7 +394,7 @@ pub fn check_registry(root: &Path) -> Result<(usize, usize, usize), String> {
         for r in &meta.rules_raw {
             let code = jstr(r, "code")
                 .ok_or_else(|| format!("{}: rule missing string `code`", meta.id))?;
-            if !rule_codes.insert(code.to_string()) {
+            if !rule_codes.insert(code) {
                 return Err(format!("duplicate rule code `{code}` (in `{}`)", meta.id));
             }
             let sev = jstr(r, "severity")
@@ -419,7 +417,7 @@ pub fn check_registry(root: &Path) -> Result<(usize, usize, usize), String> {
             let code = jstr(r, "code").unwrap_or("?");
             for trig in jarr(r, "triggers") {
                 if let JsonVal::Str(tid) = trig {
-                    if !fact_ids.contains(tid) {
+                    if !fact_ids.contains(tid.as_str()) {
                         return Err(format!(
                             "{}: rule `{code}` references undeclared trigger fact `{tid}`",
                             meta.id
@@ -565,9 +563,19 @@ pub fn build_registry(
 
     let mut written = Vec::new();
     if out_override.is_none() {
-        let mut idx_rows = Vec::new();
-        for m in packs.values() {
-            idx_rows.push(format!(
+        use std::fmt::Write;
+        let mut idx_json = String::new();
+        let _ = write!(
+            idx_json,
+            "{{\"schema\":\"buildop.index.v1\",\"license\":\"{}\",\"note\":\"Read dist/<profile>.spec.json instead of crawling all packs/diffs.\",\"packs\":[",
+            REQUIRED_LICENSE,
+        );
+        for (i, m) in packs.values().enumerate() {
+            if i > 0 {
+                idx_json.push(',');
+            }
+            let _ = write!(
+                idx_json,
                 "{{\"id\":\"{}\",\"axis\":\"{}\",\"version\":\"{}\",\"hash\":\"{}\",\"approx_tokens\":{},\"facts\":{},\"rules\":{}}}",
                 json_esc(&m.id),
                 json_esc(&m.axis),
@@ -576,15 +584,11 @@ pub fn build_registry(
                 m.approx_tokens,
                 m.facts_raw.len(),
                 m.rules_raw.len(),
-            ));
+            );
         }
+        idx_json.push_str("]}\n");
         let dist_dir = root.join("dist");
         fs::create_dir_all(&dist_dir).map_err(|e| format!("create dist/: {e}"))?;
-        let idx_json = format!(
-            "{{\"schema\":\"buildop.index.v1\",\"license\":\"{}\",\"note\":\"Read dist/<profile>.spec.json instead of crawling all packs/diffs.\",\"packs\":[{}]}}\n",
-            REQUIRED_LICENSE,
-            idx_rows.join(",")
-        );
         let idx_path = root.join("INDEX.json");
         fs::write(&idx_path, idx_json).map_err(|e| format!("write INDEX.json: {e}"))?;
         written.push(("INDEX".to_string(), idx_path));
