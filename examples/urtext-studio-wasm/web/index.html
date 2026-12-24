@@ -4112,8 +4112,8 @@ V2:
           if (score.v4) finalizeEv(col.v4);
           packStaffAccidentals(score.v1b ? [col.v1, col.v1b] : [col.v1], col);
           if (isGrand || isOrch) packStaffAccidentals(score.v2b ? [col.v2, col.v2b] : [col.v2], col);
-          if (score.v3) packStaffAccidentals([col.v3]);
-          if (score.v4) packStaffAccidentals([col.v4]);
+          if (score.v3) packStaffAccidentals([col.v3], col);
+          if (score.v4) packStaffAccidentals([col.v4], col);
         }
 
         /* PASS 2: Audited Barline Margins & Incompressible Rods + Optical Springs (pure `sp`) */
@@ -6999,25 +6999,40 @@ V2:
         const pg = pageGuards[task.pageIdx];
         const { dm } = task;
         let markY = task.preferredMarkY;
+        let dynX = dm.colX;
         if (dm.dynamic) {
-          const res = pg.resolveTextY(dm.dynamic, dm.colX, task.preferredMarkY, 1.55, 'middle', true, {
+          let res = pg.resolveTextY(dm.dynamic, dynX, task.preferredMarkY, 1.55, 'middle', true, {
             dir: task.dynDir || 1, minY: task.minMarkY, maxY: task.maxMarkY, padSp: 0.35, haloPx: 1,
             tryBidirectional: task.tryBidirectional
           });
+          if (res.residualOverlaps > 0 && task.tryBidirectional) {
+            for (const dx of [0.9, -0.9, 1.35, -1.35, 1.8, -1.8]) {
+              const candX = dm.colX + dx;
+              const cand = pg.resolveTextY(dm.dynamic, candX, task.preferredMarkY, 1.55, 'middle', true, {
+                dir: task.dynDir || 1, minY: task.minMarkY, maxY: task.maxMarkY, padSp: 0.35, haloPx: 1,
+                tryBidirectional: true
+              });
+              if (cand.residualOverlaps < res.residualOverlaps) {
+                dynX = candX;
+                res = cand;
+                if (res.residualOverlaps === 0) break;
+              }
+            }
+          }
           markY = res.y;
           this.pixelGuardStats.checked++;
           if (res.nudged) this.pixelGuardStats.nudged++;
           this.pixelGuardStats.residualOverlaps += res.residualOverlaps;
-          recordTextDiag('Dynamic', { pageIdx: task.pageIdx, x: dm.colX, text: dm.dynamic }, res);
+          recordTextDiag('Dynamic', { pageIdx: task.pageIdx, x: dynX, text: dm.dynamic }, res);
           el('text', {
             class: 'dynamic-text',
-            x: dm.colX, y: markY, 'text-anchor': 'middle',
+            x: dynX, y: markY, 'text-anchor': 'middle',
             'font-family': 'Georgia, serif', 'font-size': 1.55,
             'font-style': 'italic', 'font-weight': 'bold', fill: ink
           }, task.parent).textContent = dm.dynamic;
         }
         if (dm.hairpin) {
-          const startX = dm.dynamic ? (dm.colX + 1.75) : dm.colX;
+          const startX = dm.dynamic ? (dynX + 1.75) : dm.colX;
           const availW = dm.mEndX - startX - 1.0;
           const hw = Math.min(availW, Math.max(5.5, availW * 0.78));
           if (hw > 1.2) {

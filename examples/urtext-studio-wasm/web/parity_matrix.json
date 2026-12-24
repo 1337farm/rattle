@@ -498,7 +498,7 @@
       ]
     },
     {
-      "domain": "Wave 29: Gould 100% — Ch.10 nested tuplets, Ch.14 harp enharmonics, Ch.19 divisi/unis & transposing parts, Ch.20 time brackets & V.S. turn cues",
+      "domain": "Wave 29: Gould 100% \u2014 Ch.10 nested tuplets, Ch.14 harp enharmonics, Ch.19 divisi/unis & transposing parts, Ch.20 time brackets & V.S. turn cues",
       "lp_ref": "tuplet-nest.ly, harp-pedal.ly, divisi.ly, transposition.ly, time-bracket.ly",
       "gould": "p.206, 351, 488, 512, 521, 643",
       "status": "covered",
@@ -517,6 +517,92 @@
       "tests": [
         "w30_lp226_articulations",
         "beethoven_moonlight"
+      ]
+    },
+    {
+      "domain": "Wave 31: LilyPond v2.26 confirming scenarios (clefs, beams, tuplets, dots, repeats, glissandi)",
+      "lp_ref": "clef-*.ly, beam-*.ly, tuplet-*.ly, dot-column-*.ly, repeat-*.ly, glissando-*.ly",
+      "gould": "Core parity",
+      "status": "covered",
+      "tests": [
+        "w31_accidental_clef_change",
+        "w31_beam_auto_knee_candidate",
+        "w31_clef_change_at_end",
+        "w31_cue_clef_transpose",
+        "w31_dot_column_rest_collision",
+        "w31_glissando_accidental",
+        "w31_repeat_segno_in_volta",
+        "w31_tuplet_bracket_scripts_dir"
+      ]
+    },
+    {
+      "domain": "Wave 32: LilyPond v2.26 confirming scenarios (accidentals, fingerings, dynamics, repeats, slurs, ties, harmonics)",
+      "lp_ref": "accidental-*.ly, fingering-*.ly, dynamics-*.ly, repeat-*.ly, slur-*.ly, tie-*.ly",
+      "gould": "Core parity",
+      "status": "covered",
+      "tests": [
+        "w32_accidental_fingering_collision",
+        "w32_beam_collision_accidentals",
+        "w32_dynamics_hairpin_barbreak",
+        "w32_harmonic_dotted_whole",
+        "w32_repeat_dc_coda_fine",
+        "w32_script_accidental_collision",
+        "w32_slur_dot_tie_collisions",
+        "w32_tie_arpeggio_span",
+        "w32_tuplet_fingering_clearance"
+      ]
+    },
+    {
+      "domain": "Wave 33: LilyPond v2.26 confirming scenarios (barlines, breath/caesura, chord names, clefs, dynamics, fingerings, glissandi, repeats, trills)",
+      "lp_ref": "bar-line-*.ly, breath-*.ly, chord-names-*.ly, clef-*.ly, dynamics-*.ly, fingering-*.ly, glissando-*.ly, repeat-*.ly, trill-*.ly",
+      "gould": "Core parity",
+      "status": "covered",
+      "tests": [
+        "w33_barline_double_repeat",
+        "w33_breath_caesura_fermata",
+        "w33_chord_names_slash_bass",
+        "w33_clef_transposition_oct",
+        "w33_fingering_directions_chord",
+        "w33_glissando_chords",
+        "w33_hairpin_slur_dynamics",
+        "w33_repeat_ds_al_fine",
+        "w33_trill_spanner_consecutive"
+      ]
+    },
+    {
+      "domain": "Wave 34: LilyPond v2.26 confirming scenarios (accidentals, barlines, dynamics, fingerings, glissandi, grace, lyrics, ottava, slurs, tremolos)",
+      "lp_ref": "accidental-*.ly, bar-line-*.ly, dynamics-*.ly, fingering-*.ly, glissando-*.ly, grace-*.ly, lyric-*.ly, ottava-*.ly, slur-*.ly, tremolo-*.ly",
+      "gould": "Core parity",
+      "status": "covered",
+      "tests": [
+        "w34_accidental_artic_tie",
+        "w34_barline_segno_caesura",
+        "w34_dynamics_rest_hairpin",
+        "w34_fingering_cross_column",
+        "w34_glissando_consecutive_mix",
+        "w34_grace_poly_bar",
+        "w34_lyrics_mmr_combo",
+        "w34_ottava_consecutive_trill",
+        "w34_slur_tuplet_beam",
+        "w34_tremolo_tuplet_trill"
+      ]
+    },
+    {
+      "domain": "Wave 35: LilyPond v2.26 confirming scenarios (accidentals, arpeggios, barlines, beams, chords, dots, glissandi, grace, lyrics, ottava)",
+      "lp_ref": "accidental-*.ly, arpeggio-*.ly, bar-line-*.ly, beam-*.ly, chord-*.ly, dot-*.ly, glissando-*.ly, grace-*.ly, lyric-*.ly, ottava-*.ly",
+      "gould": "Core parity",
+      "status": "covered",
+      "tests": [
+        "w35_accidental_forced_tie_artic",
+        "w35_arpeggio_dir_hairpin",
+        "w35_barline_section_breath_ferm",
+        "w35_beam_count_grace_beamlet",
+        "w35_chord_alt_volta_cue",
+        "w35_gliss_dots_script_stack",
+        "w35_grace_alt_end_bar",
+        "w35_lyric_autoext_melisma",
+        "w35_ottava_dc_segno_tuplet",
+        "w35_rest_beam_slur_dots"
       ]
     },
     {
