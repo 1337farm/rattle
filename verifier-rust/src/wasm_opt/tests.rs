@@ -3563,3 +3563,108 @@ fn test_ops_snapshot_roundtrip_and_diff_verdicts() {
     assert_eq!(d_eq.verdict, "unchanged");
     assert!(!d_eq.regressed);
 }
+
+#[test]
+fn test_fix_plan_patterns_confidence_and_negative_nancy_guards() {
+    use super::fix_plan::{filter_non_overlapping_edits, scan_rust_fix_plan_source, FixConfidence};
+
+    let src = r#"
+#[derive(Debug, Clone)]
+pub enum SmallAxis {
+    X,
+    Y(u32),
+}
+
+#[derive(Debug, Clone)]
+pub enum NonCopyPayload {
+    Text(String),
+    Struct { a: u32 },
+}
+
+fn hot(beads: &[Bead], pool: &mut Vec<Vec<u8>>, contours: &[Vec<u8>], buckets: &mut [Vec<Vec<u8>>]) {
+    // comment with .cloned() and Vec::new() must be ignored
+    for i in 0..beads.len() {
+        let mut b = beads[i].clone();
+        let buf = pool.pop().unwrap_or_else(|| contours[i].clone());
+        buckets[0].push(contours[i].clone());
+        let mut scratch = Vec::new();
+        let _ = opt.get(&i).cloned();
+        let _ = (b, buf, scratch);
+    }
+}
+"#;
+    let mut loop_lines = Vec::new();
+    let mut raw = Vec::new();
+    scan_rust_fix_plan_source(src, "sample.rs", &mut loop_lines, &mut raw);
+    let (edits, skipped) = filter_non_overlapping_edits(raw);
+    assert_eq!(skipped, 0, "distinct lines must not overlap");
+
+    let by_rule = |r: &str| edits.iter().filter(|e| e.rule == r).collect::<Vec<_>>();
+
+    // derive_copy_enum must flag ONLY SmallAxis (NOT NonCopyPayload)
+    let dc = by_rule("derive_copy_enum");
+    assert_eq!(dc.len(), 1);
+    assert_eq!(dc[0].confidence, FixConfidence::SafeAuto);
+    assert_eq!(dc[0].replacement, "Copy, Debug, Clone");
+
+    // Pattern 1: clone-to-mutate-then-push (review_patch, in_loop=true)
+    let p1 = by_rule("clone_mutate_push");
+    assert_eq!(p1.len(), 1);
+    assert_eq!(p1[0].confidence, FixConfidence::ReviewPatch);
+    assert!(p1[0].in_loop);
+
+    // Pattern 2: pool fallback clone (review_patch, in_loop=true)
+    let p2 = by_rule("pool_pop_clone_fallback");
+    assert_eq!(p2.len(), 1);
+    assert_eq!(p2[0].confidence, FixConfidence::ReviewPatch);
+    assert!(p2[0].in_loop);
+
+    // Pattern 3: side-bucket clone push (review_patch, in_loop=true)
+    let p3 = by_rule("side_bucket_clone_push");
+    assert_eq!(p3.len(), 1);
+    assert_eq!(p3[0].confidence, FixConfidence::ReviewPatch);
+    assert!(p3[0].in_loop);
+
+    // Loop-local Vec::new() hoist MUST be review_patch (NOT safe_auto)
+    let p4 = by_rule("loop_vec_new_hoist");
+    assert_eq!(p4.len(), 1);
+    assert_eq!(p4[0].confidence, FixConfidence::ReviewPatch);
+    assert!(p4[0].in_loop);
+
+    // .cloned() -> .copied() MUST be rustc_gated (NOT safe_auto)
+    let p5 = by_rule("cloned_to_copied");
+    assert_eq!(p5.len(), 1);
+    assert_eq!(p5[0].confidence, FixConfidence::RustcGated);
+    assert_eq!(p5[0].original, ".cloned()");
+    assert_eq!(p5[0].replacement, ".copied()");
+    assert!(p5[0].in_loop);
+
+    // Verify exact byte-span staleness invariant on every edit
+    for e in &edits {
+        assert_eq!(&src[e.start_byte..e.end_byte], e.original.as_str());
+    }
+}
+
+#[test]
+fn test_fix_plan_overlap_guard() {
+    use super::fix_plan::{filter_non_overlapping_edits, FixConfidence, FixEdit};
+    let e1 = FixEdit {
+        file: "a.rs".into(),
+        line: 1,
+        start_byte: 10,
+        end_byte: 30,
+        rule: "r1",
+        confidence: FixConfidence::ReviewPatch,
+        in_loop: true,
+        original: "x".into(),
+        replacement: "".into(),
+        reason: "".into(),
+        risk: "",
+    };
+    let mut e2 = e1.clone();
+    e2.start_byte = 15;
+    e2.end_byte = 25;
+    let (kept, skipped) = filter_non_overlapping_edits(vec![e1, e2]);
+    assert_eq!(kept.len(), 1);
+    assert_eq!(skipped, 1);
+}

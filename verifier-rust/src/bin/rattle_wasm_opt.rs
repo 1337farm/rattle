@@ -288,6 +288,51 @@ fn main() {
             }
         }
     }
+    if args.first().map(|s| s.as_str()) == Some("--fix-plan") {
+        if args.len() < 2 {
+            eprintln!("Usage: rattle_wasm_opt --fix-plan <dir_or_file> [--out <plan.json>] [--json]");
+            process::exit(2);
+        }
+        let target = &args[1];
+        let mut out_path: Option<&str> = None;
+        let mut as_json = false;
+        let mut i = 2usize;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--json" => as_json = true,
+                "--out" if i + 1 < args.len() => {
+                    out_path = Some(args[i + 1].as_str());
+                    i += 1;
+                }
+                other => {
+                    eprintln!("Unknown --fix-plan flag: {other}");
+                    process::exit(2);
+                }
+            }
+            i += 1;
+        }
+        match rattle_wasm_verifier::wasm_opt::fix_plan::generate_fix_plan(std::path::Path::new(target)) {
+            Ok(plan) => {
+                if let Some(p) = out_path {
+                    if let Err(e) = std::fs::write(p, plan.to_json()) {
+                        eprintln!("Failed to write fix plan {p}: {e}");
+                        process::exit(1);
+                    }
+                }
+                if as_json {
+                    println!("{}", plan.to_json());
+                } else {
+                    print!("{}", plan.format_text());
+                }
+                return;
+            }
+            Err(e) => {
+                eprintln!("fix-plan failed: {e}");
+                process::exit(1);
+            }
+        }
+    }
+
     if args.first().map(|s| s.as_str()) == Some("--ops-snapshot") {
         if args.len() < 2 {
             eprintln!("Usage: rattle_wasm_opt --ops-snapshot <dir_or_file> [--out <snapshot.json>] [--json]");
