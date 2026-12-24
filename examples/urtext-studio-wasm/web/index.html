@@ -12482,6 +12482,156 @@ key: C
 clef: treble
 V1:
 @mf @trill G5:2 @trill* @trill A5:2 @trill* | @trill B5:2 @trill* C6:2!ferm ||`
+    },
+    {
+      id: 'w34_accidental_artic_tie',
+      label: 'W34 Accidental Ties, Staccato & Fermata Dots',
+      dsl: `title: Wave 34: Accidental Ties, Staccato & Fermata Dots
+subtitle: Cross-bar accidental ties, polyphonic accidentals, dotted-chord ties, staccato staff position & fermata over dots (accidental-tie.ly, accidental-voice.ly, staccato-pos.ly, fermata-dot-position.ly, tie-dot.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf F#5:2.~ F#5:4!stac G5:4!stac | F#5:4!acc [E5,G#5]:2.~ [E5,G#5]:4!ferm | [D5,F#5,A5]:2.!ferm r:4 C5:4!stac ||
+V2:
+@p F3:2~ F3:4!stac Eb3:4!stac | F#3:2 D3:2 | [G2,D3]:2. r:4 ||`
+    },
+    {
+      id: 'w34_barline_segno_caesura',
+      label: 'W34 Segno Barline, End-Section & Caesura',
+      dsl: `title: Wave 34: Segno Barline, End-Section & Caesura
+subtitle: Segno placed at double barline, mid-score end-section double bar, and caesura at barline boundary (bar-line-built-in-segno.ly, bar-line-built-in-end-section.ly, caesura-style-comma-over-bar-line.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 96
+time: 4/4
+key: G
+clef: treble
+V1:
+@reh:A G4:4 A4:4 B4:4 C5:4 || @segno D5:2 B4:2 @caesura | G4:4 A4:4 B4:4 D5:4 || @ds C5:2!ferm G4:2 ||`
+    },
+    {
+      id: 'w34_dynamics_rest_hairpin',
+      label: 'W34 Dynamics Under Rests & Short Hairpins',
+      dsl: `title: Wave 34: Dynamics Under Rests & Short Hairpins
+subtitle: Hairpins spanning short beats and dynamic marks anchored beneath rests (dynamics-hairpin-length.ly, dynamics-rest-positioning.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: treble
+V1:
+@p r:4 @< C5:4 D5:4 E5:4 | @f F5:4 @> E5:4 D5:4 r:4 | @pp r:2 @< G5:4 @ff A5:4 ||`
+    },
+    {
+      id: 'w34_fingering_cross_column',
+      label: 'W34 Fingering Column Snap & Cross-Staff',
+      dsl: `title: Wave 34: Fingering Column Alignment & Cross-Staff
+subtitle: Stacked chord fingerings with 1-5 vertical snap and cross-staff 8th-note beaming (fingering-column.ly, fingering-cross-staff.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf [C5,E5,G5]:4^1 [D5,F5,A5]:4^3 [E5,G5,B5]:4^5 C5:4^2 | @xstaff:down G4:8^1 A4:8^2 B4:8^3 C5:8^4 D5:2^5 ||
+V2:
+C3:2^5 G2:2^1 | C3:2^5 G3:2^1 ||`
+    },
+    {
+      id: 'w34_glissando_consecutive_mix',
+      label: 'W34 Chord-to-Note & Consecutive Glissandi',
+      dsl: `title: Wave 34: Chord-to-Note & Consecutive Glissandi
+subtitle: Glissando terminating from a chord onto a single note and chained consecutive glissandi (glissando-chord-to-note.ly, glissando-consecutive.ly)
+composer: Urtext Parity Suite
+instrument: harp
+tempo: 72
+time: 4/4
+key: C
+clef: grand
+V1:
+[C4,E4,G4]:2 @gliss C5:2 | C5:4 @gliss G5:4 @wgliss C6:4 @gliss E5:4 | C5:1!ferm ||
+V2:
+C3:1 | E3:1 | C3:1 ||`
+    },
+    {
+      id: 'w34_grace_poly_bar',
+      label: 'W34 Unslurred Grace Notes & Polyphonic Stems',
+      dsl: `title: Wave 34: Unslurred Grace Notes & Polyphonic Stems
+subtitle: Slashed grace notes without slur alongside two-voice stem opposition (grace-slashed-no-slur.ly, grace-direction-polyphony.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: D
+clef: grand
+V1:
+@mf gC#5:8 D5:4 gE5:8 F#5:4 A5:2 | gG5:8 F#5:4 E5:4 D5:2 ||
+V2:
+@p D3:2 A3:2 | gC#3:8 D3:2 D3:2 ||`
+    },
+    {
+      id: 'w34_lyrics_mmr_combo',
+      label: 'W34 Polyphonic Lyrics & Scaled MMR Spacing',
+      dsl: `title: Wave 34: Polyphonic Lyrics & Multi-Measure Rest Spacing
+subtitle: Alternating V1/V2 vocal syllables and progressive 2/4/8-bar multi-measure rests (lyric-combine-polyphonic.ly, multi-measure-rest-spacing.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 100
+time: 4/4
+key: F
+clef: treble
+V1:
+@lyr:Al- @lyr2:Hal- F4:2 @lyr:le- @lyr2:le- A4:2 | @lyr:lu- @lyr2:lu- C5:2 @lyr:ia @lyr2:jah A4:2 | @mmr:2 r:1 | @mmr:4 r:1 | @mmr:8 r:1 ||`
+    },
+    {
+      id: 'w34_ottava_consecutive_trill',
+      label: 'W34 Consecutive Ottava Spans & Trill Stack',
+      dsl: `title: Wave 34: Consecutive Ottava Spans & Trill Stacking
+subtitle: Back-to-back 8va to 15ma transition with concurrent trill spanner clearance (ottava-consecutive.ly, ottava-trill.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: treble
+V1:
+@8va @trill C6:2 @trill* D6:2 @8end | @15ma @trill E7:2 @trill* F7:2 @8end | @8vb C3:2 G2:2 @8end ||`
+    },
+    {
+      id: 'w34_slur_tuplet_beam',
+      label: 'W34 Phrasing Slur Over Bracketed Tuplets',
+      dsl: `title: Wave 34: Phrasing Slur Over Bracketed Tuplets
+subtitle: Long phrasing slur enclosing 3:2 and 5:4 beamed tuplets with mixed note durations (phrasing-slur-tuplet.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 94
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf ( @tup:3:2 C5:4 D5:4 E5:4 @tup:end @tup:5:4 F5:8 G5:8 A5:8 B5:8 C6:8 @tup:end ) | ( @tup:5:4 D6:8 C6:8 B5:8 A5:8 G5:8 @tup:end F5:2!ten ) ||`
+    },
+    {
+      id: 'w34_tremolo_tuplet_trill',
+      label: 'W34 Articulated Chord Tremolos & Trill Cue',
+      dsl: `title: Wave 34: Articulated Chord Tremolos & Trill Accidental
+subtitle: Chord tremolos combined with staccato/accent/tenuto articulations and consecutive trill spanners (chord-tremolo-articulations.ly, trill-spanner-accidental.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 86
+time: 4/4
+key: C
+clef: grand
+V1:
+@f [C4,E4,G4]:2!trem3 [D4,F4,A4]:2!trem2 | @trill F#5:2 @trill* @trill G#5:2 @trill* | [C4,G4,C5]:2!trem1 C5:2!marc ||
+V2:
+C3:2!acc G2:2!ten | D3:1 | C3:1!ferm ||`
     }
   ];
 
