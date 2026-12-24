@@ -3691,3 +3691,61 @@ fn test_fix_plan_crlf_multi_cloned_and_generic_enum_guards() {
         assert_eq!(e.line, 7);
     }
 }
+
+#[test]
+fn test_mir_facts_dominator_loops_and_monomorphized_calls() {
+    use super::mir_facts::{analyze_mir_source, MirFactKind};
+
+    let mir = r#"
+fn sample_loop(_1: &mut Vec<u8>, _2: Option<&u32>) -> () {
+    let mut _0: ();
+    let mut _3: Vec<u8>;
+    let mut _4: Option<u32>;
+    let mut _5: bool;
+
+    bb0: {
+        _3 = Vec::<u8>::new() -> [return: bb1, unwind continue];
+    }
+
+    bb1: {
+        _4 = Option::<&u32>::cloned(move _2) -> [return: bb2, unwind: bb4];
+    }
+
+    bb2: {
+        _1 = <Vec<u8> as Clone>::clone(copy _3) -> [return: bb3, unwind: bb4];
+    }
+
+    bb3: {
+        drop(_3) -> [return: bb5, unwind continue];
+    }
+
+    bb4: {
+        drop(_3) -> [return: bb6, unwind terminate(cleanup)];
+    }
+
+    bb5: {
+        switchInt(move _5) -> [0: bb1, otherwise: bb6];
+    }
+
+    bb6: {
+        return;
+    }
+}
+"#;
+    let rep = analyze_mir_source(mir, "sample.mir");
+    assert_eq!(rep.func_count, 1);
+    assert_eq!(rep.functions_with_loops, 1);
+    assert_eq!(rep.total_alloc_calls, 1);
+    assert_eq!(rep.total_alloc_in_loop, 0, "bb0 entry alloc is outside loop bb1..=bb5");
+    assert_eq!(rep.total_cloned_calls, 1);
+    assert_eq!(rep.total_cloned_in_loop, 1, "bb1 Option::cloned is inside natural loop");
+    assert_eq!(rep.total_clone_calls, 1);
+    assert_eq!(rep.total_clone_in_loop, 1, "bb2 Clone::clone is inside natural loop");
+    assert_eq!(rep.total_drop_sites, 1, "terminate(cleanup) drop must be excluded");
+    assert_eq!(rep.total_drop_in_loop, 1, "normal-path drop in bb3 is inside natural loop");
+
+    let cloned_fact = rep.facts.iter().find(|f| f.kind == MirFactKind::ClonedCall).unwrap();
+    assert_eq!(cloned_fact.detail, "Option::<&u32>::cloned");
+    assert!(cloned_fact.in_loop);
+    assert_eq!(cloned_fact.bb, 1);
+}

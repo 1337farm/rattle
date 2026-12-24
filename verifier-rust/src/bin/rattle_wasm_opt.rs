@@ -288,6 +288,56 @@ fn main() {
             }
         }
     }
+    if args.first().map(|s| s.as_str()) == Some("--mir-facts") {
+        if args.len() < 2 {
+            eprintln!("Usage: rattle_wasm_opt --mir-facts <file.mir> [--out <facts.json>] [--top <N>] [--json]");
+            process::exit(2);
+        }
+        let target = &args[1];
+        let mut out_path: Option<&str> = None;
+        let mut as_json = false;
+        let mut top = 15usize;
+        let mut i = 2usize;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--json" => as_json = true,
+                "--out" if i + 1 < args.len() => {
+                    out_path = Some(args[i + 1].as_str());
+                    i += 1;
+                }
+                "--top" if i + 1 < args.len() => {
+                    top = args[i + 1].parse::<usize>().unwrap_or(15);
+                    i += 1;
+                }
+                other => {
+                    eprintln!("Unknown --mir-facts flag: {other}");
+                    process::exit(2);
+                }
+            }
+            i += 1;
+        }
+        match rattle_wasm_verifier::wasm_opt::mir_facts::analyze_mir_file(std::path::Path::new(target)) {
+            Ok(report) => {
+                if let Some(p) = out_path {
+                    if let Err(e) = std::fs::write(p, report.to_json()) {
+                        eprintln!("Failed to write mir-facts {p}: {e}");
+                        process::exit(1);
+                    }
+                }
+                if as_json {
+                    println!("{}", report.to_json());
+                } else {
+                    print!("{}", report.format_text(top));
+                }
+                return;
+            }
+            Err(e) => {
+                eprintln!("mir-facts failed: {e}");
+                process::exit(1);
+            }
+        }
+    }
+
     if args.first().map(|s| s.as_str()) == Some("--fix-plan") {
         if args.len() < 2 {
             eprintln!("Usage: rattle_wasm_opt --fix-plan <dir_or_file> [--out <plan.json>] [--json]");
