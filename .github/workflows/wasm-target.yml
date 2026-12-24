@@ -172,6 +172,7 @@ jobs:
         run: |
           (cd verifier-rust && cargo build --release --bin rattle_wasm_opt)
           ./verifier-rust/target/release/rattle_wasm_opt --registry-check buildop-registry
+          ./verifier-rust/target/release/rattle_wasm_opt --antt-insights plugins/wasm-backend/specs
           ./verifier-rust/target/release/rattle_wasm_opt --buildop plugins/wasm-backend/rattle-src
           ./verifier-rust/target/release/rattle_wasm_opt --buildop examples/urtext-studio-wasm/web
 

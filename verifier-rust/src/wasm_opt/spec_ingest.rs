@@ -55,8 +55,7 @@ pub struct IngestedFact {
     pub semantic_hash: String,
 }
 
-fn json_esc(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
+fn push_json_esc(out: &mut String, s: &str) {
     for ch in s.chars() {
         match ch {
             '"' => out.push_str("\\\""),
@@ -64,11 +63,12 @@ fn json_esc(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if (c as u32) < 0x20 => {
+                let _ = std::fmt::Write::write_fmt(out, format_args!("\\u{:04x}", c as u32));
+            }
             c => out.push(c),
         }
     }
-    out
 }
 
 fn jstr<'a>(v: &'a JsonVal, key: &str) -> Option<&'a str> {
@@ -615,23 +615,33 @@ pub fn ingest_spec(kind: SpecKind, input: &str) -> Result<Vec<IngestedFact>, Str
 }
 
 pub fn render_facts_json(facts: &[IngestedFact]) -> String {
-    let mut out = String::from("{\n  \"facts\": [\n");
+    let mut out = String::with_capacity(facts.len().saturating_mul(180) + 32);
+    out.push_str("{\n  \"facts\": [\n");
     for (idx, f) in facts.iter().enumerate() {
-        let exposed: Vec<String> = f
-            .exposed_in
-            .iter()
-            .map(|e| format!("\"{}\"", json_esc(e)))
-            .collect();
-        out.push_str(&format!(
-            "    {{\n      \"id\": \"{}\",\n      \"status\": \"{}\",\n      \"since\": \"{}\",\n      \"exposed_in\": [{}],\n      \"cost_class\": \"{}\",\n      \"semantic_hash\": \"{}\"\n    }}{}\n",
-            json_esc(&f.id),
-            json_esc(&f.status),
-            json_esc(&f.since),
-            exposed.join(", "),
-            json_esc(&f.cost_class),
-            json_esc(&f.semantic_hash),
-            if idx + 1 < facts.len() { "," } else { "" }
-        ));
+        out.push_str("    {\n      \"id\": \"");
+        push_json_esc(&mut out, &f.id);
+        out.push_str("\",\n      \"status\": \"");
+        push_json_esc(&mut out, &f.status);
+        out.push_str("\",\n      \"since\": \"");
+        push_json_esc(&mut out, &f.since);
+        out.push_str("\",\n      \"exposed_in\": [");
+        for (ei, e) in f.exposed_in.iter().enumerate() {
+            if ei > 0 {
+                out.push_str(", ");
+            }
+            out.push('"');
+            push_json_esc(&mut out, e);
+            out.push('"');
+        }
+        out.push_str("],\n      \"cost_class\": \"");
+        push_json_esc(&mut out, &f.cost_class);
+        out.push_str("\",\n      \"semantic_hash\": \"");
+        push_json_esc(&mut out, &f.semantic_hash);
+        out.push_str("\"\n    }");
+        if idx + 1 < facts.len() {
+            out.push(',');
+        }
+        out.push('\n');
     }
     out.push_str("  ]\n}\n");
     out

@@ -2,13 +2,14 @@
   "schema": "buildop.pack.v1",
   "id": "runtimes/chromium/blink",
   "axis": "runtime",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
   "attribution_url": "https://github.com/1337farm/licensing",
   "extends": [
     "languages/ecmascript"
   ],
   "proof_refs": [
-    "antt://wasm_refinement/SabLayout#rsab_header_bytes_exact"
+    "antt://wasm_refinement/SabLayout#rsab_header_bytes_exact",
+    "antt://wasm_refinement/WorkOp#css_cost_bounded"
   ]
 }

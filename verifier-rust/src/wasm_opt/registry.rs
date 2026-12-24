@@ -16,8 +16,7 @@ use super::cdp_workop::{parse_json, JsonVal};
 
 const REQUIRED_LICENSE: &str = "LicenseRef-DanielWhite-Mandatory-Attribution-1.0";
 
-fn json_esc(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
+fn push_json_esc(out: &mut String, s: &str) {
     for ch in s.chars() {
         match ch {
             '"' => out.push_str("\\\""),
@@ -25,10 +24,17 @@ fn json_esc(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if (c as u32) < 0x20 => {
+                let _ = std::fmt::Write::write_fmt(out, format_args!("\\u{:04x}", c as u32));
+            }
             c => out.push(c),
         }
     }
+}
+
+fn json_esc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    push_json_esc(&mut out, s);
     out
 }
 
@@ -312,7 +318,7 @@ fn json_val_to_string(root: &JsonVal) -> String {
             Frame::Raw(s) => out.push_str(s),
             Frame::Key(k) => {
                 out.push('"');
-                out.push_str(&json_esc(k));
+                push_json_esc(&mut out, k);
                 out.push_str("\":");
             }
             Frame::Val(v) => match v {
@@ -320,16 +326,16 @@ fn json_val_to_string(root: &JsonVal) -> String {
                 JsonVal::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
                 JsonVal::Num(n) => {
                     if n.is_finite() && n.fract() == 0.0 && n.abs() < 9_007_199_254_740_992.0 {
-                        out.push_str(&format!("{}", *n as i64));
+                        let _ = std::fmt::Write::write_fmt(&mut out, format_args!("{}", *n as i64));
                     } else if n.is_finite() {
-                        out.push_str(&format!("{n}"));
+                        let _ = std::fmt::Write::write_fmt(&mut out, format_args!("{n}"));
                     } else {
                         out.push_str("null");
                     }
                 }
                 JsonVal::Str(s) => {
                     out.push('"');
-                    out.push_str(&json_esc(s));
+                    push_json_esc(&mut out, s);
                     out.push('"');
                 }
                 JsonVal::Arr(a) => {

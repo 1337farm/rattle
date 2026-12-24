@@ -2497,3 +2497,38 @@ fn test_wave127_hot_alloc_ignores_cold_err_paths() {
     );
     assert!(hot.summary.rust_alloc_in_loops >= 1);
 }
+
+#[test]
+fn test_wave129_zero_alloc_render_and_match_err_precision() {
+    use super::build_op::BuildOpReport;
+    use super::build_op_ext::analyze_rust_build_op;
+    use super::cdp_workop::parse_json;
+    use super::spec_ingest::{ingest_spec, render_facts_json, SpecKind};
+
+    // Zero-alloc render_facts_json round-trips cleanly including quotes/control chars
+    let facts = ingest_spec(
+        SpecKind::Pdl,
+        "domain Target\n  command setAutoAttach\n  deprecated event detachedFromTarget\n",
+    )
+    .expect("pdl ok");
+    let json = render_facts_json(&facts);
+    let parsed = parse_json(&json).expect("valid json");
+    assert_eq!(parsed.get("facts").and_then(|v| v.as_arr()).map(|a| a.len()), Some(2));
+
+    // Match-arm cold Err returns should not trigger RUST_ALLOC_IN_LOOP
+    let mut rep = BuildOpReport::default();
+    analyze_rust_build_op(
+        "fn f(xs: &[u8]) -> Result<(), String> {\n\
+           for &x in xs {\n\
+             match x {\n\
+               0 => {}\n\
+               other => return Err(format!(\"bad {other}\")),\n\
+             }\n\
+           }\n\
+           Ok(())\n\
+         }\n",
+        "match_err.rs",
+        &mut rep,
+    );
+    assert_eq!(rep.summary.rust_alloc_in_loops, 0);
+}

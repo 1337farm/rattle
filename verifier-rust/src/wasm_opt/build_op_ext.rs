@@ -214,6 +214,8 @@ fn count_hot_rust_allocs(lbody: &str) -> u64 {
         if t.starts_with("return Err(")
             || t.starts_with(".map_err(")
             || t.starts_with(".ok_or_else(")
+            || t.contains("=> return Err(")
+            || t.contains("=> Err(")
         {
             continue;
         }

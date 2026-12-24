@@ -614,3 +614,32 @@ semver_bump_max_assoc zero _ _ = refl
 semver_bump_max_assoc (suc _) zero _ = refl
 semver_bump_max_assoc (suc _) (suc _) zero = refl
 semver_bump_max_assoc (suc a) (suc b) (suc c) = ap suc (semver_bump_max_assoc a b c)
+
+-- Wave 129: Spec-AST status precedence & CSS cost classification lattice bounds
+unfoldable pub status_prec : ℕ → ℕ → ℕ
+status_prec (suc _) _ = 2
+status_prec zero (suc _) = 1
+status_prec zero zero = 0
+
+pub status_prec_deprecated_top : (d e : ℕ) → status_prec (suc d) e ≡ 2
+unfolding status_prec
+status_prec_deprecated_top _ _ = refl
+
+pub status_prec_bounded : (d e : ℕ) → status_prec d e ≤ 2
+unfolding status_prec
+status_prec_bounded (suc _) _ = omega
+status_prec_bounded zero (suc _) = omega
+status_prec_bounded zero zero = omega
+
+unfoldable pub css_cost_rank : ℕ → ℕ → ℕ → ℕ
+css_cost_rank (suc _) _ _ = 3
+css_cost_rank zero (suc _) _ = 2
+css_cost_rank zero zero (suc _) = 1
+css_cost_rank zero zero zero = 2
+
+pub css_cost_bounded : (l p c : ℕ) → css_cost_rank l p c ≤ 3
+unfolding css_cost_rank
+css_cost_bounded (suc _) _ _ = omega
+css_cost_bounded zero (suc _) _ = omega
+css_cost_bounded zero zero (suc _) = omega
+css_cost_bounded zero zero zero = omega
