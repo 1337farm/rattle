@@ -2477,3 +2477,186 @@ pub(super) fn bool_norm_cleanup_pass(insns: &mut Vec<Insn>, report: &mut OptRepo
     }
     changed
 }
+
+/// Rewrites `f32.div` by a sound write-once top-level constant `f32` local `L`
+/// to `f32.mul` by `1.0 / c` **in place** (0 extra locals, 0 extra bytes) when:
+///   1. `L >= param_count` (not a function parameter)
+///   2. `L` is written exactly once at top level (`depth == 0`) with `f32.const c; local.set L`
+///   3. `L` is never read before that write
+///   4. **100%** of reads of `L` (`local.get L`) are immediately followed by `f32.div`
+///   5. Either `c` is an exact normal IEEE-754 power of two (always bit-exact, `exp` in `1..=253`),
+///      or `allow_f32_recip == true` and `1.0f32 / c` is finite & non-zero.
+pub(super) fn fdiv_const_local_recip_pass(
+    param_count: u32,
+    insns: &mut [Insn],
+    allow_f32_recip: bool,
+    report: &mut OptReport,
+) -> bool {
+    let mut depth = 0usize;
+    let mut writes: HashMap<u32, usize> = HashMap::new();
+    let mut read_before_write: std::collections::HashSet<u32> = std::collections::HashSet::new();
+    let mut init_site: HashMap<u32, (usize, f32)> = HashMap::new();
+    let mut total_reads: HashMap<u32, usize> = HashMap::new();
+    let mut div_reads: HashMap<u32, usize> = HashMap::new();
+
+    for i in 0..insns.len() {
+        match insns[i] {
+            Insn::Block(_, _) => depth += 1,
+            Insn::Simple(0x0b) => depth = depth.saturating_sub(1),
+            Insn::U32(0x20, lidx) => {
+                if !writes.contains_key(&lidx) {
+                    read_before_write.insert(lidx);
+                }
+                *total_reads.entry(lidx).or_insert(0) += 1;
+                if i + 1 < insns.len() && matches!(insns[i + 1], Insn::Simple(0x95)) {
+                    *div_reads.entry(lidx).or_insert(0) += 1;
+                }
+            }
+            Insn::U32(0x21, lidx) => {
+                *writes.entry(lidx).or_insert(0) += 1;
+                if lidx >= param_count
+                    && depth == 0
+                    && !read_before_write.contains(&lidx)
+                    && i > 0
+                {
+                    if let Insn::F32Const(bytes) = insns[i - 1] {
+                        init_site.insert(lidx, (i - 1, f32::from_le_bytes(bytes)));
+                    }
+                }
+            }
+            Insn::U32(0x22, lidx) => {
+                *writes.entry(lidx).or_insert(0) += 1;
+            }
+            _ => {}
+        }
+    }
+
+    let mut rewrite_locals: HashMap<u32, f32> = HashMap::new();
+    for (&lidx, &(const_pos, val)) in &init_site {
+        if writes.get(&lidx).copied().unwrap_or(0) != 1 {
+            continue;
+        }
+        if read_before_write.contains(&lidx) {
+            continue;
+        }
+        let tread = total_reads.get(&lidx).copied().unwrap_or(0);
+        let dread = div_reads.get(&lidx).copied().unwrap_or(0);
+        if tread == 0 || tread != dread {
+            continue;
+        }
+        if !val.is_finite() || val == 0.0 {
+            continue;
+        }
+        let bits = val.to_bits();
+        let mantissa = bits & 0x007f_ffff;
+        let exp = (bits >> 23) & 0xff;
+        let is_exact_pow2 = mantissa == 0 && (1..=253).contains(&exp);
+        if !is_exact_pow2 && !allow_f32_recip {
+            continue;
+        }
+        let recip = 1.0f32 / val;
+        if !recip.is_finite() || recip == 0.0 {
+            continue;
+        }
+        insns[const_pos] = Insn::F32Const(recip.to_le_bytes());
+        rewrite_locals.insert(lidx, recip);
+    }
+
+    if rewrite_locals.is_empty() {
+        return false;
+    }
+
+    let mut changed = false;
+    for i in 0..insns.len().saturating_sub(1) {
+        if let Insn::U32(0x20, lidx) = insns[i] {
+            if rewrite_locals.contains_key(&lidx) && matches!(insns[i + 1], Insn::Simple(0x95)) {
+                insns[i + 1] = Insn::Simple(0x94); // f32.mul
+                report.fdiv_const_local_opts += 1;
+                changed = true;
+            }
+        }
+    }
+    changed
+}
+
+#[cfg(test)]
+mod fdiv_const_local_tests {
+    use super::*;
+
+    #[test]
+    fn rewrites_exact_pow2_by_default_and_gates_non_pow2() {
+        let mk = |c: f32| {
+            vec![
+                Insn::F32Const(c.to_le_bytes()),
+                Insn::U32(0x21, 1), // local.set 1 (non-param)
+                Insn::U32(0x20, 0), // param 0
+                Insn::U32(0x20, 1),
+                Insn::Simple(0x95), // f32.div
+                Insn::Simple(0x0b),
+            ]
+        };
+        // Exact pow2 (32768.0): rewritten even with allow_f32_recip=false
+        let mut insns = mk(32768.0);
+        let mut rep = OptReport::default();
+        assert!(fdiv_const_local_recip_pass(1, &mut insns, false, &mut rep));
+        assert_eq!(rep.fdiv_const_local_opts, 1);
+        assert_eq!(insns[0], Insn::F32Const((1.0f32 / 32768.0).to_le_bytes()));
+        assert_eq!(insns[4], Insn::Simple(0x94));
+
+        // Non-pow2 (32767.5): NOT rewritten when allow_f32_recip=false
+        let mut insns2 = mk(32767.5);
+        let mut rep2 = OptReport::default();
+        assert!(!fdiv_const_local_recip_pass(1, &mut insns2, false, &mut rep2));
+        assert_eq!(rep2.fdiv_const_local_opts, 0);
+        assert_eq!(insns2[4], Insn::Simple(0x95));
+
+        // Non-pow2 (32767.5): rewritten when allow_f32_recip=true
+        let mut rep3 = OptReport::default();
+        assert!(fdiv_const_local_recip_pass(1, &mut insns2, true, &mut rep3));
+        assert_eq!(rep3.fdiv_const_local_opts, 1);
+        assert_eq!(insns2[0], Insn::F32Const((1.0f32 / 32767.5).to_le_bytes()));
+        assert_eq!(insns2[4], Insn::Simple(0x94));
+    }
+
+    #[test]
+    fn skips_local_with_non_div_read_or_nested_write_or_param() {
+        // Mixed read (f32.add + f32.div) must NOT mutate constant local in place
+        let mut mixed = vec![
+            Insn::F32Const(32768.0f32.to_le_bytes()),
+            Insn::U32(0x21, 0),
+            Insn::U32(0x20, 0),
+            Insn::U32(0x20, 0),
+            Insn::Simple(0x92), // f32.add
+            Insn::U32(0x20, 0),
+            Insn::Simple(0x95), // f32.div
+            Insn::Simple(0x0b),
+        ];
+        let mut rep = OptReport::default();
+        assert!(!fdiv_const_local_recip_pass(0, &mut mixed, true, &mut rep));
+        assert_eq!(rep.fdiv_const_local_opts, 0);
+
+        // Nested write (depth 1) must NOT rewrite
+        let mut nested = vec![
+            Insn::Block(0x02, vec![0x40]),
+            Insn::F32Const(32768.0f32.to_le_bytes()),
+            Insn::U32(0x21, 0),
+            Insn::Simple(0x0b),
+            Insn::F32Const(1.0f32.to_le_bytes()),
+            Insn::U32(0x20, 0),
+            Insn::Simple(0x95),
+            Insn::Simple(0x0b),
+        ];
+        assert!(!fdiv_const_local_recip_pass(0, &mut nested, true, &mut rep));
+
+        // Param local (0 < param_count=1) must NOT rewrite
+        let mut param = vec![
+            Insn::F32Const(32768.0f32.to_le_bytes()),
+            Insn::U32(0x21, 0),
+            Insn::F32Const(1.0f32.to_le_bytes()),
+            Insn::U32(0x20, 0),
+            Insn::Simple(0x95),
+            Insn::Simple(0x0b),
+        ];
+        assert!(!fdiv_const_local_recip_pass(1, &mut param, true, &mut rep));
+    }
+}

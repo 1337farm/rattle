@@ -99,6 +99,9 @@ pub(super) fn optimize_code_section(
                 pool_constants(pc, &mut locals, &mut insns, report);
             }
             if cfg.bytecode_opt {
+                fdiv_const_local_recip_pass(pc, &mut insns, cfg.allow_f32_recip, report);
+            }
+            if cfg.bytecode_opt {
                 shrink_singleton_v128_zeros(&mut insns, report);
             }
             if cfg.compact_dead_locals {

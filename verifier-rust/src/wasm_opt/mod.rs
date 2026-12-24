@@ -53,6 +53,10 @@ pub struct OptConfig {
     /// In WebAssembly, `memarg.offset` is unbounded unsigned arithmetic, so folding
     /// `addr + c` into `memarg.offset` is unsound for negative/wrapping counters.
     pub memarg_fold_nowrap: bool,
+    /// Opt-in non-exact reciprocal rewrite (`x / c -> x * (1.0 / c)`) for write-once
+    /// top-level constant `f32` locals when 100% of reads are `f32.div` divisors.
+    /// Exact IEEE-754 normal power-of-two divisors are always rewritten even when false.
+    pub allow_f32_recip: bool,
 }
 
 impl Default for OptConfig {
@@ -66,6 +70,7 @@ impl Default for OptConfig {
             compact_dead_locals: true,
             dce_functions: true,
             memarg_fold_nowrap: false,
+            allow_f32_recip: false,
         }
     }
 }
@@ -113,6 +118,7 @@ pub struct OptReport {
     pub cf_folds: usize,
     pub div_pow2_opts: usize,
     pub fdiv_pow2_opts: usize,
+    pub fdiv_const_local_opts: usize,
     pub unused_blocks_removed: usize,
     pub locals_renumbered: usize,
     pub renumber_bytes_saved: usize,

@@ -696,12 +696,14 @@ fn main() {
 
     // Default mode: WASM optimizer
     let mut work_op_json = false;
+    let mut allow_f32_recip = false;
     let mut slots_path: Option<&str> = None;
     let mut positional: Vec<&str> = Vec::new();
     let mut idx = 0usize;
     while idx < args.len() {
         match args[idx].as_str() {
             "--work-op-json" => work_op_json = true,
+            "--allow-f32-recip" => allow_f32_recip = true,
             "--slots" => {
                 idx += 1;
                 let Some(sp) = args.get(idx) else {
@@ -729,7 +731,10 @@ fn main() {
         process::exit(1);
     });
 
-    let cfg = OptConfig::default();
+    let mut cfg = OptConfig::default();
+    if allow_f32_recip {
+        cfg.allow_f32_recip = true;
+    }
     let (mut optimized, rep) = optimize_wasm_bytes(&input, &cfg).unwrap_or_else(|e| {
         eprintln!("Optimization failed: {e}");
         process::exit(1);
@@ -760,7 +765,7 @@ fn main() {
     });
 
     println!(
-        "rattle_wasm_opt: {} -> {} bytes ({:+} B, {:.1}% saved) | memarg_folds={} (simd={}) simd_opt(cf={} id={} sign={} splat={} shuf={} logic={}) consts_pooled={} (zero_init={}) set_get_tee={} dead_locals={} dead_funcs={} types_dedup={} locals_coalesced={} dead_stores={} local_props={} assoc_folds={} self_ops={} cf_folds={} div_p2={} fdiv_p2={} unused_blk={} renum={} (-{}B) intr={}",
+        "rattle_wasm_opt: {} -> {} bytes ({:+} B, {:.1}% saved) | memarg_folds={} (simd={}) simd_opt(cf={} id={} sign={} splat={} shuf={} logic={}) consts_pooled={} (zero_init={}) set_get_tee={} dead_locals={} dead_funcs={} types_dedup={} locals_coalesced={} dead_stores={} local_props={} assoc_folds={} self_ops={} cf_folds={} div_p2={} fdiv_p2={} fdiv_cl={} unused_blk={} renum={} (-{}B) intr={}",
         rep.input_bytes,
         rep.output_bytes,
         -rep.bytes_saved(),
@@ -787,6 +792,7 @@ fn main() {
         rep.cf_folds,
         rep.div_pow2_opts,
         rep.fdiv_pow2_opts,
+        rep.fdiv_const_local_opts,
         rep.unused_blocks_removed,
         rep.locals_renumbered,
         rep.renumber_bytes_saved,
