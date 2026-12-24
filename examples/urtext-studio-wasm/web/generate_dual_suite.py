@@ -1,3 +1,4 @@
+from pathlib import Path
 #!/usr/bin/env python3
 # Copyright (c) 2026 Daniel White (1337farm)
 # SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
@@ -969,10 +970,10 @@ def main():
         ly_path = os.path.join(args.out, f"{cid}.ly")
         xml_path = os.path.join(args.out, f"{cid}.musicxml")
         mei_path = os.path.join(args.out, f"{cid}.mei")
-        open(ur_path, "w", encoding="utf-8").write(to_urtext(case))
-        open(ly_path, "w", encoding="utf-8").write(to_lilypond(case))
-        open(xml_path, "w", encoding="utf-8").write(to_musicxml(case))
-        open(mei_path, "w", encoding="utf-8").write(to_mei(case))
+        Path(ur_path).write_text(to_urtext(case), encoding="utf-8")
+        Path(ly_path).write_text(to_lilypond(case), encoding="utf-8")
+        Path(xml_path).write_text(to_musicxml(case), encoding="utf-8")
+        Path(mei_path).write_text(to_mei(case), encoding="utf-8")
         staves = get_staves(case)
         total_measures = sum(len(s["measures"]) for s in staves)
         xml_note_count = count_xml_notes(staves)

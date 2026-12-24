@@ -893,6 +893,7 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
     let mut unbounded = 0u64;
     let mut dyn_eval = 0u64;
     let mut block_in_loop = 0u64;
+    let mut seen_block_lines = std::collections::HashSet::<usize>::new();
 
     for li in 0..lines.len() {
         let trimmed = lines[li].trim_start();
@@ -916,7 +917,9 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
                     if contains_tok(lt, "break") || contains_tok(lt, "return") || contains_tok(lt, "raise") {
                         has_exit = true;
                     }
-                    if lt.contains("subprocess.run(") || lt.contains("time.sleep(") || contains_bare_py_call(lt, "open") {
+                    if (lt.contains("subprocess.run(") || lt.contains("time.sleep(") || contains_bare_py_call(lt, "open"))
+                        && seen_block_lines.insert(end)
+                    {
                         block_in_loop += 1;
                     }
                 }

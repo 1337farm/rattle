@@ -105,10 +105,11 @@ def static_audit() -> tuple[bool, list[str]]:
 
 
 def find_chrome() -> str:
+    import shutil
     for cand in ["google-chrome", "chromium", "chromium-browser"]:
-        res = subprocess.run(["which", cand], capture_output=True, text=True)
-        if res.returncode == 0 and res.stdout.strip():
-            return res.stdout.strip()
+        found = shutil.which(cand)
+        if found:
+            return found
     raise RuntimeError("No Chrome/Chromium binary found")
 
 

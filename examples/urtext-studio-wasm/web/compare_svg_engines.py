@@ -1,3 +1,4 @@
+from pathlib import Path
 #!/usr/bin/env python3
 # Copyright (c) 2026 Daniel White (1337farm)
 # SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
@@ -130,7 +131,7 @@ def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str 
             for c in cases:
                 cid = c["id"]
                 ur_path = os.path.join(dual_suite_dir, c["files"]["urtext"])
-                dsl = strip_comment_lines(open(ur_path, encoding="utf-8").read())
+                dsl = strip_comment_lines(Path(ur_path).read_text(encoding="utf-8"))
                 dsl_json = json.dumps(dsl)
 
                 js = f"""(() => {{
@@ -211,7 +212,7 @@ def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str 
 
                 ur_svg = payload["svg"]
                 if export_urtext_dir:
-                    open(os.path.join(export_urtext_dir, f"{cid}.svg"), "w", encoding="utf-8").write(ur_svg)
+                    Path(export_urtext_dir, f"{cid}.svg").write_text(ur_svg, encoding="utf-8")
 
                 ur_metrics = parse_svg_metrics(ur_svg)
                 ur_metrics["note_hits"] = payload["note_hits"]
@@ -238,7 +239,7 @@ def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str 
                         lp_svg_path = alt
 
                 if os.path.isfile(lp_svg_path):
-                    lp_text = open(lp_svg_path, encoding="utf-8").read()
+                    lp_text = Path(lp_svg_path).read_text(encoding="utf-8")
                     lp_metrics = parse_svg_metrics(lp_text)
                     entry["lilypond"] = lp_metrics
                     entry["comparison_status"] = "COMPARED"
@@ -251,7 +252,7 @@ def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str 
                 # Check for Verovio MEI 5.0 SVG
                 vrv_path = os.path.join(verovio_svg_dir, f"{cid}.svg") if verovio_svg_dir else ""
                 if vrv_path and os.path.isfile(vrv_path):
-                    vrv_metrics = parse_svg_metrics(open(vrv_path, encoding="utf-8").read())
+                    vrv_metrics = parse_svg_metrics(Path(vrv_path).read_text(encoding="utf-8"))
                     entry["verovio"] = vrv_metrics
                     entry["verovio_status"] = "COMPARED"
                     entry["verovio_aspect_ratio_delta"] = round(ur_metrics["aspect_ratio"] - vrv_metrics["aspect_ratio"], 4)
@@ -267,7 +268,7 @@ def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str 
                     if os.path.isfile(ms_alt):
                         ms_path = ms_alt
                 if ms_path and os.path.isfile(ms_path):
-                    ms_metrics = parse_svg_metrics(open(ms_path, encoding="utf-8").read())
+                    ms_metrics = parse_svg_metrics(Path(ms_path).read_text(encoding="utf-8"))
                     entry["musescore"] = ms_metrics
                     entry["musescore_status"] = "COMPARED"
                     compared_with_ms += 1

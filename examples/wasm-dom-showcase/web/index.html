@@ -1784,10 +1784,10 @@
         updateSabReadout();
         telAcc = 0;
       }
-      requestAnimationFrame(frame);
+      setTimeout(() => frame(performance.now()), 16);
     }
     sabInspector.addEventListener("toggle", () => { if (sabInspector.open) updateSabReadout(); });
-    requestAnimationFrame(frame);
+    setTimeout(() => frame(performance.now()), 0);
   </script>
 </body>
 </html>
