@@ -3128,68 +3128,41 @@ D3:2.`
       }
     },
 
+    // 2a. Shared engraved C-clef body (4 staff spaces tall, centered on yCenter)
+    _drawCClef(grp, yCenter, ink) {
+      el('rect', { x: 0.08, y: f3(yCenter - 2.0), width: 0.38, height: 4.0, fill: ink }, grp);
+      el('rect', { x: 0.62, y: f3(yCenter - 2.0), width: 0.13, height: 4.0, fill: ink }, grp);
+      const lobeD = 'M 0.74 0.00 C 0.86 -0.28, 0.94 -0.78, 0.96 -1.24 C 0.98 -1.68, 1.24 -2.02, 1.72 -2.02 C 2.18 -2.02, 2.50 -1.62, 2.50 -1.04 C 2.50 -0.46, 2.16 -0.06, 1.68 -0.06 C 1.44 -0.06, 1.24 -0.18, 1.16 -0.38 C 1.10 -0.54, 1.12 -0.74, 1.22 -0.84 C 1.34 -0.96, 1.56 -0.94, 1.66 -0.78 C 1.74 -0.66, 1.72 -0.48, 1.62 -0.40 C 1.54 -0.34, 1.42 -0.36, 1.36 -0.44 C 1.42 -0.24, 1.60 -0.14, 1.80 -0.18 C 2.04 -0.24, 2.16 -0.58, 2.16 -1.02 C 2.16 -1.48, 1.98 -1.80, 1.64 -1.80 C 1.34 -1.80, 1.18 -1.52, 1.14 -1.04 C 1.10 -0.60, 1.00 -0.22, 0.84 0.00 Z';
+      const upper = el('g', { transform: `translate(0, ${f3(yCenter)})` }, grp);
+      el('path', { d: lobeD, fill: ink, 'fill-rule': 'nonzero' }, upper);
+      el('circle', { cx: 1.45, cy: -0.66, r: 0.25, fill: ink }, upper);
+      const lower = el('g', { transform: `translate(0, ${f3(yCenter)}) scale(1, -1)` }, grp);
+      el('path', { d: lobeD, fill: ink, 'fill-rule': 'nonzero' }, lower);
+      el('circle', { cx: 1.45, cy: -0.66, r: 0.25, fill: ink }, lower);
+    },
+
     // 2b. Soprano C-Clef (centered on bottom line 1 = y 4.0)
     sopranoClef(g, xLeft, yStaffTop, ink) {
       const grp = el('g', { transform: `translate(${f3(xLeft)}, ${f3(yStaffTop)})`, 'data-clef': 'soprano' }, g);
-      el('rect', { x: 0.08, y: 1.0, width: 0.36, height: 3.8, fill: ink }, grp);
-      el('rect', { x: 0.62, y: 1.0, width: 0.14, height: 3.8, fill: ink }, grp);
-      const cg = el('g', { transform: 'translate(0, 2.8)' }, grp);
-      el('path', {
-        d: `M 0.90 1.00 C 1.12 0.72, 1.24 0.16, 1.66 0.16 C 2.08 0.16, 2.24 0.58, 2.20 1.02 C 2.16 1.42, 1.84 1.64, 1.52 1.56 C 1.74 1.44, 1.86 1.24, 1.84 0.98 C 1.82 0.66, 1.62 0.44, 1.42 0.48 C 1.18 0.52, 1.08 0.80, 1.04 1.00 Z`,
-        fill: ink, 'fill-rule': 'nonzero'
-      }, cg);
-      el('path', {
-        d: `M 0.90 1.00 C 1.12 1.28, 1.24 1.84, 1.66 1.84 C 2.08 1.84, 2.24 1.42, 2.20 0.98 C 2.16 0.58, 1.84 0.36, 1.52 0.44 C 1.74 0.56, 1.86 0.76, 1.84 1.02 C 1.82 1.34, 1.62 1.56, 1.42 1.52 C 1.18 1.48, 1.08 1.20, 1.04 1.00 Z`,
-        fill: ink, 'fill-rule': 'nonzero'
-      }, cg);
+      this._drawCClef(grp, 4.0, ink);
     },
 
     // 2c. Mezzo-Soprano C-Clef (centered on line 2 = y 3.0)
     mezzoClef(g, xLeft, yStaffTop, ink) {
       const grp = el('g', { transform: `translate(${f3(xLeft)}, ${f3(yStaffTop)})`, 'data-clef': 'mezzo' }, g);
-      el('rect', { x: 0.08, y: 1.0, width: 0.36, height: 3.6, fill: ink }, grp);
-      el('rect', { x: 0.62, y: 1.0, width: 0.14, height: 3.6, fill: ink }, grp);
-      const cg = el('g', { transform: 'translate(0, 2.0)' }, grp);
-      el('path', {
-        d: `M 0.90 1.00 C 1.12 0.72, 1.24 0.16, 1.66 0.16 C 2.08 0.16, 2.24 0.58, 2.20 1.02 C 2.16 1.42, 1.84 1.64, 1.52 1.56 C 1.74 1.44, 1.86 1.24, 1.84 0.98 C 1.82 0.66, 1.62 0.44, 1.42 0.48 C 1.18 0.52, 1.08 0.80, 1.04 1.00 Z`,
-        fill: ink, 'fill-rule': 'nonzero'
-      }, cg);
-      el('path', {
-        d: `M 0.90 1.00 C 1.12 1.28, 1.24 1.84, 1.66 1.84 C 2.08 1.84, 2.24 1.42, 2.20 0.98 C 2.16 0.58, 1.84 0.36, 1.52 0.44 C 1.74 0.56, 1.86 0.76, 1.84 1.02 C 1.82 1.34, 1.62 1.56, 1.42 1.52 C 1.18 1.48, 1.08 1.20, 1.04 1.00 Z`,
-        fill: ink, 'fill-rule': 'nonzero'
-      }, cg);
+      this._drawCClef(grp, 3.0, ink);
     },
 
     // 2d. Baritone C-Clef (centered on top line 5 = y 0.0)
     baritoneClef(g, xLeft, yStaffTop, ink) {
       const grp = el('g', { transform: `translate(${f3(xLeft)}, ${f3(yStaffTop)})`, 'data-clef': 'baritone' }, g);
-      el('rect', { x: 0.08, y: -1.0, width: 0.36, height: 3.6, fill: ink }, grp);
-      el('rect', { x: 0.62, y: -1.0, width: 0.14, height: 3.6, fill: ink }, grp);
-      const cg = el('g', { transform: 'translate(0, -1.0)' }, grp);
-      el('path', {
-        d: `M 0.90 1.00 C 1.12 0.72, 1.24 0.16, 1.66 0.16 C 2.08 0.16, 2.24 0.58, 2.20 1.02 C 2.16 1.42, 1.84 1.64, 1.52 1.56 C 1.74 1.44, 1.86 1.24, 1.84 0.98 C 1.82 0.66, 1.62 0.44, 1.42 0.48 C 1.18 0.52, 1.08 0.80, 1.04 1.00 Z`,
-        fill: ink, 'fill-rule': 'nonzero'
-      }, cg);
-      el('path', {
-        d: `M 0.90 1.00 C 1.12 1.28, 1.24 1.84, 1.66 1.84 C 2.08 1.84, 2.24 1.42, 2.20 0.98 C 2.16 0.58, 1.84 0.36, 1.52 0.44 C 1.74 0.56, 1.86 0.76, 1.84 1.02 C 1.82 1.34, 1.62 1.56, 1.42 1.52 C 1.18 1.48, 1.08 1.20, 1.04 1.00 Z`,
-        fill: ink, 'fill-rule': 'nonzero'
-      }, cg);
+      this._drawCClef(grp, 0.0, ink);
     },
 
-    // 3a. Refined Alto C-Clef (origin: xLeft, yStaffTop; centered on line 3, y = 2.0)
+    // 3a. Alto C-Clef (centered on middle line 3 = y 2.0)
     altoClef(g, xLeft, yStaffTop, ink) {
       const grp = el('g', { transform: `translate(${f3(xLeft)}, ${f3(yStaffTop)})`, 'data-clef': 'alto' }, g);
-      el('rect', { x: 0.08, y: 0.0, width: 0.36, height: 4.0, fill: ink }, grp);
-      el('rect', { x: 0.62, y: 0.0, width: 0.14, height: 4.0, fill: ink }, grp);
-      const cg = el('g', { transform: 'translate(0, 1.0)' }, grp);
-      el('path', {
-        d: `M 0.90 1.00 C 1.12 0.72, 1.24 0.16, 1.66 0.16 C 2.08 0.16, 2.24 0.58, 2.20 1.02 C 2.16 1.42, 1.84 1.64, 1.52 1.56 C 1.74 1.44, 1.86 1.24, 1.84 0.98 C 1.82 0.66, 1.62 0.44, 1.42 0.48 C 1.18 0.52, 1.08 0.80, 1.04 1.00 Z`,
-        fill: ink, 'fill-rule': 'nonzero'
-      }, cg);
-      el('path', {
-        d: `M 0.90 1.00 C 1.12 1.28, 1.24 1.84, 1.66 1.84 C 2.08 1.84, 2.24 1.42, 2.20 0.98 C 2.16 0.58, 1.84 0.36, 1.52 0.44 C 1.74 0.56, 1.86 0.76, 1.84 1.02 C 1.82 1.34, 1.62 1.56, 1.42 1.52 C 1.18 1.48, 1.08 1.20, 1.04 1.00 Z`,
-        fill: ink, 'fill-rule': 'nonzero'
-      }, cg);
+      this._drawCClef(grp, 2.0, ink);
     },
 
     // 3b. Neutral Percussion Clef (two vertical bars centered on middle line)
@@ -3199,31 +3172,10 @@ D3:2.`
       el('rect', { x: 0.66, y: -1.0, width: 0.34, height: 2.0, fill: ink }, grp);
     },
 
-    // 3. Refined Tenor C-Clef (origin: xLeft, yStaffTop; centered on line 4, y = 1.0)
+    // 3. Tenor C-Clef (centered on line 4 = y 1.0)
     tenorClef(g, xLeft, yStaffTop, ink) {
       const grp = el('g', { transform: `translate(${f3(xLeft)}, ${f3(yStaffTop)})`, 'data-clef': 'tenor' }, g);
-      el('rect', { x: 0.08, y: 0.0, width: 0.36, height: 4.0, fill: ink }, grp);
-      el('rect', { x: 0.62, y: 0.0, width: 0.14, height: 4.0, fill: ink }, grp);
-      el('path', {
-        d: `M 0.90 1.00
-            C 1.12 0.72, 1.24 0.16, 1.66 0.16
-            C 2.08 0.16, 2.24 0.58, 2.20 1.02
-            C 2.16 1.42, 1.84 1.64, 1.52 1.56
-            C 1.74 1.44, 1.86 1.24, 1.84 0.98
-            C 1.82 0.66, 1.62 0.44, 1.42 0.48
-            C 1.18 0.52, 1.08 0.80, 1.04 1.00 Z`,
-        fill: ink, 'fill-rule': 'nonzero'
-      }, grp);
-      el('path', {
-        d: `M 0.90 1.00
-            C 1.12 1.28, 1.24 1.84, 1.66 1.84
-            C 2.08 1.84, 2.24 1.42, 2.20 0.98
-            C 2.16 0.58, 1.84 0.36, 1.52 0.44
-            C 1.74 0.56, 1.86 0.76, 1.84 1.02
-            C 1.82 1.34, 1.62 1.56, 1.42 1.52
-            C 1.18 1.48, 1.08 1.20, 1.04 1.00 Z`,
-        fill: ink, 'fill-rule': 'nonzero'
-      }, grp);
+      this._drawCClef(grp, 1.0, ink);
     },
 
     // 4. All 5 Calligraphic Accidentals in `sp` (Wave 99: flattened single-path glyphs, zero <g> wrappers)
