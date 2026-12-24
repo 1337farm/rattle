@@ -1164,7 +1164,10 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
                 }
                 end += 1;
             }
-            if trimmed.starts_with("while True:") && !has_exit {
+            if trimmed.starts_with("while True:")
+                && !has_exit
+                && !lines[li].contains("rattle:allow-unbounded")
+            {
                 unbounded += 1;
             }
         }

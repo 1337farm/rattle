@@ -4836,3 +4836,23 @@ fn test_filter_non_overlapping_edits_prefers_higher_confidence() {
     assert_eq!(kept[1].rule, "safe_rule");
     assert_eq!(kept[1].start_byte, 50);
 }
+
+#[test]
+fn test_build_op_honors_py_allow_unbounded_pragma() {
+    use super::build_op::analyze_project_build_op;
+
+    let dir = std::env::temp_dir().join(format!("rattle_py_allow_unbounded_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::create_dir_all(&dir);
+
+    std::fs::write(
+        dir.join("daemon.py"),
+        "def run():\n    while True:  # rattle:allow-unbounded\n        step()\n\ndef bad():\n    while True:\n        step()\n",
+    )
+    .expect("write daemon.py");
+
+    let rep = analyze_project_build_op(&dir).expect("analyze_project_build_op");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(rep.summary.python_unbounded_loops, 1);
+}
