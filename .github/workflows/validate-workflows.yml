@@ -1,0 +1,50 @@
+name: Validate GitHub Workflows
+
+on:
+  push:
+    paths:
+      - ".github/workflows/**"
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Lint workflow YAML (PyYAML + actionlint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check YAML syntax & embedded paths-filter blocks
+        run: |
+          python3 - << 'EOF'
+          from pathlib import Path
+          import sys, yaml
+
+          errors = 0
+          for wf in sorted(Path(".github/workflows").glob("*.yml")):
+              try:
+                  data = yaml.safe_load(wf.read_text())
+                  if not isinstance(data, dict):
+                      raise ValueError("workflow root must be a YAML mapping")
+                  # Also verify dorny/paths-filter `filters:` blocks parse as valid YAML
+                  for jname, job in (data.get("jobs") or {}).items():
+                      for step in (job.get("steps") or []):
+                          if "paths-filter" in str(step.get("uses", "")):
+                              filt = (step.get("with") or {}).get("filters")
+                              if isinstance(filt, str):
+                                  yaml.safe_load(filt)
+                  print(f"OK: {wf}")
+              except Exception as e:
+                  print(f"FAIL: {wf}: {e}", file=sys.stderr)
+                  errors += 1
+          sys.exit(1 if errors else 0)
+          EOF
+
+      - name: Run actionlint
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash) 1.7.7
+          ./actionlint -color
