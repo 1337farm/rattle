@@ -4636,3 +4636,29 @@ fn fix_plan_python_rules_and_guards() {
     // helper's while True + bounded_nested's outer while True (inner break must NOT suppress outer!)
     assert_eq!(count("py_unbounded_loop"), 2);
 }
+
+#[test]
+fn test_build_op_skips_vendor_tests_and_test_suffixes_for_raf() {
+    use super::build_op::analyze_project_build_op;
+
+    let dir = std::env::temp_dir().join(format!("rattle_build_op_skip_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::create_dir_all(dir.join("vendor"));
+    let _ = std::fs::create_dir_all(dir.join("tests"));
+    let _ = std::fs::create_dir_all(dir.join("app"));
+
+    std::fs::write(dir.join("vendor/three.min.js"), "requestAnimationFrame(tick);").expect("write vendor");
+    std::fs::write(dir.join("tests/shim.js"), "requestAnimationFrame(tick);").expect("write tests dir");
+    std::fs::write(dir.join("app/loop.test.mjs"), "requestAnimationFrame(tick);").expect("write .test.mjs");
+    std::fs::write(dir.join("app/loop.spec.ts"), "requestAnimationFrame(tick);").expect("write .spec.ts");
+    std::fs::write(dir.join("app/main.js"), "requestAnimationFrame(tick);").expect("write app");
+
+    let rep = analyze_project_build_op(&dir).expect("analyze_project_build_op");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(rep.summary.js_ts_files, 1);
+    assert_eq!(rep.summary.js_raf_violations, 1);
+    let raf: Vec<_> = rep.diagnostics.iter().filter(|d| d.code == "JS_RAF_VIOLATION").collect();
+    assert_eq!(raf.len(), 1);
+    assert!(raf[0].target.ends_with("app/main.js"), "unexpected target: {}", raf[0].target);
+}

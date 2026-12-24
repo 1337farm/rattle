@@ -1868,13 +1868,45 @@ pub fn analyze_shader_build_op(src: &str, label: &str, report: &mut BuildOpRepor
 // 5. Recursive Project BuildOp Entry Point
 // =============================================================================
 
+fn is_build_op_test_file(root: &Path, path: &Path) -> bool {
+    let rel = path.strip_prefix(root).unwrap_or(path);
+    if rel.components().any(|c| c.as_os_str() == "tests") {
+        return true;
+    }
+    match path.file_name().and_then(|s| s.to_str()) {
+        Some(name) => {
+            name == "tests.rs"
+                || name.ends_with("_test.rs")
+                || name.ends_with("_tests.rs")
+                || name.ends_with(".test.js")
+                || name.ends_with(".test.mjs")
+                || name.ends_with(".test.cjs")
+                || name.ends_with(".test.jsx")
+                || name.ends_with(".test.ts")
+                || name.ends_with(".test.tsx")
+                || name.ends_with(".spec.js")
+                || name.ends_with(".spec.mjs")
+                || name.ends_with(".spec.cjs")
+                || name.ends_with(".spec.jsx")
+                || name.ends_with(".spec.ts")
+                || name.ends_with(".spec.tsx")
+                || (name.starts_with("test_") && name.ends_with(".py"))
+                || name.ends_with("_test.py")
+        }
+        None => false,
+    }
+}
+
 fn visit_build_op(root: &Path, report: &mut BuildOpReport) -> Result<(), String> {
     let mut stack = vec![root.to_path_buf()];
     let mut entries: Vec<std::path::PathBuf> = Vec::new();
     while let Some(path) = stack.pop() {
         if path.is_dir() {
             let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-            if matches!(name, ".git" | ".agents" | "node_modules" | "target" | "__pycache__" | ".venv") {
+            if matches!(
+                name,
+                ".git" | ".agents" | "node_modules" | "target" | "vendor" | "tests" | "__pycache__" | ".venv"
+            ) {
                 continue;
             }
             entries.clear();
@@ -1886,6 +1918,9 @@ fn visit_build_op(root: &Path, report: &mut BuildOpReport) -> Result<(), String>
             }
             entries.sort();
             stack.extend(entries.drain(..).rev());
+            continue;
+        }
+        if is_build_op_test_file(root, &path) {
             continue;
         }
     let ext = path
