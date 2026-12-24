@@ -1268,22 +1268,16 @@ pub fn emit_dom_showcase_module() -> Vec<u8> {
             f22.f32x4_abs(); f22.local_get(70); f22.f32x4_lt();
             f22.v128_and(); f22.i32x4_bitmask(); f22.local_tee(55);
             f22.if_void();
-              f22.i32_const(0); f22.local_set(56);
-              f22.block_void();
-              f22.loop_void();
-              f22.local_get(55); f22.op(0x45); f22.br_if(1);
-              f22.local_get(55); f22.i32_const(1); f22.op(0x71);
-              f22.if_void();
-                f22.local_get(1);
-                f22.local_get(69); f22.local_get(56); f22.i32_const(2); f22.op(0x74); f22.op(0x6A); f22.i32_load(0x35A00);
-                f22.i32_const(4); f22.op(0x74); f22.op(0x6A); f22.local_set(8); // bj
-                emit_collision_pair(&mut f22);
-              f22.end();
-              f22.local_get(55); f22.i32_const(1); f22.op(0x76); f22.local_set(55);
-              f22.local_get(56); f22.i32_const(1); f22.op(0x6A); f22.local_set(56);
-              f22.br(0);
-              f22.end();
-              f22.end();
+              // Unrolled 4-lane mask dispatch (eliminates loop depth 5, branchless bit checks in order 0..3)
+              for lane in 0..4i32 {
+                f22.local_get(55); f22.i32_const(1 << lane); f22.op(0x71);
+                f22.if_void();
+                  f22.local_get(1);
+                  f22.local_get(69); f22.i32_load(0x35A00 + (lane as u64) * 4);
+                  f22.i32_const(4); f22.op(0x74); f22.op(0x6A); f22.local_set(8); // bj
+                  emit_collision_pair(&mut f22);
+                f22.end();
+              }
             f22.end();
             f22.local_get(6); f22.i32_const(4); f22.op(0x6A); f22.local_set(6);
             f22.br(0);
