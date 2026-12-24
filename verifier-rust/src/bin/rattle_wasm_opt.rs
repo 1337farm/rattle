@@ -279,9 +279,31 @@ fn main() {
             }
         }
     }
+    if args.first().map(|s| s.as_str()) == Some("--antt-insights") {
+        if args.len() < 2 {
+            eprintln!("Usage: rattle_wasm_opt --antt-insights <dir_or_file> [--json]");
+            std::process::exit(2);
+        }
+        let target = std::path::Path::new(&args[1]);
+        let as_json = args.iter().skip(2).any(|a| a == "--json");
+        match rattle_wasm_verifier::wasm_opt::antt_insights::analyze_antt_path(target) {
+            Ok(report) => {
+                if as_json {
+                    println!("{}", report.to_json());
+                } else {
+                    print!("{}", report.format_text());
+                }
+                return;
+            }
+            Err(e) => {
+                eprintln!("antt-insights error: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
     if args.first().map(|s| s.as_str()) == Some("--buildop") {
         let Some(root_path) = args.get(1) else {
-            eprintln!("Usage: rattle_wasm_opt --buildop <dir_or_file> [--json]");
+            eprintln!("Usage: rattle_wasm_opt --buildop <dir_or_file> [--json] | --antt-insights <dir_or_file> [--json]");
             process::exit(2);
         };
         let as_json = args.iter().any(|a| a == "--json");
