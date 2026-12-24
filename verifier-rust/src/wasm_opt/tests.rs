@@ -2399,6 +2399,7 @@ fn test_wave125_json_parser_iterative_edge_cases() {
     for bad in ["[1,]", "{\"a\":1,}", "[1", "{\"a\":1", "{\"a\" 1}", "tru", "nul"] {
         assert!(parse_json(bad).is_err(), "expected error for: {bad}");
     }
+}
 
 #[test]
 fn test_wave126_registry_rejects_bad_axis_hash_and_severity() {

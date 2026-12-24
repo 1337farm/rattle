@@ -33,14 +33,6 @@ fn push_json_esc(out: &mut String, s: &str) {
     }
 }
 
-fn format_quoted_esc(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
-    out.push('"');
-    out.push_str(&json_esc(s));
-    out.push('"');
-    out
-}
-
 fn json_esc(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     push_json_esc(&mut out, s);
