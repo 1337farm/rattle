@@ -95,15 +95,32 @@ jobs:
         uses: actions/cache@v4
         with:
           path: rattle/build/rattle
-          key: rattle-compiler-${{ github.ref_name }}-${{ hashFiles('rattle/bootstrap.sh', 'rattle/bootstrap/steps.sh', 'antt/rust-toolchain.toml') }}
+          key: rattle-compiler-${{ hashFiles('rattle/bootstrap.sh', 'rattle/bootstrap/steps.sh', 'antt/rust-toolchain.toml') }}
           restore-keys: |
-            rattle-compiler-${{ github.ref_name }}-
             rattle-compiler-
 
-      - name: Bootstrap Rattle compiler (when not cached)
-        if: steps.cache-rattle.outputs.cache-hit != 'true'
+      - name: Fallback to latest released Rattle compiler (if cache evicted)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -x rattle/build/rattle ]; then
+            mkdir -p /tmp/rattle-prev rattle/build
+            if gh release download rattle-compiler-latest -p rattle-toolchain-linux-x86_64.tar.gz -D /tmp/rattle-prev 2>/dev/null; then
+              tar -xzf /tmp/rattle-prev/rattle-toolchain-linux-x86_64.tar.gz -C /tmp/rattle-prev rattle-toolchain/rattle
+              cp /tmp/rattle-prev/rattle-toolchain/rattle rattle/build/rattle
+              chmod +x rattle/build/rattle
+              echo "Restored rattle/build/rattle from rattle-compiler-latest release."
+            fi
+            rm -rf /tmp/rattle-prev
+          fi
+
+      - name: Bootstrap Rattle compiler (only if uncached and unreleased)
         working-directory: rattle
         run: |
+          if [ -x build/rattle ]; then
+            echo "Reusing cached/released build/rattle (skipping full bootstrap)."
+            exit 0
+          fi
           if [ -x /tmp/rattle-seed/rattle ]; then
             ./bootstrap.sh /tmp/rattle-seed/rattle
           else
