@@ -163,17 +163,17 @@ fn main() {
                 std::process::exit(2);
             }
         };
-        let mut profile: Option<String> = None;
-        let mut out: Option<String> = None;
+        let mut profile: Option<&str> = None;
+        let mut out: Option<&str> = None;
         let mut i = 2usize;
         while i < args.len() {
             match args[i].as_str() {
                 "--profile" => {
-                    profile = args.get(i + 1).cloned();
+                    profile = args.get(i + 1).map(String::as_str);
                     i += 2;
                 }
                 "--out" => {
-                    out = args.get(i + 1).cloned();
+                    out = args.get(i + 1).map(String::as_str);
                     i += 2;
                 }
                 _ => i += 1,
@@ -181,8 +181,8 @@ fn main() {
         }
         match rattle_wasm_verifier::wasm_opt::build_registry(
             std::path::Path::new(&dir),
-            profile.as_deref(),
-            out.as_deref().map(std::path::Path::new),
+            profile,
+            out.map(std::path::Path::new),
         ) {
             Ok(written) => {
                 for (name, path) in written {

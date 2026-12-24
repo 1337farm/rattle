@@ -23,6 +23,139 @@ use super::build_op::{analyze_call_graph, BuildOpDiagnostic, BuildOpReport, Buil
 /// line numbers remain exact and string literals never trigger token checks.
 /// For JS/TS, also masks raw template-literal segments (keeping `${ ... }`
 /// expressions live) and simple regex literals.
+fn is_hex_digit(b: u8) -> bool {
+    b.is_ascii_hexdigit()
+}
+
+/// If `b[start..]` starts a Rust raw string (`r"..."`, `r#"..."#`, `br#"..."#`, `cr#"..."#`),
+/// returns `Some((body_start, hashes))` where `body_start` is just after the opening `"`.
+fn match_rust_raw_string_prefix(b: &[u8], start: usize) -> Option<(usize, usize)> {
+    let n = b.len();
+    if start > 0 && (b[start - 1].is_ascii_alphanumeric() || b[start - 1] == b'_') {
+        return None;
+    }
+    let mut k = start;
+    if k < n && (b[k] == b'b' || b[k] == b'c') {
+        k += 1;
+    }
+    if k >= n || b[k] != b'r' {
+        return None;
+    }
+    k += 1;
+    let mut hashes = 0usize;
+    while k < n && b[k] == b'#' {
+        hashes += 1;
+        k += 1;
+    }
+    if k < n && b[k] == b'"' {
+        Some((k + 1, hashes))
+    } else {
+        None
+    }
+}
+
+/// If `b[start..]` is a valid Rust char literal (single escape, `\xHH`, `\u{...}`,
+/// or 1..4-byte UTF-8 scalar), returns `Some(end_exclusive)` just after the closing `'`.
+fn match_rust_char_lit(b: &[u8], start: usize) -> Option<usize> {
+    let n = b.len();
+    if start >= n || b[start] != b'\'' {
+        return None;
+    }
+    let mut k = start + 1;
+    if k >= n {
+        return None;
+    }
+    if b[k] == b'\\' {
+        k += 1;
+        if k >= n {
+            return None;
+        }
+        match b[k] {
+            b'n' | b'r' | b't' | b'\\' | b'0' | b'\'' | b'"' => k += 1,
+            b'x' => {
+                if k + 2 < n && is_hex_digit(b[k + 1]) && is_hex_digit(b[k + 2]) {
+                    k += 3;
+                } else {
+                    return None;
+                }
+            }
+            b'u' => {
+                if k + 1 >= n || b[k + 1] != b'{' {
+                    return None;
+                }
+                k += 2;
+                let mut hex_count = 0usize;
+                while k < n && b[k] != b'}' {
+                    if b[k] == b'_' {
+                        k += 1;
+                        continue;
+                    }
+                    if !is_hex_digit(b[k]) || hex_count >= 6 {
+                        return None;
+                    }
+                    hex_count += 1;
+                    k += 1;
+                }
+                if hex_count == 0 || k >= n || b[k] != b'}' {
+                    return None;
+                }
+                k += 1;
+            }
+            _ => return None,
+        }
+    } else {
+        let b0 = b[k];
+        let width = if b0 < 0x80 {
+            1
+        } else if (b0 & 0xE0) == 0xC0 {
+            2
+        } else if (b0 & 0xF0) == 0xE0 {
+            3
+        } else if (b0 & 0xF8) == 0xF0 {
+            4
+        } else {
+            return None;
+        };
+        if k + width >= n {
+            return None;
+        }
+        k += width;
+    }
+    if k < n && b[k] == b'\'' {
+        Some(k + 1)
+    } else {
+        None
+    }
+}
+
+fn is_js_regex_prefix_keyword(word: &str) -> bool {
+    matches!(
+        word,
+        "return"
+            | "throw"
+            | "typeof"
+            | "void"
+            | "delete"
+            | "case"
+            | "yield"
+            | "await"
+            | "in"
+            | "instanceof"
+            | "of"
+            | "new"
+            | "do"
+            | "else"
+    )
+}
+
+fn is_js_member_before(b: &[u8], word_start: usize) -> bool {
+    let mut k = word_start;
+    while k > 0 && b[k - 1].is_ascii_whitespace() {
+        k -= 1;
+    }
+    k > 0 && b[k - 1] == b'.'
+}
+
 pub fn mask_non_code_keep_newlines(src: &str, is_js: bool) -> String {
     let b = src.as_bytes();
     let n = b.len();
@@ -31,6 +164,7 @@ pub fn mask_non_code_keep_newlines(src: &str, is_js: bool) -> String {
     // Track `${ ... }` nesting inside template literals for JS/TS.
     let mut tpl_brace_stack: Vec<usize> = Vec::new();
     let mut last_non_ws: u8 = b';';
+    let mut last_kw_allows_regex = false;
 
     while i < n {
         let ch = b[i];
@@ -47,30 +181,72 @@ pub fn mask_non_code_keep_newlines(src: &str, is_js: bool) -> String {
             }
             continue;
         }
-        // Block comment `/* ... */`
+        // Block comment `/* ... */` (nested in Rust)
         if ch == b'/' && i + 1 < n && b[i + 1] == b'*' {
             i += 2;
-            while i + 1 < n && !(b[i] == b'*' && b[i + 1] == b'/') {
+            let mut depth = 1usize;
+            while i < n && depth > 0 {
+                if !is_js && i + 1 < n && b[i] == b'/' && b[i + 1] == b'*' {
+                    depth += 1;
+                    i += 2;
+                    continue;
+                }
+                if i + 1 < n && b[i] == b'*' && b[i + 1] == b'/' {
+                    depth -= 1;
+                    i += 2;
+                    continue;
+                }
                 if b[i] == b'\n' {
                     out[i] = b'\n';
                 }
                 i += 1;
             }
-            i = (i + 2).min(n);
             continue;
+        }
+        // Rust raw string literal (`r"..."`, `r#"..."#`, `br#"..."#`, `cr#"..."#`).
+        if !is_js && (ch == b'r' || ch == b'b' || ch == b'c') {
+            if let Some((body_start, hashes)) = match_rust_raw_string_prefix(b, i) {
+                i = body_start;
+                while i < n {
+                    if b[i] == b'\n' {
+                        out[i] = b'\n';
+                        i += 1;
+                        continue;
+                    }
+                    if b[i] == b'"' && i + 1 + hashes <= n {
+                        let mut matched = true;
+                        let mut h = 0usize;
+                        while h < hashes {
+                            if b[i + 1 + h] != b'#' {
+                                matched = false;
+                                break;
+                            }
+                            h += 1;
+                        }
+                        if matched {
+                            i += 1 + hashes;
+                            break;
+                        }
+                    }
+                    i += 1;
+                }
+                last_non_ws = b'"';
+                continue;
+            }
         }
         // Single- or double-quoted string literal
         if ch == b'\'' || ch == b'"' {
-            // Avoid mistaking Rust lifetimes (`'a`) for char literals.
+            // Rust char literal (`'a'`, `'\n'`, `'\x41'`, `'\u{1F600}'`, `'é'`) vs lifetime (`'a`).
             if !is_js && ch == b'\'' {
-                let is_char_lit = (i + 2 < n && b[i + 2] == b'\'')
-                    || (i + 3 < n && b[i + 1] == b'\\' && b[i + 3] == b'\'');
-                if !is_char_lit {
-                    out[i] = ch;
-                    last_non_ws = ch;
-                    i += 1;
+                if let Some(end_excl) = match_rust_char_lit(b, i) {
+                    i = end_excl;
+                    last_non_ws = b'"';
                     continue;
                 }
+                out[i] = ch;
+                last_non_ws = ch;
+                i += 1;
+                continue;
             }
             let quote = ch;
             i += 1;
@@ -167,14 +343,15 @@ pub fn mask_non_code_keep_newlines(src: &str, is_js: bool) -> String {
                 }
             }
         }
-        // JS/TS regex literal heuristic: `/` after expression-starting punctuator.
+        // JS/TS regex literal heuristic: `/` after expression-starting punctuator or keyword.
         if is_js
             && ch == b'/'
-            && matches!(
-                last_non_ws,
-                b'(' | b'[' | b'{' | b',' | b';' | b':' | b'=' | b'!' | b'&' | b'|' | b'?' | b'~'
-                    | b'+' | b'-' | b'*' | b'%' | b'<' | b'>' | b'^'
-            )
+            && (last_kw_allows_regex
+                || matches!(
+                    last_non_ws,
+                    b'(' | b'[' | b'{' | b',' | b';' | b':' | b'=' | b'!' | b'&' | b'|' | b'?' | b'~'
+                        | b'+' | b'-' | b'*' | b'%' | b'<' | b'>' | b'^'
+                ))
         {
             i += 1;
             let mut in_class = false;
@@ -199,8 +376,21 @@ pub fn mask_non_code_keep_newlines(src: &str, is_js: bool) -> String {
             last_non_ws = b'"';
             continue;
         }
+        if is_js && (ch.is_ascii_alphabetic() || ch == b'_' || ch == b'$') {
+            let ws = i;
+            while i < n && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || b[i] == b'$') {
+                out[i] = b[i];
+                i += 1;
+            }
+            let word = &src[ws..i];
+            last_kw_allows_regex =
+                is_js_regex_prefix_keyword(word) && !is_js_member_before(b, ws);
+            last_non_ws = b[i - 1];
+            continue;
+        }
         out[i] = ch;
         if !ch.is_ascii_whitespace() {
+            last_kw_allows_regex = false;
             last_non_ws = ch;
         }
         i += 1;

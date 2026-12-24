@@ -4131,3 +4131,25 @@ fn test_fix_plan_multi_language_html_js_css_shader_and_safe_auto_defer() {
     scan_shader_fix_plan_source(wgsl, "sim.wgsl", &mut sh_edits);
     assert_eq!(sh_edits.len(), 2);
 }
+
+#[test]
+fn test_mask_non_code_lexer_raw_strings_nested_comments_chars_and_js_regex() {
+    use super::build_op_ext::mask_non_code_keep_newlines;
+
+    // 1. Rust raw strings (r, r#, br#, cr#) + nested block comments + hex/unicode/UTF-8 char literals
+    let rs = "fn f<'a>() {\n    let s = r#\"// not comment \" { .clone() \"#;\n    let b = br##\"x \"# y\"##;\n    let c = cr#\"z\"#;\n    /* outer /* inner */ still comment { .clone() */\n    let ch1 = '\\x41';\n    let ch2 = '\\u{1F600}';\n    let ch3 = 'é';\n    let keep = 1;\n}\n";
+    let m_rs = mask_non_code_keep_newlines(rs, false);
+    assert_eq!(m_rs.len(), rs.len(), "Rust masked byte length must match source");
+    assert_eq!(m_rs.matches('\n').count(), rs.matches('\n').count(), "Rust newline count must match");
+    assert!(!m_rs.contains(".clone()"), "raw string & nested comment bodies must be masked");
+    assert!(m_rs.contains("fn f<'a>()"), "Rust lifetime must survive");
+    assert!(m_rs.contains("let keep = 1;"), "code after nested comment & char literals must survive");
+
+    // 2. JS regex after keyword (`return /re/`) vs division after member (`obj.return / 2`)
+    let js = "function g(obj) {\n  return /a{b}/g;\n}\nfunction h(obj) {\n  return obj.return / 2;\n}\n";
+    let m_js = mask_non_code_keep_newlines(js, true);
+    assert_eq!(m_js.len(), js.len(), "JS masked byte length must match source");
+    assert_eq!(m_js.matches('\n').count(), js.matches('\n').count(), "JS newline count must match");
+    assert!(!m_js.contains("{b}"), "regex literal after return must be masked");
+    assert!(m_js.contains("obj.return / 2;"), "division after member `.return` must NOT be masked as regex");
+}
