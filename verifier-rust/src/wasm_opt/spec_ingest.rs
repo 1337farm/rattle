@@ -90,7 +90,11 @@ fn make_fact(
     for e in exposed_in.drain(..) {
         let t = e.trim();
         if !t.is_empty() {
-            uniq.insert(t.to_string());
+            if t.len() == e.len() {
+                uniq.insert(e);
+            } else {
+                uniq.insert(t.to_string());
+            }
         }
     }
     if uniq.is_empty() {
@@ -264,29 +268,24 @@ struct IdlExtAttr {
 
 fn parse_idl_ext_attrs(raw: &str) -> Vec<IdlExtAttr> {
     let mut attrs = Vec::new();
-    let mut cur = String::new();
     let mut paren_depth = 0usize;
-    let mut parts = Vec::new();
+    let mut start = 0usize;
+    let mut parts: Vec<&str> = Vec::new();
 
-    for ch in raw.chars() {
+    for (idx, ch) in raw.char_indices() {
         match ch {
-            '(' => {
-                paren_depth += 1;
-                cur.push(ch);
-            }
-            ')' => {
-                paren_depth = paren_depth.saturating_sub(1);
-                cur.push(ch);
-            }
+            '(' => paren_depth += 1,
+            ')' => paren_depth = paren_depth.saturating_sub(1),
             ',' if paren_depth == 0 => {
-                parts.push(cur.trim().to_string());
-                cur.clear();
+                parts.push(raw[start..idx].trim());
+                start = idx + 1;
             }
-            _ => cur.push(ch),
+            _ => {}
         }
     }
-    if !cur.trim().is_empty() {
-        parts.push(cur.trim().to_string());
+    let tail = raw[start..].trim();
+    if !tail.is_empty() {
+        parts.push(tail);
     }
 
     for part in parts {

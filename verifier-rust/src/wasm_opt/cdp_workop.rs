@@ -332,8 +332,8 @@ pub fn parse_json(s: &str) -> Result<JsonVal, String> {
     Ok(val)
 }
 
-pub fn json_escape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
+fn push_json_escape(out: &mut String, s: &str) {
+    use std::fmt::Write;
     out.push('"');
     for ch in s.chars() {
         match ch {
@@ -342,11 +342,18 @@ pub fn json_escape(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
             c => out.push(c),
         }
     }
     out.push('"');
+}
+
+pub fn json_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    push_json_escape(&mut out, s);
     out
 }
 
@@ -1546,6 +1553,8 @@ pub fn run_cdp_workop_profile(
         raster_task_ops = trace_b["RasterTask"];
         let layers = cdp.latest_layers.clone();
         layer_tree_layers = layers.len() as u64;
+        let mut snap_params = String::new();
+        let mut log_params = String::new();
         for layer in &layers {
             if layer.get("drawsContent").and_then(|v| v.as_bool()) != Some(true) {
                 continue;
@@ -1553,10 +1562,16 @@ pub fn run_cdp_workop_profile(
             let Some(lid) = layer.get("layerId").and_then(|v| v.as_str()) else {
                 continue;
             };
-            let snap_params = format!("{{\"layerId\":{}}}", json_escape(lid));
+            snap_params.clear();
+            snap_params.push_str("{\"layerId\":");
+            push_json_escape(&mut snap_params, lid);
+            snap_params.push('}');
             if let Ok(snap) = cdp.call("LayerTree.makeSnapshot", &snap_params) {
                 if let Some(sid) = snap.get("snapshotId").and_then(|v| v.as_str()) {
-                    let log_params = format!("{{\"snapshotId\":{}}}", json_escape(sid));
+                    log_params.clear();
+                    log_params.push_str("{\"snapshotId\":");
+                    push_json_escape(&mut log_params, sid);
+                    log_params.push('}');
                     if let Ok(log) = cdp.call("LayerTree.snapshotCommandLog", &log_params) {
                         if let Some(cmds) = log.get("commandLog").and_then(|v| v.as_arr()) {
                             skia_command_ops += cmds.len() as u64;
@@ -1565,7 +1580,11 @@ pub fn run_cdp_workop_profile(
                                     .get("method")
                                     .and_then(|v| v.as_str())
                                     .unwrap_or("unknown");
-                                *skia_hist.entry(m.to_string()).or_insert(0) += 1;
+                                if let Some(cnt) = skia_hist.get_mut(m) {
+                                    *cnt += 1;
+                                } else {
+                                    skia_hist.insert(m.to_string(), 1);
+                                }
                             }
                         }
                     }
