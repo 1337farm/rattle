@@ -1,0 +1,24 @@
+# Urtext Studio modular HTML assembly manifest
+# Processed deterministically by examples/urtext-studio-wasm/tools/build_urtext_html.rs
+file 00_head.html
+literal <style>\n
+file 01_styles.css
+literal </style>\n
+file 02_body.html
+literal <script type="module">\n
+file js/00_preamble.js
+file js/01_constants.js
+file js/02_presets.js
+file js/03_parser.js
+file js/04_layout_math.js
+file js/05_glyphs.js
+file js/06_pixel_guard.js
+file js/07_engraver.js
+file js/08_audio_engine.js
+file js/09_app_ui.js
+file js/10_lab_scenarios.js
+file js/11_interchange.js
+file js/12_plugins_dd.js
+file js/13_parity_ui.js
+literal </script>\n
+file 99_tail.html

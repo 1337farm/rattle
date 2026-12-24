@@ -1,0 +1,359 @@
+</head>
+<body data-theme="cream">
+<div id="app">
+  <!-- 1. ULTRA-COMPACT TOP TOOLBAR (~42px) -->
+  <header class="topbar">
+    <div class="bar-group">
+      <div class="brand" title="Urtext Studio — Publication-Grade SVG Score Engraver">
+        <div class="brand-mark">𝄞</div>
+        <span>Urtext Studio</span>
+      </div>
+      <select id="score-select" aria-label="Repertoire Preset" style="display:none;">
+        <option value="bach_prelude">Bach — Prelude in C Major (BWV 846)</option>
+        <option value="beethoven_moonlight">Beethoven — Moonlight Sonata (Op. 27/2)</option>
+        <option value="mozart_k545">Mozart — Sonata in C Major (K. 545)</option>
+        <option value="petzold_minuet_g">Petzold / Bach — Minuet in G Major (BWV Anh. 114)</option>
+        <option value="tarrega_lagrima">Tárrega — Lágrima (Classical Guitar + TAB)</option>
+        <option value="violin_bassoon_duo">Chamber Duo — Violin &amp; Bassoon in G Minor (Multi-Staff)</option>
+        <option value="holly_and_ivy">Traditional — The Holly and the Ivy (Quartet, Alto→Bass Clef)</option>
+      </select>
+      <button type="button" id="score-dd-btn" class="urtext-dd-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="score-dd-menu" title="Choose Repertoire Score">
+        <span class="dd-label" id="score-dd-label">Bach — Prelude in C Major</span>
+        <span class="dd-caret" aria-hidden="true">▾</span>
+      </button>
+    </div>
+
+    <div class="bar-group">
+      <button id="btn-play" class="primary" title="Play / Pause (Space)">▶ Play</button>
+      <button id="btn-stop" class="icon-btn" title="Stop &amp; Rewind">■</button>
+      <div class="bpm-box" title="Tempo (BPM)">
+        <span>♩=</span>
+        <input id="bpm-slider" type="range" min="40" max="180" value="80">
+        <span id="bpm-val" class="bpm-val">80</span>
+      </div>
+    </div>
+
+    <div class="bar-group">
+      <button id="btn-page-prev" class="icon-btn" title="Previous Page (PageUp / Left Arrow)">◀</button>
+      <span id="page-indicator" class="val-badge" style="min-width:54px;">1 / 1</span>
+      <button id="btn-page-next" class="icon-btn" title="Next Page (PageDown / Right Arrow)">▶</button>
+      <button id="btn-view-mode" class="active" title="Toggle Page / Scroll View">Page</button>
+      <button id="btn-auto-turn" class="active" title="Auto-Turn Pages during Playback &amp; Wait Mode">Auto-Turn: ON</button>
+      <button id="btn-audit-pill" class="audit-pill" title="Engraver Self-Diagnostics &amp; Test Lab">✓ 0</button>
+      <button id="btn-drawer" title="Toggle Studio Drawer">☰ Studio</button>
+    </div>
+  </header>
+
+  <!-- 2. ULTRA-COMPACT QUICK-PRACTICE STRIP (~36px) -->
+  <div class="quickstrip">
+    <div class="qs-item">
+      <span>Transpose</span>
+      <button id="btn-tr-down" class="qs-btn" title="Transpose Down 1 Semitone">−</button>
+      <span id="tr-val" class="val-badge">0</span>
+      <button id="btn-tr-up" class="qs-btn" title="Transpose Up 1 Semitone">+</button>
+      <span id="key-badge" class="key-badge" title="Active Key Signature">C Major</span>
+    </div>
+
+    <div class="qs-divider"></div>
+
+    <div class="qs-item">
+      <span>Zoom</span>
+      <input id="zoom-slider" type="range" min="75" max="150" value="100" style="width:78px;">
+      <span id="zoom-val" class="val-badge">100%</span>
+    </div>
+
+    <div class="qs-divider"></div>
+
+    <div class="qs-item">
+      <span>Paper</span>
+      <select id="theme-select" style="height:24px;font-size:11px;">
+        <option value="cream">Henle Cream</option>
+        <option value="manuscript">Hand-Inked Manuscript</option>
+        <option value="slate">Burgundian Slate</option>
+        <option value="amber">Orchestra Pit Amber</option>
+      </select>
+    </div>
+
+    <div class="qs-divider"></div>
+
+    <div class="qs-item" id="qs-piano-hands">
+      <span>Hands</span>
+      <div class="pill-group" id="hand-pills">
+        <button data-hand="both" class="active">Both</button>
+        <button data-hand="rh">RH</button>
+        <button data-hand="lh">LH</button>
+      </div>
+    </div>
+
+    <div class="qs-item" id="qs-guitar-view" style="display:none;">
+      <span>Guitar</span>
+      <div class="pill-group" id="guitar-view-pills">
+        <button data-gview="both" class="active">Std+TAB</button>
+        <button data-gview="std">Std</button>
+        <button data-gview="tab">TAB</button>
+      </div>
+      <span>Capo</span>
+      <input id="capo-slider" type="range" min="0" max="7" value="0" style="width:54px;">
+      <span id="capo-val" class="val-badge" style="min-width:14px;">0</span>
+    </div>
+
+    <div class="qs-divider"></div>
+
+    <div class="qs-item">
+      <button id="btn-wait-toggle" class="qs-btn" title="Toggle Wait Mode (Practice with MIDI / Mic / Mini-Keyboard)">Wait Mode: OFF</button>
+    </div>
+
+    <div class="qs-divider"></div>
+
+    <div class="qs-item" title="Part Extraction &amp; Interchange">
+      <span>Part</span>
+      <select id="part-select" style="height:24px;font-size:11px;">
+        <option value="all">Full Score</option>
+      </select>
+      <span>Clef</span>
+      <select id="clef-staff-select" style="height:24px;font-size:11px;" aria-label="Target Staff for Clef Change" title="Choose which staff to re-clef">
+        <option value="0">S1</option>
+      </select>
+      <select id="clef-select" style="height:24px;font-size:11px;" aria-label="Display Clef Override" title="Change display clef without altering sounding pitches">
+        <option value="default">Default</option>
+        <option value="treble">Treble</option>
+        <option value="alto">Alto</option>
+        <option value="tenor">Tenor</option>
+        <option value="bass">Bass</option>
+        <option value="treble8vb">Treble 8vb</option>
+        <option value="bass8vb">Bass 8vb</option>
+        <option value="soprano">Soprano</option>
+        <option value="mezzo">Mezzo</option>
+        <option value="baritone">Baritone</option>
+      </select>
+      <select id="part-inst-select" style="height:24px;font-size:11px;" aria-label="Part Instrument Override" title="Override displayed instrument name for the selected staff">
+        <option value="default">Inst: Default</option>
+        <option value="Violin">Violin</option>
+        <option value="Viola">Viola</option>
+        <option value="Cello">Cello</option>
+        <option value="Double Bass">Double Bass</option>
+        <option value="Bassoon">Bassoon (Bsn.)</option>
+        <option value="Flute">Flute (Fl.)</option>
+        <option value="Oboe">Oboe (Ob.)</option>
+        <option value="Clarinet">Clarinet (Cl.)</option>
+        <option value="Horn">Horn (Hn.)</option>
+        <option value="Trumpet">Trumpet (Tpt.)</option>
+        <option value="Trombone">Trombone (Tbn.)</option>
+        <option value="Piano">Piano (Pno.)</option>
+        <option value="Guitar">Guitar (Gtr.)</option>
+      </select>
+      <span>Synth</span>
+      <select id="synth-plugin-select" style="height:24px;font-size:11px;" aria-label="Synth Instrument Plugin">
+        <option value="auto">Auto (Per-Part)</option>
+      </select>
+      <select id="pdf-orient-select" style="height:24px;font-size:11px;" aria-label="PDF Page Orientation" title="PDF Orientation (Auto: Landscape for 2–4 part chamber full score; Portrait for single part or 5+ parts)"><option value="auto">Auto</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select>
+      <button id="btn-export-pdf" class="qs-btn" title="Render Vector PDF (Server /api/render-pdf or Print)">PDF</button>
+      <select id="export-format" style="height:24px;font-size:11px;" aria-label="Export Format">
+        <option value="svg">SVG</option>
+        <option value="musicxml">MusicXML</option>
+        <option value="mei">MEI</option>
+        <option value="midi">MIDI</option>
+      </select>
+      <button id="btn-export-go" class="qs-btn" title="Download Selected Format">Export</button>
+      <button id="btn-import-file" class="qs-btn" title="Import MusicXML, MEI, MIDI, LilyPond (.ly/.ily), or Urtext DSL">Import</button>
+      <input id="file-import-input" type="file" accept=".musicxml,.xml,.mei,.mid,.midi,.ly,.ily,.urtext,.txt" style="display:none;">
+      <button id="btn-undo" class="qs-btn" title="Undo Edit (Ctrl/Cmd+Z)">↶</button>
+      <button id="btn-redo" class="qs-btn" title="Redo Edit (Ctrl/Cmd+Shift+Z)">↷</button>
+    </div>
+  </div>
+
+  <!-- 3. SCORE VIEWPORT + FIXED-RIGHT STUDIO DRAWER -->
+  <div class="workspace">
+    <main class="score-viewport" id="score-viewport">
+      <div class="pages-container page-mode" id="pages-container"></div>
+    </main>
+
+    <aside class="drawer closed" id="studio-drawer" aria-label="Studio Drawer">
+      <div class="drawer-tabs">
+        <button class="active" data-tab="practice">Practice</button>
+        <button data-tab="dsl">Score DSL</button>
+        <button data-tab="telemetry">Telemetry</button>
+        <button data-tab="matrix">Matrix</button>
+      </div>
+
+      <div class="drawer-body">
+        <!-- TAB 1: PRACTICE, LOOPING, OVERLAYS & WAIT MODE -->
+        <div class="tab-pane active" id="tab-practice">
+          <div class="panel-card">
+            <div class="panel-title"><span>Loop &amp; Metronome</span></div>
+            <div class="control-row">
+              <span>Metronome Click</span>
+              <button id="btn-metro" class="qs-btn">Off</button>
+            </div>
+            <div class="control-row">
+              <span>Hand / Bass Balance</span>
+              <select id="balance-mode" class="qs-btn" style="padding:3px 7px;cursor:pointer;" title="Balance between melody/top hand and bass notes">
+                <option value="balanced" selected>Balanced</option>
+                <option value="melody">Melody Lead</option>
+                <option value="bass">Bass Focus</option>
+              </select>
+            </div>
+            <div class="control-row">
+              <span>Loop Bars</span>
+              <div class="loop-inputs">
+                <input id="loop-start" type="number" min="1" value="1" title="Loop Start Bar">
+                <span>–</span>
+                <input id="loop-end" type="number" min="1" value="4" title="Loop End Bar">
+                <button id="btn-loop" class="qs-btn">Off</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-title"><span>Diagnostic Engraving Overlays</span></div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              <button id="ov-skylines" class="qs-btn" style="flex:1;">Skylines</button>
+              <button id="ov-springs" class="qs-btn" style="flex:1;">Springs &amp; Rods</button>
+              <button id="ov-beziers" class="qs-btn" style="flex:1;">Slur Béziers</button>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-title">
+              <span>Wait Mode &amp; Audition</span>
+              <span id="midi-badge" style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted);">MIDI: Checking</span>
+            </div>
+            <div class="control-row">
+              <span>Microphone (WASM YIN)</span>
+              <button id="btn-mic" class="qs-btn">Enable Mic</button>
+            </div>
+            <div class="control-row">
+              <span>EKF Tempo Follow</span>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span id="ekf-bpm-label" style="font-family:var(--font-mono);font-size:10.5px;color:var(--text-muted);">—</span>
+                <button id="btn-ekf" class="qs-btn">Off</button>
+              </div>
+            </div>
+            <div style="font-size:11px;color:var(--text-muted);line-height:1.4;">
+              Expected Target: <strong id="wait-target-label" style="color:var(--accent);font-family:var(--font-mono);">—</strong>
+            </div>
+            <div class="cents-meter-wrap" aria-label="Live Intonation Cents Meter">
+              <div class="cents-meter-head">
+                <span style="color:var(--text-muted);">Intonation</span>
+                <span id="cents-readout" style="color:var(--text-muted);">—</span>
+              </div>
+              <div class="cents-bar">
+                <div id="cents-needle" class="cents-needle"></div>
+              </div>
+              <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--text-muted);margin-top:3px;font-family:var(--font-mono);">
+                <span>-50¢ Flat</span><span>0¢ Pure</span><span>+50¢ Sharp</span>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px;padding-top:6px;border-top:1px solid var(--border);font-size:10px;font-family:var(--font-mono);color:var(--text-muted);">
+                <span>Hit <strong id="ps-hits" style="color:var(--text);">0</strong></span>
+                <span>Tune <strong id="ps-intune" style="color:var(--emerald);">—</strong></span>
+                <span>Bias <strong id="ps-bias" style="color:var(--text);">—</strong></span>
+                <span>Streak <strong id="ps-streak" style="color:var(--accent);">0</strong></span>
+                <button id="btn-ps-reset" class="qs-btn" style="padding:1px 6px;font-size:9.5px;">Reset</button>
+              </div>
+            </div>
+            <div class="mini-kbd" id="mini-kbd" aria-label="2-Octave Mini Piano Keyboard"></div>
+          </div>
+        </div>
+
+        <!-- TAB 2: LIVE DSL SCORE EDITOR -->
+        <div class="tab-pane" id="tab-dsl">
+          <div class="panel-title">
+            <span>Live Urtext DSL</span>
+            <div style="display:flex;gap:5px;">
+              <button id="btn-dsl-apply" class="qs-btn primary">Re-Engrave</button>
+              <button id="btn-dsl-reset" class="qs-btn">Reset</button>
+            </div>
+          </div>
+          <div id="dsl-status" class="dsl-status">✓ Ready</div>
+          <textarea id="dsl-editor" class="dsl-editor" spellcheck="false"></textarea>
+          <div style="font-size:10.5px;color:var(--text-muted);line-height:1.48;">
+            <strong>Syntax:</strong> <code>Pitch:Dur</code> (e.g. <code>C4:4</code>, <code>F#4:8.</code>, <code>Bb3:16</code>, <code>r:4</code>).<br>
+            Chords: <code>[C4,E4,G4]:2</code> · Slurs: <code>( ... )</code> · Dynamics: <code>@p @mp @mf @f @&lt; @&gt;</code> · Articulations: <code>!stac !port !ten !acc !marc !ferm</code>.
+          </div>
+        </div>
+
+        <!-- TAB 3: LIVE ENGRAVING TELEMETRY -->
+        <div class="tab-pane" id="tab-telemetry">
+          <div class="panel-title"><span>Engraving Engine Telemetry</span></div>
+          <div class="tel-grid">
+            <div class="tel-cell"><div class="tel-label">Layout Time</div><div class="tel-val" id="t-ms">0.00 ms</div></div>
+            <div class="tel-cell"><div class="tel-label">Pages</div><div class="tel-val" id="t-pages">1</div></div>
+            <div class="tel-cell"><div class="tel-label">Systems</div><div class="tel-val" id="t-sys">0</div></div>
+            <div class="tel-cell"><div class="tel-label">Measures</div><div class="tel-val" id="t-meas">0</div></div>
+            <div class="tel-cell"><div class="tel-label">Engraved Notes</div><div class="tel-val" id="t-notes">0</div></div>
+            <div class="tel-cell"><div class="tel-label">Active Key</div><div class="tel-val" id="t-key">C Major</div></div>
+          </div>
+          <div class="panel-title" style="margin-top:6px;">
+            <span>Self-Diagnostics &amp; Test Lab</span>
+            <span id="audit-summary-pill" class="wasm-pill">✓ 0</span>
+          </div>
+          <div class="audit-actions">
+            <button id="btn-ov-hitboxes" title="Toggle PagePixelGuard Outline Hitboxes">Hitboxes</button>
+            <button id="btn-audit-copy" title="Copy Diagnostic JSON">Copy JSON</button>
+            <button id="btn-audit-sweep" title="Run Full Multi-Width &amp; Transposition Audit">Run Sweep</button>
+          </div>
+          <div id="audit-list" class="audit-list">
+            <div class="audit-item">✓ 0 engraving issues detected</div>
+          </div>
+          <div id="audit-scenarios" class="audit-chip-row"></div>
+          <div id="audit-progress" class="audit-progress-wrap" aria-live="polite">
+            <div class="audit-progress-track"><div id="audit-progress-bar" class="audit-progress-bar"></div></div>
+            <div class="audit-progress-meta">
+              <span id="audit-progress-count">0/0 (0%)</span>
+              <span id="audit-progress-time">0 ms</span>
+            </div>
+          </div>
+          <div id="audit-sweep-out" class="audit-sweep-out" style="display:none;"></div>
+          <div class="panel-title" style="margin-top:4px;"><span>Live Beat &amp; Pitch</span></div>
+          <div class="tel-grid">
+            <div class="tel-cell"><div class="tel-label">Current Beat</div><div class="tel-val" id="t-beat">1.00</div></div>
+            <div class="tel-cell"><div class="tel-label">Detected Pitch</div><div class="tel-val" id="t-det">—</div></div>
+          </div>
+          <div class="panel-title" style="margin-top:6px;">
+            <span>Rattle WASM SAB</span>
+            <span id="t-wasm-pill" class="wasm-pill fallback">Loading…</span>
+          </div>
+          <div class="tel-grid">
+            <div class="tel-cell"><div class="tel-label">Knuth-Plass</div><div class="tel-val" id="t-wasm-kp">—</div></div>
+            <div class="tel-cell"><div class="tel-label">Guitar Viterbi</div><div class="tel-val" id="t-wasm-vit">—</div></div>
+            <div class="tel-cell"><div class="tel-label">YIN SIMD128</div><div class="tel-val" id="t-wasm-yin">—</div></div>
+            <div class="tel-cell"><div class="tel-label">Mic Capture</div><div class="tel-val" id="t-wasm-mic">Idle</div></div>
+            <div class="tel-cell"><div class="tel-label">SAB Signal</div><div class="tel-val" id="t-wasm-ver">v0</div></div>
+            <div class="tel-cell"><div class="tel-label">Audio Quanta</div><div class="tel-val" id="t-wasm-frames">0</div></div>
+          </div>
+        </div>
+
+        <!-- TAB 4: LILYPOND & GOULD PARITY MATRIX -->
+        <div class="tab-pane" id="tab-matrix">
+          <div class="panel-card">
+            <div class="panel-title">
+              <span>Parity &amp; Coverage Matrix</span>
+              <span id="mx-source-pill" class="wasm-pill">Embedded</span>
+            </div>
+            <div class="mx-kpis">
+              <div class="mx-kpi" title="Covered in-scope categories in parity_matrix.json (out-of-scope excluded)"><div class="mx-kpi-val" id="mx-kpi-cats">—</div><div class="mx-kpi-lbl">In-Scope Domains</div></div>
+              <div class="mx-kpi"><div class="mx-kpi-val accent" id="mx-kpi-scores">—</div><div class="mx-kpi-lbl">Scores</div></div>
+              <div class="mx-kpi"><div class="mx-kpi-val" id="mx-kpi-runs">—</div><div class="mx-kpi-lbl">CDP Runs</div></div>
+            </div>
+            <div class="mx-controls">
+              <input id="mx-search" class="mx-search" type="search" placeholder="Filter domain, LilyPond ref, Gould, or test ID..." />
+              <div class="mx-filters" id="mx-filters">
+                <button class="mx-filter active" data-mx-status="all">All</button>
+                <button class="mx-filter" data-mx-status="covered">Covered</button>
+                <button class="mx-filter" data-mx-status="out_of_scope">Out of Scope</button>
+                <button id="btn-mx-refresh" class="mx-filter" style="margin-left:auto;" title="Reload parity_matrix.json">Refresh</button>
+              </div>
+            </div>
+            <div id="mx-count-line" class="mx-refs"></div>
+            <div id="mx-list" class="mx-list"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div id="note-tooltip"></div>
+<div id="toast"></div>
+<pre id="audit-json-output" style="display:none"></pre>
+
