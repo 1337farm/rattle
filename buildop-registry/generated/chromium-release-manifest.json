@@ -77,6 +77,18 @@
         "selectors": 162,
         "units": 62
       }
+    },
+    "blink-at-rule-descriptors.spec.json": {
+      "source_url": "https://raw.githubusercontent.com/chromium/chromium/main/third_party/blink/renderer/core/css/parser/at_rule_names.json5",
+      "raw_sha256": "0c2a32d0e2a2ae5b1440901380f50d9383faa863163d8df78a19020f74225fdb",
+      "output_sha256": "b6637de1bd65530362eea72f3978bb2daf8ff1bf81284f8b52550baa12e84597",
+      "fact_count": 40
+    },
+    "w3c-webref-css.spec.json": {
+      "source_url": "https://raw.githubusercontent.com/w3c/webref/curated/ed/css.json",
+      "raw_sha256": "5349d2865a963d5231ce5205f83b68c1ba5703e4a7f2ed86dfd4960b8a71ba53",
+      "output_sha256": "9794bba96dce355326d925a37476626e17222681346c62d79e3fdce005745829",
+      "fact_count": 1324
     }
   }
 }

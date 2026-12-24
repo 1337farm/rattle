@@ -3790,3 +3790,47 @@ fn test_wave149_blink_cpp_override_classification() {
     assert_eq!(by_id("blink.css.webkit_border_image"), Some("paint_invalidation"));
     assert_eq!(by_id("blink.css.webkit_transform_origin_z"), Some("compositor_thread"));
 }
+
+#[test]
+fn test_wave151_at_rule_names_and_webref_css_ingest() {
+    use super::spec_ingest::{ingest_spec, SpecKind};
+
+    let at_json5 = r#"{
+        data: [
+            { name: "font-display" },
+            { name: "font-width", alias: "font-stretch" },
+            { name: "override-colors" },
+            { name: "navigation" },
+            { name: "speak-as" },
+            { name: "result" },
+        ],
+    }"#;
+    let at_facts = ingest_spec(SpecKind::AtRuleNamesJson5, at_json5).expect("at-rule-names parse");
+    let at_by_id = |k: &str| at_facts.iter().find(|f| f.id == k).map(|f| (f.status.as_str(), f.cost_class.as_str()));
+    assert_eq!(at_by_id("blink.css.descriptor.font_display"), Some(("standard", "forced_reflow")));
+    assert_eq!(at_by_id("blink.css.descriptor.font_width"), Some(("alias", "descriptor_only")));
+    assert_eq!(at_by_id("blink.css.descriptor.override_colors"), Some(("standard", "paint_invalidation")));
+    assert_eq!(at_by_id("blink.css.descriptor.navigation"), Some(("standard", "compositor_thread")));
+    assert_eq!(at_by_id("blink.css.descriptor.speak_as"), Some(("standard", "no_visual_diff")));
+    assert_eq!(at_by_id("blink.css.descriptor.result"), Some(("standard", "descriptor_only")));
+
+    let webref = r#"{
+        "properties": [
+            { "name": "scroll-margin-top" },
+            { "name": "-webkit-text-size-adjust", "legacyAliasOf": "text-size-adjust" }
+        ],
+        "atrules": [
+            { "name": "@font-face", "descriptors": [ { "name": "font-display" } ] }
+        ],
+        "functions": [ { "name": "color-mix()" } ],
+        "selectors": [ { "name": ":has()" } ]
+    }"#;
+    let wf = ingest_spec(SpecKind::WebrefCss, webref).expect("webref-css parse");
+    let w_by_id = |k: &str| wf.iter().find(|f| f.id == k).map(|f| (f.status.as_str(), f.cost_class.as_str()));
+    assert_eq!(w_by_id("css.prop.scroll_margin_top"), Some(("standard", "no_visual_diff")));
+    assert_eq!(w_by_id("css.prop.webkit_text_size_adjust"), Some(("alias", "spec_property")));
+    assert_eq!(w_by_id("css.at_rule.font_face"), Some(("standard", "descriptor_only")));
+    assert_eq!(w_by_id("css.desc.font_face.font_display"), Some(("standard", "forced_reflow")));
+    assert_eq!(w_by_id("css.fn.color_mix"), Some(("standard", "css_function")));
+    assert_eq!(w_by_id("css.sel.has"), Some(("standard", "css_selector")));
+}

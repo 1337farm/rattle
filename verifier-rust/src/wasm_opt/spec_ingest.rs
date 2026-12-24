@@ -23,6 +23,8 @@ pub enum SpecKind {
     Idl,
     CssJson5,
     Pdl,
+    AtRuleNamesJson5,
+    WebrefCss,
 }
 
 impl SpecKind {
@@ -31,8 +33,10 @@ impl SpecKind {
             "idl" => Ok(Self::Idl),
             "css-json5" => Ok(Self::CssJson5),
             "pdl" => Ok(Self::Pdl),
+            "at-rule-names" => Ok(Self::AtRuleNamesJson5),
+            "webref-css" => Ok(Self::WebrefCss),
             other => Err(format!(
-                "unknown spec kind `{other}` (expected idl|css-json5|pdl)"
+                "unknown spec kind `{other}` (expected idl|css-json5|pdl|at-rule-names|webref-css)"
             )),
         }
     }
@@ -42,6 +46,8 @@ impl SpecKind {
             Self::Idl => "idl",
             Self::CssJson5 => "css-json5",
             Self::Pdl => "pdl",
+            Self::AtRuleNamesJson5 => "at-rule-names",
+            Self::WebrefCss => "webref-css",
         }
     }
 }
@@ -1024,11 +1030,157 @@ fn parse_pdl(input: &str) -> Result<Vec<IngestedFact>, String> {
 // 4. Public API & Deterministic JSON Renderer
 // =============================================================================
 
+
+fn classify_at_rule_descriptor(name: &str) -> &'static str {
+    match name {
+        // @font-face (style_engine.cc:1225,3210-3221) & @counter-style (style_engine.cc:907-918) & @property (style_engine.cc:3653-3661)
+        "font-family"
+        | "src"
+        | "unicode-range"
+        | "font-display"
+        | "font-stretch"
+        | "font-style"
+        | "font-variant"
+        | "font-weight"
+        | "font-feature-settings"
+        | "font-variation-settings"
+        | "ascent-override"
+        | "descent-override"
+        | "line-gap-override"
+        | "size-adjust"
+        | "system"
+        | "negative"
+        | "prefix"
+        | "suffix"
+        | "range"
+        | "pad"
+        | "fallback"
+        | "symbols"
+        | "additive-symbols"
+        | "syntax"
+        | "initial-value"
+        | "inherits" => "forced_reflow",
+        // @font-palette-values (style_engine.cc:240-241,3264-3268)
+        "base-palette" | "override-colors" => "paint_invalidation",
+        // @view-transition (style_engine.cc:2955-2981)
+        "navigation" | "types" => "compositor_thread",
+        // @counter-style speak-as (aural/AX only)
+        "speak-as" => "no_visual_diff",
+        // @function / @location descriptors
+        _ => "descriptor_only",
+    }
+}
+
+fn parse_at_rule_names_json5(input: &str) -> Result<Vec<IngestedFact>, String> {
+    let no_comments = strip_c_comments(input, true).map_err(|e| format!("at-rule-names json5: {e}"))?;
+    let no_commas = strip_trailing_commas(&no_comments);
+    let clean = quote_json5_keys(&no_commas);
+    let root = parse_json(&clean).map_err(|e| format!("at-rule-names json5: {e}"))?;
+    let Some(JsonVal::Arr(data)) = root.get("data") else {
+        return Err("at-rule-names json5: missing `data` array".to_string());
+    };
+    let mut out = Vec::new();
+    for item in data {
+        let Some(name) = jstr(item, "name") else {
+            continue;
+        };
+        let status = if item.get("alias").is_some() {
+            "alias"
+        } else {
+            "standard"
+        };
+        let cost = classify_at_rule_descriptor(name);
+        let mut id = String::with_capacity(name.len() + 24);
+        let _ = write!(id, "blink.css.descriptor.{}", to_snake_case(name));
+        out.push(make_fact(id, status, "Blink", &["Style"], cost));
+    }
+    Ok(out)
+}
+
+fn parse_webref_css(input: &str) -> Result<Vec<IngestedFact>, String> {
+    let root = parse_json(input).map_err(|e| format!("webref-css json: {e}"))?;
+    let mut out = Vec::new();
+    if let Some(JsonVal::Arr(props)) = root.get("properties") {
+        for p in props {
+            let Some(name) = jstr(p, "name") else {
+                continue;
+            };
+            let status = if p.get("legacyAliasOf").is_some() {
+                "alias"
+            } else {
+                "standard"
+            };
+            let cost = if let Some(cpp) = classify_blink_cpp_override(name) {
+                cpp
+            } else {
+                "spec_property"
+            };
+            let mut id = String::with_capacity(name.len() + 12);
+            let _ = write!(id, "css.prop.{}", to_snake_case(name));
+            out.push(make_fact(id, status, "W3C-webref", &["CSS"], cost));
+        }
+    }
+    if let Some(JsonVal::Arr(atrules)) = root.get("atrules") {
+        for ar in atrules {
+            let Some(name) = jstr(ar, "name") else {
+                continue;
+            };
+            let mut id = String::with_capacity(name.len() + 16);
+            let aname = name.trim_start_matches('@'); let _ = write!(id, "css.at_rule.{}", to_snake_case(aname));
+            out.push(make_fact(id, "standard", "W3C-webref", &["CSS"], "descriptor_only"));
+            if let Some(JsonVal::Arr(descs)) = ar.get("descriptors") {
+                for d in descs {
+                    let Some(dname) = jstr(d, "name") else {
+                        continue;
+                    };
+                    let mut did = String::with_capacity(name.len() + dname.len() + 16);
+                    let _ = write!(
+                        did,
+                        "css.desc.{}.{}",
+                        to_snake_case(aname),
+                        to_snake_case(dname)
+                    );
+                    out.push(make_fact(
+                        did,
+                        "standard",
+                        "W3C-webref",
+                        &["CSS"],
+                        classify_at_rule_descriptor(dname),
+                    ));
+                }
+            }
+        }
+    }
+    if let Some(JsonVal::Arr(fns)) = root.get("functions") {
+        for f in fns {
+            let Some(name) = jstr(f, "name") else {
+                continue;
+            };
+            let mut id = String::with_capacity(name.len() + 10);
+            let fname = name.trim_end_matches("()"); let _ = write!(id, "css.fn.{}", to_snake_case(fname));
+            out.push(make_fact(id, "standard", "W3C-webref", &["CSS"], "css_function"));
+        }
+    }
+    if let Some(JsonVal::Arr(sels)) = root.get("selectors") {
+        for sel in sels {
+            let Some(name) = jstr(sel, "name") else {
+                continue;
+            };
+            let mut id = String::with_capacity(name.len() + 12);
+            let sname = name.trim_start_matches(':').trim_end_matches("()"); let _ = write!(id, "css.sel.{}", to_snake_case(sname));
+            out.push(make_fact(id, "standard", "W3C-webref", &["CSS"], "css_selector"));
+        }
+    }
+    Ok(out)
+}
+
 pub fn ingest_spec(kind: SpecKind, input: &str) -> Result<Vec<IngestedFact>, String> {
     let raw = match kind {
         SpecKind::Idl => parse_webidl(input)?,
         SpecKind::CssJson5 => parse_css_json5(input)?,
         SpecKind::Pdl => parse_pdl(input)?,
+        SpecKind::AtRuleNamesJson5 => parse_at_rule_names_json5(input)?,
+        SpecKind::WebrefCss => parse_webref_css(input)?,
     };
     let mut map: BTreeMap<String, IngestedFact> = BTreeMap::new();
     for fact in raw {

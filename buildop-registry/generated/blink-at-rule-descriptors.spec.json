@@ -1,0 +1,324 @@
+{
+  "facts": [
+    {
+      "id": "blink.css.descriptor.additive_symbols",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "9d61a93641a97025"
+    },
+    {
+      "id": "blink.css.descriptor.ascent_override",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "b7e84824d073b704"
+    },
+    {
+      "id": "blink.css.descriptor.base_palette",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "1d76482021327a88"
+    },
+    {
+      "id": "blink.css.descriptor.base_url",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "5d75d1c228902aa5"
+    },
+    {
+      "id": "blink.css.descriptor.descent_override",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "169edf6b77cd43ba"
+    },
+    {
+      "id": "blink.css.descriptor.fallback",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "c7014a571cf72881"
+    },
+    {
+      "id": "blink.css.descriptor.font_display",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "b56dba4424683db3"
+    },
+    {
+      "id": "blink.css.descriptor.font_family",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "f3408702bfbb1aa3"
+    },
+    {
+      "id": "blink.css.descriptor.font_feature_settings",
+      "status": "alias",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "6dfb7e7b4a9812e4"
+    },
+    {
+      "id": "blink.css.descriptor.font_stretch",
+      "status": "alias",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "515e6f1bd320f0d9"
+    },
+    {
+      "id": "blink.css.descriptor.font_style",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "c666db7e0985749e"
+    },
+    {
+      "id": "blink.css.descriptor.font_variant",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "2c937c2cf8b15e2e"
+    },
+    {
+      "id": "blink.css.descriptor.font_variation_settings",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "59023c483fd29caa"
+    },
+    {
+      "id": "blink.css.descriptor.font_weight",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "604f24e479b5335f"
+    },
+    {
+      "id": "blink.css.descriptor.hash",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "854063573663aba4"
+    },
+    {
+      "id": "blink.css.descriptor.hostname",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "615a182cf901205f"
+    },
+    {
+      "id": "blink.css.descriptor.inherits",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "f9e30ca1fa2eacc7"
+    },
+    {
+      "id": "blink.css.descriptor.initial_value",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "6d12b55da655a4b7"
+    },
+    {
+      "id": "blink.css.descriptor.line_gap_override",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "1ac508dd358af04f"
+    },
+    {
+      "id": "blink.css.descriptor.navigation",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "compositor_thread",
+      "semantic_hash": "ecc67df40ae687a0"
+    },
+    {
+      "id": "blink.css.descriptor.negative",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "f892244122422c32"
+    },
+    {
+      "id": "blink.css.descriptor.override_colors",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "paint_invalidation",
+      "semantic_hash": "cdd3b9f5ff68df22"
+    },
+    {
+      "id": "blink.css.descriptor.pad",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "dea86ee9ee77f52a"
+    },
+    {
+      "id": "blink.css.descriptor.pathname",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "99be826c2816e9a8"
+    },
+    {
+      "id": "blink.css.descriptor.pattern",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "6f4805c9d28c952c"
+    },
+    {
+      "id": "blink.css.descriptor.port",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "da8e93aaf5ddaeed"
+    },
+    {
+      "id": "blink.css.descriptor.prefix",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "2fc6d6f4e43ef293"
+    },
+    {
+      "id": "blink.css.descriptor.protocol",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "b3f5e7507a6295b0"
+    },
+    {
+      "id": "blink.css.descriptor.range",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "ceb77fadcfe52a96"
+    },
+    {
+      "id": "blink.css.descriptor.result",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "b695cd22bd0f3473"
+    },
+    {
+      "id": "blink.css.descriptor.search",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "descriptor_only",
+      "semantic_hash": "744551e86d230ffc"
+    },
+    {
+      "id": "blink.css.descriptor.size_adjust",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "68764dfd59442be6"
+    },
+    {
+      "id": "blink.css.descriptor.speak_as",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "no_visual_diff",
+      "semantic_hash": "caf5fa40ffcdfb3d"
+    },
+    {
+      "id": "blink.css.descriptor.src",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "447343ef6b7052eb"
+    },
+    {
+      "id": "blink.css.descriptor.suffix",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "b5f131b554e47338"
+    },
+    {
+      "id": "blink.css.descriptor.symbols",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "7accf83a0d62d50e"
+    },
+    {
+      "id": "blink.css.descriptor.syntax",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "45fc0054822fa1d6"
+    },
+    {
+      "id": "blink.css.descriptor.system",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "9ea7bab6659dbf54"
+    },
+    {
+      "id": "blink.css.descriptor.types",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "compositor_thread",
+      "semantic_hash": "90601064eb3c4173"
+    },
+    {
+      "id": "blink.css.descriptor.unicode_range",
+      "status": "standard",
+      "since": "Blink",
+      "exposed_in": ["Style"],
+      "cost_class": "forced_reflow",
+      "semantic_hash": "08aa710c0b06a3ce"
+    }
+  ]
+}
