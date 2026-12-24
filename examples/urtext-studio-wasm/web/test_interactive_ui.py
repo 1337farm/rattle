@@ -310,7 +310,7 @@ def main() -> int:
                 const ddSynced = document.getElementById('score-select').value === 'violin_bassoon_duo';
                 add(
                     'custom_repertoire_dropdown_ui',
-                    Boolean(ddBtn && ddMenu) && ddOpened && ddItems.length === 6 && Boolean(duoItem) && ddClosed && ddSynced,
+                    Boolean(ddBtn && ddMenu) && ddOpened && ddItems.length === 7 && Boolean(duoItem) && ddClosed && ddSynced,
                     `items=${ddItems.length} opened=${ddOpened} closed=${ddClosed} synced=${ddSynced}`
                 );
 
