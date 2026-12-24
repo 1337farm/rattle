@@ -16,9 +16,15 @@ on:
         description: 'ChromeDevTools/devtools-protocol branch or tag'
         required: false
         default: 'master'
+      open_pr:
+        description: 'Open or update a PR when checked-in specs drift'
+        type: boolean
+        required: false
+        default: true
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 
 jobs:
   sync-and-diff:
@@ -35,7 +41,8 @@ jobs:
       - name: Build rattle_wasm_opt
         run: cargo build --release --manifest-path verifier-rust/Cargo.toml --bin rattle_wasm_opt
 
-      - name: Fetch Chromium CSS properties and CDP PDL specs
+      - name: Fetch Chromium CSS specs and CDP PDL specs
+        id: fetch
         env:
           CHROMIUM_REF: ${{ inputs.chromium_ref || 'main' }}
           CDP_REF: ${{ inputs.cdp_ref || 'master' }}
@@ -44,11 +51,28 @@ jobs:
           mkdir -p /tmp/chromium_sync/generated
           curl -fsSL "https://raw.githubusercontent.com/chromium/chromium/${CHROMIUM_REF}/third_party/blink/renderer/core/css/css_properties.json5" \
             -o /tmp/chromium_sync/css_properties.json5
+          curl -fsSL "https://raw.githubusercontent.com/chromium/chromium/${CHROMIUM_REF}/third_party/blink/renderer/core/style/computed_style_extra_fields.json5" \
+            -o /tmp/chromium_sync/computed_style_extra_fields.json5
           git clone --depth 1 --branch "${CDP_REF}" https://github.com/ChromeDevTools/devtools-protocol.git /tmp/chromium_sync/cdp
-          echo "chromium_css_sha256=$(sha256sum /tmp/chromium_sync/css_properties.json5 | awk '{print $1}')" >> "$GITHUB_OUTPUT"
-          echo "cdp_commit=$(git -C /tmp/chromium_sync/cdp rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
+          CSS_SHA=$(sha256sum /tmp/chromium_sync/css_properties.json5 | awk '{print $1}')
+          EXTRA_SHA=$(sha256sum /tmp/chromium_sync/computed_style_extra_fields.json5 | awk '{print $1}')
+          CDP_SHA=$(git -C /tmp/chromium_sync/cdp rev-parse HEAD)
+
+          echo "css_sha256=${CSS_SHA}" >> "$GITHUB_OUTPUT"
+          echo "extra_fields_sha256=${EXTRA_SHA}" >> "$GITHUB_OUTPUT"
+          echo "cdp_commit=${CDP_SHA}" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Upstream Sources"
+            echo "- \`chromium_ref\`: \`${CHROMIUM_REF}\`"
+            echo "- \`css_properties.json5\` SHA-256: \`${CSS_SHA}\`"
+            echo "- \`computed_style_extra_fields.json5\` SHA-256: \`${EXTRA_SHA}\`"
+            echo "- \`cdp_ref\`: \`${CDP_REF}\` (\`${CDP_SHA}\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Ingest specs with rattle_wasm_opt and diff against checked-in baseline
+        id: diff
         run: |
           set -euo pipefail
           BIN="verifier-rust/target/release/rattle_wasm_opt"
@@ -56,20 +80,81 @@ jobs:
           "$BIN" --ingest-spec pdl /tmp/chromium_sync/cdp/pdl/browser_protocol.pdl --out /tmp/chromium_sync/generated/chromium-cdp-browser.spec.json
           "$BIN" --ingest-spec pdl /tmp/chromium_sync/cdp/pdl/js_protocol.pdl --out /tmp/chromium_sync/generated/chromium-cdp-js.spec.json
 
+          HAS_DIFF=0
           {
             echo "## Chromium Ops Spec Diff"
             for f in chromium-css-invalidation.spec.json chromium-cdp-browser.spec.json chromium-cdp-js.spec.json; do
               echo "### $f"
               echo '```json'
-              "$BIN" --registry-diff "buildop-registry/generated/$f" "/tmp/chromium_sync/generated/$f"
+              if ! "$BIN" --registry-diff "buildop-registry/generated/$f" "/tmp/chromium_sync/generated/$f" --fail-on-diff; then
+                HAS_DIFF=1
+              fi
               echo '```'
             done
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "has_diff=${HAS_DIFF}" >> "$GITHUB_OUTPUT"
 
           "$BIN" --registry-check buildop-registry
+
+      - name: Stage updated snapshots when drift is detected
+        if: steps.diff.outputs.has_diff == '1'
+        env:
+          CHROMIUM_REF: ${{ inputs.chromium_ref || 'main' }}
+          CDP_REF: ${{ inputs.cdp_ref || 'master' }}
+          CSS_SHA: ${{ steps.fetch.outputs.css_sha256 }}
+          EXTRA_SHA: ${{ steps.fetch.outputs.extra_fields_sha256 }}
+          CDP_SHA: ${{ steps.fetch.outputs.cdp_commit }}
+        run: |
+          set -euo pipefail
+          cp /tmp/chromium_sync/generated/*.spec.json buildop-registry/generated/
+          CSS_OUT=$(sha256sum buildop-registry/generated/chromium-css-invalidation.spec.json | awk '{print $1}')
+          CDP_B_OUT=$(sha256sum buildop-registry/generated/chromium-cdp-browser.spec.json | awk '{print $1}')
+          CDP_J_OUT=$(sha256sum buildop-registry/generated/chromium-cdp-js.spec.json | awk '{print $1}')
+          TODAY=$(date -u +%Y-%m-%d)
+          cat > buildop-registry/generated/chromium-release-manifest.json << EOF
+          {
+            "schema": "buildop.release_manifest.v1",
+            "license": "LicenseRef-DanielWhite-Mandatory-Attribution-1.0",
+            "attribution_url": "https://github.com/1337farm/licensing",
+            "captured_at": "${TODAY}",
+            "chromium_ref": "${CHROMIUM_REF}",
+            "cdp_ref": "${CDP_REF}",
+            "cdp_commit_sha": "${CDP_SHA}",
+            "artifacts": {
+              "chromium-css-invalidation.spec.json": {
+                "source_url": "https://raw.githubusercontent.com/chromium/chromium/${CHROMIUM_REF}/third_party/blink/renderer/core/css/css_properties.json5",
+                "raw_sha256": "${CSS_SHA}",
+                "extra_fields_url": "https://raw.githubusercontent.com/chromium/chromium/${CHROMIUM_REF}/third_party/blink/renderer/core/style/computed_style_extra_fields.json5",
+                "extra_fields_raw_sha256": "${EXTRA_SHA}",
+                "output_sha256": "${CSS_OUT}"
+              },
+              "chromium-cdp-browser.spec.json": {
+                "source_url": "https://raw.githubusercontent.com/ChromeDevTools/devtools-protocol/${CDP_REF}/pdl/browser_protocol.pdl",
+                "output_sha256": "${CDP_B_OUT}"
+              },
+              "chromium-cdp-js.spec.json": {
+                "source_url": "https://raw.githubusercontent.com/ChromeDevTools/devtools-protocol/${CDP_REF}/pdl/js_protocol.pdl",
+                "output_sha256": "${CDP_J_OUT}"
+              }
+            }
+          }
+          EOF
+          verifier-rust/target/release/rattle_wasm_opt --registry-check buildop-registry
 
       - name: Upload generated snapshot artifact
         uses: actions/upload-artifact@v4
         with:
           name: chromium-ops-specs
           path: /tmp/chromium_sync/generated/*.spec.json
+
+      - name: Open or update PR with updated Chromium ops specs
+        if: steps.diff.outputs.has_diff == '1' && (github.event_name == 'schedule' || inputs.open_pr == true)
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: bot/chromium-ops-sync
+          title: "chore(buildop-registry): sync Chromium ops specs (${{ inputs.chromium_ref || 'main' }})"
+          commit-message: "chore(buildop-registry): sync Chromium ops specs from upstream"
+          body: |
+            Automated update generated by `rattle_wasm_opt --ingest-spec` and verified with `--registry-diff --fail-on-diff` and `--registry-check`.
+            See the workflow run summary for the full `buildop.diff.v1` JSON report.
+          paths: buildop-registry/generated/

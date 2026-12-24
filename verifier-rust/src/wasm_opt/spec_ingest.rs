@@ -491,9 +491,10 @@ fn parse_webidl(input: &str) -> Result<Vec<IngestedFact>, String> {
 
 fn css_cost_rank(cost: &str) -> u8 {
     match cost {
-        "forced_reflow" => 3,
-        "paint_invalidation" => 2,
-        "compositor_thread" => 1,
+        "forced_reflow" => 4,
+        "paint_invalidation" => 3,
+        "compositor_thread" => 2,
+        "no_visual_diff" => 1,
         _ => 0,
     }
 }
@@ -610,12 +611,14 @@ fn parse_css_json5(input: &str) -> Result<Vec<IngestedFact>, String> {
         prop: String,
         status: &'static str,
         cost: &'static str,
-        alias_for: Option<&'a str>,
+        refs: [Option<&'a str>; 4],
+        lpg_name: Option<&'a str>,
         longhands: Option<&'a [JsonVal]>,
     }
 
     let mut metas: Vec<CssMeta<'_>> = Vec::with_capacity(items.len());
     let mut name_to_idx: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    let mut lpg_members: std::collections::BTreeMap<&str, Vec<usize>> = std::collections::BTreeMap::new();
 
     for entry in items {
         let Some(name) = jstr(entry, "name") else {
@@ -633,30 +636,75 @@ fn parse_css_json5(input: &str) -> Result<Vec<IngestedFact>, String> {
         } else {
             "standard"
         };
-        let alias_for = jstr(entry, "alias_for");
+        let refs = [
+            jstr(entry, "alias_for"),
+            jstr(entry, "surrogate_for"),
+            jstr(entry, "visited_property_for"),
+            jstr(entry, "alternative_of"),
+        ];
+        let lpg_name = entry
+            .get("logical_property_group")
+            .and_then(|v| jstr(v, "name").or_else(|| v.as_str()));
         let longhands = entry.get("longhands").and_then(|v| v.as_arr());
         let idx = metas.len();
         name_to_idx.entry(name).or_insert(idx);
-        metas.push(CssMeta { prop, status, cost, alias_for, longhands });
+        if let Some(g) = lpg_name {
+            lpg_members.entry(g).or_default().push(idx);
+        }
+        metas.push(CssMeta { prop, status, cost, refs, lpg_name, longhands });
     }
 
-    // Bounded fixed-point resolution for `shorthand` (`longhands`) and `alias_for` chains.
+    // Bounded fixed-point resolution over relational links:
+    // alias_for / surrogate_for / visited_property_for / alternative_of,
+    // logical_property_group peers (+ shorthand named by group), and `longhands`.
     // Cycle-safe and strictly monotonic (never downgrades an already classified property).
-    for _pass in 0..6 {
+    for _pass in 0..8 {
         let mut changed = false;
         let len = metas.len();
         for i in 0..len {
             if metas[i].cost != "unspecified" {
                 continue;
             }
-            if let Some(target) = metas[i].alias_for {
+            let mut resolved: Option<&'static str> = None;
+            for target in metas[i].refs.iter().flatten() {
                 if let Some(&tidx) = name_to_idx.get(target) {
                     let tcost = metas[tidx].cost;
                     if tcost != "unspecified" {
-                        metas[i].cost = tcost;
-                        changed = true;
-                        continue;
+                        resolved = Some(tcost);
+                        break;
                     }
+                }
+            }
+            if let Some(rcost) = resolved {
+                metas[i].cost = rcost;
+                changed = true;
+                continue;
+            }
+            if let Some(g) = metas[i].lpg_name {
+                let mut best: &'static str = "unspecified";
+                let mut best_rank: u8 = 0;
+                if let Some(&gidx) = name_to_idx.get(g) {
+                    let gcost = metas[gidx].cost;
+                    let r = css_cost_rank(gcost);
+                    if r > best_rank {
+                        best_rank = r;
+                        best = gcost;
+                    }
+                }
+                if let Some(members) = lpg_members.get(g) {
+                    for &midx in members {
+                        let mcost = metas[midx].cost;
+                        let r = css_cost_rank(mcost);
+                        if r > best_rank {
+                            best_rank = r;
+                            best = mcost;
+                        }
+                    }
+                }
+                if best_rank > 0 {
+                    metas[i].cost = best;
+                    changed = true;
+                    continue;
                 }
             }
             if let Some(lhs) = metas[i].longhands {
