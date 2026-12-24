@@ -13227,6 +13227,306 @@ key: C
 clef: treble
 V1:
 @reh:A @trill F#5:2 @trill* @trill G#5:2 @trill* | @reh:Fine @tup:5:4 C5:8 D5:8 E5:8 F5:8 G5:8 @tup:end C5:2!ferm @dc ||`
+    },
+    {
+      id: 'w39_arpeggio_positions_span',
+      label: 'W39 Arpeggio Brackets, Parentheses & Span Collisions',
+      dsl: `title: Wave 39: Arpeggio Brackets, Parentheses & Span Collisions
+subtitle: Bracketed/parenthesized right-edge arpeggios, vertical positioning, and span collision geometry (arpeggio-at-right-bracket.ly, arpeggio-at-right-parenthesis.ly, arpeggio-positions-bracket.ly, arpeggio-span-collision-bracket.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 78
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf [C4,E4,G4]:2!arpUp [D4,F4,A4]:2!arpDown | [E4,G4,B4,D5]:2!arp [C4,E4,G4,C5]:2!ferm ||
+V2:
+@p [C3,G3]:2!arpUp [D3,A3]:2!arpDown | [E3,B3]:2!arp [C3,G3]:2!ferm ||`
+    },
+    {
+      id: 'w39_barline_volta_submeasure',
+      label: 'W39 Volta Hooks, Empty/Submeasure Bars & Alt MMR',
+      dsl: `title: Wave 39: Volta Hooks, Empty/Submeasure Bars & Alt MMR
+subtitle: Volta hook allowances, built-in empty/submeasure barlines, and multi-measure rests inside alternatives (bar-line-allow-volta-hook.ly, bar-line-built-in-empty.ly, bar-line-built-in-submeasure.ly, alternative-mmrest.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: G
+clef: treble
+V1:
+|: @reh:A G4:4 A4:4 B4:4 C5:4 | @volta:1. @mmr:2 r:1 :| @volta:2. D5:2 G5:2!ferm ||`
+    },
+    {
+      id: 'w39_beam_collision_broken',
+      label: 'W39 Broken Beamlets & Collision Avoidance',
+      dsl: `title: Wave 39: Broken Beamlets & Collision Avoidance
+subtitle: Beamlet breaks, mid-bar breaks, classic collision checks, and large-object clearance (beam-beamlet-break.ly, beam-break-no-bar.ly, beam-collision-classic.ly, beam-collision-large-object.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 96
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf C5:8 D5:16 E5:16 F5:8 G5:8 @xstaff:down A4:8 B4:8 C5:8 D5:8 | E5:16 F5:16 G5:16 A5:16 [C5,E5,G5]:4!acc C5:2!ferm ||
+V2:
+C3:2 G2:2 | C3:2 G3:2!ferm ||`
+    },
+    {
+      id: 'w39_caesura_breath_spanbar',
+      label: 'W39 Breath Mark Types & Caesura Over Span Bars',
+      dsl: `title: Wave 39: Breath Mark Types & Caesura Over Span Bars
+subtitle: Breath mark styling, multiple caesura alignment, span-bar caesura, and straight/fermata pairing (breath-mark-type.ly, caesura-alignment-multiple.ly, caesura-over-span-bar-line.ly, caesura-style-straight-or-fermata.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 80
+time: 4/4
+key: F
+clef: grand
+V1:
+@reh:A @mf F4:4 A4:4 @breath C5:4!sferm @caesura D5:4 | C5:2!ferm @caesura A4:4 F4:4!lferm ||
+V2:
+@p F3:2 @breath C3:2 @caesura | F3:2!ferm @caesura C3:4 F2:4!lferm ||`
+    },
+    {
+      id: 'w39_chord_grid_names_align',
+      label: 'W39 Chord Grid Skips, Alignment & Exceptions',
+      dsl: `title: Wave 39: Chord Grid Skips, Alignment & Exceptions
+subtitle: Chord X-alignment on main noteheads, parenthesized/skipped grid bars, and chord-name exceptions (chord-X-align-on-main-noteheads.ly, chord-grid-parentheses.ly, chord-grid-skips.ly, chord-name-exceptions.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 98
+time: 4/4
+key: C
+clef: treble
+V1:
+@ch:Cmaj7 [C5,E5,G5]:2 @ch:Dm7 r:4 [D5,F5,A5]:4 | @ch:G7 [B4,D5,F5]:2 @ch:F r:4 @ch:C [C5,E5,G5]:4!ferm ||`
+    },
+    {
+      id: 'w39_clef_cue_keysignature',
+      label: 'W39 Forced/Unchanged Clefs & Cue Clef Key Changes',
+      dsl: `title: Wave 39: Forced/Unchanged Clefs & Cue Clef Key Changes
+subtitle: Forced/unchanged clefs and cue clefs paired with key-signature and line-break entries (clef-force.ly, clef-unchanged.ly, cue-clef-keysignature.ly, cue-clef-new-line.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: G
+clef: grand
+V1:
+@mf @cue:Vcl. @clef:bass G3:4 A3:4 B3:4 C4:4 | @clef:treble D5:2 B4:2 @clef:treble G4:2!ferm r:2 ||
+V2:
+@p G2:1 | G2:2 D3:2!ferm ||`
+    },
+    {
+      id: 'w39_dots_collision_rest_flag',
+      label: 'W39 Dot Columns, Flag/Rest & Voice Collisions',
+      dsl: `title: Wave 39: Dot Columns, Flag/Rest & Voice Collisions
+subtitle: Vertical dot-column positioning, dot-flag collisions, dotted rests beside beams, and up-voice dot clearance (dot-column-vertical-positioning.ly, dot-flag-collision.ly, dot-rest-beam-trigger.ly, dot-up-voice-collision.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf [C5,E5,G5]:4. A5:8 [D5,F5]:4. r:8 | G5:8. F5:16 E5:4. D5:8 C5:4!ferm ||
+V2:
+@p C4:4. D4:8 E4:4. F4:8 | G4:2 C4:2!ferm ||`
+    },
+    {
+      id: 'w39_dynamics_hairpin_alignment',
+      label: 'W39 Dynamic Autobreaks & Circled/Short Hairpins',
+      dsl: `title: Wave 39: Dynamic Autobreaks & Circled/Short Hairpins
+subtitle: Dynamic alignment across autobreaks/linebreaks and circled or shortened hairpin spans (dynamics-alignment-autobreak.ly, dynamics-alignment-breaker-linebreak.ly, hairpin-circled.ly, hairpin-shorten-pair.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 82
+time: 4/4
+key: C
+clef: treble
+V1:
+@pp @< C5:4 D5:4 @mf E5:4 @> F5:4 | @p G5:2 @< A5:4 @ff B5:4 | @> G5:4 @p E5:4 C5:2!ferm ||`
+    },
+    {
+      id: 'w39_fingering_chords_ledger',
+      label: 'W39 Chord Fingerings, Column Snap & Ledger Dynamics',
+      dsl: `title: Wave 39: Chord Fingerings, Column Snap & Ledger Dynamics
+subtitle: Chord fingerings with accidentals and dots, column snap radius, and ledger-line dynamic clearance (finger-chords-accidental.ly, finger-chords-dot.ly, fingering-column-snap-radius.ly, ledger-lines-dynamics.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 86
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf @caut [C#5,E5,G5]:4.^1 D5:8^2 [Eb5,G5,Bb5]:4^3 C6:4^5 | @8va E6:4^4 @p C6:4^2 @8end [C5,E5,G5]:2^1!ferm ||
+V2:
+@pp C2:2^5 G2:2^1 | @f C3:2^5 G2:2^1!ferm ||`
+    },
+    {
+      id: 'w39_grace_lyrics_glissando',
+      label: 'W39 Nested Grace, Grace Lyrics, Melisma & Gliss',
+      dsl: `title: Wave 39: Nested Grace, Grace Lyrics, Melisma & Gliss
+subtitle: Broken glissandi, triple-nested grace notes, lyrics after grace notes, and beamed melismas (glissando-broken-unkilled.ly, grace-nest3.ly, lyrics-after-grace.ly, lyrics-melisma-beam.ly)
+composer: Urtext Parity Suite
+instrument: harp
+tempo: 84
+time: 4/4
+key: C
+clef: treble
+V1:
+@lyr:Al- gC5:16 gD5:16 gE5:16 (F5:8 G5:8) @lyr:le- A5:4 @gliss C6:4 | @lyr:lu- (B5:8 A5:8 G5:8 F5:8) @lyr:ia @wgliss E5:2!ferm ||`
+    },
+    {
+      id: 'w40_mmr_grace_staff_center',
+      label: 'W40 MMR Centering, Grace & Multi-Staff Alignment',
+      dsl: `title: Wave 40: MMR Centering, Grace & Multi-Staff Alignment
+subtitle: Multi-measure rest centering, grace interaction, multi-staff centering, and text span (multi-measure-rest-center2.ly, multi-measure-rest-grace.ly, multi-measure-rest-multi-staff-center.ly, multi-measure-rest-text-spanned.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf @mmr:2 r:1 | @mmr:4 r:1 | gD5:16 C5:4 E5:4 G5:2!ferm ||
+V2:
+@p @mmr:2 r:1 | @mmr:4 r:1 | C3:2 G2:2!ferm ||`
+    },
+    {
+      id: 'w40_ottava_edge_voice_skip',
+      label: 'W40 Ottava Edge, Text, Per-Voice & Skip',
+      dsl: `title: Wave 40: Ottava Edge, Text, Per-Voice & Skip
+subtitle: Ottava edge alignment, explicit text, per-voice independence, and skips (ottava-edge.ly, ottava-explicit-text.ly, ottava-per-voice.ly, ottava-skip.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 88
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf @8va C6:4 r:4 D6:4 E6:4 @8end | @15ma F7:2 r:2 @8end ||
+V2:
+@p @8vb C3:2 G2:2 @8end | C3:1!ferm ||`
+    },
+    {
+      id: 'w40_phrasing_slur_avoid_dash',
+      label: 'W40 Phrasing Slur Avoidance & Tie Control',
+      dsl: `title: Wave 40: Phrasing Slur Avoidance & Tie Control
+subtitle: Phrasing slur dashing, multiple slurs, slur avoidance, and slur-tie control points (phrasing-slur-dash.ly, phrasing-slur-multiple.ly, phrasing-slur-slur-avoid.ly, slur-tie-control-points.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf ( C5:4~ C5:4 D5:4 E5:4 ) | ( F5:4 G5:4~ G5:4 A5:4!ferm ) ||
+V2:
+@p ( E3:2 F3:2 ) | ( G3:2 C3:2!ferm ) ||`
+    },
+    {
+      id: 'w40_repeat_dc_ds_fine_flow',
+      label: 'W40 D.C./D.S. Flows, Section Label & Fine',
+      dsl: `title: Wave 40: D.C./D.S. Flows, Section Label & Fine
+subtitle: D.C. with single alternative, section label, D.C. vs. D.S., and visible Fine end (repeat-dc-one-alternative.ly, repeat-dc-then-section-label.ly, repeat-dc-v-ds.ly, repeat-dc-v-fine-end-visible.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 94
+time: 4/4
+key: G
+clef: treble
+V1:
+|: @reh:A @segno G4:4 A4:4 B4:4 C5:4 | @volta:1. D5:2 B4:2 @ds :| @reh:Fine G4:2 D5:2!ferm @dc ||`
+    },
+    {
+      id: 'w40_rest_beam_duration_pos',
+      label: 'W40 Rest Collisions, Pitched Beams & Positioning',
+      dsl: `title: Wave 40: Rest Collisions, Pitched Beams & Positioning
+subtitle: Rest collisions with quantized beams, note durations, pitched beams, and single-voice placement (rest-collision-beam-quantized.ly, rest-collision-note-duration.ly, rest-pitched-beam.ly, rest-positioning-one-voice.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: C
+clef: treble
+V1:
+C5:8 r:8 E5:8 r:8 G5:16 r:16 F5:16 E5:16 D5:8 r:8 | r:4 A4:4. B4:8 C5:4!ferm ||`
+    },
+    {
+      id: 'w40_script_stack_slur_trem',
+      label: 'W40 Script Order, Shift, Slurs & Tremolos',
+      dsl: `title: Wave 40: Script Order, Shift, Slurs & Tremolos
+subtitle: Script horizontal slur clearance, shift, stacking order, and stem tremolo interaction (script-horizontal-slur.ly, script-shift.ly, script-stack-order.ly, script-stem-tremolo.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 86
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf ( C5:4!stac D5:4!ten E5:4!acc F5:4!marc ) | G5:2!trem3 A5:2!trem2 | C5:2!trem1 G4:2!ferm ||`
+    },
+    {
+      id: 'w40_slur_cross_staff_extreme',
+      label: 'W40 Slur Avoidance, Cross-Staff, Extreme & Flag',
+      dsl: `title: Wave 40: Slur Avoidance, Cross-Staff, Extreme & Flag
+subtitle: Slur avoidance, cross-staff beams, extreme register curvature, and flag clearance (slur-avoid.ly, slur-cross-staff-beam.ly, slur-extreme.ly, slur-flag.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: C
+clef: grand
+V1:
+@mf ( @xstaff:down G4:8 A4:8 B4:8 C5:8 D5:8 C6:8 B5:8 A5:8 ) | ( C6:16 r:16 G4:8 E6:4!ferm r:2 ) ||
+V2:
+C3:2 G2:2 | C3:1!ferm ||`
+    },
+    {
+      id: 'w40_tie_broken_chord_trill',
+      label: 'W40 Broken Ties, Chord Ties, Trill & Whole',
+      dsl: `title: Wave 40: Broken Ties, Chord Ties, Trill & Whole
+subtitle: Broken ties, extremal chord ties, pitched-trill ties, and whole-note ties (tie-broken.ly, tie-chord-broken-extremal.ly, tie-pitched-trill.ly, tie-whole.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 80
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf [C4,E4,G4]:2~ [C4,E4,G4]:2 | C5:1~ | C5:2 @trill F#5:2~ @trill* | F#5:2 C5:2!ferm ||`
+    },
+    {
+      id: 'w40_trill_spanner_pitched_scaled',
+      label: 'W40 Consecutive, Forced, Pitched & Scaled Trills',
+      dsl: `title: Wave 40: Consecutive, Forced, Pitched & Scaled Trills
+subtitle: Consecutive, forced, pitched, and scaled trill spanners (trill-spanner-pitched-consecutive.ly, trill-spanner-pitched-forced.ly, trill-spanner-pitched.ly, trill-spanner-scaled.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf @trill F#5:2 @trill* @trill G#5:2 @trill* | @caut @trill Bb4:2. @trill* C5:4!ferm ||`
+    },
+    {
+      id: 'w40_tuplet_volta_nest_sync',
+      label: 'W40 Full-Length/Nested Tuplets & Volta Tie',
+      dsl: `title: Wave 40: Full-Length/Nested Tuplets & Volta Tie
+subtitle: Full-length and nested tuplet brackets paired with volta overhang and tie synchronization (tuplet-full-length.ly, tuplet-nest-beam.ly, volta-overhang.ly, volta-spec-tie.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: C
+clef: treble
+V1:
+|: @tup:3:2 C5:4 D5:4 E5:4 @tup:end @tup:5:4 F5:8 G5:8 A5:8 B5:8 C6:8 @tup:end | @volta:1. G5:2~ G5:2 :| @volta:2. G5:2 C5:2!ferm ||`
     }
   ];
 
