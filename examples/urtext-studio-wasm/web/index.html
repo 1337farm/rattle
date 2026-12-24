@@ -12632,6 +12632,146 @@ V1:
 @f [C4,E4,G4]:2!trem3 [D4,F4,A4]:2!trem2 | @trill F#5:2 @trill* @trill G#5:2 @trill* | [C4,G4,C5]:2!trem1 C5:2!marc ||
 V2:
 C3:2!acc G2:2!ten | D3:1 | C3:1!ferm ||`
+    },
+    {
+      id: 'w35_accidental_forced_tie_artic',
+      label: 'W35 Forced Accidental Tie & Arpeggio Collision',
+      dsl: `title: Wave 35: Forced Accidental Tie & Arpeggio Collision
+subtitle: Directional !arpUp tied chord and cautionary accidental continuation (accidental-forced-tie.ly, tie-arpeggio-collision.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 82
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf [C4,E4,G#4]:2!arpUp~ [C4,E4,G#4]:2 | @caut G#4:4!stac~ G#4:4 @caut Gn4:2!ferm ||`
+    },
+    {
+      id: 'w35_arpeggio_dir_hairpin',
+      label: 'W35 Directional Arpeggios Under Hairpins',
+      dsl: `title: Wave 35: Directional Arpeggios Under Hairpins
+subtitle: !arpUp and !arpDown chords spanned by crescendo and decrescendo hairpins (arpeggio-positions-normal-up.ly, hairpin-arpeggio.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 78
+time: 4/4
+key: D
+clef: treble
+V1:
+@p @< [D4,F#4,A4,D5]:2!arpUp [E4,G4,B4,E5]:2!arpDown | @f @> [D4,F#4,A4,D5]:2!arp [G4,B4,D5]:2!ferm ||`
+    },
+    {
+      id: 'w35_barline_section_breath_ferm',
+      label: 'W35 Section Barline, Breath & Fermata Priority',
+      dsl: `title: Wave 35: Section Barline, Breath & Fermata Priority
+subtitle: Section double bar with breath comma clearing accidentals and fermata length stacking (bar-line-built-in-start-section.ly, breathing-sign-accidentals.ly, fermata-outside-staff-priority.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 80
+time: 4/4
+key: C
+clef: treble
+V1:
+@reh:A @mf F#4:4 A4:4 @breath C#5:4!sferm D5:4 || @reh:B @f Bb4:4!ferm G4:4 @caesura F4:2!lferm ||`
+    },
+    {
+      id: 'w35_beam_count_grace_beamlet',
+      label: 'W35 Mixed Beam Counts & Grace Beamlet',
+      dsl: `title: Wave 35: Mixed Beam Counts & Grace Beamlet
+subtitle: 8th/16th/32nd count transitions paired with multi-grace runs (beam-collision-beamcount.ly, beam-beamlet-grace.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 92
+time: 4/4
+key: C
+clef: treble
+V1:
+gD5:16 gE5:16 F#5:8. G#5:16 A5:32 B5:32 C6:16 D6:8 | gC#5:16 Bb4:8. A4:16 G4:8 F#4:8 E4:4!ferm ||`
+    },
+    {
+      id: 'w35_chord_alt_volta_cue',
+      label: 'W35 Alternate Volta Chords & Post-Barline Cue',
+      dsl: `title: Wave 35: Alternate Volta Chords & Post-Barline Cue
+subtitle: Chord symbol changes across volta endings and post-barline cue clef entry (chord-changes-alternative.ly, cue-clef-after-barline.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 100
+time: 4/4
+key: C
+clef: treble
+V1:
+|: @ch:Cmaj7 C5:4 E5:4 G5:4 B4:4 | @volta:1. @ch:G7/B D5:2 F5:2 :| @volta:2. @ch:Dm7 @clef:bass @cue:Vcl. D3:4 F3:4 @clef:treble @ch:C G4:2!ferm ||`
+    },
+    {
+      id: 'w35_rest_beam_slur_dots',
+      label: 'W35 Dotted Rest Syncopation Under Slurs',
+      dsl: `title: Wave 35: Dotted Rest Syncopation Under Slurs
+subtitle: Slurs spanning dotted 8th figures and 16th rests (rest-collision-beam.ly, slur-dots.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 86
+time: 4/4
+key: C
+clef: treble
+V1:
+(C5:8. r:16 E5:8. F#5:16) (G5:8. r:16 A5:8. Bb5:16) | (C6:4. D6:8) r:4!ferm (B5:4) ||`
+    },
+    {
+      id: 'w35_gliss_dots_script_stack',
+      label: 'W35 Dotted Glissando & Script Shift',
+      dsl: `title: Wave 35: Dotted Glissando & Script Shift
+subtitle: Straight/wavy glissando starting from dotted notes with articulation variety (glissando-dots.ly, script-shift-staccato.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 78
+time: 4/4
+key: C
+clef: treble
+V1:
+@mf F#4:4.!stac @gliss G5:8!acc A5:4.!ten @wgliss C6:8!marc | B5:4!stac A5:4!port G5:2!ferm ||`
+    },
+    {
+      id: 'w35_grace_alt_end_bar',
+      label: 'W35 Grace Notes in Voltas & Before Barlines',
+      dsl: `title: Wave 35: Grace Notes in Voltas & Before Barlines
+subtitle: Trailing grace notes inside volta endings and before repeat barlines (grace-alternative.ly, grace-end.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 94
+time: 4/4
+key: C
+clef: treble
+V1:
+|: gB4:16 C5:4 D5:4 gE5:16 F5:4 G5:4 | @volta:1. A5:2 gG5:16 F5:2 :| @volta:2. G5:2. gF5:16 E5:4 ||`
+    },
+    {
+      id: 'w35_lyric_autoext_melisma',
+      label: 'W35 Lyric Auto-Extender & Melisma Tie',
+      dsl: `title: Wave 35: Lyric Auto-Extender & Melisma Tie
+subtitle: Syllables carried across slurred and tied melisma notes (lyric-autoextender.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 84
+time: 4/4
+key: C
+clef: treble
+V1:
+@lyr:Al- (C5:4 D5:4) @lyr:le- (E5:4~ E5:8 F5:8) | @lyr:lu- G5:2~ @lyr:ja! (G5:4!ferm r:4) ||`
+    },
+    {
+      id: 'w35_ottava_dc_segno_tuplet',
+      label: 'W35 Ottava, D.C. al Segno & Tuplet Clearance',
+      dsl: `title: Wave 35: Ottava, D.C. al Segno & Tuplet Clearance
+subtitle: Alternating 8va/8vb spans over articulated 3:2 and 5:4 tuplets with @segno/@dc (ottava-explicit-direction.ly, repeat-dc-al-segno.ly, tuplet-bracket-over-note-heads.ly)
+composer: Urtext Parity Suite
+instrument: piano
+tempo: 90
+time: 4/4
+key: C
+clef: treble
+V1:
+@segno @8va @tup:3:2 C6:8!stac D6:8!acc E6:8!ten @tup:end @8end F6:4 G6:2 | @8vb @tup:5:4 C3:16 D3:16 E3:16 F3:16 G3:16 @tup:end @8end C3:2. @dc ||`
     }
   ];
 
