@@ -47,4 +47,4 @@ Common import reminders:
 python3 -c 'import glob, yaml; [yaml.safe_load(open(p)) for p in glob.glob(".github/workflows/*.yml")]; print("YAML OK")'
 actionlint .github/workflows/*.yml
 ```
-Wait for `Validate GitHub Workflows` and `Verify AnTT Formal Proofs` to pass after pushing. Do not move the `rattle-compiler-latest` tag unless you intend to run a full compiler bootstrap.
+Wait for `Validate GitHub Workflows` and `Verify AnTT Formal Proofs` to pass after pushing. `.github/workflows/rattle-compiler-release.yml` keys the `rattle-compiler-*` cache strictly on `rattle/bootstrap.sh`, `rattle/bootstrap/steps.sh`, and `antt/rust-toolchain.toml`, falls back to downloading `rattle-toolchain/rattle` from `rattle-compiler-latest` if the Actions cache is evicted, and skips the ~5.5-hour bootstrap whenever `rattle/build/rattle` exists (a full bootstrap only runs if neither exists or those inputs change).
