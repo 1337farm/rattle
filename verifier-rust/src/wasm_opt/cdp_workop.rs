@@ -637,7 +637,7 @@ impl WsCdpClient {
                     .and_then(|p| p.get("value"))
                     .and_then(|v| v.as_arr())
                 {
-                    self.trace_events.extend(arr.iter().cloned());
+                    self.trace_events.extend_from_slice(arr);
                 }
             }
             "Tracing.tracingComplete" => {

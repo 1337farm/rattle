@@ -255,7 +255,7 @@ fn main() {
         };
         let mut loaded: Vec<(String, String)> = Vec::new();
         for ent in rd.flatten() {
-            let fname = ent.file_name().to_string_lossy().to_string();
+            let fname = ent.file_name().to_string_lossy().into_owned();
             if !fname.ends_with(".spec.json") { continue; }
             if let Ok(txt) = std::fs::read_to_string(ent.path()) {
                 loaded.push((fname, txt));
@@ -386,7 +386,7 @@ fn main() {
                 if let Ok(rd) = std::fs::read_dir(&dir) {
                     for ent in rd.flatten() {
                         let fp = ent.path();
-                        let name = ent.file_name().to_string_lossy().to_string();
+                        let name = ent.file_name().to_string_lossy().into_owned();
                         if fp.is_dir() {
                             if !matches!(name.as_str(), ".git" | "target" | "node_modules" | "__pycache__") {
                                 stack.push(fp);

@@ -455,6 +455,16 @@ fn is_obviously_non_copy_cloned_line(mline: &str) -> bool {
         "OsString",
         "Arc::",
         "Rc::",
+        "JsonVal",
+        "as_arr()",
+        "as_obj()",
+        "Box<",
+        "Cow<",
+        "VecDeque<",
+        "CString",
+        "Mutex<",
+        "RwLock<",
+        "RefCell<",
         ".ends_with(",
     ];
     NON_COPY_MARKERS.iter().any(|m| mline.contains(m))
@@ -514,7 +524,23 @@ fn scan_line_patterns(
         if !skip_cold {
             // Rule A: `.cloned()` -> `.copied()` (rustc_gated) — find all sites on line
             let mut coff = 0usize;
-            let skip_cloned = is_obviously_non_copy_cloned_line(mline);
+            let prev_line = if byte_off > 0 {
+                let p_end = byte_off.saturating_sub(1);
+                let p_start = masked[..p_end].rfind('\n').map(|i| i + 1).unwrap_or(0);
+                &masked[p_start..p_end]
+            } else {
+                ""
+            };
+            let next_line = if next_start < mb.len() {
+                let (ne, _) = next_line_span(mb, next_start);
+                &masked[next_start..ne]
+            } else {
+                ""
+            };
+            let prev_is_chain = !prev_line.trim_end().ends_with(';') && !prev_line.trim_end().ends_with('{') && !prev_line.trim_end().ends_with('}');
+            let skip_cloned = is_obviously_non_copy_cloned_line(mline)
+                || (prev_is_chain && is_obviously_non_copy_cloned_line(prev_line))
+                || next_line.contains(".unwrap_or(JsonVal");
             while !skip_cloned && mline[coff..].contains(".cloned()") {
                 let Some(rel) = mline[coff..].find(".cloned()") else { break; };
                 let s = byte_off + coff + rel;

@@ -134,8 +134,8 @@ REAL_TIE_RE = re.compile(r"(?:[a-g](?:is|es)?[',]*|>)(?:64|32|16|8|4|2|1)?\.{0,2
 TUPLET_RE = re.compile(r"\\(?:tuplet|times)\s+\d+/\d+")
 FERMATA_RE = re.compile(r"\\fermata(?![a-zA-Z])")
 STAC_RE = re.compile(r"(?:-\.|\\staccato(?![a-zA-Z]))")
-TEN_RE = re.compile(r"(?:[a-g](?:is|es)?[',]*(?:64|32|16|8|4|2|1)?\.{0,2}--|\\tenuto(?![a-zA-Z]))")
-ACC_RE = re.compile(r"(?:[a-g](?:is|es)?[',]*(?:64|32|16|8|4|2|1)?\.{0,2}->|\\accent(?![a-zA-Z]))")
+TEN_RE = re.compile(r"(?:[a-g](?:is|es)?[',]*(?:64|32|16|8|4|2|1)?\.{0,2}(?:-[.^_>\-])*--|\\tenuto(?![a-zA-Z]))")
+ACC_RE = re.compile(r"(?:[a-g](?:is|es)?[',]*(?:64|32|16|8|4|2|1)?\.{0,2}(?:-[.^_>\-])*->|\\accent(?![a-zA-Z]))")
 MARC_RE = re.compile(r"(?:-\^|\\marcato(?![a-zA-Z]))")
 TRILL_RE = re.compile(r"\\trill(?![a-zA-Z])")
 

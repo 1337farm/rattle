@@ -429,16 +429,18 @@
             continue;
           }
 
-          const evMatch = /^(\[[^\]]+\]|[rs]|[A-Ga-g](?:##|bb|[#bnx])?-?\d):(\d+(?:\.\.|\.|t)?)(?:!(stac|stacc|port|acc|accent|ten|marc|ferm|arp|tr|trill|mord|turn|trem1|trem2|trem3|harm|up|down|open|plus|xhead|brk|tri|rslash|lv|rtie|diamond|sq|arpUp|arpDown|snap|sferm|lferm)(?:!(?:stac|stacc|port|acc|accent|ten|marc|ferm|arp|tr|trill|mord|turn|trem1|trem2|trem3|harm|up|down|open|plus|xhead|brk|tri|rslash|lv|rtie|diamond|sq|arpUp|arpDown|snap|sferm|lferm))*)?(?:\^([1-5]))?(~)?$/.exec(tok);
+          const evMatch = /^(\[[^\]]+\]|[rs]|[A-Ga-g](?:##|bb|[#bnx])?-?\d):(\d+(?:\.\.|\.|t)?)((?:!(?:stac|stacc|port|acc|accent|ten|marc|ferm|arp|tr|trill|mord|turn|trem1|trem2|trem3|harm|up|down|open|plus|xhead|brk|tri|rslash|lv|rtie|diamond|sq|arpUp|arpDown|snap|sferm|lferm))+)?(?:\^([1-5]))?(~)?$/.exec(tok);
           if (!evMatch) {
             errors.push(`Line ${chunk.line}: Unrecognized token "${tok}"`);
             continue;
           }
-          if (evMatch[3] && _ART_ALIAS[evMatch[3]]) evMatch[3] = _ART_ALIAS[evMatch[3]];
 
           const pitchPart = evMatch[1];
           const durKey = evMatch[2];
-          const articulation = evMatch[3] || null;
+          const articulations = evMatch[3]
+            ? evMatch[3].slice(1).split('!').map(a => _ART_ALIAS[a] || a)
+            : [];
+          const articulation = articulations[0] || null;
           let beats = DUR_MAP[durKey];
           if (!beats) {
             errors.push(`Line ${chunk.line}: Unsupported duration "${durKey}"`);
@@ -476,7 +478,7 @@
             beats, beat: globalBeat,
             dynamic: pendingDynamic,
             hairpin: pendingHairpin,
-            articulation,
+            articulation, articulations,
             fingering: evMatch[4] || null,
             tieOut: Boolean(evMatch[5]),
             clefChange: pendingClefChange,

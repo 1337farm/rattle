@@ -1431,9 +1431,49 @@ pub(super) fn const_insn_len(insn: &Insn) -> Option<usize> {
     }
 }
 
+#[derive(Clone, Copy)]
+enum ConstVal {
+    I32(i32),
+    I64(i64),
+    F32([u8; 4]),
+    F64([u8; 8]),
+    V128([u8; 16]),
+}
+
+impl ConstVal {
+    fn from_insn(insn: &Insn) -> Option<Self> {
+        match *insn {
+            Insn::I32Const(v) => Some(Self::I32(v)),
+            Insn::I64Const(v) => Some(Self::I64(v)),
+            Insn::F32Const(v) => Some(Self::F32(v)),
+            Insn::F64Const(v) => Some(Self::F64(v)),
+            Insn::V128Const(v) => Some(Self::V128(v)),
+            _ => None,
+        }
+    }
+    fn encoded_len(self) -> usize {
+        match self {
+            Self::I32(v) => 1 + sleb32_len(v),
+            Self::I64(v) => 1 + sleb64_len(v),
+            Self::F32(_) => 5,
+            Self::F64(_) => 9,
+            Self::V128(_) => 18,
+        }
+    }
+    fn to_insn(self) -> Insn {
+        match self {
+            Self::I32(v) => Insn::I32Const(v),
+            Self::I64(v) => Insn::I64Const(v),
+            Self::F32(v) => Insn::F32Const(v),
+            Self::F64(v) => Insn::F64Const(v),
+            Self::V128(v) => Insn::V128Const(v),
+        }
+    }
+}
+
 pub(super) fn local_value_prop_pass(insns: &mut [Insn], report: &mut OptReport) -> bool {
     let n = insns.len();
-    let mut known_const: HashMap<u32, Insn> = HashMap::new();
+    let mut known_const: HashMap<u32, ConstVal> = HashMap::new();
     let mut known_copy: HashMap<u32, u32> = HashMap::new();
     let mut changed = false;
 
@@ -1446,8 +1486,8 @@ pub(super) fn local_value_prop_pass(insns: &mut [Insn], report: &mut OptReport) 
         match insns[i] {
             Insn::U32(0x20, x) => {
                 // 1. Try constant propagation when non-size-increasing or directly foldable
-                if let Some(c) = known_const.get(&x).cloned() {
-                    let c_len = const_insn_len(&c).unwrap_or(usize::MAX);
+                if let Some(&c) = known_const.get(&x) {
+                    let c_len = c.encoded_len();
                     let get_len = 1 + uleb32_len(x);
                     let next_foldable = i + 1 < n
                         && matches!(
@@ -1467,7 +1507,7 @@ pub(super) fn local_value_prop_pass(insns: &mut [Insn], report: &mut OptReport) 
                             )
                         );
                     if c_len <= get_len || next_foldable || bin_const_foldable {
-                        insns[i] = c;
+                        insns[i] = c.to_insn();
                         report.local_props += 1;
                         changed = true;
                         continue;
@@ -1484,23 +1524,16 @@ pub(super) fn local_value_prop_pass(insns: &mut [Insn], report: &mut OptReport) 
             }
             Insn::U32(0x21 | 0x22, x) => {
                 // Determine incoming value from immediately preceding pure producer (if any)
-                let mut new_const: Option<Insn> = None;
+                let mut new_const: Option<ConstVal> = None;
                 let mut new_copy: Option<u32> = None;
                 let mut keep_existing = false;
                 if i > 0 && !is_cf_or_call_barrier(&insns[i - 1]) {
                     if const_insn_len(&insns[i - 1]).is_some() {
-                        new_const = match insns[i - 1] {
-                            Insn::I32Const(v) => Some(Insn::I32Const(v)),
-                            Insn::I64Const(v) => Some(Insn::I64Const(v)),
-                            Insn::F32Const(v) => Some(Insn::F32Const(v)),
-                            Insn::F64Const(v) => Some(Insn::F64Const(v)),
-                            Insn::V128Const(v) => Some(Insn::V128Const(v)),
-                            _ => None,
-                        };
+                        new_const = ConstVal::from_insn(&insns[i - 1]);
                     } else if let Insn::U32(0x20, y) = insns[i - 1] {
                         if y == x {
                             keep_existing = true;
-                        } else if let Some(c) = known_const.get(&y).cloned() {
+                        } else if let Some(&c) = known_const.get(&y) {
                             new_const = Some(c);
                         } else {
                             let root = known_copy.get(&y).copied().unwrap_or(y);

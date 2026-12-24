@@ -2146,31 +2146,39 @@
                     pageGuard.addRect(bx - 0.55, sy - 1.0, bx + 0.55, sy + 1.05, 'artic');
                   }
                 }
-                if (ev.articulation && !['arp','arpUp','arpDown','xhead','harm','tri','rslash','lv','rtie','brk','diamond','sq'].includes(ev.articulation) && !ev.articulation.startsWith('trem') && showStd) {
-                  if (ev.articulation === 'ferm' || ev.articulation === 'sferm' || ev.articulation === 'lferm' || ev.articulation === 'tr' || ev.articulation === 'mord' || ev.articulation === 'turn') {
-                    const fy = Math.min(sy - 1.35, fullMinY - 1.05);
-                    GLYPHS.articulation(sysG, ev.articulation, evX, fy, ink, boost);
-                    const hwA = (ev.articulation === 'ferm' || ev.articulation === 'sferm' || ev.articulation === 'lferm') ? 0.90 : 0.72;
-                    pageGuard.addRect(evX - hwA, fy - 0.78, evX + hwA, fy + 0.34, 'artic');
-                    artMinY = Math.min(artMinY, fy - 0.85);
-                    fullMinY = Math.min(fullMinY, fy - 0.85);
-                  } else {
-                    // Gould polyphonic rule: on two-voice staves, place articulations on the OUTER side of each voice
-                    // (V1 above, V1b below) so markings never sit between voices or mimic inner-voice ledger lines.
-                    const artDir = m.hasPolyV1 ? (layerKey === 'v1' ? -1 : 1) : (ev.stemDir === -1 ? 1 : -1);
-                    const baseEdge = artDir === 1
-                      ? (artDir === ev.stemDir ? fullMaxY : headMaxY)
-                      : (artDir === ev.stemDir ? fullMinY : headMinY);
-                    let ay = baseEdge + artDir * 0.72;
-                    if (ay >= sy - 0.25 && ay <= sy + staffH + 0.25) {
-                      const rel = ay - sy;
-                      const nearestLine = Math.round(rel);
-                      if (Math.abs(rel - nearestLine) < 0.28) ay = sy + nearestLine + artDir * 0.5;
+                if (ev.articulation && showStd) {
+                  const _drawArts = (ev.articulations && ev.articulations.length ? ev.articulations : [ev.articulation])
+                    .filter(a => !['arp','arpUp','arpDown','xhead','harm','tri','rslash','lv','rtie','brk','diamond','sq'].includes(a) && !a.startsWith('trem'));
+                  // Gould polyphonic rule: on two-voice staves, place articulations on the OUTER side of each voice
+                  // (V1 above, V1b below) so markings never sit between voices or mimic inner-voice ledger lines.
+                  const _stdArtDir = m.hasPolyV1 ? (layerKey === 'v1' ? -1 : 1) : (ev.stemDir === -1 ? 1 : -1);
+                  let _stackAbove = Math.min(sy - 1.35, fullMinY - 1.05);
+                  let _stackEdge = _stdArtDir === 1
+                    ? (_stdArtDir === ev.stemDir ? fullMaxY : headMaxY)
+                    : (_stdArtDir === ev.stemDir ? fullMinY : headMinY);
+                  let _stdOffset = 0;
+                  for (const _art of _drawArts) {
+                    if (_art === 'ferm' || _art === 'sferm' || _art === 'lferm' || _art === 'tr' || _art === 'mord' || _art === 'turn') {
+                      const fy = Math.min(_stackAbove, fullMinY - 1.05);
+                      GLYPHS.articulation(sysG, _art, evX, fy, ink, boost);
+                      const hwA = (_art === 'ferm' || _art === 'sferm' || _art === 'lferm') ? 0.90 : 0.72;
+                      pageGuard.addRect(evX - hwA, fy - 0.78, evX + hwA, fy + 0.34, 'artic');
+                      artMinY = Math.min(artMinY, fy - 0.85);
+                      fullMinY = Math.min(fullMinY, fy - 0.85);
+                      _stackAbove = fy - 1.15;
+                    } else {
+                      let ay = _stackEdge + _stdArtDir * (0.72 + _stdOffset);
+                      if (ay >= sy - 0.25 && ay <= sy + staffH + 0.25) {
+                        const rel = ay - sy;
+                        const nearestLine = Math.round(rel);
+                        if (Math.abs(rel - nearestLine) < 0.28) ay = sy + nearestLine + _stdArtDir * 0.5;
+                      }
+                      GLYPHS.articulation(sysG, _art, evX, ay, ink, boost);
+                      pageGuard.addRect(evX - 0.45, ay - 0.30, evX + 0.45, ay + 0.30, 'artic');
+                      if (_stdArtDir === -1) { artMinY = Math.min(artMinY, ay - 0.5); fullMinY = Math.min(fullMinY, ay - 0.5); }
+                      else { artMaxY = Math.max(artMaxY, ay + 0.5); fullMaxY = Math.max(fullMaxY, ay + 0.5); }
+                      _stdOffset += 0.78;
                     }
-                    GLYPHS.articulation(sysG, ev.articulation, evX, ay, ink, boost);
-                    pageGuard.addRect(evX - 0.45, ay - 0.30, evX + 0.45, ay + 0.30, 'artic');
-                    if (artDir === -1) { artMinY = Math.min(artMinY, ay - 0.5); fullMinY = Math.min(fullMinY, ay - 0.5); }
-                    else { artMaxY = Math.max(artMaxY, ay + 0.5); fullMaxY = Math.max(fullMaxY, ay + 0.5); }
                   }
                 }
 
@@ -3506,12 +3514,12 @@
             dir: task.dynDir || 1, minY: task.minMarkY, maxY: task.maxMarkY, padSp: 0.35, haloPx: 1,
             tryBidirectional: task.tryBidirectional
           });
-          if (res.residualOverlaps > 0 && task.tryBidirectional) {
-            for (const dx of [0.9, -0.9, 1.35, -1.35, 1.8, -1.8]) {
+          if (res.residualOverlaps > 0) {
+            for (const dx of [0.9, -0.9, 1.35, -1.35, 1.8, -1.8, 2.25]) {
               const candX = dm.colX + dx;
               const cand = pg.resolveTextY(dm.dynamic, candX, task.preferredMarkY, 1.55, 'middle', true, {
                 dir: task.dynDir || 1, minY: task.minMarkY, maxY: task.maxMarkY, padSp: 0.35, haloPx: 1,
-                tryBidirectional: true
+                tryBidirectional: task.tryBidirectional
               });
               if (cand.residualOverlaps < res.residualOverlaps) {
                 dynX = candX;

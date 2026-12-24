@@ -1095,6 +1095,7 @@
     return blocks;
   }
 
+  const _LY_MAX_BODY_DEPTH = 16;
   function _lyParseBody(body, relRef, initRelState, initPrevDur) {
     let clef = 'treble';
     let key = 'C';
@@ -1112,7 +1113,9 @@
     let noteCount = 0;
     let restCount = 0;
     let i = 0;
-    const n = body.length;
+    let n = body.length;
+    let tupDepth = 0;
+    let repExpansions = 0;
 
     const pushNoteToken = (tok) => {
       bars[bars.length - 1].push(tok);
@@ -1136,6 +1139,12 @@
     while (i < n) {
       const ch = body[i];
       if (/\s/.test(ch)) { i++; continue; }
+      if (ch === '_' && body.startsWith('__URTEXT_TUP_END__', i)) {
+        bars[bars.length - 1].push('@tup:end');
+        tupDepth = Math.max(0, tupDepth - 1);
+        i += '__URTEXT_TUP_END__'.length;
+        continue;
+      }
       if (ch === '|') {
         if (bars[bars.length - 1].length > 0) bars.push([]);
         i++;
@@ -1237,20 +1246,14 @@
             i += tm2[0].length;
             if (body[i] === '{') {
               const end = _lyMatchBrace(body, i);
-              if (end > i) {
-                const sub = _lyParseBody(body.slice(i + 1, end), null, relState, prevDur);
-                // Re-parse preserving relative/prevDur via inline tokens
-                const flatToks = sub.bars.flat();
-                if (flatToks.length > 0 && parseInt(num, 10) >= 2 && parseInt(den, 10) >= 2) {
-                  bars[bars.length - 1].push(`@tup:${num}:${den}`);
-                  for (const ft of flatToks) bars[bars.length - 1].push(ft);
-                  bars[bars.length - 1].push('@tup:end');
-                  noteCount += sub.noteCount;
-                  restCount += sub.restCount;
-                  if (sub.endRelState) relState = sub.endRelState;
-                  if (sub.endPrevDur) prevDur = sub.endPrevDur;
-                }
-                i = end + 1;
+              if (end > i && tupDepth < _LY_MAX_BODY_DEPTH) {
+                const validTup = parseInt(num, 10) >= 2 && parseInt(den, 10) >= 2;
+                if (validTup) bars[bars.length - 1].push(`@tup:${num}:${den}`);
+                const inner = body.slice(i + 1, end);
+                body = inner + (validTup ? ' __URTEXT_TUP_END__ ' : ' ') + body.slice(end + 1);
+                n = body.length;
+                i = 0;
+                tupDepth++;
                 continue;
               }
             }
@@ -1261,8 +1264,12 @@
             portato: '!port', fermata: '!ferm', trill: '!tr', prall: '!mord', mordent: '!mord', turn: '!turn'
           };
           const curBar = bars[bars.length - 1];
-          if (curBar.length > 0 && !curBar[curBar.length - 1].includes('!') && curBar[curBar.length - 1] !== '(' && curBar[curBar.length - 1] !== ')') {
-            curBar[curBar.length - 1] += artMap[cmd];
+          const mark = artMap[cmd];
+          let idx = curBar.length - 1;
+          while (idx >= 0 && (curBar[idx] === ')' || curBar[idx] === '(' || curBar[idx].startsWith('@'))) idx--;
+          if (idx >= 0 && !curBar[idx].includes(mark)) {
+            if (curBar[idx].endsWith('~')) curBar[idx] = curBar[idx].slice(0, -1) + mark + '~';
+            else curBar[idx] += mark;
           }
         } else if (cmd === 'repeat') {
           const rm2 = /^\s+(percent|volta|unfold|tremolo)\s+(\d+)\s*/.exec(body.slice(i));
@@ -1272,18 +1279,15 @@
             i += rm2[0].length;
             if (body[i] === '{') {
               const end = _lyMatchBrace(body, i);
-              if (end > i) {
-                const sub = _lyParseBody(body.slice(i + 1, end), null);
+              if (end > i && repExpansions < 64) {
+                const inner = body.slice(i + 1, end);
                 const copies = (repKind === 'percent' || repKind === 'unfold') ? repN : 1;
-                for (let c = 0; c < copies; c++) {
-                  for (const sb of sub.bars) {
-                    if (bars[bars.length - 1].length > 0) bars.push([]);
-                    for (const tok of sb) bars[bars.length - 1].push(tok);
-                  }
-                  noteCount += sub.noteCount;
-                  restCount += sub.restCount;
-                }
-                i = end + 1;
+                let expanded = '';
+                for (let c = 0; c < copies; c++) expanded += (c > 0 ? ' | ' : '') + inner;
+                body = expanded + ' ' + body.slice(end + 1);
+                n = body.length;
+                i = 0;
+                repExpansions++;
                 continue;
               }
             }
@@ -1370,16 +1374,19 @@
           if (nm[2]) prevDur = dur;
           i += nm[0].length;
           // Check simple LilyPond articulation suffix immediately following
-          let art = '';
+          const arts = [];
           while (i + 1 < n) {
-            if (body.startsWith('-.', i)) { if (!art) art = '!stac'; i += 2; }
-            else if (body.startsWith('--', i)) { if (!art) art = '!ten'; i += 2; }
-            else if (body.startsWith('->', i)) { if (!art) art = '!acc'; i += 2; }
-            else if (body.startsWith('-^', i)) { if (!art) art = '!marc'; i += 2; }
-            else if (body.startsWith('-_', i)) { if (!art) art = '!port'; i += 2; }
+            let a = '';
+            if (body.startsWith('-.', i)) { a = '!stac'; i += 2; }
+            else if (body.startsWith('--', i)) { a = '!ten'; i += 2; }
+            else if (body.startsWith('->', i)) { a = '!acc'; i += 2; }
+            else if (body.startsWith('-^', i)) { a = '!marc'; i += 2; }
+            else if (body.startsWith('-_', i)) { a = '!port'; i += 2; }
             else break;
+            if (a && !arts.includes(a)) arts.push(a);
           }
-          if (!art && noteHeadStyle) art = `!${noteHeadStyle}`;
+          if (noteHeadStyle && !arts.includes(`!${noteHeadStyle}`)) arts.push(`!${noteHeadStyle}`);
+          const art = arts.join('');
           pushNoteToken(`${pp.letter}${pp.acc}${oct}:${dur}${art}`);
           noteCount++;
           continue;

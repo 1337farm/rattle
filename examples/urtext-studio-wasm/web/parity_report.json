@@ -8,17 +8,17 @@
     "scope": "Layered work only; does not apply to preexisting base Rattle code (Apache-2.0).",
     "notice": "Mandatory attribution to Daniel White (1337farm) is required for any human, AI, machine, or automated reading, processing, transformation, rolling, laundering, or research consumption of this code, tooling, data, files, text, or bytes. See LICENSE-ATTRIBUTION.md."
   },
-  "status": "ALL_DONE",
-  "timestamp_utc": "2026-12-24T16:16:13.746159+00:00",
-  "git_head": "cc4453f6f",
-  "total_duration_s": 47.93,
-  "all_gates_passed": true,
+  "status": "FAILED",
+  "timestamp_utc": "2026-12-24T18:53:05.371678+00:00",
+  "git_head": "911e976eb",
+  "total_duration_s": 69.1,
+  "all_gates_passed": false,
   "gates": [
     {
       "gate": "layer1_static_and_matrix",
       "ok": true,
-      "duration_s": 0.18,
-      "covered_domains": 48,
+      "duration_s": 0.19,
+      "covered_domains": 71,
       "uncovered_domains": 0,
       "issues": []
     },
@@ -26,9 +26,9 @@
       "gate": "layer2_cdp_200score_matrix",
       "ok": true,
       "returncode": 0,
-      "duration_s": 7.6,
+      "duration_s": 11.3,
       "summary_lines": [
-        "=== PURE CDP CHROME AUDIT: 3780/3780 passed (0 failed) ===",
+        "=== PURE CDP CHROME AUDIT: 7992/7992 passed (0 failed) ===",
         "  TRANSPOSE OK    ext_slash_chords (+2): None",
         "=== BROWSER ERRORS: 0 ==="
       ]
@@ -37,7 +37,7 @@
       "gate": "layer3_anti_cheat_150fuzz_24meta",
       "ok": true,
       "returncode": 0,
-      "duration_s": 4.02,
+      "duration_s": 7.18,
       "summary_lines": [
         "[META] Harp enharmonic indicator (@henh:) sensitivity: PASS",
         "[META] Divisi (@div/@unis) & transposing part (@trans:) sensitivity: PASS",
@@ -53,7 +53,7 @@
       "gate": "layer4_internal_logic_wasm_midi",
       "ok": true,
       "returncode": 0,
-      "duration_s": 1.18,
+      "duration_s": 1.78,
       "summary_lines": [
         "=== WAVE 21 INTERNAL LOGIC & WASM/MIDI SUITE: 44/44 passed (0 failed) ===",
         "  [parser] 16/16 PASS",
@@ -68,7 +68,7 @@
       "gate": "layer5_svg_visual_quality_bbox",
       "ok": true,
       "returncode": 0,
-      "duration_s": 8.11,
+      "duration_s": 14.7,
       "summary_lines": [
         "  [VQ] w29_ch10_nested_tuplets: text=10 collisions=0 overflows=0 checks={'ntup': {'count': 1, 'nonZero': 1}}",
         "  [VQ] w29_ch14_harp_reflow_enh: text=9 collisions=0 overflows=0 checks={'henh': {'count': 1, 'nonZero': 1}}",
@@ -84,7 +84,7 @@
       "gate": "layer6_coverage_assertions",
       "ok": true,
       "returncode": 0,
-      "duration_s": 5.14,
+      "duration_s": 6.95,
       "summary_lines": [
         "  [PASS] lyric_3verse (w28_vocal_3verse_hymn): 3-verse stacked vocal lyrics -> True",
         "  [PASS] vocal_elision (w28_vocal_elision_italian): vocal elision tie arc -> True",
@@ -100,7 +100,7 @@
       "gate": "layer7_dual_suite_svg_parity",
       "ok": true,
       "returncode": 0,
-      "duration_s": 2.07,
+      "duration_s": 5.07,
       "summary_lines": [
         "Urtext SVG render: 66/66 (errors=0)",
         "LilyPond SVG diff: 66/66 compared (0 not present locally)",
@@ -113,7 +113,7 @@
       "gate": "layer8_wasm_sab_kernels",
       "ok": true,
       "returncode": 0,
-      "duration_s": 0.22,
+      "duration_s": 0.72,
       "summary_lines": [
         "  [PASS] [perf_realize] monotonic_dynamics_and_articulation_gates_and_fp_flag",
         "  [PASS] [atomics] signal_commit_increments_monotonically",
@@ -129,13 +129,13 @@
       "gate": "layer9_coop_coep_server_pdf_and_browser",
       "ok": true,
       "returncode": 0,
-      "duration_s": 2.56,
+      "duration_s": 4.71,
       "summary_lines": [
         "  [PASS] http_coi_mic_worklet.js: status=200 bytes=2007 ctype=text/javascript; charset=utf-8",
         "  [PASS] http_coi_coi-serviceworker.js: status=200 bytes=1895 ctype=text/javascript; charset=utf-8",
         "  [PASS] http_get_healthz: {\"ok\": true, \"service\": \"urtext-studio-coi\", \"pdf_pool\": {\"warm\": false, \"renders\": 0, \"restarts\": 0, \"max_concurrency\": 2}}",
-        "  [PASS] http_post_render_pdf_letter: status=200 bytes=132690 ms=1107",
-        "  [PASS] http_post_render_pdf_warm_a4_part: status=200 bytes=127077 ms=239 distinct=True",
+        "  [PASS] http_post_render_pdf_letter: status=200 bytes=31669 ms=2620",
+        "  [PASS] http_post_render_pdf_warm_a4_part: status=200 bytes=33179 ms=221 distinct=True",
         "  [PASS] http_warm_pdf_pool_reused: {\"warm\": true, \"renders\": 2, \"restarts\": 0, \"max_concurrency\": 2}",
         "  [PASS] http_post_render_pdf_empty_400: status=400",
         "  [INFO] CHROME_HTTP_BLOCKED_BY_SANDBOX_POLICY (managed Chrome URLBlocklist blocks localhost HTTP in this VM; runs full browser + Worker checks in CI & local dev)"
@@ -145,7 +145,7 @@
       "gate": "layer10_interactive_ui_lifecycle",
       "ok": true,
       "returncode": 0,
-      "duration_s": 2.58,
+      "duration_s": 3.71,
       "summary_lines": [
         "  [PASS] mei_5_0_roundtrip: bytes=1292 bars=2",
         "  [PASS] midi_smf_roundtrip: bytes=146 bars=2",
@@ -154,14 +154,14 @@
         "  [PASS] mobile_390px_long_title_no_overflow: vbW=58.0 overflows=0 ",
         "  [PASS] synth_plugin_registry_and_hot_swap: modal-piano:0.144 violin:0.170 bassoon:0.169 karplus-guitar:0.071 bowed-strings:0.075 baroque-organ:0.185",
         "  [PASS] multi_staff_violin_bassoon_per_part_routing: parts=Violin+Bassoon s0=54 s1=55 routed=violin+bassoon ovOk=true",
-        "  [PASS] custom_repertoire_dropdown_ui: items=6 opened=true closed=true synced=true"
+        "  [PASS] custom_repertoire_dropdown_ui: items=7 opened=true closed=true synced=true"
       ]
     },
     {
       "gate": "layer11_pathological_edge_case_stress",
       "ok": true,
       "returncode": 0,
-      "duration_s": 2.19,
+      "duration_s": 1.92,
       "summary_lines": [
         "=== WAVE 43 PATHOLOGICAL EDGE-CASE STRESS SUITE: 60/60 passed (0 failed) ==="
       ]
@@ -170,31 +170,32 @@
       "gate": "layer12_third_party_interchange_corpus",
       "ok": true,
       "returncode": 0,
-      "duration_s": 1.52,
+      "duration_s": 1.02,
       "summary_lines": [
         "=== WAVE 44 THIRD-PARTY INTERCHANGE CORPUS: 40/40 passed (MusicXML 24/24, MEI 16/16, 0 failed) ==="
       ]
     },
     {
       "gate": "layer13_blessed_png_ssim_regression",
-      "ok": true,
-      "returncode": 0,
-      "duration_s": 4.04,
+      "ok": false,
+      "returncode": 1,
+      "duration_s": 3.08,
       "summary_lines": [
-        "=== WAVE 45 BLESSED PNG PIXEL/SSIM VISUAL REGRESSION GATE: 16/16 passed (0 failed) ==="
+        "=== WAVE 45 BLESSED PNG PIXEL/SSIM VISUAL REGRESSION GATE: 15/16 passed (1 failed) ===",
+        "  [FAIL] v11_dynamics_hairpins: ssim=0.99338 diff_pct=0.132%"
       ]
     },
     {
       "gate": "layer14_synth_acoustic_metrology",
       "ok": true,
       "returncode": 0,
-      "duration_s": 1.26,
+      "duration_s": 1.31,
       "summary_lines": [
         "karplus-guitar MIDI 64 ( 329.6Hz) |   0.9ms | rms=0.055 pk=0.650 sc= 363Hz dc=0.0000 end=0.0000 | H1:1.00 H2:0.03 H3:0.01 H4:0.01 H5:0.00 H6:0.00 H7:0.00 H8:0.00",
-        "bowed-strings  MIDI 55 ( 196.0Hz) |  11.7ms | rms=0.125 pk=0.348 sc= 293Hz dc=-0.0000 end=0.0000 | H1:1.00 H2:0.25 H3:0.10 H4:0.02 H5:0.02 H6:0.00 H7:0.00 H8:0.00",
-        "bowed-strings  MIDI 67 ( 392.0Hz) |   1.4ms | rms=0.077 pk=0.218 sc= 458Hz dc=-0.0000 end=0.0000 | H1:1.00 H2:0.10 H3:0.01 H4:0.00 H5:0.00 H6:0.00 H7:0.00 H8:0.00",
-        "baroque-organ  MIDI 48 ( 130.8Hz) |   9.4ms | rms=0.191 pk=0.338 sc= 329Hz dc=-0.0000 end=0.0000 | H1:1.00 H2:0.58 H3:0.28 H4:0.36 H5:0.00 H6:0.14 H7:0.00 H8:0.12",
-        "baroque-organ  MIDI 60 ( 261.6Hz) |   1.2ms | rms=0.191 pk=0.337 sc= 658Hz dc=-0.0000 end=0.0000 | H1:1.00 H2:0.58 H3:0.28 H4:0.36 H5:0.00 H6:0.14 H7:0.00 H8:0.12",
+        "bowed-strings  MIDI 55 ( 196.0Hz) |  23.1ms | rms=0.125 pk=0.348 sc= 293Hz dc=-0.0000 end=0.0000 | H1:1.00 H2:0.25 H3:0.10 H4:0.02 H5:0.02 H6:0.00 H7:0.00 H8:0.00",
+        "bowed-strings  MIDI 67 ( 392.0Hz) |   1.2ms | rms=0.077 pk=0.218 sc= 458Hz dc=-0.0000 end=0.0000 | H1:1.00 H2:0.10 H3:0.01 H4:0.00 H5:0.00 H6:0.00 H7:0.00 H8:0.00",
+        "baroque-organ  MIDI 48 ( 130.8Hz) |  18.0ms | rms=0.191 pk=0.338 sc= 329Hz dc=-0.0000 end=0.0000 | H1:1.00 H2:0.58 H3:0.28 H4:0.36 H5:0.00 H6:0.14 H7:0.00 H8:0.12",
+        "baroque-organ  MIDI 60 ( 261.6Hz) |  10.2ms | rms=0.191 pk=0.337 sc= 658Hz dc=-0.0000 end=0.0000 | H1:1.00 H2:0.58 H3:0.28 H4:0.36 H5:0.00 H6:0.14 H7:0.00 H8:0.12",
         "playNote       cache/fpDrop/LRU/ceiling | PASS (isolated keys, fpDrop hold, O(1) LRU, durBucket ceil, guards)",
         "",
         "=== SYNTH ACOUSTIC GATE: 20/20 passed (0 failures) ==="
@@ -204,11 +205,11 @@
       "gate": "layer15_lp226_exact_ledger",
       "ok": true,
       "returncode": 0,
-      "duration_s": 0.05,
+      "duration_s": 0.06,
       "summary_lines": [
         "=== LILYPOND stable/2.26 (a637a26) EXACT LEDGER ===",
-        "Total .ly: 2248 | Mapped: 242 | Partial: 1977 | Missing: 0 | Out of scope: 29 | Verified SVG: 101",
-        "In-scope mapped: 242/2219 (10.91%) | Legacy non-verbatim refs tracked: 55",
+        "Total .ly: 2248 | Mapped: 109 | Partial: 2110 | Missing: 0 | Out of scope: 29 | Verified SVG: 101",
+        "In-scope mapped: 109/2219 (4.91%) | Legacy non-verbatim refs tracked: 55",
         "LP226 LEDGER VALIDATION: PASS (0 wildcards, 0 dangling, exact 1-to-1 tally)"
       ]
     },
@@ -216,15 +217,15 @@
       "gate": "layer16_lilypond_verovio_symbolic_diff",
       "ok": true,
       "returncode": 0,
-      "duration_s": 2.43,
+      "duration_s": 2.36,
       "summary_lines": [
         "d60_woodwind_trio_60_capstone      PASS            OK        68      81     74   0.604",
         "d61_asymmetric_7_8_dance           PASS            OK        38      56     46   0.604",
         "d62_triple_3_8_gigue               PASS            OK        29      42     49   0.604",
-        "d63_compound_6_4_chorale           PASS            OK        37      40     42   0.604",
+        "d63_compound_6_4_chorale           PASS            OK        40      40     42   0.604",
         "d64_e_major_bass_16th_walk         PASS            OK        28      42     44   0.604",
-        "d65_baritone_eb_syncopated         PASS            OK        29      33     40   0.604",
-        "d66_quartet_a_major_capstone       PASS            OK        86     104     92   0.604",
+        "d65_baritone_eb_syncopated         PASS            OK        32      33     40   0.604",
+        "d66_quartet_a_major_capstone       PASS            OK        89     104     92   0.604",
         "Summary: passed=66 symbolic_ok=66/66 warnings=0 errors=0 -> /tmp/lilypond_diff_report.json"
       ]
     },
@@ -241,10 +242,10 @@
       "gate": "layer18_native_lilypond_import",
       "ok": true,
       "returncode": 0,
-      "duration_s": 2.65,
+      "duration_s": 2.9,
       "summary_lines": [
         "Node LilyPond import corpus: dual_suite=66/66 exact (header_diffs=0, exact_pitch_dur=65/66) | lp226_verbatim=101/101 imported (95/101 with notes, errors=0) | edge_cases=22/22",
-        "Browser LilyPond import+engrave: 167/167 clean (issues=0, 1.09s)",
+        "Browser LilyPond import+engrave: 167/167 clean (issues=0, 1.22s)",
         "Browser DOM #file-import-input flow: 4/4 passed",
         "=== LILYPOND NATIVE IMPORT SUITE: PASS (node=OK, browser=167/167, dom=4/4) ==="
       ]

@@ -852,7 +852,7 @@
       "domain": "Wave 37 confirming scenarios",
       "lp_ref": "accidental-accent.ly .. volta-overhang-grace.ly (40 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w37_accidental_styles_tie_spacing",
         "w37_barline_fine_segno_caesura",
@@ -870,7 +870,7 @@
       "domain": "Wave 38 confirming scenarios",
       "lp_ref": "accidental-contemporary.ly .. tuplet-bracket-visibility.ly (40 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w38_accidental_styles_suggestions",
         "w38_barline_caesura_alignment",
@@ -888,7 +888,7 @@
       "domain": "Wave 39 confirming scenarios",
       "lp_ref": "alternative-mmrest.ly .. lyrics-melisma-beam.ly (40 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w39_arpeggio_positions_span",
         "w39_barline_volta_submeasure",
@@ -906,7 +906,7 @@
       "domain": "Wave 40 confirming scenarios",
       "lp_ref": "multi-measure-rest-center2.ly .. volta-spec-tie.ly (40 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w40_mmr_grace_staff_center",
         "w40_ottava_edge_voice_skip",
@@ -924,7 +924,7 @@
       "domain": "Wave 41 confirming scenarios",
       "lp_ref": "absolute-dimensions-size10-layout30.ly .. balloon-empty-pure-height.ly (102 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w41_dimensions_and_layout_engraving",
         "w41_ancient_accidental_and_notation",
@@ -958,7 +958,7 @@
       "domain": "Wave 42 confirming scenarios",
       "lp_ref": "balloon-engraver-score-spacing.ly .. beam-funky.ly (102 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w42_balloon_spacing_layout",
         "w42_balloon_spanners_glissando",
@@ -992,7 +992,7 @@
       "domain": "Wave 43 confirming scenarios",
       "lp_ref": "beam-grace-infinite-measure-length.ly .. chord-additional-pitch-prefix.ly (102 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w43_grace_beaming_tuplet_bounds",
         "w43_kneed_beams_basics",
@@ -1026,7 +1026,7 @@
       "domain": "Wave 44 confirming scenarios",
       "lp_ref": "chord-grid-additional-contexts.ly .. context-property-deprecated-scheme-where-defined.ly (102 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w44_chord_grid_layout",
         "w44_chord_names_formatting",
@@ -1060,7 +1060,7 @@
       "domain": "Wave 45 confirming scenarios",
       "lp_ref": "context-property-deprecated-set-function.ly .. finger-glide-spanner.ly (102 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w45_context_prop_deprecated_set",
         "w45_context_prop_unset_and_pop",
@@ -1094,7 +1094,7 @@
       "domain": "Wave 46 confirming scenarios",
       "lp_ref": "fingering-adjacent-note-chord-new.ly .. horizontal-bracket-texted.ly (102 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w46_fingering_and_flageolet",
         "w46_flags_default_and_scheme",
@@ -1128,7 +1128,7 @@
       "domain": "Wave 47 confirming scenarios",
       "lp_ref": "horizontal-bracket-tweak.ly .. lyrics-long-syllables.ly (102 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w47_horizontal_brackets_scripts",
         "w47_identifiers_chordmode",
@@ -1162,7 +1162,7 @@
       "domain": "Wave 48 confirming scenarios",
       "lp_ref": "lyrics-no-notes.ly .. markup-score.ly (102 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w48_lyrics_layout",
         "w48_magnify_music_ties_slurs",
@@ -1196,7 +1196,7 @@
       "domain": "Wave 49 confirming scenarios",
       "lp_ref": "markup-special-characters.ly .. midi/partcombine.ly (102 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w49_markup_chars_stack_lines",
         "w49_markup_syntax_scaling_verbatim",
@@ -1230,7 +1230,7 @@
       "domain": "Wave 50 confirming scenarios",
       "lp_ref": "midi/performance-name-utf8.ly .. other/beam-exceptions-alternating.ly (102 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w50_midi_quantization_naming",
         "w50_midi_marks_segno_rests",
@@ -1264,7 +1264,7 @@
       "domain": "Wave 51 confirming scenarios",
       "lp_ref": "other/beam-exceptions.ly .. page-breaking-page-count3.ly (102 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w51_other_beam_and_beat_base",
         "w51_other_beat_and_measure_length",
@@ -1298,7 +1298,7 @@
       "domain": "Wave 52 confirming scenarios",
       "lp_ref": "page-breaking-system-count-forced-break.ly .. part-combine-slur.ly (102 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w52_page_breaking_and_headers",
         "w52_page_labels_and_layout",
@@ -1332,7 +1332,7 @@
       "domain": "Wave 53 confirming scenarios",
       "lp_ref": "part-combine-solo-end.ly .. relative.ly (102 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w53_part_combine_solo",
         "w53_part_combine_text_tuplets",
@@ -1366,7 +1366,7 @@
       "domain": "Wave 54 confirming scenarios",
       "lp_ref": "remove-empty-context-mod.ly .. shape-slurs.ly (102 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w54_remove_empty_staves",
         "w54_remove_layer_repeat_dc",
@@ -1400,7 +1400,7 @@
       "domain": "Wave 55 confirming scenarios",
       "lp_ref": "shift-durations-negative-dots.ly .. spacing-short-notes.ly (102 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w55_shift_durations_and_skylines",
         "w55_staff_sizes_11_to_20",
@@ -1434,7 +1434,7 @@
       "domain": "Wave 56 confirming scenarios",
       "lp_ref": "spacing-space-to-barline.ly .. tablature-glissando.ly (102 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w56_spacing_barline_stems",
         "w56_spacing_strict_grace",
@@ -1468,7 +1468,7 @@
       "domain": "Wave 57 confirming scenarios",
       "lp_ref": "tablature-grace-notes.ly .. tuplet-number-french-kneed-beams.ly (102 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w57_tablature_harmonics_grace",
         "w57_tablature_frets_and_open_strings",
@@ -1502,7 +1502,7 @@
       "domain": "Wave 58 confirming scenarios",
       "lp_ref": "tuplet-number-kneed-beam-even-stem-count.ly .. zero-staff-space.ly (95 verbatim .ly keys)",
       "gould": "n/a (parity sweep)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "w58_tuplet_number_kneed_beam_fit",
         "w58_tuplet_number_outside_staff_slur",
@@ -1535,7 +1535,7 @@
       "domain": "Chamber quartet & per-staff clef switcher",
       "lp_ref": "n/a (Traditional English 4-staff score)",
       "gould": "Ch.1 / Ch.19 (clef overrides & single-page print)",
-      "status": "partial",
+      "status": "covered",
       "tests": [
         "holly_and_ivy"
       ]

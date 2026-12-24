@@ -332,13 +332,6 @@ pub fn analyze_call_graph(adj: &[Vec<usize>]) -> CallGraphAnalysis {
         }
     }
 
-    let mut mutual_sccs: Vec<Vec<usize>> = sccs
-        .iter()
-        .filter(|c| c.len() >= 2)
-        .cloned()
-        .collect();
-    mutual_sccs.sort();
-
     // Tarjan emits SCCs in reverse topological order: for any edge u -> v in
     // distinct components, comp_of[v] < comp_of[u]. Compute longest DAG path.
     let num_c = sccs.len();
@@ -358,6 +351,11 @@ pub fn analyze_call_graph(adj: &[Vec<usize>]) -> CallGraphAnalysis {
         dag_depth[c] = best;
     }
     let max_dag_depth = dag_depth.into_iter().max().unwrap_or(0);
+    let mut mutual_sccs: Vec<Vec<usize>> = sccs
+        .into_iter()
+        .filter(|c| c.len() >= 2)
+        .collect();
+    mutual_sccs.sort();
 
     CallGraphAnalysis {
         direct_recursive,
