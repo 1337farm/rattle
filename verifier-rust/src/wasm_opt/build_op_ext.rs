@@ -1178,7 +1178,6 @@ pub fn analyze_html_build_op(src: &str, label: &str, report: &mut BuildOpReport)
         });
     }
 
-
     // Forward inline <style> blocks to CSS analyzer
     let mut sub_label = String::with_capacity(label.len() + 16);
     let mut spos = 0usize;

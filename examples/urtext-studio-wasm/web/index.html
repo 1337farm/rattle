@@ -3802,6 +3802,88 @@ V2:
         return groups;
       };
 
+      // Hoisted outside PASS 1 measure loop to keep JS loop nesting <= 3
+      const hasVoiceCollision = (evA, evB) => {
+        if (!evA || evA.isRest || !evB || evB.isRest) return false;
+        const h1 = evA.baseDur <= 2;
+        const h2 = evB.baseDur <= 2;
+        for (const n1 of evA.layoutNotes) {
+          for (const n2 of evB.layoutNotes) {
+            const dp = Math.abs(n1.pos - n2.pos);
+            if (dp === 1 || (dp === 0 && (h1 !== h2 || evA.baseDur === 1 || evB.baseDur === 1))) {
+              return true;
+            }
+          }
+        }
+        return false;
+      };
+      const packStaffAccidentals = (evs, col) => {
+        const active = evs.filter(e => e && !e.isRest && e.layoutNotes && e.layoutNotes.length);
+        if (!active.length) return;
+        const sharedLeftEdge = Math.min(...active.map(e => (e.voiceDx || 0) + e.minNoteDx - (e.headHalfW || 0.62)));
+        const accItems = [];
+        for (const e of active) {
+          e.accAnchorOffset = sharedLeftEdge;
+          for (const it of e.layoutNotes) {
+            if (it.drawAcc !== null) accItems.push(it);
+          }
+        }
+        accItems.sort((a, b) => b.pos - a.pos);
+        const accColLastPos = [];
+        for (const it of accItems) {
+          let placed = false;
+          for (let c = 0; c < accColLastPos.length; c++) {
+            if (accColLastPos[c] - it.pos >= 4) {
+              it.accCol = c;
+              accColLastPos[c] = it.pos;
+              placed = true;
+              break;
+            }
+          }
+          if (!placed) {
+            it.accCol = accColLastPos.length;
+            accColLastPos.push(it.pos);
+          }
+        }
+        const accWidth = accColLastPos.length > 0 ? (0.48 + accColLastPos.length * 0.96) : 0;
+        let extraLeft = accWidth;
+        for (const e of active) {
+          let cursor = sharedLeftEdge - accWidth;
+          if (e.articulation === 'arp' || e.articulation === 'arpUp' || e.articulation === 'arpDown') {
+            e.arpOffset = cursor - 0.56;
+            cursor -= 0.98;
+            extraLeft = Math.max(extraLeft, -cursor + sharedLeftEdge);
+          }
+          if (e.layoutGraces && e.layoutGraces.length) {
+            const gStep = 1.28;
+            const gTotal = e.layoutGraces.length * gStep + 0.42;
+            e.graceEndOffset = cursor - 0.52;
+            cursor -= gTotal;
+            extraLeft = Math.max(extraLeft, -cursor + sharedLeftEdge);
+          }
+          if (e.tsChange) {
+            e.tsChangeOffset = cursor - 1.45;
+            cursor -= 1.85;
+            extraLeft = Math.max(extraLeft, -cursor + sharedLeftEdge);
+          }
+          if (e.keyChange && KEY_SIGS[e.keyChange]) {
+            const ks = KEY_SIGS[e.keyChange];
+            const kw = Math.max(1.1, ks.acc * 0.88 + 0.35);
+            e.keyChangeOffset = cursor - kw - 0.15;
+            cursor -= (kw + 0.35);
+            extraLeft = Math.max(extraLeft, -cursor + sharedLeftEdge);
+          }
+          if (e.clefChange) {
+            e.clefChangeOffset = cursor - 2.05;
+            cursor -= 2.35;
+            extraLeft = Math.max(extraLeft, -cursor + sharedLeftEdge);
+          }
+        }
+        if (extraLeft > 0) {
+          col.leftExtent = Math.max(col.leftExtent, -sharedLeftEdge + extraLeft);
+        }
+      };
+
       /* PASS 1: Synchronized Columns, Musical Beaming, Unified Stems & Pure-sp Extents */
       const measureModels = [];
       let totalNotes = 0;
@@ -3975,22 +4057,7 @@ V2:
           col.rightExtent = 0.68;
 
           // Gould polyphonic voice-collision resolution: same-column V1 (stem-up) vs V1b (stem-down)
-          if (col.v1 && !col.v1.isRest && col.v1b && !col.v1b.isRest) {
-            const hollow1 = col.v1.baseDur <= 2;
-            const hollow2 = col.v1b.baseDur <= 2;
-            let hasCollision = false;
-            for (const n1 of col.v1.layoutNotes) {
-              for (const n2 of col.v1b.layoutNotes) {
-                const dp = Math.abs(n1.pos - n2.pos);
-                if (dp === 1 || (dp === 0 && (hollow1 !== hollow2 || col.v1.baseDur === 1 || col.v1b.baseDur === 1))) {
-                  hasCollision = true;
-                  break;
-                }
-              }
-              if (hasCollision) break;
-            }
-            if (hasCollision) col.v1b.voiceDx = 1.12;
-          }
+          if (hasVoiceCollision(col.v1, col.v1b)) col.v1b.voiceDx = 1.12;
 
           const finalizeEv = (ev) => {
             if (!ev) return;
@@ -4036,93 +4103,15 @@ V2:
             col.rightExtent = Math.max(col.rightExtent, rightNote);
           };
 
-          const packStaffAccidentals = (evs) => {
-            const active = evs.filter(e => e && !e.isRest && e.layoutNotes && e.layoutNotes.length);
-            if (!active.length) return;
-            const sharedLeftEdge = Math.min(...active.map(e => (e.voiceDx || 0) + e.minNoteDx - (e.headHalfW || 0.62)));
-            const accItems = [];
-            for (const e of active) {
-              e.accAnchorOffset = sharedLeftEdge;
-              for (const it of e.layoutNotes) {
-                if (it.drawAcc !== null) accItems.push(it);
-              }
-            }
-            accItems.sort((a, b) => b.pos - a.pos);
-            const accColLastPos = [];
-            for (const it of accItems) {
-              let placed = false;
-              for (let c = 0; c < accColLastPos.length; c++) {
-                if (accColLastPos[c] - it.pos >= 4) {
-                  it.accCol = c;
-                  accColLastPos[c] = it.pos;
-                  placed = true;
-                  break;
-                }
-              }
-              if (!placed) {
-                it.accCol = accColLastPos.length;
-                accColLastPos.push(it.pos);
-              }
-            }
-            const accWidth = accColLastPos.length > 0 ? (0.48 + accColLastPos.length * 0.96) : 0;
-            let extraLeft = accWidth;
-            for (const e of active) {
-              let cursor = sharedLeftEdge - accWidth;
-              if (e.articulation === 'arp' || e.articulation === 'arpUp' || e.articulation === 'arpDown') {
-                e.arpOffset = cursor - 0.56;
-                cursor -= 0.98;
-                extraLeft = Math.max(extraLeft, -cursor + sharedLeftEdge);
-              }
-              if (e.layoutGraces && e.layoutGraces.length) {
-                const gStep = 1.28;
-                const gTotal = e.layoutGraces.length * gStep + 0.42;
-                e.graceEndOffset = cursor - 0.52;
-                cursor -= gTotal;
-                extraLeft = Math.max(extraLeft, -cursor + sharedLeftEdge);
-              }
-              if (e.tsChange) {
-                e.tsChangeOffset = cursor - 1.45;
-                cursor -= 1.85;
-                extraLeft = Math.max(extraLeft, -cursor + sharedLeftEdge);
-              }
-              if (e.keyChange && KEY_SIGS[e.keyChange]) {
-                const ks = KEY_SIGS[e.keyChange];
-                const kw = Math.max(1.1, ks.acc * 0.88 + 0.35);
-                e.keyChangeOffset = cursor - kw - 0.15;
-                cursor -= (kw + 0.35);
-                extraLeft = Math.max(extraLeft, -cursor + sharedLeftEdge);
-              }
-              if (e.clefChange) {
-                e.clefChangeOffset = cursor - 2.05;
-                cursor -= 2.35;
-                extraLeft = Math.max(extraLeft, -cursor + sharedLeftEdge);
-              }
-            }
-            if (extraLeft > 0) {
-              col.leftExtent = Math.max(col.leftExtent, -sharedLeftEdge + extraLeft);
-            }
-          };
-
           finalizeEv(col.v1);
           if (score.v1b) finalizeEv(col.v1b);
-          if (col.v2 && !col.v2.isRest && col.v2b && !col.v2b.isRest) {
-            const h1 = col.v2.baseDur <= 2, h2 = col.v2b.baseDur <= 2;
-            let coll2 = false;
-            for (const n1 of col.v2.layoutNotes) {
-              for (const n2 of col.v2b.layoutNotes) {
-                const dp = Math.abs(n1.pos - n2.pos);
-                if (dp === 1 || (dp === 0 && (h1 !== h2 || col.v2.baseDur === 1 || col.v2b.baseDur === 1))) { coll2 = true; break; }
-              }
-              if (coll2) break;
-            }
-            if (coll2) col.v2b.voiceDx = 1.12;
-          }
+          if (hasVoiceCollision(col.v2, col.v2b)) col.v2b.voiceDx = 1.12;
           if (isGrand || isOrch) finalizeEv(col.v2);
           if ((isGrand || isOrch) && score.v2b) finalizeEv(col.v2b);
           if (score.v3) finalizeEv(col.v3);
           if (score.v4) finalizeEv(col.v4);
-          packStaffAccidentals(score.v1b ? [col.v1, col.v1b] : [col.v1]);
-          if (isGrand || isOrch) packStaffAccidentals(score.v2b ? [col.v2, col.v2b] : [col.v2]);
+          packStaffAccidentals(score.v1b ? [col.v1, col.v1b] : [col.v1], col);
+          if (isGrand || isOrch) packStaffAccidentals(score.v2b ? [col.v2, col.v2b] : [col.v2], col);
           if (score.v3) packStaffAccidentals([col.v3]);
           if (score.v4) packStaffAccidentals([col.v4]);
         }
@@ -4229,28 +4218,32 @@ V2:
       const tabSp = 1.38;
       const tabH = 5 * tabSp;
 
+      const updateEvBounds = (ev, bounds) => {
+        const artUpPad = (ev.articulation === 'ferm' || ev.articulation === 'sferm' || ev.articulation === 'lferm' || ev.articulation === 'tr' || ev.articulation === 'mord' || ev.articulation === 'turn') ? 2.4 : 0;
+        const ottUpPad = (ev.ottava === '8va' || ev.ottava === '15ma') ? 2.2 : 0;
+        const rehUpPad = (ev.rehearsal || ev.navMark || ev.exprText) ? 3.4 : 0;
+        const fingUpPad = ev.fingering ? 1.5 : 0;
+        const extraUp = Math.max(artUpPad + ottUpPad + fingUpPad, rehUpPad);
+        for (const n of ev.layoutNotes) {
+          const ny = (8 - n.pos) * 0.5;
+          bounds.minY = Math.min(bounds.minY, ny - (ev.stemDir === -1 ? 3.6 : 0.9) - extraUp);
+          bounds.maxY = Math.max(bounds.maxY, ny + (ev.stemDir === 1 ? 3.6 : 0.9));
+        }
+      };
+
       // Estimate per-system vertical bounds for skyline-driven spacing
       const estStaffBounds = (measures, staffIdx) => {
-        let minY = 0, maxY = staffH;
+        const bounds = { minY: 0, maxY: staffH };
         for (const m of measures) {
           for (const col of m.cols) {
             const list = staffIdx === 0 ? [col.v1, col.v1b] : staffIdx === 1 ? [col.v2, col.v2b] : staffIdx === 2 ? [col.v3] : [col.v4];
             for (const ev of list) {
               if (!ev || ev.isRest) continue;
-              const artUpPad = (ev.articulation === 'ferm' || ev.articulation === 'sferm' || ev.articulation === 'lferm' || ev.articulation === 'tr' || ev.articulation === 'mord' || ev.articulation === 'turn') ? 2.4 : 0;
-              const ottUpPad = (ev.ottava === '8va' || ev.ottava === '15ma') ? 2.2 : 0;
-              const rehUpPad = (ev.rehearsal || ev.navMark || ev.exprText) ? 3.4 : 0;
-              const fingUpPad = ev.fingering ? 1.5 : 0;
-              const extraUp = Math.max(artUpPad + ottUpPad + fingUpPad, rehUpPad);
-              for (const n of ev.layoutNotes) {
-                const ny = (8 - n.pos) * 0.5;
-                minY = Math.min(minY, ny - (ev.stemDir === -1 ? 3.6 : 0.9) - extraUp);
-                maxY = Math.max(maxY, ny + (ev.stemDir === 1 ? 3.6 : 0.9));
-              }
+              updateEvBounds(ev, bounds);
             }
           }
         }
-        return { minY, maxY };
+        return bounds;
       };
 
       systems.forEach((sys, sIdx) => {
@@ -4784,6 +4777,38 @@ V2:
             if (Number.isFinite(x0) && Number.isFinite(x1) && Number.isFinite(y)) arr.push({ x0, x1, y });
           };
 
+          // Hoisted outside sys.measures loop to keep JS loop nesting <= 3
+          const renderSubBeamLevel = (grp, bl, dir, xOutFirst, y0, slope, bt, beamThick, beamGap2, ink, itemX, sysFillBatch, sysG) => {
+            if (!grp.some(x => x.ev.baseDur >= bl.dur)) return;
+            const btOff = -(bl.lv * (beamThick + beamGap2)) * dir;
+            for (let i = 0; i < grp.length; i++) {
+              if (grp[i].ev.baseDur >= bl.dur) {
+                const subDivBreakPrev = bl.dur >= 32 && i > 0 &&
+                  Math.floor((grp[i].col.localBeat + 1e-4) * 2) !== Math.floor((grp[i - 1].col.localBeat + 1e-4) * 2);
+                const subDivBreakNext = bl.dur >= 32 && i + 1 < grp.length &&
+                  Math.floor((grp[i + 1].col.localBeat + 1e-4) * 2) !== Math.floor((grp[i].col.localBeat + 1e-4) * 2);
+                const hasPrev = i > 0 && grp[i - 1].ev.baseDur >= bl.dur && !subDivBreakPrev;
+                const hasNext = i + 1 < grp.length && grp[i + 1].ev.baseDur >= bl.dur && !subDivBreakNext;
+                if (!hasNext && hasPrev) continue;
+                const sxA = itemX(grp[i]) + (dir === -1 ? HEAD_SOLID.xMax : -HEAD_SOLID.xMax);
+                const sxB = hasNext
+                  ? (itemX(grp[i + 1]) + (dir === -1 ? HEAD_SOLID.xMax : -HEAD_SOLID.xMax))
+                  : (sxA + (i === grp.length - 1 || subDivBreakNext ? -0.88 : 0.88));
+                const syA = y0 + slope * (sxA - xOutFirst) + btOff;
+                const syB = y0 + slope * (sxB - xOutFirst) + btOff;
+                if (bl.dur >= 32) {
+                  el('polygon', {
+                    points: `${f3(sxA)},${f3(syA)} ${f3(sxB)},${f3(syB)} ${f3(sxB)},${f3(syB + bt * 0.86)} ${f3(sxA)},${f3(syA + bt * 0.86)}`,
+                    fill: ink,
+                    'data-beam-level': String(bl.dur)
+                  }, sysG);
+                } else {
+                  sysFillBatch.addQuad(sxA, syA, sxB, syB, sxB, syB + bt * 0.86, sxA, syA + bt * 0.86, ink, true);
+                }
+              }
+            }
+          };
+
           let mx = marginX + pre.width;
           const sysBotY = isOrch ? (yStaves[numStaves - 1] + staffH) : isGrand ? (yStaff2 + staffH) : (showTab ? (guitarView === 'both' ? yStaff2 + tabH : yStaff1 + tabH) : yStaff1 + staffH);
           const deferredMarks = [];
@@ -5029,34 +5054,7 @@ V2:
                       // Multi-level secondary/tertiary/quaternary beams (16th, 32nd, 64th) with Gould p.28 beat subdivision
                       const beamLevels = [{ dur: 16, lv: 1 }, { dur: 32, lv: 2 }, { dur: 64, lv: 3 }];
                       for (const bl of beamLevels) {
-                        if (!grp.some(x => x.ev.baseDur >= bl.dur)) continue;
-                        const btOff = -(bl.lv * (beamThick + beamGap2)) * dir;
-                        for (let i = 0; i < grp.length; i++) {
-                          if (grp[i].ev.baseDur >= bl.dur) {
-                            const subDivBreakPrev = bl.dur >= 32 && i > 0 &&
-                              Math.floor((grp[i].col.localBeat + 1e-4) * 2) !== Math.floor((grp[i - 1].col.localBeat + 1e-4) * 2);
-                            const subDivBreakNext = bl.dur >= 32 && i + 1 < grp.length &&
-                              Math.floor((grp[i + 1].col.localBeat + 1e-4) * 2) !== Math.floor((grp[i].col.localBeat + 1e-4) * 2);
-                            const hasPrev = i > 0 && grp[i - 1].ev.baseDur >= bl.dur && !subDivBreakPrev;
-                            const hasNext = i + 1 < grp.length && grp[i + 1].ev.baseDur >= bl.dur && !subDivBreakNext;
-                            if (!hasNext && hasPrev) continue;
-                            const sxA = itemX(grp[i]) + (dir === -1 ? HEAD_SOLID.xMax : -HEAD_SOLID.xMax);
-                            const sxB = hasNext
-                              ? (itemX(grp[i + 1]) + (dir === -1 ? HEAD_SOLID.xMax : -HEAD_SOLID.xMax))
-                              : (sxA + (i === grp.length - 1 || subDivBreakNext ? -0.88 : 0.88));
-                            const syA = y0 + slope * (sxA - xOutFirst) + btOff;
-                            const syB = y0 + slope * (sxB - xOutFirst) + btOff;
-                            if (bl.dur >= 32) {
-                              el('polygon', {
-                                points: `${f3(sxA)},${f3(syA)} ${f3(sxB)},${f3(syB)} ${f3(sxB)},${f3(syB + bt * 0.86)} ${f3(sxA)},${f3(syA + bt * 0.86)}`,
-                                fill: ink,
-                                'data-beam-level': String(bl.dur)
-                              }, sysG);
-                            } else {
-                              sysFillBatch.addQuad(sxA, syA, sxB, syB, sxB, syB + bt * 0.86, sxA, syA + bt * 0.86, ink, true);
-                            }
-                          }
-                        }
+                        renderSubBeamLevel(grp, bl, dir, xOutFirst, y0, slope, bt, beamThick, beamGap2, ink, itemX, sysFillBatch, sysG);
                       }
                     }
                   }

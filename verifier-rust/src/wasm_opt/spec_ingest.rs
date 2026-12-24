@@ -254,6 +254,81 @@ fn strip_trailing_commas(input: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Quotes unquoted JSON5 object keys (identifiers immediately after `{` or `,`
+/// followed by `:`), leaving quoted strings untouched. Zero recursion, zero
+/// per-iteration heap allocations.
+fn quote_json5_keys(input: &str) -> String {
+    let b = input.as_bytes();
+    let n = b.len();
+    let mut out = Vec::with_capacity(n + 64);
+    let mut i = 0usize;
+    let mut in_str = false;
+    let mut expect_key = false;
+
+    while i < n {
+        let c = b[i];
+        if in_str {
+            out.push(c);
+            if c == b'\\' && i + 1 < n {
+                out.push(b[i + 1]);
+                i += 2;
+                continue;
+            }
+            if c == b'"' {
+                in_str = false;
+            }
+            i += 1;
+            continue;
+        }
+        if c == b'"' {
+            in_str = true;
+            expect_key = false;
+            out.push(c);
+            i += 1;
+            continue;
+        }
+        if c == b'{' || c == b',' {
+            expect_key = true;
+            out.push(c);
+            i += 1;
+            continue;
+        }
+        if c == b'}' || c == b'[' || c == b']' {
+            expect_key = false;
+            out.push(c);
+            i += 1;
+            continue;
+        }
+        if expect_key && !c.is_ascii_whitespace() {
+            if c.is_ascii_alphabetic() || c == b'_' || c == b'$' {
+                let start = i;
+                let mut j = i + 1;
+                while j < n && (b[j].is_ascii_alphanumeric() || b[j] == b'_' || b[j] == b'$' || b[j] == b'-') {
+                    j += 1;
+                }
+                let mut k = j;
+                while k < n && b[k].is_ascii_whitespace() {
+                    k += 1;
+                }
+                if k < n && b[k] == b':' {
+                    out.push(b'"');
+                    out.extend_from_slice(&b[start..j]);
+                    out.push(b'"');
+                    out.extend_from_slice(&b[j..k]);
+                    out.push(b':');
+                    i = k + 1;
+                    expect_key = false;
+                    continue;
+                }
+            }
+            expect_key = false;
+        }
+        out.push(c);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 // =============================================================================
 // 1. WebIDL (.idl) Parser
 // =============================================================================
@@ -417,7 +492,8 @@ fn parse_webidl(input: &str) -> Result<Vec<IngestedFact>, String> {
 fn parse_css_json5(input: &str) -> Result<Vec<IngestedFact>, String> {
     let no_comments = strip_c_comments(input, true)
         .map_err(|e| format!("css-json5: {e}"))?;
-    let clean = strip_trailing_commas(&no_comments);
+    let no_commas = strip_trailing_commas(&no_comments);
+    let clean = quote_json5_keys(&no_commas);
     let root = parse_json(&clean).map_err(|e| format!("css-json5: {e}"))?;
 
     let items = match &root {
@@ -452,6 +528,7 @@ fn parse_css_json5(input: &str) -> Result<Vec<IngestedFact>, String> {
         } else if jbool(entry, "compositor_only")
             || jbool(entry, "compositor")
             || jbool(entry, "is_compositable")
+            || jbool(entry, "compositable")
             || explicit_cost == Some("compositor_thread")
         {
             "compositor_thread"
@@ -644,10 +721,45 @@ pub fn render_facts_json(facts: &[IngestedFact]) -> String {
     out
 }
 
+fn expand_pdl_includes(path: &Path, raw: &str) -> Result<String, String> {
+    let Some(base) = path.parent() else {
+        return Ok(raw.to_owned());
+    };
+    if !raw.lines().any(|l| l.trim_start().starts_with("include ")) {
+        return Ok(raw.to_owned());
+    }
+    let mut out = String::with_capacity(raw.len() + 4096);
+    for line in raw.lines() {
+        let t = line.trim();
+        if let Some(rel) = t.strip_prefix("include ") {
+            let rel_clean = rel.trim();
+            if rel_clean.contains("..") || rel_clean.starts_with('/') {
+                return Err(format!("pdl: refusing unsafe include path `{rel_clean}`"));
+            }
+            let inc_path = base.join(rel_clean);
+            if inc_path.is_file() {
+                let inc_txt = fs::read_to_string(&inc_path)
+                    .map_err(|e| format!("read pdl include {}: {e}", inc_path.display()))?;
+                out.push_str(&inc_txt);
+                out.push('\n');
+                continue;
+            }
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    Ok(out)
+}
+
 pub fn ingest_spec_file(kind: SpecKind, path: &Path) -> Result<(usize, String), String> {
     let txt = fs::read_to_string(path)
         .map_err(|e| format!("read {}: {e}", path.display()))?;
-    let facts = ingest_spec(kind, &txt)?;
+    let expanded = if kind == SpecKind::Pdl {
+        expand_pdl_includes(path, &txt)?
+    } else {
+        txt
+    };
+    let facts = ingest_spec(kind, &expanded)?;
     let count = facts.len();
     Ok((count, render_facts_json(&facts)))
 }

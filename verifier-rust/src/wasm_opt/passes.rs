@@ -211,12 +211,10 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
         if i + 1 < n {
             if matches!((&insns[i], &insns[i + 1]), (Insn::Simple(0x45), Insn::Block(0x04, _))) {
                 if let Some((Some(else_pos), end_pos)) = find_if_bounds(insns, i + 1) {
-                    out.extend_from_slice(&insns[(else_pos + 1)..end_pos]);
-                    // Insert header right before the arm we just copied
-                    let hdr_pos = out.len() - (end_pos - (else_pos + 1));
                     if let Insn::Block(0x04, v) = &mut insns[i + 1] {
-                        out.insert(hdr_pos, Insn::Block(0x04, std::mem::take(v)));
+                        out.push(Insn::Block(0x04, std::mem::take(v)));
                     }
+                    out.extend_from_slice(&insns[(else_pos + 1)..end_pos]);
                     out.push(Insn::Simple(0x05));
                     out.extend_from_slice(&insns[(i + 2)..else_pos]);
                     out.push(Insn::Simple(0x0B));
@@ -240,8 +238,7 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
                 _ => None,
             };
             if let Some(c) = const_if {
-                {
-                    if let Some((else_pos, end_pos)) = find_if_bounds(insns, i + 1) {
+                if let Some((else_pos, end_pos)) = find_if_bounds(insns, i + 1) {
                         let (arm_s, arm_e) = if c != 0 {
                             match else_pos {
                                 Some(ep) => (i + 2, ep),
@@ -254,11 +251,10 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
                             }
                         };
                         if arm_targets_enclosing_if(&insns[arm_s..arm_e]) {
-                            let hdr_pos = out.len();
-                            out.extend_from_slice(&insns[arm_s..arm_e]);
                             if let Insn::Block(0x04, v) = &mut insns[i + 1] {
-                                out.insert(hdr_pos, Insn::Block(0x02, std::mem::take(v)));
+                                out.push(Insn::Block(0x02, std::mem::take(v)));
                             }
+                            out.extend_from_slice(&insns[arm_s..arm_e]);
                             out.push(Insn::Simple(0x0B));
                         } else {
                             push_unwrapped_arm(&mut insns[arm_s..arm_e], &mut out);
@@ -267,7 +263,6 @@ pub(super) fn bytecode_rewrite_pass(insns: &mut Vec<Insn>, memarg_fold_nowrap: b
                         changed = true;
                         i = end_pos + 1;
                         continue;
-                    }
                 }
             }
         }
