@@ -4182,3 +4182,22 @@ fn test_node_sync_io_remediation_and_cloned_non_copy_guard() {
     assert_eq!(edits.len(), 1, "expected only u32 cloned_to_copied, got: {:?}", edits.iter().map(|e| e.line).collect::<Vec<_>>());
     assert_eq!(edits[0].line, 3);
 }
+
+#[test]
+fn test_shader_barrier_uniformity_ignores_top_level_uniform_barrier() {
+    use super::fix_plan::scan_shader_fix_plan_source;
+
+    let wgsl = concat!(
+        "@compute @workgroup_size(8, 8)\n",
+        "fn cs() {\n",
+        "    if (cond) {\n",
+        "        workgroupBarrier();\n",
+        "    }\n",
+        "    workgroupBarrier();\n",
+        "}\n",
+    );
+    let mut edits = Vec::new();
+    scan_shader_fix_plan_source(wgsl, "cs.wgsl", &mut edits);
+    assert_eq!(edits.len(), 1, "expected only divergent barrier inside if, got: {:?}", edits.iter().map(|e| e.line).collect::<Vec<_>>());
+    assert_eq!(edits[0].line, 4);
+}

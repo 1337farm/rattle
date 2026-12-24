@@ -622,7 +622,7 @@ fn visit_project_path(root: &Path, out: &mut StaticProjectWorkOp) -> Result<(), 
     while let Some(path) = stack.pop() {
         if path.is_dir() {
             let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-            if matches!(name, ".git" | "node_modules" | "target" | "__pycache__" | ".venv") {
+            if matches!(name, ".git" | ".agents" | "node_modules" | "target" | "__pycache__" | ".venv") {
                 continue;
             }
             entries.clear();

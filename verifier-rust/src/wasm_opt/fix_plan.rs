@@ -66,7 +66,7 @@ pub struct FixPlanReport {
 fn should_skip_dir(name: &str) -> bool {
     matches!(
         name,
-        ".git" | "target" | "node_modules" | "dist" | "build" | "__pycache__" | ".next"
+        ".git" | ".agents" | "target" | "node_modules" | "dist" | "build" | "__pycache__" | ".next"
     )
 }
 
@@ -775,11 +775,34 @@ pub fn scan_css_fix_plan_source(src: &str, file_label: &str, edits: &mut Vec<Fix
     }
 }
 
+fn is_shader_control_header(before_brace: &str) -> bool {
+    let b = before_brace.as_bytes();
+    const HEADERS: &[&[u8]] = &[b"if", b"else", b"for", b"while", b"loop", b"switch"];
+    let mut i = 0usize;
+    while i < b.len() {
+        if !b[i].is_ascii_alphabetic() && b[i] != b'_' {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
+            i += 1;
+        }
+        let word = &b[start..i];
+        if HEADERS.contains(&word) {
+            return true;
+        }
+    }
+    false
+}
+
 pub fn scan_shader_fix_plan_source(src: &str, file_label: &str, edits: &mut Vec<FixEdit>) {
     let masked = mask_non_code_keep_newlines(src, false);
     let mb = masked.as_bytes();
     let mut byte_off = 0usize;
     let mut idx = 0usize;
+    let mut ctrl_stack: Vec<bool> = Vec::new();
+    let mut ctrl_depth = 0usize;
     while byte_off < mb.len() {
         let (line_end, next_start) = next_line_span(mb, byte_off);
         let mline = &masked[byte_off..line_end];
@@ -795,7 +818,27 @@ pub fn scan_shader_fix_plan_source(src: &str, file_label: &str, edits: &mut Vec<
                 edits,
             );
         }
-        if t.contains("workgroupBarrier()") || t.contains("storageBarrier()") {
+        let mut line_in_ctrl = ctrl_depth > 0;
+        let mut seg_start = 0usize;
+        for (bi, &ch) in mline.as_bytes().iter().enumerate() {
+            if ch == b'{' {
+                let is_ctrl = is_shader_control_header(&mline[seg_start..bi]);
+                ctrl_stack.push(is_ctrl);
+                if is_ctrl {
+                    ctrl_depth += 1;
+                    line_in_ctrl = true;
+                }
+                seg_start = bi + 1;
+            } else if ch == b'}' {
+                if let Some(was_ctrl) = ctrl_stack.pop() {
+                    if was_ctrl && ctrl_depth > 0 {
+                        ctrl_depth -= 1;
+                    }
+                }
+                seg_start = bi + 1;
+            }
+        }
+        if line_in_ctrl && (t.contains("workgroupBarrier()") || t.contains("storageBarrier()")) {
             push_line_edit(
                 src, file_label, line_no, byte_off, byte_off + line_len,
                 "shader_barrier_uniformity", FixConfidence::ReviewPatch, false, "",

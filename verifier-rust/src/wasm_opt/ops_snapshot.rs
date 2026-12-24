@@ -93,7 +93,7 @@ fn fnv1a64_hex(bytes: &[u8]) -> String {
 fn should_skip_dir(name: &str) -> bool {
     matches!(
         name,
-        ".git" | "target" | "node_modules" | "dist" | "build" | "__pycache__" | ".next"
+        ".git" | ".agents" | "target" | "node_modules" | "dist" | "build" | "__pycache__" | ".next"
     )
 }
 
