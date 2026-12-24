@@ -790,28 +790,6 @@ pub fn analyze_rattle_build_op(src: &str, label: &str, report: &mut BuildOpRepor
 // =============================================================================
 
 
-fn count_hot_rust_allocs(lbody: &str) -> u64 {
-    const PATS: &[&str] = &["Vec::new", "String::from", ".to_string(", ".clone(", "format!(", "Box::new"];
-    let mut hits = 0u64;
-    for &pat in PATS {
-        let mut found = false;
-        for line in lbody.lines() {
-            let t = line.trim();
-            if t.starts_with("return Err(") || t.starts_with("Err(") {
-                continue;
-            }
-            if t.contains(pat) {
-                found = true;
-                break;
-            }
-        }
-        if found {
-            hits += 1;
-        }
-    }
-    hits
-}
-
 pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
     report.summary.python_files += 1;
     let mut funcs: Vec<(&str, usize, usize, usize)> = Vec::new(); // (name, indent, start_line, end_line)
