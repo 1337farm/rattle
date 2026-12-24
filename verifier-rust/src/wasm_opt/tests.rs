@@ -3058,6 +3058,9 @@ fn regression_fdiv_const_local_exact_pow2_full_module_default_mode() {
     let after_prof = profile_wasm_bytes(&out).expect("after profile");
     assert_eq!(after_prof.f32_div_ops, 0);
     assert_eq!(after_prof.f32_div_const_local_sites, 0);
+}
+
+#[test]
 fn test_count_hot_rust_allocs_skips_inline_map_err_and_ok_or_else() {
     use super::build_op::BuildOpReport;
     use super::build_op_ext::analyze_rust_build_op;
