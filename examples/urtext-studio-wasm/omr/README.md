@@ -1,4 +1,4 @@
-# Urtext Studio Optical Music Recognition (OMR) v8
+# Urtext Studio Optical Music Recognition (OMR) v10
 
 Command-line pipeline converting sheet music images (PDF rasterizations, scans, smartphone camera photos, and handwritten drafts) into editable **Urtext Studio DSL**, structured JSON reports, and color-coded visual QA overlays.
 
@@ -43,6 +43,9 @@ python3 omr_pipeline.py input.png \
 - **v11:** Curvature- and stroke-thickness-gated slur/tie arc masking (`_detect_and_mask_slurs`, preserving thick straight/slanted beams) and relational in-measure accidental tracking (`apply_measure_accidentals`, propagating `#`/`b`/natural within each measure and resetting at barlines).
 - **v12:** Conservative pixel-level local accidental detector (`_detect_local_accidental` / `annotate_local_accidentals`) recognizing `#`/`b`/natural directly left of noteheads (feeding `apply_measure_accidentals`), plus the batch score benchmark CLI (`omr/benchmark_omr.py`) reporting per-score Tier-1/Tier-2 escalation rates.
 - **Planned next phases:** Natural/courtesy accidental tracking inside measures, flag/tuplet/tie/slur recognition, and a quantized neural-OMR model (ONNX/WASM) for dense engraved scores and cursive handwritten notation.
+- **v10 (upstream + consensus):** Slanted beam kernels (`-18°`, `-9°`, `0°`, `+9°`, `+18°`), `_remove_ledger_lines`, `triage_uncertain_elements`, `BENCHMARK_SETS.md`, plus v9 remediation (`repeat_both`, `filter_system_barlines` dedup+propagation, `apply_key_signature` natural guard, in-measure accidentals, unbeamed flags, whole/half rests, relational ties `~`).
+- **v11 (upstream):** Curvature- and stroke-thickness-gated slur/tie arc masking (`_detect_and_mask_slurs`) and relational in-measure accidental tracking (`apply_measure_accidentals`).
+- **Planned next phases:** See `ROADMAP_V13_V20.md`.
 
 ## Regression Test
 

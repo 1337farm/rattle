@@ -502,6 +502,108 @@ def main() -> int:
     else:
         failed += 1
         print(f"  [FAIL] v10_ledger_slanted_beams_and_triage: ledger={_ledger_ok} slant_boxes={len(_sb_boxes)} triage={_tr}")
+    # 18. v10: apply_key_signature natural guard ('Fn4' not 'F#n4')
+    _nat_ok = (
+        _op.apply_key_signature("Fn4", "D") == "Fn4"
+        and _op.apply_key_signature("F4", "D") == "F#4"
+        and _op.apply_key_signature("Bb3", "F") == "Bb3"
+    )
+    if _nat_ok:
+        passed += 1
+        print("  [PASS] v10_apply_key_signature_natural_guard")
+    else:
+        failed += 1
+        print("  [FAIL] v10_apply_key_signature_natural_guard")
+
+    # 19. v10: in-measure accidental propagation (octave-scoped) & barline reset
+    _acc_notes = [
+        _op.DetectedNote(0, 0, 40, 30, "F#4", "4", True, True, 0.9, 0, accidental="n", raw_diatonic_pitch="F4"),
+        _op.DetectedNote(0, 0, 80, 30, "F#4", "4", True, True, 0.9, 0, accidental=None, raw_diatonic_pitch="F4"),
+        _op.DetectedNote(0, 0, 120, 10, "F#5", "4", True, True, 0.9, 7, accidental=None, raw_diatonic_pitch="F5"),
+        _op.DetectedNote(0, 1, 200, 30, "F#4", "4", True, True, 0.9, 0, accidental=None, raw_diatonic_pitch="F4"),
+    ]
+    _op.resolve_measure_accidentals(_acc_notes, "D")
+    _acc_pitches = [n.pitch for n in _acc_notes]
+    if _acc_pitches == ["Fn4", "F4", "F#5", "F#4"]:
+        passed += 1
+        print(f"  [PASS] v10_measure_accidental_propagation_and_reset: {_acc_pitches}")
+    else:
+        failed += 1
+        print(f"  [FAIL] v10_measure_accidental_propagation_and_reset: {_acc_pitches}")
+
+    # 20. v10: unbeamed flag detection (0, 1, 2 right-side flags on up-stem)
+    _fl_img0 = _np.zeros((100, 100), dtype=_np.uint8)
+    _fl_img0[20:60, 40:42] = 255
+    _fl_img1 = _fl_img0.copy()
+    _fl_img1[22:25, 42:52] = 255
+    _fl_img2 = _fl_img1.copy()
+    _fl_img2[30:33, 42:52] = 255
+    _f0 = _op._count_stem_flags(_fl_img0, 40, 20, 60, "up", 10.0, mode="engraved")
+    _f1 = _op._count_stem_flags(_fl_img1, 40, 20, 60, "up", 10.0, mode="engraved")
+    _f2 = _op._count_stem_flags(_fl_img2, 40, 20, 60, "up", 10.0, mode="engraved")
+    if (_f0, _f1, _f2) == (0, 1, 2):
+        passed += 1
+        print(f"  [PASS] v10_unbeamed_flag_detection: {(_f0, _f1, _f2)}")
+    else:
+        failed += 1
+        print(f"  [FAIL] v10_unbeamed_flag_detection: {(_f0, _f1, _f2)}")
+
+    # 21. v10: whole/half rest recognition with exclusivity guard
+    _br_img = _np.zeros((120, 400), dtype=_np.uint8)
+    _br_st = _op.StaffInfo(index=0, y_lines=[30, 42, 54, 66, 78], staff_space=12.0, x_start=10, x_end=390, barlines_x=[180, 300])
+    _br_img[43:48, 110:124] = 255
+    _br_img[48:53, 240:254] = 255
+    _br_img[43:48, 330:344] = 255
+    _br_ex = [
+        _op.DetectedNote(0, 1, 205, 66, "C4", "4", True, True, 0.9, 0),
+        _op.DetectedNote(0, 2, 315, 66, "C4", "4", True, True, 0.9, 0),
+    ]
+    _br_found = _op.detect_bar_rests(_br_img, [_br_st], _br_ex, "engraved", time_sig_x=40.0)
+    _br_pairs = sorted((r.measure_index, r.duration) for r in _br_found)
+    if _br_pairs == [(0, "1"), (1, "2")]:
+        passed += 1
+        print(f"  [PASS] v10_whole_half_rest_exclusivity: {_br_pairs}")
+    else:
+        failed += 1
+        print(f"  [FAIL] v10_whole_half_rest_exclusivity: {_br_pairs}")
+
+    # 22. v10: tie detection across barline + slur rejection on different pitches
+    _tie_img = _np.zeros((100, 300), dtype=_np.uint8)
+    _tie_st = _op.StaffInfo(index=0, y_lines=[20, 30, 40, 50, 60], staff_space=10.0, x_start=0, x_end=299, barlines_x=[120])
+    for _px in range(72, 169):
+        _t = (_px - 120) / 48.0
+        _py = int(round(58 - 6 * (_t * _t)))
+        _tie_img[_py : _py + 2, _px] = 255
+    _t_same = [
+        _op.DetectedNote(0, 0, 70, 40, "D4", "4", True, True, 0.9, 0, raw_diatonic_pitch="D4"),
+        _op.DetectedNote(0, 1, 170, 40, "D4", "4", True, True, 0.9, 0, raw_diatonic_pitch="D4"),
+    ]
+    _ties = _op.detect_ties(_tie_img, [_tie_st], _t_same, "engraved")
+    _t_diff = [
+        _op.DetectedNote(0, 0, 70, 40, "D4", "4", True, True, 0.9, 0, raw_diatonic_pitch="D4"),
+        _op.DetectedNote(0, 1, 170, 40, "F#4", "4", True, True, 0.9, 2, raw_diatonic_pitch="F4"),
+    ]
+    _slurs_rej = _op.detect_ties(_tie_img, [_tie_st], _t_diff, "engraved")
+    _t_dsl = _op.emit_dsl("TieTest", "treble", [_tie_st], _t_same, "engraved")
+    if len(_ties) == 1 and _t_same[0].tie_out and len(_slurs_rej) == 0 and "D4:4~ |" in _t_dsl and "x=" not in _t_dsl:
+        passed += 1
+        print(f"  [PASS] v10_tie_vs_slur_cross_barline: ties={len(_ties)} slurs_rej={len(_slurs_rej)}")
+    else:
+        failed += 1
+        print(f"  [FAIL] v10_tie_vs_slur_cross_barline: ties={_ties} slurs={_slurs_rej} dsl={_t_dsl!r}")
+
+    # 23. v10: filter_system_barlines dedup + missing consensus propagation + invalid dynamic guard
+    _f0 = _op.StaffInfo(index=0, y_lines=[10, 20, 30, 40, 50], staff_space=10.0, x_start=0, x_end=300, barlines_x=[100, 104, 200, 290], barline_types=["single", "single", "single", "repeat_end"])
+    _f1 = _op.StaffInfo(index=1, y_lines=[80, 90, 100, 110, 120], staff_space=10.0, x_start=0, x_end=300, barlines_x=[101, 289], barline_types=["single", "single"])
+    _f2 = _op.StaffInfo(index=2, y_lines=[150, 160, 170, 180, 190], staff_space=10.0, x_start=0, x_end=300, barlines_x=[99, 199, 291], barline_types=["single", "single", "repeat_end"])
+    _op.filter_system_barlines([_f0, _f1, _f2], [[0, 1, 2]])
+    _inv_dyn_dsl = _op.emit_dsl("Guard", "treble", [_dyn_st], _dyn_notes, "engraved", dynamics=[{"staff_index": 0, "measure_index": 0, "note_index_in_measure": 0, "mark": "xyz"}])
+    if len(_f0.barlines_x) == 3 and len(_f1.barlines_x) == 3 and _f1.barline_types[-1] == "repeat_end" and "@xyz" not in _inv_dyn_dsl:
+        passed += 1
+        print(f"  [PASS] v10_barline_dedup_prop_and_dyn_guard: f0={_f0.barlines_x} f1={_f1.barlines_x}")
+    else:
+        failed += 1
+        print(f"  [FAIL] v10_barline_dedup_prop_and_dyn_guard: f0={_f0.barlines_x} f1={_f1.barlines_x}/{_f1.barline_types}")
 
     # 11. OMR v11 checks: _detect_and_mask_slurs masks thin arc & preserves thick beam; apply_measure_accidentals propagates & resets at barlines
     _sl_img = _np.zeros((140, 180), dtype=_np.uint8)

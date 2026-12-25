@@ -3,7 +3,7 @@
 # Source: https://github.com/1337farm/licensing
 # Copyright (c) 2026 Daniel White
 """
-Urtext Studio Optical Music Recognition (OMR) v1 Pipeline.
+Urtext Studio Optical Music Recognition (OMR) v10 Pipeline.
 
 Supports three distinct input profiles:
   - engraved    : Crisp PDF rasterizations / digital sheet music exports
@@ -85,6 +85,9 @@ class DetectedNote:
     diatonic_offset: int   # half-spaces above bottom staff line
     dotted: bool = False
     beamed: bool = False
+    accidental: Optional[str] = None      # '#', 'b', 'n', or None
+    raw_diatonic_pitch: str = ""          # pre-key/accidental pitch e.g. 'F3'
+    tie_out: bool = False                 # tied to next same-pitch note (~)
 
 
 def _estimate_skew_angle(binary_inv: np.ndarray, max_deg: float = 8.0, step_deg: float = 0.25) -> float:
@@ -394,17 +397,26 @@ def detect_barlines(no_staff: np.ndarray, staves: List[StaffInfo]) -> None:
             if i + 1 < len(raw_bars):
                 nx, nw = raw_bars[i + 1]
                 dx = nx - bx
+                thick_min = max(3, int(round(sp * 0.38)))
                 if 0.20 * sp <= dx <= 1.15 * sp:
-                    if nw >= max(4, int(sp * 0.35)) or nw >= bw * 1.7:
-                        if _has_repeat_dots(no_staff, st, bx - int(1.3 * sp), bx - int(0.12 * sp)):
+                    if nw >= thick_min or nw >= bw * 1.7:
+                        has_l = _has_repeat_dots(no_staff, st, bx - int(1.3 * sp), bx - int(0.12 * sp))
+                        has_r = _has_repeat_dots(no_staff, st, nx + int(0.12 * sp), nx + int(1.3 * sp))
+                        if has_l and has_r:
+                            btypes.append("repeat_both")
+                        elif has_l:
                             btypes.append("repeat_end")
                         else:
                             btypes.append("final")
                         bars.append(bx)
                         i += 2
                         continue
-                    elif bw >= max(4, int(sp * 0.35)) or bw >= nw * 1.7:
-                        if _has_repeat_dots(no_staff, st, nx + int(0.12 * sp), nx + int(1.3 * sp)):
+                    elif bw >= thick_min or bw >= nw * 1.7:
+                        has_l = _has_repeat_dots(no_staff, st, bx - int(1.3 * sp), bx - int(0.12 * sp))
+                        has_r = _has_repeat_dots(no_staff, st, nx + int(0.12 * sp), nx + int(1.3 * sp))
+                        if has_l and has_r:
+                            btypes.append("repeat_both")
+                        elif has_r:
                             btypes.append("repeat_start")
                         else:
                             btypes.append("double")
@@ -416,14 +428,15 @@ def detect_barlines(no_staff: np.ndarray, staves: List[StaffInfo]) -> None:
                         bars.append(bx)
                         i += 2
                         continue
-            # Absorb orphaned outer thick bar right after a repeat_end / final double bar
-            if btypes and btypes[-1] in ("repeat_end", "final") and (bx - bars[-1]) <= 2.2 * sp and bw >= max(4, int(sp * 0.35)):
+            # Absorb orphaned outer thick bar right after a repeat_end / repeat_both / final double bar
+            if btypes and btypes[-1] in ("repeat_end", "repeat_both", "final") and (bx - bars[-1]) <= 2.2 * sp and bw >= max(3, int(round(sp * 0.38))):
                 i += 1
                 continue
             bars.append(bx)
             btypes.append("single")
             i += 1
-        opening_cutoff = st.x_start + max(4, int(round(sp * 0.35)))
+        opening_x = _find_staff_opening_x(no_staff, st)
+        opening_cutoff = (opening_x + max(2, int(round(sp * 0.25)))) if opening_x > st.x_start else (st.x_start + max(4, int(round(sp * 0.35))))
         if bars:
             filtered = [(bx, bt) for bx, bt in zip(bars, btypes) if bx > opening_cutoff]
             bars = [b[0] for b in filtered]
@@ -456,7 +469,7 @@ def apply_key_signature(pitch: str, key_sig: str) -> str:
     """Apply key-signature sharp/flat alteration to a natural diatonic pitch (e.g. 'F3' -> 'F#3')."""
     if not key_sig or key_sig not in _KEY_SIG_ALTERATIONS:
         return pitch
-    if len(pitch) < 2 or pitch[1] in ("#", "b"):
+    if len(pitch) < 2 or pitch[1] in ("#", "b", "n"):
         return pitch
     alt = _KEY_SIG_ALTERATIONS[key_sig].get(pitch[0], "")
     return f"{pitch[0]}{alt}{pitch[1:]}" if alt else pitch
@@ -664,7 +677,78 @@ def _count_intersecting_beams(
     return min(3, hits)
 
 
-def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode: str, key_sig: str = "", per_staff_clefs: Optional[List[str]] = None, time_sig_x: Optional[float] = None) -> List[DetectedNote]:
+def _count_stem_flags(
+    no_staff: np.ndarray,
+    stem_x: int,
+    stem_y0: int,
+    stem_y1: int,
+    stem_dir: str,
+    sp: float,
+    beams_mask: Optional[np.ndarray] = None,
+    mode: str = "engraved",
+) -> int:
+    """Count unbeamed right-side flags (1=8th, 2=16th) on an isolated stemmed notehead."""
+    h, w = no_staff.shape
+    x0 = stem_x + max(1, int(round(0.08 * sp)))
+    x1 = min(w, stem_x + int(round(1.15 * sp)))
+    if stem_dir == "up":
+        y0 = max(0, stem_y0 - int(round(0.15 * sp)))
+        y1 = min(h, stem_y0 + int(round(2.15 * sp)))
+    else:
+        y0 = max(0, stem_y1 - int(round(2.15 * sp)))
+        y1 = min(h, stem_y1 + int(round(0.15 * sp)))
+    if x1 <= x0 + 2 or y1 <= y0 + 2:
+        return 0
+    patch = no_staff[y0:y1, x0:x1].copy()
+    if beams_mask is not None and beams_mask.shape == no_staff.shape:
+        patch[beams_mask[y0:y1, x0:x1] > 0] = 0
+    if int(np.sum(patch > 0)) < max(4, int(round(sp * 0.45))):
+        return 0
+
+    def _count_runs(col_idx: int) -> int:
+        if col_idx < 0 or col_idx >= patch.shape[1]:
+            return 0
+        col = patch[:, col_idx] > 0
+        runs = 0
+        in_run = False
+        run_len = 0
+        gap_len = 999
+        min_run = max(1, int(round(0.10 * sp)))
+        min_gap = max(2, int(round(0.20 * sp)))
+        for val in col:
+            if val:
+                if not in_run and gap_len >= min_gap:
+                    in_run = True
+                    run_len = 1
+                else:
+                    run_len += 1
+                    in_run = True
+                gap_len = 0
+            else:
+                if in_run:
+                    if run_len >= min_run:
+                        runs += 1
+                    in_run = False
+                    run_len = 0
+                gap_len += 1
+        if in_run and run_len >= min_run:
+            runs += 1
+        return min(runs, 2)
+
+    pa = int(round(0.45 * sp)) - (x0 - stem_x)
+    pb = int(round(0.65 * sp)) - (x0 - stem_x)
+    ca = _count_runs(pa)
+    cb = _count_runs(pb)
+    if mode == "engraved":
+        return ca if (ca == cb and ca in (1, 2)) else 0
+    if ca == cb and ca in (1, 2):
+        return ca
+    if ca in (1, 2) and cb == 0 and int(np.sum(patch > 0)) >= max(6, int(round(sp * sp * 0.06))):
+        return ca
+    return 0
+
+
+def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode: str, key_sig: str = "", per_staff_clefs: Optional[List[str]] = None, time_sig_x: Optional[float] = None, system0_indices: Optional[set] = None) -> List[DetectedNote]:
     """
     Detect noteheads & durations on each staff using connected components +
     morphological opening (to isolate elliptical noteheads from stems).
@@ -685,9 +769,10 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
         roi = no_staff[y_lo:y_hi, x_lo:x_hi]
         beam_boxes, beams_mask = _detect_beam_boxes(no_staff, st)
         opening_x = _find_staff_opening_x(no_staff, st)
+        in_sys0 = (st.index in system0_indices) if system0_indices is not None else (st.index == 0)
         min_note_x = max(
             opening_x + sp * (4.0 if st.index > 0 else 5.2),
-            (time_sig_x + sp * 0.65) if (st.index == 0 and time_sig_x is not None) else 0.0,
+            (time_sig_x + sp * 0.65) if (in_sys0 and time_sig_x is not None) else 0.0,
         )
 
         # Open with elliptical kernel to detach stems from filled noteheads
@@ -750,9 +835,19 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
                 if (filled and has_stem)
                 else 0
             )
+            n_flags = (
+                _count_stem_flags(no_staff, stem_x, stem_y0, stem_y1, stem_dir, sp, beams_mask=beams_mask, mode=mode)
+                if (filled and has_stem and n_beams == 0)
+                else 0
+            )
             beamed = n_beams > 0
             if filled:
-                duration = "32" if n_beams >= 3 else ("16" if n_beams == 2 else ("8" if n_beams == 1 else "4"))
+                if n_beams > 0:
+                    duration = "32" if n_beams >= 3 else ("16" if n_beams == 2 else "8")
+                elif n_flags > 0:
+                    duration = "16" if n_flags >= 2 else "8"
+                else:
+                    duration = "4"
             else:
                 duration = "2" if has_stem else "1"
             dotted = _has_augmentation_dot(no_staff, cx, cy, sp)
@@ -764,7 +859,8 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
             exact_offset = (st.y_lines[-1] - cy) / max(1e-6, half_sp)
             diatonic_offset = int(round(exact_offset))
             snap_err = abs(exact_offset - diatonic_offset)
-            pitch = apply_key_signature(step_to_pitch(bottom_step + diatonic_offset), key_sig)
+            raw_dp = step_to_pitch(bottom_step + diatonic_offset)
+            pitch = apply_key_signature(raw_dp, key_sig)
 
             # Determine measure index from barlines
             m_idx = 0
@@ -796,6 +892,7 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
                     diatonic_offset=diatonic_offset,
                     dotted=dotted,
                     beamed=beamed,
+                    raw_diatonic_pitch=raw_dp,
                 )
             )
 
@@ -1040,11 +1137,12 @@ def detect_time_signature(
     y1 = min(h, int(round(st.y_lines[-1] + 0.15 * sp)))
     opening_x = _find_staff_opening_x(no_staff, st)
     x0 = max(0, int(round(opening_x + 3.2 * sp)))
-    x1 = min(w, int(round(opening_x + 9.2 * sp)))
+    first_bar = st.barlines_x[0] if st.barlines_x else w
+    x1 = min(w, int(round(min(first_bar - 0.5 * sp, opening_x + 12.5 * sp))))
     if x1 <= x0 or y1 <= y0:
         return "4/4", None
 
-    # Locate the rightmost tall stacked-digit column cluster before measure 1 content
+    # Locate tall stacked-digit column clusters before measure 1 content
     band = no_staff[y0:y1, x0:x1]
     col_sum = np.sum(band > 0, axis=0)
     active = col_sum > max(2, int(sp * 0.25))
@@ -1063,30 +1161,32 @@ def detect_time_signature(
                 cands.append((x0 + s, x0 + e, top_ink + bot_ink))
     if not cands:
         return "4/4", None
-    # The time signature is the rightmost stacked-digit glyph in the preamble
-    tx0, tx1, _ = cands[-1]
     pad_x = max(2, int(sp * 0.15))
-    px0, px1 = max(0, tx0 - pad_x), min(w, tx1 + pad_x)
     ym_bot = min(y1 - 1, int(round(st.y_lines[2] + 0.15 * sp)))
-    top_ns = no_staff[y0:y_mid, px0:px1]
-    bot_ns = no_staff[ym_bot:y1, px0:px1]
-    num = _ocr_single_digit(top_ns)
-    den = _ocr_single_digit(bot_ns)
-    meter = f"{num}/{den}"
-    if meter not in _VALID_METERS and bin_inv is not None:
-        # On camera photos remove_staves can cut the top arch of '3'; retry OCR on intact bin_inv
-        top_bi = bin_inv[y0:y_mid, px0:px1]
-        bot_bi = bin_inv[ym_bot:y1, px0:px1]
-        num_bi = _ocr_single_digit(top_bi)
-        den_bi = _ocr_single_digit(bot_bi)
-        for cand in (f"{num_bi}/{den_bi}", f"{num_bi}/{den}", f"{num}/{den_bi}"):
-            if cand in _VALID_METERS:
-                return cand, 0.5 * (tx0 + tx1)
-    if meter in _VALID_METERS:
-        return meter, 0.5 * (tx0 + tx1)
+    last_meter = ""
+    last_cx = 0.5 * (cands[-1][0] + cands[-1][1])
+    for tx0, tx1, _ in cands:
+        px0, px1 = max(0, tx0 - pad_x), min(w, tx1 + pad_x)
+        top_ns = no_staff[y0:y_mid, px0:px1]
+        bot_ns = no_staff[ym_bot:y1, px0:px1]
+        num = _ocr_single_digit(top_ns)
+        den = _ocr_single_digit(bot_ns)
+        meter = f"{num}/{den}"
+        last_meter = meter
+        last_cx = 0.5 * (tx0 + tx1)
+        if meter in _VALID_METERS:
+            return meter, last_cx
+        if bin_inv is not None:
+            top_bi = bin_inv[y0:y_mid, px0:px1]
+            bot_bi = bin_inv[ym_bot:y1, px0:px1]
+            num_bi = _ocr_single_digit(top_bi)
+            den_bi = _ocr_single_digit(bot_bi)
+            for cand in (f"{num_bi}/{den_bi}", f"{num_bi}/{den}", f"{num}/{den_bi}"):
+                if cand in _VALID_METERS:
+                    return cand, last_cx
     if warnings is not None:
-        warnings.append(f"Detected meter '{meter}' invalid/unrecognized; defaulted to 4/4.")
-    return "4/4", 0.5 * (tx0 + tx1)
+        warnings.append(f"Detected meter '{last_meter}' invalid/unrecognized; defaulted to 4/4.")
+    return "4/4", last_cx
 
 
 def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], time_sig_x: Optional[float], warnings: Optional[List[str]] = None) -> str:
@@ -1163,7 +1263,7 @@ def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], tim
     return _SHARPS_TO_KEY.get(sharps, "C")
 
 
-def detect_quarter_rests(no_staff: np.ndarray, staves: List[StaffInfo], existing_notes: List[DetectedNote], mode: str, time_sig_x: Optional[float] = None) -> List[DetectedNote]:
+def detect_quarter_rests(no_staff: np.ndarray, staves: List[StaffInfo], existing_notes: List[DetectedNote], mode: str, time_sig_x: Optional[float] = None, system0_indices: Optional[set] = None) -> List[DetectedNote]:
     """Detect engraved quarter rests (zigzag vertical silhouette spanning ~2.2-3.4 sp)."""
     h, w = no_staff.shape
     rests: List[DetectedNote] = []
@@ -1176,6 +1276,12 @@ def detect_quarter_rests(no_staff: np.ndarray, staves: List[StaffInfo], existing
         x0 = max(0, st.x_start)
         x1 = min(w, st.x_end + 1)
         band = cv2.morphologyEx(no_staff[y0:y1, x0:x1], cv2.MORPH_CLOSE, np.ones((3, 3), dtype=np.uint8))
+        opening_x = _find_staff_opening_x(no_staff, st)
+        in_sys0 = (st.index in system0_indices) if system0_indices is not None else (st.index == 0)
+        min_rest_x = max(
+            opening_x + sp * (4.0 if st.index > 0 else 5.2),
+            (time_sig_x + sp * 0.65) if (in_sys0 and time_sig_x is not None) else 0.0,
+        )
         num, _, stats, centroids = cv2.connectedComponentsWithStats(band, connectivity=8)
         ex_pts = [(n.x, n.y) for n in existing_notes if n.staff_index == st.index]
         for lbl in range(1, num):
@@ -1189,16 +1295,11 @@ def detect_quarter_rests(no_staff: np.ndarray, staves: List[StaffInfo], existing
                 continue
             cx = float(x0 + centroids[lbl][0])
             cy = float(y0 + centroids[lbl][1])
-            opening_x = _find_staff_opening_x(no_staff, st)
-            min_rest_x = max(
-                opening_x + sp * (4.0 if st.index > 0 else 5.2),
-                (time_sig_x + sp * 0.65) if (st.index == 0 and time_sig_x is not None) else 0.0,
-            )
             if cx < min_rest_x:
                 continue
             if any(abs(cx - bx) <= sp * 0.45 for bx in st.barlines_x):
                 continue
-            if any(abs(cx - ex) < sp * 0.85 for ex, _ in ex_pts):
+            if any(abs(cx - ex) < sp * 0.85 and abs(cy - ey) <= 1.8 * sp for ex, ey in ex_pts):
                 continue
             m_idx = sum(1 for bx in st.barlines_x if cx > bx)
             conf = 0.86 if mode == "engraved" else (0.76 if mode == "camera" else 0.62)
@@ -1220,6 +1321,327 @@ def detect_quarter_rests(no_staff: np.ndarray, staves: List[StaffInfo], existing
             )
     return rests
 
+
+
+def detect_bar_rests(
+    no_staff: np.ndarray,
+    staves: List[StaffInfo],
+    existing_notes: List[DetectedNote],
+    mode: str,
+    time_sig_x: Optional[float] = None,
+    system0_indices: Optional[set] = None,
+) -> List[DetectedNote]:
+    """Detect engraved whole rests (hanging below line 4) and half rests (sitting on line 3)."""
+    h, w = no_staff.shape
+    rests: List[DetectedNote] = []
+    for st in staves:
+        sp = st.staff_space
+        if sp < 4.0:
+            continue
+        opening_x = _find_staff_opening_x(no_staff, st)
+        in_sys0 = (st.index in system0_indices) if system0_indices is not None else (st.index == 0)
+        min_rest_x = max(
+            opening_x + sp * (4.0 if st.index > 0 else 5.2),
+            (time_sig_x + sp * 0.65) if (in_sys0 and time_sig_x is not None) else 0.0,
+        )
+        ex_notes = [n for n in existing_notes if n.staff_index == st.index]
+        meas_counts: dict[int, int] = {}
+        for n in ex_notes:
+            meas_counts[n.measure_index] = meas_counts.get(n.measure_index, 0) + 1
+        x0 = max(0, st.x_start)
+        x1 = min(w, st.x_end + 1)
+        specs = [
+            ("1", int(round(st.y_lines[1] + 0.02 * sp)), int(round(st.y_lines[1] + 0.72 * sp)), True),
+            ("2", int(round(st.y_lines[2] - 0.72 * sp)), int(round(st.y_lines[2] - 0.02 * sp)), False),
+        ]
+        for dur, y_lo, y_hi, is_whole in specs:
+            y0 = max(0, y_lo)
+            y1 = min(h, y_hi)
+            if y1 <= y0 + 2 or x1 <= x0 + 4:
+                continue
+            band = no_staff[y0:y1, x0:x1]
+            num, _, stats, centroids = cv2.connectedComponentsWithStats(band, connectivity=8)
+            for lbl in range(1, num):
+                bx = x0 + int(stats[lbl, cv2.CC_STAT_LEFT])
+                by = y0 + int(stats[lbl, cv2.CC_STAT_TOP])
+                bw = int(stats[lbl, cv2.CC_STAT_WIDTH])
+                bh = int(stats[lbl, cv2.CC_STAT_HEIGHT])
+                area = int(stats[lbl, cv2.CC_STAT_AREA])
+                if not (0.85 * sp <= bw <= 1.75 * sp and 0.30 * sp <= bh <= 0.68 * sp):
+                    continue
+                aspect = bw / max(1.0, float(bh))
+                if not (1.65 <= aspect <= 4.20):
+                    continue
+                fill = area / max(1.0, float(bw * bh))
+                if fill < 0.78:
+                    continue
+                cx = float(x0 + centroids[lbl][0])
+                cy = float(y0 + centroids[lbl][1])
+                if cx < min_rest_x:
+                    continue
+                if any(abs(cx - bbar) <= 0.45 * sp for bbar in st.barlines_x):
+                    continue
+                if any(abs(cx - n.x) < 0.85 * sp and abs(cy - n.y) <= 1.25 * sp for n in ex_notes):
+                    continue
+                if is_whole:
+                    cy0 = min(h, by + bh + max(1, int(round(0.10 * sp))))
+                    cy1 = min(h, by + bh + max(2, int(round(0.85 * sp))))
+                else:
+                    cy0 = max(0, by - max(2, int(round(0.85 * sp))))
+                    cy1 = max(0, by - max(1, int(round(0.10 * sp))))
+                if cy1 > cy0:
+                    clr = no_staff[cy0:cy1, max(0, bx):min(w, bx + bw)]
+                    if clr.size > 0 and float(np.mean(clr > 0)) >= 0.05:
+                        continue
+                sy0 = max(0, by - int(round(0.5 * sp)))
+                sy1 = min(h, by + bh + int(round(0.5 * sp)))
+                s_patch = no_staff[sy0:sy1, max(0, bx - int(round(0.15 * sp))):min(w, bx + bw + int(round(0.15 * sp)))]
+                if s_patch.size > 0 and float(np.max(np.mean(s_patch > 0, axis=0))) >= 0.85:
+                    continue
+                m_idx = sum(1 for bbar in st.barlines_x if cx > bbar)
+                if is_whole and meas_counts.get(m_idx, 0) > 0:
+                    continue
+                conf = 0.84 if mode == "engraved" else (0.72 if mode == "camera" else 0.58)
+                rests.append(
+                    DetectedNote(
+                        staff_index=st.index,
+                        measure_index=m_idx,
+                        x=round(cx, 1),
+                        y=round(cy, 1),
+                        pitch="r",
+                        duration=dur,
+                        filled=True,
+                        has_stem=False,
+                        confidence=conf,
+                        diatonic_offset=0,
+                        dotted=False,
+                        beamed=False,
+                    )
+                )
+    return rests
+
+
+def detect_note_accidental(
+    no_staff: np.ndarray,
+    st: StaffInfo,
+    note: DetectedNote,
+    prev_note_x: Optional[float] = None,
+    mode: str = "engraved",
+) -> Optional[str]:
+    """Detect a '#', 'b', or 'n' (natural) accidental immediately left of a notehead."""
+    if mode == "handwritten" or note.pitch == "r":
+        return None
+    h, w = no_staff.shape
+    sp = st.staff_space
+    prev_bar_x = max((bx for bx in st.barlines_x if bx < note.x), default=st.x_start)
+    x0 = max(0, int(round(prev_bar_x + 0.20 * sp)), int(round(note.x - 2.35 * sp)))
+    if prev_note_x is not None:
+        x0 = max(x0, int(round(prev_note_x + 0.65 * sp)))
+    x1 = min(w, int(round(note.x - 0.68 * sp)))
+    y0 = max(0, int(round(note.y - 1.65 * sp)))
+    y1 = min(h, int(round(note.y + 1.65 * sp)))
+    if x1 - x0 < int(round(0.38 * sp)) or y1 - y0 < int(round(1.2 * sp)):
+        return None
+    patch = cv2.dilate(no_staff[y0:y1, x0:x1], np.ones((3, 1), dtype=np.uint8), iterations=1)
+    num, _, stats, centroids = cv2.connectedComponentsWithStats(patch, connectivity=8)
+    best: Optional[Tuple[float, str]] = None
+    thin_legs: List[Tuple[int, int, int]] = []
+    for lbl in range(1, num):
+        bx = int(stats[lbl, cv2.CC_STAT_LEFT])
+        by = int(stats[lbl, cv2.CC_STAT_TOP])
+        bw = int(stats[lbl, cv2.CC_STAT_WIDTH])
+        bh = int(stats[lbl, cv2.CC_STAT_HEIGHT])
+        area = int(stats[lbl, cv2.CC_STAT_AREA])
+        cy = float(y0 + centroids[lbl][1])
+        if abs(cy - note.y) > 0.85 * sp:
+            continue
+        if 2 <= bw <= sp * 0.36 and 1.45 * sp <= bh <= 3.15 * sp and area >= max(10, int(bh * 1.5)):
+            thin_legs.append((bx, by, bh))
+            continue
+        if not (0.38 * sp <= bw <= 1.25 * sp and 1.45 * sp <= bh <= 3.15 * sp):
+            continue
+        fill = area / max(1.0, float(bw * bh))
+        if not (0.18 <= fill <= 0.60):
+            continue
+        comp = patch[by : by + bh, bx : bx + bw] > 0
+        mid_y = max(1, bh // 2)
+        top_ink = int(np.sum(comp[:mid_y, :]))
+        bot_ink = int(np.sum(comp[mid_y:, :]))
+        comp_u8 = (comp.astype(np.uint8) * 255)
+        cnts, hier = cv2.findContours(comp_u8, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+        lower_hole = False
+        mid_hole = False
+        if hier is not None:
+            for ci_k, c_k in enumerate(cnts):
+                if hier[0][ci_k][3] >= 0 and cv2.contourArea(c_k) >= 3.0:
+                    _, hy, _, hh = cv2.boundingRect(c_k)
+                    h_cy = hy + 0.5 * hh
+                    if h_cy >= 0.58 * bh:
+                        lower_hole = True
+                    if 0.25 * bh <= h_cy <= 0.75 * bh:
+                        mid_hole = True
+        left_cov = float(np.max(np.mean(comp[:, : max(1, int(bw * 0.35))], axis=0)))
+        right_cov = float(np.max(np.mean(comp[:, max(0, int(bw * 0.65)) :], axis=0)))
+        kind: Optional[str] = None
+        if bw <= 0.98 * sp and lower_hole and bot_ink > top_ink * 1.25 and left_cov >= 0.70:
+            kind = "b"
+        elif left_cov >= 0.58 and right_cov >= 0.58 and 0.60 <= (bot_ink / max(1, top_ink)) <= 1.55:
+            kind = "#"
+        elif bw <= 0.95 * sp and mid_hole:
+            l_cols = comp[:, : max(1, int(bw * 0.35))]
+            r_cols = comp[:, max(0, int(bw * 0.65)) :]
+            l_top = bool(np.any(l_cols[: max(1, int(bh * 0.15)), :]))
+            l_bot = bool(np.any(l_cols[int(bh * 0.85) :, :]))
+            r_top = bool(np.any(r_cols[: max(1, int(bh * 0.15)), :]))
+            r_bot = bool(np.any(r_cols[int(bh * 0.85) :, :]))
+            if l_top and not l_bot and not r_top and r_bot:
+                kind = "n"
+        if kind is not None:
+            dist = abs(cy - note.y)
+            if best is None or dist < best[0]:
+                best = (dist, kind)
+    if best is not None:
+        return best[1]
+    if len(thin_legs) >= 2:
+        thin_legs.sort(key=lambda t: t[0])
+        for i_l in range(len(thin_legs) - 1):
+            lx0, ly0, _ = thin_legs[i_l]
+            lx1, ly1, _ = thin_legs[i_l + 1]
+            if 0.14 * sp <= (lx1 - lx0) <= 0.62 * sp and abs(ly1 - ly0) <= 0.55 * sp:
+                return "#"
+    return None
+
+
+def resolve_measure_accidentals(notes: List[DetectedNote], key_sig: str) -> None:
+    """
+    Propagate detected in-measure accidentals ('#', 'b', 'n') scoped strictly by
+    (staff_index, measure_index, exact diatonic pitch incl. octave). Barlines reset state.
+    Emits explicit 'Fn4' on the note bearing a natural glyph and bare 'F4' on subsequent
+    same-measure notes without reprinting the natural.
+    """
+    by_sm: dict[Tuple[int, int], List[DetectedNote]] = {}
+    for n in notes:
+        if n.pitch == "r":
+            continue
+        by_sm.setdefault((n.staff_index, n.measure_index), []).append(n)
+    for key in sorted(by_sm.keys()):
+        active: dict[str, str] = {}
+        m_notes = sorted(by_sm[key], key=lambda item: (item.x, item.y))
+        for n in m_notes:
+            raw = n.raw_diatonic_pitch or (
+                f"{n.pitch[0]}{n.pitch[2:]}" if (len(n.pitch) >= 3 and n.pitch[1] in ("#", "b", "n")) else n.pitch
+            )
+            n.raw_diatonic_pitch = raw
+            if len(raw) < 2:
+                continue
+            if n.accidental in ("#", "b", "n"):
+                active[raw] = n.accidental
+                n.pitch = f"{raw[0]}{n.accidental}{raw[1:]}"
+            elif raw in active:
+                eff = active[raw]
+                n.pitch = f"{raw[0]}{eff}{raw[1:]}" if eff in ("#", "b") else raw
+            else:
+                n.pitch = apply_key_signature(raw, key_sig)
+
+
+def detect_ties(
+    no_staff: np.ndarray,
+    staves: List[StaffInfo],
+    notes: List[DetectedNote],
+    mode: str = "engraved",
+) -> List[dict]:
+    """
+    Detect same-pitch tie arcs ('~') between consecutive notes (including cross-barline).
+    Returns relational anchor records with zero pixel coordinates in emitted DSL.
+    If a tie crosses a barline, carries the tied pitch alteration onto the following note.
+    """
+    h, w = no_staff.shape
+    stave_map = {st.index: st for st in staves}
+    by_staff: dict[int, List[DetectedNote]] = {}
+    for n in notes:
+        if n.pitch != "r":
+            by_staff.setdefault(n.staff_index, []).append(n)
+    ties: List[dict] = []
+    for si, s_notes in by_staff.items():
+        st = stave_map.get(si)
+        if st is None:
+            continue
+        sp = st.staff_space
+        s_notes.sort(key=lambda item: (item.measure_index, item.x, item.y))
+        for idx in range(len(s_notes) - 1):
+            n1, n2 = s_notes[idx], s_notes[idx + 1]
+            if not (0 <= n2.measure_index - n1.measure_index <= 1):
+                continue
+            dx = n2.x - n1.x
+            max_dx = 12.5 * sp if n2.measure_index > n1.measure_index else 9.5 * sp
+            if not (0.95 * sp <= dx <= max_dx):
+                continue
+            same_pitch = n1.pitch == n2.pitch
+            cross_bar_raw = (
+                n2.measure_index == n1.measure_index + 1
+                and n1.raw_diatonic_pitch
+                and n1.raw_diatonic_pitch == n2.raw_diatonic_pitch
+                and n2.accidental is None
+            )
+            if not (same_pitch or cross_bar_raw):
+                continue
+            avg_y = 0.5 * (n1.y + n2.y)
+            x0 = max(0, int(round(n1.x + 0.15 * sp)))
+            x1 = min(w, int(round(n2.x - 0.15 * sp)))
+            if x1 - x0 < max(5, int(round(0.6 * sp))):
+                continue
+            matched = False
+            for is_below in (True, False):
+                if is_below:
+                    y0 = max(0, int(round(avg_y + 0.35 * sp)))
+                    y1 = min(h, int(round(avg_y + 2.2 * sp)))
+                else:
+                    y0 = max(0, int(round(avg_y - 2.2 * sp)))
+                    y1 = min(h, int(round(avg_y - 0.35 * sp)))
+                if y1 <= y0 + 2:
+                    continue
+                roi = no_staff[y0:y1, x0:x1]
+                bins = 5
+                edges = np.linspace(0, roi.shape[1], bins + 1).astype(int)
+                cys: List[Optional[float]] = []
+                max_thick = 0.0
+                for b in range(bins):
+                    sl = roi[:, edges[b] : edges[b + 1]]
+                    if sl.size == 0:
+                        cys.append(None)
+                        continue
+                    ys = np.where(sl > 0)[0]
+                    if len(ys) < 1:
+                        cys.append(None)
+                        continue
+                    col_counts = np.sum(sl > 0, axis=0)
+                    max_thick = max(max_thick, float(np.median(col_counts[col_counts > 0])))
+                    cys.append(float(np.median(ys)))
+                if sum(1 for v in cys if v is not None) < 4:
+                    continue
+                if max_thick > 0.32 * sp:
+                    continue
+                if cys[0] is None or cys[-1] is None or cys[2] is None:
+                    continue
+                if is_below:
+                    sag = cys[2] - max(cys[0], cys[-1])
+                else:
+                    sag = min(cys[0], cys[-1]) - cys[2]
+                if 0.12 * sp <= sag <= 1.25 * sp:
+                    matched = True
+                    break
+            if matched:
+                n1.tie_out = True
+                if cross_bar_raw and not same_pitch:
+                    n2.pitch = n1.pitch
+                ties.append({
+                    "staff_index": si,
+                    "measure_index": n1.measure_index,
+                    "target_measure_index": n2.measure_index,
+                    "pitch": n1.pitch,
+                    "cross_barline": n2.measure_index > n1.measure_index,
+                })
+    return ties
 
 
 def group_systems(no_staff: np.ndarray, staves: List[StaffInfo]) -> List[List[int]]:
@@ -1279,23 +1701,39 @@ def filter_system_barlines(staves: List[StaffInfo], systems: List[List[int]]) ->
                 clusters[-1].append(bx)
             else:
                 clusters.append([bx])
-        valid_xs = []
+        valid_xs: List[int] = []
+        valid_types: List[str] = []
         for cl in clusters:
             mean_x = float(np.mean(cl))
             votes = sum(1 for i in sg if any(abs(b - mean_x) <= tol for b in staves[i].barlines_x))
             if votes >= min_votes:
-                valid_xs.append(int(round(mean_x)))
+                vx = int(round(mean_x))
+                valid_xs.append(vx)
+                t_counts: dict[str, int] = {}
+                for i in sg:
+                    st_i = staves[i]
+                    types_i = st_i.barline_types if (st_i.barline_types and len(st_i.barline_types) == len(st_i.barlines_x)) else ["single"] * len(st_i.barlines_x)
+                    cands = [(bx, bt) for bx, bt in zip(st_i.barlines_x, types_i) if abs(bx - vx) <= tol]
+                    if cands:
+                        _, best_t = min(cands, key=lambda pair: abs(pair[0] - vx))
+                        t_counts[best_t] = t_counts.get(best_t, 0) + 1
+                maj_t = max(t_counts.items(), key=lambda kv: kv[1])[0] if t_counts else "single"
+                valid_types.append(maj_t)
         for i in sg:
             st = staves[i]
             if not st.barline_types or len(st.barline_types) != len(st.barlines_x):
                 st.barline_types = ["single"] * len(st.barlines_x)
-            kept = [
-                (bx, bt)
-                for bx, bt in zip(st.barlines_x, st.barline_types)
-                if any(abs(bx - vx) <= tol for vx in valid_xs)
-            ]
-            st.barlines_x = [k[0] for k in kept]
-            st.barline_types = [k[1] for k in kept]
+            new_pairs: List[Tuple[int, str]] = []
+            for vx, vt in zip(valid_xs, valid_types):
+                cands = [(bx, bt) for bx, bt in zip(st.barlines_x, st.barline_types) if abs(bx - vx) <= tol]
+                if cands:
+                    best_x, _ = min(cands, key=lambda pair: abs(pair[0] - vx))
+                    new_pairs.append((best_x, vt))
+                else:
+                    new_pairs.append((vx, vt))
+            new_pairs.sort(key=lambda pair: pair[0])
+            st.barlines_x = [k[0] for k in new_pairs]
+            st.barline_types = [k[1] for k in new_pairs]
 
 
 _VALID_DYNAMICS = {"ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"}
@@ -1545,6 +1983,7 @@ def ocr_dynamics(
     bin_inv: np.ndarray,
     no_staff: np.ndarray,
     staves: List[StaffInfo],
+    mode: str = "engraved",
 ) -> List[dict]:
     """Detect engraved dynamic markings (p, pp, mp, mf, f, ff, etc.) below each staff."""
     if pytesseract is None or not staves:
@@ -1568,7 +2007,7 @@ def ocr_dynamics(
         xs = np.where(np.sum(dband > 0, axis=0) > 0)[0]
         if len(xs) == 0:
             continue
-        splits = np.where(np.diff(xs) > int(sp * 1.2))[0]
+        splits = np.where(np.diff(xs) > max(2, int(round(sp * 0.75))))[0]
         for g in np.split(xs, splits + 1):
             if len(g) < 3:
                 continue
@@ -1619,7 +2058,7 @@ def ocr_dynamics(
                 continue
             mark = tokens[0]
             best_conf = confs[0]
-            min_conf = 25 if mark in ("p", "f") else 28
+            min_conf = (30 if mode == "camera" else 25) if mark in ("p", "f") else 28
             if best_conf >= min_conf and mark in _VALID_DYNAMICS:
                 cx = dx0 + int(round(0.5 * (gx0 + gx1)))
                 m_idx = sum(1 for bx in st.barlines_x if bx < cx)
@@ -1651,20 +2090,25 @@ def attach_dynamics_to_notes(
     anchored: List[dict] = []
     for d in dynamics:
         si = int(d["staff_index"])
-        dx = float(d["x"])
         st = stave_map.get(si)
         if st is None:
             continue
+        has_x = "x" in d and d["x"] is not None
+        dx = float(d["x"]) if has_x else 0.0
         # Recompute measure_index from post-filtered barlines unless caller already pinned it
-        m_idx = sum(1 for bx in st.barlines_x if bx < dx) if recompute_measure else int(d.get("measure_index", 0))
+        m_idx = sum(1 for bx in st.barlines_x if bx < dx) if (recompute_measure and has_x) else int(d.get("measure_index", 0))
         # Skip noise past a terminal barline if no notes exist there
-        if st.barline_types and st.barline_types[-1] in ("repeat_end", "final", "double") and st.barlines_x and dx > st.barlines_x[-1]:
+        if has_x and st.barline_types and st.barline_types[-1] in ("repeat_end", "repeat_both", "final", "double") and st.barlines_x and dx > st.barlines_x[-1]:
             if not by_staff_meas.get(si, {}).get(m_idx):
                 continue
-        m_notes = by_staff_meas.get(si, {}).get(m_idx, [])
+        m_notes = sorted(by_staff_meas.get(si, {}).get(m_idx, []), key=lambda item: (item.x, item.y))
         item = dict(d)
         item["measure_index"] = m_idx
-        if m_notes:
+        if not has_x and "note_index_in_measure" in d:
+            ni = int(d["note_index_in_measure"])
+            item["note_index_in_measure"] = ni
+            item["anchored_pitch"] = m_notes[ni].pitch if 0 <= ni < len(m_notes) else d.get("anchored_pitch", "")
+        elif m_notes and has_x:
             # Prefer nearest note in the same measure; slight bias for notes at/right of dx
             best_i = min(
                 range(len(m_notes)),
@@ -1702,14 +2146,6 @@ def emit_dsl(
     by_staff: dict[int, dict[int, List[DetectedNote]]] = {}
     for n in notes:
         by_staff.setdefault(n.staff_index, {}).setdefault(n.measure_index, []).append(n)
-    dyn_by_staff: dict[int, dict[int, List[dict]]] = {}
-    for d in dynamics or []:
-        mark = str(d.get("mark", "")).strip().lower()
-        if mark in _VALID_DYNAMICS:
-            dyn_by_staff.setdefault(int(d["staff_index"]), {}).setdefault(int(d["measure_index"]), []).append(
-                {"x": float(d.get("x", 0.0)), "mark": mark}
-            )
-
     lines = [
         f"title: {title}",
         f"subtitle: {subtitle if subtitle else f'OMR {_OMR_VERSION} Draft ({mode} mode — verify pitches, accidentals, beams & rhythms)'}",
@@ -1745,7 +2181,7 @@ def emit_dsl(
     for d in eff_dyns:
         key_a = (int(d.get("staff_index", 0)), int(d.get("measure_index", 0)), int(d.get("note_index_in_measure", 0)))
         mk = str(d.get("mark", "")).strip().lower()
-        if mk and mk not in dyn_by_anchor.get(key_a, []):
+        if mk in _VALID_DYNAMICS and mk not in dyn_by_anchor.get(key_a, []):
             dyn_by_anchor.setdefault(key_a, []).append(mk)
 
     for vi in range(n_voices):
@@ -1761,7 +2197,7 @@ def emit_dsl(
             term_type = ""
             if (
                 st.barline_types
-                and st.barline_types[-1] in ("repeat_end", "final", "double")
+                and st.barline_types[-1] in ("repeat_end", "repeat_both", "final", "double")
                 and st.barlines_x
                 and not any(n.x > st.barlines_x[-1] for ms in s_meas.values() for n in ms)
             ):
@@ -1780,19 +2216,21 @@ def emit_dsl(
                         d_marks = dyn_by_anchor.get((st.index, m, ni), [])
                         for mk in d_marks:
                             tokens.append(f"@{mk}")
-                        tokens.append(f"{n.pitch}:{n.duration}")
+                        tokens.append(f"{n.pitch}:{n.duration}{'~' if n.tie_out else ''}")
                     txt = " ".join(tokens)
                 b_tok = "|"
                 if m < eff_bar_count and st.barline_types and m < len(st.barline_types):
                     bt = st.barline_types[m]
-                    if bt == "repeat_end":
+                    if bt == "repeat_both":
+                        b_tok = ":|:"
+                    elif bt == "repeat_end":
                         b_tok = ":|"
                     elif bt == "repeat_start":
                         b_tok = "|:"
                     elif bt in ("final", "double"):
                         b_tok = "||"
                 elif m == max_m - 1 and term_type:
-                    b_tok = ":|" if term_type == "repeat_end" else "||"
+                    b_tok = ":|:" if term_type == "repeat_both" else (":|" if term_type == "repeat_end" else "||")
                 bar_entries.append((txt, b_tok))
         if not bar_entries:
             bar_entries.append(("r:1", ""))
@@ -1800,7 +2238,7 @@ def emit_dsl(
             if i < len(bar_entries) - 1:
                 lines.append(f"{b} {b_tok}")
             else:
-                lines.append(f"{b} {b_tok}" if b_tok in (":|", "||") else b)
+                lines.append(f"{b} {b_tok}" if b_tok in (":|", ":|:", "|:", "||") else b)
     return "\n".join(lines) + "\n"
 
 
@@ -2221,7 +2659,8 @@ def run_omr(
             if _m != "4/4":
                 votes[_m] = votes.get(_m, 0) + 1
                 if _tx is not None and _m not in vote_x:
-                    vote_x[_m] = _tx
+                    vote_dx = _tx - _find_staff_opening_x(no_staff, staves[_si])
+                    vote_x[_m] = _find_staff_opening_x(no_staff, staves[0]) + vote_dx
         if votes:
             time_sig = max(votes.items(), key=lambda kv: kv[1])[0]
             time_sig_from_vote = True
@@ -2238,17 +2677,33 @@ def run_omr(
     no_slurs, slurs_masked = _detect_and_mask_slurs(no_ledger, staves, line_h)
     notes = detect_notes(no_slurs, staves, eff_clef, mode, key_sig=eff_key, per_staff_clefs=per_staff_clefs, time_sig_x=time_sig_x)
     local_accidentals = annotate_local_accidentals(no_slurs, staves, notes, time_sig_x=time_sig_x)
+    sys0 = set(systems[0]) if systems else {0}
+    notes = detect_notes(no_slurs, staves, eff_clef, mode, key_sig=eff_key, per_staff_clefs=per_staff_clefs, time_sig_x=time_sig_x, system0_indices=sys0)
+    stave_map = {s.index: s for s in staves}
+    notes_by_sm: dict[Tuple[int, int], List[DetectedNote]] = {}
+    for _n in notes:
+        notes_by_sm.setdefault((_n.staff_index, _n.measure_index), []).append(_n)
+    for (_si_a, _mi_a), _mn in notes_by_sm.items():
+        _mn.sort(key=lambda item: (item.x, item.y))
+        _prev_x: Optional[float] = None
+        for _n in _mn:
+            _n.accidental = detect_note_accidental(no_staff, stave_map[_si_a], _n, prev_note_x=_prev_x, mode=mode)
+            _prev_x = _n.x
+    resolve_measure_accidentals(notes, eff_key)
     accidentals_applied = apply_measure_accidentals(notes, eff_key)
-    rests = detect_quarter_rests(no_staff, staves, notes, mode, time_sig_x=time_sig_x)
+    rests = detect_quarter_rests(no_staff, staves, notes, mode, time_sig_x=time_sig_x, system0_indices=sys0)
     notes.extend(rests)
+    bar_rests = detect_bar_rests(no_staff, staves, notes, mode, time_sig_x=time_sig_x, system0_indices=sys0)
+    notes.extend(bar_rests)
     notes.sort(key=lambda n: (n.staff_index, n.x, n.y))
+    ties = detect_ties(no_staff, staves, notes, mode=mode)
     hdr_meta = ocr_header_metadata(gray_proc, staves)
     title = hdr_meta["title"]
     tempo_text, tempo_bpm = ocr_tempo_marking(gray_proc, bin_inv, no_staff, staves)
     part_labels = ocr_part_labels(gray_proc, bin_inv, no_staff, staves, systems)
     if not part_labels and hdr_meta["part_header"]:
         part_labels = [hdr_meta["part_header"]]
-    dynamics = attach_dynamics_to_notes(ocr_dynamics(gray_proc, bin_inv, no_staff, staves), notes, staves)
+    dynamics = attach_dynamics_to_notes(ocr_dynamics(gray_proc, bin_inv, no_staff, staves, mode=mode), notes, staves)
     triage = triage_uncertain_elements(notes, dynamics, staves, time_sig)
     dsl = emit_dsl(
         title, eff_clef, staves, notes, mode,
@@ -2273,7 +2728,7 @@ def run_omr(
     if staves and time_sig_x is None and not time_sig_from_vote:
         warnings.append("Time signature not detected in preamble; defaulted to 4/4 — verify meter.")
     if mode == "handwritten":
-        warnings.append("Handwritten mode uses classical CV heuristics in v1; verify all pitches, accidentals, beams, and rhythms.")
+        warnings.append("Handwritten mode uses classical CV heuristics in v10; verify all pitches, accidentals, beams, and rhythms.")
 
     return {
         "image": os.path.abspath(image_path),
@@ -2295,6 +2750,7 @@ def run_omr(
         "local_accidentals": local_accidentals,
         "accidentals_applied": accidentals_applied,
         "triage": triage,
+        "ties": ties,
         "image_size": [int(gray.shape[1]), int(gray.shape[0])],
         "skew_angle_deg": skew_deg,
         "staff_line_thickness_px": line_h,
@@ -2310,7 +2766,7 @@ def run_omr(
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    ap = argparse.ArgumentParser(description="Urtext Studio OMR v1 (engraved, camera, handwritten)")
+    ap = argparse.ArgumentParser(description="Urtext Studio OMR v10 (engraved, camera, handwritten)")
     ap.add_argument("image", help="Path to input sheet music image (PNG/JPG)")
     ap.add_argument("--mode", choices=["engraved", "camera", "handwritten"], default="engraved")
     ap.add_argument("--clef", choices=["auto"] + sorted(_CLEF_BOTTOM_STEP.keys()), default="auto")
