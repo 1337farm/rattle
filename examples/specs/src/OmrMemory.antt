@@ -568,7 +568,7 @@ omr_utf8_read_clamped_safe n h = omega
 -- and addr + bytes <= mem_len, guaranteeing sound from_raw_parts slices.
 pub validate_range_end_in_bounds :
   (addr bytes mem_len isize_max : ℕ) →
-  addr ≥ 1 →
+  1 ≤ addr →
   bytes ≤ isize_max →
   addr + bytes ≤ mem_len →
   (addr ≤ addr + bytes) × (addr + bytes ≤ mem_len) × (bytes ≤ isize_max)
@@ -579,8 +579,8 @@ validate_range_end_in_bounds addr bytes mem_len isize_max h_nz h_len h_fit = (om
 pub rsab_section_size_linear :
   (count sec_len : ℕ) →
   sec_len ≡ 8 + 16 * count →
-  count ≥ 1 →
-  (sec_len ≥ 24) × (sec_len - 8 ≡ 16 * count)
+  1 ≤ count →
+  (24 ≤ sec_len) × (sec_len - 8 ≡ 16 * count)
 rsab_section_size_linear count sec_len h_hdr h_cnt = (omega, omega)
 
 -- =============================================================================
