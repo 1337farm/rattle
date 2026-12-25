@@ -302,6 +302,12 @@ pub unsafe extern "C" fn omr_bench_residual_add_i8(
         return -1;
     }
     let n = len as usize;
+    if validate_slice_range(a_ptr, n).is_none()
+        || validate_slice_range(b_ptr, n).is_none()
+        || validate_slice_range(out_ptr as *const i8, n).is_none()
+    {
+        return -1;
+    }
     let a = core::slice::from_raw_parts(a_ptr, n);
     let b = core::slice::from_raw_parts(b_ptr, n);
     let out = core::slice::from_raw_parts_mut(out_ptr, n);
@@ -323,7 +329,14 @@ pub unsafe extern "C" fn omr_bench_layernorm_gelu_i8(
     if in_ptr.is_null() || out_ptr.is_null() {
         return -1;
     }
-    let n = (tokens as usize) * (c as usize);
+    let Some(n) = (tokens as usize).checked_mul(c as usize) else {
+        return -1;
+    };
+    if validate_slice_range(in_ptr, n).is_none()
+        || validate_slice_range(out_ptr as *const i8, n).is_none()
+    {
+        return -1;
+    }
     let inp = core::slice::from_raw_parts(in_ptr, n);
     let out = core::slice::from_raw_parts_mut(out_ptr, n);
     for _ in 0..iters {
@@ -342,6 +355,19 @@ pub unsafe extern "C" fn omr_safetensors_lookup(
 ) -> i32 {
     if buf_ptr.is_null() || name_ptr.is_null() || out_meta_ptr.is_null() {
         return -1;
+    }
+    if (out_meta_ptr as usize) % core::mem::align_of::<safetensors::OmrTensorMeta>() != 0 {
+        return -1;
+    }
+    let (Some(rb), Some(rn), Some(rm)) = (
+        validate_slice_range(buf_ptr, buf_len as usize),
+        validate_slice_range(name_ptr, name_len as usize),
+        validate_slice_range(out_meta_ptr as *const safetensors::OmrTensorMeta, 1),
+    ) else {
+        return -1;
+    };
+    if ranges_overlap(rb, rm) || ranges_overlap(rn, rm) {
+        return -2;
     }
     let buf = core::slice::from_raw_parts(buf_ptr, buf_len as usize);
     let name_bytes = core::slice::from_raw_parts(name_ptr, name_len as usize);
@@ -376,7 +402,8 @@ pub extern "C" fn omr_convnext_block_arena_bytes(
     c: u32,
     m_tile: u32,
 ) -> u32 {
-    kernels::convnext_block_arena_bytes(h as usize, strip_cols as usize, c as usize, m_tile as usize) as u32
+    let bytes = kernels::convnext_block_arena_bytes(h as usize, strip_cols as usize, c as usize, m_tile as usize);
+    u32::try_from(bytes).unwrap_or(u32::MAX)
 }
 
 #[no_mangle]
@@ -408,13 +435,40 @@ pub unsafe extern "C" fn omr_convnext_block_i8_simd128(
         return -1;
     }
     let (hs, ws, cs, hl, mt) = (h as usize, strip_cols as usize, c as usize, halo as usize, m_tile as usize);
-    let eff_w = ws + 2 * hl;
-    let c4 = 4 * cs;
-    let inp = core::slice::from_raw_parts(input_ptr, hs * eff_w * cs);
-    let dw_w = core::slice::from_raw_parts(dw_w_ptr, 49 * cs);
-    let pw1_w = core::slice::from_raw_parts(pw1_w_ptr, c4 * cs);
-    let pw2_w = core::slice::from_raw_parts(pw2_w_ptr, cs * c4);
-    let out = core::slice::from_raw_parts_mut(out_ptr, hs * ws * cs);
+    let Some(eff_w) = hl.checked_mul(2).and_then(|v| ws.checked_add(v)) else { return -1; };
+    let Some(c4) = cs.checked_mul(4) else { return -1; };
+    let Some(inp_len) = hs.checked_mul(eff_w).and_then(|v| v.checked_mul(cs)) else { return -1; };
+    let Some(dw_len) = cs.checked_mul(49) else { return -1; };
+    let Some(pw1_len) = c4.checked_mul(cs) else { return -1; };
+    let Some(pw2_len) = cs.checked_mul(c4) else { return -1; };
+    let Some(out_len) = hs.checked_mul(ws).and_then(|v| v.checked_mul(cs)) else { return -1; };
+    let (Some(ri), Some(rd), Some(rp1), Some(rp2), Some(ro), Some(ra)) = (
+        validate_slice_range(input_ptr, inp_len),
+        validate_slice_range(dw_w_ptr, dw_len),
+        validate_slice_range(pw1_w_ptr, pw1_len),
+        validate_slice_range(pw2_w_ptr, pw2_len),
+        validate_slice_range(out_ptr as *const i8, out_len),
+        validate_slice_range(arena_ptr as *const u8, arena_cap as usize),
+    ) else {
+        return -1;
+    };
+    if ranges_overlap(ro, ra)
+        || ranges_overlap(ro, ri)
+        || ranges_overlap(ro, rd)
+        || ranges_overlap(ro, rp1)
+        || ranges_overlap(ro, rp2)
+        || ranges_overlap(ra, ri)
+        || ranges_overlap(ra, rd)
+        || ranges_overlap(ra, rp1)
+        || ranges_overlap(ra, rp2)
+    {
+        return -2;
+    }
+    let inp = core::slice::from_raw_parts(input_ptr, inp_len);
+    let dw_w = core::slice::from_raw_parts(dw_w_ptr, dw_len);
+    let pw1_w = core::slice::from_raw_parts(pw1_w_ptr, pw1_len);
+    let pw2_w = core::slice::from_raw_parts(pw2_w_ptr, pw2_len);
+    let out = core::slice::from_raw_parts_mut(out_ptr, out_len);
     let arena = core::slice::from_raw_parts_mut(arena_ptr, arena_cap as usize);
     let rc = kernels::convnext_block_i8_simd128(
         hs, ws, cs, hl, mt, inp, dw_w, pw1_w, pw2_w, out, arena,

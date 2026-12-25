@@ -343,3 +343,37 @@ pub two_zone_frame_reset_and_bump_safe :
 unfolding canary_redzone_bytes
 two_zone_frame_reset_and_bump_safe pCursor canaryBase tBase n memBytes h1 h2 h3 =
   (omega, omega, h3)
+
+-- =============================================================================
+-- 7. Zero-Copy Safetensors Header & `OmrTensorMeta` #[repr(C)] ABI Invariants
+-- =============================================================================
+
+unfoldable pub safetensors_header_max_bytes : ℕ
+safetensors_header_max_bytes = 190112
+
+unfoldable pub safetensors_max_rank : ℕ
+safetensors_max_rank = 4
+
+unfoldable pub omr_tensor_meta_bytes : ℕ
+omr_tensor_meta_bytes = 40
+
+unfoldable pub omr_tensor_meta_align : ℕ
+omr_tensor_meta_align = 8
+
+-- Theorem 19: `OmrTensorMeta` is 40 bytes (5 x 8B aligned), `MAX_RANK = 4`,
+-- and `8 + MAX_HEADER_BYTES == 190,120` matches `omr64m_header_headroom_bytes`.
+pub omr_tensor_meta_abi_sound :
+  (omr_tensor_meta_bytes ≡ 5 * omr_tensor_meta_align) ×
+  (8 + safetensors_header_max_bytes ≡ omr64m_header_headroom_bytes) ×
+  (safetensors_max_rank ≡ 4)
+unfolding omr_tensor_meta_bytes omr_tensor_meta_align safetensors_header_max_bytes omr64m_header_headroom_bytes safetensors_max_rank
+omr_tensor_meta_abi_sound = (refl, refl, refl)
+
+-- Theorem 20: Any validated safetensors tensor slice `[data_offset, data_offset + data_len)`
+-- lies strictly past the `[0, 8 + header_len)` prefix and within `buf_len`.
+pub safetensors_tensor_slice_safe :
+  (header_len data_offset data_len buf_len : ℕ) →
+  8 + header_len ≤ data_offset →
+  data_offset + data_len ≤ buf_len →
+  (8 + header_len ≤ data_offset + data_len) × (data_offset ≤ buf_len) × (data_offset + data_len ≤ buf_len)
+safetensors_tensor_slice_safe header_len data_offset data_len buf_len h1 h2 = (omega, omega, h2)

@@ -354,6 +354,20 @@ async function main() {
   ent[5] = Number.NaN;
   assert.equal(ex.omr_find_zoom_windows(entOff, 25, 1.65, 12, outOff, 16), -1, 'NaN entropy must return -1');
   console.log('  [PASS] Wave 2 ABI overflow, alignment, overlap, NaN & zoom parity verified');
+
+  // Wave 4 ABI overflow, alignment & overlap guards for Wave 20-22 exports
+  assert.equal(ex.omr_bench_layernorm_gelu_i8(0x10000, 0x10000, 64, 128, 1, 1), -1n, 'layernorm tokens*c overflow must return -1');
+  assert.equal(ex.omr_safetensors_lookup(64, 32, 128, 4, 257), -1, 'unaligned OmrTensorMeta ptr must return -1');
+  assert.equal(ex.omr_safetensors_lookup(256, 64, 512, 4, 256), -2, 'overlapping buf/out_meta must return -2');
+  assert.equal(
+    ex.omr_convnext_block_i8_simd128(1, 0x80000000, 16, 0x40000000, 8, 64, 128, 256, 512, 1024, 2048, 4096, 6, 1, 7, 7),
+    -1n, 'convnext_block eff_w overflow must return -1'
+  );
+  assert.equal(
+    ex.omr_convnext_block_i8_simd128(2, 4, 16, 3, 4, 4096, 8192, 12288, 16384, 20480, 20480, 4096, 6, 1, 7, 7),
+    -2n, 'convnext_block overlapping out/arena must return -2'
+  );
+  console.log('  [PASS] Wave 4 safetensors/ConvNeXt/LayerNorm ABI overflow, alignment & overlap guards verified');
 }
 
   console.log("OMR-WASM ANTI-CHEAT: ALL PASSED (0 imports, ABI guards, 50-measure fuzz, odd-tile GEMM/DWCONV linearity, element-wise -128/OOB guard bands, rAF=0)");
