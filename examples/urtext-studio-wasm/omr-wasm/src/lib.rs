@@ -498,6 +498,25 @@ pub unsafe extern "C" fn omr_tier2a_infer_crop(
     if crop_ptr.is_null() || st_ptr.is_null() || arena_ptr.is_null() || out_logits_ptr.is_null() {
         return -1;
     }
+    if (out_logits_ptr as usize) % core::mem::align_of::<f32>() != 0 {
+        return -1;
+    }
+    let (Some(rc), Some(rs), Some(ra), Some(ro)) = (
+        validate_slice_range(crop_ptr, tier2a::TIER2A_IN_BYTES),
+        validate_slice_range(st_ptr, st_len as usize),
+        validate_slice_range(arena_ptr as *const u8, arena_cap as usize),
+        validate_slice_range(out_logits_ptr as *const f32, tier2a::TIER2A_NUM_CLASSES),
+    ) else {
+        return -1;
+    };
+    if ranges_overlap(ra, ro)
+        || ranges_overlap(ra, rc)
+        || ranges_overlap(ra, rs)
+        || ranges_overlap(ro, rc)
+        || ranges_overlap(ro, rs)
+    {
+        return -2;
+    }
     let crop = core::slice::from_raw_parts(crop_ptr, tier2a::TIER2A_IN_BYTES);
     let st_buf = core::slice::from_raw_parts(st_ptr, st_len as usize);
     let arena = core::slice::from_raw_parts_mut(arena_ptr, arena_cap as usize);
@@ -533,9 +552,44 @@ pub unsafe extern "C" fn omr_tier2a_extract_and_infer_batch(
     {
         return -1;
     }
+    if !staff_y0.is_finite() || !staff_space_px.is_finite() || staff_space_px <= 0.0 {
+        return -1;
+    }
+    if (centers_xy_ptr as usize) % core::mem::align_of::<f32>() != 0
+        || (out_max_logits_ptr as usize) % core::mem::align_of::<f32>() != 0
+    {
+        return -1;
+    }
     let (w, h, n) = (img_w as usize, img_h as usize, num_cands as usize);
-    let img_u8 = core::slice::from_raw_parts(img_ptr, w * h);
-    let centers_xy = core::slice::from_raw_parts(centers_xy_ptr, n * 2);
+    let Some(img_len) = w.checked_mul(h) else { return -1; };
+    let Some(xy_len) = n.checked_mul(2) else { return -1; };
+    let (Some(ri), Some(rcxy), Some(rs), Some(rcs), Some(ra), Some(roc), Some(rom)) = (
+        validate_slice_range(img_ptr, img_len),
+        validate_slice_range(centers_xy_ptr, xy_len),
+        validate_slice_range(st_ptr, st_len as usize),
+        validate_slice_range(crop_scratch_ptr as *const i8, tier2a::TIER2A_IN_BYTES),
+        validate_slice_range(arena_ptr as *const u8, arena_cap as usize),
+        validate_slice_range(out_classes_ptr as *const u8, n),
+        validate_slice_range(out_max_logits_ptr as *const f32, n),
+    ) else {
+        return -1;
+    };
+    let muts = [rcs, ra, roc, rom];
+    let ins = [ri, rcxy, rs];
+    for i in 0..muts.len() {
+        for j in (i + 1)..muts.len() {
+            if ranges_overlap(muts[i], muts[j]) {
+                return -2;
+            }
+        }
+        for &inp in &ins {
+            if ranges_overlap(muts[i], inp) {
+                return -2;
+            }
+        }
+    }
+    let img_u8 = core::slice::from_raw_parts(img_ptr, img_len);
+    let centers_xy = core::slice::from_raw_parts(centers_xy_ptr, xy_len);
     let st_buf = core::slice::from_raw_parts(st_ptr, st_len as usize);
     let crop_scratch = core::slice::from_raw_parts_mut(crop_scratch_ptr, tier2a::TIER2A_IN_BYTES);
     let arena = core::slice::from_raw_parts_mut(arena_ptr, arena_cap as usize);
@@ -562,11 +616,29 @@ pub unsafe extern "C" fn omr_stage0_resample_lanczos3_u8(
     if src_ptr.is_null() || map_x_ptr.is_null() || map_y_ptr.is_null() || dst_ptr.is_null() {
         return -1;
     }
+    if (map_x_ptr as usize) % core::mem::align_of::<f32>() != 0
+        || (map_y_ptr as usize) % core::mem::align_of::<f32>() != 0
+    {
+        return -1;
+    }
     let (sw, sh, dw, dh) = (src_w as usize, src_h as usize, dst_w as usize, dst_h as usize);
-    let src = core::slice::from_raw_parts(src_ptr, sw * sh);
-    let map_x = core::slice::from_raw_parts(map_x_ptr, dw * dh);
-    let map_y = core::slice::from_raw_parts(map_y_ptr, dw * dh);
-    let dst = core::slice::from_raw_parts_mut(dst_ptr, dw * dh);
+    let Some(s_len) = sw.checked_mul(sh) else { return -1; };
+    let Some(d_len) = dw.checked_mul(dh) else { return -1; };
+    let (Some(rs), Some(rx), Some(ry), Some(rd)) = (
+        validate_slice_range(src_ptr, s_len),
+        validate_slice_range(map_x_ptr, d_len),
+        validate_slice_range(map_y_ptr, d_len),
+        validate_slice_range(dst_ptr as *const u8, d_len),
+    ) else {
+        return -1;
+    };
+    if ranges_overlap(rd, rs) || ranges_overlap(rd, rx) || ranges_overlap(rd, ry) {
+        return -2;
+    }
+    let src = core::slice::from_raw_parts(src_ptr, s_len);
+    let map_x = core::slice::from_raw_parts(map_x_ptr, d_len);
+    let map_y = core::slice::from_raw_parts(map_y_ptr, d_len);
+    let dst = core::slice::from_raw_parts_mut(dst_ptr, d_len);
     stage0::resample_lanczos3_clamped_u8(src, sw, sh, map_x, map_y, dst, dw, dh)
 }
 
@@ -581,7 +653,16 @@ pub unsafe extern "C" fn omr_stage0_permute_dihedral_u8(
     if src_ptr.is_null() || dst_ptr.is_null() {
         return -1;
     }
-    let n = (w as usize) * (h as usize);
+    let Some(n) = (w as usize).checked_mul(h as usize) else { return -1; };
+    let (Some(rs), Some(rd)) = (
+        validate_slice_range(src_ptr, n),
+        validate_slice_range(dst_ptr as *const u8, n),
+    ) else {
+        return -1;
+    };
+    if ranges_overlap(rs, rd) {
+        return -2;
+    }
     let src = core::slice::from_raw_parts(src_ptr, n);
     let dst = core::slice::from_raw_parts_mut(dst_ptr, n);
     stage0::permute_dihedral_u8(src, dst, w as usize, h as usize, mode)
@@ -594,7 +675,10 @@ pub unsafe extern "C" fn omr_stage0_bleed_lift_u8(
     tau_lo: f32,
     tau_hi: f32,
 ) -> i32 {
-    if ink_ptr.is_null() {
+    if ink_ptr.is_null() || !tau_lo.is_finite() || !tau_hi.is_finite() {
+        return -1;
+    }
+    if validate_slice_range(ink_ptr as *const u8, len as usize).is_none() {
         return -1;
     }
     let ink = core::slice::from_raw_parts_mut(ink_ptr, len as usize);
@@ -608,7 +692,10 @@ pub unsafe extern "C" fn omr_stage0_score_5line_comb(
     len: u32,
     sp: u32,
 ) -> f32 {
-    if proj_ptr.is_null() {
+    if proj_ptr.is_null() || (proj_ptr as usize) % core::mem::align_of::<f32>() != 0 {
+        return 0.0;
+    }
+    if validate_slice_range(proj_ptr, len as usize).is_none() {
         return 0.0;
     }
     let proj = core::slice::from_raw_parts(proj_ptr, len as usize);
@@ -623,10 +710,25 @@ pub unsafe extern "C" fn omr_stage0_trace_polyline_rdp(
     eps_sp: f32,
     keep_out_ptr: *mut u8,
 ) -> u32 {
-    if xs_ptr.is_null() || ys_ptr.is_null() || keep_out_ptr.is_null() || len == 0 {
+    if xs_ptr.is_null() || ys_ptr.is_null() || keep_out_ptr.is_null() || len == 0 || !eps_sp.is_finite() {
+        return 0;
+    }
+    if (xs_ptr as usize) % core::mem::align_of::<f32>() != 0
+        || (ys_ptr as usize) % core::mem::align_of::<f32>() != 0
+    {
         return 0;
     }
     let n = len as usize;
+    let (Some(rx), Some(ry), Some(rk)) = (
+        validate_slice_range(xs_ptr, n),
+        validate_slice_range(ys_ptr, n),
+        validate_slice_range(keep_out_ptr as *const u8, n),
+    ) else {
+        return 0;
+    };
+    if ranges_overlap(rk, rx) || ranges_overlap(rk, ry) {
+        return 0;
+    }
     let xs = core::slice::from_raw_parts(xs_ptr, n);
     let ys = core::slice::from_raw_parts(ys_ptr, n);
     let keep = core::slice::from_raw_parts_mut(keep_out_ptr, n);
@@ -658,29 +760,40 @@ pub unsafe extern "C" fn omr_stage0_warp_affine_curl_u8(
     curl_len: u32,
     border_val: u8,
 ) -> i32 {
-    if src_ptr.is_null() || dst_ptr.is_null() {
+    if src_ptr.is_null() || dst_ptr.is_null() || !scale.is_finite() || scale <= 0.0 || !rot_deg.is_finite() {
         return -1;
     }
     let sw = src_w as usize;
     let sh = src_h as usize;
     let dw = dst_w as usize;
     let dh = dst_h as usize;
-    let src_bytes = sw.saturating_mul(sh);
-    let dst_bytes = dw.saturating_mul(dh);
-    let s_lo = src_ptr as usize;
-    let s_hi = s_lo.saturating_add(src_bytes);
-    let d_lo = dst_ptr as usize;
-    let d_hi = d_lo.saturating_add(dst_bytes);
-    if s_lo < d_hi && d_lo < s_hi {
+    let Some(src_bytes) = sw.checked_mul(sh) else { return -1; };
+    let Some(dst_bytes) = dw.checked_mul(dh) else { return -1; };
+    let (Some(rs), Some(rd)) = (
+        validate_slice_range(src_ptr, src_bytes),
+        validate_slice_range(dst_ptr as *const u8, dst_bytes),
+    ) else {
+        return -1;
+    };
+    if ranges_overlap(rs, rd) {
         return -3; // alias overlap guard
     }
-    let src = core::slice::from_raw_parts(src_ptr, src_bytes);
-    let dst = core::slice::from_raw_parts_mut(dst_ptr, dst_bytes);
     let curl = if curl_dy_ptr.is_null() || curl_len == 0 {
         &[][..]
     } else {
+        if (curl_dy_ptr as usize) % core::mem::align_of::<f32>() != 0 {
+            return -1;
+        }
+        let Some(rc) = validate_slice_range(curl_dy_ptr, curl_len as usize) else {
+            return -1;
+        };
+        if ranges_overlap(rc, rd) {
+            return -3;
+        }
         core::slice::from_raw_parts(curl_dy_ptr, curl_len as usize)
     };
+    let src = core::slice::from_raw_parts(src_ptr, src_bytes);
+    let dst = core::slice::from_raw_parts_mut(dst_ptr, dst_bytes);
     stage0::warp_affine_curl_lanczos3_u8(src, sw, sh, dst, dw, dh, scale, rot_deg, curl, border_val)
 }
 

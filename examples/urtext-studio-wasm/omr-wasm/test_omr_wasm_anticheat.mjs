@@ -354,6 +354,27 @@ async function main() {
     -2n, 'convnext_block overlapping out/arena must return -2'
   );
   console.log('  [PASS] Wave 4 safetensors/ConvNeXt/LayerNorm ABI overflow, alignment & overlap guards verified');
+
+  // Wave 5 Stage 0 & Tier-2a ABI overflow, alignment, overlap, NaN & O(1) fast_sin non-hang guards
+  assert.equal(ex.omr_tier2a_infer_arena_bytes(), 104448, 'tier2a arena must equal 104,448 bytes');
+  assert.equal(ex.omr_tier2a_infer_crop(4096, 16384, 64, 32768, 104448, 257), -1, 'unaligned out_logits_ptr must return -1');
+  assert.equal(ex.omr_tier2a_infer_crop(4096, 16384, 64, 4096, 104448, 200000), -2, 'overlapping crop/arena must return -2');
+  assert.equal(
+    ex.omr_tier2a_extract_and_infer_batch(4096, 0x10000, 0x10000, 10.0, 8.0, 8192, 1, 16384, 64, 32768, 65536, 104448, 200000, 204800),
+    -1, 'tier2a batch w*h overflow must return -1'
+  );
+  assert.equal(
+    ex.omr_tier2a_extract_and_infer_batch(4096, 16, 16, 10.0, Number.NaN, 8192, 1, 16384, 64, 32768, 65536, 104448, 200000, 204800),
+    -1, 'tier2a batch NaN staff_space_px must return -1'
+  );
+  assert.equal(ex.omr_stage0_permute_dihedral_u8(4096, 4096, 8, 8, 1), -2, 'in-place aliasing dihedral must return -2');
+  assert.equal(ex.omr_stage0_permute_dihedral_u8(4096, 8192, 0x10000, 0x10000, 1), -1, 'dihedral w*h overflow must return -1');
+  assert.equal(ex.omr_stage0_bleed_lift_u8(4096, 16, Number.NaN, 0.5), -1, 'bleed_lift NaN tau_lo must return -1');
+  assert.equal(ex.omr_stage0_resample_lanczos3_u8(4096, 8, 8, 8193, 12288, 16384, 8, 8), -1, 'unaligned map_x_ptr must return -1');
+  assert.equal(ex.omr_stage0_warp_affine_curl_u8(4096, 0x10000, 0x10000, 8192, 8, 8, 1.0, 0.0, 0, 0, 255), -1, 'warp sw*sh overflow must return -1');
+  assert.equal(ex.omr_stage0_warp_affine_curl_u8(4096, 8, 8, 8192, 8, 8, 1.0, Number.POSITIVE_INFINITY, 0, 0, 255), -1, 'warp Inf rot_deg must return -1');
+  assert.equal(ex.omr_stage0_warp_affine_curl_u8(4096, 8, 8, 8192, 8, 8, 1.0, 1e30, 0, 0, 255), 0, 'warp huge finite rot_deg=1e30 must terminate in O(1)');
+  console.log('  [PASS] Wave 5 Stage 0 & Tier-2a ABI overflow, alignment, overlap, NaN & O(1) sin guards verified');
 }
 
   console.log("OMR-WASM ANTI-CHEAT: ALL PASSED (0 imports, ABI guards, 50-measure fuzz, odd-tile GEMM/DWCONV linearity, element-wise -128/OOB guard bands, rAF=0)");

@@ -491,5 +491,24 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
         self.assertIn("align_of::<safetensors::OmrTensorMeta>()", lib_rs)
         self.assertIn("ranges_overlap(ro, ra)", lib_rs)
 
+    def test_10_tier2a_and_stage0_abi_specs(self) -> None:
+        """Verify Section 8 Tier-2a & Stage 0 AnTT proofs match tier2a.rs, stage0.rs, and lib.rs."""
+        omr_mem = (REPO_ROOT / "examples/specs/src/OmrMemory.antt").read_text(encoding="utf-8")
+        nats = _parse_antt_nats(omr_mem)
+        self.assertEqual(nats["tier2a_in_bytes"], 6144)
+        self.assertEqual(nats["tier2a_num_classes"], 32)
+        self.assertEqual(nats["tier2a_infer_arena_bytes"], 104448)
+        for sym in ("tier2a_crop_and_arena_simd128_sound", "stage0_lanczos3_and_dihedral_bounds"):
+            self.assertIn(f"pub {sym} :", omr_mem)
+
+        t2a_rs = (APP_ROOT / "omr-wasm/src/tier2a.rs").read_text(encoding="utf-8")
+        s0_rs = (APP_ROOT / "omr-wasm/src/stage0.rs").read_text(encoding="utf-8")
+        lib_rs = (APP_ROOT / "omr-wasm/src/lib.rs").read_text(encoding="utf-8")
+        self.assertIn("pub const TIER2A_IN_H: usize = 64;", t2a_rs)
+        self.assertIn("pub const TIER2A_IN_W: usize = 48;", t2a_rs)
+        self.assertIn("pub const TIER2A_NUM_CLASSES: usize = 32;", t2a_rs)
+        self.assertNotIn("while x > PI", s0_rs, "fast_sin_f32 must use O(1) reduction, not unbounded while")
+        self.assertIn("align_of::<f32>()", lib_rs)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
