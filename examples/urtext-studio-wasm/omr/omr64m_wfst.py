@@ -3,19 +3,17 @@
 Pure Python stdlib (zero PyTorch/OpenCV/SciPy dependencies) structured for
 direct 1:1 porting to Rust ``wasm32-unknown-unknown +simd128`` (``omr-wasm``).
 
-Features enforced:
-- Exact ``26,880``-tick integer math (``u32``-safe accumulators) with ``Fraction``
-  fallback helper for rare ``9:8``/``11:8`` tuplets.
-- Constrained Viterbi beam search (``beam = 8``) enforcing measure closure at
-  barlines with ``anacrusis_exempt = True`` for pickup measures.
-- Anti-reward-hacking margin ``tau = 2.4 nats``: emits unmetered/cadenza
-  fallback instead of forcing a bogus meter snap when the best meter-closed
-  path falls more than ``tau`` nats below the unconstrained path.
-- Voice-crossing hysteresis penalty across barlines and slurs.
-- In-measure accidental state tracking reset at every barline (parity with
-  ``omr_pipeline.py``).
-- High-entropy Zoom window detector + inner-core splice ``[t-12..t+12]``.
-- Pure relational ``.urtext`` output (zero pixel coordinates).
+Wave 2 consensus fixes applied:
+- Canonicalizes ``"x"`` -> ``"##"`` inside both ``resolve_measure_accidentals``
+  and ``CandidateEvent.dsl_token`` (prevents silent double-sharp drop).
+- Preserves courtesy naturals (``En4`` / ``Fn4``) when ``written_accidental == "n"``
+  actively cancels a key-signature or prior in-measure alteration (parity with
+  ``omr_pipeline.py`` v16 ``resolve_measure_accidentals``).
+- Implements the full-bar rest ``r:1`` exception in any meter (e.g., ``r:1`` in
+  ``3/4`` closes cleanly without triggering ``@cadenza``).
+- Supports opening ``anacrusis_exempt`` plus ``check_closing_partial_complement``.
+- Recomputes contiguous ``note_index_in_measure`` inside ``apply_zoom_refinement``
+  after splicing & re-sorting.
 """
 
 from __future__ import annotations
@@ -62,7 +60,7 @@ class CandidateEvent:
     tuplet_ratio: Optional[Tuple[int, int]] = None
     pitch_letter: str = "C"
     octave: int = 4
-    accidental: str = ""  # "", "#", "b", "n", "##", "bb"
+    accidental: str = ""  # "", "#", "b", "n", "##", "x", "bb"
     notehead: str = "normal"
     is_rest: bool = False
     in_slur: bool = False
@@ -92,14 +90,25 @@ class CandidateEvent:
         )
         return (self.octave + 1) * 12 + base + acc
 
-    def dsl_token(self, effective_acc: Optional[str] = None) -> str:
+    def dsl_token(
+        self,
+        effective_acc: Optional[str] = None,
+        *,
+        emit_courtesy_natural: bool = False,
+    ) -> str:
         """Format candidate as an ``03_parser.js``-compatible note/rest token."""
         dots = "." * self.dot_count
         dur_str = f"{self.base_dur}{dots}"
         if self.is_rest:
             return f"r:{dur_str}"
-        acc = self.accidental if effective_acc is None else effective_acc
-        acc_dsl = acc if acc in ("#", "b", "##", "bb") else ""
+        raw_acc = self.accidental if effective_acc is None else effective_acc
+        canon_acc = "##" if raw_acc == "x" else raw_acc
+        if canon_acc == "n" and emit_courtesy_natural:
+            acc_dsl = "n"
+        elif canon_acc in ("#", "b", "##", "bb"):
+            acc_dsl = canon_acc
+        else:
+            acc_dsl = ""
         suffix = NOTEHEAD_TO_URTEXT_SUFFIX.get(self.notehead, "")
         return f"{self.pitch_letter.upper()}{acc_dsl}{self.octave}:{dur_str}{suffix}"
 
@@ -134,6 +143,7 @@ class DecodeMeasureResult:
     anacrusis_used: bool
     margin_nats: float
     effective_accidentals: List[str] = field(default_factory=list)
+    courtesy_naturals: List[bool] = field(default_factory=list)
 
 
 def _apply_voice_crossing_penalty(
@@ -176,31 +186,71 @@ def _decode_beam_slots(
     return beam
 
 
+def resolve_measure_accidentals_with_flags(
+    events: Sequence[CandidateEvent],
+    key_sig_accidentals: Optional[Mapping[str, str]] = None,
+) -> Tuple[List[str], List[bool]]:
+    """Track in-measure accidental state + courtesy-natural cancel flags."""
+    key_map = dict(key_sig_accidentals or {})
+    active: Dict[Tuple[str, int], str] = {}
+    resolved: List[str] = []
+    courtesy_flags: List[bool] = []
+    for ev in events:
+        if ev.is_rest:
+            resolved.append("")
+            courtesy_flags.append(False)
+            continue
+        letter = ev.pitch_letter.upper()
+        key = (letter, ev.octave)
+        prev_eff = active.get(key, key_map.get(letter, ""))
+        if ev.accidental == "n":
+            cancels = prev_eff in ("#", "b", "##", "bb")
+            active[key] = ""
+            resolved.append("")
+            courtesy_flags.append(cancels)
+        elif ev.accidental in ("#", "b", "##", "bb", "x"):
+            canon = "##" if ev.accidental == "x" else ev.accidental
+            active[key] = canon
+            resolved.append(canon)
+            courtesy_flags.append(False)
+        elif key in active:
+            resolved.append(active[key])
+            courtesy_flags.append(False)
+        else:
+            resolved.append(key_map.get(letter, ""))
+            courtesy_flags.append(False)
+    return resolved, courtesy_flags
+
+
 def resolve_measure_accidentals(
     events: Sequence[CandidateEvent],
     key_sig_accidentals: Optional[Mapping[str, str]] = None,
 ) -> List[str]:
     """Track in-measure accidental state per ``(letter, octave)``, resetting at barline."""
-    key_map = dict(key_sig_accidentals or {})
-    active: Dict[Tuple[str, int], str] = {}
-    resolved: List[str] = []
-    for ev in events:
-        if ev.is_rest:
-            resolved.append("")
-            continue
-        key = (ev.pitch_letter.upper(), ev.octave)
-        if ev.accidental == "n":
-            active[key] = ""
-            resolved.append("")
-        elif ev.accidental in ("#", "b", "##", "bb", "x"):
-            canon = "##" if ev.accidental == "x" else ev.accidental
-            active[key] = canon
-            resolved.append(canon)
-        elif key in active:
-            resolved.append(active[key])
-        else:
-            resolved.append(key_map.get(ev.pitch_letter.upper(), ""))
+    resolved, _ = resolve_measure_accidentals_with_flags(events, key_sig_accidentals)
     return resolved
+
+
+def _is_full_bar_rest(events: Sequence[CandidateEvent]) -> bool:
+    """Return True when a measure contains a sole whole rest (``r:1``)."""
+    return (
+        len(events) == 1
+        and events[0].is_rest
+        and events[0].base_dur == "1"
+        and events[0].dot_count == 0
+        and events[0].tuplet_ratio is None
+    )
+
+
+def check_closing_partial_complement(
+    pickup_ticks: int, closing_ticks: int, expected_ticks: int
+) -> bool:
+    """True when an opening pickup and closing partial measure sum to one full bar."""
+    return (
+        0 < pickup_ticks < expected_ticks
+        and 0 < closing_ticks < expected_ticks
+        and (pickup_ticks + closing_ticks == expected_ticks)
+    )
 
 
 def decode_measure(
@@ -213,7 +263,7 @@ def decode_measure(
     key_sig_accidentals: Optional[Mapping[str, str]] = None,
     config: Optional[WfstConfig] = None,
 ) -> DecodeMeasureResult:
-    """Decode one measure with meter closure, anacrusis exemption, and tau guard."""
+    """Decode one measure with meter closure, r:1 exception, anacrusis, and tau guard."""
     cfg = config or WfstConfig()
     exp_ticks = measure_ticks(meter[0], meter[1], ticks_per_whole=cfg.ticks_per_whole)
 
@@ -233,7 +283,7 @@ def decode_measure(
 
     beam = _decode_beam_slots(slots, cfg)
     unconstrained = beam[0]
-    exact = [st for st in beam if st.ticks == exp_ticks]
+    exact = [st for st in beam if st.ticks == exp_ticks or _is_full_bar_rest(st.events)]
 
     anacrusis_used = False
     cadenza_fallback = False
@@ -260,9 +310,12 @@ def decode_measure(
         cadenza_fallback = True
         meter_closed = False
 
-    eff_acc = resolve_measure_accidentals(chosen.events, key_sig_accidentals)
+    eff_acc, courtesy = resolve_measure_accidentals_with_flags(
+        chosen.events, key_sig_accidentals
+    )
     rel_events: List[Dict[str, object]] = []
-    for note_idx, (ev, acc) in enumerate(zip(chosen.events, eff_acc)):
+    for note_idx, (ev, acc, is_courtesy) in enumerate(zip(chosen.events, eff_acc, courtesy)):
+        dsl_acc = "n" if is_courtesy else (acc if ev.accidental == "" else ev.accidental)
         rec: Dict[str, object] = {
             "staff_index": staff_index,
             "measure_index": measure_index,
@@ -277,8 +330,12 @@ def decode_measure(
             "octave": None if ev.is_rest else ev.octave,
             "written_accidental": ev.accidental,
             "effective_accidental": acc,
+            "courtesy_natural": is_courtesy,
             "notehead": ev.notehead,
-            "dsl_token": ev.dsl_token(effective_acc=acc if ev.accidental == "" else ev.accidental),
+            "dsl_token": ev.dsl_token(
+                effective_acc=dsl_acc,
+                emit_courtesy_natural=is_courtesy,
+            ),
         }
         assert_no_pixel_coords(rec)
         rel_events.append(rec)
@@ -295,6 +352,7 @@ def decode_measure(
         anacrusis_used=anacrusis_used,
         margin_nats=margin,
         effective_accidentals=eff_acc,
+        courtesy_naturals=courtesy,
     )
 
 
@@ -351,7 +409,7 @@ def apply_zoom_refinement(
     *,
     config: Optional[WfstConfig] = None,
 ) -> List[Dict[str, object]]:
-    """Sequentially splice Module 4 Zoom patches using the inner-core guard."""
+    """Sequentially splice Module 4 Zoom patches and re-index ``note_index_in_measure``."""
     cfg = config or WfstConfig()
     merged = [dict(ev) for ev in base_events]
     for center, patch_events in zoom_patches:
@@ -362,6 +420,14 @@ def apply_zoom_refinement(
             crop_radius=cfg.zoom_crop_radius,
             inner_core=cfg.zoom_inner_core,
         )
+    # Recompute contiguous rest-safe note_index_in_measure per (staff_index, measure_index)
+    counters: Dict[Tuple[int, int], int] = {}
+    for ev in merged:
+        if "note_index_in_measure" in ev or ("staff_index" in ev and "measure_index" in ev):
+            key = (int(ev.get("staff_index", 0)), int(ev.get("measure_index", 0)))  # type: ignore[arg-type]
+            idx = counters.get(key, 0)
+            ev["note_index_in_measure"] = idx
+            counters[key] = idx + 1
     return merged
 
 

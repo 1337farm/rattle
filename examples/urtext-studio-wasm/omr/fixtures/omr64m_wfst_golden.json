@@ -1,0 +1,1381 @@
+{
+  "schema_version": "omr64m_wfst_golden_v1",
+  "ticks_per_whole": 26880,
+  "config": {
+    "ticks_per_whole": 26880,
+    "beam": 8,
+    "tau_nats": 2.4,
+    "anacrusis_exempt": true,
+    "voice_swap_penalty": 0.65,
+    "meter_mismatch_penalty": 6.0,
+    "zoom_crop_radius": 16,
+    "zoom_inner_core": 12
+  },
+  "duration_tick_cases": [
+    {
+      "id": "breve",
+      "base_dur": "0",
+      "dot_count": 0,
+      "tuplet_ratio": null,
+      "expected_ticks": 53760
+    },
+    {
+      "id": "32_dd",
+      "base_dur": "32",
+      "dot_count": 2,
+      "tuplet_ratio": null,
+      "expected_ticks": 1470
+    },
+    {
+      "id": "64_d",
+      "base_dur": "64",
+      "dot_count": 1,
+      "tuplet_ratio": null,
+      "expected_ticks": 630
+    },
+    {
+      "id": "64_dd",
+      "base_dur": "64",
+      "dot_count": 2,
+      "tuplet_ratio": null,
+      "expected_ticks": 735
+    },
+    {
+      "id": "128",
+      "base_dur": "128",
+      "dot_count": 0,
+      "tuplet_ratio": null,
+      "expected_ticks": 210
+    },
+    {
+      "id": "tup_3_2_4",
+      "base_dur": "4",
+      "dot_count": 0,
+      "tuplet_ratio": [
+        3,
+        2
+      ],
+      "expected_ticks": 4480
+    },
+    {
+      "id": "tup_5_4_4",
+      "base_dur": "4",
+      "dot_count": 0,
+      "tuplet_ratio": [
+        5,
+        4
+      ],
+      "expected_ticks": 5376
+    },
+    {
+      "id": "tup_7_4_4",
+      "base_dur": "4",
+      "dot_count": 0,
+      "tuplet_ratio": [
+        7,
+        4
+      ],
+      "expected_ticks": 3840
+    }
+  ],
+  "measure_cases": [
+    {
+      "id": "meter_closure_4_4",
+      "input": {
+        "staff_index": 0,
+        "measure_index": 1,
+        "voice_index": 0,
+        "meter": [
+          4,
+          4
+        ],
+        "key_sig_accidentals": {},
+        "slots": [
+          {
+            "col": 0,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 0,
+                "base_dur": "4",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "C",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.1
+              }
+            ]
+          },
+          {
+            "col": 10,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 10,
+                "base_dur": "4",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "D",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "diamond",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.1
+              }
+            ]
+          },
+          {
+            "col": 20,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 20,
+                "base_dur": "4",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "E",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "slash",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.1
+              }
+            ]
+          },
+          {
+            "col": 30,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 30,
+                "base_dur": "4",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "C",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": true,
+                "in_slur": false,
+                "log_prob": -0.1
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "total_ticks": 26880,
+        "expected_ticks": 26880,
+        "meter_closed": true,
+        "cadenza_fallback": false,
+        "anacrusis_used": false,
+        "margin_nats": 0.0,
+        "margin_nats_tol": 1e-09,
+        "effective_accidentals": [
+          "",
+          "",
+          "",
+          ""
+        ],
+        "courtesy_naturals": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "dsl_measure": "C4:4 D4:4!diamond E4:4!rslash r:4",
+        "events": [
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 0,
+            "base_dur": "4",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 6720,
+            "is_rest": false,
+            "pitch_letter": "C",
+            "octave": 4,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "C4:4"
+          },
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 1,
+            "base_dur": "4",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 6720,
+            "is_rest": false,
+            "pitch_letter": "D",
+            "octave": 4,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "diamond",
+            "dsl_token": "D4:4!diamond"
+          },
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 2,
+            "base_dur": "4",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 6720,
+            "is_rest": false,
+            "pitch_letter": "E",
+            "octave": 4,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "slash",
+            "dsl_token": "E4:4!rslash"
+          },
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 3,
+            "base_dur": "4",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 6720,
+            "is_rest": true,
+            "pitch_letter": null,
+            "octave": null,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "r:4"
+          }
+        ]
+      }
+    },
+    {
+      "id": "anacrusis_m0",
+      "input": {
+        "staff_index": 0,
+        "measure_index": 0,
+        "voice_index": 0,
+        "meter": [
+          4,
+          4
+        ],
+        "key_sig_accidentals": {},
+        "slots": [
+          {
+            "col": 0,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 0,
+                "base_dur": "4",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "G",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.05
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "total_ticks": 6720,
+        "expected_ticks": 26880,
+        "meter_closed": true,
+        "cadenza_fallback": false,
+        "anacrusis_used": true,
+        "margin_nats": 0.0,
+        "margin_nats_tol": 1e-09,
+        "effective_accidentals": [
+          ""
+        ],
+        "courtesy_naturals": [
+          false
+        ],
+        "dsl_measure": "G4:4",
+        "events": [
+          {
+            "staff_index": 0,
+            "measure_index": 0,
+            "voice_index": 0,
+            "note_index_in_measure": 0,
+            "base_dur": "4",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 6720,
+            "is_rest": false,
+            "pitch_letter": "G",
+            "octave": 4,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "G4:4"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tau_2_4_cadenza",
+      "input": {
+        "staff_index": 0,
+        "measure_index": 1,
+        "voice_index": 0,
+        "meter": [
+          3,
+          4
+        ],
+        "key_sig_accidentals": {},
+        "slots": [
+          {
+            "col": 0,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 0,
+                "base_dur": "8",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "C",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.1
+              },
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 0,
+                "base_dur": "4",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "C",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -3.4
+              }
+            ]
+          },
+          {
+            "col": 10,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 10,
+                "base_dur": "4",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "D",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.05
+              }
+            ]
+          },
+          {
+            "col": 20,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 20,
+                "base_dur": "4",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "E",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.05
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "total_ticks": 16800,
+        "expected_ticks": 20160,
+        "meter_closed": false,
+        "cadenza_fallback": true,
+        "anacrusis_used": false,
+        "margin_nats": 3.3,
+        "margin_nats_tol": 1e-09,
+        "effective_accidentals": [
+          "",
+          "",
+          ""
+        ],
+        "courtesy_naturals": [
+          false,
+          false,
+          false
+        ],
+        "dsl_measure": "@cadenza C4:8 D4:4 E4:4",
+        "events": [
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 0,
+            "base_dur": "8",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 3360,
+            "is_rest": false,
+            "pitch_letter": "C",
+            "octave": 4,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "C4:8"
+          },
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 1,
+            "base_dur": "4",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 6720,
+            "is_rest": false,
+            "pitch_letter": "D",
+            "octave": 4,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "D4:4"
+          },
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 2,
+            "base_dur": "4",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 6720,
+            "is_rest": false,
+            "pitch_letter": "E",
+            "octave": 4,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "E4:4"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tau_within_2_4_snaps",
+      "input": {
+        "staff_index": 0,
+        "measure_index": 1,
+        "voice_index": 0,
+        "meter": [
+          3,
+          4
+        ],
+        "key_sig_accidentals": {},
+        "slots": [
+          {
+            "col": 0,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 0,
+                "base_dur": "8",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "C",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.1
+              },
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 0,
+                "base_dur": "4",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "C",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -2.0
+              }
+            ]
+          },
+          {
+            "col": 10,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 10,
+                "base_dur": "4",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "D",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.05
+              }
+            ]
+          },
+          {
+            "col": 20,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 20,
+                "base_dur": "4",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "E",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.05
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "total_ticks": 20160,
+        "expected_ticks": 20160,
+        "meter_closed": true,
+        "cadenza_fallback": false,
+        "anacrusis_used": false,
+        "margin_nats": 1.9,
+        "margin_nats_tol": 1e-09,
+        "effective_accidentals": [
+          "",
+          "",
+          ""
+        ],
+        "courtesy_naturals": [
+          false,
+          false,
+          false
+        ],
+        "dsl_measure": "C4:4 D4:4 E4:4",
+        "events": [
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 0,
+            "base_dur": "4",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 6720,
+            "is_rest": false,
+            "pitch_letter": "C",
+            "octave": 4,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "C4:4"
+          },
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 1,
+            "base_dur": "4",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 6720,
+            "is_rest": false,
+            "pitch_letter": "D",
+            "octave": 4,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "D4:4"
+          },
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 2,
+            "base_dur": "4",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 6720,
+            "is_rest": false,
+            "pitch_letter": "E",
+            "octave": 4,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "E4:4"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tup_3_2_in_3_4",
+      "input": {
+        "staff_index": 0,
+        "measure_index": 1,
+        "voice_index": 0,
+        "meter": [
+          3,
+          4
+        ],
+        "key_sig_accidentals": {},
+        "slots": [
+          {
+            "col": 0,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 0,
+                "base_dur": "8",
+                "dot_count": 0,
+                "tuplet_ratio": [
+                  3,
+                  2
+                ],
+                "pitch_letter": "C",
+                "octave": 5,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.05
+              }
+            ]
+          },
+          {
+            "col": 4,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 4,
+                "base_dur": "8",
+                "dot_count": 0,
+                "tuplet_ratio": [
+                  3,
+                  2
+                ],
+                "pitch_letter": "C",
+                "octave": 5,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.05
+              }
+            ]
+          },
+          {
+            "col": 8,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 8,
+                "base_dur": "8",
+                "dot_count": 0,
+                "tuplet_ratio": [
+                  3,
+                  2
+                ],
+                "pitch_letter": "C",
+                "octave": 5,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.05
+              }
+            ]
+          },
+          {
+            "col": 20,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 20,
+                "base_dur": "2",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "B",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.05
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "total_ticks": 20160,
+        "expected_ticks": 20160,
+        "meter_closed": true,
+        "cadenza_fallback": false,
+        "anacrusis_used": false,
+        "margin_nats": 0.0,
+        "margin_nats_tol": 1e-09,
+        "effective_accidentals": [
+          "",
+          "",
+          "",
+          ""
+        ],
+        "courtesy_naturals": [
+          false,
+          false,
+          false,
+          false
+        ],
+        "dsl_measure": "C5:8 C5:8 C5:8 B4:2",
+        "events": [
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 0,
+            "base_dur": "8",
+            "dot_count": 0,
+            "tuplet_ratio": [
+              3,
+              2
+            ],
+            "ticks": 2240,
+            "is_rest": false,
+            "pitch_letter": "C",
+            "octave": 5,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "C5:8"
+          },
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 1,
+            "base_dur": "8",
+            "dot_count": 0,
+            "tuplet_ratio": [
+              3,
+              2
+            ],
+            "ticks": 2240,
+            "is_rest": false,
+            "pitch_letter": "C",
+            "octave": 5,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "C5:8"
+          },
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 2,
+            "base_dur": "8",
+            "dot_count": 0,
+            "tuplet_ratio": [
+              3,
+              2
+            ],
+            "ticks": 2240,
+            "is_rest": false,
+            "pitch_letter": "C",
+            "octave": 5,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "C5:8"
+          },
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 3,
+            "base_dur": "2",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 13440,
+            "is_rest": false,
+            "pitch_letter": "B",
+            "octave": 4,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "B4:2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "full_bar_rest_3_4",
+      "input": {
+        "staff_index": 0,
+        "measure_index": 1,
+        "voice_index": 0,
+        "meter": [
+          3,
+          4
+        ],
+        "key_sig_accidentals": {},
+        "slots": [
+          {
+            "col": 0,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 0,
+                "base_dur": "1",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "C",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": true,
+                "in_slur": false,
+                "log_prob": -0.02
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "total_ticks": 26880,
+        "expected_ticks": 20160,
+        "meter_closed": true,
+        "cadenza_fallback": false,
+        "anacrusis_used": false,
+        "margin_nats": 0.0,
+        "margin_nats_tol": 1e-09,
+        "effective_accidentals": [
+          ""
+        ],
+        "courtesy_naturals": [
+          false
+        ],
+        "dsl_measure": "r:1",
+        "events": [
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 0,
+            "base_dur": "1",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 26880,
+            "is_rest": true,
+            "pitch_letter": null,
+            "octave": null,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "r:1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "courtesy_natural_en4",
+      "input": {
+        "staff_index": 0,
+        "measure_index": 1,
+        "voice_index": 0,
+        "meter": [
+          4,
+          4
+        ],
+        "key_sig_accidentals": {},
+        "slots": [
+          {
+            "col": 0,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 0,
+                "base_dur": "4",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "E",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.05
+              }
+            ]
+          },
+          {
+            "col": 10,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 10,
+                "base_dur": "4",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "E",
+                "octave": 4,
+                "accidental": "#",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.05
+              }
+            ]
+          },
+          {
+            "col": 20,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 20,
+                "base_dur": "4",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "E",
+                "octave": 4,
+                "accidental": "n",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.05
+              }
+            ]
+          },
+          {
+            "col": 30,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 30,
+                "base_dur": "4",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "E",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.05
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "total_ticks": 26880,
+        "expected_ticks": 26880,
+        "meter_closed": true,
+        "cadenza_fallback": false,
+        "anacrusis_used": false,
+        "margin_nats": 0.0,
+        "margin_nats_tol": 1e-09,
+        "effective_accidentals": [
+          "",
+          "#",
+          "",
+          ""
+        ],
+        "courtesy_naturals": [
+          false,
+          false,
+          true,
+          false
+        ],
+        "dsl_measure": "E4:4 E#4:4 En4:4 E4:4",
+        "events": [
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 0,
+            "base_dur": "4",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 6720,
+            "is_rest": false,
+            "pitch_letter": "E",
+            "octave": 4,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "E4:4"
+          },
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 1,
+            "base_dur": "4",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 6720,
+            "is_rest": false,
+            "pitch_letter": "E",
+            "octave": 4,
+            "written_accidental": "#",
+            "effective_accidental": "#",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "E#4:4"
+          },
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 2,
+            "base_dur": "4",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 6720,
+            "is_rest": false,
+            "pitch_letter": "E",
+            "octave": 4,
+            "written_accidental": "n",
+            "effective_accidental": "",
+            "courtesy_natural": true,
+            "notehead": "normal",
+            "dsl_token": "En4:4"
+          },
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 3,
+            "base_dur": "4",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 6720,
+            "is_rest": false,
+            "pitch_letter": "E",
+            "octave": 4,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "E4:4"
+          }
+        ]
+      }
+    },
+    {
+      "id": "double_sharp_x_to_hh",
+      "input": {
+        "staff_index": 0,
+        "measure_index": 1,
+        "voice_index": 0,
+        "meter": [
+          4,
+          4
+        ],
+        "key_sig_accidentals": {},
+        "slots": [
+          {
+            "col": 0,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 0,
+                "base_dur": "4",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "F",
+                "octave": 4,
+                "accidental": "x",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.05
+              }
+            ]
+          },
+          {
+            "col": 10,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 10,
+                "base_dur": "4",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "F",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.05
+              }
+            ]
+          },
+          {
+            "col": 20,
+            "candidates": [
+              {
+                "staff_index": 0,
+                "voice_index": 0,
+                "col": 20,
+                "base_dur": "2",
+                "dot_count": 0,
+                "tuplet_ratio": null,
+                "pitch_letter": "G",
+                "octave": 4,
+                "accidental": "",
+                "notehead": "normal",
+                "is_rest": false,
+                "in_slur": false,
+                "log_prob": -0.05
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "total_ticks": 26880,
+        "expected_ticks": 26880,
+        "meter_closed": true,
+        "cadenza_fallback": false,
+        "anacrusis_used": false,
+        "margin_nats": 0.0,
+        "margin_nats_tol": 1e-09,
+        "effective_accidentals": [
+          "##",
+          "##",
+          ""
+        ],
+        "courtesy_naturals": [
+          false,
+          false,
+          false
+        ],
+        "dsl_measure": "F##4:4 F##4:4 G4:2",
+        "events": [
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 0,
+            "base_dur": "4",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 6720,
+            "is_rest": false,
+            "pitch_letter": "F",
+            "octave": 4,
+            "written_accidental": "x",
+            "effective_accidental": "##",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "F##4:4"
+          },
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 1,
+            "base_dur": "4",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 6720,
+            "is_rest": false,
+            "pitch_letter": "F",
+            "octave": 4,
+            "written_accidental": "",
+            "effective_accidental": "##",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "F##4:4"
+          },
+          {
+            "staff_index": 0,
+            "measure_index": 1,
+            "voice_index": 0,
+            "note_index_in_measure": 2,
+            "base_dur": "2",
+            "dot_count": 0,
+            "tuplet_ratio": null,
+            "ticks": 13440,
+            "is_rest": false,
+            "pitch_letter": "G",
+            "octave": 4,
+            "written_accidental": "",
+            "effective_accidental": "",
+            "courtesy_natural": false,
+            "notehead": "normal",
+            "dsl_token": "G4:2"
+          }
+        ]
+      }
+    }
+  ],
+  "zoom_splice_cases": [
+    {
+      "id": "inner_core_t_pm_12_exact_boundaries",
+      "center_col": 50,
+      "crop_radius": 16,
+      "inner_core": 12,
+      "base_events": [
+        {
+          "col": 10,
+          "staff_index": 0,
+          "measure_index": 1,
+          "voice_index": 0,
+          "tag": "keep_left"
+        },
+        {
+          "col": 45,
+          "staff_index": 0,
+          "measure_index": 1,
+          "voice_index": 0,
+          "tag": "replace_me"
+        },
+        {
+          "col": 63,
+          "staff_index": 0,
+          "measure_index": 1,
+          "voice_index": 0,
+          "tag": "keep_right"
+        }
+      ],
+      "zoom_events": [
+        {
+          "col": 37,
+          "staff_index": 0,
+          "measure_index": 1,
+          "voice_index": 0,
+          "tag": "drop_left_halo"
+        },
+        {
+          "col": 38,
+          "staff_index": 0,
+          "measure_index": 1,
+          "voice_index": 0,
+          "tag": "accept_lo_edge"
+        },
+        {
+          "col": 52,
+          "staff_index": 0,
+          "measure_index": 1,
+          "voice_index": 0,
+          "tag": "accept_inner"
+        },
+        {
+          "col": 62,
+          "staff_index": 0,
+          "measure_index": 1,
+          "voice_index": 0,
+          "tag": "accept_hi_edge"
+        },
+        {
+          "col": 63,
+          "staff_index": 0,
+          "measure_index": 1,
+          "voice_index": 0,
+          "tag": "drop_right_halo"
+        }
+      ],
+      "expected_tags": [
+        "keep_left",
+        "accept_lo_edge",
+        "accept_inner",
+        "accept_hi_edge",
+        "keep_right"
+      ],
+      "expected_note_indices": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ]
+    }
+  ]
+}

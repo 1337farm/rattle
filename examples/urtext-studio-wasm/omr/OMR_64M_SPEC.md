@@ -39,7 +39,7 @@
 
 1. **Tiled ConvNeXt Ping-Pong Arena (`omr64m_spec.py` enforced):**
    - `S = 2` (`H = 256, W = 2048`): `128`-column strip + `3`-column halo (`eff_w = 134`) → **`9.58 MB` all-INT8** (`<= 16 MB` target). `pw1` must stay INT8 (FP32 jumps to `28.46 MB`).
-   - `S = 4` (`H = 512, W = 2048`): `128`-column strip reaches **`19.17 MB` INT8** (breaks `16 MB`). **Mandatory fix:** shrink strip width to **`<= 64` columns** (`~9.6 MB`) for `S = 4`, or split orchestral pages into overlapping `S = 2` bands.
+   - `S = 4` (`H = 512, W = 2048`): `128`-column strip reaches **`19.17 MB` INT8** (breaks `16 MB`). **Mandatory fix:** shrink strip width to **`<= 96` columns** (`14.45 MB <= 16 MB`, or `64` cols = `9.6 MB` for extra headroom) for `S = 4`, or split orchestral pages into overlapping `S = 2` bands.
 2. **`S > 4` Orchestral Band Split:**
    - Cap native pass at `S <= 4`; split larger scores into overlapping `2–4` staff bands joined via cross-staff barline consensus.
 3. **Module 4 Zoom Crop-Boundary Guard:**

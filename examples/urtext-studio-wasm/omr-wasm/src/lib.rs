@@ -1,0 +1,291 @@
+//! Isolated zero-dependency `#![no_std]` `omr-wasm` foundation crate.
+//!
+//! Strictly separate from `web/urtext_engine.wasm` (`5,549` B, max=8 pages).
+
+#![cfg_attr(not(test), no_std)]
+
+pub mod arena;
+pub mod kernels;
+pub mod wfst;
+
+#[cfg(not(test))]
+#[panic_handler]
+fn panic(_info: &core::panic::PanicInfo) -> ! {
+    loop {}
+}
+
+#[no_mangle]
+pub extern "C" fn omr_ticks_per_whole() -> u32 {
+    wfst::TICKS_PER_WHOLE
+}
+
+#[no_mangle]
+pub extern "C" fn omr_recommend_strip_cols(num_staves: u32) -> u32 {
+    arena::recommend_strip_cols(num_staves as usize) as u32
+}
+
+#[no_mangle]
+pub extern "C" fn omr_convnext_strip_arena_bytes(
+    num_staves: u32,
+    strip_cols: u32,
+    halo_cols: u32,
+    pw1_dtype_bytes: u32,
+) -> u32 {
+    arena::convnext_strip_arena_bytes(
+        num_staves as usize,
+        strip_cols as usize,
+        halo_cols as usize,
+        pw1_dtype_bytes as usize,
+    ) as u32
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_wfst_decode_measure(
+    slot_offsets_ptr: *const u32,
+    num_slots: u32,
+    cands_ptr: *const wfst::CandidateEvent,
+    num_cands: u32,
+    staff_idx: u32,
+    measure_idx: u32,
+    voice_idx: u32,
+    meter_num: u32,
+    meter_den: u32,
+    key_sig_ptr: *const u8,
+    cfg_ptr: *const wfst::WfstConfig,
+    out_res_ptr: *mut wfst::DecodeMeasureResult,
+    out_indices_ptr: *mut u32,
+    out_eff_acc_ptr: *mut u8,
+    out_courtesy_ptr: *mut u8,
+    out_cap: u32,
+) -> i32 {
+    if slot_offsets_ptr.is_null()
+        || cands_ptr.is_null()
+        || key_sig_ptr.is_null()
+        || out_res_ptr.is_null()
+        || out_indices_ptr.is_null()
+        || out_eff_acc_ptr.is_null()
+        || out_courtesy_ptr.is_null()
+    {
+        return -3;
+    }
+    let cfg = if cfg_ptr.is_null() {
+        wfst::WfstConfig::default_omr64m()
+    } else {
+        *cfg_ptr
+    };
+    let slot_offsets = core::slice::from_raw_parts(slot_offsets_ptr, num_slots as usize + 1);
+    let cands = core::slice::from_raw_parts(cands_ptr, num_cands as usize);
+    let key_sig_slice = core::slice::from_raw_parts(key_sig_ptr, 7);
+    let mut key_sig = [0u8; 7];
+    key_sig.copy_from_slice(key_sig_slice);
+    let out_res = &mut *out_res_ptr;
+    let out_indices = core::slice::from_raw_parts_mut(out_indices_ptr, out_cap as usize);
+    let out_eff_acc = core::slice::from_raw_parts_mut(out_eff_acc_ptr, out_cap as usize);
+    let out_courtesy = core::slice::from_raw_parts_mut(out_courtesy_ptr, out_cap as usize);
+
+    wfst::decode_measure_nostd(
+        slot_offsets,
+        cands,
+        staff_idx,
+        measure_idx,
+        voice_idx,
+        meter_num,
+        meter_den,
+        &key_sig,
+        &cfg,
+        out_res,
+        out_indices,
+        out_eff_acc,
+        out_courtesy,
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_bench_gemm_i8(
+    m: u32,
+    n: u32,
+    k: u32,
+    a_ptr: *const i8,
+    b_ptr: *const i8,
+    c_ptr: *mut i32,
+    iters: u32,
+) -> i64 {
+    if a_ptr.is_null() || b_ptr.is_null() || c_ptr.is_null() {
+        return -1;
+    }
+    let (ms, ns, ks) = (m as usize, n as usize, k as usize);
+    let a = core::slice::from_raw_parts(a_ptr, ms * ks);
+    let b = core::slice::from_raw_parts(b_ptr, ns * ks);
+    let c = core::slice::from_raw_parts_mut(c_ptr, ms * ns);
+    for _ in 0..iters {
+        kernels::gemm_i8_simd128(ms, ns, ks, a, b, c);
+    }
+    kernels::checksum_i32(c)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_bench_dwconv7x7_i8(
+    h: u32,
+    strip_cols: u32,
+    c: u32,
+    halo: u32,
+    in_ptr: *const i8,
+    w_ptr: *const i8,
+    out_ptr: *mut i32,
+    iters: u32,
+) -> i64 {
+    if in_ptr.is_null() || w_ptr.is_null() || out_ptr.is_null() {
+        return -1;
+    }
+    let (hs, ws, cs, hl) = (h as usize, strip_cols as usize, c as usize, halo as usize);
+    let eff_w = ws + 2 * hl;
+    let inp = core::slice::from_raw_parts(in_ptr, hs * eff_w * cs);
+    let w = core::slice::from_raw_parts(w_ptr, 49 * cs);
+    let out = core::slice::from_raw_parts_mut(out_ptr, hs * ws * cs);
+    for _ in 0..iters {
+        kernels::dwconv7x7_i8_simd128(hs, ws, cs, hl, inp, w, out);
+    }
+    kernels::checksum_i32(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wfst::{
+        BaseDur, CandidateEvent, DecodeMeasureResult, WfstConfig, CAND_FLAG_IS_REST,
+        EFF_ACC_DOUBLE_SHARP, EFF_ACC_NATURAL, EFF_ACC_NONE, EFF_ACC_SHARP, EFF_ACC_X,
+        RES_FLAG_ANACRUSIS_USED, RES_FLAG_CADENZA_FALLBACK, RES_FLAG_METER_CLOSED,
+    };
+
+    fn mk_cand(
+        col: u32,
+        dur: BaseDur,
+        dot: u8,
+        letter: u8,
+        oct: i8,
+        acc: u8,
+        is_rest: bool,
+        tup_n: u16,
+        tup_d: u16,
+        lp: f64,
+    ) -> CandidateEvent {
+        CandidateEvent {
+            staff_index: 0,
+            voice_index: 0,
+            col,
+            base_dur: dur as u8,
+            dot_count: dot,
+            pitch_letter: letter,
+            octave: oct,
+            accidental: acc,
+            notehead: 0,
+            flags: if is_rest { CAND_FLAG_IS_REST } else { 0 },
+            _pad: 0,
+            tuplet_num: tup_n,
+            tuplet_den: tup_d,
+            _pad2: 0,
+            log_prob: lp,
+        }
+    }
+
+    #[test]
+    fn arena_matches_python_spec() {
+        assert_eq!(arena::recommend_strip_cols(2), 128);
+        assert_eq!(arena::convnext_strip_arena_bytes(2, 128, 3, 1), 9_584_640);
+        assert_eq!(arena::recommend_strip_cols(4), 96);
+        assert_eq!(arena::convnext_strip_arena_bytes(4, 96, 3, 1), 14_450_688);
+        assert!(arena::convnext_strip_arena_bytes(4, 128, 3, 1) > arena::ARENA_CONVNEXT_INT8_CAP_BYTES);
+    }
+
+    #[test]
+    fn exact_26880_ticks_and_tuplets() {
+        assert_eq!(mk_cand(0, BaseDur::Breve, 0, 0, 4, 0, false, 0, 0, 0.0).integer_ticks(26_880), Some(53_760));
+        assert_eq!(mk_cand(0, BaseDur::W32, 2, 0, 4, 0, false, 0, 0, 0.0).integer_ticks(26_880), Some(1_470));
+        assert_eq!(mk_cand(0, BaseDur::W64, 1, 0, 4, 0, false, 0, 0, 0.0).integer_ticks(26_880), Some(630));
+        assert_eq!(mk_cand(0, BaseDur::W64, 2, 0, 4, 0, false, 0, 0, 0.0).integer_ticks(26_880), Some(735));
+        assert_eq!(mk_cand(0, BaseDur::W128, 0, 0, 4, 0, false, 0, 0, 0.0).integer_ticks(26_880), Some(210));
+        assert_eq!(mk_cand(0, BaseDur::W4, 0, 0, 4, 0, false, 3, 2, 0.0).integer_ticks(26_880), Some(4_480));
+        assert_eq!(mk_cand(0, BaseDur::W4, 0, 0, 4, 0, false, 5, 4, 0.0).integer_ticks(26_880), Some(5_376));
+        assert_eq!(mk_cand(0, BaseDur::W4, 0, 0, 4, 0, false, 7, 4, 0.0).integer_ticks(26_880), Some(3_840));
+        // Legacy 6,720 rejects 32..
+        assert_eq!(mk_cand(0, BaseDur::W32, 2, 0, 4, 0, false, 0, 0, 0.0).integer_ticks(6_720), None);
+    }
+
+    #[test]
+    fn anacrusis_and_full_bar_rest_and_tau_guard() {
+        let cfg = WfstConfig::default_omr64m();
+        let ks = [0u8; 7];
+        let mut res = DecodeMeasureResult {
+            staff_index: 0, measure_index: 0, voice_index: 0,
+            total_ticks: 0, expected_ticks: 0, event_count: 0, flags: 0, _pad: 0, margin_nats: 0.0,
+        };
+        let mut idx = [0u32; 8];
+        let mut eff = [0u8; 8];
+        let mut crt = [0u8; 8];
+
+        // Opening pickup m0
+        let c1 = [mk_cand(0, BaseDur::W4, 0, 4, 4, 0, false, 0, 0, -0.05)];
+        assert_eq!(wfst::decode_measure_nostd(&[0, 1], &c1, 0, 0, 0, 4, 4, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), 0);
+        assert_ne!(res.flags & RES_FLAG_ANACRUSIS_USED, 0);
+        assert_ne!(res.flags & RES_FLAG_METER_CLOSED, 0);
+
+        // Full-bar rest r:1 in 3/4 closes cleanly
+        let c2 = [mk_cand(0, BaseDur::W1, 0, 0, 4, 0, true, 0, 0, -0.02)];
+        assert_eq!(wfst::decode_measure_nostd(&[0, 1], &c2, 0, 1, 0, 3, 4, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), 0);
+        assert_ne!(res.flags & RES_FLAG_METER_CLOSED, 0);
+        assert_eq!(res.flags & RES_FLAG_CADENZA_FALLBACK, 0);
+
+        // Margin > 2.4 nats -> cadenza fallback
+        let c3 = [
+            mk_cand(0, BaseDur::W8, 0, 0, 4, 0, false, 0, 0, -0.1),
+            mk_cand(0, BaseDur::W4, 0, 0, 4, 0, false, 0, 0, -3.4),
+            mk_cand(10, BaseDur::W4, 0, 1, 4, 0, false, 0, 0, -0.05),
+            mk_cand(20, BaseDur::W4, 0, 2, 4, 0, false, 0, 0, -0.05),
+        ];
+        assert_eq!(wfst::decode_measure_nostd(&[0, 2, 3, 4], &c3, 0, 1, 0, 3, 4, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), 0);
+        assert_ne!(res.flags & RES_FLAG_CADENZA_FALLBACK, 0);
+        assert_eq!(res.flags & RES_FLAG_METER_CLOSED, 0);
+        assert!((res.margin_nats - 3.3).abs() < 1e-9);
+    }
+
+    #[test]
+    fn courtesy_natural_and_double_sharp_x_canonicalization() {
+        let cfg = WfstConfig::default_omr64m();
+        let ks = [0u8; 7];
+        let c = [
+            mk_cand(0, BaseDur::W4, 0, 2, 4, EFF_ACC_NONE, false, 0, 0, -0.05),
+            mk_cand(10, BaseDur::W4, 0, 2, 4, EFF_ACC_SHARP, false, 0, 0, -0.05),
+            mk_cand(20, BaseDur::W4, 0, 2, 4, EFF_ACC_NATURAL, false, 0, 0, -0.05),
+            mk_cand(30, BaseDur::W4, 0, 3, 4, EFF_ACC_X, false, 0, 0, -0.05),
+        ];
+        let mut res = DecodeMeasureResult {
+            staff_index: 0, measure_index: 0, voice_index: 0,
+            total_ticks: 0, expected_ticks: 0, event_count: 0, flags: 0, _pad: 0, margin_nats: 0.0,
+        };
+        let mut idx = [0u32; 8];
+        let mut eff = [0u8; 8];
+        let mut crt = [0u8; 8];
+        assert_eq!(wfst::decode_measure_nostd(&[0, 1, 2, 3, 4], &c, 0, 1, 0, 4, 4, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), 0);
+        assert_eq!(&eff[..4], &[EFF_ACC_NONE, EFF_ACC_SHARP, EFF_ACC_NONE, EFF_ACC_DOUBLE_SHARP]);
+        assert_eq!(&crt[..4], &[0, 0, 1, 0]);
+    }
+
+    #[test]
+    fn zoom_window_and_kernels_parity() {
+        let mut ents = [0.2f64; 43];
+        ents[20] = 1.9;
+        ents[21] = 2.0;
+        ents[22] = 1.8;
+        let mut centers = [0u32; 8];
+        let count = wfst::find_zoom_windows(&ents, 1.65, 12, &mut centers);
+        assert_eq!(&centers[..count], &[21]);
+
+        let a: Vec<i8> = (0..64).map(|i| ((i % 7) as i8) - 3).collect();
+        let b: Vec<i8> = (0..128).map(|i| ((i % 5) as i8) - 2).collect();
+        let mut c_ref = [0i32; 8];
+        let mut c_sim = [0i32; 8];
+        kernels::gemm_i8_scalar(2, 4, 32, &a, &b, &mut c_ref);
+        kernels::gemm_i8_simd128(2, 4, 32, &a, &b, &mut c_sim);
+        assert_eq!(c_ref, c_sim);
+    }
+}
