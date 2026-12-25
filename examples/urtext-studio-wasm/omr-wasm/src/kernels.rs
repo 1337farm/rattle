@@ -775,12 +775,21 @@ fn convnext_block_i8_impl(
     let (ping_b_raw, rest) = arena.split_at_mut(ping_b_bytes);
     let (pw1_raw, tile_raw) = rest.split_at_mut(pw1_bytes);
 
-    let ping_b: &mut [i8] = unsafe { core::slice::from_raw_parts_mut(ping_b_raw.as_mut_ptr() as *mut i8, tokens * c) };
-    let tile_i32: &mut [i32] = unsafe { core::slice::from_raw_parts_mut(tile_raw.as_mut_ptr() as *mut i32, m_tile * tile_cols) };
+    let ping_b: &mut [i8] = match crate::slice_cast::bytes_as_i8_mut(ping_b_raw, tokens * c) {
+        Some(s) => s,
+        None => return -1,
+    };
+    let tile_i32: &mut [i32] = match crate::slice_cast::bytes_as_i32_mut(tile_raw, m_tile * tile_cols) {
+        Some(s) => s,
+        None => return -1,
+    };
 
     // Step 1: DWConv7x7 (i8 -> i32 into pw1_raw)
     {
-        let dw_i32: &mut [i32] = unsafe { core::slice::from_raw_parts_mut(pw1_raw.as_mut_ptr() as *mut i32, tokens * c) };
+        let dw_i32: &mut [i32] = match crate::slice_cast::bytes_as_i32_mut(pw1_raw, tokens * c) {
+            Some(s) => s,
+            None => return -1,
+        };
         if use_simd {
             dwconv7x7_i8_simd128(h, strip_cols, c, halo, input, dw_w, dw_i32);
         } else {
@@ -801,7 +810,10 @@ fn convnext_block_i8_impl(
     ping_b.copy_from_slice(&out[..tokens * c]);
 
     // Step 3: Tiled PW1 GEMM ([tokens, c] * [mid_c, c]^T -> [tokens, mid_c]) + GELU into pw1_i8
-    let pw1_i8: &mut [i8] = unsafe { core::slice::from_raw_parts_mut(pw1_raw.as_mut_ptr() as *mut i8, tokens * mid_c) };
+    let pw1_i8: &mut [i8] = match crate::slice_cast::bytes_as_i8_mut(pw1_raw, tokens * mid_c) {
+        Some(s) => s,
+        None => return -1,
+    };
     let mut t0 = 0usize;
     while t0 < tokens {
         let m_cur = (tokens - t0).min(m_tile);

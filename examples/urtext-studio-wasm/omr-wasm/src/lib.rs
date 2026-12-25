@@ -7,6 +7,7 @@
 pub mod arena;
 pub mod kernels;
 pub mod safetensors;
+pub mod slice_cast;
 pub mod stage0;
 pub mod tier2a;
 pub mod wfst;
