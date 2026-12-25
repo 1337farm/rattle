@@ -80,6 +80,8 @@ def filter_dsl_part(dsl_text: str, part_id: str | None) -> str:
     if not part_id or part_id.lower() == "all":
         return dsl_text
     target = part_id.upper().replace("B", "b")
+    voice_idx_map = {"V1": 0, "V2": 1, "V3": 2, "V4": 3}
+    target_idx = voice_idx_map.get(target)
     out = []
     cur_voice = None
     for ln in dsl_text.splitlines():
@@ -89,7 +91,24 @@ def filter_dsl_part(dsl_text: str, part_id: str | None) -> str:
             if cur_voice == target:
                 out.append(f"V1:{m.group(2)}")
             continue
-        if cur_voice is None or cur_voice == target:
+        if cur_voice is None:
+            if target_idx is not None:
+                mp = re.match(r"^(\s*parts\s*:\s*)(.+)$", ln, re.I)
+                if mp:
+                    items = [x.strip() for x in mp.group(2).split(",")]
+                    if target_idx < len(items) and items[target_idx]:
+                        out.append(f"{mp.group(1)}{items[target_idx]}")
+                        continue
+                mc = re.match(r"^\s*clefs\s*:\s*(.+)$", ln, re.I)
+                if mc:
+                    items = [x.strip() for x in mc.group(1).split(",")]
+                    if target_idx < len(items) and items[target_idx]:
+                        out.append(f"clef: {items[target_idx]}")
+                        continue
+                if re.match(r"^\s*voices\s*:", ln, re.I):
+                    continue
+            out.append(ln)
+        elif cur_voice == target:
             out.append(ln)
     return "\n".join(out)
 
@@ -280,8 +299,10 @@ class WarmPdfRenderer:
                                 clefSel.dispatchEvent(new Event('change'));
                             }}
                             if (instSel) {{
-                                const pTarget = Object.prototype.hasOwnProperty.call(pv, opt.value) ? pv[opt.value] : 'default';
-                                if (instSel.value !== pTarget) {{
+                                const rawTarget = Object.prototype.hasOwnProperty.call(pv, opt.value) ? String(pv[opt.value]) : 'default';
+                                const matchOpt = Array.from(instSel.options).find(o => o.value.toLowerCase() === rawTarget.toLowerCase());
+                                const pTarget = matchOpt ? matchOpt.value : null;
+                                if (pTarget !== null && instSel.value !== pTarget) {{
                                     instSel.value = pTarget;
                                     instSel.dispatchEvent(new Event('change'));
                                 }}
