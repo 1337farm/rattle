@@ -1,7 +1,7 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+set -eu
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT_DIR="${OUT_DIR:-/tmp}"
 WASM_OUT="${OUT_DIR}/omr_engine.wasm"
 TEST_BIN="${OUT_DIR}/omr_wasm_tests"

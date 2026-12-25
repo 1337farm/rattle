@@ -262,15 +262,31 @@ fn is_full_bar_rest(cands: &[CandidateEvent], indices: &[u32]) -> bool {
     c.is_rest() && c.base_dur == BaseDur::W1 as u8 && c.dot_count == 0 && c.tuplet_num == 0
 }
 
+pub const SWAP_PENALTY_DEFAULT: f64 = 1.25;
+pub const SWAP_PENALTY_IN_SLUR: f64 = 0.35;
+pub const SWAP_PENALTY_BARLINE: f64 = 0.15;
+pub const SWAP_PENALTY_LATCH: f64 = 0.10;
+
+/// Soft hysteresis penalty only when voices genuinely cross in pitch (v18 parity).
 #[inline]
-fn voice_crossing_penalty(prev: &BeamState, cand: &CandidateEvent, cfg: &WfstConfig) -> f64 {
+fn voice_crossing_penalty(prev: &BeamState, cand: &CandidateEvent, _cfg: &WfstConfig) -> f64 {
     if prev.last_voice < 0 || cand.is_rest() || prev.last_pitch < 0 {
         return 0.0;
     }
-    if (cand.voice_index as i16) != prev.last_voice {
-        cfg.voice_swap_penalty * if cand.in_slur() { 0.5 } else { 1.0 }
+    let cv = cand.voice_index as i16;
+    if cv == prev.last_voice {
+        return 0.0;
+    }
+    let cur_pitch = cand.pitch_midi_approx();
+    let crossed = (cv < prev.last_voice && cur_pitch < prev.last_pitch)
+        || (cv > prev.last_voice && cur_pitch > prev.last_pitch);
+    if !crossed {
+        return 0.0;
+    }
+    if cand.in_slur() {
+        SWAP_PENALTY_IN_SLUR
     } else {
-        0.0
+        SWAP_PENALTY_DEFAULT
     }
 }
 
@@ -447,7 +463,10 @@ pub fn decode_measure_nostd(
     let mut margin: f64 = 0.0;
     let chosen: &BeamState;
 
-    if measure_idx == 0
+    if is_full_bar_rest(cands, &unconstrained.cand_indices[..unconstrained.len as usize]) {
+        chosen = unconstrained;
+        flags |= RES_FLAG_METER_CLOSED;
+    } else if measure_idx == 0
         && cfg.anacrusis_exempt != 0
         && unconstrained.ticks > 0
         && unconstrained.ticks < exp_ticks

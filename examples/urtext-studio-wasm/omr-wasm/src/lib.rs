@@ -288,4 +288,35 @@ mod tests {
         kernels::gemm_i8_simd128(2, 4, 32, &a, &b, &mut c_sim);
         assert_eq!(c_ref, c_sim);
     }
+
+    #[test]
+    fn v18_full_bar_rest_m0_and_genuine_pitch_crossing() {
+        let cfg = WfstConfig::default_omr64m();
+        let ks = [0u8; 7];
+        let mut res = DecodeMeasureResult {
+            staff_index: 0, measure_index: 0, voice_index: 0,
+            total_ticks: 0, expected_ticks: 0, event_count: 0, flags: 0, _pad: 0, margin_nats: 0.0,
+        };
+        let mut idx = [0u32; 8];
+        let mut eff = [0u8; 8];
+        let mut crt = [0u8; 8];
+
+        // Full-bar rest r:1 in measure 0 (3/4) closes cleanly with anacrusis_used == 0
+        let c_rest = [mk_cand(0, BaseDur::W1, 0, 0, 4, 0, true, 0, 0, -0.02)];
+        assert_eq!(wfst::decode_measure_nostd(&[0, 1], &c_rest, 0, 0, 0, 3, 4, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), 0);
+        assert_ne!(res.flags & RES_FLAG_METER_CLOSED, 0);
+        assert_eq!(res.flags & RES_FLAG_ANACRUSIS_USED, 0);
+
+        // Genuine pitch crossing (v0=C4 -> v1=C5): SWAP_PENALTY_DEFAULT = 1.25
+        let mut v0_c4 = mk_cand(0, BaseDur::W2, 0, 0, 4, 0, false, 0, 0, -0.1);
+        v0_c4.voice_index = 0;
+        let mut v1_c5 = mk_cand(10, BaseDur::W2, 0, 0, 5, 0, false, 0, 0, -0.1);
+        v1_c5.voice_index = 1;
+        let mut v1_g3 = mk_cand(10, BaseDur::W2, 0, 4, 3, 0, false, 0, 0, -0.2);
+        v1_g3.voice_index = 1;
+        // Uncrossed v1_g3 (-0.1 - 0.2 = -0.3) beats crossed v1_c5 (-0.1 - 0.1 - 1.25 = -1.45)
+        let c_cross = [v0_c4, v1_c5, v1_g3];
+        assert_eq!(wfst::decode_measure_nostd(&[0, 1, 3], &c_cross, 0, 1, 0, 4, 4, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), 0);
+        assert_eq!(idx[1], 2);
+    }
 }
