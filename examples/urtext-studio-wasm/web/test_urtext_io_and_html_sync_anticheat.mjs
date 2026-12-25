@@ -174,4 +174,41 @@ const UrtextIO = loadUrtextIO();
   console.log('  [PASS] 6. NaN guards in synth midiToFreq & SVG glyphs verified');
 }
 
-console.log('PASS: all 6 web I/O, HTML sync & worklet anti-cheat checks green.');
+// ---------------------------------------------------------------------------
+// 7. importMIDI: 0xFF 0x58 time sig (3/4), 0xFF 0x59 key sig (D), & FIFO overlapping Note-On
+// ---------------------------------------------------------------------------
+{
+  // Build minimal SMF (PPQ=480) with 3/4 time sig, D major (sf=+2, mi=0), and overlapping D4 (62) + 4 quarter notes
+  const vlq = (n) => {
+    const out = [n & 0x7F];
+    n >>>= 7;
+    while (n > 0) { out.unshift((n & 0x7F) | 0x80); n >>>= 7; }
+    return out;
+  };
+  const trk = [
+    0x00, 0xFF, 0x58, 0x04, 0x03, 0x02, 0x18, 0x08, // 3/4 (den = 2^2 = 4)
+    0x00, 0xFF, 0x59, 0x02, 0x02, 0x00,             // D major (2 sharps, major)
+    0x00, 0x90, 62, 0x64,                           // Note-On #1 D4 @ tick 0
+    ...vlq(240), 0x90, 62, 0x64,                    // Overlapping Note-On #2 D4 @ tick 240
+    ...vlq(240), 0x80, 62, 0x00,                    // Note-Off #1 @ tick 480 (dur=480=1 beat)
+    ...vlq(240), 0x80, 62, 0x00,                    // Note-Off #2 @ tick 720 (dur=480=1 beat)
+    0x00, 0x90, 64, 0x64, ...vlq(480), 0x80, 64, 0x00, // E4 quarter (bar 1 beat 3)
+    0x00, 0x90, 66, 0x64, ...vlq(480), 0x80, 66, 0x00, // F#4 quarter (wraps to bar 2!)
+    0x00, 0xFF, 0x2F, 0x00,
+  ];
+  const mthd = [0x4D, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xE0];
+  const mtrkHdr = [
+    0x4D, 0x54, 0x72, 0x6B,
+    (trk.length >>> 24) & 0xFF, (trk.length >>> 16) & 0xFF, (trk.length >>> 8) & 0xFF, trk.length & 0xFF,
+  ];
+  const smf = new Uint8Array([...mthd, ...mtrkHdr, ...trk]);
+  const dsl = UrtextIO.importMIDI(smf);
+  assert.ok(dsl.includes('time: 3/4'), `expected time: 3/4 in imported MIDI DSL, got:\n${dsl}`);
+  assert.ok(dsl.includes('key: D'), `expected key: D in imported MIDI DSL, got:\n${dsl}`);
+  const d4Matches = dsl.match(/D4:4/g) || [];
+  assert.equal(d4Matches.length, 2, `overlapping Note-On FIFO must preserve both D4:4 notes, got:\n${dsl}`);
+  assert.ok(dsl.includes(' | '), `4 quarter notes in 3/4 must wrap into 2 bars with ' | ', got:\n${dsl}`);
+  console.log('  [PASS] 7. importMIDI 3/4 time sig, D major key sig & overlapping Note-On FIFO verified');
+}
+
+console.log('PASS: all 7 web I/O, HTML sync & worklet anti-cheat checks green.');

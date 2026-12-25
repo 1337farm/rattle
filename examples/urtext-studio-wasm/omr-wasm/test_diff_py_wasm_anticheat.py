@@ -34,7 +34,9 @@ NODE_RUNNER = r"""
 import fs from "node:fs";
 
 const [wasmPath, jsonPath] = process.argv.slice(1);
-const cases = JSON.parse(fs.readFileSync(jsonPath, "utf-8"));
+const payload = JSON.parse(fs.readFileSync(jsonPath, "utf-8"));
+const cases = payload.cases;
+const zoomCases = payload.zoom_cases || [];
 const mod = await WebAssembly.compile(fs.readFileSync(wasmPath));
 const inst = await WebAssembly.instantiate(mod, {});
 const ex = inst.exports;
@@ -52,6 +54,9 @@ const resPtr = p; p = alignUp(p + 48);
 const idxPtr = p; p = alignUp(p + 128 * 4);
 const effPtr = p; p = alignUp(p + 128);
 const crtPtr = p; p = alignUp(p + 128);
+const cfgPtr = p; p = alignUp(p + 64);
+const entPtr = p; p = alignUp(p + 256 * 8);
+const zoomOutPtr = p; p = alignUp(p + 256 * 4);
 
 const out = [];
 for (const tc of cases) {
@@ -80,10 +85,27 @@ for (const tc of cases) {
     }
     view.setUint32(offPtr + (s + 1) * 4, cursor, true);
   }
+  let cfgArg = 0;
+  if (tc.cfg) {
+    view.setUint32(cfgPtr + 0, tc.cfg.ticks_per_whole, true);
+    view.setUint32(cfgPtr + 4, tc.cfg.beam, true);
+    view.setUint8(cfgPtr + 8, tc.cfg.anacrusis_exempt ? 1 : 0);
+    view.setUint8(cfgPtr + 9, 0);
+    view.setUint8(cfgPtr + 10, 0);
+    view.setUint8(cfgPtr + 11, 0);
+    view.setUint32(cfgPtr + 12, tc.cfg.zoom_crop_radius, true);
+    view.setUint32(cfgPtr + 16, tc.cfg.zoom_inner_core, true);
+    view.setUint32(cfgPtr + 20, 0, true);
+    view.setFloat64(cfgPtr + 24, tc.cfg.tau_nats, true);
+    view.setFloat64(cfgPtr + 32, tc.cfg.voice_swap_penalty, true);
+    view.setFloat64(cfgPtr + 40, tc.cfg.meter_mismatch_penalty, true);
+    view.setFloat64(cfgPtr + 48, tc.cfg.zoom_entropy_threshold, true);
+    cfgArg = cfgPtr;
+  }
   const rc = ex.omr_wfst_decode_measure(
     offPtr, tc.slots.length, candPtr, cursor,
     tc.staff_index, tc.measure_index, tc.voice_index,
-    tc.meter_num, tc.meter_den, keyPtr, 0,
+    tc.meter_num, tc.meter_den, keyPtr, cfgArg,
     resPtr, idxPtr, effPtr, crtPtr, 128
   );
   const evCount = view.getUint32(resPtr + 20, true);
@@ -109,7 +131,17 @@ for (const tc of cases) {
     crt,
   });
 }
-process.stdout.write(JSON.stringify(out));
+const zoomOut = [];
+for (const zc of zoomCases) {
+  for (let i = 0; i < zc.entropies.length; i++) {
+    view.setFloat64(entPtr + i * 8, zc.entropies[i], true);
+  }
+  const cnt = ex.omr_find_zoom_windows(entPtr, zc.entropies.length, zc.threshold, zc.inner_core, zoomOutPtr, 256);
+  const centers = [];
+  for (let i = 0; i < cnt; i++) centers.push(view.getUint32(zoomOutPtr + i * 4, true));
+  zoomOut.push({ cnt, centers });
+}
+process.stdout.write(JSON.stringify({ cases: out, zoom: zoomOut }));
 """
 
 
@@ -229,9 +261,118 @@ def main() -> None:
             "slots": wasm_slots,
         })
 
+    def _cfg_dict(cfg: wfst.WfstConfig) -> dict:
+        return {
+            "ticks_per_whole": cfg.ticks_per_whole,
+            "beam": cfg.beam,
+            "anacrusis_exempt": bool(cfg.anacrusis_exempt),
+            "zoom_crop_radius": cfg.zoom_crop_radius,
+            "zoom_inner_core": cfg.zoom_inner_core,
+            "tau_nats": cfg.tau_nats,
+            "voice_swap_penalty": cfg.voice_swap_penalty,
+            "meter_mismatch_penalty": cfg.meter_mismatch_penalty,
+            "zoom_entropy_threshold": cfg.zoom_entropy_threshold,
+        }
+
+    # Additional targeted edge-case & serialized 56-byte WfstConfig differential cases
+    def _add_custom_case(py_slots, wasm_slots, *, mn=4, md=4, m_idx=1, v_idx=0, cfg=None):
+        py_ks, wasm_ks = make_key_sig(0)
+        res = wfst.decode_measure(
+            py_slots,
+            staff_index=0,
+            measure_index=m_idx,
+            voice_index=v_idx,
+            meter=(mn, md),
+            key_sig_accidentals=py_ks,
+            config=cfg,
+        )
+        py_results.append(res)
+        entry = {
+            "staff_index": 0,
+            "measure_index": m_idx,
+            "voice_index": v_idx,
+            "meter_num": mn,
+            "meter_den": md,
+            "key_sig": wasm_ks,
+            "slots": wasm_slots,
+        }
+        if cfg is not None:
+            entry["cfg"] = _cfg_dict(cfg)
+        wasm_cases.append(entry)
+
+    # (a) Serialized WfstConfig voice_swap_penalty sweep: {0.0, 0.01, 0.65, 1.25, 3.0}
+    for vsp in (0.0, 0.01, 0.65, 1.25, 3.0):
+        cfg = wfst.WfstConfig(voice_swap_penalty=vsp, tau_nats=2.0, meter_mismatch_penalty=5.5)
+        s0_py = [wfst.CandidateEvent(0, 0, 0, "2", 0, None, "C", 4, "", False, False, -0.1)]
+        s1_py = [
+            wfst.CandidateEvent(0, 0, 12, "2", 0, None, "D", 4, "", False, False, -0.9),
+            wfst.CandidateEvent(0, 1, 12, "2", 0, None, "E", 4, "", False, False, -0.2),
+        ]
+        s0_w = [{"staff_index": 0, "voice_index": 0, "col": 0, "base_dur": DUR_TO_CODE["2"], "dot_count": 0,
+                 "pitch_letter": LETTER_TO_CODE["C"], "octave": 4, "accidental": 0, "flags": 0, "tup_n": 0, "tup_d": 0, "log_prob": -0.1}]
+        s1_w = [
+            {"staff_index": 0, "voice_index": 0, "col": 12, "base_dur": DUR_TO_CODE["2"], "dot_count": 0,
+             "pitch_letter": LETTER_TO_CODE["D"], "octave": 4, "accidental": 0, "flags": 0, "tup_n": 0, "tup_d": 0, "log_prob": -0.9},
+            {"staff_index": 0, "voice_index": 1, "col": 12, "base_dur": DUR_TO_CODE["2"], "dot_count": 0,
+             "pitch_letter": LETTER_TO_CODE["E"], "octave": 4, "accidental": 0, "flags": 0, "tup_n": 0, "tup_d": 0, "log_prob": -0.2},
+        ]
+        _add_custom_case(
+            [wfst.MeasureColumn(0, tuple(s0_py)), wfst.MeasureColumn(12, tuple(s1_py))],
+            [s0_w, s1_w],
+            cfg=cfg,
+        )
+
+    # (b) High u16 voice_index = 40000 (> i16::MAX)
+    _add_custom_case(
+        [wfst.MeasureColumn(0, (wfst.CandidateEvent(0, 40000, 0, "1", 0, None, "G", 4, "", False, False, -0.2),))],
+        [[{"staff_index": 0, "voice_index": 40000, "col": 0, "base_dur": DUR_TO_CODE["1"], "dot_count": 0,
+           "pitch_letter": LETTER_TO_CODE["G"], "octave": 4, "accidental": 0, "flags": 0, "tup_n": 0, "tup_d": 0, "log_prob": -0.2}]],
+        v_idx=40000,
+    )
+
+    # (c) Tuplet-tagged whole rest r:1 with (3,2) in 3/4
+    _add_custom_case(
+        [wfst.MeasureColumn(0, (wfst.CandidateEvent(0, 0, 0, "1", 0, (3, 2), "C", 4, "", True, False, -0.3),))],
+        [[{"staff_index": 0, "voice_index": 0, "col": 0, "base_dur": DUR_TO_CODE["1"], "dot_count": 0,
+           "pitch_letter": LETTER_TO_CODE["C"], "octave": 4, "accidental": 0, "flags": 1, "tup_n": 3, "tup_d": 2, "log_prob": -0.3}]],
+        mn=3, md=4,
+    )
+
+    # (d) Exact log_prob tie across two candidates
+    _add_custom_case(
+        [wfst.MeasureColumn(0, (
+            wfst.CandidateEvent(0, 0, 0, "1", 0, None, "C", 4, "", False, False, -0.5),
+            wfst.CandidateEvent(0, 0, 0, "1", 0, None, "D", 4, "#", False, False, -0.5),
+        ))],
+        [[
+            {"staff_index": 0, "voice_index": 0, "col": 0, "base_dur": DUR_TO_CODE["1"], "dot_count": 0,
+             "pitch_letter": LETTER_TO_CODE["C"], "octave": 4, "accidental": 0, "flags": 0, "tup_n": 0, "tup_d": 0, "log_prob": -0.5},
+            {"staff_index": 0, "voice_index": 0, "col": 0, "base_dur": DUR_TO_CODE["1"], "dot_count": 0,
+             "pitch_letter": LETTER_TO_CODE["D"], "octave": 4, "accidental": 1, "flags": 0, "tup_n": 0, "tup_d": 0, "log_prob": -0.5},
+        ]],
+    )
+
+    # 50-case differential find_zoom_windows parity (Python vs WASM omr_find_zoom_windows)
+    zoom_cases = []
+    py_zoom_results = []
+    for zi in range(50):
+        n_cols = 0 if zi == 0 else (1 if zi == 1 else rng.randint(4, 160))
+        thr = round(rng.uniform(0.5, 2.5), 3)
+        ic = rng.choice([0, 1, 4, 8, 12, 16, 24])
+        if zi == 2:
+            ents = [thr - 0.1] * 32
+        elif zi == 3:
+            ents = [thr + 0.5] * 32
+        elif zi == 4:
+            ents = [thr] * 24  # exact threshold boundary
+        else:
+            ents = [round(rng.uniform(0.0, 3.2), 4) for _ in range(n_cols)]
+        py_zoom_results.append(wfst.find_zoom_windows(ents, threshold=thr, inner_core=ic))
+        zoom_cases.append({"entropies": ents, "threshold": thr, "inner_core": ic})
+
     json_path = "/tmp/omr_diff_100_cases.json"
     with open(json_path, "w", encoding="utf-8") as f:
-        json.dump(wasm_cases, f)
+        json.dump({"cases": wasm_cases, "zoom_cases": zoom_cases}, f)
 
     proc = subprocess.run(
         ["node", "--input-type=module", "-e", NODE_RUNNER, wasm_path, json_path],
@@ -239,8 +380,11 @@ def main() -> None:
         text=True,
         check=True,
     )
-    wasm_results = json.loads(proc.stdout)
-    assert len(wasm_results) == len(py_results) == 200
+    parsed = json.loads(proc.stdout)
+    wasm_results = parsed["cases"]
+    wasm_zoom = parsed["zoom"]
+    assert len(wasm_results) == len(py_results) == 208
+    assert len(wasm_zoom) == len(py_zoom_results) == 50
 
     for i, (pr, wr) in enumerate(zip(py_results, wasm_results)):
         assert wr["rc"] == 0, f"case {i}: wasm rc={wr['rc']}"
@@ -258,7 +402,11 @@ def main() -> None:
         p_crt = [bool(e["courtesy_natural"]) for e in pr.events]
         assert w_crt == p_crt, f"case {i}: courtesy {w_crt} != {p_crt}"
 
-    print("DIFFERENTIAL PY-vs-WASM ANTI-CHEAT: 200/200 randomized measures BIT-EXACT")
+    for zi, (pz, wz) in enumerate(zip(py_zoom_results, wasm_zoom)):
+        assert wz["cnt"] == len(pz), f"zoom {zi}: cnt {wz['cnt']} != {len(pz)}"
+        assert wz["centers"] == pz, f"zoom {zi}: centers {wz['centers']} != {pz}"
+
+    print(f"DIFFERENTIAL PY-vs-WASM ANTI-CHEAT: {len(py_results)}/{len(py_results)} measures + {len(py_zoom_results)}/{len(py_zoom_results)} zoom-window cases BIT-EXACT")
 
 
 if __name__ == "__main__":

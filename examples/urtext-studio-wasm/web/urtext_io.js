@@ -836,6 +836,13 @@
     const ppq = (rawDiv > 0 && !(rawDiv & 0x8000)) ? rawDiv : 480;
     let pos = 8 + (((data[4] << 24) | (data[5] << 16) | (data[6] << 8) | data[7]) >>> 0);
     let bpm = 90;
+    let timeNum = 4;
+    let timeDen = 4;
+    let sawTimeSig = false;
+    let keyName = 'C';
+    let sawKeySig = false;
+    const MAJ_KEYS = { '-7': 'Cb', '-6': 'Gb', '-5': 'Db', '-4': 'Ab', '-3': 'Eb', '-2': 'Bb', '-1': 'F', '0': 'C', '1': 'G', '2': 'D', '3': 'A', '4': 'E', '5': 'B', '6': 'F#', '7': 'C#' };
+    const MIN_KEYS = { '-7': 'Abm', '-6': 'Ebm', '-5': 'Bbm', '-4': 'Fm', '-3': 'Cm', '-2': 'Gm', '-1': 'Dm', '0': 'Am', '1': 'Em', '2': 'Bm', '3': 'F#m', '4': 'C#m', '5': 'G#m', '6': 'D#m', '7': 'A#m' };
     const voiceNotes = [];
 
     for (let t = 0; t < numTracks && pos + 8 <= data.length; t++) {
@@ -881,6 +888,15 @@
           if (metaType === 0x51 && mlen === 3 && pos + 3 <= end) {
             const us = (data[pos] << 16) | (data[pos + 1] << 8) | data[pos + 2];
             if (us > 0) bpm = Math.round(60000000 / us);
+          } else if (metaType === 0x58 && mlen >= 2 && pos + 2 <= end && !sawTimeSig) {
+            const nn = data[pos];
+            const dd = 1 << Math.min(data[pos + 1], 6);
+            if (nn > 0 && dd > 0) { timeNum = nn; timeDen = dd; sawTimeSig = true; }
+          } else if (metaType === 0x59 && mlen >= 2 && pos + 2 <= end && !sawKeySig) {
+            const sf = data[pos] > 127 ? data[pos] - 256 : data[pos];
+            const mi = data[pos + 1];
+            const k = (mi === 1 ? MIN_KEYS : MAJ_KEYS)[String(sf)];
+            if (k) { keyName = k; sawKeySig = true; }
           }
           pos += mlen;
         } else if (status === 0xF0 || status === 0xF7) {
@@ -901,18 +917,23 @@
           const d1 = data[pos++];
           const d2 = need === 1 ? 0 : data[pos++];
           if (hi === 0x90 && d2 > 0) {
-            active.set(d1, tick);
+            let q = active.get(d1);
+            if (!q) { q = []; active.set(d1, q); }
+            q.push(tick);
           } else if (hi === 0x80 || (hi === 0x90 && d2 === 0)) {
-            if (active.has(d1)) {
-              const st = active.get(d1);
-              active.delete(d1);
+            const q = active.get(d1);
+            if (q && q.length > 0) {
+              const st = q.shift();
+              if (q.length === 0) active.delete(d1);
               notes.push({ start: st / ppq, dur: Math.max(0.25, (tick - st) / ppq), midi: d1 });
             }
           }
         }
       }
-      for (const [d1, st] of active.entries()) {
-        notes.push({ start: st / ppq, dur: Math.max(0.25, (tick - st) / ppq), midi: d1 });
+      for (const [d1, q] of active.entries()) {
+        for (const st of q) {
+          notes.push({ start: st / ppq, dur: Math.max(0.25, (tick - st) / ppq), midi: d1 });
+        }
       }
       active.clear();
       pos = end;
@@ -922,7 +943,8 @@
       }
     }
 
-    const header = [`title: Imported MIDI`, `tempo: ${bpm}`, `time: 4/4`, `key: C`];
+    const barBeats = Math.max(0.25, timeNum * (4 / timeDen));
+    const header = [`title: Imported MIDI`, `tempo: ${bpm}`, `time: ${timeNum}/${timeDen}`, `key: ${keyName}`];
     const voiceNames = ['V1', 'V2', 'V3', 'V4'];
     const body = [];
     voiceNotes.slice(0, 4).forEach((notes, vIdx) => {
@@ -932,7 +954,7 @@
       for (const n of notes) {
         const dStr = beatsToUrtextDur(n.dur);
         const stepBeats = dStr === '1' ? 4 : (dStr === '2.' ? 3 : (dStr === '2' ? 2 : (dStr === '4.' ? 1.5 : (dStr === '4' ? 1 : (dStr === '8' ? 0.5 : 0.25)))));
-        if (mBeats + stepBeats > 4.01 && cur.length > 0) {
+        if (mBeats + stepBeats > barBeats + 0.01 && cur.length > 0) {
           measures.push(cur.join(' '));
           cur = [];
           mBeats = 0;

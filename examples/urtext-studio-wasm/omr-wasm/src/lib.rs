@@ -572,4 +572,33 @@ mod tests {
         assert_eq!(wfst::decode_measure_nostd(&[0, 1, 3], &c, 0, 1, 0, 4, 4, &ks, &cfg_low, &mut res, &mut idx, &mut eff, &mut crt), 0);
         assert_eq!(idx[1], 1);
     }
+
+    #[test]
+    fn anticheat_two_zone_arena_canary_and_isolation() {
+        let mut mem = [0u8; 4096];
+        let mut a = arena::TwoZoneArena::new(64, mem.len()).expect("valid arena");
+        let p0 = a.alloc_persistent(250, 16).expect("p0");
+        assert_eq!(p0, 64);
+        assert!(a.canary_base() >= p0 + 250 && a.canary_base() % 16 == 0);
+        assert_eq!(a.transient_base(), a.canary_base() + arena::CANARY_BYTES);
+
+        assert!(a.begin_frame(&mut mem));
+        assert!(a.verify_canary(&mem));
+        // Persistent allocation MUST be rejected while transient frame is active
+        assert!(a.alloc_persistent(32, 16).is_none());
+
+        let t0 = a.alloc_transient(512, 16).expect("t0");
+        assert!(t0 >= a.transient_base());
+        assert_eq!(t0 % 16, 0);
+        assert!(a.end_frame(&mem));
+        assert_eq!(a.transient_cursor(), a.transient_base());
+
+        // Canary tamper detection must fail closed on end_frame
+        assert!(a.begin_frame(&mut mem));
+        mem[a.canary_base() + 12] ^= 0xFF;
+        assert!(!a.end_frame(&mem), "tampered canary must fail end_frame");
+
+        assert!(a.reset_persistent());
+        assert_eq!(a.persistent_cursor(), 64);
+    }
 }

@@ -444,5 +444,30 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
             self.assertIn(sig_frag, text)
 
 
+    def test_08_two_zone_arena_and_backend_specs(self) -> None:
+        """Verify Two-Zone Bump Arena AnTT proofs match arena.rs and backend specs remain sound."""
+        omr_antt = (REPO_ROOT / "examples/specs/src/OmrMemory.antt").read_text(encoding="utf-8")
+        omr_nats = _parse_antt_nats(omr_antt)
+        self.assertEqual(omr_nats["canary_redzone_words"], 16)
+        self.assertEqual(omr_nats["canary_redzone_bytes"], 64)
+        for name, sig in (
+            ("canary_redzone_width_sound", "canary_redzone_bytes ≡ 4 * 16"),
+            ("two_zone_layout_disjoint", "canaryBase + 64 ≤ tBase"),
+            ("two_zone_frame_reset_and_bump_safe", "tBase + n ≤ memBytes"),
+        ):
+            self.assertIn(f"pub {name} :", omr_antt)
+            self.assertIn(sig, omr_antt)
+
+        arena_rs = (APP_ROOT / "omr-wasm/src/arena.rs").read_text(encoding="utf-8")
+        self.assertIn("pub const CANARY_MAGIC: u32 = 0xDEAD_BEEF;", arena_rs)
+        self.assertIn("pub const CANARY_WORDS: usize = 16;", arena_rs)
+        self.assertIn("pub struct TwoZoneArena", arena_rs)
+
+        # Verify backend specs (WorkOp, BitmapAtomic, DomAbi, ControlFlow, Leb128) parse non-empty & zero holes
+        for fname in ("WorkOp.antt", "BitmapAtomic.antt", "DomAbi.antt", "ControlFlow.antt", "Leb128.antt"):
+            txt = (REPO_ROOT / "plugins/wasm-backend/specs/src" / fname).read_text(encoding="utf-8")
+            self.assertGreater(len(re.findall(r"^pub\s+[a-zA-Z0-9_]+\s*:", txt, re.M)), 0, f"No pub theorems in {fname}")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -299,3 +299,47 @@ i8_dot_pair_i32_no_overflow pairs hp = omega
 pub convnext_w128_u32_no_overflow :
   (num_staves : ℕ) → num_staves ≤ 896 → num_staves * 4792320 < 4294967296
 convnext_w128_u32_no_overflow num_staves h = omega
+
+-- =============================================================================
+-- 6. Two-Zone Dynamic Collision-Free Bump Arena (Persistent + 64 B Canary + Transient)
+-- =============================================================================
+
+unfoldable pub canary_redzone_words : ℕ
+canary_redzone_words = 16
+
+unfoldable pub canary_redzone_bytes : ℕ
+canary_redzone_bytes = 64
+
+-- Theorem 16: 16 x u32 (0xDEADBEEF) canary redzone is exactly 64 bytes (4 x 16B SIMD128).
+pub canary_redzone_width_sound :
+  (canary_redzone_words * 4 ≡ canary_redzone_bytes) ×
+  (canary_redzone_bytes ≡ 4 * 16)
+unfolding canary_redzone_words canary_redzone_bytes
+canary_redzone_width_sound = (refl, refl)
+
+-- Theorem 17: Two-zone layout strict non-overlap.
+-- Any transient write inside [tBase, tCursor) lies strictly above both
+-- PersistentZone [arenaBase, pCursor) and CanaryRedzone [canaryBase, canaryBase + 64).
+pub two_zone_layout_disjoint :
+  (arenaBase pCursor canaryBase tBase tCursor memBytes : ℕ) →
+  arenaBase ≤ pCursor →
+  pCursor ≤ canaryBase →
+  canaryBase + canary_redzone_bytes ≤ tBase →
+  tBase ≤ tCursor →
+  tCursor ≤ memBytes →
+  (pCursor < tBase) × (canaryBase + 64 ≤ tBase) × (pCursor ≤ memBytes) × (tCursor ≤ memBytes)
+unfolding canary_redzone_bytes
+two_zone_layout_disjoint arenaBase pCursor canaryBase tBase tCursor memBytes h1 h2 h3 h4 h5 =
+  (omega, omega, omega, h5)
+
+-- Theorem 18: Frame reset (`tCursor' = tBase`) preserves PersistentZone & CanaryRedzone bounds,
+-- and any subsequent bump allocation `n` with `tBase + n <= memBytes` stays in bounds.
+pub two_zone_frame_reset_and_bump_safe :
+  (pCursor canaryBase tBase n memBytes : ℕ) →
+  pCursor ≤ canaryBase →
+  canaryBase + canary_redzone_bytes ≤ tBase →
+  tBase + n ≤ memBytes →
+  (pCursor < tBase) × (tBase ≤ tBase + n) × (tBase + n ≤ memBytes)
+unfolding canary_redzone_bytes
+two_zone_frame_reset_and_bump_safe pCursor canaryBase tBase n memBytes h1 h2 h3 =
+  (omega, omega, h3)
