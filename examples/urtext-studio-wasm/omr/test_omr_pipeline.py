@@ -377,7 +377,51 @@ def main() -> int:
         finally:
             _op.pytesseract.image_to_data = _orig_i2d
 
-    print(f"=== OMR v8 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
+    # 9. OMR v9 relational-anchor checks: filter_system_barlines, attach_dynamics_to_notes, inline @dyn, tempotext, :| / ||
+    _fs0 = _op.StaffInfo(index=0, y_lines=[10, 20, 30, 40, 50], staff_space=10.0, x_start=10, x_end=300, barlines_x=[100, 150, 200, 290], barline_types=["single", "single", "single", "repeat_end"])
+    _fs1 = _op.StaffInfo(index=1, y_lines=[80, 90, 100, 110, 120], staff_space=10.0, x_start=10, x_end=300, barlines_x=[101, 201, 289], barline_types=["single", "single", "repeat_end"])
+    _fs2 = _op.StaffInfo(index=2, y_lines=[150, 160, 170, 180, 190], staff_space=10.0, x_start=10, x_end=300, barlines_x=[99, 175, 199, 291], barline_types=["single", "single", "single", "repeat_end"])
+    _op.filter_system_barlines([_fs0, _fs1, _fs2], [[0, 1, 2]])
+    _fb_ok = (
+        len(_fs0.barlines_x) == 3
+        and len(_fs1.barlines_x) == 3
+        and len(_fs2.barlines_x) == 3
+        and _fs0.barline_types[-1] == "repeat_end"
+    )
+    _rn = [
+        _op.DetectedNote(staff_index=0, measure_index=0, x=40.0, y=30.0, pitch="D4", duration="4", filled=True, has_stem=True, confidence=0.9, diatonic_offset=0),
+        _op.DetectedNote(staff_index=0, measure_index=0, x=75.0, y=25.0, pitch="E4", duration="4", filled=True, has_stem=True, confidence=0.9, diatonic_offset=0),
+        _op.DetectedNote(staff_index=0, measure_index=2, x=240.0, y=20.0, pitch="F#4", duration="2", filled=False, has_stem=True, confidence=0.9, diatonic_offset=0),
+    ]
+    _rdyn = [
+        {"staff_index": 0, "measure_index": 0, "x": 38.0, "mark": "mf", "confidence": 80},
+        {"staff_index": 0, "measure_index": 1, "x": 140.0, "mark": "f", "confidence": 75},
+        {"staff_index": 0, "measure_index": 3, "x": 320.0, "mark": "p", "confidence": 70},  # past repeat_end, no notes -> dropped
+    ]
+    _anchored = _op.attach_dynamics_to_notes(_rdyn, _rn, [_fs0])
+    _rdsl = _op.emit_dsl(
+        "RelTest", "treble", [_fs0], _rn, "camera",
+        key_sig="D", time_sig="3/4", tempo_text="Allegretto", dynamics=_anchored,
+    )
+    _v9_ok = (
+        _fb_ok
+        and len(_anchored) == 2
+        and _anchored[0]["anchored_pitch"] == "D4"
+        and _anchored[0]["note_index_in_measure"] == 0
+        and "tempotext: Allegretto" in _rdsl
+        and "@mf D4:4 E4:4 |" in _rdsl
+        and "@f r:1 |" in _rdsl
+        and "F#4:2 :|" in _rdsl
+        and "x=" not in _rdsl
+    )
+    if _v9_ok:
+        passed += 1
+        print("  [PASS] v9_relational_anchors_and_barlines: consensus=3 inline=@mf/@f tempotext=ok repeat_end=: ok")
+    else:
+        failed += 1
+        print(f"  [FAIL] v9_relational_anchors_and_barlines: fb_ok={_fb_ok} anchored={_anchored} dsl={_rdsl!r}")
+
+    print(f"=== OMR v9 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 
 

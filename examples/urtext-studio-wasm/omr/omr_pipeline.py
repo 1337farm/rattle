@@ -416,9 +416,18 @@ def detect_barlines(no_staff: np.ndarray, staves: List[StaffInfo]) -> None:
                         bars.append(bx)
                         i += 2
                         continue
+            # Absorb orphaned outer thick bar right after a repeat_end / final double bar
+            if btypes and btypes[-1] in ("repeat_end", "final") and (bx - bars[-1]) <= 2.2 * sp and bw >= max(4, int(sp * 0.35)):
+                i += 1
+                continue
             bars.append(bx)
             btypes.append("single")
             i += 1
+        opening_cutoff = st.x_start + max(4, int(round(sp * 0.35)))
+        if bars:
+            filtered = [(bx, bt) for bx, bt in zip(bars, btypes) if bx > opening_cutoff]
+            bars = [b[0] for b in filtered]
+            btypes = [b[1] for b in filtered]
         st.barlines_x = bars
         st.barline_types = btypes
 
@@ -954,7 +963,7 @@ def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo) -> str:
 
 
 
-_OMR_VERSION = "v8"
+_OMR_VERSION = "v9"
 _VALID_METERS = {"2/4", "3/4", "4/4", "5/4", "7/4", "2/2", "3/2", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8"}
 
 
@@ -998,7 +1007,11 @@ def _ocr_single_digit(patch_bin_inv: np.ndarray) -> str:
     return _run(up2_bin)
 
 
-def detect_time_signature(no_staff: np.ndarray, staves: List[StaffInfo]) -> Tuple[str, Optional[float]]:
+def detect_time_signature(
+    no_staff: np.ndarray,
+    staves: List[StaffInfo],
+    bin_inv: Optional[np.ndarray] = None,
+) -> Tuple[str, Optional[float]]:
     """
     Detect time signature (e.g. '3/4', '4/4', '6/8') on Staff 0 via Tesseract.
     Returns (meter_str, center_x_or_None).
@@ -1039,11 +1052,22 @@ def detect_time_signature(no_staff: np.ndarray, staves: List[StaffInfo]) -> Tupl
     # The time signature is the rightmost stacked-digit glyph in the preamble
     tx0, tx1, _ = cands[-1]
     pad_x = max(2, int(sp * 0.15))
-    top_patch = no_staff[y0:y_mid, max(0, tx0 - pad_x) : min(w, tx1 + pad_x)]
-    bot_patch = no_staff[y_mid:y1, max(0, tx0 - pad_x) : min(w, tx1 + pad_x)]
-    num = _ocr_single_digit(top_patch)
-    den = _ocr_single_digit(bot_patch)
+    px0, px1 = max(0, tx0 - pad_x), min(w, tx1 + pad_x)
+    ym_bot = min(y1 - 1, int(round(st.y_lines[2] + 0.15 * sp)))
+    top_ns = no_staff[y0:y_mid, px0:px1]
+    bot_ns = no_staff[ym_bot:y1, px0:px1]
+    num = _ocr_single_digit(top_ns)
+    den = _ocr_single_digit(bot_ns)
     meter = f"{num}/{den}"
+    if meter not in _VALID_METERS and bin_inv is not None:
+        # On camera photos remove_staves can cut the top arch of '3'; retry OCR on intact bin_inv
+        top_bi = bin_inv[y0:y_mid, px0:px1]
+        bot_bi = bin_inv[ym_bot:y1, px0:px1]
+        num_bi = _ocr_single_digit(top_bi)
+        den_bi = _ocr_single_digit(bot_bi)
+        for cand in (f"{num_bi}/{den_bi}", f"{num_bi}/{den}", f"{num}/{den_bi}"):
+            if cand in _VALID_METERS:
+                return cand, 0.5 * (tx0 + tx1)
     if meter in _VALID_METERS:
         return meter, 0.5 * (tx0 + tx1)
     return "4/4", 0.5 * (tx0 + tx1)
@@ -1211,6 +1235,45 @@ def group_systems(no_staff: np.ndarray, staves: List[StaffInfo]) -> List[List[in
         else:
             systems.append([i + 1])
     return systems
+
+
+def filter_system_barlines(staves: List[StaffInfo], systems: List[List[int]]) -> None:
+    """
+    Keep only barlines aligned across a consensus of staves in each multi-staff system
+    (eliminates false note-stem barlines that corrupt measure_index and relational anchoring).
+    """
+    for sg in systems:
+        if len(sg) < 2:
+            continue
+        sp = float(np.median([staves[i].staff_space for i in sg]))
+        tol = max(6, int(round(sp * 0.55)))
+        min_votes = max(2, len(sg) - 1) if len(sg) >= 4 else max(2, (len(sg) + 1) // 2)
+        all_bx = sorted(bx for i in sg for bx in staves[i].barlines_x)
+        if not all_bx:
+            continue
+        clusters: List[List[int]] = [[all_bx[0]]]
+        for bx in all_bx[1:]:
+            if bx - clusters[-1][-1] <= tol:
+                clusters[-1].append(bx)
+            else:
+                clusters.append([bx])
+        valid_xs = []
+        for cl in clusters:
+            mean_x = float(np.mean(cl))
+            votes = sum(1 for i in sg if any(abs(b - mean_x) <= tol for b in staves[i].barlines_x))
+            if votes >= min_votes:
+                valid_xs.append(int(round(mean_x)))
+        for i in sg:
+            st = staves[i]
+            if not st.barline_types or len(st.barline_types) != len(st.barlines_x):
+                st.barline_types = ["single"] * len(st.barlines_x)
+            kept = [
+                (bx, bt)
+                for bx, bt in zip(st.barlines_x, st.barline_types)
+                if any(abs(bx - vx) <= tol for vx in valid_xs)
+            ]
+            st.barlines_x = [k[0] for k in kept]
+            st.barline_types = [k[1] for k in kept]
 
 
 _VALID_DYNAMICS = {"ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"}
@@ -1533,8 +1596,9 @@ def ocr_dynamics(
             if len(tokens) != 1 or not confs:
                 continue
             mark = tokens[0]
-            min_conf = 25 if mark in ("p", "f") else 55
-            if confs[0] >= min_conf and mark in _VALID_DYNAMICS:
+            best_conf = confs[0]
+            min_conf = 25 if mark in ("p", "f") else 28
+            if best_conf >= min_conf and mark in _VALID_DYNAMICS:
                 cx = dx0 + int(round(0.5 * (gx0 + gx1)))
                 m_idx = sum(1 for bx in st.barlines_x if bx < cx)
                 results.append({
@@ -1542,8 +1606,55 @@ def ocr_dynamics(
                     "measure_index": m_idx,
                     "x": cx,
                     "mark": mark,
+                    "confidence": best_conf,
                 })
     return results
+
+
+def attach_dynamics_to_notes(
+    dynamics: List[dict],
+    notes: List[DetectedNote],
+    staves: List[StaffInfo],
+    recompute_measure: bool = True,
+) -> List[dict]:
+    """
+    Bind each detected dynamic strictly as a relational anchor
+    (staff_index, measure_index, note_index_in_measure, anchored_pitch).
+    Never crosses a barline; tie-breaks slightly left-aligned marks toward the following note.
+    """
+    by_staff_meas: dict[int, dict[int, List[DetectedNote]]] = {}
+    for n in notes:
+        by_staff_meas.setdefault(n.staff_index, {}).setdefault(n.measure_index, []).append(n)
+    stave_map = {st.index: st for st in staves}
+    anchored: List[dict] = []
+    for d in dynamics:
+        si = int(d["staff_index"])
+        dx = float(d["x"])
+        st = stave_map.get(si)
+        if st is None:
+            continue
+        # Recompute measure_index from post-filtered barlines unless caller already pinned it
+        m_idx = sum(1 for bx in st.barlines_x if bx < dx) if recompute_measure else int(d.get("measure_index", 0))
+        # Skip noise past a terminal barline if no notes exist there
+        if st.barline_types and st.barline_types[-1] in ("repeat_end", "final", "double") and st.barlines_x and dx > st.barlines_x[-1]:
+            if not by_staff_meas.get(si, {}).get(m_idx):
+                continue
+        m_notes = by_staff_meas.get(si, {}).get(m_idx, [])
+        item = dict(d)
+        item["measure_index"] = m_idx
+        if m_notes:
+            # Prefer nearest note in the same measure; slight bias for notes at/right of dx
+            best_i = min(
+                range(len(m_notes)),
+                key=lambda ni: abs(m_notes[ni].x - dx) + (0.0 if m_notes[ni].x >= dx - 0.15 * st.staff_space else 0.35 * st.staff_space),
+            )
+            item["note_index_in_measure"] = best_i
+            item["anchored_pitch"] = m_notes[best_i].pitch
+        else:
+            item["note_index_in_measure"] = 0
+            item["anchored_pitch"] = ""
+        anchored.append(item)
+    return anchored
 
 
 def emit_dsl(
@@ -1559,6 +1670,7 @@ def emit_dsl(
     subtitle: str = "",
     composer: str = "",
     tempo_bpm: Optional[int] = None,
+    tempo_text: str = "",
     part_labels: Optional[List[str]] = None,
     dynamics: Optional[List[dict]] = None,
 ) -> str:
@@ -1599,48 +1711,74 @@ def emit_dsl(
     lines.append(f"key: {key_sig or 'C'}")
     if tempo_bpm is not None:
         lines.append(f"tempo: {tempo_bpm}")
+    if tempo_text:
+        lines.append(f"tempotext: {tempo_text}")
+
+    dyn_by_anchor: dict[Tuple[int, int, int], List[str]] = {}
+    raw_unanchored = [d for d in (dynamics or []) if "note_index_in_measure" not in d]
+    pre_anchored = [d for d in (dynamics or []) if "note_index_in_measure" in d]
+    eff_dyns = list(pre_anchored)
+    if raw_unanchored:
+        eff_dyns.extend(attach_dynamics_to_notes(raw_unanchored, notes, staves, recompute_measure=False))
+    for d in eff_dyns:
+        key_a = (int(d.get("staff_index", 0)), int(d.get("measure_index", 0)), int(d.get("note_index_in_measure", 0)))
+        mk = str(d.get("mark", "")).strip().lower()
+        if mk and mk not in dyn_by_anchor.get(key_a, []):
+            dyn_by_anchor.setdefault(key_a, []).append(mk)
 
     for vi in range(n_voices):
         lines.append("")
         lines.append(f"V{vi + 1}:")
-        bar_strs: List[str] = []
-        term_type = ""
+        bar_entries: List[Tuple[str, str]] = []
         for sg in eff_systems:
             if vi >= len(sg):
                 continue
             st = staves[sg[vi]]
             s_meas = by_staff.get(st.index, {})
             eff_bar_count = len(st.barlines_x)
-            if st.barline_types and st.barline_types[-1] in ("repeat_end", "final", "double") and st.barlines_x and st.barlines_x[-1] > 0.90 * st.x_end:
+            term_type = ""
+            if (
+                st.barline_types
+                and st.barline_types[-1] in ("repeat_end", "final", "double")
+                and st.barlines_x
+                and not any(n.x > st.barlines_x[-1] for ms in s_meas.values() for n in ms)
+            ):
                 eff_bar_count = max(0, eff_bar_count - 1)
                 term_type = st.barline_types[-1]
             max_m = max(eff_bar_count, max(s_meas.keys(), default=0) + 1)
-            s_dyns = dyn_by_staff.get(st.index, {})
             for m in range(max_m):
                 m_notes = s_meas.get(m, [])
-                m_dyns = sorted(s_dyns.get(m, []), key=lambda item: item["x"])
                 if not m_notes:
-                    bar_strs.append(f"@{m_dyns[-1]['mark']} r:1" if m_dyns else "r:1")
-                    continue
-                dyn_for_note: dict[int, str] = {}
-                for d in m_dyns:
-                    ni = next(
-                        (k for k, n in enumerate(m_notes) if n.x >= d["x"] - 0.5 * st.staff_space),
-                        len(m_notes) - 1,
-                    )
-                    dyn_for_note[ni] = d["mark"]
-                tokens: List[str] = []
-                for k, n in enumerate(m_notes):
-                    if k in dyn_for_note:
-                        tokens.append(f"@{dyn_for_note[k]}")
-                    tokens.append(f"{n.pitch}:{n.duration}")
-                bar_strs.append(" ".join(tokens))
-        if not bar_strs:
-            bar_strs.append("r:1")
-        term_suffix = " :|" if term_type == "repeat_end" else (" ||" if term_type in ("final", "double") else "")
-        for i, b in enumerate(bar_strs):
-            suffix = " |" if i < len(bar_strs) - 1 else term_suffix
-            lines.append(f"{b}{suffix}")
+                    d_marks = dyn_by_anchor.get((st.index, m, 0), [])
+                    pfx = " ".join(f"@{mk}" for mk in d_marks)
+                    txt = f"{pfx} r:1" if pfx else "r:1"
+                else:
+                    tokens = []
+                    for ni, n in enumerate(m_notes):
+                        d_marks = dyn_by_anchor.get((st.index, m, ni), [])
+                        for mk in d_marks:
+                            tokens.append(f"@{mk}")
+                        tokens.append(f"{n.pitch}:{n.duration}")
+                    txt = " ".join(tokens)
+                b_tok = "|"
+                if m < eff_bar_count and st.barline_types and m < len(st.barline_types):
+                    bt = st.barline_types[m]
+                    if bt == "repeat_end":
+                        b_tok = ":|"
+                    elif bt == "repeat_start":
+                        b_tok = "|:"
+                    elif bt in ("final", "double"):
+                        b_tok = "||"
+                elif m == max_m - 1 and term_type:
+                    b_tok = ":|" if term_type == "repeat_end" else "||"
+                bar_entries.append((txt, b_tok))
+        if not bar_entries:
+            bar_entries.append(("r:1", ""))
+        for i, (b, b_tok) in enumerate(bar_entries):
+            if i < len(bar_entries) - 1:
+                lines.append(f"{b} {b_tok}")
+            else:
+                lines.append(f"{b} {b_tok}" if b_tok in (":|", "||") else b)
     return "\n".join(lines) + "\n"
 
 
@@ -1687,18 +1825,19 @@ def run_omr(
     staves, line_h = detect_staves(bin_inv, mode)
     no_staff = remove_staves(bin_inv, staves, line_h, mode)
     detect_barlines(no_staff, staves)
-    time_sig, time_sig_x = detect_time_signature(no_staff, staves)
+    systems = group_systems(no_staff, staves)
+    filter_system_barlines(staves, systems)
+    time_sig, time_sig_x = detect_time_signature(no_staff, staves, bin_inv=bin_inv)
     if time_sig == "4/4" and len(staves) > 1:
         votes: dict[str, int] = {}
         for _si in range(1, min(4, len(staves))):
-            _m, _tx = detect_time_signature(no_staff, [staves[_si]])
+            _m, _tx = detect_time_signature(no_staff, [staves[_si]], bin_inv=bin_inv)
             if _m != "4/4":
                 votes[_m] = votes.get(_m, 0) + 1
         if votes:
             time_sig = max(votes.items(), key=lambda kv: kv[1])[0]
     eff_clef = detect_clef_auto(no_staff, staves[0]) if (staves and (not clef or clef == "auto")) else (clef if clef and clef != "auto" else "treble")
     per_staff_clefs = [detect_clef_auto(no_staff, s) if (not clef or clef == "auto") else eff_clef for s in staves]
-    systems = group_systems(no_staff, staves)
     eff_key = detect_key_signature_auto(no_staff, staves, time_sig_x) if (not key_sig or key_sig == "auto") else key_sig
     notes = detect_notes(no_staff, staves, eff_clef, mode, key_sig=eff_key, per_staff_clefs=per_staff_clefs, time_sig_x=time_sig_x)
     rests = detect_quarter_rests(no_staff, staves, notes, mode, time_sig_x=time_sig_x)
@@ -1710,7 +1849,7 @@ def run_omr(
     part_labels = ocr_part_labels(gray_proc, bin_inv, no_staff, staves, systems)
     if not part_labels and hdr_meta["part_header"]:
         part_labels = [hdr_meta["part_header"]]
-    dynamics = ocr_dynamics(gray_proc, bin_inv, no_staff, staves)
+    dynamics = attach_dynamics_to_notes(ocr_dynamics(gray_proc, bin_inv, no_staff, staves), notes, staves)
     dsl = emit_dsl(
         title, eff_clef, staves, notes, mode,
         key_sig=eff_key, time_sig=time_sig,
@@ -1718,6 +1857,7 @@ def run_omr(
         subtitle=hdr_meta["subtitle"],
         composer=hdr_meta["composer"],
         tempo_bpm=tempo_bpm,
+        tempo_text=tempo_text,
         part_labels=part_labels,
         dynamics=dynamics,
     )
