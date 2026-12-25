@@ -976,7 +976,7 @@ def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo, warnings: Optional[Lis
 
 
 
-_OMR_VERSION = "v11"
+_OMR_VERSION = "v12"
 _VALID_METERS = {"2/4", "3/4", "4/4", "5/4", "7/4", "2/2", "3/2", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8", "C", "C/"}
 
 
@@ -1931,6 +1931,118 @@ def _detect_and_mask_slurs(
     return out, slur_count
 
 
+def _detect_local_accidental(no_staff: np.ndarray, cx: float, cy: float, sp: float) -> str:
+    """
+    v12: Conservative geometric detector for an explicit accidental ('#', 'b', 'n')
+    directly to the left of a notehead at (cx, cy). Returns '' if absent or ambiguous.
+    """
+    h, w = no_staff.shape
+    x0 = max(0, int(round(cx - sp * 1.60)))
+    x1 = min(w, int(round(cx - sp * 0.56)))
+    y0 = max(0, int(round(cy - sp * 1.40)))
+    y1 = min(h, int(round(cy + sp * 1.40)))
+    if x1 <= x0 + max(4, int(sp * 0.30)) or y1 <= y0 + max(8, int(sp * 0.90)):
+        return ""
+    patch = no_staff[y0:y1, x0:x1]
+    ys, xs = np.where(patch > 0)
+    if ys.size < max(12, int(sp * 1.2)):
+        return ""
+    # Isolate the largest connected component in the left ROI
+    num, labels, stats, _ = cv2.connectedComponentsWithStats(patch, connectivity=8)
+    best_lbl = -1
+    best_area = 0
+    for lbl in range(1, num):
+        area = int(stats[lbl, cv2.CC_STAT_AREA])
+        if area > best_area:
+            best_area = area
+            best_lbl = lbl
+    if best_lbl <= 0:
+        return ""
+    bx = int(stats[best_lbl, cv2.CC_STAT_LEFT])
+    by = int(stats[best_lbl, cv2.CC_STAT_TOP])
+    bw = int(stats[best_lbl, cv2.CC_STAT_WIDTH])
+    bh = int(stats[best_lbl, cv2.CC_STAT_HEIGHT])
+    if bh < sp * 1.15 or bh > sp * 2.90 or bw < sp * 0.32 or bw > sp * 1.25:
+        return ""
+    comp = ((labels[by : by + bh, bx : bx + bw] == best_lbl).astype(np.uint8)) * 255
+    # Count internal enclosed holes
+    pad = cv2.copyMakeBorder(comp, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=0)
+    contours, hier = cv2.findContours(pad, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    holes = []
+    if hier is not None:
+        for ci, hinfo in enumerate(hier[0]):
+            if hinfo[3] != -1:
+                ha = cv2.contourArea(contours[ci])
+                if ha >= max(2.0, sp * sp * 0.015):
+                    M = cv2.moments(contours[ci])
+                    hy = (M["m01"] / M["m00"] - 2.0) if M["m00"] > 0 else bh * 0.5
+                    holes.append((hy / float(max(1, bh)), ha))
+    # Column and row fill profiles
+    col_fill = np.sum(comp > 0, axis=0) / float(max(1, bh))
+    row_fill = np.sum(comp > 0, axis=1) / float(max(1, bw))
+    # Sharp ('#'): two tall vertical legs + >= 2 separated horizontal crossbar bands
+    left_col_max = float(np.max(col_fill[: max(1, bw // 2)]))
+    right_col_max = float(np.max(col_fill[max(0, bw // 2) :]))
+    h_active = row_fill >= 0.55
+    h_runs = 0
+    in_run = False
+    for flag in h_active:
+        if flag and not in_run:
+            h_runs += 1
+            in_run = True
+        elif not flag:
+            in_run = False
+    if left_col_max >= 0.75 and right_col_max >= 0.75 and h_runs >= 2:
+        if len(holes) == 1 and 0.25 <= holes[0][0] <= 0.75:
+            return "#"
+        if bw >= sp * 0.48 and len(holes) == 0:
+            return "#"
+    # Upper-right ink presence separates 'b' (empty upper-right) from 'n'/'#'
+    top_third = max(1, bh // 3)
+    upper_right_fill = float(np.mean(comp[:top_third, max(0, (2 * bw) // 3) :] > 0))
+    # Flat ('b'): tall left stem + empty upper-right + lower-half enclosed loop
+    left_stem = float(np.max(col_fill[: max(1, bw // 3)])) >= 0.62
+    lower_holes = [h_y for h_y, _ in holes if h_y >= 0.56]
+    if left_stem and upper_right_fill < 0.20 and lower_holes and len(holes) == 1 and bw <= sp * 1.05:
+        return "b"
+    # Natural ('n'): central enclosed hole + taller than wide + both left and right vertical bars
+    mid_holes = [h_y for h_y, _ in holes if 0.30 <= h_y <= 0.70]
+    right_stem = float(np.max(col_fill[max(0, (2 * bw) // 3) :])) >= 0.45
+    if mid_holes and left_stem and right_stem and len(holes) == 1 and bh >= bw * 1.45:
+        return "n"
+    return ""
+
+
+def annotate_local_accidentals(
+    no_staff: np.ndarray,
+    staves: List[StaffInfo],
+    notes: List[DetectedNote],
+    time_sig_x: Optional[float] = None,
+) -> int:
+    """Apply conservative local accidental detection to notes past the staff preamble."""
+    st_map = {st.index: st for st in staves}
+    found = 0
+    for n in notes:
+        if n.pitch == "r" or len(n.pitch) < 2:
+            continue
+        st = st_map.get(n.staff_index)
+        if st is None:
+            continue
+        sp = st.staff_space
+        if time_sig_x is not None and n.x < time_sig_x + 1.8 * sp:
+            continue
+        acc = _detect_local_accidental(no_staff, n.x, n.y, sp)
+        if not acc:
+            continue
+        letter = n.pitch[0]
+        octave = n.pitch[-1]
+        if not octave.isdigit():
+            continue
+        n.pitch = f"{letter}{acc}{octave}"
+        found += 1
+    return found
+
+
 def apply_measure_accidentals(notes: List[DetectedNote], key_sig: str) -> int:
     """
     v11: Track explicit in-measure accidental alterations (#, b, natural) across
@@ -2125,6 +2237,7 @@ def run_omr(
     no_ledger = _remove_ledger_lines(no_staff, staves, line_h)
     no_slurs, slurs_masked = _detect_and_mask_slurs(no_ledger, staves, line_h)
     notes = detect_notes(no_slurs, staves, eff_clef, mode, key_sig=eff_key, per_staff_clefs=per_staff_clefs, time_sig_x=time_sig_x)
+    local_accidentals = annotate_local_accidentals(no_slurs, staves, notes, time_sig_x=time_sig_x)
     accidentals_applied = apply_measure_accidentals(notes, eff_key)
     rests = detect_quarter_rests(no_staff, staves, notes, mode, time_sig_x=time_sig_x)
     notes.extend(rests)
@@ -2179,6 +2292,7 @@ def run_omr(
         "omr_version": _OMR_VERSION,
         "dynamics": dynamics,
         "slurs_masked": slurs_masked,
+        "local_accidentals": local_accidentals,
         "accidentals_applied": accidentals_applied,
         "triage": triage,
         "image_size": [int(gray.shape[1]), int(gray.shape[0])],

@@ -529,7 +529,39 @@ def main() -> int:
         failed += 1
         print(f"  [FAIL] v11_slur_mask_and_measure_accidentals: slur_ok={_slur_ok} sl_cnt={_sl_cnt} acc_ok={_acc_ok} upd={_acc_upd} pitches={_acc_pitches}")
 
-    print(f"=== OMR v11 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
+    # 12. OMR v12 check: _detect_local_accidental recognizes synthetic '#', 'b', 'n' & ignores empty ROI
+    _acc_s = _np.zeros((100, 120), dtype=_np.uint8)
+    # Synthetic sharp '#' to the left of notehead (cx=70, cy=50, sp=16)
+    _cv2.rectangle(_acc_s, (49, 36), (51, 64), 255, -1)
+    _cv2.rectangle(_acc_s, (55, 36), (57, 64), 255, -1)
+    _cv2.rectangle(_acc_s, (46, 44), (60, 46), 255, -1)
+    _cv2.rectangle(_acc_s, (46, 54), (60, 56), 255, -1)
+    _det_sharp = _op._detect_local_accidental(_acc_s, 70.0, 50.0, 16.0)
+
+    _acc_b = _np.zeros((100, 120), dtype=_np.uint8)
+    # Synthetic flat 'b': tall left stem + lower-half loop
+    _cv2.rectangle(_acc_b, (48, 34), (50, 64), 255, -1)
+    _cv2.rectangle(_acc_b, (48, 50), (57, 63), 255, 2)
+    _det_flat = _op._detect_local_accidental(_acc_b, 70.0, 50.0, 16.0)
+
+    _acc_n = _np.zeros((100, 120), dtype=_np.uint8)
+    # Synthetic natural 'n': central box + top-left / bottom-right stems
+    _cv2.rectangle(_acc_n, (48, 34), (50, 56), 255, -1)
+    _cv2.rectangle(_acc_n, (54, 44), (56, 66), 255, -1)
+    _cv2.rectangle(_acc_n, (48, 44), (56, 46), 255, -1)
+    _cv2.rectangle(_acc_n, (48, 54), (56, 56), 255, -1)
+    _det_nat = _op._detect_local_accidental(_acc_n, 70.0, 50.0, 16.0)
+
+    _acc_empty = _op._detect_local_accidental(_np.zeros((100, 120), dtype=_np.uint8), 70.0, 50.0, 16.0)
+    _v12_ok = (_det_sharp == "#" and _det_flat == "b" and _det_nat == "n" and _acc_empty == "")
+    if _v12_ok:
+        passed += 1
+        print(f"  [PASS] v12_local_accidental_detector: sharp={_det_sharp!r} flat={_det_flat!r} nat={_det_nat!r} empty={_acc_empty!r}")
+    else:
+        failed += 1
+        print(f"  [FAIL] v12_local_accidental_detector: sharp={_det_sharp!r} flat={_det_flat!r} nat={_det_nat!r} empty={_acc_empty!r}")
+
+    print(f"=== OMR v12 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 
 
