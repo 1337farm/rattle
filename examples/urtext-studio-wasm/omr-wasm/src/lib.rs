@@ -319,4 +319,58 @@ mod tests {
         assert_eq!(wfst::decode_measure_nostd(&[0, 1, 3], &c_cross, 0, 1, 0, 4, 4, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), 0);
         assert_eq!(idx[1], 2);
     }
+
+    #[test]
+    fn anticheat_kernels_fuzz_and_edge_shapes() {
+        // Odd GEMM shapes + extreme signed i8 values
+        for &(m, n, k) in &[(1, 1, 16), (3, 5, 16), (7, 9, 48), (13, 11, 32)] {
+            let a: Vec<i8> = (0..m * k).map(|i| (((i * 37 + 11) % 255) as i32 - 127) as i8).collect();
+            let b: Vec<i8> = (0..n * k).map(|i| (((i * 23 + 7) % 255) as i32 - 127) as i8).collect();
+            let mut c_ref = vec![0i32; m * n];
+            let mut c_sim = vec![0i32; m * n];
+            kernels::gemm_i8_scalar(m, n, k, &a, &b, &mut c_ref);
+            kernels::gemm_i8_simd128(m, n, k, &a, &b, &mut c_sim);
+            assert_eq!(c_ref, c_sim, "GEMM mismatch for ({m},{n},{k})");
+        }
+
+        // Edge DWConv7x7 shapes: h=1, h<7, odd strip_cols, halo=0..4
+        for &(h, w, c, halo) in &[(1, 1, 16, 3), (4, 5, 32, 3), (5, 9, 32, 2), (8, 7, 16, 0), (6, 13, 48, 4)] {
+            let eff_w = w + 2 * halo;
+            let inp: Vec<i8> = (0..h * eff_w * c).map(|i| (((i * 19 + 5) % 255) as i32 - 127) as i8).collect();
+            let wt: Vec<i8> = (0..49 * c).map(|i| (((i * 29 + 3) % 255) as i32 - 127) as i8).collect();
+            let mut o_ref = vec![0i32; h * w * c];
+            let mut o_sim = vec![0i32; h * w * c];
+            kernels::dwconv7x7_i8_scalar(h, w, c, halo, &inp, &wt, &mut o_ref);
+            kernels::dwconv7x7_i8_simd128(h, w, c, halo, &inp, &wt, &mut o_sim);
+            assert_eq!(o_ref, o_sim, "DWCONV mismatch for ({h},{w},{c},{halo})");
+        }
+    }
+
+    #[test]
+    fn anticheat_wfst_abi_guards() {
+        let cfg = WfstConfig::default_omr64m();
+        let ks = [0u8; 7];
+        let mut res = DecodeMeasureResult {
+            staff_index: 0, measure_index: 0, voice_index: 0,
+            total_ticks: 0, expected_ticks: 0, event_count: 0, flags: 0, _pad: 0, margin_nats: 0.0,
+        };
+        let mut idx = [0u32; 8];
+        let mut eff = [0u8; 8];
+        let mut crt = [0u8; 8];
+
+        // Non-integer 9:8 tuplet rejected cleanly (-1)
+        let c_bad_tup = [mk_cand(0, BaseDur::W4, 0, 0, 4, 0, false, 9, 8, -0.1)];
+        assert_eq!(wfst::decode_measure_nostd(&[0, 1], &c_bad_tup, 0, 1, 0, 4, 4, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), -1);
+
+        // Zero meter denominator rejected cleanly (-1)
+        let c_ok = [mk_cand(0, BaseDur::W4, 0, 0, 4, 0, false, 0, 0, -0.1)];
+        assert_eq!(wfst::decode_measure_nostd(&[0, 1], &c_ok, 0, 1, 0, 4, 0, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), -1);
+
+        // Too-small output buffer rejected cleanly (-2)
+        assert_eq!(wfst::decode_measure_nostd(&[0, 1], &c_ok, 0, 1, 0, 4, 4, &ks, &cfg, &mut res, &mut idx[..0], &mut eff[..0], &mut crt[..0]), -2);
+
+        // Empty measure returns 0 with event_count=0
+        assert_eq!(wfst::decode_measure_nostd(&[0], &[], 0, 1, 0, 4, 4, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), 0);
+        assert_eq!(res.event_count, 0);
+    }
 }
