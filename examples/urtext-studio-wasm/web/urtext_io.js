@@ -108,11 +108,41 @@
     return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${maxW.toFixed(2)} ${finalH.toFixed(2)}" data-title="${xmlEsc(title || 'Urtext Score')}">\n${parts.join('\n')}\n</svg>`;
   }
 
+  const CLEF_MAP = {
+    treble:    { sign: 'G',          line: 2, octChange: 0,  meiShape: 'G',    meiLine: 2 },
+    treble8va: { sign: 'G',          line: 2, octChange: 1,  meiShape: 'G',    meiLine: 2, dis: 8, disPlace: 'above' },
+    treble8vb: { sign: 'G',          line: 2, octChange: -1, meiShape: 'G',    meiLine: 2, dis: 8, disPlace: 'below' },
+    bass:      { sign: 'F',          line: 4, octChange: 0,  meiShape: 'F',    meiLine: 4 },
+    bass8vb:   { sign: 'F',          line: 4, octChange: -1, meiShape: 'F',    meiLine: 4, dis: 8, disPlace: 'below' },
+    alto:      { sign: 'C',          line: 3, octChange: 0,  meiShape: 'C',    meiLine: 3 },
+    tenor:     { sign: 'C',          line: 4, octChange: 0,  meiShape: 'C',    meiLine: 4 },
+    soprano:   { sign: 'C',          line: 1, octChange: 0,  meiShape: 'C',    meiLine: 1 },
+    mezzo:     { sign: 'C',          line: 2, octChange: 0,  meiShape: 'C',    meiLine: 2 },
+    baritone:  { sign: 'C',          line: 5, octChange: 0,  meiShape: 'C',    meiLine: 5 },
+    perc:      { sign: 'percussion', line: 2, octChange: 0,  meiShape: 'perc', meiLine: 2 },
+    perc1:     { sign: 'percussion', line: 1, octChange: 0,  meiShape: 'perc', meiLine: 1 }
+  };
+  const VOICE_CLEF_SLOT = { V1: 0, V1b: 0, V2: 1, V2b: 1, V3: 2, V4: 3 };
+
+  function resolveClefSpec(meta, voiceEntry, idx) {
+    const slot = VOICE_CLEF_SLOT[voiceEntry.id] != null ? VOICE_CLEF_SLOT[voiceEntry.id] : idx;
+    const raw = (voiceEntry.voice && voiceEntry.voice.clef)
+      || (Array.isArray(meta.clefs) && (meta.clefs[slot] || meta.clefs[idx]))
+      || (meta.clef && meta.clef !== 'grand' && slot === 0 ? meta.clef : voiceEntry.defaultClef);
+    const key = String(raw || voiceEntry.defaultClef || 'treble').toLowerCase();
+    return CLEF_MAP[key] || CLEF_MAP[voiceEntry.defaultClef] || CLEF_MAP.treble;
+  }
+
+  function resolveKeyMode(key) {
+    return typeof key === 'string' && key.endsWith('m') ? 'minor' : 'major';
+  }
+
   function exportMusicXML(score) {
     const meta = (score && score.meta) || {};
     const voices = getActiveVoices(score || {});
     const divisions = 24;
     const fifths = KEY_FIFTHS[meta.key] != null ? KEY_FIFTHS[meta.key] : 0;
+    const keyMode = resolveKeyMode(meta.key);
     const timeNum = meta.timeNum || 4;
     const timeDen = meta.timeDen || 4;
     const measureCount = (score && score.measureCount) || (voices[0] ? voices[0].voice.measures.length : 0);
@@ -132,17 +162,16 @@
 
     voices.forEach((v, idx) => {
       out.push(`  <part id="P${idx + 1}">`);
-      const clefSign = v.defaultClef === 'bass' ? 'F' : 'G';
-      const clefLine = v.defaultClef === 'bass' ? 4 : 2;
+      const clefSpec = resolveClefSpec(meta, v, idx);
       let prevTieOut = false;
       for (let m = 0; m < measureCount; m++) {
         out.push(`    <measure number="${m + 1}">`);
         if (m === 0) {
           out.push('      <attributes>');
           out.push(`        <divisions>${divisions}</divisions>`);
-          out.push(`        <key><fifths>${fifths}</fifths></key>`);
+          out.push(`        <key><fifths>${fifths}</fifths><mode>${keyMode}</mode></key>`);
           out.push(`        <time><beats>${timeNum}</beats><beat-type>${timeDen}</beat-type></time>`);
-          out.push(`        <clef><sign>${clefSign}</sign><line>${clefLine}</line></clef>`);
+          out.push(`        <clef><sign>${clefSpec.sign}</sign><line>${clefSpec.line}</line>${clefSpec.octChange ? `<clef-octave-change>${clefSpec.octChange}</clef-octave-change>` : ''}</clef>`);
           out.push('      </attributes>');
         }
         const evs = Array.isArray(v.voice.measures[m]) ? v.voice.measures[m] : [];
@@ -194,6 +223,7 @@
     const meta = (score && score.meta) || {};
     const voices = getActiveVoices(score || {});
     const fifths = KEY_FIFTHS[meta.key] != null ? KEY_FIFTHS[meta.key] : 0;
+    const keyMode = resolveKeyMode(meta.key);
     const keySig = fifths === 0 ? '0' : (fifths > 0 ? `${fifths}s` : `${Math.abs(fifths)}f`);
     const timeNum = meta.timeNum || 4;
     const timeDen = meta.timeDen || 4;
@@ -206,12 +236,13 @@
     out.push(`    <title>${xmlEsc(meta.title || 'Untitled Score')}</title>`);
     out.push('  </titleStmt><pubStmt/></fileDesc></meiHead>');
     out.push('  <music><body><mdiv><score>');
-    out.push(`    <scoreDef meter.count="${timeNum}" meter.unit="${timeDen}" key.sig="${keySig}">`);
+    out.push(`    <scoreDef meter.count="${timeNum}" meter.unit="${timeDen}" key.sig="${keySig}" key.mode="${keyMode}">`);
     out.push('      <staffGrp>');
     voices.forEach((v, idx) => {
-      const shape = v.defaultClef === 'bass' ? 'F' : 'G';
-      const line = v.defaultClef === 'bass' ? 4 : 2;
-      out.push(`        <staffDef n="${idx + 1}" lines="5" clef.shape="${shape}" clef.line="${line}" label="${xmlEsc(v.id)}"/>`);
+      const clefSpec = resolveClefSpec(meta, v, idx);
+      const staffLines = clefSpec.meiShape === 'perc' && clefSpec.meiLine === 1 ? 1 : 5;
+      const disAttrs = clefSpec.dis ? ` clef.dis="${clefSpec.dis}" clef.dis.place="${clefSpec.disPlace}"` : '';
+      out.push(`        <staffDef n="${idx + 1}" lines="${staffLines}" clef.shape="${clefSpec.meiShape}" clef.line="${clefSpec.meiLine}"${disAttrs} label="${xmlEsc(v.id)}"/>`);
     });
     out.push('      </staffGrp>');
     out.push('    </scoreDef>');

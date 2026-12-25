@@ -1303,10 +1303,6 @@ def ocr_header_metadata(gray: np.ndarray, staves: List[StaffInfo]) -> dict:
             meta["title"] = title_seg[5][:80]
         if len(centered) >= 2 and len(centered[1][5]) >= 3:
             meta["subtitle"] = centered[1][5][:100]
-    else:
-        non_right = [s for s in parsed_segs if s[1] <= 0.70]
-        if non_right:
-            meta["title"] = non_right[0][5][:80]
 
     if right_aligned:
         comp = right_aligned[0][5]
@@ -1564,6 +1560,7 @@ def emit_dsl(
     composer: str = "",
     tempo_bpm: Optional[int] = None,
     part_labels: Optional[List[str]] = None,
+    dynamics: Optional[List[dict]] = None,
 ) -> str:
     """Emit loadable Urtext Studio DSL (single-voice or multi-voice systems) with barlines."""
     eff_systems = systems if systems else [[s.index] for s in staves]
@@ -1571,6 +1568,13 @@ def emit_dsl(
     by_staff: dict[int, dict[int, List[DetectedNote]]] = {}
     for n in notes:
         by_staff.setdefault(n.staff_index, {}).setdefault(n.measure_index, []).append(n)
+    dyn_by_staff: dict[int, dict[int, List[dict]]] = {}
+    for d in dynamics or []:
+        mark = str(d.get("mark", "")).strip().lower()
+        if mark in _VALID_DYNAMICS:
+            dyn_by_staff.setdefault(int(d["staff_index"]), {}).setdefault(int(d["measure_index"]), []).append(
+                {"x": float(d.get("x", 0.0)), "mark": mark}
+            )
 
     lines = [
         f"title: {title}",
@@ -1611,12 +1615,25 @@ def emit_dsl(
                 eff_bar_count = max(0, eff_bar_count - 1)
                 term_type = st.barline_types[-1]
             max_m = max(eff_bar_count, max(s_meas.keys(), default=0) + 1)
+            s_dyns = dyn_by_staff.get(st.index, {})
             for m in range(max_m):
                 m_notes = s_meas.get(m, [])
+                m_dyns = sorted(s_dyns.get(m, []), key=lambda item: item["x"])
                 if not m_notes:
-                    bar_strs.append("r:1")
+                    bar_strs.append(f"@{m_dyns[-1]['mark']} r:1" if m_dyns else "r:1")
                     continue
-                tokens = [f"{n.pitch}:{n.duration}" for n in m_notes]
+                dyn_for_note: dict[int, str] = {}
+                for d in m_dyns:
+                    ni = next(
+                        (k for k, n in enumerate(m_notes) if n.x >= d["x"] - 0.5 * st.staff_space),
+                        len(m_notes) - 1,
+                    )
+                    dyn_for_note[ni] = d["mark"]
+                tokens: List[str] = []
+                for k, n in enumerate(m_notes):
+                    if k in dyn_for_note:
+                        tokens.append(f"@{dyn_for_note[k]}")
+                    tokens.append(f"{n.pitch}:{n.duration}")
                 bar_strs.append(" ".join(tokens))
         if not bar_strs:
             bar_strs.append("r:1")
@@ -1702,6 +1719,7 @@ def run_omr(
         composer=hdr_meta["composer"],
         tempo_bpm=tempo_bpm,
         part_labels=part_labels,
+        dynamics=dynamics,
     )
 
     if overlay_path:

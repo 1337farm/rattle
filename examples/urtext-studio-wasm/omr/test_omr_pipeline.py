@@ -326,6 +326,57 @@ def main() -> int:
         finally:
             _op.pytesseract.image_to_data = _orig_i2d
 
+    # 13. emit_dsl injects @dynamic tokens without altering bar count or dropping marks
+    _dyn_st = _op.StaffInfo(index=0, y_lines=[10, 20, 30, 40, 50], staff_space=10.0, x_start=0, x_end=300, barlines_x=[120])
+    _dyn_notes = [
+        _op.DetectedNote(0, 0, 40, 30, "C4", "4", True, True, 0.9, 0),
+        _op.DetectedNote(0, 0, 80, 30, "D4", "4", True, True, 0.9, 1),
+        _op.DetectedNote(0, 1, 160, 30, "E4", "2", False, True, 0.9, 2),
+    ]
+    _dyns = [
+        {"staff_index": 0, "measure_index": 0, "x": 42, "mark": "p"},
+        {"staff_index": 0, "measure_index": 0, "x": 82, "mark": "mf"},
+        {"staff_index": 0, "measure_index": 1, "x": 200, "mark": "f"},
+        {"staff_index": 0, "measure_index": 5, "x": 100, "mark": "ff"},
+    ]
+    _dyn_dsl = _op.emit_dsl("DynTest", "treble", [_dyn_st], _dyn_notes, "engraved", dynamics=_dyns)
+    _dyn_v1 = _dyn_dsl.split("V1:\n", 1)[1].splitlines()
+    if len(_dyn_v1) == 2 and _dyn_v1[0] == "@p C4:4 @mf D4:4 |" and _dyn_v1[1] == "@f E4:2":
+        passed += 1
+        print(f"  [PASS] track_b_emit_dsl_dynamics_alignment: v1={_dyn_v1}")
+    else:
+        failed += 1
+        print(f"  [FAIL] track_b_emit_dsl_dynamics_alignment: v1={_dyn_v1}")
+
+    # 14. ocr_header_metadata does not promote a top-left part_header to title when centered is empty
+    if _op.pytesseract is not None:
+        _orig_i2d = getattr(_op.pytesseract, "image_to_data", None)
+        try:
+            def _fake_left_part(img, config="", output_type=None):
+                return {
+                    "text": ["Bassoon"],
+                    "conf": ["94.0"],
+                    "block_num": [1],
+                    "par_num": [1],
+                    "line_num": [1],
+                    "left": [40],
+                    "top": [20],
+                    "width": [90],
+                    "height": [24],
+                }
+            _op.pytesseract.image_to_data = _fake_left_part
+            _lh_img = _np.full((300, 1000), 255, dtype=_np.uint8)
+            _lh_st = _op.StaffInfo(index=0, y_lines=[140, 150, 160, 170, 180], staff_space=10.0, x_start=50, x_end=950, barlines_x=[])
+            _lh = _op.ocr_header_metadata(_lh_img, [_lh_st])
+            if _lh["part_header"] == "Bassoon" and _lh["title"] == "Scanned Score (OMR Draft)":
+                passed += 1
+                print(f"  [PASS] track_b_header_no_part_header_title_promotion: hdr={_lh}")
+            else:
+                failed += 1
+                print(f"  [FAIL] track_b_header_no_part_header_title_promotion: hdr={_lh}")
+        finally:
+            _op.pytesseract.image_to_data = _orig_i2d
+
     print(f"=== OMR v8 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 

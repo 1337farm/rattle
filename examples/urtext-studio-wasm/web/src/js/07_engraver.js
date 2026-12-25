@@ -525,7 +525,7 @@
 
             const items = ev.layoutNotes;
             items.forEach(it => { it.dx = 0; });
-            const xMax = ev.baseDur === 1 ? HEAD_WHOLE.rx : (ev.baseDur === 2 ? HEAD_HALF.xMax : HEAD_SOLID.xMax);
+            const xMax = ev.baseDur === 0 ? 1.02 : (ev.baseDur === 1 ? HEAD_WHOLE.rx : (ev.baseDur === 2 ? HEAD_HALF.xMax : HEAD_SOLID.xMax));
             const secondShift = ev.baseDur === 1 ? (2 * HEAD_WHOLE.rx - 0.08) : (2 * xMax - stemW); // Flush touch against opposite edge of stem!
 
             if (ev.stemDir === -1) {
@@ -1239,7 +1239,9 @@
             else if (clef === 'baritone') GLYPHS.baritoneClef(cg, cx, sy, inkColor);
             else if (clef === 'perc' || clef === 'perc1') GLYPHS.percClef(cg, cx, sy, inkColor);
             else GLYPHS.trebleClef(cg, cx, sy, inkColor, clef === 'treble8vb' ? -1 : (clef === 'treble8va' ? 1 : 0));
-            pageGuard.addRect(cx - 0.1, sy - 0.6, cx + 1.65, sy + 4.4, 'clef');
+            const guardTop = clef === 'baritone' ? sy - 0.90 : (clef === 'soprano' ? sy + 1.98 : sy - 0.6);
+            const guardBot = clef === 'soprano' ? sy + 4.90 : (clef === 'baritone' ? sy + 2.02 : sy + 4.4);
+            pageGuard.addRect(cx - 0.1, guardTop, cx + 1.65, guardBot, 'clef');
           };
 
           if (isOrch) {
@@ -1778,7 +1780,7 @@
 
                 if (showStd) {
                   const usedDotSpaces = new Set();
-                  const headHalfW = ev.baseDur === 1 ? HEAD_WHOLE.rx : (ev.baseDur === 2 ? HEAD_HALF.xMax : HEAD_SOLID.xMax);
+                  const headHalfW = ev.baseDur === 0 ? 1.02 : (ev.baseDur === 1 ? HEAD_WHOLE.rx : (ev.baseDur === 2 ? HEAD_HALF.xMax : HEAD_SOLID.xMax));
 
                   const curSy = evSy(ev);
                   if (curSy !== sy) ng.setAttribute('data-xstaff', '1');
@@ -2206,10 +2208,12 @@
                 pushSky(topSkyline, evX - 0.8, evX + 0.8, fullMinY - 0.35);
                 pushSky(botSkyline, evX - 0.8, evX + 0.8, fullMaxY + 0.35);
 
+                const hasPoly = (layerKey === 'v1' || layerKey === 'v1b') ? !!m.hasPolyV1
+                  : (layerKey === 'v2' || layerKey === 'v2b') ? !!m.hasPolyV2 : false;
                 const noteBox = {
                   id: ev.id, x: evX, headMinY, headMaxY, artMinY, artMaxY, fullMinY, fullMaxY,
                   stemDir: ev.stemDir, isBeamed: ev.isBeamed, baseDur: ev.baseDur,
-                  sysIdx, pageIdx, staffIdx, sy,
+                  sysIdx, pageIdx, staffIdx, sy, hasPoly,
                   notes: ev.layoutNotes ? ev.layoutNotes.map(n => ({
                     diatonic: n.diatonic, pos: n.pos,
                     x: evX + n.dx, y: sy + (8 - n.pos) * 0.5
@@ -2648,13 +2652,21 @@
           GLYPHS.taperedSlur(pageSlurLayers[pIdx], p0, p1, p2, p3, dir, ink, boost);
           if (pageGuards[pIdx]) pageGuards[pIdx].addSlurRibbon(p0, p1, p2, p3, dir, boost);
         };
-        for (const stream of [score.v1, score.v1b, score.v2, score.v2b, score.v3, score.v4].filter(Boolean)) {
+        for (const [voiceKey, stream] of [
+          ['v1', score.v1], ['v1b', score.v1b],
+          ['v2', score.v2], ['v2b', score.v2b],
+          ['v3', score.v3], ['v4', score.v4]
+        ]) {
+          if (!stream) continue;
+          const polyTieDir = (voiceKey === 'v1' || voiceKey === 'v2') ? -1
+            : (voiceKey === 'v1b' || voiceKey === 'v2b') ? 1 : 0;
           const flatEvs = stream.measures.flat().filter(e => !e.isRest);
           for (let i = 0; i < flatEvs.length - 1; i++) {
             const evA = flatEvs[i], evB = flatEvs[i + 1];
             if (!evA.tieOut) continue;
             const rA = renderedNotesById.get(evA.id), rB = renderedNotesById.get(evB.id);
             if (!rA || !rB || !rA.notes.length || !rB.notes.length) continue;
+            const isPolyTie = !!(rA.hasPoly || rB.hasPoly) && polyTieDir !== 0;
             const pairs = [];
             for (const nA of rA.notes) {
               const nB = rB.notes.find(n => n.diatonic === nA.diatonic);
@@ -2663,7 +2675,7 @@
             pairs.sort((a, b) => a[0].pos - b[0].pos);
             pairs.forEach(([nA, nB], idxP) => {
               const tieDir = pairs.length === 1
-                ? (rA.stemDir === 0 ? -1 : -rA.stemDir)
+                ? (isPolyTie ? polyTieDir : (rA.stemDir === 0 ? -1 : -rA.stemDir))
                 : (idxP === 0 ? 1 : (idxP === pairs.length - 1 ? -1 : (idxP < pairs.length / 2 ? 1 : -1)));
               if (rA.sysIdx === rB.sysIdx && rA.pageIdx === rB.pageIdx) {
                 drawTieArc(nA.x + 0.62, nA.y, nB.x - 0.62, nB.y, tieDir, rA.pageIdx);
