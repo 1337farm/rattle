@@ -79,6 +79,9 @@ export function decodeSabDescriptor(moduleOrSectionBytes, slotKeys = URTEXT_SLOT
     if (!secs || secs.length === 0) return null;
     raw = secs[0];
   }
+  if (!raw || (!(raw instanceof DataView) && !(raw instanceof ArrayBuffer) && !ArrayBuffer.isView(raw))) {
+    return null;
+  }
   const dv = raw instanceof DataView ? raw : new DataView(raw instanceof ArrayBuffer ? raw : raw.buffer, raw.byteOffset || 0, raw.byteLength);
   if (dv.byteLength < 8) return null;
   if (dv.getUint8(0) !== 0x52 || dv.getUint8(1) !== 0x53 || dv.getUint8(2) !== 0x41 || dv.getUint8(3) !== 0x42) return null; // "RSAB"
@@ -130,7 +133,17 @@ export function bindSabViews(buf, layout = SAB_LAYOUT) {
     const slot = layout[key];
     const Ctor = VIEW_CTORS[slot.type];
     if (!Ctor) throw new Error(`Unsupported SAB view type: ${slot.type}`);
-    const byteEnd = slot.offset + slot.len * Ctor.BYTES_PER_ELEMENT;
+    const align = Ctor.BYTES_PER_ELEMENT;
+    if (
+      !Number.isSafeInteger(slot.offset) || slot.offset < 0 || (slot.offset % align) !== 0 ||
+      !Number.isSafeInteger(slot.len) || slot.len <= 0
+    ) {
+      throw new RangeError(`Invalid SAB slot "${key}" bounds or alignment`);
+    }
+    const byteEnd = slot.offset + slot.len * align;
+    if (!Number.isSafeInteger(byteEnd)) {
+      throw new RangeError(`SAB slot "${key}" byteEnd overflow`);
+    }
     if (byteEnd <= buf.byteLength) {
       views[key] = new Ctor(buf, slot.offset, slot.len);
     }
@@ -209,6 +222,10 @@ export class UrtextWasmEngine {
         const end = slot.offset + slot.len * (Ctor ? Ctor.BYTES_PER_ELEMENT : 4);
         if (end > needBytes) needBytes = end;
       }
+    }
+    const maxBytes = 8 * 65536;
+    if (needBytes > maxBytes) {
+      return null;
     }
     const curBytes = this.memory.buffer.byteLength;
     if (curBytes < needBytes) {
@@ -386,18 +403,23 @@ export class UrtextWasmEngine {
    * Knuth-Plass optimal system line-breaking DP in Rattle WASM (up to 256 measures).
    */
   solveKnuthPlass(measureModels, contentWidth, preFirstW, preContW) {
+    if (!Array.isArray(measureModels)) return null;
     const n = measureModels.length;
     if (!this.ready || n === 0 || n > 256) return null;
+    const safeContentW = Number.isFinite(contentWidth) && contentWidth >= 0 ? contentWidth : 0;
+    const safePreFirst = Number.isFinite(preFirstW) && preFirstW >= 0 ? preFirstW : 0;
+    const safePreCont = Number.isFinite(preContW) && preContW >= 0 ? preContW : 0;
 
     const t0 = performance.now();
     const kpIn = this.ensureViews().kpIn;
     for (let i = 0; i < n; i++) {
-      kpIn[i * 2] = measureModels[i].idealW;
-      kpIn[i * 2 + 1] = measureModels[i].minW;
+      const m = measureModels[i];
+      kpIn[i * 2] = m && Number.isFinite(m.idealW) && m.idealW >= 0 ? m.idealW : 10;
+      kpIn[i * 2 + 1] = m && Number.isFinite(m.minW) && m.minW >= 0 ? m.minW : 6;
     }
-    this.exports.solve_knuth_plass(n, contentWidth, preFirstW, preContW);
+    this.exports.solve_knuth_plass(n, safeContentW, safePreFirst, safePreCont);
     const prevBreak = new Int32Array(n + 1);
-    prevBreak.set(this.views.kpPrev.subarray(0, n + 1));
+    prevBreak.set(this.ensureViews().kpPrev.subarray(0, n + 1));
     this.stats.kpUs = Math.round((performance.now() - t0) * 1000);
     this.signalCommit();
     return prevBreak;
@@ -407,18 +429,22 @@ export class UrtextWasmEngine {
    * Async Worker-offloaded Knuth-Plass DP (Zero-rAF SAB commit).
    */
   solveKnuthPlassAsync(measureModels, contentWidth, preFirstW, preContW) {
+    if (!Array.isArray(measureModels)) return Promise.resolve(null);
     const n = measureModels.length;
     if (!this.ready || n === 0 || n > 256) return Promise.resolve(null);
+    const safeContentW = Number.isFinite(contentWidth) && contentWidth >= 0 ? contentWidth : 0;
+    const safePreFirst = Number.isFinite(preFirstW) && preFirstW >= 0 ? preFirstW : 0;
+    const safePreCont = Number.isFinite(preContW) && preContW >= 0 ? preContW : 0;
     const run = async () => {
-      if (!this.workerActive) return this.solveKnuthPlass(measureModels, contentWidth, preFirstW, preContW);
+      if (!this.workerActive) return this.solveKnuthPlass(measureModels, safeContentW, safePreFirst, safePreCont);
       const kpIn = this.ensureViews().kpIn;
       for (let i = 0; i < n; i++) {
-        const ideal = measureModels[i] && Number.isFinite(measureModels[i].idealW) ? measureModels[i].idealW : 10;
-        const minW = measureModels[i] && Number.isFinite(measureModels[i].minW) ? measureModels[i].minW : 6;
+        const ideal = measureModels[i] && Number.isFinite(measureModels[i].idealW) && measureModels[i].idealW >= 0 ? measureModels[i].idealW : 10;
+        const minW = measureModels[i] && Number.isFinite(measureModels[i].minW) && measureModels[i].minW >= 0 ? measureModels[i].minW : 6;
         kpIn[i * 2] = ideal;
         kpIn[i * 2 + 1] = minW;
       }
-      const done = await this.dispatchWorkerJob('solve_knuth_plass', [n, contentWidth, preFirstW, preContW]);
+      const done = await this.dispatchWorkerJob('solve_knuth_plass', [n, safeContentW, safePreFirst, safePreCont]);
       const prevBreak = new Int32Array(n + 1);
       prevBreak.set(this.ensureViews().kpPrev.subarray(0, n + 1));
       this.stats.kpUs = done.us;
@@ -536,17 +562,21 @@ export class UrtextWasmEngine {
     if (frame === this._lastAudioFrame) {
       return this._lastPitchResult;
     }
+    const safeThresh = Number.isFinite(threshold) && threshold > 0 ? threshold : 0.14;
     const t0 = performance.now();
-    const rawHz = this.exports.pitch_yin_f32(1024, sampleRate, threshold);
-    const conf = this.views.pitchTel[1];
-    const rms = this.views.pitchTel[2];
-    const seq2 = Atomics.load(this.views.ctrl, 4);
+    const rawHz = this.exports.pitch_yin_f32(1024, sampleRate, safeThresh);
+    const afterViews = this.ensureViews();
+    const rawConf = afterViews.pitchTel[1];
+    const rawRms = afterViews.pitchTel[2];
+    const seq2 = Atomics.load(afterViews.ctrl, 4);
     if (seq2 !== seq1) {
       return this._lastPitchResult;
     }
+    const conf = Number.isFinite(rawConf) ? rawConf : 0;
+    const rms = Number.isFinite(rawRms) ? rawRms : 0;
     this.stats.yinUs = Math.round((performance.now() - t0) * 1000);
     this._lastAudioFrame = frame;
-    this._lastPitchResult = this._finalizeYin(rawHz, conf, rms);
+    this._lastPitchResult = this._finalizeYin(Number.isFinite(rawHz) ? rawHz : 0, conf, rms);
     return this._lastPitchResult;
   }
 
@@ -594,7 +624,8 @@ export class UrtextWasmEngine {
    * legato slurs, note-length phrasing, and articulations in Rattle WASM (`0x1E000 -> 0x24000`).
    */
   realizePerformance(events) {
-    const n = Math.min(1024, events ? events.length : 0);
+    if (!Array.isArray(events)) return null;
+    const n = Math.min(1024, events.length);
     if (!this.ready || n === 0 || typeof this.exports.realize_performance_events !== 'function') {
       return null;
     }
@@ -607,10 +638,10 @@ export class UrtextWasmEngine {
     const inF = views.perfInF;
     const inI = views.perfInI;
     for (let i = 0; i < n; i++) {
-      const ev = events[i];
+      const ev = events[i] || {};
       const b = i * 6;
-      inF[b] = ev.beat;
-      inF[b + 1] = ev.beats;
+      inF[b] = Number.isFinite(ev.beat) ? ev.beat : 0;
+      inF[b + 1] = Number.isFinite(ev.beats) && ev.beats >= 0 ? ev.beats : 0;
       inI[b + 2] = (ev.dynamic && DYN_CODE[ev.dynamic]) || 0;
       inI[b + 3] = (ev.hairpin && HP_CODE[ev.hairpin]) || 0;
       inI[b + 4] = (ev.articulation && ART_CODE[ev.articulation]) || 0;
@@ -618,8 +649,12 @@ export class UrtextWasmEngine {
     }
 
     const outN = this.exports.realize_performance_events(n);
-    const outF = views.perfOutF;
-    const outI = views.perfOutI;
+    if (!Number.isInteger(outN) || outN < 0 || outN > n) {
+      return null;
+    }
+    const afterViews = this.ensureViews();
+    const outF = afterViews.perfOutF;
+    const outI = afterViews.perfOutI;
     const results = new Array(outN);
     for (let i = 0; i < outN; i++) {
       const o = i * 7;

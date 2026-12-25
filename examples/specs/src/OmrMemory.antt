@@ -559,3 +559,26 @@ pub omr_utf8_read_clamped_safe :
   (n : ℕ) → n ≤ omr_utf8_max_bytes → n ≤ 8192
 unfolding omr_utf8_max_bytes
 omr_utf8_read_clamped_safe n h = omega
+
+-- =============================================================================
+-- 14. Validate Slice Range & RSAB Section Wire Length (Wave 13 Consensus)
+-- =============================================================================
+
+-- Theorem 34: validate_slice_range enforces non-null addr >= 1, bytes <= isize::MAX,
+-- and addr + bytes <= mem_len, guaranteeing sound from_raw_parts slices.
+pub validate_range_end_in_bounds :
+  (addr bytes mem_len isize_max : ℕ) →
+  addr ≥ 1 →
+  bytes ≤ isize_max →
+  addr + bytes ≤ mem_len →
+  (addr ≤ addr + bytes) × (addr + bytes ≤ mem_len) × (bytes ≤ isize_max)
+validate_range_end_in_bounds addr bytes mem_len isize_max h_nz h_len h_fit = (omega, omega, omega)
+
+-- Theorem 35: RSAB v1 custom section length for count >= 1 entries is at least 24 B
+-- and equals 8-byte header plus count * 16-byte descriptors.
+pub rsab_section_size_linear :
+  (count sec_len : ℕ) →
+  sec_len ≡ 8 + 16 * count →
+  count ≥ 1 →
+  (sec_len ≥ 24) × (sec_len - 8 ≡ 16 * count)
+rsab_section_size_linear count sec_len h_hdr h_cnt = (omega, omega)

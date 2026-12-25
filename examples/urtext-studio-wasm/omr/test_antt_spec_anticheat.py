@@ -578,6 +578,21 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
         self.assertIn("if !new_score.is_finite()", wfst_rs)
         self.assertIn("inner_core.saturating_mul(2)", wfst_rs)
 
+    def test_17_wave13_dueling_agents_consensus(self) -> None:
+        """Verify Section 14 Wave 13 dueling-agents consensus theorems and runtime/ABI guards."""
+        omr_mem = (REPO_ROOT / "examples/specs/src/OmrMemory.antt").read_text(encoding="utf-8")
+        for sym in ("validate_range_end_in_bounds", "rsab_section_size_linear"):
+            self.assertIn(f"pub {sym} :", omr_mem)
+        lib_rs = (APP_ROOT / "omr-wasm/src/lib.rs").read_text(encoding="utf-8")
+        self.assertIn("bytes > (isize::MAX as usize)", lib_rs)
+        self.assertIn("ranges_overlap(r_cfg, r_res)", lib_rs)
+        self.assertIn("eps_sp < 0.0", lib_rs)
+        bridge = (APP_ROOT / "web/urtext_wasm_bridge.mjs").read_text(encoding="utf-8")
+        self.assertIn("Array.isArray(measureModels)", bridge)
+        self.assertIn("Array.isArray(events)", bridge)
+        self.assertIn("if (!Number.isInteger(outN) || outN < 0 || outN > n)", bridge)
+        self.assertIn("const maxBytes = 8 * 65536;", bridge)
+
     def test_16_wave12_arena_atomic_and_utf8_clamp_specs(self) -> None:
         """Verify Section 13 linear omega arena gap & UTF-8 clamp proofs and runtime guards."""
         omr_mem = (REPO_ROOT / "examples/specs/src/OmrMemory.antt").read_text(encoding="utf-8")

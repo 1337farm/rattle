@@ -48,6 +48,9 @@ fn validate_slice_range<T>(ptr: *const T, count: usize) -> Option<(usize, usize)
         return None;
     }
     let bytes = count.checked_mul(core::mem::size_of::<T>())?;
+    if bytes > (isize::MAX as usize) {
+        return None;
+    }
     let end = addr.checked_add(bytes)?;
     if end > linear_mem_bytes() {
         return None;
@@ -157,8 +160,15 @@ pub unsafe extern "C" fn omr_wfst_decode_measure(
     let cfg = if cfg_ptr.is_null() {
         wfst::WfstConfig::default_omr64m()
     } else {
-        if validate_slice_range(cfg_ptr, 1).is_none() {
+        let Some(r_cfg) = validate_slice_range(cfg_ptr, 1) else {
             return -1;
+        };
+        if ranges_overlap(r_cfg, r_res)
+            || ranges_overlap(r_cfg, r_idx)
+            || ranges_overlap(r_cfg, r_acc)
+            || ranges_overlap(r_cfg, r_crt)
+        {
+            return -2;
         }
         *cfg_ptr
     };
@@ -761,7 +771,7 @@ pub unsafe extern "C" fn omr_stage0_trace_polyline_rdp(
     eps_sp: f32,
     keep_out_ptr: *mut u8,
 ) -> u32 {
-    if xs_ptr.is_null() || ys_ptr.is_null() || keep_out_ptr.is_null() || len == 0 || !eps_sp.is_finite() {
+    if xs_ptr.is_null() || ys_ptr.is_null() || keep_out_ptr.is_null() || len == 0 || !eps_sp.is_finite() || eps_sp < 0.0 {
         return 0;
     }
     if (xs_ptr as usize) % core::mem::align_of::<f32>() != 0
@@ -1607,5 +1617,43 @@ mod tests {
         let mut centers = [0u32; 4];
         assert_eq!(wfst::find_zoom_windows(&ents, 1.0, u32::MAX, &mut centers), 1);
         assert_eq!(wfst::find_zoom_windows(&ents, 1.0, 12, &mut []), 0);
+    }
+
+    #[test]
+    fn anticheat_wave13_validate_range_and_cfg_overlap() {
+        // bytes > isize::MAX must fail validate_slice_range
+        let buf = [0u8; 8];
+        assert!(validate_slice_range(buf.as_ptr(), usize::MAX).is_none());
+        assert!(validate_slice_range(buf.as_ptr(), (isize::MAX as usize) + 1).is_none());
+
+        // cfg_ptr overlapping out_res_ptr must return -2
+        let slots = [0u32, 1];
+        let cands = [mk_cand(0, BaseDur::W4, 0, 0, 4, 0, false, 0, 0, -0.1)];
+        let ks = [0u8; 7];
+        #[repr(align(8))]
+        struct AlignedCfg([u8; core::mem::size_of::<WfstConfig>()]);
+        let mut cfg_aligned = AlignedCfg([0u8; core::mem::size_of::<WfstConfig>()]);
+        let cfg_bytes = &mut cfg_aligned.0;
+        let mut idx = [0u32; 4];
+        let mut eff = [0u8; 4];
+        let mut crt = [0u8; 4];
+        unsafe {
+            let rc = omr_wfst_decode_measure(
+                slots.as_ptr(), 1,
+                cands.as_ptr(), 1,
+                0, 1, 0, 4, 4,
+                ks.as_ptr(),
+                cfg_bytes.as_ptr() as *const WfstConfig,
+                cfg_bytes.as_mut_ptr() as *mut DecodeMeasureResult,
+                idx.as_mut_ptr(), eff.as_mut_ptr(), crt.as_mut_ptr(), 4,
+            );
+            assert_eq!(rc, -2, "cfg_ptr overlapping out_res_ptr must return -2");
+
+            // Negative eps_sp rejected cleanly (returns 0)
+            let xs = [0.0f32, 1.0, 2.0];
+            let ys = [0.0f32, 1.0, 0.0];
+            let mut keep = [0u8; 3];
+            assert_eq!(omr_stage0_trace_polyline_rdp(xs.as_ptr(), ys.as_ptr(), 3, -0.1, keep.as_mut_ptr()), 0);
+        }
     }
 }
