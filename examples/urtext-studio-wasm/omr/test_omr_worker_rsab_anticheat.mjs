@@ -14,7 +14,7 @@
  */
 
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -243,8 +243,9 @@ test("hit_index_closest_priority_multipage_and_bounds", () => {
 });
 
 // 7. Static Zero-rAF & zero-Math.random check
+const workerSrcForStaticCheck = await fsp.readFile(path.join(__dirname, "omr_worker_rsab.mjs"), "utf-8");
 test("static_zero_raf_and_zero_math_random", () => {
-  const src = fs.readFileSync(path.join(__dirname, "omr_worker_rsab.mjs"), "utf-8");
+  const src = workerSrcForStaticCheck;
   const stripped = src.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
   assert.ok(!/\b(requestAnimationFrame|redrawRaf|Math\.random)\b/.test(stripped));
   assert.ok(!/\bdocument\.|window\./.test(stripped));

@@ -18,6 +18,7 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import path from 'node:path';
 
 const WASM_PAGE_BYTES = 65_536;
@@ -266,7 +267,7 @@ async function main() {
     const label = path.basename(wasmPath);
     assert.ok(fs.existsSync(wasmPath), `Missing WASM artifact: ${wasmPath}`);
 
-    const bytes = fs.readFileSync(wasmPath);
+    const bytes = await fsp.readFile(wasmPath);
     if (opts.maxBytes !== null) {
       assert.ok(
         bytes.length <= opts.maxBytes,

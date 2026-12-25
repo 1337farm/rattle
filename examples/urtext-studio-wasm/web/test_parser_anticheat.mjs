@@ -15,7 +15,7 @@
 //   4. Pure relational output invariant: parser AST never fabricates pixel coordinates.
 
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
@@ -23,14 +23,14 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const JS_DIR = path.join(HERE, "src", "js");
 
-function loadParserBundle() {
-  const preamble = fs
-    .readFileSync(path.join(JS_DIR, "00_preamble.js"), "utf8")
+async function loadParserBundle() {
+  const preamble = (await fsp
+    .readFile(path.join(JS_DIR, "00_preamble.js"), "utf8"))
     .replace(/^import\s+.*?;\s*\n/, "")
     .replace(/\(\(\)\s*=>\s*\{/, "");
-  const constants = fs.readFileSync(path.join(JS_DIR, "01_constants.js"), "utf8");
-  const presets = fs.readFileSync(path.join(JS_DIR, "02_presets.js"), "utf8");
-  const parser = fs.readFileSync(path.join(JS_DIR, "03_parser.js"), "utf8");
+  const constants = await fsp.readFile(path.join(JS_DIR, "01_constants.js"), "utf8");
+  const presets = await fsp.readFile(path.join(JS_DIR, "02_presets.js"), "utf8");
+  const parser = await fsp.readFile(path.join(JS_DIR, "03_parser.js"), "utf8");
 
   const code = `
     'use strict';
@@ -64,7 +64,7 @@ function loadParserBundle() {
   return sandbox.__URTEXT_EXPORTS__;
 }
 
-const { PRESET_SCORES, parseScoreDSL, parseNotePitch } = loadParserBundle();
+const { PRESET_SCORES, parseScoreDSL, parseNotePitch } = await loadParserBundle();
 
 let passed = 0;
 function test(name, fn) {

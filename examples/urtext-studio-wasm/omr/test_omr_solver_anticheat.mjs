@@ -16,7 +16,7 @@
  */
 
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -243,8 +243,9 @@ test("canonical_json_key_permutation_invariance_100_trials", () => {
 });
 
 // 7. Zero-rAF, zero-DOM, zero-Math.random static check
+const solverSrcForStaticCheck = await fsp.readFile(path.join(__dirname, "omr_solver.mjs"), "utf-8");
 test("static_zero_raf_dom_random", () => {
-  const src = fs.readFileSync(path.join(__dirname, "omr_solver.mjs"), "utf-8");
+  const src = solverSrcForStaticCheck;
   const stripped = src.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
   assert.ok(!/\b(requestAnimationFrame|redrawRaf|Math\.random)\b/.test(stripped));
   assert.ok(!/\bdocument\.|window\./.test(stripped));

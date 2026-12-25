@@ -5,7 +5,7 @@
 // Adversarial & NaN-poisoning anti-cheat suite for `web/src/js/06_pixel_guard.js` (`PagePixelGuard`).
 
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
@@ -13,13 +13,13 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const JS_DIR = path.join(HERE, "src", "js");
 
-function loadPixelGuard() {
-  const preamble = fs
-    .readFileSync(path.join(JS_DIR, "00_preamble.js"), "utf8")
+async function loadPixelGuard() {
+  const preamble = (await fsp
+    .readFile(path.join(JS_DIR, "00_preamble.js"), "utf8"))
     .replace(/^import\s+.*?;\s*\n/, "")
     .replace(/\(\(\)\s*=>\s*\{/, "");
-  const constants = fs.readFileSync(path.join(JS_DIR, "01_constants.js"), "utf8");
-  const pixelGuard = fs.readFileSync(path.join(JS_DIR, "06_pixel_guard.js"), "utf8");
+  const constants = await fsp.readFile(path.join(JS_DIR, "01_constants.js"), "utf8");
+  const pixelGuard = await fsp.readFile(path.join(JS_DIR, "06_pixel_guard.js"), "utf8");
 
   const code = `
     'use strict';
@@ -51,7 +51,7 @@ function loadPixelGuard() {
   return sandbox.__PG_EXPORTS__;
 }
 
-const { PagePixelGuard } = loadPixelGuard();
+const { PagePixelGuard } = await loadPixelGuard();
 
 function mulberry32(seed) {
   let a = seed >>> 0;
