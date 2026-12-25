@@ -222,13 +222,23 @@ export function bindRsabViews(buffer, layout, { expectedBytes } = {}) {
   if (!buffer || typeof buffer.byteLength !== "number") {
     throw new TypeError("RSAB buffer must be an ArrayBuffer or SharedArrayBuffer");
   }
-  if (!layout || !Array.isArray(layout.entries) || typeof layout.totalBytes !== "number") {
+  if (
+    !layout ||
+    !Array.isArray(layout.entries) ||
+    !Number.isSafeInteger(layout.totalBytes) ||
+    layout.totalBytes < 0
+  ) {
     throw new TypeError("RSAB layout must be a descriptor returned by decodeRsabPayload");
   }
-  if (expectedBytes !== undefined && expectedBytes !== null && buffer.byteLength !== expectedBytes) {
-    throw new Error(
-      `RSAB buffer byteLength ${buffer.byteLength} != expectedBytes ${expectedBytes}`,
-    );
+  if (expectedBytes !== undefined && expectedBytes !== null) {
+    if (!Number.isSafeInteger(expectedBytes) || expectedBytes < 0) {
+      throw new RangeError(`RSAB expectedBytes must be a non-negative safe integer, got ${expectedBytes}`);
+    }
+    if (buffer.byteLength !== expectedBytes) {
+      throw new Error(
+        `RSAB buffer byteLength ${buffer.byteLength} != expectedBytes ${expectedBytes}`,
+      );
+    }
   }
   if (buffer.byteLength < layout.totalBytes) {
     throw new Error(
@@ -238,6 +248,20 @@ export function bindRsabViews(buffer, layout, { expectedBytes } = {}) {
 
   const views = new Map();
   for (const entry of layout.entries) {
+    const align = entry && Number.isSafeInteger(entry.elemSize) && entry.elemSize > 0
+      ? entry.elemSize
+      : 0;
+    if (
+      align === 0 ||
+      !Number.isSafeInteger(entry.byteOffset) ||
+      entry.byteOffset < 0 ||
+      entry.byteOffset % align !== 0 ||
+      !Number.isSafeInteger(entry.len) ||
+      entry.len < 1 ||
+      entry.byteOffset + entry.len * align > buffer.byteLength
+    ) {
+      throw new RangeError(`RSAB slot ${entry?.id} out of bounds or misaligned for buffer`);
+    }
     const view = new entry.TypedArray(buffer, entry.byteOffset, entry.len);
     views.set(entry.id, view);
   }

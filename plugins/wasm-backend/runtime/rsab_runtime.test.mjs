@@ -237,3 +237,32 @@ test("decodeRsabPayload rejects all malformed RSAB v1 payloads", () => {
     /maxBytes/,
   );
 });
+
+test("bindRsabViews rejects NaN/negative layout totalBytes, bad expectedBytes, and tampered entries", () => {
+  const sab = new SharedArrayBuffer(64);
+  const validEntry = {
+    id: 1,
+    byteOffset: 0,
+    len: 4,
+    elemSize: 4,
+    TypedArray: Float32Array,
+  };
+  // NaN / negative totalBytes must not bypass byteLength < totalBytes
+  assert.throws(() => bindRsabViews(sab, { totalBytes: NaN, entries: [validEntry] }), /RSAB layout/);
+  assert.throws(() => bindRsabViews(sab, { totalBytes: -1, entries: [validEntry] }), /RSAB layout/);
+  assert.throws(() => bindRsabViews(sab, { totalBytes: 16, entries: [validEntry] }, { expectedBytes: NaN }), /expectedBytes/);
+  assert.throws(() => bindRsabViews(sab, { totalBytes: 16, entries: [validEntry] }, { expectedBytes: -8 }), /expectedBytes/);
+  // Tampered entry out-of-bounds or misaligned
+  assert.throws(
+    () => bindRsabViews(sab, { totalBytes: 16, entries: [{ ...validEntry, byteOffset: 60, len: 4 }] }),
+    /out of bounds or misaligned/,
+  );
+  assert.throws(
+    () => bindRsabViews(sab, { totalBytes: 16, entries: [{ ...validEntry, byteOffset: 2, len: 4 }] }),
+    /out of bounds or misaligned/,
+  );
+  assert.throws(
+    () => bindRsabViews(sab, { totalBytes: 16, entries: [{ ...validEntry, byteOffset: -4, len: 4 }] }),
+    /out of bounds or misaligned/,
+  );
+});

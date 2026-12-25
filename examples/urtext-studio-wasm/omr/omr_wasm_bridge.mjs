@@ -162,6 +162,7 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
       const bytes = modelBytes instanceof Uint8Array ? modelBytes : new Uint8Array(modelBytes);
       const arenaBytes = exports.omr_tier2a_infer_arena_bytes() >>> 0;
 
+      tier2aState = null;
       arena.resetPersistent();
       const cropPtr = arena.allocPersistent(TIER2A_IN_BYTES, 16);
       const stPtr = arena.allocPersistent(bytes.byteLength, 16);
@@ -250,6 +251,13 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
       }
       if (typeof exports.omr_tier2a_extract_and_infer_batch !== "function") {
         throw new Error("omr_engine.wasm missing omr_tier2a_extract_and_infer_batch export");
+      }
+      if (
+        !Number.isSafeInteger(imgW) || imgW < 0 ||
+        !Number.isSafeInteger(imgH) || imgH < 0 ||
+        !Number.isSafeInteger(tileByteOffset) || tileByteOffset < 0
+      ) {
+        throw new RangeError("extractAndInferTier2aBatch dimensions and offset must be non-negative safe integers");
       }
       const w = imgW >>> 0;
       const h = imgH >>> 0;
@@ -756,6 +764,9 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
         throw new RangeError("RSAB imgTileIn tile slice out of bounds");
       }
 
+      if (!Number.isFinite(rotDeg) || !Number.isFinite(scale) || scale <= 0) {
+        throw new RangeError("runOmrTilePipelineOnRsab requires finite rotDeg and positive finite scale");
+      }
       // 1. Optional fused WASM affine+curl warp in place on RSAB imgTileIn
       if (Math.abs(rotDeg) >= 0.08 || Math.abs(scale - 1.0) >= 1e-4 || (curlDyF32 && curlDyF32.length > 0)) {
         const warped = this.stage0WarpAffineCurl({

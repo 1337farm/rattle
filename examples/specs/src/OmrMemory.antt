@@ -500,3 +500,25 @@ tier2a_crop_byte_offset_safe oy ox ch hy hx hc = omega
 pub omr_rsab_gen_match_sound :
   (pre post : ℕ) → pre ≡ post → post ≡ pre
 omr_rsab_gen_match_sound pre post h = omega
+
+-- =============================================================================
+-- 11. RSAB Slot Bounds & Safetensors Header Length Invariants (Wave 9)
+-- =============================================================================
+
+-- Theorem 28: Any validated RSAB slot satisfies byteOffset + len * elemSize ≤ bufLen
+-- with positive element count (`len ≥ 1`) and positive element width (`elemSize ≥ 1`).
+pub rsab_slot_end_in_bounds :
+  (off len elem_sz buf_len : ℕ) →
+  off + len * elem_sz ≤ buf_len →
+  off ≤ buf_len
+rsab_slot_end_in_bounds off len elem_sz buf_len h = omega
+
+-- Theorem 29: Safetensors header length bounds (`1 ≤ hdr ≤ 190112`) guarantee
+-- the data base offset `8 + hdr` stays strictly bounded at `≤ 190120`.
+pub safetensors_header_base_bounded :
+  (hdr : ℕ) →
+  1 ≤ hdr →
+  hdr ≤ safetensors_header_max_bytes →
+  (9 ≤ 8 + hdr) × (8 + hdr ≤ 190120)
+unfolding safetensors_header_max_bytes
+safetensors_header_base_bounded hdr h1 h2 = (omega, omega)

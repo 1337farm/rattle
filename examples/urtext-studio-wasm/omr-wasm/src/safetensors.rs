@@ -59,7 +59,8 @@ impl<'a> TensorView<'a> {
             return Err(SafetensorsError::UnsupportedDType);
         }
         let off = idx.checked_mul(4).ok_or(SafetensorsError::InvalidOffset)?;
-        if off + 4 > self.bytes.len() {
+        let end = off.checked_add(4).ok_or(SafetensorsError::InvalidOffset)?;
+        if end > self.bytes.len() {
             return Err(SafetensorsError::InvalidOffset);
         }
         let arr = [
@@ -315,6 +316,9 @@ impl<'a> Cursor<'a> {
             let key = self.parse_string()?;
             self.expect_byte(b':')?;
             if key == b"dtype" {
+                if dtype.is_some() {
+                    return Err(SafetensorsError::MalformedJson);
+                }
                 let val = self.parse_string()?;
                 dtype = match val {
                     b"I8" => Some(DType::I8),
@@ -322,6 +326,9 @@ impl<'a> Cursor<'a> {
                     _ => return Err(SafetensorsError::UnsupportedDType),
                 };
             } else if key == b"shape" {
+                if seen_shape {
+                    return Err(SafetensorsError::MalformedJson);
+                }
                 self.expect_byte(b'[')?;
                 self.skip_ws();
                 if self.peek() == Some(b']') {
@@ -347,6 +354,9 @@ impl<'a> Cursor<'a> {
                 rank = r as u8;
                 seen_shape = true;
             } else if key == b"data_offsets" {
+                if offsets.is_some() {
+                    return Err(SafetensorsError::MalformedJson);
+                }
                 self.expect_byte(b'[')?;
                 let start = self.parse_usize()?;
                 self.expect_byte(b',')?;

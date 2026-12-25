@@ -541,5 +541,21 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
         self.assertIn("checked_mul(k)", kernels_rs)
         self.assertIn("checked_mul(49)", kernels_rs)
 
+    def test_13_wave9_rsab_safetensors_and_bridge_specs(self) -> None:
+        """Verify Section 11 Wave 9 RSAB slot bounds, safetensors header & bridge hardening."""
+        omr_mem = (REPO_ROOT / "examples/specs/src/OmrMemory.antt").read_text(encoding="utf-8")
+        for sym in ("rsab_slot_end_in_bounds", "safetensors_header_base_bounded"):
+            self.assertIn(f"pub {sym} :", omr_mem)
+        rsab_rt = (REPO_ROOT / "plugins/wasm-backend/runtime/rsab_runtime.mjs").read_text(encoding="utf-8")
+        self.assertIn("Number.isSafeInteger(layout.totalBytes)", rsab_rt)
+        self.assertIn("entry.byteOffset + entry.len * align > buffer.byteLength", rsab_rt)
+        bridge = (APP_ROOT / "omr/omr_wasm_bridge.mjs").read_text(encoding="utf-8")
+        self.assertIn("tier2aState = null;", bridge)
+        self.assertIn("arena.resetPersistent();", bridge)
+        self.assertIn("!Number.isFinite(rotDeg) || !Number.isFinite(scale)", bridge)
+        st_rs = (APP_ROOT / "omr-wasm/src/safetensors.rs").read_text(encoding="utf-8")
+        self.assertIn("off.checked_add(4)", st_rs)
+        self.assertIn("if dtype.is_some()", st_rs)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

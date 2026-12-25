@@ -1480,4 +1480,59 @@ mod tests {
         assert_eq!(tier2a::extract_crop_64x48x2_u8_to_i8(&img, usize::MAX, 2, 2.0, 8.0, 8.0, 8.0, &mut crop), -1);
         assert_eq!(tier2a::extract_crop_64x48x2_u8_to_i8(&img, 16, 16, 2.0, 8.0, 8.0, 8.0, &mut crop), 0);
     }
+
+    #[test]
+    fn anticheat_safetensors_fuzz_and_duplicate_keys() {
+        let mk_st = |hdr: &[u8], payload: &[u8]| -> Vec<u8> {
+            let mut b = Vec::with_capacity(8 + hdr.len() + payload.len());
+            b.extend_from_slice(&(hdr.len() as u64).to_le_bytes());
+            b.extend_from_slice(hdr);
+            b.extend_from_slice(payload);
+            b
+        };
+
+        // header_len = 0 and header_len = MAX_HEADER_BYTES + 1
+        assert_eq!(safetensors::lookup_tensor(&0u64.to_le_bytes(), "w"), Err(safetensors::SafetensorsError::InvalidHeaderLen));
+        let too_big = (safetensors::MAX_HEADER_BYTES as u64) + 1;
+        assert_eq!(safetensors::lookup_tensor(&too_big.to_le_bytes(), "w"), Err(safetensors::SafetensorsError::InvalidHeaderLen));
+
+        // header_len exceeds buffer length
+        let mut trunc = Vec::new();
+        trunc.extend_from_slice(&100u64.to_le_bytes());
+        trunc.extend_from_slice(b"{}");
+        assert_eq!(safetensors::lookup_tensor(&trunc, "w"), Err(safetensors::SafetensorsError::InvalidHeaderLen));
+
+        // Deeply nested JSON inside __metadata__ (> MAX_JSON_DEPTH = 8)
+        let nested = br#"{"__metadata__":[[[[[[[[[1]]]]]]]]]}"#;
+        let st_nested = mk_st(nested, &[]);
+        assert_eq!(safetensors::lookup_tensor(&st_nested, "w"), Err(safetensors::SafetensorsError::MalformedJson));
+
+        // Duplicate dtype key inside tensor entry rejected
+        let dup = br#"{"w":{"dtype":"I8","dtype":"I8","shape":[1],"data_offsets":[0,1]}}"#;
+        let st_dup = mk_st(dup, &[0u8; 16]);
+        assert_eq!(safetensors::lookup_tensor(&st_dup, "w"), Err(safetensors::SafetensorsError::MalformedJson));
+
+        // Reversed data_offsets (end < start) rejected
+        let rev = br#"{"w":{"dtype":"I8","shape":[1],"data_offsets":[2,1]}}"#;
+        let st_rev = mk_st(rev, &[0u8; 16]);
+        assert_eq!(safetensors::lookup_tensor(&st_rev, "w"), Err(safetensors::SafetensorsError::InvalidOffset));
+
+        // Unaligned I8 tensor (8 + hdr.len() % 16 != 0) rejected
+        let mut hdr_unaligned = br#"{"w":{"dtype":"I8","shape":[16],"data_offsets":[0,16]}}"#.to_vec();
+        if (8 + hdr_unaligned.len()) % 16 == 0 {
+            hdr_unaligned.push(b' ');
+        }
+        let st_unaligned = mk_st(&hdr_unaligned, &[0u8; 16]);
+        assert_eq!(safetensors::lookup_tensor(&st_unaligned, "w"), Err(safetensors::SafetensorsError::UnalignedTensor));
+
+        // read_f32 rejects idx overflow (usize::MAX / 4)
+        let mut f32_hdr = br#"{"s":{"dtype":"F32","shape":[1],"data_offsets":[0,4]}}"#.to_vec();
+        while (8 + f32_hdr.len()) % 4 != 0 {
+            f32_hdr.push(b' ');
+        }
+        let st_f32 = mk_st(&f32_hdr, &1.0f32.to_le_bytes());
+        let vs = safetensors::lookup_tensor(&st_f32, "s").expect("valid f32");
+        assert_eq!(vs.read_f32(usize::MAX / 4), Err(safetensors::SafetensorsError::InvalidOffset));
+        assert_eq!(vs.read_f32(1), Err(safetensors::SafetensorsError::InvalidOffset));
+    }
 }
