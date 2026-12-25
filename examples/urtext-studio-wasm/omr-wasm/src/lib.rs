@@ -112,13 +112,13 @@ pub unsafe extern "C" fn omr_wfst_decode_measure(
     let Some(slot_offsets_len) = (num_slots as usize).checked_add(1) else {
         return -1;
     };
-    let Some(_r_slots) = validate_slice_range(slot_offsets_ptr, slot_offsets_len) else {
+    let Some(r_slots) = validate_slice_range(slot_offsets_ptr, slot_offsets_len) else {
         return -1;
     };
-    let Some(_r_cands) = validate_slice_range(cands_ptr, num_cands as usize) else {
+    let Some(r_cands) = validate_slice_range(cands_ptr, num_cands as usize) else {
         return -1;
     };
-    let Some(_r_ks) = validate_slice_range(key_sig_ptr, 7) else {
+    let Some(r_ks) = validate_slice_range(key_sig_ptr, 7) else {
         return -1;
     };
     let Some(r_res) = validate_slice_range(out_res_ptr as *const wfst::DecodeMeasureResult, 1) else {
@@ -139,6 +139,18 @@ pub unsafe extern "C" fn omr_wfst_decode_measure(
         || ranges_overlap(r_idx, r_acc)
         || ranges_overlap(r_idx, r_crt)
         || ranges_overlap(r_acc, r_crt)
+        || ranges_overlap(r_slots, r_res)
+        || ranges_overlap(r_slots, r_idx)
+        || ranges_overlap(r_slots, r_acc)
+        || ranges_overlap(r_slots, r_crt)
+        || ranges_overlap(r_cands, r_res)
+        || ranges_overlap(r_cands, r_idx)
+        || ranges_overlap(r_cands, r_acc)
+        || ranges_overlap(r_cands, r_crt)
+        || ranges_overlap(r_ks, r_res)
+        || ranges_overlap(r_ks, r_idx)
+        || ranges_overlap(r_ks, r_acc)
+        || ranges_overlap(r_ks, r_crt)
     {
         return -2;
     }
@@ -313,11 +325,15 @@ pub unsafe extern "C" fn omr_bench_residual_add_i8(
         return -1;
     }
     let n = len as usize;
-    if validate_slice_range(a_ptr, n).is_none()
-        || validate_slice_range(b_ptr, n).is_none()
-        || validate_slice_range(out_ptr as *const i8, n).is_none()
-    {
+    let (Some(ra), Some(rb), Some(ro)) = (
+        validate_slice_range(a_ptr, n),
+        validate_slice_range(b_ptr, n),
+        validate_slice_range(out_ptr as *const i8, n),
+    ) else {
         return -1;
+    };
+    if ranges_overlap(ra, ro) || ranges_overlap(rb, ro) {
+        return -2;
     }
     let a = core::slice::from_raw_parts(a_ptr, n);
     let b = core::slice::from_raw_parts(b_ptr, n);
@@ -345,10 +361,14 @@ pub unsafe extern "C" fn omr_bench_layernorm_gelu_i8(
     let Some(n) = (tokens as usize).checked_mul(c as usize) else {
         return -1;
     };
-    if validate_slice_range(in_ptr, n).is_none()
-        || validate_slice_range(out_ptr as *const i8, n).is_none()
-    {
+    let (Some(ri), Some(ro)) = (
+        validate_slice_range(in_ptr, n),
+        validate_slice_range(out_ptr as *const i8, n),
+    ) else {
         return -1;
+    };
+    if ranges_overlap(ri, ro) {
+        return -2;
     }
     let inp = core::slice::from_raw_parts(in_ptr, n);
     let out = core::slice::from_raw_parts_mut(out_ptr, n);

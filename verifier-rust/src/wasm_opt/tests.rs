@@ -5120,3 +5120,37 @@ pub fn bad_fn(ptr: *const u8) -> u8 {
         diag.measured
     );
 }
+
+#[test]
+fn test_build_op_rust_unsafe_safety_invariant_adversarial() {
+    // 1. String literal spoofing must NOT exempt unsafe.
+    let spoof = "let msg = \"// SAFETY: fake rationale\";\nunsafe { *ptr }\n";
+    let mut rep = BuildOpReport::default();
+    analyze_rust_build_op(spoof, "spoof.rs", &mut rep);
+    assert_eq!(rep.diagnostics.iter().filter(|d| d.code == "RUST_UNSAFE").count(), 1);
+
+    // 2. Empty / placeholder rationale must NOT exempt unsafe.
+    let todo_src = "// SAFETY: todo\nunsafe { *ptr }\n";
+    let mut rep2 = BuildOpReport::default();
+    analyze_rust_build_op(todo_src, "todo.rs", &mut rep2);
+    assert_eq!(rep2.diagnostics.iter().filter(|d| d.code == "RUST_UNSAFE").count(), 1);
+
+    // 3. Bare `/// # Safety` without doc body must NOT exempt unsafe.
+    let bare_doc = "/// # Safety\npub unsafe extern \"C\" fn f(p: *const u8) -> u8 { *p }\n";
+    let mut rep3 = BuildOpReport::default();
+    analyze_rust_build_op(bare_doc, "bare_doc.rs", &mut rep3);
+    assert_eq!(rep3.diagnostics.iter().filter(|d| d.code == "RUST_UNSAFE").count(), 1);
+
+    // 4. Cross-statement / cross-function bleed must NOT exempt the second unsafe.
+    let bleed = "fn ok() {\n  // SAFETY: first pointer is aligned and valid.\n  unsafe { *p1 }\n}\nfn evil() {\n  unsafe { *p2 }\n}\n";
+    let mut rep4 = BuildOpReport::default();
+    analyze_rust_build_op(bleed, "bleed.rs", &mut rep4);
+    let d4 = rep4.diagnostics.iter().find(|d| d.code == "RUST_UNSAFE").expect("second unsafe must be flagged");
+    assert!(d4.measured.contains("undocumented_unsafe=1/2"), "got {}", d4.measured);
+
+    // 5. Shared SAFETY comment above consecutive `unsafe impl` items MUST pass.
+    let shared_impl = "// SAFETY: inner handle is strictly single-threaded in WASM.\nunsafe impl Send for A {}\nunsafe impl Sync for A {}\n";
+    let mut rep5 = BuildOpReport::default();
+    analyze_rust_build_op(shared_impl, "shared.rs", &mut rep5);
+    assert_eq!(rep5.diagnostics.iter().filter(|d| d.code == "RUST_UNSAFE").count(), 0);
+}

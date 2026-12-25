@@ -1679,30 +1679,132 @@ pub fn analyze_html_build_op(src: &str, label: &str, report: &mut BuildOpReport)
     }
 }
 
-/// Returns `true` when an `unsafe` site at `byte_pos` is preceded (within 5 lines)
-/// or annotated on the same line by an explicit `// SAFETY:` or `/// # Safety` invariant.
+/// Returns `true` when `reason` contains a substantive safety rationale rather than
+/// whitespace or a placeholder marker (`todo`, `tbd`, `fixme`, `xxx`, `n/a`, `none`).
+fn is_substantive_safety_reason(reason: &str) -> bool {
+    let trimmed = reason.trim();
+    let tb = trimmed.as_bytes();
+    if tb.is_empty() {
+        return false;
+    }
+    for ph in [b"todo".as_slice(), b"tbd", b"fixme", b"xxx", b"n/a", b"none"] {
+        if tb.len() >= ph.len()
+            && tb[..ph.len()].eq_ignore_ascii_case(ph)
+            && matches!(tb.get(ph.len()), None | Some(b' ') | Some(b':') | Some(b'.'))
+        {
+            return false;
+        }
+    }
+    trimmed.bytes().filter(|c| c.is_ascii_alphanumeric()).count() >= 8
+}
+
+/// Returns `true` if `tail` (text after `unsafe` on the same line) contains a real
+/// `// SAFETY: <reason>` line comment that does not appear inside a string literal.
+fn has_trailing_safety_comment(tail: &str) -> bool {
+    let b = tail.as_bytes();
+    let mut in_str = false;
+    let mut esc = false;
+    let mut i = 0usize;
+    while i < b.len() {
+        let c = b[i];
+        if in_str {
+            if esc {
+                esc = false;
+            } else if c == b'\\' {
+                esc = true;
+            } else if c == b'"' {
+                in_str = false;
+            }
+            i += 1;
+            continue;
+        }
+        if c == b'"' {
+            in_str = true;
+            i += 1;
+            continue;
+        }
+        if c == b'/' && i + 1 < b.len() && b[i + 1] == b'/' {
+            if let Some(comment) = tail.get(i + 2..) {
+                if let Some(reason) = comment.trim_start().strip_prefix("SAFETY:") {
+                    return is_substantive_safety_reason(reason);
+                }
+            }
+            return false;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Returns `true` when an `unsafe` site at `byte_pos` has a valid, substantive
+/// `// SAFETY: <reason>` or `/// # Safety` (with non-empty doc body) invariant
+/// comment on the same line (outside strings) or within the preceding 5 contiguous
+/// comment/attribute/`unsafe impl` lines. Stops at unrelated code statements or
+/// closed-block boundaries.
 fn has_safety_invariant_comment(src: &str, byte_pos: usize) -> bool {
     let bytes = src.as_bytes();
     let end = byte_pos.min(bytes.len());
-    let mut start = end;
-    let mut newlines = 0u8;
-    while start > 0 {
-        start -= 1;
-        if bytes[start] == b'\n' {
-            newlines += 1;
-            if newlines >= 5 {
-                start += 1;
-                break;
-            }
-        }
+
+    let mut line_start = end;
+    while line_start > 0 && bytes[line_start - 1] != b'\n' {
+        line_start -= 1;
     }
     let mut line_end = end;
     while line_end < bytes.len() && bytes[line_end] != b'\n' {
         line_end += 1;
     }
-    if let Some(window) = src.get(start..line_end) {
-        window.contains("// SAFETY:") || window.contains("# Safety")
-    } else {
-        false
+
+    if let Some(tail) = src.get(end..line_end) {
+        if has_trailing_safety_comment(tail) {
+            return true;
+        }
     }
+
+    let mut cur_end = line_start;
+    let mut seen_doc_body = false;
+    let mut doc_body_substantive = false;
+    let mut checked = 0u8;
+    while cur_end > 0 && checked < 5 {
+        let content_end = cur_end - 1;
+        let mut cur_start = content_end;
+        while cur_start > 0 && bytes[cur_start - 1] != b'\n' {
+            cur_start -= 1;
+        }
+        let line = src.get(cur_start..content_end).unwrap_or("").trim();
+        cur_end = cur_start;
+        checked += 1;
+
+        if line.is_empty() || line.starts_with("#[") {
+            continue;
+        }
+        if line.starts_with("unsafe impl ") {
+            continue;
+        }
+        if let Some(doc) = line.strip_prefix("///").or_else(|| line.strip_prefix("//!")) {
+            let dt = doc.trim();
+            if let Some(after) = dt.strip_prefix("# Safety") {
+                if is_substantive_safety_reason(after) || (seen_doc_body && doc_body_substantive) {
+                    return true;
+                }
+                return false;
+            }
+            if !dt.is_empty() {
+                seen_doc_body = true;
+                if is_substantive_safety_reason(dt) {
+                    doc_body_substantive = true;
+                }
+            }
+            continue;
+        }
+        if let Some(comment) = line.strip_prefix("//") {
+            if let Some(reason) = comment.trim_start().strip_prefix("SAFETY:") {
+                if is_substantive_safety_reason(reason) {
+                    return true;
+                }
+            }
+            continue;
+        }
+        break;
+    }
+    false
 }

@@ -120,7 +120,7 @@ pub fn gemm_i8_simd128(m: usize, n: usize, k: usize, a: &[i8], b: &[i8], c: &mut
 
             let mut p = 0usize;
             while p < k {
-                // SAFETY: loop bounds guarantee valid 16-byte SIMD128 lane access within validated input/weight/output slices.
+                // SAFETY: loop bounds and entry checks guarantee valid 16-byte/64-byte SIMD128 lane accesses within validated slices.
                 unsafe {
                     let av0 = v128_load(a0_base.add(p) as *const v128);
                     let av1 = v128_load(a1_base.add(p) as *const v128);
@@ -164,7 +164,7 @@ pub fn gemm_i8_simd128(m: usize, n: usize, k: usize, a: &[i8], b: &[i8], c: &mut
                 let mut acc = i32x4_splat(0);
                 let mut p = 0usize;
                 while p < k {
-                    // SAFETY: loop bounds guarantee valid 16-byte SIMD128 lane access within validated input/weight/output slices.
+                    // SAFETY: loop bounds and entry checks guarantee valid 16-byte/64-byte SIMD128 lane accesses within validated slices.
                     unsafe {
                         let av = v128_load(a_ptr.add(p) as *const v128);
                         let bv = v128_load(b_ptr.add(p) as *const v128);
@@ -186,7 +186,7 @@ pub fn gemm_i8_simd128(m: usize, n: usize, k: usize, a: &[i8], b: &[i8], c: &mut
             let mut acc = i32x4_splat(0);
             let mut p = 0usize;
             while p < k {
-                // SAFETY: loop bounds guarantee valid 16-byte SIMD128 lane access within validated input/weight/output slices.
+                // SAFETY: loop bounds and entry checks guarantee valid 16-byte/64-byte SIMD128 lane accesses within validated slices.
                 unsafe {
                     let av = v128_load(a_ptr.add(p) as *const v128);
                     let bv = v128_load(b_ptr.add(p) as *const v128);
@@ -247,10 +247,10 @@ pub fn dwconv7x7_i8_simd128(
         let mut sy_rows = [in_ptr; 7];
         for ky in 0..7 {
             let sy = (y + ky).saturating_sub(halo).min(h - 1);
-            // SAFETY: indices clamped within validated DWCONV7x7 input/weight/output slice dimensions.
+            // SAFETY: entry asserts and clamped `sy` keep `in_ptr`/`w_ptr`/`out_ptr` offsets strictly within validated DWCONV7x7 slice bounds.
             sy_rows[ky] = unsafe { in_ptr.add(sy * row_stride) };
         }
-        // SAFETY: indices clamped within validated DWCONV7x7 input/weight/output slice dimensions.
+        // SAFETY: entry asserts and clamped `sy` keep `in_ptr`/`w_ptr`/`out_ptr` offsets strictly within validated DWCONV7x7 slice bounds.
         let out_row = unsafe { out_ptr.add(y * out_row_stride) };
 
         let mut ch = 0usize;
@@ -262,9 +262,9 @@ pub fn dwconv7x7_i8_simd128(
                 let mut acc3 = i32x4_splat(0);
 
                 for ky in 0..7 {
-                    // SAFETY: indices clamped within validated DWCONV7x7 input/weight/output slice dimensions.
+                    // SAFETY: entry asserts and clamped `sy` keep `in_ptr`/`w_ptr`/`out_ptr` offsets strictly within validated DWCONV7x7 slice bounds.
                     let row_p = unsafe { sy_rows[ky].add(ch) };
-                    // SAFETY: indices clamped within validated DWCONV7x7 input/weight/output slice dimensions.
+                    // SAFETY: entry asserts and clamped `sy` keep `in_ptr`/`w_ptr`/`out_ptr` offsets strictly within validated DWCONV7x7 slice bounds.
                     let w_row_p = unsafe { w_ptr.add(ky * 7 * c + ch) };
 
                     // 3 adjacent kx pairs: (0,1), (2,3), (4,5) -> i32x4_dot_i16x8 (pmaddwd)
@@ -275,7 +275,7 @@ pub fn dwconv7x7_i8_simd128(
                         } else {
                             ((x + kx).min(eff_w - 1), (x + kx + 1).min(eff_w - 1))
                         };
-                        // SAFETY: loop bounds guarantee valid 16-byte SIMD128 lane access within validated input/weight/output slices.
+                        // SAFETY: loop bounds and entry checks guarantee valid 16-byte/64-byte SIMD128 lane accesses within validated slices.
                         unsafe {
                             let iv0 = v128_load(row_p.add(sx0 * c) as *const v128);
                             let iv1 = v128_load(row_p.add(sx1 * c) as *const v128);
@@ -321,7 +321,7 @@ pub fn dwconv7x7_i8_simd128(
                     } else {
                         (x + 6).min(eff_w - 1)
                     };
-                    // SAFETY: loop bounds guarantee valid 16-byte SIMD128 lane access within validated input/weight/output slices.
+                    // SAFETY: loop bounds and entry checks guarantee valid 16-byte/64-byte SIMD128 lane accesses within validated slices.
                     unsafe {
                         let iv = v128_load(row_p.add(sx6 * c) as *const v128);
                         let wv = v128_load(w_row_p.add(6 * c) as *const v128);
@@ -334,7 +334,7 @@ pub fn dwconv7x7_i8_simd128(
                     }
                 }
 
-                // SAFETY: loop bounds guarantee valid 16-byte SIMD128 lane access within validated input/weight/output slices.
+                // SAFETY: loop bounds and entry checks guarantee valid 16-byte/64-byte SIMD128 lane accesses within validated slices.
                 unsafe {
                     let op = out_row.add(x * c + ch);
                     v128_store(op as *mut v128, acc0);
@@ -389,7 +389,7 @@ pub fn residual_add_sat_i8_simd128(a: &[i8], b: &[i8], out: &mut [i8]) {
     let n = a.len().min(b.len()).min(out.len());
     let mut i = 0usize;
     while i + 16 <= n {
-        // SAFETY: loop bounds guarantee valid 16-byte SIMD128 lane access within validated input/weight/output slices.
+        // SAFETY: loop bounds and entry checks guarantee valid 16-byte/64-byte SIMD128 lane accesses within validated slices.
         unsafe {
             let va = v128_load(a.as_ptr().add(i) as *const v128);
             let vb = v128_load(b.as_ptr().add(i) as *const v128);
@@ -783,16 +783,28 @@ fn convnext_block_i8_impl(
     if h == 0 || strip_cols == 0 || c == 0 || mid_c == 0 || m_tile == 0 || (c % 16) != 0 || (mid_c % 16) != 0 {
         return -1;
     }
-    let eff_w = strip_cols + 2 * halo;
-    let tokens = h * strip_cols;
+    let Some(eff_w) = halo.checked_mul(2).and_then(|v| strip_cols.checked_add(v)) else {
+        return -1;
+    };
+    let Some(tokens) = h.checked_mul(strip_cols) else {
+        return -1;
+    };
+    let (Some(in_need), Some(dw_need), Some(pw_need), Some(out_need)) = (
+        h.checked_mul(eff_w).and_then(|v| v.checked_mul(c)),
+        c.checked_mul(49),
+        mid_c.checked_mul(c),
+        tokens.checked_mul(c),
+    ) else {
+        return -1;
+    };
     let req = convnext_block_arena_bytes_ex(h, strip_cols, c, mid_c, m_tile);
     if arena.len() < req
         || (arena.as_ptr() as usize) % 16 != 0
-        || input.len() < h * eff_w * c
-        || dw_w.len() < 49 * c
-        || pw1_w.len() < mid_c * c
-        || pw2_w.len() < c * mid_c
-        || out.len() < tokens * c
+        || input.len() < in_need
+        || dw_w.len() < dw_need
+        || pw1_w.len() < pw_need
+        || pw2_w.len() < pw_need
+        || out.len() < out_need
     {
         return -2;
     }
