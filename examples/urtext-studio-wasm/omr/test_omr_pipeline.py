@@ -252,7 +252,7 @@ def main() -> int:
         failed += 1
         print(f"  [FAIL] deep_stem_beam_dot_wave_checks: up={(_has_u,_dir_u)} dn={(_has_d,_dir_d)} beam_up={_b_up} beam_dn={_b_dn} dot={_dot_ok} hollow_rej={_hollow_rej} wave={_wave_ok}")
 
-    print(f"=== OMR v7 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
+    print(f"=== OMR v8 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 
 

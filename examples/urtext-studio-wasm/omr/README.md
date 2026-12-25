@@ -1,4 +1,4 @@
-# Urtext Studio Optical Music Recognition (OMR) v7
+# Urtext Studio Optical Music Recognition (OMR) v8
 
 Command-line pipeline converting sheet music images (PDF rasterizations, scans, smartphone camera photos, and handwritten drafts) into editable **Urtext Studio DSL**, structured JSON reports, and color-coded visual QA overlays.
 
@@ -37,6 +37,7 @@ python3 omr_pipeline.py input.png \
 - **v5:** Multi-staff system grouping (`>= 82%` continuous vertical gap coverage), per-staff clef pitch mapping, and multi-voice DSL emission (`voices: N`, `clefs: ...`, `V1:`..`VN:`).
 - **v6:** Shared `_find_staff_opening_x` preamble lookup across clef, key-signature, and time-signature detection so bracketed multi-staff full scores with left-margin instrument labels auto-detect `key` and `time`, plus 3× `INTER_CUBIC` upscaling for small time-signature digits.
 - **v7:** Multi-zone header OCR (`title`, `subtitle`, `composer`, `part_header` with horizontal gap splitting), tempo marking + BPM OCR (`Allegretto`, `tempo: 108`), left-margin multi-staff part label OCR (`parts: Violin I, Violin II, Violin III, Viola`), and italic dynamic marking OCR (`p`, `pp`, `mp`, `mf`, `f`, `ff`).
+- **v8:** Resolution-scaled camera shadow normalization & adaptive thresholding, Alto (C-clef) double-bar recognition (`_find_staff_opening_x` `1.15 sp` + speck-trimmed `below_sp` / `bar_density`), horizontal sharp-leg pairing in `detect_key_signature_auto`, `MORPH_CLOSE` digit retry + multi-staff time-sig voting, perspective-tolerant `group_systems`, repeat/final barline classification (`:|`, `|:`, `||`) in `detect_barlines`/`emit_dsl`, expanded ledger-line notehead ROI (`±3.5 sp`), `SCORE` non-part header filtering, and right-margin/clamped `ocr_dynamics`.
 - **Planned next phases:** Natural/courtesy accidental tracking inside measures, flag/tuplet/tie/slur recognition, and a quantized neural-OMR model (ONNX/WASM) for dense engraved scores and cursive handwritten notation.
 
 ## Regression Test

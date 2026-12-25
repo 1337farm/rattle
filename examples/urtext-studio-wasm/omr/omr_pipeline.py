@@ -24,7 +24,7 @@ import math
 import os
 import re
 import sys
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, field
 from typing import List, Optional, Tuple
 
 import cv2
@@ -68,6 +68,7 @@ class StaffInfo:
     x_start: int
     x_end: int
     barlines_x: List[int]
+    barline_types: List[str] = field(default_factory=list)
 
 
 @dataclass
@@ -132,22 +133,26 @@ def preprocess(gray: np.ndarray, mode: str) -> Tuple[np.ndarray, np.ndarray, flo
     Return (deskewed_gray, binary_inv [ink=255, bg=0], skew_angle_deg).
     """
     if mode == "camera":
-        # Shadow normalization via large-kernel morphological background division
-        bg = cv2.GaussianBlur(gray, (0, 0), sigmaX=35, sigmaY=35)
-        bg = np.clip(bg, 1, 255)
+        # Resolution-scaled shadow normalization (blurred at 1/4 scale for speed & wide gradient capture)
+        ch, cw = gray.shape[:2]
+        bg_sigma = max(35.0, min(ch, cw) * 0.035)
+        small_gray = cv2.resize(gray, (0, 0), fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA)
+        bg_small = cv2.GaussianBlur(small_gray, (0, 0), sigmaX=bg_sigma * 0.25, sigmaY=bg_sigma * 0.25)
+        bg = np.clip(cv2.resize(bg_small, (cw, ch), interpolation=cv2.INTER_LINEAR), 1, 255)
         norm = np.clip((gray.astype(np.float32) / bg.astype(np.float32)) * 245.0, 0, 255).astype(np.uint8)
         denoised = cv2.fastNlMeansDenoising(norm, h=9, templateWindowSize=7, searchWindowSize=21)
+        block = max(31, int(round(cw / 60.0)) | 1)
         bin_inv = cv2.adaptiveThreshold(
-            denoised, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 31, 14
+            denoised, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, block, 14
         )
         skew = _estimate_skew_angle(bin_inv, max_deg=8.0, step_deg=0.4)
         gray_rot = _rotate_image(denoised, skew, 255)
         bin_inv = cv2.adaptiveThreshold(
-            gray_rot, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 31, 14
+            gray_rot, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, block, 14
         )
-        # Remove tiny salt-and-pepper specks while preserving thin staff lines
-        k = cv2.getStructuringElement(cv2.MORPH_RECT, (2, 2))
-        bin_inv = cv2.morphologyEx(bin_inv, cv2.MORPH_OPEN, k)
+        if min(ch, cw) >= 1200:
+            k = cv2.getStructuringElement(cv2.MORPH_RECT, (2, 2))
+            bin_inv = cv2.morphologyEx(bin_inv, cv2.MORPH_OPEN, k)
         return gray_rot, bin_inv, skew
 
     if mode == "handwritten":
@@ -322,34 +327,100 @@ def remove_staves(bin_inv: np.ndarray, staves: List[StaffInfo], line_h: int, mod
     return cleaned
 
 
+def _has_repeat_dots(no_staff: np.ndarray, st: StaffInfo, x0: int, x1: int) -> bool:
+    """Check spaces 2 and 3 inside [x0, x1] for the twin vertical dots of a repeat sign."""
+    h, w = no_staff.shape
+    sp = st.staff_space
+    rx0, rx1 = max(0, int(x0)), min(w, int(x1))
+    ry0, ry1 = max(0, int(round(st.y_lines[1] - 0.1 * sp))), min(h, int(round(st.y_lines[3] + 0.1 * sp)))
+    if rx1 <= rx0 + 2 or ry1 <= ry0 + 4:
+        return False
+    patch = no_staff[ry0:ry1, rx0:rx1]
+    num, _, stats, cents = cv2.connectedComponentsWithStats(patch, connectivity=8)
+    hit_upper = False
+    hit_lower = False
+    mid_upper = 0.5 * (st.y_lines[1] + st.y_lines[2]) - ry0
+    mid_lower = 0.5 * (st.y_lines[2] + st.y_lines[3]) - ry0
+    for lbl in range(1, num):
+        bw = int(stats[lbl, cv2.CC_STAT_WIDTH])
+        bh = int(stats[lbl, cv2.CC_STAT_HEIGHT])
+        area = int(stats[lbl, cv2.CC_STAT_AREA])
+        if 0.14 * sp <= bw <= 0.62 * sp and 0.14 * sp <= bh <= 0.62 * sp and area >= max(4, int(sp * sp * 0.025)):
+            aspect = bw / max(1.0, float(bh))
+            if 0.55 <= aspect <= 1.85:
+                cy = float(cents[lbl][1])
+                if abs(cy - mid_upper) <= 0.42 * sp:
+                    hit_upper = True
+                elif abs(cy - mid_lower) <= 0.42 * sp:
+                    hit_lower = True
+    return hit_upper and hit_lower
+
+
 def detect_barlines(no_staff: np.ndarray, staves: List[StaffInfo]) -> None:
-    """Detect vertical barlines spanning each 5-line staff."""
+    """Detect vertical barlines (single, double, final, repeat_end ':|', repeat_start '|:')."""
     h, w = no_staff.shape
     for st in staves:
+        sp = st.staff_space
         y_top = max(0, int(round(st.y_lines[0])))
         y_bot = min(h - 1, int(round(st.y_lines[-1])))
         staff_h = max(1, y_bot - y_top)
         strip = no_staff[y_top : y_bot + 1, st.x_start : st.x_end + 1] > 0
         col_fill = np.sum(strip, axis=0) / float(staff_h)
-        # Barlines span >= 82% of staff height
         cand_x = np.where(col_fill >= 0.82)[0]
         if len(cand_x) == 0:
+            st.barlines_x = []
+            st.barline_types = []
             continue
-        # Merge contiguous columns into single barline centers
+        # Tight merge gap keeps thin + thick components of double/repeat bars separate
+        merge_gap = max(1, int(sp * 0.18))
         groups: List[List[int]] = [[int(cand_x[0])]]
         for x in cand_x[1:]:
-            if int(x) - groups[-1][-1] <= max(3, int(st.staff_space * 0.45)):
+            if int(x) - groups[-1][-1] <= merge_gap:
                 groups[-1].append(int(x))
             else:
                 groups.append([int(x)])
-        bars: List[int] = []
+        raw_bars: List[Tuple[int, int]] = []
+        max_w = max(8, int(round(sp * 1.1)))
         for g in groups:
-            if len(g) > max(6, int(st.staff_space * 0.9)):
-                # Too wide to be a single barline (likely a dense chord or double bar edge)
+            if len(g) > max_w:
                 continue
             bx = st.x_start + int(round(float(np.mean(g))))
+            raw_bars.append((bx, len(g)))
+        bars: List[int] = []
+        btypes: List[str] = []
+        i = 0
+        while i < len(raw_bars):
+            bx, bw = raw_bars[i]
+            if i + 1 < len(raw_bars):
+                nx, nw = raw_bars[i + 1]
+                dx = nx - bx
+                if 0.20 * sp <= dx <= 1.15 * sp:
+                    if nw >= max(4, int(sp * 0.35)) or nw >= bw * 1.7:
+                        if _has_repeat_dots(no_staff, st, bx - int(1.3 * sp), bx - int(0.12 * sp)):
+                            btypes.append("repeat_end")
+                        else:
+                            btypes.append("final")
+                        bars.append(bx)
+                        i += 2
+                        continue
+                    elif bw >= max(4, int(sp * 0.35)) or bw >= nw * 1.7:
+                        if _has_repeat_dots(no_staff, st, nx + int(0.12 * sp), nx + int(1.3 * sp)):
+                            btypes.append("repeat_start")
+                        else:
+                            btypes.append("double")
+                        bars.append(bx)
+                        i += 2
+                        continue
+                    elif dx <= 0.65 * sp:
+                        btypes.append("double")
+                        bars.append(bx)
+                        i += 2
+                        continue
             bars.append(bx)
+            btypes.append("single")
+            i += 1
         st.barlines_x = bars
+        st.barline_types = btypes
 
 
 
@@ -379,7 +450,7 @@ def _has_augmentation_dot(no_staff: np.ndarray, cx: float, cy: float, sp: float)
     """Detect a small circular augmentation dot immediately to the right of a notehead."""
     h, w = no_staff.shape
     x0 = max(0, int(round(cx + 0.72 * sp)))
-    x1 = min(w, int(round(cx + 1.62 * sp)))
+    x1 = min(w, int(round(cx + 1.85 * sp)))
     y0 = max(0, int(round(cy - 0.72 * sp)))
     y1 = min(h, int(round(cy + 0.50 * sp)))
     if x1 <= x0 or y1 <= y0:
@@ -512,8 +583,8 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
         sp = st.staff_space
         if sp < 4.0:
             continue
-        y_lo = max(0, int(round(st.y_lines[0] - 2.6 * sp)))
-        y_hi = min(h, int(round(st.y_lines[-1] + 2.8 * sp)))
+        y_lo = max(0, int(round(st.y_lines[0] - 3.5 * sp)))
+        y_hi = min(h, int(round(st.y_lines[-1] + 3.5 * sp)))
         x_lo = max(0, st.x_start)
         x_hi = min(w, st.x_end + 1)
         roi = no_staff[y_lo:y_hi, x_lo:x_hi]
@@ -710,7 +781,7 @@ def _find_staff_opening_x(no_staff: np.ndarray, st: StaffInfo) -> int:
     full_cols = np.where(col_span >= int((sy1 - sy0) * 0.85))[0]
     if len(full_cols) > 0 and int(full_cols[0]) <= int(sp * 7.5):
         first_bar = int(full_cols[0])
-        near = full_cols[full_cols <= first_bar + int(sp * 2.2)]
+        near = full_cols[full_cols <= first_bar + max(3, int(sp * 1.15))]
         staff_bar_x = st.x_start + int(near[-1]) + 1
     return staff_bar_x
 
@@ -736,9 +807,15 @@ def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo) -> str:
     ys, xs = np.where(patch > 0)
     if len(ys) < 10:
         return "treble"
-
-    min_y = y_top_scan + int(ys.min())
-    max_y = y_top_scan + int(ys.max())
+    # Trim isolated speck rows so stray camera noise doesn't inflate above_sp/below_sp
+    row_cnt = np.sum(patch > 0, axis=1)
+    solid_rows = np.where(row_cnt >= max(2, int(sp * 0.12)))[0]
+    if len(solid_rows) > 0:
+        min_y = y_top_scan + int(solid_rows[0])
+        max_y = y_top_scan + int(solid_rows[-1])
+    else:
+        min_y = y_top_scan + int(ys.min())
+        max_y = y_top_scan + int(ys.max())
     above_sp = (st.y_lines[0] - min_y) / max(1e-6, sp)
     below_sp = (max_y - st.y_lines[-1]) / max(1e-6, sp)
 
@@ -767,21 +844,24 @@ def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo) -> str:
         if dot_count >= 2:
             return "bass"
 
-    # Left vertical bar test for Alto/C-clef
+    # Left double-bar test for Alto/C-clef (robust to camera noise and slight top specks)
     bx0 = max(0, x0)
-    bx1 = min(w, int(round(x0 + 1.1 * sp)))
+    bx1 = min(w, int(round(x0 + 1.5 * sp)))
     by0 = max(0, int(round(st.y_lines[0])))
     by1 = min(h, int(round(st.y_lines[-1])))
     if bx1 > bx0 and by1 > by0:
-        bar_density = float(np.mean(no_staff[by0:by1, bx0:bx1] > 0))
-        if bar_density >= 0.38 and above_sp < 0.75 and below_sp < 0.55:
+        bar_patch = no_staff[by0:by1, bx0:bx1] > 0
+        bar_density = float(np.mean(bar_patch))
+        col_cov = np.mean(bar_patch, axis=0)
+        tall_bar_cols = int(np.sum(col_cov >= 0.72))
+        if below_sp < 0.45 and (bar_density >= 0.30 or tall_bar_cols >= max(2, int(sp * 0.18))):
             return "alto"
 
     return "bass" if (above_sp < 0.55 and below_sp < 0.45) else "treble"
 
 
 
-_OMR_VERSION = "v7"
+_OMR_VERSION = "v8"
 _VALID_METERS = {"2/4", "3/4", "4/4", "5/4", "7/4", "2/2", "3/2", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8"}
 
 
@@ -815,7 +895,14 @@ def _ocr_single_digit(patch_bin_inv: np.ndarray) -> str:
         res = _run(up_bin)
         if res:
             return res
-    return _run(tight_inv)
+    res = _run(tight_inv)
+    if res:
+        return res
+    # Retry after tiny morphological close to mend staff-line removal gaps on camera photos
+    closed = cv2.morphologyEx(tight_inv, cv2.MORPH_CLOSE, np.ones((3, 3), dtype=np.uint8))
+    up2 = cv2.resize(closed, (0, 0), fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+    _, up2_bin = cv2.threshold(up2, 127, 255, cv2.THRESH_BINARY)
+    return _run(up2_bin)
 
 
 def detect_time_signature(no_staff: np.ndarray, staves: List[StaffInfo]) -> Tuple[str, Optional[float]]:
@@ -884,11 +971,12 @@ def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], tim
     x1 = min(w, max(x0, x1))
     if x1 <= x0 + int(sp * 0.4):
         return "C"
-    # Close tiny gaps left by staff-line removal so each sharp stays 1 connected component
+    # Vertical-only dilation preserves spacing between adjacent sharps (e.g. F# and C# on engraved PDFs)
     patch = cv2.dilate(no_staff[y0:y1, x0:x1], np.ones((3, 1), dtype=np.uint8), iterations=1)
     num, _, stats, _ = cv2.connectedComponentsWithStats(patch, connectivity=8)
     sharps = 0
     flats = 0
+    thin_legs: List[Tuple[int, int, int]] = []
     for lbl in range(1, num):
         bx = int(stats[lbl, cv2.CC_STAT_LEFT])
         by = int(stats[lbl, cv2.CC_STAT_TOP])
@@ -917,6 +1005,20 @@ def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], tim
                     flats += 1
                 else:
                     sharps += 1
+        elif 2 <= bw <= sp * 0.36 and sp * 1.65 <= bh <= sp * 3.45 and area >= max(10, int(bh * 1.5)):
+            # Possible single vertical leg of a sharp (#) split by camera staff-line removal
+            thin_legs.append((bx, by, bh))
+    # Pair disconnected adjacent vertical sharp legs
+    thin_legs.sort(key=lambda t: t[0])
+    i_leg = 0
+    while i_leg + 1 < len(thin_legs):
+        lx0, ly0, lh0 = thin_legs[i_leg]
+        lx1, ly1, lh1 = thin_legs[i_leg + 1]
+        if 0.14 * sp <= (lx1 - lx0) <= 0.65 * sp and abs(ly1 - ly0) <= 0.65 * sp:
+            sharps += 1
+            i_leg += 2
+        else:
+            i_leg += 1
     if flats > sharps and flats > 0:
         return _FLATS_TO_KEY.get(flats, "C")
     return _SHARPS_TO_KEY.get(sharps, "C")
@@ -1006,7 +1108,8 @@ def group_systems(no_staff: np.ndarray, staves: List[StaffInfo]) -> List[List[in
             x_max = min(w, x_min + int(round(sp * 11.0)))
             if x_max > x_min:
                 band = no_staff[y0:y1, x_min:x_max] > 0
-                col_coverage = np.sum(band, axis=0) / max(1.0, float(gap_h))
+                band_dil = cv2.dilate(band.astype(np.uint8), np.ones((1, 5), dtype=np.uint8)) > 0
+                col_coverage = np.sum(band_dil, axis=0) / max(1.0, float(gap_h))
                 # A system barline/bracket spans >= 82% of the inter-staff gap continuously
                 if float(np.max(col_coverage)) >= 0.82:
                     connected = True
@@ -1115,10 +1218,12 @@ def ocr_header_metadata(gray: np.ndarray, staves: List[StaffInfo]) -> dict:
         if len(comp) >= 3 and sum(ch.isalpha() for ch in comp) >= 3:
             meta["composer"] = comp[:80]
 
+    _non_part = {"score", "full score", "conductor score", "vocal score", "piano score", "choral score", "condensed score"}
     if left_aligned:
         top_left = left_aligned[0]
-        if top_left[0] < y_end * 0.92 and sum(ch.isalpha() for ch in top_left[5]) >= 3:
-            meta["part_header"] = top_left[5][:40]
+        tl_txt = top_left[5].strip()
+        if top_left[0] < y_end * 0.92 and sum(ch.isalpha() for ch in tl_txt) >= 3 and tl_txt.lower() not in _non_part:
+            meta["part_header"] = tl_txt[:40]
 
     return meta
 
@@ -1231,9 +1336,13 @@ def ocr_part_labels(
     for idx in systems[0]:
         st = staves[idx]
         sp = st.staff_space
-        ox = _find_staff_opening_x(no_staff, st)
-        px0 = max(0, ox - int(round(sp * 11.0)))
-        px1 = max(px0, ox - int(round(sp * 1.4)))
+        sy0 = max(0, int(round(st.y_lines[0])))
+        sy1 = min(h, int(round(st.y_lines[-1])) + 1)
+        col_span = np.sum(no_staff[sy0:sy1, st.x_start : min(w, st.x_start + int(sp * 16))] > 0, axis=0)
+        full_cols = np.where(col_span >= int((sy1 - sy0) * 0.85))[0]
+        label_right = st.x_start + int(full_cols[0]) if (len(full_cols) > 0 and int(full_cols[0]) <= int(sp * 7.5)) else _find_staff_opening_x(no_staff, st)
+        px0 = max(0, label_right - int(round(sp * 10.5)))
+        px1 = max(px0, label_right - max(2, int(round(sp * 0.18))))
         py0 = max(0, int(round(st.y_lines[0] - sp * 0.5)))
         py1 = min(h, int(round(st.y_lines[-1] + sp * 0.5)))
         if px1 <= px0 + 8 or py1 <= py0 + 8:
@@ -1271,8 +1380,12 @@ def ocr_dynamics(
         ox = _find_staff_opening_x(no_staff, st)
         dy0 = min(h - 1, int(round(st.y_lines[-1] + sp * 0.8)))
         dy1 = min(h, int(round(st.y_lines[-1] + sp * 3.8)))
+        if st.index + 1 < len(staves):
+            next_y0 = int(round(staves[st.index + 1].y_lines[0] - sp * 1.4))
+            if next_y0 > dy0:
+                dy1 = min(dy1, next_y0)
         dx0 = max(0, ox)
-        dx1 = min(w, st.x_end)
+        dx1 = min(w, st.x_end + int(round(sp * 3.0)))
         if dy1 <= dy0 + 6 or dx1 <= dx0 + 10:
             continue
         dband = bin_inv[dy0:dy1, dx0:dx1]
@@ -1371,12 +1484,17 @@ def emit_dsl(
         lines.append("")
         lines.append(f"V{vi + 1}:")
         bar_strs: List[str] = []
+        term_type = ""
         for sg in eff_systems:
             if vi >= len(sg):
                 continue
             st = staves[sg[vi]]
             s_meas = by_staff.get(st.index, {})
-            max_m = max(len(st.barlines_x), max(s_meas.keys(), default=0) + 1)
+            eff_bar_count = len(st.barlines_x)
+            if st.barline_types and st.barline_types[-1] in ("repeat_end", "final", "double") and st.barlines_x and st.barlines_x[-1] > 0.90 * st.x_end:
+                eff_bar_count = max(0, eff_bar_count - 1)
+                term_type = st.barline_types[-1]
+            max_m = max(eff_bar_count, max(s_meas.keys(), default=0) + 1)
             for m in range(max_m):
                 m_notes = s_meas.get(m, [])
                 if not m_notes:
@@ -1386,8 +1504,9 @@ def emit_dsl(
                 bar_strs.append(" ".join(tokens))
         if not bar_strs:
             bar_strs.append("r:1")
+        term_suffix = " :|" if term_type == "repeat_end" else (" ||" if term_type in ("final", "double") else "")
         for i, b in enumerate(bar_strs):
-            suffix = " |" if i < len(bar_strs) - 1 else ""
+            suffix = " |" if i < len(bar_strs) - 1 else term_suffix
             lines.append(f"{b}{suffix}")
     return "\n".join(lines) + "\n"
 
@@ -1436,6 +1555,14 @@ def run_omr(
     no_staff = remove_staves(bin_inv, staves, line_h, mode)
     detect_barlines(no_staff, staves)
     time_sig, time_sig_x = detect_time_signature(no_staff, staves)
+    if time_sig == "4/4" and len(staves) > 1:
+        votes: dict[str, int] = {}
+        for _si in range(1, min(4, len(staves))):
+            _m, _tx = detect_time_signature(no_staff, [staves[_si]])
+            if _m != "4/4":
+                votes[_m] = votes.get(_m, 0) + 1
+        if votes:
+            time_sig = max(votes.items(), key=lambda kv: kv[1])[0]
     eff_clef = detect_clef_auto(no_staff, staves[0]) if (staves and (not clef or clef == "auto")) else (clef if clef and clef != "auto" else "treble")
     per_staff_clefs = [detect_clef_auto(no_staff, s) if (not clef or clef == "auto") else eff_clef for s in staves]
     systems = group_systems(no_staff, staves)
