@@ -389,6 +389,13 @@ async function main() {
   assert.equal(ex.omr_stage0_warp_affine_curl_u8(4096, 8, 8, 8192, 8, 8, 1.0, Number.POSITIVE_INFINITY, 0, 0, 255), -1, 'warp Inf rot_deg must return -1');
   assert.equal(ex.omr_stage0_warp_affine_curl_u8(4096, 8, 8, 8192, 8, 8, 1.0, 1e30, 0, 0, 255), 0, 'warp huge finite rot_deg=1e30 must terminate in O(1)');
   console.log('  [PASS] Wave 5 Stage 0 & Tier-2a ABI overflow, alignment, overlap, NaN & O(1) sin guards verified');
+  // Wave 10 dueling-agents aliasing UB overlap regression guards
+  assert.equal(ex.omr_bench_residual_add_i8(16, 4096, 4160, 4096, 1), -2n, 'overlapping residual a/out must return -2');
+  assert.equal(ex.omr_bench_residual_add_i8(16, 4160, 4096, 4096, 1), -2n, 'overlapping residual b/out must return -2');
+  assert.equal(ex.omr_bench_layernorm_gelu_i8(1, 16, 4096, 4096, 0, 1), -2n, 'overlapping layernorm in/out must return -2');
+  assert.equal(ex.omr_wfst_decode_measure(4096, 1, 8192, 1, 12288, 0, 4096, 16384, 20480, 24576, 8), -2, 'overlapping wfst slot_offsets/out_res must return -2');
+  console.log('  [PASS] Wave 10 aliasing UB overlap guards (residual, layernorm, wfst) verified');
+
 }
 
   console.log("OMR-WASM ANTI-CHEAT: ALL PASSED (0 imports, ABI guards, 50-measure fuzz, odd-tile GEMM/DWCONV linearity, element-wise -128/OOB guard bands, rAF=0)");
