@@ -125,7 +125,7 @@ def _parse_rsab_v1(payload: bytes) -> list[dict]:
 class TestAnttSpecAntiCheat(unittest.TestCase):
     def test_01_all_antt_specs_zero_holes_zero_axioms(self) -> None:
         spec_dirs = [EXAMPLES_SPECS_DIR, PLUGIN_SPECS_DIR]
-        forbidden = re.compile(r"\b(sorry|admit|axiom|postulate|TODO|FIXME)\b|(?<!\S)\?(?!\S)")
+        forbidden = re.compile(r"\b(sorry|admit|axiom|postulate|assume|trustMe|believe_me|TODO|FIXME|HACK|XXX)\b|(?<!\S)\?(?!\S)")
         checked = 0
         for d in spec_dirs:
             self.assertTrue(d.is_dir(), f"Missing spec dir {d}")
@@ -389,6 +389,60 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
         self.assertEqual(int(re.search(r"MAX_SLOTS_PER_MEASURE:\s*usize\s*=\s*(\d+)", wfst_src).group(1)), omr_nats["wfst_max_slots_per_measure"])
         self.assertEqual(int(re.search(r"ZOOM_CROP_RADIUS:\s*u32\s*=\s*(\d+)", arena_src).group(1)), omr_nats["wfst_zoom_crop_radius"])
         self.assertEqual(int(re.search(r"ZOOM_INNER_CORE:\s*u32\s*=\s*(\d+)", arena_src).group(1)), omr_nats["wfst_zoom_inner_core"])
+
+    def test_07_wave2_dueling_agents_cross_checks(self) -> None:
+        """Wave 2 consensus checks: WFST struct sizes, ALIAS containment, arena/kernel bounds, new theorems."""
+        omr_antt = (REPO_ROOT / "examples/specs/src/OmrMemory.antt").read_text(encoding="utf-8")
+        sab_antt = (REPO_ROOT / "plugins/wasm-backend/specs/src/SabLayout.antt").read_text(encoding="utf-8")
+        simd_antt = (REPO_ROOT / "plugins/wasm-backend/specs/src/SimdVector.antt").read_text(encoding="utf-8")
+        omr_nats = _parse_antt_nats(omr_antt)
+
+        # 1. Cross-check OmrMemory.antt WFST struct sizes against wfst.rs compile-time asserts
+        wfst_rs = (APP_ROOT / "omr-wasm" / "src" / "wfst.rs").read_text(encoding="utf-8")
+        for struct_name, antt_key in (
+            ("WfstConfig", "wfst_config_bytes"),
+            ("CandidateEvent", "wfst_candidate_event_bytes"),
+            ("DecodeMeasureResult", "wfst_decode_result_bytes"),
+        ):
+            m = re.search(rf"size_of::<{struct_name}>\(\)\s*==\s*(\d+)", wfst_rs)
+            self.assertIsNotNone(m, f"Missing size_of assert for {struct_name} in wfst.rs")
+            self.assertEqual(int(m.group(1)), omr_nats[antt_key], f"{struct_name} size drift")
+
+        # 2. Verify RSAB v1 ALIAS containment & unique IDs on web/urtext_engine.wasm
+        wasm_bytes = (APP_ROOT / "web" / "urtext_engine.wasm").read_bytes()
+        rsabs = _extract_wasm_custom_sections(wasm_bytes, "rattle_sab_layout")
+        self.assertEqual(len(rsabs), 1)
+        rsab = rsabs[0]
+        slots = _parse_rsab_v1(rsab)
+        self.assertEqual(len({s["id"] for s in slots}), len(slots), "Duplicate RSAB v1 slot IDs")
+        non_alias = [(s["offset"], s["offset"] + s["len"] * RSAB_ELEM_SIZES[s["elem_type"]]) for s in slots if (s["flags"] & 1) == 0]
+        for s in slots:
+            if (s["flags"] & 1) == 1:
+                alo = s["offset"]
+                ahi = alo + s["len"] * RSAB_ELEM_SIZES[s["elem_type"]]
+                backed = any(blo <= alo and ahi <= bhi for blo, bhi in non_alias)
+                self.assertTrue(backed, f"ALIAS slot id={s['id']} [{alo},{ahi}) not contained in any non-alias slot")
+
+        # 3. Verify arena.rs checked arithmetic & kernels.rs MAX_SAFE_I8_GEMM_K guard
+        arena_rs = (APP_ROOT / "omr-wasm" / "src" / "arena.rs").read_text(encoding="utf-8")
+        self.assertIn("checked_mul", arena_rs)
+        self.assertIn("checked_add", arena_rs)
+        kernels_rs = (APP_ROOT / "omr-wasm" / "src" / "kernels.rs").read_text(encoding="utf-8")
+        self.assertIn("MAX_SAFE_I8_GEMM_K: usize = 131_071", kernels_rs)
+
+        # 4. Verify all 6 Wave 2 non-vacuous AnTT theorems exist with key signature terms
+        for text, name, sig_frag in (
+            (sab_antt, "alias_contained_in_total", "b_hi ≤ total"),
+            (sab_antt, "contiguous_pack_separates", "s1 < s2 + span2"),
+            (simd_antt, "simd4_loop_tail_partition_strong", "iter * 4 + 4 ≤ total"),
+            (omr_antt, "omr_sym_ring_spsc_no_overwrite", "(head + 1) - tail ≤ omr_sym_ring_cap"),
+            (omr_antt, "wfst_structs_8b_aligned", "wfst_config_bytes ≡ 7 * 8"),
+            (omr_antt, "i8_dot_pair_i32_no_overflow", "pairs * 32768 < 2147483648"),
+            (omr_antt, "convnext_w128_u32_no_overflow", "num_staves * 4792320 < 4294967296"),
+        ):
+            self.assertIn(f"pub {name} :", text)
+            self.assertIn(sig_frag, text)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

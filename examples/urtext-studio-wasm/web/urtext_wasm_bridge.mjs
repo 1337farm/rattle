@@ -57,6 +57,7 @@ const VIEW_CTORS = Object.freeze({
   u32: Uint32Array,
   f32: Float32Array,
   f64: Float64Array,
+  u64: typeof BigUint64Array !== 'undefined' ? BigUint64Array : null,
 });
 
 const RSAB_ELEM_NAME = Object.freeze(['u8', 'u16', 'i32', 'u32', 'f32', 'f64', 'u64']);
@@ -85,7 +86,9 @@ export function decodeSabDescriptor(moduleOrSectionBytes, slotKeys = URTEXT_SLOT
   const count = dv.getUint16(6, true);
   if (dv.byteLength !== 8 + count * 16) return null;
   const out = {};
+  const seenIds = new Set();
   const nonAliasSpans = [];
+  const aliasSpans = [];
   for (let i = 0; i < count; i++) {
     const o = 8 + i * 16;
     const id = dv.getUint32(o, true);
@@ -94,13 +97,16 @@ export function decodeSabDescriptor(moduleOrSectionBytes, slotKeys = URTEXT_SLOT
     const type = RSAB_ELEM_NAME[dv.getUint8(o + 12)];
     const flags = dv.getUint8(o + 13);
     const reserved = dv.getUint16(o + 14, true);
-    if (!type || flags > 3 || reserved !== 0 || len === 0) return null;
+    if (!type || flags > 3 || reserved !== 0 || len === 0 || seenIds.has(id)) return null;
+    seenIds.add(id);
     const Ctor = VIEW_CTORS[type];
-    const elemSize = Ctor ? Ctor.BYTES_PER_ELEMENT : 8;
+    if (!Ctor) return null;
+    const elemSize = Ctor.BYTES_PER_ELEMENT;
     if ((offset % elemSize) !== 0) return null;
     const byteEnd = offset + len * elemSize;
     if (byteEnd > 8 * 65536) return null;
     if ((flags & 1) === 0) nonAliasSpans.push([offset, byteEnd]);
+    else aliasSpans.push([offset, byteEnd]);
     const key = slotKeys[id];
     if (key) {
       out[key] = Object.freeze({ offset, len, type, flags });
@@ -109,6 +115,11 @@ export function decodeSabDescriptor(moduleOrSectionBytes, slotKeys = URTEXT_SLOT
   nonAliasSpans.sort((a, b) => a[0] - b[0]);
   for (let i = 1; i < nonAliasSpans.length; i++) {
     if (nonAliasSpans[i - 1][1] > nonAliasSpans[i][0]) return null;
+  }
+  // Every ALIAS slot (flags & 1) must be byte-contained within a backing non-alias slot.
+  for (const [aLo, aHi] of aliasSpans) {
+    const backed = nonAliasSpans.some(([bLo, bHi]) => bLo <= aLo && aHi <= bHi);
+    if (!backed) return null;
   }
   return Object.freeze(out);
 }
@@ -409,7 +420,7 @@ export class UrtextWasmEngine {
       }
       const done = await this.dispatchWorkerJob('solve_knuth_plass', [n, contentWidth, preFirstW, preContW]);
       const prevBreak = new Int32Array(n + 1);
-      prevBreak.set(this.views.kpPrev.subarray(0, n + 1));
+      prevBreak.set(this.ensureViews().kpPrev.subarray(0, n + 1));
       this.stats.kpUs = done.us;
       return prevBreak;
     };

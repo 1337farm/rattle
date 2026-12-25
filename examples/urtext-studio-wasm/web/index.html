@@ -2485,8 +2485,9 @@ D3:2.`
       let pendingPageTurn = false;
       let voiceNoteIdx = 0;
       let pendingExpr = null;
-      let slurActive = false;
-      let slurNoteIds = [];
+      let pendingHairpinEnd = false;
+      let pendingOrnaments = [];
+      const slurStack = [];
       let nextSlurId = voiceIdx * 10000 + 1;
       const slurs = [];
       let noteIdCounter = voiceIdx * 10000;
@@ -2531,20 +2532,24 @@ D3:2.`
             ensureMeta(measures.length).volta = vTxt;
             continue;
           }
-          if (tok === '(') { slurActive = true; slurNoteIds = []; continue; }
+          if (tok === '(') {
+            slurStack.push({ id: nextSlurId++, noteIds: [], depth: slurStack.length });
+            continue;
+          }
           if (tok === ')') {
-            if (slurActive && slurNoteIds.length >= 2) {
-              slurs.push({
-                id: nextSlurId,
-                startId: slurNoteIds[0],
-                endId: slurNoteIds[slurNoteIds.length - 1],
-                noteIds: slurNoteIds.slice(),
-                voiceIdx
-              });
-              nextSlurId++;
+            if (slurStack.length > 0) {
+              const closed = slurStack.pop();
+              if (closed.noteIds.length >= 2) {
+                slurs.push({
+                  id: closed.id,
+                  startId: closed.noteIds[0],
+                  endId: closed.noteIds[closed.noteIds.length - 1],
+                  noteIds: closed.noteIds.slice(),
+                  depth: closed.depth,
+                  voiceIdx
+                });
+              }
             }
-            slurActive = false;
-            slurNoteIds = [];
             continue;
           }
           if (tok.startsWith('@')) {
@@ -2686,7 +2691,12 @@ D3:2.`
             } else if (tag === 'rit' || tag === 'accel' || tag === 'espress' || tag === 'rall') {
               pendingExpr = tag === 'espress' ? 'espress.' : (tag + '.');
             } else if (tag === '<' || tag === '>') pendingHairpin = tag;
-            else pendingDynamic = tag;
+            else if (tag === '!') {
+              if (currentMeasure.length > 0) currentMeasure[currentMeasure.length - 1].hairpinEnd = true;
+              else pendingHairpinEnd = true;
+            } else if (tag === 'tr' || tag === 'mord' || tag === 'turn' || tag === 'ferm') {
+              pendingOrnaments.push(tag);
+            } else pendingDynamic = tag;
             continue;
           }
           const graceMatch = /^g([A-Ga-g](?:##|bb|[#bnx])?-?\d):(\d+)$/.exec(tok);
@@ -2702,7 +2712,11 @@ D3:2.`
           if (standaloneArtMatch) {
             const artNorm = _ART_ALIAS[standaloneArtMatch[1]] || standaloneArtMatch[1];
             const lastEv = currentMeasure[currentMeasure.length - 1];
-            if (lastEv && !lastEv.art) lastEv.art = artNorm;
+            if (lastEv) {
+              if (!Array.isArray(lastEv.articulations)) lastEv.articulations = [];
+              if (!lastEv.articulations.includes(artNorm)) lastEv.articulations.push(artNorm);
+              lastEv.articulation = lastEv.articulations[0];
+            }
             continue;
           }
 
@@ -2796,12 +2810,25 @@ D3:2.`
             exprText: pendingExpr,
             glissOut: false,
             graces: !isRest && pendingGraces.length ? pendingGraces.slice() : null,
-            slurId: (!isRest && slurActive) ? nextSlurId : null
+            hairpinEnd: Boolean(pendingHairpinEnd),
+            slurId: (!isRest && slurStack.length > 0) ? slurStack[slurStack.length - 1].id : null,
+            slurIds: (!isRest && slurStack.length > 0) ? slurStack.map(s => s.id) : []
           };
 
-          if (!isRest && slurActive) slurNoteIds.push(id);
+          if (!isRest && pendingOrnaments.length > 0) {
+            if (!Array.isArray(ev.articulations)) ev.articulations = [];
+            for (const orn of pendingOrnaments) {
+              if (!ev.articulations.includes(orn)) ev.articulations.push(orn);
+            }
+            ev.articulation = ev.articulations[0];
+          }
+          if (!isRest && slurStack.length > 0) {
+            for (const s of slurStack) s.noteIds.push(id);
+          }
           pendingDynamic = null;
           pendingHairpin = null;
+          pendingHairpinEnd = false;
+          pendingOrnaments = [];
           pendingClefChange = null;
           pendingTsChange = null;
           pendingKeyChange = null;
@@ -2985,7 +3012,8 @@ D3:2.`
           let best = Infinity, bestK = 0;
           const prev = allCands[i - 1];
           for (let k = 0; k < prev.length; k++) {
-            const cost = dpCost[i - 1][k] + local + Math.abs(af - avgFret(prev[k])) * 1.35;
+            const rawCost = dpCost[i - 1][k] + local + Math.abs(af - avgFret(prev[k])) * 1.35;
+            const cost = Number.isFinite(rawCost) ? rawCost : 1e9;
             if (cost < best) { best = cost; bestK = k; }
           }
           dpCost[i][j] = best;
@@ -3361,6 +3389,7 @@ D3:2.`
 
     // 9. Curly Piano Grand-Staff Brace in `sp`
     pianoBrace(g, x, yTop, yBot, ink) {
+      if (!Number.isFinite(x) || !Number.isFinite(yTop) || !Number.isFinite(yBot)) return;
       const h = Math.max(4, yBot - yTop);
       const mid = (yTop + yBot) * 0.5;
       const w = clamp(h * 0.095, 1.05, 1.55);
@@ -3374,6 +3403,7 @@ D3:2.`
 
     // 10. Tapered Crescent Cubic-Bézier Slur in `sp`
     taperedSlur(g, p0, p1, p2, p3, dir, ink, boost = 1.0) {
+      if (!p0 || !p1 || !p2 || !p3 || !Number.isFinite(p0.x) || !Number.isFinite(p0.y) || !Number.isFinite(p1.x) || !Number.isFinite(p1.y) || !Number.isFinite(p2.x) || !Number.isFinite(p2.y) || !Number.isFinite(p3.x) || !Number.isFinite(p3.y) || !Number.isFinite(dir) || !Number.isFinite(boost)) return;
       const belly = 0.24 * boost * dir;
       const tip = 0.05 * boost * dir;
       const d = `M ${f3(p0.x)} ${f3(p0.y)}
@@ -3508,7 +3538,7 @@ D3:2.`
     }
 
     addEllipse(cx, cy, rx, ry, kind = 'note') {
-      if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
+      if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(rx) || !Number.isFinite(ry) || rx < 0 || ry < 0) return;
       this.outlines.push({ x0: cx - rx, y0: cy - ry, x1: cx + rx, y1: cy + ry, kind });
       const mask = PG_KIND_TO_LAYER[kind] || PG_LAYER.NOTE;
       const r = this.res;
@@ -3530,7 +3560,7 @@ D3:2.`
     }
 
     addSegment(x0, y0, x1, y1, halfThick = 0.08, kind = 'stroke') {
-      if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) return;
+      if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(halfThick) || halfThick < 0) return;
       // For slanted beams/strokes, emit tight piecewise outline slices along the slope instead of a coarse AABB
       if (Math.abs(y1 - y0) > 0.15 && Math.abs(x1 - x0) > 0.5) {
         const slices = 8;
@@ -3566,6 +3596,7 @@ D3:2.`
     }
 
     addSlurRibbon(p0, p1, p2, p3, dir, boost = 1.0) {
+      if (!p0 || !p1 || !p2 || !p3 || !Number.isFinite(p0.x) || !Number.isFinite(p0.y) || !Number.isFinite(p1.x) || !Number.isFinite(p1.y) || !Number.isFinite(p2.x) || !Number.isFinite(p2.y) || !Number.isFinite(p3.x) || !Number.isFinite(p3.y) || !Number.isFinite(dir) || !Number.isFinite(boost)) return;
       const belly = 0.24 * boost * dir;
       const tip = 0.05 * boost * dir;
       const evalB = (t, off) => {
@@ -3607,8 +3638,12 @@ D3:2.`
     }
 
     static textOutlineBox(text, x, baselineY, fontSize, anchor = 'start', isBold = false) {
+      const s = String(text ?? '');
+      const sx = Number.isFinite(x) ? x : 0;
+      const sy = Number.isFinite(baselineY) ? baselineY : 0;
+      const fs = (Number.isFinite(fontSize) && fontSize > 0) ? fontSize : 1;
       let advance = 0;
-      for (const ch of String(text || '')) {
+      for (const ch of s) {
         if (ch === ' ') advance += 0.28;
         else if ('ilI1.,:;\'|!'.includes(ch)) advance += 0.30;
         else if ('()[]ftjr'.includes(ch)) advance += 0.36;
@@ -3617,13 +3652,13 @@ D3:2.`
         else if (ch >= 'A' && ch <= 'Z') advance += 0.68;
         else advance += 0.54;
       }
-      const w = advance * fontSize * (isBold ? 1.05 : 1.0);
-      const hasTall = /[♩()A-Z0-9bdfhklt]/.test(text);
-      const hasDesc = /[gjpqy(),;♩]/.test(text);
-      const ascent = fontSize * (text.includes('♩') ? 0.88 : (hasTall ? 0.74 : 0.56));
-      const descent = fontSize * (hasDesc ? 0.24 : 0.06);
-      const x0 = anchor === 'middle' ? (x - w * 0.5) : (anchor === 'end' ? (x - w) : x);
-      return { x0, y0: baselineY - ascent, x1: x0 + w, y1: baselineY + descent, ascent, descent, w };
+      const w = advance * fs * (isBold ? 1.05 : 1.0);
+      const hasTall = /[♩()A-Z0-9bdfhklt]/.test(s);
+      const hasDesc = /[gjpqy(),;♩]/.test(s);
+      const ascent = fs * (s.includes('♩') ? 0.88 : (hasTall ? 0.74 : 0.56));
+      const descent = fs * (hasDesc ? 0.24 : 0.06);
+      const x0 = anchor === 'middle' ? (sx - w * 0.5) : (anchor === 'end' ? (sx - w) : sx);
+      return { x0, y0: sy - ascent, x1: x0 + w, y1: sy + descent, ascent, descent, w };
     }
 
     queryOutlineMinY(x0, x1, bandMinY, bandMaxY, skipKind = null) {
@@ -4103,6 +4138,20 @@ D3:2.`
       let activeTimeNum = score.meta.timeNum;
       let activeTimeDen = score.meta.timeDen;
 
+      const scoreHasPickup0 = (() => {
+        const nom = (score.meta.timeNum || 4) * (4 / (score.meta.timeDen || 4));
+        const vList = [score.v1, score.v1b, score.v2, score.v2b, score.v3, score.v4].filter(Boolean);
+        if (!Number.isFinite(nom) || nom <= 0 || !vList.length) return false;
+        let maxB = 0;
+        for (const v of vList) {
+          const evs0 = (v && v.measures && v.measures[0]) || [];
+          if (evs0.length === 1 && evs0[0] && evs0[0].isRest && evs0[0].baseDur === 1 && !evs0[0].dotCount) return false;
+          let s = 0;
+          for (const ev of evs0) s += (ev && Number.isFinite(ev.beats) && ev.beats > 0 ? ev.beats : 0);
+          if (s > maxB) maxB = s;
+        }
+        return maxB > 0 && maxB < nom - 1e-6;
+      })();
       for (let mIdx = 0; mIdx < score.measureCount; mIdx++) {
         const mV1 = score.v1.measures[mIdx] || [];
         const mV1b = score.v1b ? (score.v1b.measures[mIdx] || []) : [];
@@ -5523,7 +5572,7 @@ D3:2.`
                   'data-beat': ev.beat.toFixed(3),
                   'data-midi': ev.pitches.map(p => p.midi).join(','),
                   'data-names': ev.pitches.map(p => p.spelledName).join(' + '),
-                  'data-measure': m.mIdx + 1,
+                  'data-measure': scoreHasPickup0 ? m.mIdx : (m.mIdx + 1),
                   'data-staff': String(staffIdx),
                   'data-voice': hitVoiceId,
                   'data-voice-note-idx': String(ev.voiceNoteIdx != null ? ev.voiceNoteIdx : '')
@@ -22570,19 +22619,24 @@ V1:
     $('part-select').addEventListener('change', () => {
       const part = $('part-select').value;
       const prevPart = state.activePart || 'all';
-      const voiceToStaff = (p) => (p === 'V4' ? 3 : p === 'V3' ? 2 : (p === 'V2' || p === 'V2b') ? 1 : 0);
+      const voiceToStaff = (p) => {
+        const m = /^V(\d+)/i.exec(String(p || '').trim());
+        return m ? Math.max(0, parseInt(m[1], 10) - 1) : -1;
+      };
       if (prevPart === 'all') {
         state.fullDsl = $('dsl-editor').value;
         state.fullClefOverrides = { ...(state.clefOverrides || {}) };
         state.fullPartOverrides = { ...(state.partOverrides || {}) };
       } else {
         const prevStaff = voiceToStaff(prevPart);
-        if (!state.fullClefOverrides) state.fullClefOverrides = {};
-        if (state.clefOverrides && state.clefOverrides[0]) state.fullClefOverrides[prevStaff] = state.clefOverrides[0];
-        else delete state.fullClefOverrides[prevStaff];
-        if (!state.fullPartOverrides) state.fullPartOverrides = {};
-        if (state.partOverrides && state.partOverrides[0]) state.fullPartOverrides[prevStaff] = state.partOverrides[0];
-        else delete state.fullPartOverrides[prevStaff];
+        if (prevStaff >= 0) {
+          if (!state.fullClefOverrides) state.fullClefOverrides = {};
+          if (state.clefOverrides && state.clefOverrides[0]) state.fullClefOverrides[prevStaff] = state.clefOverrides[0];
+          else delete state.fullClefOverrides[prevStaff];
+          if (!state.fullPartOverrides) state.fullPartOverrides = {};
+          if (state.partOverrides && state.partOverrides[0]) state.fullPartOverrides[prevStaff] = state.partOverrides[0];
+          else delete state.fullPartOverrides[prevStaff];
+        }
       }
       state.activePart = part;
       state.selectedNote = null;
@@ -22591,9 +22645,9 @@ V1:
         state.partOverrides = { ...(state.fullPartOverrides || {}) };
       } else {
         const sIdx = voiceToStaff(part);
-        const ov = state.fullClefOverrides && state.fullClefOverrides[sIdx];
+        const ov = sIdx >= 0 && state.fullClefOverrides ? state.fullClefOverrides[sIdx] : null;
         state.clefOverrides = ov ? { 0: ov } : {};
-        const pov = state.fullPartOverrides && state.fullPartOverrides[sIdx];
+        const pov = sIdx >= 0 && state.fullPartOverrides ? state.fullPartOverrides[sIdx] : null;
         state.partOverrides = pov ? { 0: pov } : {};
       }
       const filtered = window.UrtextIO.filterDslByPart(state.fullDsl || $('dsl-editor').value, part);
@@ -22663,6 +22717,23 @@ V1:
         const fmt = $('export-format') ? $('export-format').value : 'svg';
         const dsl = $('dsl-editor').value;
         const score = parseScoreDSL(dsl, state.transpose || 0);
+        if (state.clefOverrides && score.meta) {
+          const clefs = Array.isArray(score.meta.clefs) ? [...score.meta.clefs] : [score.meta.clef || 'treble'];
+          for (const [k, v] of Object.entries(state.clefOverrides)) {
+            const idx = parseInt(k, 10);
+            if (Number.isFinite(idx) && idx >= 0 && v) clefs[idx] = v;
+          }
+          score.meta.clefs = clefs;
+          if (clefs[0]) score.meta.clef = clefs[0];
+        }
+        if (state.partOverrides && score.meta) {
+          const parts = Array.isArray(score.meta.parts) ? [...score.meta.parts] : [];
+          for (const [k, v] of Object.entries(state.partOverrides)) {
+            const idx = parseInt(k, 10);
+            if (Number.isFinite(idx) && idx >= 0 && v) parts[idx] = v;
+          }
+          if (parts.length) score.meta.parts = parts;
+        }
         const baseName = (score.meta.title || 'urtext_score').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'urtext_score';
         if (fmt === 'svg') {
           const svgStr = window.UrtextIO.exportSVG($('pages-container'), score.meta.title);
@@ -22697,11 +22768,14 @@ V1:
         importedDsl = window.UrtextIO.importMIDI(await file.arrayBuffer());
       } else {
         const text = (await file.text()).replace(/^\uFEFF/, '');
-        if (name.endsWith('.mei') || text.includes('<mei')) {
+        const isMeiXml = /^\s*(?:<\?xml[\s\S]{0,240}\?>\s*)?(?:<![\s\S]{0,240}>\s*)*<mei\b/i.test(text);
+        const isMusicXml = /^\s*(?:<\?xml[\s\S]{0,240}\?>\s*)?(?:<![\s\S]{0,240}>\s*)*<score-(?:partwise|timewise)\b/i.test(text);
+        const isLilyPond = /^\s*(?:%[^\n]*\n\s*)*(?:\\version\b|\\score\b|\\header\b|\\relative\b)/.test(text);
+        if (name.endsWith('.mei') || isMeiXml) {
           importedDsl = window.UrtextIO.importMEI(text);
-        } else if (name.endsWith('.musicxml') || name.endsWith('.xml') || text.includes('<score-partwise')) {
+        } else if (name.endsWith('.musicxml') || name.endsWith('.xml') || isMusicXml) {
           importedDsl = window.UrtextIO.importMusicXML(text);
-        } else if (name.endsWith('.ly') || name.endsWith('.ily') || text.includes('\\version') || text.includes('\\relative') || text.includes('\\score')) {
+        } else if (name.endsWith('.ly') || name.endsWith('.ily') || isLilyPond) {
           importedDsl = window.UrtextIO.importLilyPond(text);
         } else {
           importedDsl = text;
@@ -22756,12 +22830,27 @@ V1:
     }, true);
   }
 
+  function syncPartVoiceToFullDsl(fullDsl, voiceId, partDsl) {
+    if (!fullDsl || !voiceId || voiceId === 'all' || !partDsl) return fullDsl;
+    const extractBlock = (src, vid) => {
+      const re = new RegExp('(^|\\n)(' + vid + ':[\\s\\S]*?)(?=\\nV\\d+[a-z]?:|$)');
+      const m = re.exec(src);
+      return m ? m[2] : null;
+    };
+    const newBlock = extractBlock(partDsl, voiceId) || extractBlock(partDsl, 'V1');
+    if (!newBlock) return fullDsl;
+    const normalizedBlock = newBlock.replace(/^V\d+[a-z]?:/, `${voiceId}:`);
+    const reFull = new RegExp('(^|\\n)(' + voiceId + ':[\\s\\S]*?)(?=\\nV\\d+[a-z]?:|$)');
+    return reFull.test(fullDsl) ? fullDsl.replace(reFull, `$1${normalizedBlock}`) : fullDsl;
+  }
+
   function performUndo() {
     const prev = undoStack.undo($('dsl-editor').value);
     if (prev == null) return false;
     $('dsl-editor').value = prev;
     state.dsl = prev;
     if (state.activePart === 'all') state.fullDsl = prev;
+    else if (state.fullDsl) state.fullDsl = syncPartVoiceToFullDsl(state.fullDsl, state.activePart, prev);
     reEngrave();
     state.selectedNote = null;
     showToast('Undid last edit');
@@ -22774,6 +22863,7 @@ V1:
     $('dsl-editor').value = next;
     state.dsl = next;
     if (state.activePart === 'all') state.fullDsl = next;
+    else if (state.fullDsl) state.fullDsl = syncPartVoiceToFullDsl(state.fullDsl, state.activePart, next);
     reEngrave();
     state.selectedNote = null;
     showToast('Redid edit');
@@ -22788,7 +22878,8 @@ V1:
     const res = window.UrtextIO.editNoteTokenInDsl($('dsl-editor').value, state.selectedNote.voiceId, state.selectedNote.noteIdx, action);
     if (!res.modified) return false;
     if (state.activePart && state.activePart !== 'all' && state.fullDsl) {
-      const fullRes = window.UrtextIO.editNoteTokenInDsl(state.fullDsl, state.activePart, state.selectedNote.noteIdx, action);
+      const targetVoice = (state.selectedNote.voiceId && state.selectedNote.voiceId !== 'V1') ? state.selectedNote.voiceId : state.activePart;
+      const fullRes = window.UrtextIO.editNoteTokenInDsl(state.fullDsl, targetVoice, state.selectedNote.noteIdx, action);
       if (fullRes.modified) state.fullDsl = fullRes.dsl;
     }
     applyDslWithUndo(res.dsl, 'Edited note');

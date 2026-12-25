@@ -15,7 +15,7 @@
 -- OMR's 256 KiB `imgTileIn` from `urtext_engine.wasm`'s 8-page DisplayList arena.
 -- Zero holes, zero axioms.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌
 from std.Path use ◌≡◌, refl
 from rattle_examples_specs.SabMemory use Region, disjoint
 
@@ -272,3 +272,30 @@ pub wfst_zoom_core_le_radius :
   ((slot : ℕ) → slot < wfst_max_slots_per_measure → slot * 4 + 4 ≤ 512)
 unfolding wfst_zoom_inner_core wfst_zoom_crop_radius wfst_max_slots_per_measure
 wfst_zoom_core_le_radius = (omega, fn slot h => omega)
+
+-- Theorem 12 (Wave 2 Dueling-Agents Consensus): SPSC ring occupancy invariant.
+-- When producer checks `head - tail < 512` before writing, post-write occupancy stays `<= 512`.
+pub omr_sym_ring_spsc_no_overwrite :
+  (head tail : ℕ) → tail ≤ head → head - tail < omr_sym_ring_cap →
+  (head + 1) - tail ≤ omr_sym_ring_cap
+unfolding omr_sym_ring_cap
+omr_sym_ring_spsc_no_overwrite head tail hle hlt = omega
+
+-- Theorem 13: All three `#[repr(C)]` WFST ABI structs are exact multiples of 8-byte alignment.
+pub wfst_structs_8b_aligned :
+  (wfst_candidate_event_bytes ≡ 4 * 8) ×
+  (wfst_decode_result_bytes ≡ 5 * 8) ×
+  (wfst_config_bytes ≡ 7 * 8)
+unfolding wfst_candidate_event_bytes wfst_decode_result_bytes wfst_config_bytes
+wfst_structs_8b_aligned = (refl, refl, refl)
+
+-- Theorem 14: Even-pair dot-product (`i32x4.dot_i16x8`) non-overflow for `pairs <= 65535`.
+pub i8_dot_pair_i32_no_overflow :
+  (pairs : ℕ) → pairs ≤ 65535 → pairs * 32768 < 2147483648
+i8_dot_pair_i32_no_overflow pairs hp = omega
+
+-- Theorem 15: 32-bit `u32` non-overflow bound for ConvNeXt W=128 strip arena (4,792,320 B/stave).
+-- Wraps `u32::MAX` at `num_staves = 897`; `arena.rs` enforces `checked_mul`/`checked_add`.
+pub convnext_w128_u32_no_overflow :
+  (num_staves : ℕ) → num_staves ≤ 896 → num_staves * 4792320 < 4294967296
+convnext_w128_u32_no_overflow num_staves h = omega

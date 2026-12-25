@@ -24,6 +24,38 @@ pub extern "C" fn omr_recommend_strip_cols(num_staves: u32) -> u32 {
     arena::recommend_strip_cols(num_staves as usize) as u32
 }
 
+#[inline]
+fn linear_mem_bytes() -> usize {
+    #[cfg(target_arch = "wasm32")]
+    {
+        core::arch::wasm32::memory_size(0).saturating_mul(65536)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        usize::MAX
+    }
+}
+
+#[inline]
+fn validate_slice_range<T>(ptr: *const T, count: usize) -> Option<(usize, usize)> {
+    let addr = ptr as usize;
+    let align = core::mem::align_of::<T>();
+    if addr == 0 || (addr & (align - 1)) != 0 {
+        return None;
+    }
+    let bytes = count.checked_mul(core::mem::size_of::<T>())?;
+    let end = addr.checked_add(bytes)?;
+    if end > linear_mem_bytes() {
+        return None;
+    }
+    Some((addr, end))
+}
+
+#[inline]
+fn ranges_overlap(a: (usize, usize), b: (usize, usize)) -> bool {
+    a.0 < b.1 && b.0 < a.1
+}
+
 #[no_mangle]
 pub extern "C" fn omr_convnext_strip_arena_bytes(
     num_staves: u32,
@@ -31,12 +63,15 @@ pub extern "C" fn omr_convnext_strip_arena_bytes(
     halo_cols: u32,
     pw1_dtype_bytes: u32,
 ) -> u32 {
-    arena::convnext_strip_arena_bytes(
+    match arena::convnext_strip_arena_bytes_checked(
         num_staves as usize,
         strip_cols as usize,
         halo_cols as usize,
         pw1_dtype_bytes as usize,
-    ) as u32
+    ) {
+        Some(v) if v <= u32::MAX as usize => v as u32,
+        _ => u32::MAX,
+    }
 }
 
 #[no_mangle]
@@ -68,12 +103,48 @@ pub unsafe extern "C" fn omr_wfst_decode_measure(
     {
         return -3;
     }
+    let Some(slot_offsets_len) = (num_slots as usize).checked_add(1) else {
+        return -1;
+    };
+    let Some(_r_slots) = validate_slice_range(slot_offsets_ptr, slot_offsets_len) else {
+        return -1;
+    };
+    let Some(_r_cands) = validate_slice_range(cands_ptr, num_cands as usize) else {
+        return -1;
+    };
+    let Some(_r_ks) = validate_slice_range(key_sig_ptr, 7) else {
+        return -1;
+    };
+    let Some(r_res) = validate_slice_range(out_res_ptr as *const wfst::DecodeMeasureResult, 1) else {
+        return -1;
+    };
+    let Some(r_idx) = validate_slice_range(out_indices_ptr as *const u32, out_cap as usize) else {
+        return -1;
+    };
+    let Some(r_acc) = validate_slice_range(out_eff_acc_ptr as *const u8, out_cap as usize) else {
+        return -1;
+    };
+    let Some(r_crt) = validate_slice_range(out_courtesy_ptr as *const u8, out_cap as usize) else {
+        return -1;
+    };
+    if ranges_overlap(r_res, r_idx)
+        || ranges_overlap(r_res, r_acc)
+        || ranges_overlap(r_res, r_crt)
+        || ranges_overlap(r_idx, r_acc)
+        || ranges_overlap(r_idx, r_crt)
+        || ranges_overlap(r_acc, r_crt)
+    {
+        return -2;
+    }
     let cfg = if cfg_ptr.is_null() {
         wfst::WfstConfig::default_omr64m()
     } else {
+        if validate_slice_range(cfg_ptr, 1).is_none() {
+            return -1;
+        }
         *cfg_ptr
     };
-    let slot_offsets = core::slice::from_raw_parts(slot_offsets_ptr, num_slots as usize + 1);
+    let slot_offsets = core::slice::from_raw_parts(slot_offsets_ptr, slot_offsets_len);
     let cands = core::slice::from_raw_parts(cands_ptr, num_cands as usize);
     let key_sig_slice = core::slice::from_raw_parts(key_sig_ptr, 7);
     let mut key_sig = [0u8; 7];
@@ -114,9 +185,27 @@ pub unsafe extern "C" fn omr_bench_gemm_i8(
         return -1;
     }
     let (ms, ns, ks) = (m as usize, n as usize, k as usize);
-    let a = core::slice::from_raw_parts(a_ptr, ms * ks);
-    let b = core::slice::from_raw_parts(b_ptr, ns * ks);
-    let c = core::slice::from_raw_parts_mut(c_ptr, ms * ns);
+    if ks > kernels::MAX_SAFE_I8_GEMM_K {
+        return -2;
+    }
+    let (Some(a_len), Some(b_len), Some(c_len)) =
+        (ms.checked_mul(ks), ns.checked_mul(ks), ms.checked_mul(ns))
+    else {
+        return -1;
+    };
+    let (Some(ra), Some(rb), Some(rc)) = (
+        validate_slice_range(a_ptr, a_len),
+        validate_slice_range(b_ptr, b_len),
+        validate_slice_range(c_ptr as *const i32, c_len),
+    ) else {
+        return -1;
+    };
+    if ranges_overlap(ra, rc) || ranges_overlap(rb, rc) {
+        return -1;
+    }
+    let a = core::slice::from_raw_parts(a_ptr, a_len);
+    let b = core::slice::from_raw_parts(b_ptr, b_len);
+    let c = core::slice::from_raw_parts_mut(c_ptr, c_len);
     for _ in 0..iters {
         kernels::gemm_i8_simd128(ms, ns, ks, a, b, c);
     }
@@ -138,14 +227,64 @@ pub unsafe extern "C" fn omr_bench_dwconv7x7_i8(
         return -1;
     }
     let (hs, ws, cs, hl) = (h as usize, strip_cols as usize, c as usize, halo as usize);
-    let eff_w = ws + 2 * hl;
-    let inp = core::slice::from_raw_parts(in_ptr, hs * eff_w * cs);
-    let w = core::slice::from_raw_parts(w_ptr, 49 * cs);
-    let out = core::slice::from_raw_parts_mut(out_ptr, hs * ws * cs);
+    let Some(two_hl) = hl.checked_mul(2) else { return -1 };
+    let Some(eff_w) = ws.checked_add(two_hl) else { return -1 };
+    let Some(in_hw) = hs.checked_mul(eff_w) else { return -1 };
+    let Some(in_len) = in_hw.checked_mul(cs) else { return -1 };
+    let Some(w_len) = cs.checked_mul(49) else { return -1 };
+    let Some(out_hw) = hs.checked_mul(ws) else { return -1 };
+    let Some(out_len) = out_hw.checked_mul(cs) else { return -1 };
+    let (Some(ri), Some(rw), Some(ro)) = (
+        validate_slice_range(in_ptr, in_len),
+        validate_slice_range(w_ptr, w_len),
+        validate_slice_range(out_ptr as *const i32, out_len),
+    ) else {
+        return -1;
+    };
+    if ranges_overlap(ri, ro) || ranges_overlap(rw, ro) {
+        return -1;
+    }
+    let inp = core::slice::from_raw_parts(in_ptr, in_len);
+    let w = core::slice::from_raw_parts(w_ptr, w_len);
+    let out = core::slice::from_raw_parts_mut(out_ptr, out_len);
     for _ in 0..iters {
         kernels::dwconv7x7_i8_simd128(hs, ws, cs, hl, inp, w, out);
     }
     kernels::checksum_i32(out)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_find_zoom_windows(
+    entropies_ptr: *const f64,
+    num_cols: u32,
+    threshold: f64,
+    inner_core: u32,
+    out_centers_ptr: *mut u32,
+    out_cap: u32,
+) -> i32 {
+    if entropies_ptr.is_null() || out_centers_ptr.is_null() {
+        return -3;
+    }
+    if !threshold.is_finite() {
+        return -1;
+    }
+    let (Some(re), Some(ro)) = (
+        validate_slice_range(entropies_ptr, num_cols as usize),
+        validate_slice_range(out_centers_ptr as *const u32, out_cap as usize),
+    ) else {
+        return -1;
+    };
+    if ranges_overlap(re, ro) {
+        return -2;
+    }
+    let entropies = core::slice::from_raw_parts(entropies_ptr, num_cols as usize);
+    for &h in entropies {
+        if !h.is_finite() {
+            return -1;
+        }
+    }
+    let out_centers = core::slice::from_raw_parts_mut(out_centers_ptr, out_cap as usize);
+    wfst::find_zoom_windows(entropies, threshold, inner_core, out_centers) as i32
 }
 
 #[cfg(test)]

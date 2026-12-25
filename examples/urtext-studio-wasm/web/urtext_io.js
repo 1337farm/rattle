@@ -186,6 +186,29 @@
     return typeof key === 'string' && key.endsWith('m') ? 'minor' : 'major';
   }
 
+  function scoreHasPickup(voices, timeNum, timeDen) {
+    const nominalBeats = (Number(timeNum) || 4) * (4 / (Number(timeDen) || 4));
+    if (!Number.isFinite(nominalBeats) || nominalBeats <= 0 || !Array.isArray(voices) || voices.length === 0) {
+      return false;
+    }
+    let maxBeats = 0;
+    for (const v of voices) {
+      const m0 = (v && v.voice && Array.isArray(v.voice.measures) && Array.isArray(v.voice.measures[0]))
+        ? v.voice.measures[0] : [];
+      if (m0.length === 1 && m0[0] && m0[0].isRest && (m0[0].baseDur === 1 || m0[0].baseDur === '1') && !m0[0].dotCount) {
+        return false; // whole-measure rest is never a pickup
+      }
+      let sum = 0;
+      for (const ev of m0) {
+        if (!ev) continue;
+        const b = Number.isFinite(ev.beats) && ev.beats > 0 ? ev.beats : 0;
+        sum += b;
+      }
+      if (sum > maxBeats) maxBeats = sum;
+    }
+    return maxBeats > 0 && maxBeats < nominalBeats - 1e-6;
+  }
+
   function exportMusicXML(score) {
     const meta = (score && score.meta) || {};
     const voices = getActiveVoices(score || {});
@@ -209,12 +232,15 @@
     });
     out.push('  </part-list>');
 
+    const hasPickup = scoreHasPickup(voices, timeNum, timeDen);
     voices.forEach((v, idx) => {
       out.push(`  <part id="P${idx + 1}">`);
       const clefSpec = resolveClefSpec(meta, v, idx);
       let prevTieOut = false;
       for (let m = 0; m < measureCount; m++) {
-        out.push(`    <measure number="${m + 1}">`);
+        const mNum = hasPickup ? m : (m + 1);
+        const impAttr = (hasPickup && m === 0) ? ' implicit="yes"' : '';
+        out.push(`    <measure number="${mNum}"${impAttr}>`);
         if (m === 0) {
           out.push('      <attributes>');
           out.push(`        <divisions>${divisions}</divisions>`);
@@ -305,16 +331,21 @@
     out.push('      </staffGrp>');
     out.push('    </scoreDef>');
     out.push('    <section>');
+    const hasPickup = scoreHasPickup(voices, timeNum, timeDen);
     const prevTieByVoice = voices.map(() => false);
     for (let m = 0; m < measureCount; m++) {
-      out.push(`      <measure n="${m + 1}">`);
+      const mNum = hasPickup ? m : (m + 1);
+      out.push(`      <measure n="${mNum}">`);
       const measureDynams = [];
       voices.forEach((v, idx) => {
         out.push(`        <staff n="${idx + 1}"><layer n="1">`);
         const evs = v.voice.measures[m] || [];
         let mBeatPos = 0;
         for (const ev of evs) {
-          if (ev.isSpacer) continue;
+          if (ev.isSpacer) {
+            mBeatPos += (Number.isFinite(ev.beats) && ev.beats > 0 ? ev.beats : 1);
+            continue;
+          }
           const dyn = normalizeDynamic(ev.dynamic);
           if (dyn) {
             const tstamp = quarterBeatToMeiTstamp(mBeatPos, timeDen);
@@ -396,8 +427,9 @@
     t0.push(0x00, 0xFF, 0x2F, 0x00);
     tracks.push(t0);
 
+    const GM_MELODIC_CHANNELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15];
     voices.forEach((v, chIdx) => {
-      const ch = chIdx % 16;
+      const ch = GM_MELODIC_CHANNELS[chIdx % GM_MELODIC_CHANNELS.length];
       const evList = [];
       const flat = [];
       for (const m of v.voice.measures) {
@@ -1447,6 +1479,7 @@
           continue;
         }
         if (body[i + 1] === '!') {
+          prependTagToLastEvent('@!');
           i += 2;
           continue;
         }
@@ -1471,8 +1504,9 @@
           let lineEnd = i;
           while (lineEnd < n && body[lineEnd] !== '\n' && body[lineEnd] !== '}') lineEnd++;
           const directive = body.slice(i, lineEnd);
-          if (cmd === 'override' && /NoteHead\s*\.\s*style\s*=\s*#'([a-zA-Z-]+)/.test(directive)) {
-            const st = RegExp.$1.toLowerCase();
+          const nhMatch = cmd === 'override' ? /NoteHead\s*\.\s*style\s*=\s*#'([a-zA-Z-]+)/.exec(directive) : null;
+          if (nhMatch) {
+            const st = nhMatch[1].toLowerCase();
             if (st === 'harmonic' || st === 'diamond' || st === 'harmonic-mixed') noteHeadStyle = 'diamond';
             else if (st === 'mensural' || st === 'neomensural' || st === 'square') noteHeadStyle = 'sq';
             else noteHeadStyle = null;
@@ -1526,7 +1560,7 @@
                 let expanded = '';
                 if (repKind === 'percent' && !inner.includes('|')) {
                   expanded = inner;
-                  for (let c = 1; c < repN; c++) expanded += ' | \\urtextMrep ';
+                  for (let c = 1; c < repN; c++) expanded += ' | \\__urtextInternalMrep__ ';
                 } else {
                   const copies = (repKind === 'percent' || repKind === 'unfold') ? repN : 1;
                   for (let c = 0; c < copies; c++) expanded += (c > 0 ? ' | ' : '') + inner;
@@ -1539,7 +1573,7 @@
               }
             }
           }
-        } else if (cmd === 'urtextMrep') {
+        } else if (cmd === '__urtextInternalMrep__' && repExpansions > 0) {
           bars[bars.length - 1].push('@mrep');
           bars[bars.length - 1].push('r:1');
         } else if (cmd === 'bar' || cmd === 'mark' || cmd === 'ottava' || cmd === 'tag' || cmd === 'version') {
@@ -1573,7 +1607,12 @@
             if (i < n) i++;
           }
         } else if (cmd === 'breve' || cmd === 'longa') {
-          // ignored standalone
+          const curBar = bars[bars.length - 1];
+          let idx = curBar.length - 1;
+          while (idx >= 0 && (curBar[idx] === ')' || curBar[idx] === '(' || curBar[idx].startsWith('@'))) idx--;
+          if (idx >= 0 && /:(\d+)(\.+)?/.test(curBar[idx])) {
+            curBar[idx] = curBar[idx].replace(/:(\d+)/, ':0');
+          }
         }
         continue;
       }

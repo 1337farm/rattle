@@ -6,7 +6,7 @@
     "beam": 8,
     "tau_nats": 2.4,
     "anacrusis_exempt": true,
-    "voice_swap_penalty": 0.65,
+    "voice_swap_penalty": 1.25,
     "meter_mismatch_penalty": 6.0,
     "zoom_crop_radius": 16,
     "zoom_inner_core": 12

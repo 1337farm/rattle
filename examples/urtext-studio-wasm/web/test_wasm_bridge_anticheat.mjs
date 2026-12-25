@@ -108,3 +108,42 @@ test("5. holly_and_ivy Staff 4 defaults to Viola / Alto clef (with Bassoon + Bas
 });
 
 console.log(`ALL ${passed} WEB WASM BRIDGE & ARCHITECTURE ANTI-CHEAT TESTS PASSED`);
+
+// 6. Wave 2: Reject duplicate slot IDs and unbacked ALIAS slots
+{
+  function mkRsab(slots) {
+    const buf = new ArrayBuffer(8 + slots.length * 16);
+    const dv = new DataView(buf);
+    dv.setUint8(0, 0x52); dv.setUint8(1, 0x53); dv.setUint8(2, 0x41); dv.setUint8(3, 0x42);
+    dv.setUint16(4, 1, true);
+    dv.setUint16(6, slots.length, true);
+    slots.forEach((s, i) => {
+      const o = 8 + i * 16;
+      dv.setUint32(o, s.id, true);
+      dv.setUint32(o + 4, s.off, true);
+      dv.setUint32(o + 8, s.len, true);
+      dv.setUint8(o + 12, s.typeCode);
+      dv.setUint8(o + 13, s.flags);
+      dv.setUint16(o + 14, 0, true);
+    });
+    return buf;
+  }
+  const dupId = mkRsab([
+    { id: 0, off: 0, len: 16, typeCode: 2, flags: 0 },
+    { id: 0, off: 64, len: 16, typeCode: 2, flags: 0 },
+  ]);
+  assert.equal(decodeSabDescriptor(dupId), null, 'duplicate slot ID must be rejected');
+
+  const unbackedAlias = mkRsab([
+    { id: 0, off: 0, len: 16, typeCode: 2, flags: 0 },
+    { id: 1, off: 256, len: 16, typeCode: 2, flags: 1 }, // ALIAS outside any backing slot
+  ]);
+  assert.equal(decodeSabDescriptor(unbackedAlias), null, 'unbacked ALIAS slot must be rejected');
+
+  const backedAlias = mkRsab([
+    { id: 0, off: 0, len: 16, typeCode: 2, flags: 0 },
+    { id: 1, off: 0, len: 16, typeCode: 3, flags: 1 }, // ALIAS inside slot 0
+  ]);
+  assert.notEqual(decodeSabDescriptor(backedAlias), null, 'properly backed ALIAS slot must be accepted');
+  console.log('  [PASS] 6. Wave 2 duplicate-ID & ALIAS-containment validation verified');
+}

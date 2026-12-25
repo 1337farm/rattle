@@ -8,8 +8,21 @@
 //! = 8 live `v128` registers, avoiding the 16-XMM spill cliff seen with `4x4`
 //! blocking which dropped from 8.02 -> 4.93 GMAC/s in Node v18 TurboFan).
 
+/// Maximum K guaranteeing zero signed i32 accumulator wraparound even for
+/// worst-case `(-128) * (-128) = 16384`: `131_071 * 16_384 = 2_147_467_264 < i32::MAX`.
+/// Cross-checked in `examples/specs/src/OmrMemory.antt::i8_mac_i32_no_overflow`.
+pub const MAX_SAFE_I8_GEMM_K: usize = 131_071;
+
 /// Scalar reference INT8 GEMM: `C[M, N] (i32) = A[M, K] (i8) * B[N, K]^T (i8)`.
 pub fn gemm_i8_scalar(m: usize, n: usize, k: usize, a: &[i8], b: &[i8], c: &mut [i32]) {
+    assert!(k <= MAX_SAFE_I8_GEMM_K, "gemm_i8 K exceeds i32 non-overflow bound");
+    if m == 0 || n == 0 || k == 0 {
+        for v in c.iter_mut().take(m.saturating_mul(n)) {
+            *v = 0;
+        }
+        return;
+    }
+    assert!(a.len() >= m * k && b.len() >= n * k && c.len() >= m * n);
     for row in 0..m {
         let a_row = &a[row * k..(row + 1) * k];
         for col in 0..n {
@@ -67,6 +80,14 @@ fn hsum_i32x4(v: core::arch::wasm32::v128) -> i32 {
 #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
 pub fn gemm_i8_simd128(m: usize, n: usize, k: usize, a: &[i8], b: &[i8], c: &mut [i32]) {
     use core::arch::wasm32::*;
+    assert!(k <= MAX_SAFE_I8_GEMM_K, "gemm_i8 K exceeds i32 non-overflow bound");
+    if m == 0 || n == 0 || k == 0 {
+        for v in c.iter_mut().take(m.saturating_mul(n)) {
+            *v = 0;
+        }
+        return;
+    }
+    assert!(a.len() >= m * k && b.len() >= n * k && c.len() >= m * n);
     if k % 16 != 0 {
         gemm_i8_scalar(m, n, k, a, b, c);
         return;
@@ -195,6 +216,7 @@ pub fn dwconv7x7_i8_simd128(
         return;
     }
     let eff_w = strip_cols + 2 * halo;
+    assert!(input.len() >= h * eff_w * c && weights.len() >= 49 * c && output.len() >= h * strip_cols * c);
     let in_ptr = input.as_ptr();
     let w_ptr = weights.as_ptr();
     let out_ptr = output.as_mut_ptr();

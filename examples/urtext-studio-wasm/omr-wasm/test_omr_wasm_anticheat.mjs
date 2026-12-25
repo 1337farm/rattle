@@ -299,6 +299,49 @@ async function main() {
     }
   }
 
+  // Wave 2 ABI overflow, alignment, overlap, NaN & zoom parity anti-cheat
+{
+  assert.equal(ex.omr_recommend_strip_cols(1400), 0, 'num_staves=1400 must not wrap u32');
+  assert.equal(ex.omr_recommend_strip_cols(0xFFFFFFFF), 0, 'num_staves=u32::MAX must return 0');
+  assert.equal(ex.omr_convnext_strip_arena_bytes(1400, 128, 3, 1) >>> 0, 0xFFFFFFFF, 'overflow must saturate to u32::MAX');
+
+  // GEMM overflow & K > 131071 guard
+  assert.equal(ex.omr_bench_gemm_i8(0x10000, 1, 0x10000, 64, 128, 256, 1), -1n, 'm*k u32 overflow must return -1');
+  assert.equal(ex.omr_bench_gemm_i8(1, 1, 131072, 64, 128, 256, 1), -2n, 'k > 131071 must return -2');
+
+  // DWConv7x7 eff_w overflow guard
+  assert.equal(ex.omr_bench_dwconv7x7_i8(1, 0x80000000, 16, 0x40000000, 64, 128, 256, 1), -1n, 'eff_w overflow must return -1');
+
+  // WFST num_slots = u32::MAX & unaligned out_res_ptr & overlapping outputs
+  const base = 4096;
+  assert.equal(
+    ex.omr_wfst_decode_measure(base, 0xFFFFFFFF, base + 64, 1, 0, 1, 0, 4, 4, base + 128, 0, base + 256, base + 384, base + 512, base + 640, 4),
+    -1, 'num_slots=u32::MAX must return -1'
+  );
+  assert.equal(
+    ex.omr_wfst_decode_measure(base, 1, base + 64, 1, 0, 1, 0, 4, 4, base + 128, 0, base + 257, base + 384, base + 512, base + 640, 4),
+    -1, 'unaligned out_res_ptr must return -1'
+  );
+  assert.equal(
+    ex.omr_wfst_decode_measure(base, 1, base + 64, 1, 0, 1, 0, 4, 4, base + 128, 0, base + 256, base + 384, base + 384, base + 640, 4),
+    -2, 'overlapping out_indices/out_eff_acc must return -2'
+  );
+
+  // omr_find_zoom_windows interior run [10..20] => midpoint 15, and NaN rejection => -1
+  const entOff = 8192;
+  const outOff = 16384;
+  const ent = new Float64Array(mem.buffer, entOff, 25);
+  ent.fill(0.1);
+  for (let i = 10; i <= 20; i++) ent[i] = 2.0;
+  const nWin = ex.omr_find_zoom_windows(entOff, 25, 1.65, 12, outOff, 16);
+  assert.equal(nWin, 1);
+  const centers = new Uint32Array(mem.buffer, outOff, 1);
+  assert.equal(centers[0], 15, 'interior high-entropy run [10..20] must emit midpoint 15');
+  ent[5] = Number.NaN;
+  assert.equal(ex.omr_find_zoom_windows(entOff, 25, 1.65, 12, outOff, 16), -1, 'NaN entropy must return -1');
+  console.log('  [PASS] Wave 2 ABI overflow, alignment, overlap, NaN & zoom parity verified');
+}
+
   console.log("OMR-WASM ANTI-CHEAT: ALL PASSED (0 imports, ABI guards, 50-measure fuzz, odd-tile GEMM/DWCONV linearity, element-wise -128/OOB guard bands, rAF=0)");
 }
 

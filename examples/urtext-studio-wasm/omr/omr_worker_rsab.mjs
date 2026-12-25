@@ -112,6 +112,11 @@ export function validateOmrCanaries(views) {
 export function publishOmrCommit(views, nextGen, utf8Bytes = null) {
   const cu = views.ctrlU32;
   const g = nextGen >>> 0;
+  // Seqlock-style write-window guard: invalidate canary BEFORE mutating utf8Scratch / len
+  // so a concurrent reader can never pass validateOmrCanaries() against the prior gen
+  // while observing torn UTF-8 payload bytes.
+  const prevGen = Atomics.load(cu, OMR_CTRL_GEN) >>> 0;
+  Atomics.store(cu, OMR_CTRL_CANARY_GEN, (~(prevGen ^ OMR_RSAB_CANARY_XOR)) >>> 0);
   if (utf8Bytes !== null) {
     const n = Math.min(utf8Bytes.length, OMR_UTF8_MAX_BYTES);
     views.utf8Scratch.set(utf8Bytes.subarray(0, n), 0);

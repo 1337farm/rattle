@@ -250,4 +250,21 @@ test("static_zero_raf_and_zero_math_random", () => {
   assert.ok(!/\bdocument\.|window\./.test(stripped));
 });
 
+// 8. Wave 2: publishOmrCommit must invalidate canary BEFORE mutating utf8Scratch
+test("publish_commit_invalidates_canary_before_utf8_write", () => {
+  const sab = new SharedArrayBuffer(OMR_RSAB_MIN_BYTES);
+  const views = createOmrSabViews(sab).getViews();
+  initOmrCtrl(views);
+  assert.equal(validateOmrCanaries(views), true);
+  let sawInvalidCanaryDuringWrite = false;
+  const origSet = views.utf8Scratch.set.bind(views.utf8Scratch);
+  views.utf8Scratch.set = (arr, off) => {
+    sawInvalidCanaryDuringWrite = !validateOmrCanaries(views);
+    return origSet(arr, off);
+  };
+  publishOmrCommit(views, 8, new TextEncoder().encode("V1: C4:4 ||"));
+  assert.equal(sawInvalidCanaryDuringWrite, true, "canary must be invalidated BEFORE utf8Scratch write");
+  assert.equal(validateOmrCanaries(views), true, "canary must be valid AFTER publishOmrCommit");
+});
+
 console.log(`OMR RSAB ANTI-CHEAT: ${passed}/${passed} passed`);

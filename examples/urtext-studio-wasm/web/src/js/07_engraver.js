@@ -348,6 +348,20 @@
       let activeTimeNum = score.meta.timeNum;
       let activeTimeDen = score.meta.timeDen;
 
+      const scoreHasPickup0 = (() => {
+        const nom = (score.meta.timeNum || 4) * (4 / (score.meta.timeDen || 4));
+        const vList = [score.v1, score.v1b, score.v2, score.v2b, score.v3, score.v4].filter(Boolean);
+        if (!Number.isFinite(nom) || nom <= 0 || !vList.length) return false;
+        let maxB = 0;
+        for (const v of vList) {
+          const evs0 = (v && v.measures && v.measures[0]) || [];
+          if (evs0.length === 1 && evs0[0] && evs0[0].isRest && evs0[0].baseDur === 1 && !evs0[0].dotCount) return false;
+          let s = 0;
+          for (const ev of evs0) s += (ev && Number.isFinite(ev.beats) && ev.beats > 0 ? ev.beats : 0);
+          if (s > maxB) maxB = s;
+        }
+        return maxB > 0 && maxB < nom - 1e-6;
+      })();
       for (let mIdx = 0; mIdx < score.measureCount; mIdx++) {
         const mV1 = score.v1.measures[mIdx] || [];
         const mV1b = score.v1b ? (score.v1b.measures[mIdx] || []) : [];
@@ -1768,7 +1782,7 @@
                   'data-beat': ev.beat.toFixed(3),
                   'data-midi': ev.pitches.map(p => p.midi).join(','),
                   'data-names': ev.pitches.map(p => p.spelledName).join(' + '),
-                  'data-measure': m.mIdx + 1,
+                  'data-measure': scoreHasPickup0 ? m.mIdx : (m.mIdx + 1),
                   'data-staff': String(staffIdx),
                   'data-voice': hitVoiceId,
                   'data-voice-note-idx': String(ev.voiceNoteIdx != null ? ev.voiceNoteIdx : '')

@@ -34,7 +34,7 @@
   }
 
   function midiToFreq(midi) {
-    return 440 * Math.pow(2, (midi - 69) / 12);
+    return Number.isFinite(midi) ? 440 * Math.pow(2, (midi - 69) / 12) : 440;
   }
 
   // Deterministic PRNG (Mulberry32) so waveguide/reed excitation is 100% reproducible
