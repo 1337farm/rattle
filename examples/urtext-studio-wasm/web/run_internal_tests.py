@@ -338,11 +338,32 @@ JS_TEST_RUNNER = r"""
     const s = A.parseScoreDSL('title: Orch\ntime: 4/4\nkey: G\nclef: treble\nV1:\n@trans:Bb @henh:Db=C# @div G4:2 @unis B4:2 ||');
     return s.errors.length === 0 && s.v1.measures[0].length === 2;
   });
+  test('parser', 'parses_stacked_articulations_and_aliases', () => {
+    const s = A.parseScoreDSL('title: Stack\ntime: 4/4\nkey: C\nclef: treble\nV1:\nC4:4!stac!acc!ferm D4:4!stacc!accent!trill E4:2~ E4:2 ||');
+    const m0 = s.v1.measures[0];
+    const ok1 = m0[0].articulation === 'stac' && Array.isArray(m0[0].articulations) && m0[0].articulations.join(',') === 'stac,acc,ferm';
+    const ok2 = m0[1].articulation === 'stac' && Array.isArray(m0[1].articulations) && m0[1].articulations.join(',') === 'stac,acc,tr';
+    return s.errors.length === 0 && ok1 && ok2;
+  });
   test('midi_wasm', 'multi_staff_grand_piano_realizes_both_staves_cleanly', () => {
     const s = A.parseScoreDSL('title: Piano\ntime: 4/4\nkey: C\nclefs: treble,bass\nV1:\nC5:4 E5:4 G5:4 E5:4 | F5:4 D5:4 C5:2 ||\nV2:\nC3:2 G3:2 | F3:4 G3:4 C3:2 ||');
     const r1 = A.realizeVoiceWithRattleWasm(s.v1, 0, null).realized;
     const r2 = A.realizeVoiceWithRattleWasm(s.v2, 1, null).realized;
     return s.errors.length === 0 && r1.length === 7 && r2.length === 5;
+  });
+  test('svg_backend', 'stacked_articulations_render_distinct_y_coordinates', () => {
+    const s = A.parseScoreDSL('title: StackSVG\ntime: 4/4\nkey: C\nclef: treble\nV1:\nC4:4!stac!acc!ten!ferm E4:4 G4:2 ||');
+    A.engraver.engrave(s, { viewportWidth: 920 });
+    const root = document.getElementById('pages-container');
+    const nodes = Array.from(root.querySelectorAll('[data-articulation][data-art-y]'));
+    const byType = Object.fromEntries(nodes.map(n => [n.getAttribute('data-articulation'), parseFloat(n.getAttribute('data-art-y'))]));
+    const need = ['stac', 'acc', 'ten', 'ferm'];
+    if (!need.every(k => Number.isFinite(byType[k]))) return false;
+    const ys = need.map(k => byType[k]).sort((a, b) => a - b);
+    for (let i = 1; i < ys.length; i++) {
+      if (ys[i] - ys[i - 1] < 0.45) return false;
+    }
+    return s.errors.length === 0 && (A.engraver.diagnostics || []).length === 0;
   });
   test('svg_backend', 'wave28_29_directives_emit_zero_diagnostics_and_finite_svg', () => {
     const s = A.parseScoreDSL('title: W2829\ntime: 4/4\nkey: C\nclef: treble\nV1:\n@box:free @tbr:5s @div @trans:F @henh:Db=C# C4:4 E4:4 @boxend @tbr:end @unis @vturn G4:2 ||');

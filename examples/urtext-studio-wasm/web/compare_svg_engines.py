@@ -81,7 +81,8 @@ def strip_comment_lines(dsl_text: str) -> str:
 
 def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str | None, out_json: str, verovio_svg_dir: str | None = None, musescore_svg_dir: str | None = None) -> int:
     manifest_path = os.path.join(dual_suite_dir, "manifest.json")
-    manifest = json.loads(open(manifest_path, encoding="utf-8").read())
+    with open(manifest_path, encoding="utf-8") as f:
+        manifest = json.load(f)
     cases = manifest["cases"]
 
     if export_urtext_dir:
@@ -327,7 +328,8 @@ def run_comparison(dual_suite_dir: str, lp_svg_dir: str, export_urtext_dir: str 
         "musescore_missing": len(cases) - compared_with_ms,
         "cases": results,
     }
-    open(out_json, "w", encoding="utf-8").write(json.dumps(report, indent=2) + "\n")
+    with open(out_json, "w", encoding="utf-8") as f:
+        f.write(json.dumps(report, indent=2) + "\n")
     print(f"Urtext SVG render: {report['urtext_rendered']}/{report['total_cases']} (errors={errors})")
     print(f"LilyPond SVG diff: {compared_with_lp}/{report['total_cases']} compared ({report['lilypond_missing']} not present locally)")
     print(f"Verovio SVG diff:  {compared_with_vrv}/{report['total_cases']} compared ({report['verovio_missing']} not present locally)")

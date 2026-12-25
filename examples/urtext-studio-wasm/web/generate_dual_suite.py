@@ -1480,7 +1480,8 @@ def main():
         })
 
     manifest_path = os.path.join(args.out, "manifest.json")
-    open(manifest_path, "w", encoding="utf-8").write(json.dumps(manifest, indent=2) + "\n")
+    with open(manifest_path, "w", encoding="utf-8") as f:
+        f.write(json.dumps(manifest, indent=2) + "\n")
 
     print(f"Generated {len(CANONICAL_CASES)} 4-engine cases (Urtext + LilyPond v2.26 + MusicXML 4.0 + MEI 5.0) in {args.out}")
     if args.verify:

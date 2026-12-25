@@ -2546,6 +2546,55 @@ fn test_wave129_zero_alloc_render_and_match_err_precision() {
         &mut rep,
     );
     assert_eq!(rep.summary.rust_alloc_in_loops, 0);
+
+    // Multi-line .map_err cold closure must not trigger RUST_ALLOC_IN_LOOP, while hot format! must
+    let mut rep_ml = BuildOpReport::default();
+    analyze_rust_build_op(
+        "fn g(xs: &[&str]) -> Result<Vec<u8>, String> {
+\
+           let mut out = Vec::new();
+\
+           for x in xs {
+\
+             let b = std::fs::read(x).map_err(|e| {
+\
+               format!(\"read {x}: {e}\")
+\
+             })?;
+\
+             out.extend_from_slice(&b);
+\
+           }
+\
+           Ok(out)
+\
+         }
+",
+        "multiline_map_err.rs",
+        &mut rep_ml,
+    );
+    assert_eq!(rep_ml.summary.rust_alloc_in_loops, 0);
+
+    let mut rep_hot = BuildOpReport::default();
+    analyze_rust_build_op(
+        "fn h(xs: &[&str]) -> Vec<String> {
+\
+           let mut out = Vec::new();
+\
+           for x in xs {
+\
+             out.push(format!(\"item:{x}\"));
+\
+           }
+\
+           out
+\
+         }
+",
+        "hot_format.rs",
+        &mut rep_hot,
+    );
+    assert_eq!(rep_hot.summary.rust_alloc_in_loops, 1);
 }
 
 #[test]
@@ -4135,6 +4184,20 @@ fn test_fix_plan_multi_language_html_js_css_shader_and_safe_auto_defer() {
     assert!(rules.contains(&"js_canvas_gpu_alloc_in_loop"));
     assert!(rules.contains(&"js_raf_loop"));
 
+    // 2b. DocumentFragment-batched nested loops suppress createElement but still flag innerHTML
+    let mut pad = String::new();
+    for k in 0..30 {
+        pad.push_str(&format!("  const _x{k} = {k};\n"));
+    }
+    let frag_js = format!(
+        "function build(items) {{\n  const frag = document.createDocumentFragment();\n  for (const it of items) {{\n{pad}    if (it.ok) {{\n      const d = document.createElement('div');\n      frag.appendChild(d);\n    }}\n    el.innerHTML = it.html;\n  }}\n  root.appendChild(frag);\n}}\n"
+    );
+    let mut frag_loops = Vec::new();
+    let mut frag_edits = Vec::new();
+    scan_js_fix_plan_source(&frag_js, "frag.js", &mut frag_loops, &mut frag_edits);
+    let frag_rules: Vec<&str> = frag_edits.iter().map(|e| e.rule).collect();
+    assert_eq!(frag_rules.iter().filter(|&&r| r == "js_dom_alloc_in_loop").count(), 1, "innerHTML must still flag while DocumentFragment createElement is suppressed: {frag_edits:?}");
+
     // 3. CSS waterfall + layout animation
     let css = "@import url('a.css');\n.box {\n  transition: width 200ms ease;\n}\n";
     let mut css_edits = Vec::new();
@@ -4370,6 +4433,32 @@ fn test_build_op_js_reflow_and_inner_html_write_parity() {
     analyze_js_build_op(js_thrash, "thrash.js", &mut rep2);
     assert_eq!(rep2.summary.js_reflow_in_loops, 1);
     assert_eq!(rep2.summary.js_dom_alloc_in_loops, 1);
+
+    let mut rep_frag = BuildOpReport::default();
+    let js_frag = concat!(
+        "function build(items) {
+",
+        "  const frag = document.createDocumentFragment();
+",
+        "  for (let i = 0; i < items.length; i++) {
+",
+        "    if (items[i]) {
+",
+        "      const d = document.createElement('div');
+",
+        "      frag.appendChild(d);
+",
+        "    }
+",
+        "  }
+",
+        "  root.appendChild(frag);
+",
+        "}
+",
+    );
+    analyze_js_build_op(js_frag, "frag.js", &mut rep_frag);
+    assert_eq!(rep_frag.summary.js_dom_alloc_in_loops, 0);
 }
 
 #[test]

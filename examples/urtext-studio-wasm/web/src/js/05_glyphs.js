@@ -379,48 +379,48 @@
     // 11. Articulations in `sp`
     articulation(g, type, x, y, ink, boost = 1.0) {
       if (type === 'stac') {
-        el('circle', { cx: x, cy: y, r: 0.19 * boost, fill: ink }, g);
+        el('circle', { cx: x, cy: y, r: 0.19 * boost, fill: ink, 'data-articulation': type, 'data-art-y': f3(y) }, g);
       } else if (type === 'ten') {
-        el('line', { x1: x - 0.40, y1: y, x2: x + 0.40, y2: y, stroke: ink, 'stroke-width': 0.20 * boost, 'stroke-linecap': 'round' }, g);
+        el('line', { x1: x - 0.40, y1: y, x2: x + 0.40, y2: y, stroke: ink, 'stroke-width': 0.20 * boost, 'stroke-linecap': 'round', 'data-articulation': type, 'data-art-y': f3(y) }, g);
       } else if (type === 'acc') {
         const d = `M ${f3(x - 0.52)} ${f3(y - 0.30)} L ${f3(x + 0.52)} ${f3(y)} L ${f3(x - 0.52)} ${f3(y + 0.30)}`;
-        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.145 * boost, 'stroke-linejoin': 'miter' }, g);
+        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.145 * boost, 'stroke-linejoin': 'miter', 'data-articulation': type, 'data-art-y': f3(y) }, g);
       } else if (type === 'marc') {
         const d = `M ${f3(x - 0.36)} ${f3(y + 0.34)} L ${f3(x)} ${f3(y - 0.42)} L ${f3(x + 0.36)} ${f3(y + 0.34)}`;
-        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.16 * boost, 'stroke-linejoin': 'miter' }, g);
+        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.16 * boost, 'stroke-linejoin': 'miter', 'data-articulation': type, 'data-art-y': f3(y) }, g);
       } else if (type === 'port') {
-        el('line', { x1: x - 0.48, y1: y - 0.20, x2: x + 0.48, y2: y - 0.20, stroke: ink, 'stroke-width': 0.15 * boost }, g);
+        el('line', { x1: x - 0.48, y1: y - 0.20, x2: x + 0.48, y2: y - 0.20, stroke: ink, 'stroke-width': 0.15 * boost, 'data-articulation': type, 'data-art-y': f3(y) }, g);
         el('circle', { cx: x, cy: y + 0.22, r: 0.17 * boost, fill: ink }, g);
       } else if (type === 'ferm') {
         const d = `M ${f3(x - 0.90)} ${f3(y + 0.18)} C ${f3(x - 0.76)} ${f3(y - 0.90)}, ${f3(x + 0.76)} ${f3(y - 0.90)}, ${f3(x + 0.90)} ${f3(y + 0.18)}
                    C ${f3(x + 0.66)} ${f3(y - 0.52)}, ${f3(x - 0.66)} ${f3(y - 0.52)}, ${f3(x - 0.90)} ${f3(y + 0.18)} Z`;
-        el('path', { d, fill: ink, 'fill-rule': 'nonzero' }, g);
+        el('path', { d, fill: ink, 'fill-rule': 'nonzero', 'data-articulation': type, 'data-art-y': f3(y) }, g);
         el('circle', { cx: x, cy: y - 0.10, r: 0.165, fill: ink }, g);
       } else if (type === 'sferm') {
         const d = `M ${f3(x - 0.78)} ${f3(y + 0.18)} L ${f3(x)} ${f3(y - 0.78)} L ${f3(x + 0.78)} ${f3(y + 0.18)}`;
-        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.18 * boost, 'stroke-linejoin': 'miter', 'stroke-linecap': 'round', 'data-articulation': 'sferm' }, g);
+        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.18 * boost, 'stroke-linejoin': 'miter', 'stroke-linecap': 'round', 'data-articulation': 'sferm', 'data-art-y': f3(y) }, g);
         el('circle', { cx: x, cy: y - 0.10, r: 0.15, fill: ink }, g);
       } else if (type === 'lferm') {
         const d = `M ${f3(x - 0.85)} ${f3(y + 0.18)} L ${f3(x - 0.85)} ${f3(y - 0.62)} L ${f3(x + 0.85)} ${f3(y - 0.62)} L ${f3(x + 0.85)} ${f3(y + 0.18)}`;
-        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.18 * boost, 'stroke-linejoin': 'miter', 'stroke-linecap': 'square', 'data-articulation': 'lferm' }, g);
+        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.18 * boost, 'stroke-linejoin': 'miter', 'stroke-linecap': 'square', 'data-articulation': 'lferm', 'data-art-y': f3(y) }, g);
         el('circle', { cx: x, cy: y - 0.12, r: 0.16, fill: ink }, g);
       } else if (type === 'snap') {
-        el('circle', { cx: x, cy: y, r: 0.36, fill: 'none', stroke: ink, 'stroke-width': 0.14 * boost, 'data-articulation': 'snap' }, g);
+        el('circle', { cx: x, cy: y, r: 0.36, fill: 'none', stroke: ink, 'stroke-width': 0.14 * boost, 'data-articulation': 'snap', 'data-art-y': f3(y) }, g);
         el('line', { x1: x, y1: y - 0.04, x2: x, y2: y - 0.62, stroke: ink, 'stroke-width': 0.14 * boost, 'stroke-linecap': 'round' }, g);
       } else if (type === 'tr') {
         el('text', {
           x: f3(x), y: f3(y + 0.30), 'text-anchor': 'middle',
           'font-family': 'Georgia, "Times New Roman", serif',
-          'font-style': 'italic', 'font-weight': '700', 'font-size': 1.38, fill: ink
+          'font-style': 'italic', 'font-weight': '700', 'font-size': 1.38, fill: ink, 'data-articulation': type, 'data-art-y': f3(y)
         }, g).textContent = 'tr';
       } else if (type === 'mord') {
         const d = `M ${f3(x - 0.66)} ${f3(y + 0.18)} L ${f3(x - 0.33)} ${f3(y - 0.28)} L ${f3(x)} ${f3(y + 0.18)} L ${f3(x + 0.33)} ${f3(y - 0.28)} L ${f3(x + 0.66)} ${f3(y + 0.18)}`;
-        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.16 * boost, 'stroke-linejoin': 'miter', 'stroke-linecap': 'round' }, g);
+        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.16 * boost, 'stroke-linejoin': 'miter', 'stroke-linecap': 'round', 'data-articulation': type, 'data-art-y': f3(y) }, g);
         el('line', { x1: f3(x), y1: f3(y - 0.48), x2: f3(x), y2: f3(y + 0.44), stroke: ink, 'stroke-width': 0.11 * boost }, g);
       } else if (type === 'turn') {
         const d = `M ${f3(x - 0.55)} ${f3(y + 0.20)} C ${f3(x - 0.55)} ${f3(y - 0.42)}, ${f3(x - 0.10)} ${f3(y - 0.38)}, ${f3(x)} ${f3(y)}
                    C ${f3(x + 0.10)} ${f3(y + 0.38)}, ${f3(x + 0.55)} ${f3(y + 0.42)}, ${f3(x + 0.55)} ${f3(y - 0.20)}`;
-        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.16 * boost, 'stroke-linecap': 'round' }, g);
+        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.16 * boost, 'stroke-linecap': 'round', 'data-articulation': type, 'data-art-y': f3(y) }, g);
       }
     }
   };

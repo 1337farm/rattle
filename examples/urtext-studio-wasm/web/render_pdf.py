@@ -386,7 +386,8 @@ def main() -> int:
     ap.add_argument("--page-numbers", action="store_true", help="Include footer page numbers")
     args = ap.parse_args()
 
-    dsl_text = open(args.dsl_file, encoding="utf-8").read()
+    with open(args.dsl_file, encoding="utf-8") as f:
+        dsl_text = f.read()
     pdf_bytes = render_dsl_to_pdf(
         dsl_text,
         args.out,

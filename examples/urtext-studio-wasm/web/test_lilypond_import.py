@@ -133,6 +133,12 @@ const regChecks = {
   tuplet_3_2: UrtextIO.importLilyPondDetailed("\\score { { \\tuplet 3/2 { c'8 d'8 e'8 } f'4 } }").dsl.includes('@tup:3:2 C4:8 D4:8 E4:8 @tup:end F4:4'),
   times_2_3: UrtextIO.importLilyPondDetailed("\\score { { \\times 2/3 { g'8 a'8 b'8 } c''4 } }").dsl.includes('@tup:3:2 G4:8 A4:8 B4:8 @tup:end C5:4'),
   long_articulations: UrtextIO.importLilyPondDetailed("\\score { { c'4\\staccato d'4\\tenuto e'4\\marcato f'4\\fermata } }").dsl.includes('C4:4!stac D4:4!ten E4:4!marc F4:4!ferm'),
+  stacked_articulations_with_tie: UrtextIO.importLilyPondDetailed("\\score { { e'4-.->\\fermata~ e'4 } }").dsl.includes('E4:4!stac!acc!ferm~ E4:4'),
+  deep_nested_tuplets_iterative: (() => {
+    const deep = "\\tuplet 3/2 { ".repeat(20) + "c'8" + " }".repeat(20);
+    const r = UrtextIO.importLilyPondDetailed(`\\score { { ${deep} } }`);
+    return r.noteCount === 1 && r.dsl.includes('C4:8');
+  })(),
   empty_fallback: (() => {
     const r = UrtextIO.importLilyPondDetailed("% just a comment\n\\version \"2.26.0\"\n");
     return r.dsl.includes('V1:') && r.dsl.includes('r:1') && r.warnings.length > 0;

@@ -330,23 +330,35 @@
       const twoPiInvSr = (2 * Math.PI) * invSr;
       const rosinEnd = rosinLen;
       const invRosinTau = 1 / (rosinLen * 0.38);
+      const rosinDecay = Math.exp(-invRosinTau);
+      const rosinScale = 0.6 + 0.4 * bright;
+      const rosinSustain = 0.012 * rosinScale;
+      let rosinEnv = 0.13 * rosinScale;
+      const satGain = 0.95 + 0.55 * vel;
+      const invScoopDecay = 1 / scoopDecay;
+      const scoopDecayMul = Math.exp(-invScoopDecay);
+      let scoopEnv = scoopCents * (Math.LN2 / 1200);
 
       let phase = rng(); // avoid identical phase locking across overlapping notes
       let vibPhase = rng() * Math.PI * 2;
       let lpRosin = 0;
       let lpOut = 0;
       const bowDriftRate = 2 * Math.PI * (1.8 + rng() * 0.9) / sampleRate;
+      const vibDriftScale = bowDriftRate * 0.6 * SIN_SCALE;
+      const vibStartSample = Math.floor(0.12 * sampleRate);
+      const vibFullSample = Math.floor(0.36 * sampleRate);
+      const invVibRamp = 1 / Math.max(1, vibFullSample - vibStartSample);
       const topLpAlpha = clamp(((midi >= 74 ? 5400 : 4100) * bright) / sampleRate, 0.14, 0.78);
 
       for (let i = 0; i < n; i++) {
-        const t = i / sampleRate;
-
-        // Attack pitch scoop (skipped once settled) + organic drifting vibrato
-        const scoopRatio = i < vlnScoopEnd ? Math.pow(2, (scoopCents * Math.exp(-i / scoopDecay)) / 1200) : 1.0;
+        const t = i * invSr;
+        // Attack pitch scoop (recurrence, skipped once settled) + organic drifting vibrato
+        const scoopRatio = i < vlnScoopEnd ? Math.exp(scoopEnv) : 1.0;
+        scoopEnv *= scoopDecayMul;
         let vibRatio = 1.0;
-        if (vibAllowed && t > 0.12) {
-          const vibEnv = t < 0.36 ? (t - 0.12) / 0.24 : 1.0;
-          const instVibRate = baseVibRate + 0.32 * SIN_TABLE[((i * bowDriftRate * 0.6) * SIN_SCALE) & SIN_MASK];
+        if (vibAllowed && i > vibStartSample) {
+          const vibEnv = i < vibFullSample ? (i - vibStartSample) * invVibRamp : 1.0;
+          const instVibRate = baseVibRate + 0.32 * SIN_TABLE[(i * vibDriftScale) & SIN_MASK];
           vibPhase += twoPiInvSr * instVibRate;
           vibRatio = 1 + vibEnv * maxVibDepth * SIN_TABLE[(vibPhase * SIN_SCALE) & SIN_MASK];
         }
@@ -361,12 +373,13 @@
           str += hAmp[h] * SIN_TABLE[(phase * hMult[h]) & SIN_MASK];
         }
         // Subtle nonlinear bow-hair grip saturation
-        str = Math.tanh(str * (0.95 + 0.55 * vel)) * 0.62;
+        str = Math.tanh(str * satGain) * 0.62;
 
         // Micro-jittered rosin bow noise (concentrated in bow catch, whisper-soft during sustain)
         const noise = rng() * 2 - 1;
         lpRosin = lpRosin * 0.78 + noise * 0.22;
-        const rosinAmt = (i < rosinEnd ? 0.13 * Math.exp(-i * invRosinTau) : 0.012) * (0.6 + 0.4 * bright);
+        const rosinAmt = i < rosinEnd ? rosinEnv : rosinSustain;
+        rosinEnv *= rosinDecay;
         let sig = str + lpRosin * rosinAmt;
 
         // Run through 14-mode dark Guarneri body admittance bank (flat typed arrays)

@@ -759,6 +759,79 @@ pub(crate) fn js_enclosing_block_has_dom_write(clean: &str, pos: usize) -> bool 
     has_js_dom_or_style_write(&clean[open..close])
 }
 
+pub(super) fn js_enclosing_scope_uses_document_fragment(masked: &str, target_byte: usize) -> bool {
+    let mb = masked.as_bytes();
+    let end = target_byte.min(mb.len());
+    // Find the nearest enclosing unmatched '{' before end (function/block scope).
+    let mut depth: i32 = 0;
+    let mut scope_start = 0usize;
+    let mut i = end;
+    while i > 0 {
+        i -= 1;
+        match mb[i] {
+            b'}' => depth += 1,
+            b'{' => {
+                if depth == 0 {
+                    scope_start = i;
+                    break;
+                }
+                depth -= 1;
+            }
+            _ => {}
+        }
+    }
+    // Walk up to 4 enclosing brace scopes (e.g. function -> for -> if -> for) to find
+    // a `createDocumentFragment(` declaration guarding this loop.
+    let mut outer_start = scope_start;
+    let mut cur = scope_start;
+    for _ in 0..4 {
+        if cur == 0 {
+            break;
+        }
+        depth = 0;
+        let mut found_outer = false;
+        let mut j = cur;
+        while j > 0 {
+            j -= 1;
+            match mb[j] {
+                b'}' => depth += 1,
+                b'{' => {
+                    if depth == 0 {
+                        outer_start = j;
+                        cur = j;
+                        found_outer = true;
+                        break;
+                    }
+                    depth -= 1;
+                }
+                _ => {}
+            }
+        }
+        if !found_outer {
+            break;
+        }
+    }
+    masked[outer_start..end].contains("createDocumentFragment(")
+}
+
+fn loop_region_uses_document_fragment(masked: &str, loop_lines: &[bool], target_idx: usize) -> bool {
+    if !loop_lines.get(target_idx).copied().unwrap_or(false) {
+        return false;
+    }
+    let mb = masked.as_bytes();
+    let mut byte_off = 0usize;
+    let mut idx = 0usize;
+    while byte_off < mb.len() {
+        let (_line_end, next_start) = next_line_span(mb, byte_off);
+        if idx == target_idx {
+            return js_enclosing_scope_uses_document_fragment(masked, byte_off);
+        }
+        byte_off = next_start;
+        idx += 1;
+    }
+    false
+}
+
 fn loop_region_has_dom_write(masked: &str, loop_lines: &[bool], target_idx: usize) -> bool {
     if !loop_lines.get(target_idx).copied().unwrap_or(false) {
         return false;
@@ -825,9 +898,9 @@ pub fn scan_js_fix_plan_source(src: &str, file_label: &str, loop_lines: &mut Vec
             );
         }
         if in_loop
-            && (mline.contains("createElement(")
-                || mline.contains("createElementNS(")
-                || is_inner_html_write(mline))
+            && (is_inner_html_write(mline)
+                || ((mline.contains("createElement(") || mline.contains("createElementNS("))
+                    && !loop_region_uses_document_fragment(&masked, loop_lines, idx)))
         {
             push_line_edit(
                 src, file_label, line_no, byte_off, byte_off + line_len,

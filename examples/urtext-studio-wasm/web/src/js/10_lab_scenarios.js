@@ -12967,14 +12967,16 @@ V1:
         okDiv.textContent = `✓ 0 issues · ${engraver.pixelGuardStats.checked} guarded (${engraver.pixelGuardStats.nudged} nudged)`;
         list.appendChild(okDiv);
       } else {
-        list.innerHTML = '';
+        list.replaceChildren();
+        const diagFrag = document.createDocumentFragment();
         for (const d of diags) {
           const item = document.createElement('div');
           item.className = 'audit-item err';
           item.textContent = `p.${d.pageIdx + 1} [${d.code}] ${d.label}`;
           item.addEventListener('click', () => goToPage(d.pageIdx, true));
-          list.appendChild(item);
+          diagFrag.appendChild(item);
         }
+        list.appendChild(diagFrag);
       }
     }
   }
@@ -13102,6 +13104,7 @@ V1:
   }
   if ($('audit-scenarios')) {
     const row = $('audit-scenarios');
+    const chipFrag = document.createDocumentFragment();
     for (const sc of ENGRAVER_LAB_SCENARIOS) {
       const chip = document.createElement('button');
       chip.className = 'audit-chip';
@@ -13117,8 +13120,9 @@ V1:
         const ms = (performance.now() - t0).toFixed(1);
         showToast(`Loaded Lab: ${sc.label} (${ms} ms)`);
       });
-      row.appendChild(chip);
+      chipFrag.appendChild(chip);
     }
+    row.appendChild(chipFrag);
   }
   let _auditSweepRunning = false;
   if ($('btn-audit-sweep')) {
@@ -13135,7 +13139,7 @@ V1:
       const progCount = $('audit-progress-count');
       const progTime = $('audit-progress-time');
       if (progWrap) progWrap.style.display = 'flex';
-      if (progBar) progBar.style.width = '0%';
+      if (progBar) progBar.style.transform = 'scaleX(0)';
       if (progCount) progCount.textContent = '0/0 (0%)';
       if (progTime) progTime.textContent = '0 ms';
 
@@ -13152,7 +13156,7 @@ V1:
         report = await runEngraverAuditAsync({}, ({ done, total, elapsedMs }) => {
           const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
           btn.textContent = `Running… ${pct}%`;
-          if (progBar) progBar.style.width = `${pct}%`;
+          if (progBar) progBar.style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
           if (progCount) progCount.textContent = `${done.toLocaleString()}/${total.toLocaleString()} (${pct}%)`;
           if (progTime) progTime.textContent = elapsedMs < 1000 ? `${Math.round(elapsedMs)} ms` : `${(elapsedMs / 1000).toFixed(2)} s`;
         });
@@ -13165,7 +13169,7 @@ V1:
       const ms = report.elapsedMs;
       const timeStr = ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(2)} s`;
       const rate = ms > 0 ? Math.round((report.totalRuns / ms) * 1000).toLocaleString() : '—';
-      if (progBar) progBar.style.width = '100%';
+      if (progBar) progBar.style.transform = 'scaleX(1)';
       if (progCount) progCount.textContent = `${report.passedRuns.toLocaleString()}/${report.totalRuns.toLocaleString()} (100%)`;
       if (progTime) progTime.textContent = `${timeStr} · ${rate}/s`;
 
@@ -13187,6 +13191,7 @@ V1:
         passRow.appendChild(pChk);
         out.appendChild(passRow);
       } else {
+        const failFrag = document.createDocumentFragment();
         for (const f of failing.slice(0, 25)) {
           const div = document.createElement('div');
           div.className = 'audit-sweep-row fail';
@@ -13203,8 +13208,9 @@ V1:
             $('dsl-editor').value = state.dsl;
             reEngrave();
           });
-          out.appendChild(div);
+          failFrag.appendChild(div);
         }
+        out.appendChild(failFrag);
       }
     });
   }

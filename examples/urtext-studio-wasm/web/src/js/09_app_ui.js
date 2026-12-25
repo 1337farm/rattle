@@ -557,8 +557,10 @@
       const label = absC <= 15 ? 'In Tune' : (cents < 0 ? 'Flat' : 'Sharp');
       readout.textContent = hasCents ? `${noteName} ${sign}${cents}¢ · ${label}` : `${noteName} · MIDI`;
       readout.style.color = color;
-      const pct = clamp(50 + cents, 4, 96);
-      needle.style.left = `${pct}%`;
+      const track = needle.parentElement;
+      const halfSpan = track ? Math.max(0, (track.clientWidth - 8) * 0.5) : 0;
+      const norm = clamp(cents / 50, -0.92, 0.92);
+      needle.style.transform = `translateX(calc(-50% + ${(norm * halfSpan).toFixed(1)}px))`;
       needle.style.backgroundColor = color;
       needle.style.opacity = '1';
       if (hasCents) {

@@ -8,13 +8,15 @@
     const autoOpt = document.createElement('option');
     autoOpt.value = 'auto';
     autoOpt.textContent = 'Auto (Per-Part)';
-    sel.appendChild(autoOpt);
+    const frag = document.createDocumentFragment();
+    frag.appendChild(autoOpt);
     for (const pl of plugins) {
       const opt = document.createElement('option');
       opt.value = pl.id;
       opt.textContent = pl.name;
-      sel.appendChild(opt);
+      frag.appendChild(opt);
     }
+    sel.appendChild(frag);
     sel.value = active;
   }
   if (window.UrtextSynth) {

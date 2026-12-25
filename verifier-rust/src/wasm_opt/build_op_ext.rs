@@ -400,24 +400,69 @@ pub fn mask_non_code_keep_newlines(src: &str, is_js: bool) -> String {
 
 fn count_hot_rust_allocs(lbody: &str) -> u64 {
     let mut count = 0u64;
+    let mut cold_paren_depth: i32 = 0;
     for line in lbody.lines() {
         let t = line.trim_start();
+        if cold_paren_depth > 0 {
+            for &ch in t.as_bytes() {
+                match ch {
+                    b'(' => cold_paren_depth += 1,
+                    b')' => {
+                        cold_paren_depth -= 1;
+                        if cold_paren_depth <= 0 {
+                            cold_paren_depth = 0;
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            continue;
+        }
         if t.starts_with("return Err(")
             || t.starts_with(".map_err(")
             || t.starts_with(".ok_or_else(")
             || t.contains("=> return Err(")
             || t.contains("=> Err(")
         {
+            // Track multi-line cold error closures so nested `format!(...)` is ignored.
+            let mut d = 0i32;
+            let start = t
+                .find(".map_err(")
+                .or_else(|| t.find(".ok_or_else("))
+                .or_else(|| t.find("Err("))
+                .unwrap_or(0);
+            for &ch in t[start..].as_bytes() {
+                match ch {
+                    b'(' => d += 1,
+                    b')' => d -= 1,
+                    _ => {}
+                }
+            }
+            if d > 0 {
+                cold_paren_depth = d;
+            }
             continue;
         }
         // Only inspect the hot prefix before inline cold error-formatting closures.
-        let hot = t
-            .split(".map_err(")
-            .next()
-            .unwrap_or(t)
-            .split(".ok_or_else(")
-            .next()
-            .unwrap_or(t);
+        let (hot, tail_opt) = if let Some(pos) = t.find(".map_err(").or_else(|| t.find(".ok_or_else(")) {
+            (&t[..pos], Some(&t[pos..]))
+        } else {
+            (t, None)
+        };
+        if let Some(tail) = tail_opt {
+            let mut d = 0i32;
+            for &ch in tail.as_bytes() {
+                match ch {
+                    b'(' => d += 1,
+                    b')' => d -= 1,
+                    _ => {}
+                }
+            }
+            if d > 0 {
+                cold_paren_depth = d;
+            }
+        }
         for pat in ["Vec::new", "String::from(", ".to_string(", ".clone(", "format!(", "Box::new"] {
             if hot.contains(pat) {
                 count += 1;

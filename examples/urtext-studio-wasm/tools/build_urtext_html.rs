@@ -12,31 +12,33 @@
 //   /tmp/build_urtext_html --check  # verify index.html matches web/src/ byte-for-byte
 
 use std::env;
-use std::fs;
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-fn unescape_literal(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut chars = s.chars();
-    while let Some(c) = chars.next() {
-        if c == '\\' {
-            match chars.next() {
-                Some('n') => out.push('\n'),
-                Some('r') => out.push('\r'),
-                Some('t') => out.push('\t'),
-                Some('\\') => out.push('\\'),
-                Some(other) => {
-                    out.push('\\');
+fn unescape_literal_into(s: &str, out: &mut Vec<u8>) {
+    let bytes = s.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'\\' && i + 1 < bytes.len() {
+            match bytes[i + 1] {
+                b'n' => out.push(b'\n'),
+                b'r' => out.push(b'\r'),
+                b't' => out.push(b'\t'),
+                b'\\' => out.push(b'\\'),
+                other => {
+                    out.push(b'\\');
                     out.push(other);
                 }
-                None => out.push('\\'),
             }
+            i += 2;
         } else {
-            out.push(c);
+            out.push(b);
+            i += 1;
         }
     }
-    out
 }
 
 fn assemble(src_dir: &Path, manifest_path: &Path) -> Result<(Vec<u8>, usize), String> {
@@ -44,6 +46,7 @@ fn assemble(src_dir: &Path, manifest_path: &Path) -> Result<(Vec<u8>, usize), St
         .map_err(|e| format!("failed to read {}: {}", manifest_path.display(), e))?;
     let mut out = Vec::with_capacity(1_048_576);
     let mut file_count: usize = 0;
+    let mut part_path = src_dir.to_path_buf();
 
     for (line_idx, raw_line) in manifest.lines().enumerate() {
         let line = raw_line.trim_end_matches('\r');
@@ -52,8 +55,18 @@ fn assemble(src_dir: &Path, manifest_path: &Path) -> Result<(Vec<u8>, usize), St
             continue;
         }
         if let Some(rel) = trimmed.strip_prefix("file ") {
-            let part_path = src_dir.join(rel.trim());
-            let bytes = fs::read(&part_path).map_err(|e| {
+            part_path.clear();
+            part_path.push(src_dir);
+            part_path.push(rel.trim());
+            let mut f = File::open(&part_path).map_err(|e| {
+                format!(
+                    "manifest line {}: failed to open {}: {}",
+                    line_idx + 1,
+                    part_path.display(),
+                    e
+                )
+            })?;
+            f.read_to_end(&mut out).map_err(|e| {
                 format!(
                     "manifest line {}: failed to read {}: {}",
                     line_idx + 1,
@@ -61,10 +74,9 @@ fn assemble(src_dir: &Path, manifest_path: &Path) -> Result<(Vec<u8>, usize), St
                     e
                 )
             })?;
-            out.extend_from_slice(&bytes);
             file_count += 1;
         } else if let Some(lit) = line.strip_prefix("literal ") {
-            out.extend_from_slice(unescape_literal(lit).as_bytes());
+            unescape_literal_into(lit, &mut out);
         } else {
             return Err(format!(
                 "manifest line {}: unrecognized directive: {}",

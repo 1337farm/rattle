@@ -93,7 +93,8 @@ LIVE_ASSERTIONS = [
 
 
 def parse_scenarios():
-    html = open(INDEX_HTML, encoding="utf-8").read()
+    with open(INDEX_HTML, encoding="utf-8") as f:
+        html = f.read()
     pat = re.compile(r"id:\s*'([a-z0-9_]+)'.*?dsl:\s*`(.*?)`", re.S)
     return pat.findall(html)
 
@@ -199,7 +200,8 @@ def main():
 
     scenarios = parse_scenarios()
     scenarios_by_id = dict(scenarios)
-    pm = json.load(open(PARITY_MATRIX, encoding="utf-8"))
+    with open(PARITY_MATRIX, encoding="utf-8") as f:
+        pm = json.load(f)
 
     tracked = set()
     for cat in pm["categories"]:

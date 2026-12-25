@@ -13,13 +13,15 @@
     const allOpt = document.createElement('option');
     allOpt.value = 'all';
     allOpt.textContent = 'Full Score';
-    sel.appendChild(allOpt);
+    const frag = document.createDocumentFragment();
+    frag.appendChild(allOpt);
     for (const pt of parts) {
       const opt = document.createElement('option');
       opt.value = pt;
       opt.textContent = pt;
-      sel.appendChild(opt);
+      frag.appendChild(opt);
     }
+    sel.appendChild(frag);
     sel.value = (prev !== 'all' && parts.includes(prev)) ? prev : 'all';
     state.activePart = sel.value;
   }

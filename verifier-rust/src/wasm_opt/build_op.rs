@@ -1693,7 +1693,9 @@ pub fn analyze_js_build_op(src: &str, label: &str, report: &mut BuildOpReport) {
                     }
                 }
                 "createElement" | "createElementNS" => {
-                    if loop_depth > 0 {
+                    if loop_depth > 0
+                        && !super::fix_plan::js_enclosing_scope_uses_document_fragment(&clean, pos)
+                    {
                         dom_alloc_in_loops += 1;
                     }
                 }

@@ -811,7 +811,7 @@
     border-radius: 4px;
     background: var(--emerald);
     transform: translateX(-50%);
-    transition: left 60ms linear, background-color 80ms ease;
+    transition: transform 60ms linear, background-color 80ms ease;
     opacity: 0.35;
   }
   .wasm-pill {
@@ -1008,9 +1008,11 @@
   }
   .audit-progress-bar {
     height: 100%;
-    width: 0%;
+    width: 100%;
+    transform-origin: left center;
+    transform: scaleX(0);
     background: var(--accent);
-    transition: width 80ms linear;
+    transition: transform 80ms linear;
   }
   .audit-progress-meta {
     display: flex;
@@ -3379,48 +3381,48 @@ D3:2.`
     // 11. Articulations in `sp`
     articulation(g, type, x, y, ink, boost = 1.0) {
       if (type === 'stac') {
-        el('circle', { cx: x, cy: y, r: 0.19 * boost, fill: ink }, g);
+        el('circle', { cx: x, cy: y, r: 0.19 * boost, fill: ink, 'data-articulation': type, 'data-art-y': f3(y) }, g);
       } else if (type === 'ten') {
-        el('line', { x1: x - 0.40, y1: y, x2: x + 0.40, y2: y, stroke: ink, 'stroke-width': 0.20 * boost, 'stroke-linecap': 'round' }, g);
+        el('line', { x1: x - 0.40, y1: y, x2: x + 0.40, y2: y, stroke: ink, 'stroke-width': 0.20 * boost, 'stroke-linecap': 'round', 'data-articulation': type, 'data-art-y': f3(y) }, g);
       } else if (type === 'acc') {
         const d = `M ${f3(x - 0.52)} ${f3(y - 0.30)} L ${f3(x + 0.52)} ${f3(y)} L ${f3(x - 0.52)} ${f3(y + 0.30)}`;
-        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.145 * boost, 'stroke-linejoin': 'miter' }, g);
+        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.145 * boost, 'stroke-linejoin': 'miter', 'data-articulation': type, 'data-art-y': f3(y) }, g);
       } else if (type === 'marc') {
         const d = `M ${f3(x - 0.36)} ${f3(y + 0.34)} L ${f3(x)} ${f3(y - 0.42)} L ${f3(x + 0.36)} ${f3(y + 0.34)}`;
-        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.16 * boost, 'stroke-linejoin': 'miter' }, g);
+        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.16 * boost, 'stroke-linejoin': 'miter', 'data-articulation': type, 'data-art-y': f3(y) }, g);
       } else if (type === 'port') {
-        el('line', { x1: x - 0.48, y1: y - 0.20, x2: x + 0.48, y2: y - 0.20, stroke: ink, 'stroke-width': 0.15 * boost }, g);
+        el('line', { x1: x - 0.48, y1: y - 0.20, x2: x + 0.48, y2: y - 0.20, stroke: ink, 'stroke-width': 0.15 * boost, 'data-articulation': type, 'data-art-y': f3(y) }, g);
         el('circle', { cx: x, cy: y + 0.22, r: 0.17 * boost, fill: ink }, g);
       } else if (type === 'ferm') {
         const d = `M ${f3(x - 0.90)} ${f3(y + 0.18)} C ${f3(x - 0.76)} ${f3(y - 0.90)}, ${f3(x + 0.76)} ${f3(y - 0.90)}, ${f3(x + 0.90)} ${f3(y + 0.18)}
                    C ${f3(x + 0.66)} ${f3(y - 0.52)}, ${f3(x - 0.66)} ${f3(y - 0.52)}, ${f3(x - 0.90)} ${f3(y + 0.18)} Z`;
-        el('path', { d, fill: ink, 'fill-rule': 'nonzero' }, g);
+        el('path', { d, fill: ink, 'fill-rule': 'nonzero', 'data-articulation': type, 'data-art-y': f3(y) }, g);
         el('circle', { cx: x, cy: y - 0.10, r: 0.165, fill: ink }, g);
       } else if (type === 'sferm') {
         const d = `M ${f3(x - 0.78)} ${f3(y + 0.18)} L ${f3(x)} ${f3(y - 0.78)} L ${f3(x + 0.78)} ${f3(y + 0.18)}`;
-        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.18 * boost, 'stroke-linejoin': 'miter', 'stroke-linecap': 'round', 'data-articulation': 'sferm' }, g);
+        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.18 * boost, 'stroke-linejoin': 'miter', 'stroke-linecap': 'round', 'data-articulation': 'sferm', 'data-art-y': f3(y) }, g);
         el('circle', { cx: x, cy: y - 0.10, r: 0.15, fill: ink }, g);
       } else if (type === 'lferm') {
         const d = `M ${f3(x - 0.85)} ${f3(y + 0.18)} L ${f3(x - 0.85)} ${f3(y - 0.62)} L ${f3(x + 0.85)} ${f3(y - 0.62)} L ${f3(x + 0.85)} ${f3(y + 0.18)}`;
-        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.18 * boost, 'stroke-linejoin': 'miter', 'stroke-linecap': 'square', 'data-articulation': 'lferm' }, g);
+        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.18 * boost, 'stroke-linejoin': 'miter', 'stroke-linecap': 'square', 'data-articulation': 'lferm', 'data-art-y': f3(y) }, g);
         el('circle', { cx: x, cy: y - 0.12, r: 0.16, fill: ink }, g);
       } else if (type === 'snap') {
-        el('circle', { cx: x, cy: y, r: 0.36, fill: 'none', stroke: ink, 'stroke-width': 0.14 * boost, 'data-articulation': 'snap' }, g);
+        el('circle', { cx: x, cy: y, r: 0.36, fill: 'none', stroke: ink, 'stroke-width': 0.14 * boost, 'data-articulation': 'snap', 'data-art-y': f3(y) }, g);
         el('line', { x1: x, y1: y - 0.04, x2: x, y2: y - 0.62, stroke: ink, 'stroke-width': 0.14 * boost, 'stroke-linecap': 'round' }, g);
       } else if (type === 'tr') {
         el('text', {
           x: f3(x), y: f3(y + 0.30), 'text-anchor': 'middle',
           'font-family': 'Georgia, "Times New Roman", serif',
-          'font-style': 'italic', 'font-weight': '700', 'font-size': 1.38, fill: ink
+          'font-style': 'italic', 'font-weight': '700', 'font-size': 1.38, fill: ink, 'data-articulation': type, 'data-art-y': f3(y)
         }, g).textContent = 'tr';
       } else if (type === 'mord') {
         const d = `M ${f3(x - 0.66)} ${f3(y + 0.18)} L ${f3(x - 0.33)} ${f3(y - 0.28)} L ${f3(x)} ${f3(y + 0.18)} L ${f3(x + 0.33)} ${f3(y - 0.28)} L ${f3(x + 0.66)} ${f3(y + 0.18)}`;
-        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.16 * boost, 'stroke-linejoin': 'miter', 'stroke-linecap': 'round' }, g);
+        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.16 * boost, 'stroke-linejoin': 'miter', 'stroke-linecap': 'round', 'data-articulation': type, 'data-art-y': f3(y) }, g);
         el('line', { x1: f3(x), y1: f3(y - 0.48), x2: f3(x), y2: f3(y + 0.44), stroke: ink, 'stroke-width': 0.11 * boost }, g);
       } else if (type === 'turn') {
         const d = `M ${f3(x - 0.55)} ${f3(y + 0.20)} C ${f3(x - 0.55)} ${f3(y - 0.42)}, ${f3(x - 0.10)} ${f3(y - 0.38)}, ${f3(x)} ${f3(y)}
                    C ${f3(x + 0.10)} ${f3(y + 0.38)}, ${f3(x + 0.55)} ${f3(y + 0.42)}, ${f3(x + 0.55)} ${f3(y - 0.20)}`;
-        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.16 * boost, 'stroke-linecap': 'round' }, g);
+        el('path', { d, fill: 'none', stroke: ink, 'stroke-width': 0.16 * boost, 'stroke-linecap': 'round', 'data-articulation': type, 'data-art-y': f3(y) }, g);
       }
     }
   };
@@ -8495,8 +8497,10 @@ D3:2.`
       const label = absC <= 15 ? 'In Tune' : (cents < 0 ? 'Flat' : 'Sharp');
       readout.textContent = hasCents ? `${noteName} ${sign}${cents}¢ · ${label}` : `${noteName} · MIDI`;
       readout.style.color = color;
-      const pct = clamp(50 + cents, 4, 96);
-      needle.style.left = `${pct}%`;
+      const track = needle.parentElement;
+      const halfSpan = track ? Math.max(0, (track.clientWidth - 8) * 0.5) : 0;
+      const norm = clamp(cents / 50, -0.92, 0.92);
+      needle.style.transform = `translateX(calc(-50% + ${(norm * halfSpan).toFixed(1)}px))`;
       needle.style.backgroundColor = color;
       needle.style.opacity = '1';
       if (hasCents) {
@@ -22237,14 +22241,16 @@ V1:
         okDiv.textContent = `✓ 0 issues · ${engraver.pixelGuardStats.checked} guarded (${engraver.pixelGuardStats.nudged} nudged)`;
         list.appendChild(okDiv);
       } else {
-        list.innerHTML = '';
+        list.replaceChildren();
+        const diagFrag = document.createDocumentFragment();
         for (const d of diags) {
           const item = document.createElement('div');
           item.className = 'audit-item err';
           item.textContent = `p.${d.pageIdx + 1} [${d.code}] ${d.label}`;
           item.addEventListener('click', () => goToPage(d.pageIdx, true));
-          list.appendChild(item);
+          diagFrag.appendChild(item);
         }
+        list.appendChild(diagFrag);
       }
     }
   }
@@ -22372,6 +22378,7 @@ V1:
   }
   if ($('audit-scenarios')) {
     const row = $('audit-scenarios');
+    const chipFrag = document.createDocumentFragment();
     for (const sc of ENGRAVER_LAB_SCENARIOS) {
       const chip = document.createElement('button');
       chip.className = 'audit-chip';
@@ -22387,8 +22394,9 @@ V1:
         const ms = (performance.now() - t0).toFixed(1);
         showToast(`Loaded Lab: ${sc.label} (${ms} ms)`);
       });
-      row.appendChild(chip);
+      chipFrag.appendChild(chip);
     }
+    row.appendChild(chipFrag);
   }
   let _auditSweepRunning = false;
   if ($('btn-audit-sweep')) {
@@ -22405,7 +22413,7 @@ V1:
       const progCount = $('audit-progress-count');
       const progTime = $('audit-progress-time');
       if (progWrap) progWrap.style.display = 'flex';
-      if (progBar) progBar.style.width = '0%';
+      if (progBar) progBar.style.transform = 'scaleX(0)';
       if (progCount) progCount.textContent = '0/0 (0%)';
       if (progTime) progTime.textContent = '0 ms';
 
@@ -22422,7 +22430,7 @@ V1:
         report = await runEngraverAuditAsync({}, ({ done, total, elapsedMs }) => {
           const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
           btn.textContent = `Running… ${pct}%`;
-          if (progBar) progBar.style.width = `${pct}%`;
+          if (progBar) progBar.style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
           if (progCount) progCount.textContent = `${done.toLocaleString()}/${total.toLocaleString()} (${pct}%)`;
           if (progTime) progTime.textContent = elapsedMs < 1000 ? `${Math.round(elapsedMs)} ms` : `${(elapsedMs / 1000).toFixed(2)} s`;
         });
@@ -22435,7 +22443,7 @@ V1:
       const ms = report.elapsedMs;
       const timeStr = ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(2)} s`;
       const rate = ms > 0 ? Math.round((report.totalRuns / ms) * 1000).toLocaleString() : '—';
-      if (progBar) progBar.style.width = '100%';
+      if (progBar) progBar.style.transform = 'scaleX(1)';
       if (progCount) progCount.textContent = `${report.passedRuns.toLocaleString()}/${report.totalRuns.toLocaleString()} (100%)`;
       if (progTime) progTime.textContent = `${timeStr} · ${rate}/s`;
 
@@ -22457,6 +22465,7 @@ V1:
         passRow.appendChild(pChk);
         out.appendChild(passRow);
       } else {
+        const failFrag = document.createDocumentFragment();
         for (const f of failing.slice(0, 25)) {
           const div = document.createElement('div');
           div.className = 'audit-sweep-row fail';
@@ -22473,8 +22482,9 @@ V1:
             $('dsl-editor').value = state.dsl;
             reEngrave();
           });
-          out.appendChild(div);
+          failFrag.appendChild(div);
         }
+        out.appendChild(failFrag);
       }
     });
   }
@@ -22494,13 +22504,15 @@ V1:
     const allOpt = document.createElement('option');
     allOpt.value = 'all';
     allOpt.textContent = 'Full Score';
-    sel.appendChild(allOpt);
+    const frag = document.createDocumentFragment();
+    frag.appendChild(allOpt);
     for (const pt of parts) {
       const opt = document.createElement('option');
       opt.value = pt;
       opt.textContent = pt;
-      sel.appendChild(opt);
+      frag.appendChild(opt);
     }
+    sel.appendChild(frag);
     sel.value = (prev !== 'all' && parts.includes(prev)) ? prev : 'all';
     state.activePart = sel.value;
   }
@@ -22821,13 +22833,15 @@ V1:
     const autoOpt = document.createElement('option');
     autoOpt.value = 'auto';
     autoOpt.textContent = 'Auto (Per-Part)';
-    sel.appendChild(autoOpt);
+    const frag = document.createDocumentFragment();
+    frag.appendChild(autoOpt);
     for (const pl of plugins) {
       const opt = document.createElement('option');
       opt.value = pl.id;
       opt.textContent = pl.name;
-      sel.appendChild(opt);
+      frag.appendChild(opt);
     }
+    sel.appendChild(frag);
     sel.value = active;
   }
   if (window.UrtextSynth) {

@@ -790,7 +790,7 @@
     border-radius: 4px;
     background: var(--emerald);
     transform: translateX(-50%);
-    transition: left 60ms linear, background-color 80ms ease;
+    transition: transform 60ms linear, background-color 80ms ease;
     opacity: 0.35;
   }
   .wasm-pill {
@@ -987,9 +987,11 @@
   }
   .audit-progress-bar {
     height: 100%;
-    width: 0%;
+    width: 100%;
+    transform-origin: left center;
+    transform: scaleX(0);
     background: var(--accent);
-    transition: width 80ms linear;
+    transition: transform 80ms linear;
   }
   .audit-progress-meta {
     display: flex;
