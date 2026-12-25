@@ -155,7 +155,6 @@
         <option value="midi">MIDI</option>
       </select>
       <button id="btn-export-go" class="qs-btn" title="Download Selected Format">Export</button>
-      <button id="btn-snapshot" class="qs-btn" title="Capture Snapshot to Local Storage &amp; Markup for LLM">Snapshot</button>
       <button id="btn-import-file" class="qs-btn" title="Import MusicXML, MEI, MIDI, LilyPond (.ly/.ily), or Urtext DSL">Import</button>
       <input id="file-import-input" type="file" accept=".musicxml,.xml,.mei,.mid,.midi,.ly,.ily,.urtext,.txt" style="display:none;">
       <button id="btn-undo" class="qs-btn" title="Undo Edit (Ctrl/Cmd+Z)">↶</button>
@@ -175,7 +174,6 @@
         <button data-tab="dsl">Score DSL</button>
         <button data-tab="telemetry">Telemetry</button>
         <button data-tab="matrix">Matrix</button>
-        <button data-tab="snapshots">Snapshots</button>
       </div>
 
       <div class="drawer-body">
@@ -350,21 +348,6 @@
             <div id="mx-list" class="mx-list"></div>
           </div>
         </div>
-
-        <!-- TAB 5: LOCAL SNAPSHOT GALLERY & LLM MARKUP -->
-        <div class="tab-pane" id="tab-snapshots">
-          <div class="panel-card">
-            <div class="panel-title">
-              <span>Local Snapshots</span>
-              <span id="snap-count-pill" class="wasm-pill">0 saved</span>
-            </div>
-            <div class="control-row" style="gap:6px;">
-              <button type="button" id="btn-snap-capture" class="qs-btn primary" style="flex:1;">Capture Page</button>
-              <button type="button" id="btn-snap-clear-all" class="qs-btn">Clear All</button>
-            </div>
-            <div id="snap-gallery" class="snap-gallery"></div>
-          </div>
-        </div>
       </div>
     </aside>
   </div>
@@ -373,41 +356,4 @@
 <div id="note-tooltip"></div>
 <div id="toast"></div>
 <pre id="audit-json-output" style="display:none"></pre>
-
-<div id="snapshot-modal" class="snap-modal" role="dialog" aria-modal="true" aria-label="Snapshot Markup Viewer">
-  <div class="snap-modal-card">
-    <div class="snap-modal-head">
-      <strong id="snap-modal-title">Snapshot Markup</strong>
-      <div class="snap-tool-row">
-        <button type="button" class="qs-btn active" data-snap-tool="pen">Pen</button>
-        <button type="button" class="qs-btn" data-snap-tool="rect">Box</button>
-        <button type="button" class="qs-btn" data-snap-tool="pin">Pin</button>
-        <button type="button" class="snap-swatch active" data-snap-color="#e11d48" style="background:#e11d48;" title="Red"></button>
-        <button type="button" class="snap-swatch" data-snap-color="#d97706" style="background:#d97706;" title="Amber"></button>
-        <button type="button" class="snap-swatch" data-snap-color="#2563eb" style="background:#2563eb;" title="Blue"></button>
-        <button type="button" class="qs-btn" id="btn-snap-undo">Undo</button>
-        <button type="button" class="qs-btn" id="btn-snap-clear-marks">Clear</button>
-        <button type="button" class="qs-btn" id="btn-snap-modal-close">Close</button>
-      </div>
-    </div>
-    <div class="snap-modal-body">
-      <div class="snap-canvas-wrap">
-        <canvas id="snap-markup-canvas"></canvas>
-      </div>
-      <div class="snap-side">
-        <label class="tel-label" for="snap-note-input">Issue Note / Context</label>
-        <textarea id="snap-note-input" rows="4" placeholder="Describe the engraving or layout issue for the LLM..."></textarea>
-        <div class="tel-label" style="margin-top:8px;">Annotations</div>
-        <div id="snap-annotations-list" class="snap-ann-list"></div>
-        <div class="snap-export-stack">
-          <button type="button" class="qs-btn primary" id="btn-snap-save">Save Markup</button>
-          <button type="button" class="qs-btn" id="btn-snap-dl-html">Download HTML (Image + JSON)</button>
-          <button type="button" class="qs-btn" id="btn-snap-copy-prompt">Copy LLM Prompt</button>
-          <button type="button" class="qs-btn" id="btn-snap-dl-prompt">Download prompt.md</button>
-        </div>
-        <div id="snap-status-line" class="snap-status"></div>
-      </div>
-    </div>
-  </div>
-</div>
 
