@@ -14,4 +14,5 @@ pub mod SabMemory
 pub mod PhysicsBounds
 pub mod SpatialGrid
 pub mod UrtextMemory
+pub mod OmrMemory
 pub mod AppSimdBounds
