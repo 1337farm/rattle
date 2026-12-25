@@ -377,6 +377,7 @@ mod tests {
         let c_cross = [v0_c4, v1_c5, v1_g3];
         assert_eq!(wfst::decode_measure_nostd(&[0, 1, 3], &c_cross, 0, 1, 0, 4, 4, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), 0);
         assert_eq!(idx[1], 2);
+    }
 
     #[test]
     fn convnext_residual_and_layernorm_gelu_parity() {
