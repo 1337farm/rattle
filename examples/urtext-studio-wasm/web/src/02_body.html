@@ -5,7 +5,7 @@
   <header class="topbar">
     <div class="bar-group">
       <div class="brand" title="Urtext Studio — Publication-Grade SVG Score Engraver">
-        <div class="brand-mark">𝄞</div>
+        <div class="brand-mark" aria-hidden="true"><svg width="12" height="19" viewBox="0.0 -2.6 2.5 8.5" fill="currentColor" style="display:block;"><path fill-rule="nonzero" d="M 1.28 3.39 L 1.16 3.33 L 1.06 3.21 L 1.01 3.08 L 1.00 2.92 L 1.03 2.76 L 1.11 2.58 L 1.22 2.43 L 1.33 2.35 L 1.44 2.31 L 1.61 2.32 L 1.83 2.42 L 2.00 2.67 L 2.06 3.02 L 2.00 3.35 L 1.86 3.63 L 1.65 3.82 L 1.36 3.93 L 1.05 3.88 L 0.81 3.73 L 0.64 3.49 L 0.56 3.19 L 0.56 2.64 L 0.70 2.11 L 0.97 1.55 L 1.43 0.87 L 1.70 0.38 L 1.88 -0.10 L 2.00 -0.64 L 2.03 -0.96 L 2.01 -1.27 L 1.88 -1.91 L 1.79 -2.10 L 1.66 -2.29 L 1.53 -2.40 L 1.38 -2.43 L 1.17 -2.37 L 1.04 -2.19 L 0.95 -1.91 L 0.89 -1.40 L 0.92 -0.28 L 1.19 2.25 L 1.39 4.64 L 1.33 5.14 L 1.26 5.31 L 1.16 5.43 L 1.04 5.47 L 0.91 5.44 L 0.84 5.32 L 0.82 5.10 L 0.77 5.07 L 0.70 5.10 L 0.68 5.31 L 0.72 5.47 L 0.82 5.59 L 0.97 5.65 L 1.20 5.61 L 1.36 5.45 L 1.48 5.18 L 1.52 4.82 L 1.45 3.69 L 1.05 -0.14 L 1.00 -0.92 L 1.01 -1.39 L 1.08 -1.88 L 1.19 -2.15 L 1.25 -2.22 L 1.33 -2.25 L 1.39 -2.22 L 1.46 -2.08 L 1.55 -1.61 L 1.57 -0.75 L 1.50 -0.13 L 1.38 0.33 L 1.18 0.80 L 1.03 1.06 L 0.55 1.75 L 0.33 2.17 L 0.20 2.57 L 0.13 3.02 L 0.18 3.37 L 0.29 3.63 L 0.46 3.85 L 0.68 4.00 L 0.99 4.10 L 1.33 4.11 L 1.57 4.06 L 1.83 3.92 L 2.04 3.71 L 2.21 3.44 L 2.32 3.11 L 2.35 2.78 L 2.31 2.49 L 2.19 2.23 L 1.99 2.01 L 1.76 1.89 L 1.46 1.85 L 1.18 1.94 L 0.96 2.15 L 0.83 2.42 L 0.76 2.86 L 0.83 3.17 L 0.96 3.33 L 1.10 3.43 L 1.26 3.49 L 1.31 3.46 L 1.29 3.40 Z"/><circle cx="0.76" cy="5.14" r="0.33"/></svg></div>
         <span>Urtext Studio</span>
       </div>
       <select id="score-select" aria-label="Repertoire Preset" style="display:none;">
@@ -27,7 +27,7 @@
       <button id="btn-play" class="primary" title="Play / Pause (Space)">▶ Play</button>
       <button id="btn-stop" class="icon-btn" title="Stop &amp; Rewind">■</button>
       <div class="bpm-box" title="Tempo (BPM)">
-        <span>♩=</span>
+        <span style="display:inline-flex;align-items:center;gap:1px;"><svg class="bpm-note-icon" width="9" height="14" viewBox="-0.5 -1.65 1.05 2.1" aria-hidden="true" style="display:block;overflow:visible;"><ellipse cx="0" cy="0" rx="0.38" ry="0.26" transform="rotate(-22 0 0)" fill="currentColor"/><rect x="0.27" y="-1.52" width="0.11" height="1.48" rx="0.02" fill="currentColor"/></svg>=</span>
         <input id="bpm-slider" type="range" min="40" max="180" value="80">
         <span id="bpm-val" class="bpm-val">80</span>
       </div>

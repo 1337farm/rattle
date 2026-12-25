@@ -450,6 +450,9 @@ async def main() -> int:
                 results.append({"group": "architecture", "name": "zero_requestAnimationFrame_across_web_dir", "ok": len(raf_hits) == 0, "error": str(raf_hits) if raf_hits else None})
                 missing_attr = [p.name for p in sorted(web_dir.glob("*.py")) if "LicenseRef-DanielWhite-Mandatory-Attribution-1.0" not in p.read_text(encoding="utf-8")]
                 results.append({"group": "architecture", "name": "all_python_scripts_carry_mandatory_attribution_header", "ok": len(missing_attr) == 0, "error": str(missing_attr) if missing_attr else None})
+                body_html = (web_dir / "src" / "02_body.html").read_text(encoding="utf-8")
+                raw_glyph_hits = [ch for ch in ("\U0001d11e", "\u2669") if ch in body_html]
+                results.append({"group": "architecture", "name": "no_raw_unicode_clef_or_quarter_in_ui_html", "ok": len(raw_glyph_hits) == 0, "error": str(raw_glyph_hits) if raw_glyph_hits else None})
 
                 passed = sum(1 for r in results if r["ok"])
                 failed = [r for r in results if not r["ok"]]
