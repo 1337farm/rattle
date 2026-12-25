@@ -53,7 +53,8 @@ import train_tier2a as tbase  # noqa: E402
 
 MUTOPIA_REPO_URL = "https://github.com/MutopiaProject/MutopiaProject.git"
 _PD_RE = re.compile(
-    r'copyright\s*=\s*"[^"]*(?:Public\s+Domain|Creative\s+Commons\s+CC0|CC0\s*1\.0)[^"]*"',
+    r'(?:license\s*=\s*"[^"]*(?:CC0-1\.0|CC0\s*1\.0|Public\s+Domain)[^"]*"|'
+    r'copyright\s*=\s*["\\][^\n]*(?:Public\s+Domain|publicdomain|CC0))',
     re.IGNORECASE,
 )
 _COMP_RE = re.compile(r'composer\s*=\s*"([^"]+)"', re.IGNORECASE)
@@ -118,6 +119,17 @@ def compile_and_rasterize_one(
         r = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout_s)
     except (subprocess.TimeoutExpired, FileNotFoundError):
         return []
+    if (r.returncode != 0 or not os.path.exists(pdf_path)) and shutil.which("convert-ly"):
+        tmp_ly = os.path.join(piece_dir, "converted.ly")
+        try:
+            shutil.copy2(ly_path, tmp_ly)
+            subprocess.run(["convert-ly", "-e", tmp_ly], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+            r = subprocess.run(
+                ["lilypond", "-dno-point-and-click", "-o", os.path.join(piece_dir, "score"), tmp_ly],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout_s,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return []
     if r.returncode != 0 or not os.path.exists(pdf_path):
         return []
     try:
