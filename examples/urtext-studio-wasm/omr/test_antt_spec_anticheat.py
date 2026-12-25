@@ -469,5 +469,27 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
             self.assertGreater(len(re.findall(r"^pub\s+[a-zA-Z0-9_]+\s*:", txt, re.M)), 0, f"No pub theorems in {fname}")
 
 
+    def test_09_safetensors_and_convnext_abi_specs(self) -> None:
+        """Verify Section 7 Safetensors & OmrTensorMeta AnTT proofs match safetensors.rs."""
+        omr_mem = (REPO_ROOT / "examples/specs/src/OmrMemory.antt").read_text(encoding="utf-8")
+        omr_wasm_src = Path(__file__).resolve().parent.parent / "omr-wasm" / "src"
+        st_rs = (omr_wasm_src / "safetensors.rs").read_text(encoding="utf-8")
+        lib_rs = (omr_wasm_src / "lib.rs").read_text(encoding="utf-8")
+        for sym in (
+            "safetensors_header_max_bytes",
+            "safetensors_max_rank",
+            "omr_tensor_meta_bytes",
+            "omr_tensor_meta_align",
+            "omr_tensor_meta_abi_sound",
+            "safetensors_tensor_slice_safe",
+        ):
+            self.assertIn(sym, omr_mem, f"OmrMemory.antt missing {sym}")
+        self.assertIn("MAX_HEADER_BYTES: usize = 190_112;", st_rs)
+        self.assertIn("MAX_RANK: usize = 4;", st_rs)
+        self.assertIn("size_of::<OmrTensorMeta>() == 40", st_rs)
+        self.assertIn("align_of::<OmrTensorMeta>() == 8", st_rs)
+        self.assertIn("align_of::<safetensors::OmrTensorMeta>()", lib_rs)
+        self.assertIn("ranges_overlap(ro, ra)", lib_rs)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

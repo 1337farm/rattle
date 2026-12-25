@@ -430,3 +430,6 @@ pub fn lookup_tensor<'a>(buf: &'a [u8], name: &str) -> Result<TensorView<'a>, Sa
 
     Err(SafetensorsError::TensorNotFound)
 }
+
+const _: () = assert!(core::mem::size_of::<OmrTensorMeta>() == 40);
+const _: () = assert!(core::mem::align_of::<OmrTensorMeta>() == 8);
