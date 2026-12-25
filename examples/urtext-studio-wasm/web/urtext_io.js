@@ -192,20 +192,23 @@
       return false;
     }
     let maxBeats = 0;
+    let sawWholeRest = false;
     for (const v of voices) {
       const m0 = (v && v.voice && Array.isArray(v.voice.measures) && Array.isArray(v.voice.measures[0]))
         ? v.voice.measures[0] : [];
       if (m0.length === 1 && m0[0] && m0[0].isRest && (m0[0].baseDur === 1 || m0[0].baseDur === '1') && !m0[0].dotCount) {
-        return false; // whole-measure rest is never a pickup
+        sawWholeRest = true;
+        continue;
       }
       let sum = 0;
       for (const ev of m0) {
-        if (!ev) continue;
-        const b = Number.isFinite(ev.beats) && ev.beats > 0 ? ev.beats : 0;
-        sum += b;
+        if (!ev || ev.isSpacer) continue;
+        if (!Number.isFinite(ev.beats) || ev.beats < 0) return false;
+        sum += ev.beats;
       }
       if (sum > maxBeats) maxBeats = sum;
     }
+    if (maxBeats <= 0 && sawWholeRest) return false;
     return maxBeats > 0 && maxBeats < nominalBeats - 1e-6;
   }
 
@@ -245,7 +248,7 @@
           out.push('      <attributes>');
           out.push(`        <divisions>${divisions}</divisions>`);
           out.push(`        <key><fifths>${fifths}</fifths><mode>${keyMode}</mode></key>`);
-          out.push(`        <time><beats>${timeNum}</beats><beat-type>${timeDen}</beat-type></time>`);
+          out.push(`        <time><beats>${xmlEsc(timeNum)}</beats><beat-type>${xmlEsc(timeDen)}</beat-type></time>`);
           out.push(`        <clef><sign>${clefSpec.sign}</sign><line>${clefSpec.line}</line>${clefSpec.octChange ? `<clef-octave-change>${clefSpec.octChange}</clef-octave-change>` : ''}</clef>`);
           if (clefSpec.sign === 'percussion' && clefSpec.line === 1) {
             out.push('        <staff-details><staff-lines>1</staff-lines></staff-details>');
@@ -281,9 +284,9 @@
               out.push('      <note>');
               if (pi > 0) out.push('        <chord/>');
               out.push('        <pitch>');
-              out.push(`          <step>${pp.step}</step>`);
-              if (pp.alter !== 0) out.push(`          <alter>${pp.alter}</alter>`);
-              out.push(`          <octave>${pp.octave}</octave>`);
+              out.push(`          <step>${xmlEsc(pp.step)}</step>`);
+              if (pp.alter !== 0) out.push(`          <alter>${xmlEsc(pp.alter)}</alter>`);
+              out.push(`          <octave>${xmlEsc(pp.octave)}</octave>`);
               out.push('        </pitch>');
               out.push(`        <duration>${durTicks}</duration>`);
               out.push(`        <type>${xmlType}</type>`);
@@ -320,7 +323,7 @@
     out.push(`    <title>${xmlEsc(meta.title || 'Untitled Score')}</title>`);
     out.push('  </titleStmt><pubStmt/></fileDesc></meiHead>');
     out.push('  <music><body><mdiv><score>');
-    out.push(`    <scoreDef meter.count="${timeNum}" meter.unit="${timeDen}" key.sig="${keySig}" key.mode="${keyMode}">`);
+    out.push(`    <scoreDef meter.count="${xmlEsc(timeNum)}" meter.unit="${xmlEsc(timeDen)}" key.sig="${xmlEsc(keySig)}" key.mode="${xmlEsc(keyMode)}">`);
     out.push('      <staffGrp>');
     voices.forEach((v, idx) => {
       const clefSpec = resolveClefSpec(meta, v, idx);
@@ -353,10 +356,10 @@
           }
           const rawBeats = Number.isFinite(ev.beats) && ev.beats > 0 ? ev.beats : 1;
           const dur = ev.baseDur === 0 ? 'breve' : (ev.baseDur != null ? ev.baseDur : 4);
-          const dotsAttr = ev.dotCount ? ` dots="${ev.dotCount}"` : '';
+          const dotsAttr = ev.dotCount ? ` dots="${xmlEsc(ev.dotCount)}"` : '';
           if (ev.isRest || !ev.pitches || ev.pitches.length === 0) {
             prevTieByVoice[idx] = false;
-            out.push(`          <rest dur="${dur}"${dotsAttr}/>`);
+            out.push(`          <rest dur="${xmlEsc(dur)}"${dotsAttr}/>`);
           } else {
             const isTieIn = prevTieByVoice[idx];
             const isTieOut = Boolean(ev.tieOut);
@@ -365,13 +368,13 @@
             if (ev.pitches.length === 1) {
               const pp = pitchParts(ev.pitches[0]);
               const acc = pp.alter === 1 ? ' accid="s"' : (pp.alter === -1 ? ' accid="f"' : (pp.alter >= 2 ? ' accid="ss"' : (pp.alter <= -2 ? ' accid="ff"' : '')));
-              out.push(`          <note pname="${pp.step.toLowerCase()}" oct="${pp.octave}" dur="${dur}"${dotsAttr}${acc}${tieAttr}/>`);
+              out.push(`          <note pname="${xmlEsc(pp.step.toLowerCase())}" oct="${xmlEsc(pp.octave)}" dur="${xmlEsc(dur)}"${dotsAttr}${acc}${tieAttr}/>`);
             } else {
-              out.push(`          <chord dur="${dur}"${dotsAttr}${tieAttr}>`);
+              out.push(`          <chord dur="${xmlEsc(dur)}"${dotsAttr}${tieAttr}>`);
               for (const p of ev.pitches) {
                 const pp = pitchParts(p);
                 const acc = pp.alter === 1 ? ' accid="s"' : (pp.alter === -1 ? ' accid="f"' : (pp.alter >= 2 ? ' accid="ss"' : (pp.alter <= -2 ? ' accid="ff"' : '')));
-                out.push(`            <note pname="${pp.step.toLowerCase()}" oct="${pp.octave}"${acc}/>`);
+                out.push(`            <note pname="${xmlEsc(pp.step.toLowerCase())}" oct="${xmlEsc(pp.octave)}"${acc}/>`);
               }
               out.push('          </chord>');
             }
@@ -499,8 +502,9 @@
     if (doc.querySelector('parsererror')) {
       throw new Error('Invalid MusicXML document');
     }
-    const title = (doc.querySelector('work-title') || doc.querySelector('movement-title'))?.textContent?.trim() || 'Imported MusicXML';
-    const composer = doc.querySelector('creator[type="composer"]')?.textContent?.trim() || '';
+    const cleanHdr = (s) => String(s || '').replace(/[\r\n]+/g, ' ').trim();
+    const title = cleanHdr((doc.querySelector('work-title') || doc.querySelector('movement-title'))?.textContent) || 'Imported MusicXML';
+    const composer = cleanHdr(doc.querySelector('creator[type="composer"]')?.textContent);
     const fifths = doc.querySelector('attributes key fifths')?.textContent?.trim() || '0';
     const keyMode = (doc.querySelector('attributes key mode')?.textContent?.trim() || 'major').toLowerCase();
     const key = keyMode === 'minor' ? (FIFTHS_TO_MINOR[fifths] || 'Am') : (FIFTHS_TO_MAJOR[fifths] || 'C');
@@ -735,7 +739,7 @@
     if (doc.querySelector('parsererror')) {
       throw new Error('Invalid MEI document');
     }
-    const title = doc.getElementsByTagNameNS('*', 'title')[0]?.textContent?.trim() || 'Imported MEI';
+    const title = String(doc.getElementsByTagNameNS('*', 'title')[0]?.textContent || '').replace(/[\r\n]+/g, ' ').trim() || 'Imported MEI';
     const scoreDef = doc.getElementsByTagNameNS('*', 'scoreDef')[0];
     const beats = scoreDef?.getAttribute('meter.count') || '4';
     const beatType = scoreDef?.getAttribute('meter.unit') || '4';
@@ -826,15 +830,30 @@
     return '16';
   }
 
+  function readMidiVLQ(data, pos, end) {
+    let value = 0;
+    for (let vi = 0; vi < 4; vi++) {
+      if (pos >= end) return { value: 0, nextPos: pos, ok: false };
+      const b = data[pos++];
+      value = value * 128 + (b & 0x7F);
+      if (!(b & 0x80)) return { value, nextPos: pos, ok: true };
+    }
+    return { value: 0, nextPos: pos, ok: false };
+  }
+
   function importMIDI(arrayBuffer) {
     const data = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
     if (data.length < 14 || String.fromCharCode(data[0], data[1], data[2], data[3]) !== 'MThd') {
       throw new Error('Invalid MIDI file header');
     }
+    const hdrLen = ((data[4] << 24) | (data[5] << 16) | (data[6] << 8) | data[7]) >>> 0;
+    if (hdrLen < 6 || 8 + hdrLen > data.length) {
+      throw new Error('Invalid MIDI file header length');
+    }
     const numTracks = (data[10] << 8) | data[11];
     const rawDiv = (data[12] << 8) | data[13];
     const ppq = (rawDiv > 0 && !(rawDiv & 0x8000)) ? rawDiv : 480;
-    let pos = 8 + (((data[4] << 24) | (data[5] << 16) | (data[6] << 8) | data[7]) >>> 0);
+    let pos = 8 + hdrLen;
     let bpm = 90;
     let timeNum = 4;
     let timeDen = 4;
@@ -857,13 +876,10 @@
       const active = new Map();
       const notes = [];
       while (pos < end) {
-        let delta = 0;
-        for (let vi = 0; vi < 4 && pos < end; vi++) {
-          const b = data[pos++];
-          delta = delta * 128 + (b & 0x7F);
-          if (!(b & 0x80)) break;
-        }
-        tick += delta;
+        const dVlq = readMidiVLQ(data, pos, end);
+        if (!dVlq.ok) break;
+        pos = dVlq.nextPos;
+        tick += dVlq.value;
         if (pos >= end) break;
         let status = data[pos];
         if (status & 0x80) {
@@ -878,16 +894,14 @@
         if (status === 0xFF) {
           if (pos >= end) break;
           const metaType = data[pos++];
-          let mlen = 0;
-          for (let vi = 0; vi < 4 && pos < end; vi++) {
-            const b = data[pos++];
-            mlen = mlen * 128 + (b & 0x7F);
-            if (!(b & 0x80)) break;
-          }
+          const mVlq = readMidiVLQ(data, pos, end);
+          if (!mVlq.ok) break;
+          pos = mVlq.nextPos;
+          const mlen = mVlq.value;
           if (mlen < 0 || pos + mlen > end) break;
           if (metaType === 0x51 && mlen === 3 && pos + 3 <= end) {
             const us = (data[pos] << 16) | (data[pos + 1] << 8) | data[pos + 2];
-            if (us > 0) bpm = Math.round(60000000 / us);
+            if (us > 0) bpm = Math.max(20, Math.min(400, Math.round(60000000 / us)));
           } else if (metaType === 0x58 && mlen >= 2 && pos + 2 <= end && !sawTimeSig) {
             const nn = data[pos];
             const dd = 1 << Math.min(data[pos + 1], 6);
@@ -900,12 +914,10 @@
           }
           pos += mlen;
         } else if (status === 0xF0 || status === 0xF7) {
-          let slen = 0;
-          for (let vi = 0; vi < 4 && pos < end; vi++) {
-            const b = data[pos++];
-            slen = slen * 128 + (b & 0x7F);
-            if (!(b & 0x80)) break;
-          }
+          const sVlq = readMidiVLQ(data, pos, end);
+          if (!sVlq.ok) break;
+          pos = sVlq.nextPos;
+          const slen = sVlq.value;
           if (slen < 0 || pos + slen > end) break;
           pos += slen;
         } else if (status >= 0xF8) {

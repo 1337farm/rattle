@@ -604,5 +604,17 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
         worker = (APP_ROOT / "omr/omr_worker_rsab.mjs").read_text(encoding="utf-8")
         self.assertIn("Number.isSafeInteger(lenBytes)", worker)
 
+    def test_18_wave14_align_and_midi_header_specs(self) -> None:
+        """Verify Section 15 Wave 14 linear omega proofs and kernels/urtext_io guards."""
+        omr_mem = (REPO_ROOT / "examples/specs/src/OmrMemory.antt").read_text(encoding="utf-8")
+        for sym in ("align_up_16_tight", "midi_mthd_advance_safe"):
+            self.assertIn(f"pub {sym} :", omr_mem)
+        kernels_rs = (APP_ROOT / "omr-wasm/src/kernels.rs").read_text(encoding="utf-8")
+        self.assertIn("pub fn convnext_block_arena_bytes_checked(", kernels_rs)
+        self.assertIn("if shift >= 31 { y >> 31 } else { y >> shift }", kernels_rs)
+        io_js = (APP_ROOT / "web/urtext_io.js").read_text(encoding="utf-8")
+        self.assertIn("function readMidiVLQ(", io_js)
+        self.assertIn("if (hdrLen < 6 || 8 + hdrLen > data.length)", io_js)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

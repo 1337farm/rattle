@@ -49,7 +49,22 @@ pub fn dwconv7x7_i8_scalar(
     weights: &[i8],
     output: &mut [i32],
 ) {
-    let eff_w = strip_cols + 2 * halo;
+    if h == 0 || strip_cols == 0 || c == 0 {
+        return;
+    }
+    let Some(eff_w) = halo.checked_mul(2).and_then(|v| strip_cols.checked_add(v)) else {
+        return;
+    };
+    let (Some(w_need), Some(out_need), Some(in_need)) = (
+        c.checked_mul(49),
+        h.checked_mul(strip_cols).and_then(|v| v.checked_mul(c)),
+        h.checked_mul(eff_w).and_then(|v| v.checked_mul(c)),
+    ) else {
+        return;
+    };
+    if input.len() < in_need || weights.len() < w_need || output.len() < out_need {
+        return;
+    }
     for y in 0..h {
         for x in 0..strip_cols {
             let out_base = (y * strip_cols + x) * c;
@@ -424,7 +439,7 @@ pub fn gelu_scalar_i32_to_i8(x: i32, shift: u32) -> i8 {
     } else {
         (x * (x + 192)) / 384
     };
-    let s = y >> shift;
+    let s = if shift >= 31 { y >> 31 } else { y >> shift };
     if s < -128 {
         -128
     } else if s > 127 {
@@ -444,7 +459,13 @@ pub fn layernorm_gelu_i8_scalar(
     out: &mut [i8],
     shift: u32,
 ) {
-    if c == 0 {
+    if tokens == 0 || c == 0 || c > (i32::MAX as usize) {
+        return;
+    }
+    let Some(need) = tokens.checked_mul(c) else {
+        return;
+    };
+    if inp.len() < need || out.len() < need {
         return;
     }
     let ci = c as i32;
@@ -482,7 +503,13 @@ pub fn layernorm_gelu_i8_simd128(
     shift: u32,
 ) {
     use core::arch::wasm32::*;
-    if c == 0 {
+    if tokens == 0 || c == 0 || c > (i32::MAX as usize) {
+        return;
+    }
+    let Some(need) = tokens.checked_mul(c) else {
+        return;
+    };
+    if inp.len() < need || out.len() < need {
         return;
     }
     let ci = c as i32;
@@ -619,7 +646,13 @@ pub fn gelu_safe_i32_to_i8(acc: i32, pre_shift: u32, post_shift: u32) -> i8 {
 /// Per-token integer LayerNorm without GELU (standard ConvNeXt order: DW -> LN -> PW1 -> GELU -> PW2).
 #[inline]
 pub fn layernorm_i8_scalar(tokens: usize, c: usize, inp: &[i8], out: &mut [i8], shift: u32) {
-    if c == 0 {
+    if tokens == 0 || c == 0 || c > (i32::MAX as usize) {
+        return;
+    }
+    let Some(need) = tokens.checked_mul(c) else {
+        return;
+    };
+    if inp.len() < need || out.len() < need {
         return;
     }
     let ci = c as i32;
@@ -652,7 +685,13 @@ pub fn layernorm_i8_scalar(tokens: usize, c: usize, inp: &[i8], out: &mut [i8], 
 #[inline]
 pub fn layernorm_i8_simd128(tokens: usize, c: usize, inp: &[i8], out: &mut [i8], shift: u32) {
     use core::arch::wasm32::*;
-    if c == 0 {
+    if tokens == 0 || c == 0 || c > (i32::MAX as usize) {
+        return;
+    }
+    let Some(need) = tokens.checked_mul(c) else {
+        return;
+    };
+    if inp.len() < need || out.len() < need {
         return;
     }
     let ci = c as i32;
@@ -732,6 +771,31 @@ const fn align_up_16(x: usize) -> usize {
     (x + 15) & !15
 }
 
+#[inline]
+fn align_up_16_checked(x: usize) -> Option<usize> {
+    x.checked_add(15).map(|v| v & !15)
+}
+
+/// Checked scratch arena byte computation for one tiled `ConvNeXtBlock`.
+/// Returns `None` on any `usize` overflow instead of wrapping or panicking.
+#[inline]
+pub fn convnext_block_arena_bytes_checked(
+    h: usize,
+    strip_cols: usize,
+    c: usize,
+    mid_c: usize,
+    m_tile: usize,
+) -> Option<usize> {
+    let tokens = h.checked_mul(strip_cols)?;
+    let c4 = c.checked_mul(4)?;
+    let pw1_cap = if mid_c > c4 { mid_c } else { c4 };
+    let tile_cols = if mid_c > c { mid_c } else { c };
+    let ping_b = align_up_16_checked(tokens.checked_mul(c)?)?;
+    let pw1_buf = align_up_16_checked(tokens.checked_mul(pw1_cap)?)?;
+    let tile_i32 = align_up_16_checked(m_tile.checked_mul(tile_cols)?.checked_mul(4)?)?;
+    ping_b.checked_add(pw1_buf)?.checked_add(tile_i32)
+}
+
 /// Exact scratch arena bytes required for one tiled `ConvNeXtBlock`
 /// (`DWConv7x7 -> LayerNorm -> PW1 GEMM + GELU -> PW2 GEMM -> ResidualAdd`)
 /// with arbitrary 16-aligned expansion width `mid_c` (e.g. `3*c` for Tier-2a
@@ -797,7 +861,12 @@ fn convnext_block_i8_impl(
     ) else {
         return -1;
     };
-    let req = convnext_block_arena_bytes_ex(h, strip_cols, c, mid_c, m_tile);
+    let Some(req) = convnext_block_arena_bytes_checked(h, strip_cols, c, mid_c, m_tile) else {
+        return -1;
+    };
+    let Some(pw1_elems) = tokens.checked_mul(mid_c) else {
+        return -1;
+    };
     if arena.len() < req
         || (arena.as_ptr() as usize) % 16 != 0
         || input.len() < in_need
@@ -852,7 +921,7 @@ fn convnext_block_i8_impl(
     ping_b.copy_from_slice(&out[..tokens * c]);
 
     // Step 3: Tiled PW1 GEMM ([tokens, c] * [mid_c, c]^T -> [tokens, mid_c]) + GELU into pw1_i8
-    let pw1_i8: &mut [i8] = match crate::slice_cast::bytes_as_i8_mut(pw1_raw, tokens * mid_c) {
+    let pw1_i8: &mut [i8] = match crate::slice_cast::bytes_as_i8_mut(pw1_raw, pw1_elems) {
         Some(s) => s,
         None => return -1,
     };

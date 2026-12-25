@@ -1656,4 +1656,28 @@ mod tests {
             assert_eq!(omr_stage0_trace_polyline_rdp(xs.as_ptr(), ys.as_ptr(), 3, -0.1, keep.as_mut_ptr()), 0);
         }
     }
+
+    #[test]
+    fn anticheat_wave14_kernels_arena_shift_and_bounds() {
+        // Checked arena size rejects usize overflow instead of wrapping
+        assert!(kernels::convnext_block_arena_bytes_checked(1, 1, 16, 64, usize::MAX / 2).is_none());
+        assert!(kernels::convnext_block_arena_bytes_checked(usize::MAX, 2, 16, 64, 4).is_none());
+        assert!(kernels::convnext_block_arena_bytes_checked(2, 4, 16, 64, 2).is_some());
+
+        // gelu_scalar_i32_to_i8 / layernorm_gelu must not panic or wrap on shift >= 32
+        let inp = [12i8; 16];
+        let mut out = [7i8; 16];
+        kernels::layernorm_gelu_i8_scalar(1, 16, &inp, &mut out, 32);
+        assert!(out.iter().all(|&v| v == 0 || v == -1));
+        kernels::layernorm_gelu_i8_simd128(1, 16, &inp, &mut out, 40);
+        assert!(out.iter().all(|&v| v == 0 || v == -1));
+
+        // Undersized slices return cleanly without panicking
+        let mut tiny_i8 = [0i8; 4];
+        kernels::layernorm_i8_scalar(2, 16, &inp, &mut tiny_i8, 0);
+        kernels::layernorm_gelu_i8_scalar(2, 16, &inp, &mut tiny_i8, 0);
+        let mut tiny_i32 = [0i32; 2];
+        kernels::dwconv7x7_i8_scalar(1, 1, 15, 3, &inp, &inp, &mut tiny_i32);
+        kernels::dwconv7x7_i8_scalar(1, 1, 16, usize::MAX / 2, &inp, &inp, &mut tiny_i32);
+    }
 }

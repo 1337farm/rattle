@@ -582,3 +582,27 @@ pub rsab_section_size_linear :
   count ≥ 1 →
   (sec_len ≥ 24) × (sec_len - 8 ≡ 16 * count)
 rsab_section_size_linear count sec_len h_hdr h_cnt = (omega, omega)
+
+-- =============================================================================
+-- 15. Align-Up 16 Tightness & MIDI MThd Advance Safety (Wave 14 Consensus)
+-- =============================================================================
+
+-- Theorem 36: Any 16-byte aligned ceiling y = 16 * k with x <= y <= x + 15
+-- satisfies x <= y, y <= x + 15, and padding y - x <= 15.
+pub align_up_16_tight :
+  (x k y : ℕ) →
+  y ≡ 16 * k →
+  x ≤ y →
+  y ≤ x + 15 →
+  (x ≤ y) × (y ≤ x + 15) × (y - x ≤ 15)
+align_up_16_tight x k y h_mul h_lo h_hi = (omega, omega, omega)
+
+-- Theorem 37: Validated MIDI MThd header advance (hdr_len >= 6, 8 + hdr_len <= data_len)
+-- guarantees the track loop starts at pos >= 14 and pos <= data_len.
+pub midi_mthd_advance_safe :
+  (hdr_len data_len pos : ℕ) →
+  6 ≤ hdr_len →
+  8 + hdr_len ≤ data_len →
+  pos ≡ 8 + hdr_len →
+  (14 ≤ pos) × (pos ≤ data_len)
+midi_mthd_advance_safe hdr_len data_len pos h_min h_fit h_pos = (omega, omega)
