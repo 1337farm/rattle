@@ -83,6 +83,32 @@ async function main() {
   assert.equal(r3.classIndex, r1.classIndex, "Tier-2a slab must stay uncorrupted after decodeMeasure");
   assert.deepEqual(Array.from(r3.logits), Array.from(r1.logits));
 
+
+  // 4. Wave 25A: RSAB grayscale tile -> single-call WASM bilinear crop extraction + batch inference
+  const imgW = 128;
+  const imgH = 96;
+  const imgTileOff = 16384;
+  session.rsabViews.imgTileIn.fill(0, imgTileOff, imgTileOff + imgW * imgH);
+  for (let dy = 44; dy < 52; dy += 1) {
+    for (let dx = 60; dx < 68; dx += 1) {
+      session.rsabViews.imgTileIn[imgTileOff + dy * imgW + dx] = 240;
+    }
+  }
+  const batch = session.extractAndInferTier2aBatch({
+    imgW,
+    imgH,
+    staffY0: 24.0,
+    staffSpacePx: 12.0,
+    centersXy: new Float32Array([64.0, 48.0, 32.0, 48.0, 96.0, 48.0]),
+    tileByteOffset: imgTileOff,
+  });
+  assert.equal(batch.length, 3);
+  for (const item of batch) {
+    assert.ok(item.classIndex >= 0 && item.classIndex < 32);
+    assert.equal(item.className, TIER2A_CLASSES[item.classIndex]);
+    assert.ok(Number.isFinite(item.maxLogit));
+  }
+
   console.log(
     `OMR BRIDGE TIER2A + RSAB INTEGRATION OK: cls=${r1.classIndex} (${r1.className}) ` +
     `max_logit=${r1.maxLogit.toFixed(4)} | interleaved decode+RSAB bit-exact`,

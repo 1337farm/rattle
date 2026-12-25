@@ -204,6 +204,92 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
       return this.inferTier2aCrop(view);
     },
 
+
+    /**
+     * Extract and classify a batch of `(cx, cy)` candidate crops from a grayscale
+     * `u8` tile stored in RSAB v1 `imgTileIn` in a single WASM SIMD128 call.
+     */
+    extractAndInferTier2aBatch({
+      imgW,
+      imgH,
+      staffY0,
+      staffSpacePx,
+      centersXy,
+      tileByteOffset = 0,
+    }) {
+      if (tier2aState === null) {
+        throw new Error("Tier-2a model not loaded; call loadTier2aModel() first");
+      }
+      if (typeof exports.omr_tier2a_extract_and_infer_batch !== "function") {
+        throw new Error("omr_engine.wasm missing omr_tier2a_extract_and_infer_batch export");
+      }
+      const w = imgW >>> 0;
+      const h = imgH >>> 0;
+      const imgBytes = w * h;
+      const off = tileByteOffset >>> 0;
+      if (off + imgBytes > rsabViews.imgTileIn.byteLength) {
+        throw new RangeError("RSAB imgTileIn image slice out of bounds");
+      }
+      const n = (centersXy.length >>> 1) >>> 0;
+      const { cropPtr, stPtr, stLen, arenaPtr, arenaBytes, logitsPtr } = tier2aState;
+
+      // Place batch scratch buffers strictly past logitsPtr
+      let ptr = align16(logitsPtr + TIER2A_NUM_CLASSES * 4);
+      const imgPtr = ptr;
+      ptr = align16(ptr + imgBytes);
+      const centersPtr = ptr;
+      ptr = align16(ptr + n * 8);
+      const outClsPtr = ptr;
+      ptr = align16(ptr + n);
+      const outConfPtr = ptr;
+      const totalNeeded = align16(outConfPtr + n * 4) + 4096;
+
+      if (totalNeeded > memory.buffer.byteLength) {
+        const pages = Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536);
+        memory.grow(pages);
+      }
+
+      new Uint8Array(memory.buffer, imgPtr, imgBytes).set(
+        rsabViews.imgTileIn.subarray(off, off + imgBytes),
+      );
+      const cView = new Float32Array(memory.buffer, centersPtr, n * 2);
+      for (let i = 0; i < n * 2; i += 1) cView[i] = centersXy[i];
+
+      const rc = exports.omr_tier2a_extract_and_infer_batch(
+        imgPtr,
+        w,
+        h,
+        staffY0,
+        staffSpacePx,
+        centersPtr,
+        n,
+        stPtr,
+        stLen,
+        cropPtr,
+        arenaPtr,
+        arenaBytes,
+        outClsPtr,
+        outConfPtr,
+      );
+      if (rc !== n) {
+        throw new Error(`omr_tier2a_extract_and_infer_batch failed with code ${rc}`);
+      }
+
+      const clsArr = new Uint8Array(memory.buffer, outClsPtr, n);
+      const confArr = new Float32Array(memory.buffer, outConfPtr, n);
+      const results = [];
+      for (let i = 0; i < n; i += 1) {
+        const ci = clsArr[i];
+        results.push({
+          classIndex: ci,
+          className: TIER2A_CLASSES[ci],
+          maxLogit: confArr[i],
+          isHardNegative: ci === 29 || ci === 30,
+        });
+      }
+      return results;
+    },
+
     ticksPerWhole() {
       return exports.omr_ticks_per_whole() >>> 0;
     },

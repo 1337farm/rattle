@@ -35,3 +35,18 @@
 2. **Wave 23:** Port `omr64m_wfst.py` + `04_layout_math.js` + `01_constants.js` pure numerical kernels to `.rt` cores and align `omr_wasm_bridge.mjs` struct offsets with shared constants.
 3. **Wave 24:** Wire the prebuilt `rattle` compiler binary (`rattle-compiler-latest`) + `plugins/wasm-backend` into CI, compile all `examples/urtext-studio-wasm/src/*.rt` and `plugins/wasm-backend/rattle-src/*.rt` directly to `wasm32`, and extend `UrtextMemory.antt` for the 6-page OMR RSAB arena.
 4. **Wave 25:** Retire duplicated Python/JS compute helpers once compiled `.rt` WASM modules pass bit-exact parity against all 18 engraved examples, `test_omr64m.py`, `test_omr_solver.mjs`, and `test_omr_wasm_rsab_parity.mjs`, leaving only thin host shims.
+
+## Completed `.rt` Core Migrations (Waves 22–25)
+
+All `#![dialect(Rust)]` cores below reside in `examples/urtext-studio-wasm/src/` and are type-checked under `rustc --edition 2021 -D warnings` with behavioral parity tests:
+
+| Wave | `.rt` Core | Source Module Migrated | Key Invariants Covered |
+| :--- | :--- | :--- | :--- |
+| 22C | `omr_spec_core.rt` | `omr/omr64m_spec.py` | `26,880`-tick `u32` math, 16-B SIMD128 alignment, `<= 16 MB` ConvNeXt strip arena |
+| 22C | `omr_rational_core.rt` | `omr/omr64m_spec.py` | Exact rational GCD/addition/multiplication without floating-point drift |
+| 23B | `omr_wfst_core.rt` | `omr/omr64m_wfst.py` | Voice-crossing hysteresis (`1.25/0.35/0.15/0.10`), `r:1` rest closure, anacrusis, `tau=2.4` cadenza guard |
+| 23B | `urtext_guitar_viterbi_core.rt` | `web/src/js/04_layout_math.js` | `GUITAR_STRINGS`, `avg_fret`, `span_cost`, `local_cost`, `1.35 * Δaf` Viterbi DP |
+| 24B | `omr_key_sig_core.rt` | `omr/omr_pipeline.py` | Circle-of-fifths sharp/flat order, cross-staff majority consensus, preamble box filter |
+| 24B | `omr_tier2a_core.rt` | `omr/tier2a_model.py` | 32-class taxonomy, hard-negative guards, `1 sp = 8 px` geometry, 70/15/15 group split |
+| 25B | `urtext_parser_core.rt` | `web/src/js/03_parser.js` | Pitch/accidental parsing, circle-of-fifths transposition, 24 `DUR_MAP` entries, pickup measure numbering |
+| 25B | `omr_zoom_core.rt` | `omr/omr64m_spec.py`, `omr64m_wfst.py` | Entropy zoom-window selection (`ZOOM_INNER_CORE=12`) & contiguous inner-core event splicing |

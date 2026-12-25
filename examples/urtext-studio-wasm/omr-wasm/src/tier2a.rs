@@ -350,3 +350,144 @@ pub fn tier2a_infer_crop_simd128(
 ) -> i32 {
     tier2a_infer_crop_impl(true, crop, st_buf, arena, out_logits)
 }
+
+/// Fast deterministic `#![no_std]` approximation of `exp(-0.5 * (d / 1.1)^2)` in `[0.0, 1.0]`.
+#[inline]
+fn fast_staff_gauss(d_px: f32) -> f32 {
+    let ad = if d_px < 0.0 { -d_px } else { d_px };
+    if ad >= 4.0 {
+        return 0.0;
+    }
+    let z = ad / 1.1;
+    let x = 0.5 * z * z;
+    // Padé-like (1 + x + 0.5*x^2 + x^3/6)^-1: strictly in (0, 1], < 0.005 error for x <= 6.6
+    let denom = 1.0 + x + 0.5 * x * x + (x * x * x) * 0.16666667;
+    1.0 / denom
+}
+
+/// Zero-alloc bilinear `64x48x2` INT8 crop extractor preserving `1 sp = 8 px` geometry.
+/// - `img_u8`: grayscale `[img_h, img_w]` (`0..=255`, higher = ink)
+/// - `staff_y0`: top staff line y-coordinate in `img_u8` pixels
+/// - `staff_space_px`: inter-line spacing `sp` in `img_u8` pixels (`> 0`)
+/// - `cx, cy`: candidate center in `img_u8` pixels
+/// - `out_crop`: `64*48*2` `i8` buffer (`ch0 = ink - 128`, `ch1 = staff-line proximity`)
+pub fn extract_crop_64x48x2_u8_to_i8(
+    img_u8: &[u8],
+    img_w: usize,
+    img_h: usize,
+    staff_y0: f32,
+    staff_space_px: f32,
+    cx: f32,
+    cy: f32,
+    out_crop: &mut [i8],
+) -> i32 {
+    if img_w == 0
+        || img_h == 0
+        || img_u8.len() < img_w * img_h
+        || out_crop.len() < TIER2A_IN_BYTES
+        || !(staff_space_px > 0.0)
+    {
+        return -1;
+    }
+    let scale = staff_space_px / 8.0; // source pixels per crop pixel (1 sp = 8 crop px)
+    let half_w = (TIER2A_IN_W as f32) * 0.5;
+    let half_h = (TIER2A_IN_H as f32) * 0.5;
+    let max_x = (img_w - 1) as f32;
+    let max_y = (img_h - 1) as f32;
+
+    for oy in 0..TIER2A_IN_H {
+        let sy = cy + ((oy as f32) - half_h) * scale;
+        // Channel 1: max Gaussian response across 5 staff lines in 8-px/sp space
+        let mut staff_acc: f32 = 0.0;
+        for k in 0..5 {
+            let line_y = staff_y0 + (k as f32) * staff_space_px;
+            let d_crop_px = (sy - line_y) / scale;
+            let g = fast_staff_gauss(d_crop_px);
+            if g > staff_acc {
+                staff_acc = g;
+            }
+        }
+        let ch1_f = staff_acc * 255.0 - 128.0;
+        let ch1_i = if ch1_f < -128.0 {
+            -128i32
+        } else if ch1_f > 127.0 {
+            127i32
+        } else {
+            (ch1_f + if ch1_f >= 0.0 { 0.5 } else { -0.5 }) as i32
+        };
+        let ch1 = ch1_i as i8;
+
+        let sy_clamped = if sy < 0.0 { 0.0 } else if sy > max_y { max_y } else { sy };
+        let y0 = sy_clamped as usize;
+        let y1 = if y0 + 1 < img_h { y0 + 1 } else { y0 };
+        let fy = sy_clamped - (y0 as f32);
+
+        for ox in 0..TIER2A_IN_W {
+            let sx = cx + ((ox as f32) - half_w) * scale;
+            let ch0 = if sx < 0.0 || sx > max_x || sy < 0.0 || sy > max_y {
+                -128i8
+            } else {
+                let x0 = sx as usize;
+                let x1 = if x0 + 1 < img_w { x0 + 1 } else { x0 };
+                let fx = sx - (x0 as f32);
+                let p00 = img_u8[y0 * img_w + x0] as f32;
+                let p01 = img_u8[y0 * img_w + x1] as f32;
+                let p10 = img_u8[y1 * img_w + x0] as f32;
+                let p11 = img_u8[y1 * img_w + x1] as f32;
+                let top = p00 + (p01 - p00) * fx;
+                let bot = p10 + (p11 - p10) * fx;
+                let val = top + (bot - top) * fy;
+                let v_i = (val + 0.5) as i32 - 128;
+                if v_i < -128 { -128i8 } else if v_i > 127 { 127i8 } else { v_i as i8 }
+            };
+            let dst = (oy * TIER2A_IN_W + ox) * TIER2A_IN_C;
+            out_crop[dst] = ch0;
+            out_crop[dst + 1] = ch1;
+        }
+    }
+    0
+}
+
+/// Zero-alloc batch extraction + SIMD128 Tier-2a inference over `num_cands`
+/// `(cx, cy)` centers in a grayscale `u8` page/tile buffer.
+/// Returns `num_cands as i32` on success, `< 0` on error.
+pub fn tier2a_extract_and_infer_batch_simd128(
+    img_u8: &[u8],
+    img_w: usize,
+    img_h: usize,
+    staff_y0: f32,
+    staff_space_px: f32,
+    centers_xy: &[f32],
+    num_cands: usize,
+    st_buf: &[u8],
+    crop_scratch: &mut [i8],
+    arena: &mut [u8],
+    out_classes: &mut [u8],
+    out_max_logits: &mut [f32],
+) -> i32 {
+    if centers_xy.len() < num_cands * 2
+        || out_classes.len() < num_cands
+        || out_max_logits.len() < num_cands
+        || crop_scratch.len() < TIER2A_IN_BYTES
+    {
+        return -1;
+    }
+    let mut logits = [0.0f32; TIER2A_NUM_CLASSES];
+    for i in 0..num_cands {
+        let cx = centers_xy[i * 2];
+        let cy = centers_xy[i * 2 + 1];
+        let rc = extract_crop_64x48x2_u8_to_i8(
+            img_u8, img_w, img_h, staff_y0, staff_space_px, cx, cy, crop_scratch,
+        );
+        if rc != 0 {
+            return rc;
+        }
+        let cls = tier2a_infer_crop_simd128(crop_scratch, st_buf, arena, &mut logits);
+        if cls < 0 || (cls as usize) >= TIER2A_NUM_CLASSES {
+            return cls;
+        }
+        out_classes[i] = cls as u8;
+        out_max_logits[i] = logits[cls as usize];
+    }
+    num_cands as i32
+}

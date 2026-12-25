@@ -328,6 +328,48 @@ pub unsafe extern "C" fn omr_tier2a_infer_crop(
     tier2a::tier2a_infer_crop_simd128(crop, st_buf, arena, out_logits)
 }
 
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_tier2a_extract_and_infer_batch(
+    img_ptr: *const u8,
+    img_w: u32,
+    img_h: u32,
+    staff_y0: f32,
+    staff_space_px: f32,
+    centers_xy_ptr: *const f32,
+    num_cands: u32,
+    st_ptr: *const u8,
+    st_len: u32,
+    crop_scratch_ptr: *mut i8,
+    arena_ptr: *mut u8,
+    arena_cap: u32,
+    out_classes_ptr: *mut u8,
+    out_max_logits_ptr: *mut f32,
+) -> i32 {
+    if img_ptr.is_null()
+        || centers_xy_ptr.is_null()
+        || st_ptr.is_null()
+        || crop_scratch_ptr.is_null()
+        || arena_ptr.is_null()
+        || out_classes_ptr.is_null()
+        || out_max_logits_ptr.is_null()
+    {
+        return -1;
+    }
+    let (w, h, n) = (img_w as usize, img_h as usize, num_cands as usize);
+    let img_u8 = core::slice::from_raw_parts(img_ptr, w * h);
+    let centers_xy = core::slice::from_raw_parts(centers_xy_ptr, n * 2);
+    let st_buf = core::slice::from_raw_parts(st_ptr, st_len as usize);
+    let crop_scratch = core::slice::from_raw_parts_mut(crop_scratch_ptr, tier2a::TIER2A_IN_BYTES);
+    let arena = core::slice::from_raw_parts_mut(arena_ptr, arena_cap as usize);
+    let out_classes = core::slice::from_raw_parts_mut(out_classes_ptr, n);
+    let out_max_logits = core::slice::from_raw_parts_mut(out_max_logits_ptr, n);
+    tier2a::tier2a_extract_and_infer_batch_simd128(
+        img_u8, w, h, staff_y0, staff_space_px, centers_xy, n,
+        st_buf, crop_scratch, arena, out_classes, out_max_logits,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -621,6 +663,44 @@ mod tests {
             assert_eq!(cls_ref, cls_sim);
             assert_eq!(logits_ref, logits_sim);
             assert!(logits_sim.iter().all(|v| v.is_finite()));
+        }
+    }
+
+    #[test]
+    fn tier2a_crop_extractor_geometry_and_batch_inference() {
+        let (w, h) = (128usize, 96usize);
+        let mut img = vec![0u8; w * h];
+        // Draw bright dot at (64, 48)
+        for dy in 45..51 {
+            for dx in 61..67 {
+                img[dy * w + dx] = 240;
+            }
+        }
+        let mut crop = [0i8; tier2a::TIER2A_IN_BYTES];
+        // staff_space_px = 12.0, staff_y0 = 24.0 => 3rd staff line at y = 24 + 2*12 = 48.0 == cy!
+        assert_eq!(
+            tier2a::extract_crop_64x48x2_u8_to_i8(&img, w, h, 24.0, 12.0, 64.0, 48.0, &mut crop),
+            0
+        );
+        // Center pixel (oy=32, ox=24) must have bright ink ch0 >= 100 and peak staff-line ch1 == 127
+        let mid = (32 * tier2a::TIER2A_IN_W + 24) * 2;
+        assert!(crop[mid] >= 100, "expected bright center ink, got {}", crop[mid]);
+        assert_eq!(crop[mid + 1], 127, "expected peak staff-line response at middle line");
+
+        if let Ok(st_buf) = std::fs::read("/tmp/tier2a_convnext_i8.safetensors") {
+            let req = tier2a::tier2a_infer_arena_bytes();
+            let mut raw = vec![0u8; req + 16];
+            let off = (16 - (raw.as_ptr() as usize % 16)) % 16;
+            let centers = [64.0f32, 48.0f32, 40.0f32, 48.0f32];
+            let mut out_cls = [0u8; 2];
+            let mut out_conf = [0.0f32; 2];
+            let rc = tier2a::tier2a_extract_and_infer_batch_simd128(
+                &img, w, h, 24.0, 12.0, &centers, 2,
+                &st_buf, &mut crop, &mut raw[off..off + req], &mut out_cls, &mut out_conf,
+            );
+            assert_eq!(rc, 2);
+            assert!(out_cls[0] < 32 && out_cls[1] < 32);
+            assert!(out_conf[0].is_finite() && out_conf[1].is_finite());
         }
     }
 }
