@@ -36,7 +36,7 @@
 3. **Wave 24:** Wire the prebuilt `rattle` compiler binary (`rattle-compiler-latest`) + `plugins/wasm-backend` into CI, compile all `examples/urtext-studio-wasm/src/*.rt` and `plugins/wasm-backend/rattle-src/*.rt` directly to `wasm32`, and extend `UrtextMemory.antt` for the 6-page OMR RSAB arena.
 4. **Wave 25:** Retire duplicated Python/JS compute helpers once compiled `.rt` WASM modules pass bit-exact parity against all 18 engraved examples, `test_omr64m.py`, `test_omr_solver.mjs`, and `test_omr_wasm_rsab_parity.mjs`, leaving only thin host shims.
 
-## Completed `.rt` Core Migrations (Waves 22–25)
+## Completed `.rt` Core Migrations (Waves 22–26)
 
 All `#![dialect(Rust)]` cores below reside in `examples/urtext-studio-wasm/src/` and are type-checked under `rustc --edition 2021 -D warnings` with behavioral parity tests:
 
@@ -50,3 +50,4 @@ All `#![dialect(Rust)]` cores below reside in `examples/urtext-studio-wasm/src/`
 | 24B | `omr_tier2a_core.rt` | `omr/tier2a_model.py` | 32-class taxonomy, hard-negative guards, `1 sp = 8 px` geometry, 70/15/15 group split |
 | 25B | `urtext_parser_core.rt` | `web/src/js/03_parser.js` | Pitch/accidental parsing, circle-of-fifths transposition, 24 `DUR_MAP` entries, pickup measure numbering |
 | 25B | `omr_zoom_core.rt` | `omr/omr64m_spec.py`, `omr64m_wfst.py` | Entropy zoom-window selection (`ZOOM_INNER_CORE=12`) & contiguous inner-core event splicing |
+| 26 | `omr_stage0_core.rt` | `omr/omr_stage0.py` | Dual-coverage `w_c`, blank/gutter guards, 5-line comb, strip-tiered curl curvature/lockstep gates, Lanczos-3 clamped kernel, dihedral chirp/180° |

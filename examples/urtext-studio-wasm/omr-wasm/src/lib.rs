@@ -7,6 +7,7 @@
 pub mod arena;
 pub mod kernels;
 pub mod safetensors;
+pub mod stage0;
 pub mod tier2a;
 pub mod wfst;
 
@@ -370,6 +371,74 @@ pub unsafe extern "C" fn omr_tier2a_extract_and_infer_batch(
     )
 }
 
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_resample_lanczos3_u8(
+    src_ptr: *const u8,
+    src_w: u32,
+    src_h: u32,
+    map_x_ptr: *const f32,
+    map_y_ptr: *const f32,
+    dst_ptr: *mut u8,
+    dst_w: u32,
+    dst_h: u32,
+) -> i32 {
+    if src_ptr.is_null() || map_x_ptr.is_null() || map_y_ptr.is_null() || dst_ptr.is_null() {
+        return -1;
+    }
+    let (sw, sh, dw, dh) = (src_w as usize, src_h as usize, dst_w as usize, dst_h as usize);
+    let src = core::slice::from_raw_parts(src_ptr, sw * sh);
+    let map_x = core::slice::from_raw_parts(map_x_ptr, dw * dh);
+    let map_y = core::slice::from_raw_parts(map_y_ptr, dw * dh);
+    let dst = core::slice::from_raw_parts_mut(dst_ptr, dw * dh);
+    stage0::resample_lanczos3_clamped_u8(src, sw, sh, map_x, map_y, dst, dw, dh)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_permute_dihedral_u8(
+    src_ptr: *const u8,
+    dst_ptr: *mut u8,
+    w: u32,
+    h: u32,
+    mode: u32,
+) -> i32 {
+    if src_ptr.is_null() || dst_ptr.is_null() {
+        return -1;
+    }
+    let n = (w as usize) * (h as usize);
+    let src = core::slice::from_raw_parts(src_ptr, n);
+    let dst = core::slice::from_raw_parts_mut(dst_ptr, n);
+    stage0::permute_dihedral_u8(src, dst, w as usize, h as usize, mode)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_bleed_lift_u8(
+    ink_ptr: *mut u8,
+    len: u32,
+    tau_lo: f32,
+    tau_hi: f32,
+) -> i32 {
+    if ink_ptr.is_null() {
+        return -1;
+    }
+    let ink = core::slice::from_raw_parts_mut(ink_ptr, len as usize);
+    stage0::bleed_lift_hermite_u8(ink, tau_lo, tau_hi);
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_score_5line_comb(
+    proj_ptr: *const f32,
+    len: u32,
+    sp: u32,
+) -> f32 {
+    if proj_ptr.is_null() {
+        return 0.0;
+    }
+    let proj = core::slice::from_raw_parts(proj_ptr, len as usize);
+    stage0::score_5line_comb_f32(proj, sp as usize)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -702,5 +771,50 @@ mod tests {
             assert!(out_cls[0] < 32 && out_cls[1] < 32);
             assert!(out_conf[0].is_finite() && out_conf[1].is_finite());
         }
+    }
+
+    #[test]
+    fn stage0_clamped_lanczos3_dihedral_bleed_and_comb() {
+        // 1. Step edge Lanczos-3 overshoot clamp (zero Gibbs ringing outside [0, 200])
+        let (w, h) = (16usize, 8usize);
+        let mut src = vec![0u8; w * h];
+        for y in 0..h {
+            for x in 8..w {
+                src[y * w + x] = 200;
+            }
+        }
+        let mut mx = Vec::with_capacity(w * h);
+        let mut my = Vec::with_capacity(w * h);
+        for y in 0..h {
+            for x in 0..w {
+                mx.push((x as f32) * 0.5 + 4.25);
+                my.push(y as f32);
+            }
+        }
+        let mut dst = vec![0u8; w * h];
+        assert_eq!(stage0::resample_lanczos3_clamped_u8(&src, w, h, &mx, &my, &mut dst, w, h), 0);
+        assert!(dst.iter().all(|&v| v <= 200), "Lanczos-3 overshoot clamp violated");
+
+        // 2. Lossless dihedral permutation round-trip (rot180 twice == identity)
+        let mut tmp = vec![0u8; w * h];
+        let mut back = vec![0u8; w * h];
+        assert_eq!(stage0::permute_dihedral_u8(&src, &mut tmp, w, h, 1), 0);
+        assert_eq!(stage0::permute_dihedral_u8(&tmp, &mut back, w, h, 1), 0);
+        assert_eq!(back, src);
+
+        // 3. Soft-knee Hermite verso bleed lift suppresses faint ghost (18) while keeping ink (220)
+        let mut ink = [0u8, 10, 18, 80, 220];
+        stage0::bleed_lift_hermite_u8(&mut ink, 2.0, 45.0);
+        assert!(ink[1] <= 2 && ink[2] <= 7 && ink[3] == 80, "faint verso ghost should be lifted: {:?}", ink);
+        assert_eq!(ink[4], 220, "real ink must remain untouched");
+
+        // 4. 5-line periodic comb peaks strongly at true sp=10
+        let mut proj = [0.0f32; 80];
+        for k in 0..5 {
+            proj[15 + k * 10] = 100.0;
+        }
+        let sc_true = stage0::score_5line_comb_f32(&proj, 10);
+        let sc_wrong = stage0::score_5line_comb_f32(&proj, 7);
+        assert!(sc_true > 90.0 && sc_true > sc_wrong * 3.0);
     }
 }
