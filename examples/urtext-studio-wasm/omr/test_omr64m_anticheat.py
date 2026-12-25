@@ -224,7 +224,7 @@ class TestOmr64mAntiCheatFuzz(unittest.TestCase):
             d = os.path.join(root, sub)
             for name in os.listdir(d):
                 if name.endswith(".mjs"):
-                    if name == "test_omr_wasm_anticheat.mjs":
+                    if name.endswith("_anticheat.mjs"):
                         continue
                     with open(os.path.join(d, name), "r", encoding="utf-8") as f:
                         txt = f.read()
@@ -235,6 +235,23 @@ class TestOmr64mAntiCheatFuzz(unittest.TestCase):
                     )
         eng = os.path.join(root, "web", "urtext_engine.wasm")
         self.assertEqual(os.path.getsize(eng), 5549, "web/urtext_engine.wasm size changed!")
+
+
+    def test_spec_markdown_matches_live_python_rollup_no_doc_drift(self) -> None:
+        spec_md_path = os.path.join(HERE, "OMR_64M_SPEC.md")
+        with open(spec_md_path, "r", encoding="utf-8") as f:
+            md = f.read()
+        tot = spec.verify_module_rollup()
+        self.assertIn(f"{tot['total_params']:,}", md, "OMR_64M_SPEC.md drifted from live total_params")
+        self.assertIn(f"{tot['total_bytes']:,}", md, "OMR_64M_SPEC.md drifted from live total_bytes")
+        self.assertIn(f"{tot['header_headroom_bytes']:,}", md, "OMR_64M_SPEC.md drifted from live headroom_bytes")
+
+    def test_zero_math_random_in_omr_js_runtime(self) -> None:
+        for fname in ("omr_solver.mjs", "omr_worker_rsab.mjs"):
+            with open(os.path.join(HERE, fname), "r", encoding="utf-8") as f:
+                txt = f.read()
+            stripped = re.sub(r"/\*.*?\*/|//[^\n]*", "", txt, flags=re.S)
+            self.assertIsNone(re.search(r"\bMath\.random\b", stripped), f"non-deterministic Math.random in {fname}")
 
 
 if __name__ == "__main__":

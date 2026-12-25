@@ -369,8 +369,38 @@ mod tests {
         // Too-small output buffer rejected cleanly (-2)
         assert_eq!(wfst::decode_measure_nostd(&[0, 1], &c_ok, 0, 1, 0, 4, 4, &ks, &cfg, &mut res, &mut idx[..0], &mut eff[..0], &mut crt[..0]), -2);
 
+        // Non-integer double-dotted 128th (367.5 ticks) rejected cleanly (-1)
+        let c_128dd = [mk_cand(0, BaseDur::W128, 2, 0, 4, 0, false, 0, 0, -0.1)];
+        assert_eq!(wfst::decode_measure_nostd(&[0, 1], &c_128dd, 0, 1, 0, 4, 4, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), -1);
+
         // Empty measure returns 0 with event_count=0
         assert_eq!(wfst::decode_measure_nostd(&[0], &[], 0, 1, 0, 4, 4, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), 0);
         assert_eq!(res.event_count, 0);
+    }
+
+    #[test]
+    fn anticheat_i8_min_extremes_and_non16_fallbacks() {
+        // Extreme -128 * -128 = +16384 per MAC (tests signed i16/i32 widening) + non-16 K=17
+        for &(m, n, k) in &[(3, 5, 16), (4, 4, 17), (5, 3, 32)] {
+            let a: Vec<i8> = (0..m * k).map(|i| if i % 2 == 0 { i8::MIN } else { i8::MAX }).collect();
+            let b: Vec<i8> = (0..n * k).map(|i| if i % 3 == 0 { i8::MIN } else { i8::MAX }).collect();
+            let mut c_ref = vec![0i32; m * n];
+            let mut c_sim = vec![0i32; m * n];
+            kernels::gemm_i8_scalar(m, n, k, &a, &b, &mut c_ref);
+            kernels::gemm_i8_simd128(m, n, k, &a, &b, &mut c_sim);
+            assert_eq!(c_ref, c_sim, "extreme GEMM mismatch ({m},{n},{k})");
+        }
+        // Extreme DWConv7x7 (-128 * -128 * 49 = 802,816 > i16::MAX) + non-16 C=17
+        for &(h, w, c, halo) in &[(3, 5, 16, 3), (4, 3, 17, 3), (2, 4, 32, 0)] {
+            let eff_w = w + 2 * halo;
+            let inp = vec![i8::MIN; h * eff_w * c];
+            let wt = vec![i8::MIN; 49 * c];
+            let mut o_ref = vec![0i32; h * w * c];
+            let mut o_sim = vec![0i32; h * w * c];
+            kernels::dwconv7x7_i8_scalar(h, w, c, halo, &inp, &wt, &mut o_ref);
+            kernels::dwconv7x7_i8_simd128(h, w, c, halo, &inp, &wt, &mut o_sim);
+            assert_eq!(o_ref, o_sim, "extreme DWCONV mismatch ({h},{w},{c},{halo})");
+            assert!(o_sim.iter().all(|&v| v == 49 * 128 * 128));
+        }
     }
 }

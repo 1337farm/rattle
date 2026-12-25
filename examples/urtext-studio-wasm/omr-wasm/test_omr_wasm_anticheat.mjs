@@ -66,7 +66,7 @@ async function main() {
   for (const sub of ["omr", "omr-wasm"]) {
     const dir = path.join(rootDir, sub);
     for (const f of fs.readdirSync(dir)) {
-      if (f.endsWith(".mjs") && f !== "test_omr_wasm_anticheat.mjs") {
+      if (f.endsWith(".mjs") && !f.endsWith("_anticheat.mjs")) {
         const txt = fs.readFileSync(path.join(dir, f), "utf-8");
         const stripped = txt.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
         assert.ok(!/\b(requestAnimationFrame|redrawRaf)\b/.test(stripped), `rAF leak in ${sub}/${f}`);
@@ -211,7 +211,95 @@ async function main() {
   wArr.fill(0);
   assert.equal(ex.omr_bench_dwconv7x7_i8(H, W, C, HALO, inPtr, wPtr, outPtr, 1), 0n, "DWCONV zero invariance failed");
 
-  console.log("OMR-WASM ANTI-CHEAT: ALL PASSED (0 imports, ABI guards, 50-measure fuzz, odd-tile GEMM/DWCONV linearity, rAF=0)");
+  // 8. Element-by-element SIMD128 vs JS scalar parity + i8::MIN (-128) extremes + 0xA5 guard-band OOB detection
+  const GUARD = 64;
+  const memU8 = new Uint8Array(mem.buffer);
+
+  function fillGuard(ptr) {
+    memU8.fill(0xa5, ptr, ptr + GUARD);
+  }
+  function checkGuard(ptr, label) {
+    for (let i = 0; i < GUARD; i++) {
+      assert.equal(memU8[ptr + i], 0xa5, `OOB write detected in ${label} guard byte ${i}`);
+    }
+  }
+
+  // 8a. GEMM_I8 element-wise check across odd, extreme (-128/127), and non-16 K=17 shapes
+  for (const [gm, gn, gk, extreme] of [[1, 1, 16, true], [7, 9, 32, true], [5, 7, 17, false], [11, 13, 48, false]]) {
+    let gp = alignUp(outPtr + H * W * C * 4 + 256, 16);
+    const gaPtr = gp; gp = alignUp(gp + gm * gk, 16);
+    const gbPtr = gp; gp = alignUp(gp + gn * gk, 16);
+    const gPre = gp; gp = alignUp(gp + GUARD, 16);
+    const gcPtr = gp; gp = alignUp(gp + gm * gn * 4, 16);
+    const gPost = gp;
+
+    const ga = new Int8Array(mem.buffer, gaPtr, gm * gk);
+    const gb = new Int8Array(mem.buffer, gbPtr, gn * gk);
+    for (let i = 0; i < ga.length; i++) ga[i] = extreme ? ((i & 1) ? -128 : 127) : ((rand() % 256) - 128);
+    for (let i = 0; i < gb.length; i++) gb[i] = extreme ? ((i % 3 === 0) ? -128 : 127) : ((rand() % 256) - 128);
+
+    fillGuard(gPre);
+    fillGuard(gPost);
+    ex.omr_bench_gemm_i8(gm, gn, gk, gaPtr, gbPtr, gcPtr, 1);
+    checkGuard(gPre, `GEMM(${gm},${gn},${gk}) pre`);
+    checkGuard(gPost, `GEMM(${gm},${gn},${gk}) post`);
+
+    const gc = new Int32Array(mem.buffer, gcPtr, gm * gn);
+    for (let r = 0; r < gm; r++) {
+      for (let c = 0; c < gn; c++) {
+        let acc = 0;
+        for (let k = 0; k < gk; k++) acc += ga[r * gk + k] * gb[c * gk + k];
+        assert.equal(gc[r * gn + c], acc, `GEMM element mismatch (${gm},${gn},${gk}) at (${r},${c})`);
+      }
+    }
+  }
+
+  // 8b. DWCONV7x7_I8 element-wise check across extreme (-128/127), halo=0..4, H<7, and non-16 C=17
+  for (const [dh, dw, dc, dhalo, extreme] of [
+    [1, 1, 16, 3, true],
+    [4, 5, 32, 3, true],
+    [5, 7, 16, 0, false],
+    [6, 9, 32, 2, false],
+    [3, 5, 17, 3, false],
+  ]) {
+    const dEffW = dw + 2 * dhalo;
+    let dp = alignUp(outPtr + H * W * C * 4 + 65536, 16);
+    const dInPtr = dp; dp = alignUp(dp + dh * dEffW * dc, 16);
+    const dWPtr = dp; dp = alignUp(dp + 49 * dc, 16);
+    const dPre = dp; dp = alignUp(dp + GUARD, 16);
+    const dOutPtr = dp; dp = alignUp(dp + dh * dw * dc * 4, 16);
+    const dPost = dp;
+
+    const dIn = new Int8Array(mem.buffer, dInPtr, dh * dEffW * dc);
+    const dW = new Int8Array(mem.buffer, dWPtr, 49 * dc);
+    for (let i = 0; i < dIn.length; i++) dIn[i] = extreme ? ((i & 1) ? -128 : 127) : ((rand() % 256) - 128);
+    for (let i = 0; i < dW.length; i++) dW[i] = extreme ? ((i % 2 === 0) ? -128 : 127) : ((rand() % 256) - 128);
+
+    fillGuard(dPre);
+    fillGuard(dPost);
+    ex.omr_bench_dwconv7x7_i8(dh, dw, dc, dhalo, dInPtr, dWPtr, dOutPtr, 1);
+    checkGuard(dPre, `DWCONV(${dh},${dw},${dc},h=${dhalo}) pre`);
+    checkGuard(dPost, `DWCONV(${dh},${dw},${dc},h=${dhalo}) post`);
+
+    const dOut = new Int32Array(mem.buffer, dOutPtr, dh * dw * dc);
+    for (let y = 0; y < dh; y++) {
+      for (let x = 0; x < dw; x++) {
+        for (let ch = 0; ch < dc; ch++) {
+          let acc = 0;
+          for (let ky = 0; ky < 7; ky++) {
+            const sy = Math.min(Math.max(0, y + ky - dhalo), dh - 1);
+            for (let kx = 0; kx < 7; kx++) {
+              const sx = Math.min(x + kx, dEffW - 1);
+              acc += dIn[(sy * dEffW + sx) * dc + ch] * dW[(ky * 7 + kx) * dc + ch];
+            }
+          }
+          assert.equal(dOut[(y * dw + x) * dc + ch], acc, `DWCONV element mismatch (${dh},${dw},${dc},h=${dhalo}) at (${y},${x},${ch})`);
+        }
+      }
+    }
+  }
+
+  console.log("OMR-WASM ANTI-CHEAT: ALL PASSED (0 imports, ABI guards, 50-measure fuzz, odd-tile GEMM/DWCONV linearity, element-wise -128/OOB guard bands, rAF=0)");
 }
 
 main().catch((err) => {
