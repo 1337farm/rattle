@@ -1,0 +1,372 @@
+"""Reference deterministic multi-voice WFST decoder for Urtext Studio OMR-64M.
+
+Pure Python stdlib (zero PyTorch/OpenCV/SciPy dependencies) structured for
+direct 1:1 porting to Rust ``wasm32-unknown-unknown +simd128`` (``omr-wasm``).
+
+Features enforced:
+- Exact ``26,880``-tick integer math (``u32``-safe accumulators) with ``Fraction``
+  fallback helper for rare ``9:8``/``11:8`` tuplets.
+- Constrained Viterbi beam search (``beam = 8``) enforcing measure closure at
+  barlines with ``anacrusis_exempt = True`` for pickup measures.
+- Anti-reward-hacking margin ``tau = 2.4 nats``: emits unmetered/cadenza
+  fallback instead of forcing a bogus meter snap when the best meter-closed
+  path falls more than ``tau`` nats below the unconstrained path.
+- Voice-crossing hysteresis penalty across barlines and slurs.
+- In-measure accidental state tracking reset at every barline (parity with
+  ``omr_pipeline.py``).
+- High-entropy Zoom window detector + inner-core splice ``[t-12..t+12]``.
+- Pure relational ``.urtext`` output (zero pixel coordinates).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from fractions import Fraction
+import math
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+
+from omr64m_spec import (
+    NOTEHEAD_TO_URTEXT_SUFFIX,
+    TICKS_PER_WHOLE,
+    ZOOM_CROP_RADIUS,
+    ZOOM_INNER_CORE,
+    assert_no_pixel_coords,
+    duration_fraction,
+    measure_ticks,
+    splice_zoom_events,
+)
+
+
+@dataclass(frozen=True)
+class WfstConfig:
+    ticks_per_whole: int = TICKS_PER_WHOLE
+    beam: int = 8
+    tau_nats: float = 2.4
+    anacrusis_exempt: bool = True
+    voice_swap_penalty: float = 0.65
+    meter_mismatch_penalty: float = 6.0
+    zoom_entropy_threshold: float = 1.65
+    zoom_crop_radius: int = ZOOM_CROP_RADIUS
+    zoom_inner_core: int = ZOOM_INNER_CORE
+
+
+@dataclass(frozen=True)
+class CandidateEvent:
+    """One duration/pitch hypothesis at a single column slot."""
+
+    staff_index: int
+    voice_index: int
+    col: int
+    base_dur: str
+    dot_count: int = 0
+    tuplet_ratio: Optional[Tuple[int, int]] = None
+    pitch_letter: str = "C"
+    octave: int = 4
+    accidental: str = ""  # "", "#", "b", "n", "##", "bb"
+    notehead: str = "normal"
+    is_rest: bool = False
+    in_slur: bool = False
+    log_prob: float = 0.0
+
+    def exact_ticks(self, ticks_per_whole: int = TICKS_PER_WHOLE) -> Fraction:
+        return duration_fraction(self.base_dur, self.dot_count, self.tuplet_ratio) * ticks_per_whole
+
+    def integer_ticks(self, ticks_per_whole: int = TICKS_PER_WHOLE) -> int:
+        val = self.exact_ticks(ticks_per_whole)
+        if val.denominator != 1:
+            raise ValueError(
+                f"Candidate ({self.base_dur}, dots={self.dot_count}, tup={self.tuplet_ratio}) "
+                f"not integer at {ticks_per_whole}: {val}"
+            )
+        return int(val.numerator)
+
+    def pitch_midi_approx(self) -> int:
+        """Approximate diatonic-to-MIDI pitch for voice-crossing checks."""
+        if self.is_rest:
+            return -1
+        base = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}.get(
+            self.pitch_letter.upper(), 0
+        )
+        acc = {"": 0, "n": 0, "#": 1, "b": -1, "##": 2, "x": 2, "bb": -2}.get(
+            self.accidental, 0
+        )
+        return (self.octave + 1) * 12 + base + acc
+
+    def dsl_token(self, effective_acc: Optional[str] = None) -> str:
+        """Format candidate as an ``03_parser.js``-compatible note/rest token."""
+        dots = "." * self.dot_count
+        dur_str = f"{self.base_dur}{dots}"
+        if self.is_rest:
+            return f"r:{dur_str}"
+        acc = self.accidental if effective_acc is None else effective_acc
+        acc_dsl = acc if acc in ("#", "b", "##", "bb") else ""
+        suffix = NOTEHEAD_TO_URTEXT_SUFFIX.get(self.notehead, "")
+        return f"{self.pitch_letter.upper()}{acc_dsl}{self.octave}:{dur_str}{suffix}"
+
+
+@dataclass(frozen=True)
+class MeasureColumn:
+    """One vertical slot inside a measure holding alternative candidate hypotheses."""
+
+    col: int
+    candidates: Tuple[CandidateEvent, ...]
+
+
+@dataclass
+class BeamState:
+    ticks: int
+    score_nats: float
+    events: Tuple[CandidateEvent, ...] = ()
+    last_pitch: Optional[int] = None
+    last_voice: Optional[int] = None
+
+
+@dataclass
+class DecodeMeasureResult:
+    staff_index: int
+    measure_index: int
+    voice_index: int
+    events: List[Dict[str, object]]
+    total_ticks: int
+    expected_ticks: int
+    meter_closed: bool
+    cadenza_fallback: bool
+    anacrusis_used: bool
+    margin_nats: float
+    effective_accidentals: List[str] = field(default_factory=list)
+
+
+def _apply_voice_crossing_penalty(
+    prev_state: BeamState, cand: CandidateEvent, cfg: WfstConfig
+) -> float:
+    """Apply soft hysteresis penalty when voices momentarily cross."""
+    if prev_state.last_voice is None or cand.is_rest or prev_state.last_pitch is None:
+        return 0.0
+    if cand.voice_index != prev_state.last_voice:
+        return cfg.voice_swap_penalty * (0.5 if cand.in_slur else 1.0)
+    return 0.0
+
+
+def _decode_beam_slots(
+    slots: Sequence[MeasureColumn],
+    cfg: WfstConfig,
+) -> List[BeamState]:
+    """Run constrained beam=cfg.beam Viterbi across one measure's slots."""
+    beam: List[BeamState] = [BeamState(ticks=0, score_nats=0.0)]
+    for slot in slots:
+        nxt: List[BeamState] = []
+        for st in beam:
+            for cand in slot.candidates:
+                dt = cand.integer_ticks(cfg.ticks_per_whole)
+                pen = _apply_voice_crossing_penalty(st, cand, cfg)
+                pitch = cand.pitch_midi_approx() if not cand.is_rest else st.last_pitch
+                nxt.append(
+                    BeamState(
+                        ticks=st.ticks + dt,
+                        score_nats=st.score_nats + cand.log_prob - pen,
+                        events=st.events + (cand,),
+                        last_pitch=pitch,
+                        last_voice=cand.voice_index,
+                    )
+                )
+        if not nxt:
+            break
+        nxt.sort(key=lambda s: s.score_nats, reverse=True)
+        beam = nxt[: cfg.beam]
+    return beam
+
+
+def resolve_measure_accidentals(
+    events: Sequence[CandidateEvent],
+    key_sig_accidentals: Optional[Mapping[str, str]] = None,
+) -> List[str]:
+    """Track in-measure accidental state per ``(letter, octave)``, resetting at barline."""
+    key_map = dict(key_sig_accidentals or {})
+    active: Dict[Tuple[str, int], str] = {}
+    resolved: List[str] = []
+    for ev in events:
+        if ev.is_rest:
+            resolved.append("")
+            continue
+        key = (ev.pitch_letter.upper(), ev.octave)
+        if ev.accidental == "n":
+            active[key] = ""
+            resolved.append("")
+        elif ev.accidental in ("#", "b", "##", "bb", "x"):
+            canon = "##" if ev.accidental == "x" else ev.accidental
+            active[key] = canon
+            resolved.append(canon)
+        elif key in active:
+            resolved.append(active[key])
+        else:
+            resolved.append(key_map.get(ev.pitch_letter.upper(), ""))
+    return resolved
+
+
+def decode_measure(
+    slots: Sequence[MeasureColumn],
+    *,
+    staff_index: int = 0,
+    measure_index: int = 0,
+    voice_index: int = 0,
+    meter: Tuple[int, int] = (4, 4),
+    key_sig_accidentals: Optional[Mapping[str, str]] = None,
+    config: Optional[WfstConfig] = None,
+) -> DecodeMeasureResult:
+    """Decode one measure with meter closure, anacrusis exemption, and tau guard."""
+    cfg = config or WfstConfig()
+    exp_ticks = measure_ticks(meter[0], meter[1], ticks_per_whole=cfg.ticks_per_whole)
+
+    if not slots:
+        return DecodeMeasureResult(
+            staff_index=staff_index,
+            measure_index=measure_index,
+            voice_index=voice_index,
+            events=[],
+            total_ticks=0,
+            expected_ticks=exp_ticks,
+            meter_closed=False,
+            cadenza_fallback=False,
+            anacrusis_used=False,
+            margin_nats=0.0,
+        )
+
+    beam = _decode_beam_slots(slots, cfg)
+    unconstrained = beam[0]
+    exact = [st for st in beam if st.ticks == exp_ticks]
+
+    anacrusis_used = False
+    cadenza_fallback = False
+    meter_closed = False
+    margin = 0.0
+
+    if measure_index == 0 and cfg.anacrusis_exempt and 0 < unconstrained.ticks < exp_ticks:
+        chosen = unconstrained
+        anacrusis_used = True
+        meter_closed = True
+    elif exact:
+        best_exact = exact[0]
+        margin = unconstrained.score_nats - best_exact.score_nats
+        if margin <= cfg.tau_nats:
+            chosen = best_exact
+            meter_closed = True
+        else:
+            # Anti-reward-hacking: refuse to force a bad meter snap beyond tau nats
+            chosen = unconstrained
+            cadenza_fallback = True
+            meter_closed = False
+    else:
+        chosen = unconstrained
+        cadenza_fallback = True
+        meter_closed = False
+
+    eff_acc = resolve_measure_accidentals(chosen.events, key_sig_accidentals)
+    rel_events: List[Dict[str, object]] = []
+    for note_idx, (ev, acc) in enumerate(zip(chosen.events, eff_acc)):
+        rec: Dict[str, object] = {
+            "staff_index": staff_index,
+            "measure_index": measure_index,
+            "voice_index": voice_index,
+            "note_index_in_measure": note_idx,
+            "base_dur": ev.base_dur,
+            "dot_count": ev.dot_count,
+            "tuplet_ratio": list(ev.tuplet_ratio) if ev.tuplet_ratio else None,
+            "ticks": ev.integer_ticks(cfg.ticks_per_whole),
+            "is_rest": ev.is_rest,
+            "pitch_letter": None if ev.is_rest else ev.pitch_letter.upper(),
+            "octave": None if ev.is_rest else ev.octave,
+            "written_accidental": ev.accidental,
+            "effective_accidental": acc,
+            "notehead": ev.notehead,
+            "dsl_token": ev.dsl_token(effective_acc=acc if ev.accidental == "" else ev.accidental),
+        }
+        assert_no_pixel_coords(rec)
+        rel_events.append(rec)
+
+    return DecodeMeasureResult(
+        staff_index=staff_index,
+        measure_index=measure_index,
+        voice_index=voice_index,
+        events=rel_events,
+        total_ticks=chosen.ticks,
+        expected_ticks=exp_ticks,
+        meter_closed=meter_closed,
+        cadenza_fallback=cadenza_fallback,
+        anacrusis_used=anacrusis_used,
+        margin_nats=margin,
+        effective_accidentals=eff_acc,
+    )
+
+
+def shannon_entropy_nats(probs: Sequence[float]) -> float:
+    """Compute Shannon entropy in nats over a discrete probability distribution."""
+    total = sum(p for p in probs if p > 0.0)
+    if total <= 0.0:
+        return 0.0
+    ent = 0.0
+    for p in probs:
+        if p > 0.0:
+            q = p / total
+            ent -= q * math.log(q)
+    return ent
+
+
+def find_zoom_windows(
+    column_entropies: Sequence[float],
+    *,
+    threshold: float = 1.65,
+    inner_core: int = ZOOM_INNER_CORE,
+) -> List[int]:
+    """Return center columns for Zoom Refiner patches covering high-entropy runs."""
+    flagged = [i for i, h in enumerate(column_entropies) if h >= threshold]
+    if not flagged:
+        return []
+    centers: List[int] = []
+    span = max(1, 2 * inner_core)
+    cur_start = flagged[0]
+    cur_end = flagged[0]
+    for col in flagged[1:]:
+        if col <= cur_end + 1:
+            cur_end = col
+        else:
+            for c in range(cur_start + inner_core, cur_end + inner_core + 1, span):
+                centers.append(min(c, cur_end))
+            cur_start = col
+            cur_end = col
+    if cur_end - cur_start <= span:
+        centers.append((cur_start + cur_end) // 2)
+    else:
+        pos = cur_start + inner_core
+        while pos < cur_end:
+            centers.append(pos)
+            pos += span
+        if centers[-1] + inner_core < cur_end:
+            centers.append(cur_end)
+    return centers
+
+
+def apply_zoom_refinement(
+    base_events: Sequence[Mapping[str, object]],
+    zoom_patches: Sequence[Tuple[int, Sequence[Mapping[str, object]]]],
+    *,
+    config: Optional[WfstConfig] = None,
+) -> List[Dict[str, object]]:
+    """Sequentially splice Module 4 Zoom patches using the inner-core guard."""
+    cfg = config or WfstConfig()
+    merged = [dict(ev) for ev in base_events]
+    for center, patch_events in zoom_patches:
+        merged = splice_zoom_events(
+            merged,
+            patch_events,
+            center,
+            crop_radius=cfg.zoom_crop_radius,
+            inner_core=cfg.zoom_inner_core,
+        )
+    return merged
+
+
+def decode_system_to_dsl_measure(res: DecodeMeasureResult) -> str:
+    """Emit one decoded measure's note tokens as an Urtext DSL snippet."""
+    tokens = [str(ev["dsl_token"]) for ev in res.events]
+    prefix = "@cadenza " if res.cadenza_fallback else ""
+    return prefix + " ".join(tokens)
