@@ -660,6 +660,25 @@ _SHARPS_TO_KEY = {0: "C", 1: "G", 2: "D", 3: "A", 4: "E", 5: "B"}
 _FLATS_TO_KEY = {0: "C", 1: "F", 2: "Bb", 3: "Eb", 4: "Ab"}
 
 
+def _find_staff_opening_x(no_staff: np.ndarray, st: StaffInfo) -> int:
+    """
+    Locate the actual left edge of a staff's notation preamble (right after any
+    instrument label and opening bracket/barline group, guarded to <= 7.5 sp).
+    """
+    h, w = no_staff.shape
+    sp = st.staff_space
+    sy0 = max(0, int(round(st.y_lines[0])))
+    sy1 = min(h, int(round(st.y_lines[-1])) + 1)
+    staff_bar_x = st.x_start
+    col_span = np.sum(no_staff[sy0:sy1, st.x_start : min(w, st.x_start + int(sp * 16))] > 0, axis=0)
+    full_cols = np.where(col_span >= int((sy1 - sy0) * 0.85))[0]
+    if len(full_cols) > 0 and int(full_cols[0]) <= int(sp * 7.5):
+        first_bar = int(full_cols[0])
+        near = full_cols[full_cols <= first_bar + int(sp * 2.2)]
+        staff_bar_x = st.x_start + int(near[-1]) + 1
+    return staff_bar_x
+
+
 def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo) -> str:
     """
     Classify a staff's clef ('treble', 'bass', 'alto') from its preamble geometry:
@@ -669,18 +688,7 @@ def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo) -> str:
     """
     h, w = no_staff.shape
     sp = st.staff_space
-    # Locate the actual left edge of the staff/clef (skipping instrument name text labels like 'Violin I' or 'Vln. I')
-    sy0 = max(0, int(round(st.y_lines[0])))
-    sy1 = min(h, int(round(st.y_lines[-1])) + 1)
-    # Find leftmost column past any label text where a tall vertical bar/bracket or clef starts
-    staff_bar_x = st.x_start
-    col_span = np.sum(no_staff[sy0:sy1, st.x_start : min(w, st.x_start + int(sp * 16))] > 0, axis=0)
-    full_cols = np.where(col_span >= int((sy1 - sy0) * 0.85))[0]
-    if len(full_cols) > 0 and int(full_cols[0]) <= int(sp * 7.5):
-        # Take the rightmost contiguous edge of the opening barline/bracket group (within 2.5 sp of first bar)
-        first_bar = int(full_cols[0])
-        near = full_cols[full_cols <= first_bar + int(sp * 2.2)]
-        staff_bar_x = st.x_start + int(near[-1]) + 1
+    staff_bar_x = _find_staff_opening_x(no_staff, st)
     x0 = max(0, staff_bar_x)
     x1 = min(w, int(round(x0 + 3.6 * sp)))
     y_top_scan = max(0, int(round(st.y_lines[0] - 2.6 * sp)))
@@ -749,16 +757,27 @@ def _ocr_single_digit(patch_bin_inv: np.ndarray) -> str:
         return ""
     x0, x1 = int(xs.min()), int(xs.max()) + 1
     y0, y1 = int(ys.min()), int(ys.max()) + 1
-    tight = 255 - patch_bin_inv[y0:y1, x0:x1]
-    padded = cv2.copyMakeBorder(tight, 18, 18, 18, 18, cv2.BORDER_CONSTANT, value=255)
-    try:
-        raw = pytesseract.image_to_string(
-            padded,
-            config="--psm 10 -c tessedit_char_whitelist=1234689",
-        ).strip()
-        return raw[0] if raw and raw[0].isdigit() else ""
-    except Exception:
-        return ""
+    tight_inv = patch_bin_inv[y0:y1, x0:x1]
+
+    def _run(crop_inv: np.ndarray) -> str:
+        padded = cv2.copyMakeBorder(255 - crop_inv, 18, 18, 18, 18, cv2.BORDER_CONSTANT, value=255)
+        try:
+            raw = pytesseract.image_to_string(
+                padded,
+                config="--psm 10 -c tessedit_char_whitelist=1234689",
+            ).strip()
+            return raw[0] if raw and raw[0].isdigit() else ""
+        except Exception:
+            return ""
+
+    # Upscale small digits (e.g. dense multi-staff full scores) so Tesseract sees crisp glyph strokes
+    if tight_inv.shape[0] < 36:
+        up = cv2.resize(tight_inv, (0, 0), fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+        _, up_bin = cv2.threshold(up, 127, 255, cv2.THRESH_BINARY)
+        res = _run(up_bin)
+        if res:
+            return res
+    return _run(tight_inv)
 
 
 def detect_time_signature(no_staff: np.ndarray, staves: List[StaffInfo]) -> Tuple[str, Optional[float]]:
@@ -774,8 +793,9 @@ def detect_time_signature(no_staff: np.ndarray, staves: List[StaffInfo]) -> Tupl
     y0 = max(0, int(round(st.y_lines[0] - 0.15 * sp)))
     y_mid = int(round(st.y_lines[2]))
     y1 = min(h, int(round(st.y_lines[-1] + 0.15 * sp)))
-    x0 = max(0, int(round(st.x_start + 3.2 * sp)))
-    x1 = min(w, int(round(st.x_start + 9.2 * sp)))
+    opening_x = _find_staff_opening_x(no_staff, st)
+    x0 = max(0, int(round(opening_x + 3.2 * sp)))
+    x1 = min(w, int(round(opening_x + 9.2 * sp)))
     if x1 <= x0 or y1 <= y0:
         return "4/4", None
 
@@ -820,8 +840,9 @@ def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], tim
     h, w = no_staff.shape
     y0 = max(0, int(round(st.y_lines[0] - 0.9 * sp)))
     y1 = min(h, int(round(st.y_lines[-1] + 0.9 * sp)))
-    x0 = max(0, int(round(st.x_start + 2.8 * sp)))
-    x1 = int(round(time_sig_x - 0.55 * sp)) if time_sig_x else int(round(st.x_start + 6.0 * sp))
+    opening_x = _find_staff_opening_x(no_staff, st)
+    x0 = max(0, int(round(opening_x + 2.8 * sp)))
+    x1 = int(round(time_sig_x - 0.55 * sp)) if time_sig_x else int(round(opening_x + 6.0 * sp))
     x1 = min(w, max(x0, x1))
     if x1 <= x0 + int(sp * 0.4):
         return "C"
@@ -982,7 +1003,7 @@ def emit_dsl(
 
     lines = [
         f"title: {title}",
-        f"subtitle: OMR v5 Draft ({mode} mode — verify pitches, accidentals, beams & rhythms)",
+        f"subtitle: OMR v6 Draft ({mode} mode — verify pitches, accidentals, beams & rhythms)",
         "composer: Unknown (Scanned)",
     ]
     if n_voices > 1:

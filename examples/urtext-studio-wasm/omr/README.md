@@ -1,4 +1,4 @@
-# Urtext Studio Optical Music Recognition (OMR) v1
+# Urtext Studio Optical Music Recognition (OMR) v6
 
 Command-line pipeline converting sheet music images (PDF rasterizations, scans, smartphone camera photos, and handwritten drafts) into editable **Urtext Studio DSL**, structured JSON reports, and color-coded visual QA overlays.
 
@@ -8,14 +8,15 @@ Command-line pipeline converting sheet music images (PDF rasterizations, scans, 
 | --- | --- | --- |
 | `engraved` | Crisp PDF exports, digital scans | Otsu binarization, tight deskew (`±3°`), vertical-run-preserving staff removal |
 | `camera` | Smartphone / tablet photos | Morphological shadow normalization, NLM denoising, adaptive Gaussian threshold, deskew (`±8°`) |
-| `handwritten` | Pencil / pen drafts, wavy staves | CLAHE contrast boost, gentle gap-closing, wider peak tolerance, explicit low-confidence warnings |
+| `handwritten` | Pencil / pen drafts, wavy staves | CLAHE contrast boost, gentle gap-closing, wider peak tolerance (`min_ratio = 0.16`, peak `0.24`), explicit low-confidence warnings |
 
 ## Usage
 
 ```bash
 python3 omr_pipeline.py input.png \
   --mode engraved \
-  --clef bass \
+  --clef auto \
+  --key auto \
   --out score.urtext \
   --json report.json \
   --debug-overlay overlay.png
@@ -23,14 +24,19 @@ python3 omr_pipeline.py input.png \
 
 ## Outputs
 
-- **`.urtext`**: Ready-to-load Urtext Studio DSL (`title:`, `clef:`, `V1:` measures separated by `|`).
-- **`.json`**: Stave geometry (`y_lines`, `staff_space`, `barlines_x`), skew angle, note detections, per-note confidence (`0.0–1.0`), and review warnings.
+- **`.urtext`**: Ready-to-load Urtext Studio DSL (`title:`, `clef:` or `voices:`/`clefs:`, `time:`, `key:`, `V1:`..`VN:` measures separated by `|`).
+- **`.json`**: Stave geometry (`y_lines`, `staff_space`, `barlines_x`), skew angle, grouped `systems`, `per_staff_clefs`, detected `key_sig`/`time_sig`, note/rest detections, per-note confidence (`0.0–1.0`), and review warnings.
 - **`overlay.png`**: Visual QA overlay — cyan staff lines, orange barlines, and detected noteheads colored green (`>= 0.75`), amber (`0.50–0.74`), or red (`< 0.50`).
 
-## Current v1 Scope & Roadmap
+## Scope & Version History
 
-- **Implemented in v1:** skew recovery, 5-line staff detection (including short final systems), barline segmentation, filled notehead detection (morphological opening), hollow notehead detection (`RETR_CCOMP` interior hole contours), diatonic pitch mapping across 9 clefs, optional Tesseract title OCR, and honest confidence scoring.
-- **Planned next phases:** key signature / accidental recognition (`#`, `b`, `n`), beam / flag / tuplet / dot rhythm decoding (8th/16th/dotted durations), multi-staff polyphony & system brace grouping, and a quantized neural-OMR model (ONNX/WASM) for dense engraved scores and cursive handwritten notation.
+- **v1:** Skew recovery, 5-line staff detection (including short final systems), barline segmentation, filled and hollow notehead detection, diatonic pitch mapping across 9 clefs, optional Tesseract title OCR, and honest confidence scoring.
+- **v2:** Augmentation dot detection, beamed 8th/16th rhythm decoding, `--key` / `apply_key_signature` pitch mapping, and improved handwritten 4-staff recall.
+- **v3:** Automatic time-signature OCR (Tesseract `--psm 10`), automatic sharp key-signature counting, and quarter-rest recognition.
+- **v4:** Automatic clef detection (`--clef auto`: treble/bass/alto with opening-barline skip) and flat (`b`) vs sharp (`#`) key-signature discrimination.
+- **v5:** Multi-staff system grouping (`>= 82%` continuous vertical gap coverage), per-staff clef pitch mapping, and multi-voice DSL emission (`voices: N`, `clefs: ...`, `V1:`..`VN:`).
+- **v6:** Shared `_find_staff_opening_x` preamble lookup across clef, key-signature, and time-signature detection so bracketed multi-staff full scores with left-margin instrument labels auto-detect `key` and `time`, plus 3× `INTER_CUBIC` upscaling for small time-signature digits.
+- **Planned next phases:** Natural/courtesy accidental tracking inside measures, flag/tuplet/tie/slur recognition, and a quantized neural-OMR model (ONNX/WASM) for dense engraved scores and cursive handwritten notation.
 
 ## Regression Test
 

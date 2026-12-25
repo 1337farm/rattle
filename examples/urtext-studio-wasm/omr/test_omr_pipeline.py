@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
 # Source: https://github.com/1337farm/licensing
 # Copyright (c) 2026 Daniel White
-"""Regression test suite for Urtext Studio OMR v1 (engraved, camera, handwritten)."""
+"""Regression test suite for Urtext Studio OMR v1–v6 (engraved, camera, handwritten, multi-staff)."""
 
 from __future__ import annotations
 
@@ -20,18 +20,29 @@ from omr_pipeline import run_omr  # noqa: E402
 
 HOLLY_PDF_CANDIDATES = [
     os.path.join(HERE, "..", "web", "holly_part_v4_bassoon_portrait.pdf"),
+    os.path.join(HERE, "..", "..", "..", "..", "handoff", "proofs", "holly_part_v4_bassoon_portrait.pdf"),
     "/working_dir/c_cd303d52d1c9a843/artifacts/file_generation/ttl=63d/output/holly_part_v4_bassoon_portrait.pdf",
 ]
+
+HOLLY_FULL_PDF_CANDIDATES = [
+    os.path.join(HERE, "..", "web", "holly_full_score_3vln_1bsn_landscape.pdf"),
+    os.path.join(HERE, "..", "..", "..", "..", "handoff", "proofs", "holly_full_score_3vln_1bsn_landscape.pdf"),
+]
+
+
+def _render_pdf_first_page(pdf_path: str, tmpdir: str, name: str) -> str | None:
+    prefix = os.path.join(tmpdir, name)
+    subprocess.run(["pdftoppm", "-png", "-r", "200", pdf_path, prefix], check=True)
+    out = f"{prefix}-1.png"
+    return out if os.path.exists(out) else None
 
 
 def _render_source_png(tmpdir: str) -> str:
     pdf_path = next((p for p in HOLLY_PDF_CANDIDATES if os.path.exists(p)), None)
     if pdf_path:
-        prefix = os.path.join(tmpdir, "src")
-        subprocess.run(["pdftoppm", "-png", "-r", "200", pdf_path, prefix], check=True)
-        out = f"{prefix}-1.png"
-        if os.path.exists(out):
-            return out
+        rendered = _render_pdf_first_page(pdf_path, tmpdir, "src")
+        if rendered:
+            return rendered
 
     # Fallback: synthesize a crisp 2-staff sheet image so CI runs even without the local proof PDF
     img = np.full((900, 1400), 255, dtype=np.uint8)
@@ -107,6 +118,17 @@ def main() -> int:
             f"title={r_eng['title']!r} dsl_lines={len(r_eng['dsl'].splitlines())}",
         )
 
+        if is_holly:
+            r_auto = run_omr(src, mode="engraved", clef="auto")
+            check(
+                "v6_single_part_auto_preamble",
+                r_auto["clef"] == "bass"
+                and r_auto["key_sig"] == "D"
+                and r_auto["time_sig"] == "3/4"
+                and r_auto["systems"] == [[0], [1], [2], [3]],
+                f"clef={r_auto['clef']} key={r_auto['key_sig']} time={r_auto['time_sig']} systems={r_auto['systems']}",
+            )
+
         r_cam = run_omr(cam, mode="camera", clef="bass")
         check(
             "camera_deskew_recovery",
@@ -126,7 +148,24 @@ def main() -> int:
             f"recovered={r_hw['skew_angle_deg']:+.2f}deg staves={r_hw['stave_count']} notes={r_hw['note_count']} warns={len(r_hw['warnings'])}",
         )
 
-    print(f"=== OMR v1 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
+        full_pdf = next((p for p in HOLLY_FULL_PDF_CANDIDATES if os.path.exists(p)), None)
+        if full_pdf:
+            full_png = _render_pdf_first_page(full_pdf, tmpdir, "full")
+            if full_png:
+                r_full = run_omr(full_png, mode="engraved", clef="auto")
+                check(
+                    "v6_multistaff_full_score_preamble_and_voices",
+                    r_full["stave_count"] == 8
+                    and r_full["systems"] == [[0, 1, 2, 3], [4, 5, 6, 7]]
+                    and r_full["per_staff_clefs"] == ["treble", "treble", "treble", "bass", "treble", "treble", "treble", "bass"]
+                    and r_full["key_sig"] == "D"
+                    and r_full["time_sig"] == "3/4"
+                    and "voices: 4" in r_full["dsl"]
+                    and "V4:" in r_full["dsl"],
+                    f"staves={r_full['stave_count']} notes={r_full['note_count']} key={r_full['key_sig']} time={r_full['time_sig']} systems={r_full['systems']}",
+                )
+
+    print(f"=== OMR v6 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 
 
