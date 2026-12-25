@@ -6,6 +6,7 @@
 
 pub mod arena;
 pub mod kernels;
+pub mod safetensors;
 pub mod wfst;
 
 #[cfg(not(test))]
@@ -207,6 +208,100 @@ pub unsafe extern "C" fn omr_bench_layernorm_gelu_i8(
     kernels::checksum_i8(out)
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn omr_safetensors_lookup(
+    buf_ptr: *const u8,
+    buf_len: u32,
+    name_ptr: *const u8,
+    name_len: u32,
+    out_meta_ptr: *mut safetensors::OmrTensorMeta,
+) -> i32 {
+    if buf_ptr.is_null() || name_ptr.is_null() || out_meta_ptr.is_null() {
+        return -1;
+    }
+    let buf = core::slice::from_raw_parts(buf_ptr, buf_len as usize);
+    let name_bytes = core::slice::from_raw_parts(name_ptr, name_len as usize);
+    let name = match core::str::from_utf8(name_bytes) {
+        Ok(s) => s,
+        Err(_) => return safetensors::SafetensorsError::MalformedJson as i32,
+    };
+    match safetensors::lookup_tensor(buf, name) {
+        Ok(view) => {
+            let mut sh = [0u32; safetensors::MAX_RANK];
+            for i in 0..(view.rank as usize) {
+                sh[i] = view.shape[i] as u32;
+            }
+            *out_meta_ptr = safetensors::OmrTensorMeta {
+                dtype: view.dtype as u8,
+                rank: view.rank,
+                _pad: [0; 6],
+                shape: sh,
+                data_offset: view.data_offset as u64,
+                data_len: view.bytes.len() as u64,
+            };
+            0
+        }
+        Err(e) => e as i32,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn omr_convnext_block_arena_bytes(
+    h: u32,
+    strip_cols: u32,
+    c: u32,
+    m_tile: u32,
+) -> u32 {
+    kernels::convnext_block_arena_bytes(h as usize, strip_cols as usize, c as usize, m_tile as usize) as u32
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_convnext_block_i8_simd128(
+    h: u32,
+    strip_cols: u32,
+    c: u32,
+    halo: u32,
+    m_tile: u32,
+    input_ptr: *const i8,
+    dw_w_ptr: *const i8,
+    pw1_w_ptr: *const i8,
+    pw2_w_ptr: *const i8,
+    out_ptr: *mut i8,
+    arena_ptr: *mut u8,
+    arena_cap: u32,
+    dw_shift: u32,
+    ln_shift: u32,
+    pw1_shift: u32,
+    pw2_shift: u32,
+) -> i64 {
+    if input_ptr.is_null()
+        || dw_w_ptr.is_null()
+        || pw1_w_ptr.is_null()
+        || pw2_w_ptr.is_null()
+        || out_ptr.is_null()
+        || arena_ptr.is_null()
+    {
+        return -1;
+    }
+    let (hs, ws, cs, hl, mt) = (h as usize, strip_cols as usize, c as usize, halo as usize, m_tile as usize);
+    let eff_w = ws + 2 * hl;
+    let c4 = 4 * cs;
+    let inp = core::slice::from_raw_parts(input_ptr, hs * eff_w * cs);
+    let dw_w = core::slice::from_raw_parts(dw_w_ptr, 49 * cs);
+    let pw1_w = core::slice::from_raw_parts(pw1_w_ptr, c4 * cs);
+    let pw2_w = core::slice::from_raw_parts(pw2_w_ptr, cs * c4);
+    let out = core::slice::from_raw_parts_mut(out_ptr, hs * ws * cs);
+    let arena = core::slice::from_raw_parts_mut(arena_ptr, arena_cap as usize);
+    let rc = kernels::convnext_block_i8_simd128(
+        hs, ws, cs, hl, mt, inp, dw_w, pw1_w, pw2_w, out, arena,
+        dw_shift, ln_shift, pw1_shift, pw2_shift,
+    );
+    if rc != 0 {
+        return rc as i64;
+    }
+    kernels::checksum_i8(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -394,5 +489,84 @@ mod tests {
         kernels::layernorm_gelu_i8_scalar(2, 32, &a, &mut ln_ref, 1);
         kernels::layernorm_gelu_i8_simd128(2, 32, &a, &mut ln_sim, 1);
         assert_eq!(ln_ref, ln_sim);
+    }
+
+    #[test]
+    fn safetensors_valid_and_malformed() {
+        // Build a 16-byte-aligned synthetic .safetensors buffer with __metadata__, I8, and F32
+        let mut hdr = b"{\"__metadata__\":{\"schema\":\"v22\"},\"w\":{\"dtype\":\"I8\",\"shape\":[2,16],\"data_offsets\":[0,32]},\"s\":{\"dtype\":\"F32\",\"shape\":[2],\"data_offsets\":[32,40]}}".to_vec();
+        while (8 + hdr.len()) % 16 != 0 {
+            hdr.push(b' ');
+        }
+        let mut buf = Vec::new();
+        buf.extend_from_slice(&(hdr.len() as u64).to_le_bytes());
+        buf.extend_from_slice(&hdr);
+        for i in 0..32u8 {
+            buf.push(i);
+        }
+        buf.extend_from_slice(&0.25f32.to_le_bytes());
+        buf.extend_from_slice(&0.5f32.to_le_bytes());
+
+        let vw = safetensors::lookup_tensor(&buf, "w").expect("w lookup");
+        assert_eq!(vw.dtype, safetensors::DType::I8);
+        assert_eq!(vw.rank, 2);
+        assert_eq!(&vw.shape[..2], &[2, 16]);
+        assert_eq!(vw.as_i8().unwrap()[5], 5);
+
+        let vs = safetensors::lookup_tensor(&buf, "s").expect("s lookup");
+        assert_eq!(vs.dtype, safetensors::DType::F32);
+        assert!((vs.read_f32(0).unwrap() - 0.25).abs() < 1e-6);
+        assert!((vs.read_f32(1).unwrap() - 0.5).abs() < 1e-6);
+
+        assert_eq!(safetensors::lookup_tensor(&buf[..4], "w"), Err(safetensors::SafetensorsError::BufferTooShort));
+        assert_eq!(safetensors::lookup_tensor(&buf, "missing"), Err(safetensors::SafetensorsError::TensorNotFound));
+    }
+
+    #[test]
+    fn convnext_block_scalar_vs_simd128_and_requant_bounds() {
+        assert_eq!(kernels::requant_i32_to_i8_shift(i32::MAX, 0), 127);
+        assert_eq!(kernels::requant_i32_to_i8_shift(i32::MIN, 0), -128);
+        assert_eq!(kernels::requant_i32_to_i8_shift(100, 40), 0);
+        assert_eq!(kernels::gelu_safe_i32_to_i8(i32::MAX, 0, 0), 127);
+
+        let (h, ws, c, halo, mt) = (8usize, 8usize, 32usize, 3usize, 4usize);
+        let eff_w = ws + 2 * halo;
+        let inp: Vec<i8> = (0..(h * eff_w * c)).map(|i| (((i * 7) % 120) as i16 - 60) as i8).collect();
+        let dw_w: Vec<i8> = (0..(49 * c)).map(|i| (((i * 3) % 15) as i16 - 7) as i8).collect();
+        let pw1_w: Vec<i8> = (0..(4 * c * c)).map(|i| (((i * 5) % 13) as i16 - 6) as i8).collect();
+        let pw2_w: Vec<i8> = (0..(c * 4 * c)).map(|i| (((i * 11) % 13) as i16 - 6) as i8).collect();
+
+        let req = kernels::convnext_block_arena_bytes(h, ws, c, mt);
+        // Align arena to 16 bytes
+        let mut raw_a = vec![0u8; req + 16];
+        let off_a = (16 - (raw_a.as_ptr() as usize % 16)) % 16;
+        let mut raw_b = vec![0u8; req + 16];
+        let off_b = (16 - (raw_b.as_ptr() as usize % 16)) % 16;
+
+        let mut out_ref = vec![0i8; h * ws * c];
+        let mut out_sim = vec![0i8; h * ws * c];
+        assert_eq!(
+            kernels::convnext_block_i8_scalar(
+                h, ws, c, halo, mt, &inp, &dw_w, &pw1_w, &pw2_w,
+                &mut out_ref, &mut raw_a[off_a..off_a + req], 6, 1, 7, 7
+            ),
+            0
+        );
+        assert_eq!(
+            kernels::convnext_block_i8_simd128(
+                h, ws, c, halo, mt, &inp, &dw_w, &pw1_w, &pw2_w,
+                &mut out_sim, &mut raw_b[off_b..off_b + req], 6, 1, 7, 7
+            ),
+            0
+        );
+        assert_eq!(out_ref, out_sim);
+        // Under-sized arena rejected cleanly
+        assert_eq!(
+            kernels::convnext_block_i8_simd128(
+                h, ws, c, halo, mt, &inp, &dw_w, &pw1_w, &pw2_w,
+                &mut out_sim, &mut raw_b[off_b..off_b + req - 1], 6, 1, 7, 7
+            ),
+            -2
+        );
     }
 }
