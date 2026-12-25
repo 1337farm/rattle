@@ -465,7 +465,45 @@ def main() -> int:
         finally:
             _op.pytesseract.image_to_string = _orig_i2s
 
-    print(f"=== OMR v9 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
+    # 10. OMR v10 checks: _remove_ledger_lines preserves hollow ring, slanted beam detection, triage_uncertain_elements
+    _limg = _np.zeros((140, 140), dtype=_np.uint8)
+    _lst = _op.StaffInfo(index=0, y_lines=[50, 60, 70, 80, 90], staff_space=10.0, x_start=10, x_end=130, barlines_x=[])
+    _limg[40, 20:45] = 255  # thin ledger line above staff at y=40 (1*sp above y_lines[0]=50)
+    _limg[36:45, 30:35] = 255  # vertical notehead/stem crossing the ledger line at x=30..34
+    _lclean = _op._remove_ledger_lines(_limg, [_lst], 1)
+    _ledger_ok = int(_lclean[40, 22]) == 0 and int(_lclean[40, 32]) == 255
+
+    _sb_img = _np.zeros((120, 160), dtype=_np.uint8)
+    _sb_st = _op.StaffInfo(index=0, y_lines=[50, 60, 70, 80, 90], staff_space=10.0, x_start=10, x_end=150, barlines_x=[])
+    import cv2 as _cv2
+    _cv2.line(_sb_img, (30, 42), (75, 28), 255, thickness=4)  # slanted ~17deg beam
+    _sb_boxes, _ = _op._detect_beam_boxes(_sb_img, _sb_st)
+    _slant_ok = len(_sb_boxes) >= 1
+
+    _t_notes = [
+        _op.DetectedNote(0, 0, 20.0, 60.0, "D4", "4", True, True, 0.92, 0),
+        _op.DetectedNote(0, 0, 40.0, 60.0, "E4", "4", True, True, 0.55, 1),
+        _op.DetectedNote(0, 0, 60.0, 60.0, "F#4", "4", True, True, 0.91, 2),
+        _op.DetectedNote(0, 1, 100.0, 60.0, "G4", "4", True, True, 0.88, 3),  # short 1-beat in 3/4 -> mismatch
+    ]
+    _t_dyns = [{"staff_index": 0, "measure_index": 0, "note_index_in_measure": 0, "mark": "mf", "confidence": 32}]
+    _tr = _op.triage_uncertain_elements(_t_notes, _t_dyns, [_lst], "3/4")
+    _triage_ok = (
+        _tr["tier1_confident_notes"] == 3
+        and len(_tr["tier2_note_candidates"]) == 1
+        and len(_tr["tier2_dynamic_candidates"]) == 1
+        and len(_tr["tier2_measure_candidates"]) == 1
+        and _tr["tier2_measure_candidates"][0]["measure_index"] == 1
+        and _tr["tier2_measure_candidates"][0]["suggested_tier"] == "tier2a_glyph"
+    )
+    if _ledger_ok and _slant_ok and _triage_ok:
+        passed += 1
+        print(f"  [PASS] v10_ledger_slanted_beams_and_triage: ledger={_ledger_ok} slant_boxes={len(_sb_boxes)} esc={_tr['escalation_rate']}")
+    else:
+        failed += 1
+        print(f"  [FAIL] v10_ledger_slanted_beams_and_triage: ledger={_ledger_ok} slant_boxes={len(_sb_boxes)} triage={_tr}")
+
+    print(f"=== OMR v10 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 
 

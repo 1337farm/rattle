@@ -512,6 +512,15 @@ def _detect_beam_boxes(
     kh = max(2, int(round(sp * 0.16)))
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (kw, kh))
     beams_mask = cv2.morphologyEx(band, cv2.MORPH_OPEN, kernel)
+    # v10: slanted beam kernels so angled 8th/16th beams aren't fragmented
+    kside = kw if kw % 2 == 1 else kw + 1
+    kmid = kside // 2
+    for ang_deg in (-18.0, -9.0, 9.0, 18.0):
+        k_sl = np.zeros((kside, kside), dtype=np.uint8)
+        dy_end = int(round(np.tan(np.deg2rad(ang_deg)) * kmid))
+        cv2.line(k_sl, (0, max(0, min(kside - 1, kmid - dy_end))), (kside - 1, max(0, min(kside - 1, kmid + dy_end))), 1, thickness=kh)
+        if np.any(k_sl):
+            beams_mask = cv2.bitwise_or(beams_mask, cv2.morphologyEx(band, cv2.MORPH_OPEN, k_sl))
     num, labels, stats, _ = cv2.connectedComponentsWithStats(beams_mask, connectivity=8)
     boxes: List[Tuple[int, int, int, int]] = []
     valid_mask = np.zeros_like(beams_mask)
@@ -967,7 +976,7 @@ def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo, warnings: Optional[Lis
 
 
 
-_OMR_VERSION = "v9"
+_OMR_VERSION = "v10"
 _VALID_METERS = {"2/4", "3/4", "4/4", "5/4", "7/4", "2/2", "3/2", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8", "C", "C/"}
 
 
@@ -1823,6 +1832,141 @@ def draw_debug_overlay(gray: np.ndarray, staves: List[StaffInfo], notes: List[De
     cv2.imwrite(out_path, vis)
 
 
+def _remove_ledger_lines(no_staff: np.ndarray, staves: List[StaffInfo], line_h: int) -> np.ndarray:
+    """Suppress thin horizontal ledger-line strokes above/below staves while preserving notehead ink."""
+    out = no_staff.copy()
+    h, w = out.shape
+    max_lh = max(2, int(line_h) + 1)
+    for st in staves:
+        sp = st.staff_space
+        min_lw = max(8, int(round(sp * 1.15)))
+        x0 = max(0, st.x_start)
+        x1 = min(w, st.x_end + 1)
+        if x1 <= x0 + min_lw:
+            continue
+        ledger_ys = [st.y_lines[0] - k * sp for k in range(1, 4)] + [st.y_lines[-1] + k * sp for k in range(1, 4)]
+        for ly in ledger_ys:
+            y0 = max(0, int(round(ly - max_lh)))
+            y1 = min(h, int(round(ly + max_lh + 1)))
+            if y1 <= y0:
+                continue
+            roi = out[y0:y1, x0:x1]
+            # Extract strictly thin horizontal bars (short vertically, wide horizontally)
+            horiz_k = cv2.getStructuringElement(cv2.MORPH_RECT, (min_lw, 1))
+            h_runs = cv2.morphologyEx(roi, cv2.MORPH_OPEN, horiz_k)
+            if not np.any(h_runs):
+                continue
+            # Preserve pixels that belong to thicker vertical structures (noteheads/stems)
+            vert_k = cv2.getStructuringElement(cv2.MORPH_RECT, (1, max_lh + 2))
+            v_keep = cv2.morphologyEx(roi, cv2.MORPH_OPEN, vert_k)
+            erase = cv2.bitwise_and(h_runs, cv2.bitwise_not(v_keep))
+            out[y0:y1, x0:x1] = cv2.bitwise_and(roi, cv2.bitwise_not(erase))
+    return out
+
+
+def _duration_to_beats(dur: str, beat_unit: int = 4) -> float:
+    """Convert Urtext duration token (e.g. '4', '8.', '2') into beats relative to beat_unit."""
+    s = (dur or "").strip()
+    dots = s.count(".")
+    base_s = s.replace(".", "")
+    try:
+        denom = int(base_s)
+    except ValueError:
+        return 0.0
+    if denom <= 0:
+        return 0.0
+    beats = float(beat_unit) / float(denom)
+    mult = 1.0
+    step = 0.5
+    for _ in range(dots):
+        mult += step
+        step *= 0.5
+    return beats * mult
+
+
+def triage_uncertain_elements(
+    notes: List[DetectedNote],
+    dynamics: List[dict],
+    staves: List[StaffInfo],
+    time_sig: str,
+) -> dict:
+    """
+    v10 Tier-1 / Tier-2 triage scaffold:
+    Separates high-confidence deterministic CV outputs from uncertain items that merit
+    second-opinion escalation (Tier-2a tiny ONNX glyph classifier or Tier-2b measure VLM),
+    keyed strictly by relational anchors (staff_index, measure_index, note_index_in_measure).
+    """
+    expected_beats = 4.0
+    beat_unit = 4
+    _norm_ts = "4/4" if time_sig == "C" else ("2/2" if time_sig == "C/" else (time_sig or "4/4"))
+    try:
+        num_s, den_s = _norm_ts.split("/", 1)
+        num, den = int(num_s), int(den_s)
+        if num > 0 and den > 0:
+            expected_beats = float(num)
+            beat_unit = den
+    except Exception:
+        pass
+
+    note_cands: List[dict] = []
+    by_sm: dict[Tuple[int, int], List[DetectedNote]] = {}
+    for n in notes:
+        by_sm.setdefault((n.staff_index, n.measure_index), []).append(n)
+    for (si, mi), m_notes in sorted(by_sm.items()):
+        for ni, n in enumerate(m_notes):
+            if n.confidence < 0.65:
+                note_cands.append({
+                    "staff_index": si,
+                    "measure_index": mi,
+                    "note_index_in_measure": ni,
+                    "pitch": n.pitch,
+                    "duration": n.duration,
+                    "confidence": round(float(n.confidence), 3),
+                    "reason": "low_note_conf",
+                    "suggested_tier": "tier2a_glyph",
+                })
+
+    dyn_cands: List[dict] = []
+    for d in dynamics:
+        conf = int(d.get("confidence", 0))
+        if conf < 50:
+            dyn_cands.append({
+                "staff_index": int(d.get("staff_index", 0)),
+                "measure_index": int(d.get("measure_index", 0)),
+                "note_index_in_measure": int(d.get("note_index_in_measure", 0)),
+                "mark": d.get("mark", ""),
+                "confidence": conf,
+                "reason": "low_dynamic_conf",
+                "suggested_tier": "tier2a_glyph",
+            })
+
+    meas_cands: List[dict] = []
+    for (si, mi), m_notes in sorted(by_sm.items()):
+        obs_beats = sum(_duration_to_beats(n.duration, beat_unit) for n in m_notes)
+        delta = round(obs_beats - expected_beats, 3)
+        if abs(delta) > 0.26:
+            meas_cands.append({
+                "staff_index": si,
+                "measure_index": mi,
+                "observed_beats": round(obs_beats, 3),
+                "expected_beats": round(expected_beats, 3),
+                "delta_beats": delta,
+                "note_count": len(m_notes),
+                "reason": "meter_sum_mismatch",
+                "suggested_tier": "tier2b_measure_vlm" if len(m_notes) >= 5 else "tier2a_glyph",
+            })
+
+    total_notes = len(notes)
+    esc_rate = round(len(note_cands) / float(total_notes), 3) if total_notes else 0.0
+    return {
+        "tier1_confident_notes": total_notes - len(note_cands),
+        "tier2_note_candidates": note_cands,
+        "tier2_dynamic_candidates": dyn_cands,
+        "tier2_measure_candidates": meas_cands,
+        "escalation_rate": esc_rate,
+    }
+
+
 def run_omr(
     image_path: str,
     mode: str = "engraved",
@@ -1866,7 +2010,8 @@ def run_omr(
     ]
     eff_clef = per_staff_clefs[0] if per_staff_clefs else (clef if not auto_clef else "treble")
     eff_key = detect_key_signature_auto(no_staff, staves, time_sig_x, warnings=warnings) if (not key_sig or key_sig == "auto") else key_sig
-    notes = detect_notes(no_staff, staves, eff_clef, mode, key_sig=eff_key, per_staff_clefs=per_staff_clefs, time_sig_x=time_sig_x)
+    no_ledger = _remove_ledger_lines(no_staff, staves, line_h)
+    notes = detect_notes(no_ledger, staves, eff_clef, mode, key_sig=eff_key, per_staff_clefs=per_staff_clefs, time_sig_x=time_sig_x)
     rests = detect_quarter_rests(no_staff, staves, notes, mode, time_sig_x=time_sig_x)
     notes.extend(rests)
     notes.sort(key=lambda n: (n.staff_index, n.x, n.y))
@@ -1877,6 +2022,7 @@ def run_omr(
     if not part_labels and hdr_meta["part_header"]:
         part_labels = [hdr_meta["part_header"]]
     dynamics = attach_dynamics_to_notes(ocr_dynamics(gray_proc, bin_inv, no_staff, staves), notes, staves)
+    triage = triage_uncertain_elements(notes, dynamics, staves, time_sig)
     dsl = emit_dsl(
         title, eff_clef, staves, notes, mode,
         key_sig=eff_key, time_sig=time_sig,
@@ -1916,7 +2062,9 @@ def run_omr(
         "tempo_text": tempo_text,
         "tempo_bpm": tempo_bpm,
         "part_labels": part_labels,
+        "omr_version": _OMR_VERSION,
         "dynamics": dynamics,
+        "triage": triage,
         "image_size": [int(gray.shape[1]), int(gray.shape[0])],
         "skew_angle_deg": skew_deg,
         "staff_line_thickness_px": line_h,
