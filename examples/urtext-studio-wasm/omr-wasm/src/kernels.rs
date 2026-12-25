@@ -324,3 +324,215 @@ pub fn checksum_i32(buf: &[i32]) -> i64 {
     }
     s
 }
+
+/// Saturating INT8 residual add (scalar reference).
+#[inline]
+pub fn residual_add_sat_i8_scalar(a: &[i8], b: &[i8], out: &mut [i8]) {
+    let n = a.len().min(b.len()).min(out.len());
+    for i in 0..n {
+        out[i] = a[i].saturating_add(b[i]);
+    }
+}
+
+/// Saturating INT8 residual add (WASM SIMD128 `i8x16_add_sat`).
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+#[inline]
+pub fn residual_add_sat_i8_simd128(a: &[i8], b: &[i8], out: &mut [i8]) {
+    use core::arch::wasm32::*;
+    let n = a.len().min(b.len()).min(out.len());
+    let mut i = 0usize;
+    while i + 16 <= n {
+        unsafe {
+            let va = v128_load(a.as_ptr().add(i) as *const v128);
+            let vb = v128_load(b.as_ptr().add(i) as *const v128);
+            let vr = i8x16_add_sat(va, vb);
+            v128_store(out.as_mut_ptr().add(i) as *mut v128, vr);
+        }
+        i += 16;
+    }
+    while i < n {
+        out[i] = a[i].saturating_add(b[i]);
+        i += 1;
+    }
+}
+
+#[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+#[inline]
+pub fn residual_add_sat_i8_simd128(a: &[i8], b: &[i8], out: &mut [i8]) {
+    residual_add_sat_i8_scalar(a, b, out);
+}
+
+/// Deterministic integer piecewise GELU approximation (i32 -> i8).
+/// Mirrors smooth GELU shape without floating point or libm:
+///   - `x <= -192` => `0`
+///   - `x >= 192`  => `(x >> shift)` saturated to `i8`
+///   - otherwise   => `((x * (x + 192)) / 384) >> shift` saturated to `i8`
+#[inline]
+pub fn gelu_scalar_i32_to_i8(x: i32, shift: u32) -> i8 {
+    let y = if x <= -192 {
+        0
+    } else if x >= 192 {
+        x
+    } else {
+        (x * (x + 192)) / 384
+    };
+    let s = y >> shift;
+    if s < -128 {
+        -128
+    } else if s > 127 {
+        127
+    } else {
+        s as i8
+    }
+}
+
+/// Zero-alloc per-token integer LayerNorm + GELU fusion (`c` channels per token).
+/// Exact bit-for-bit scalar & WASM SIMD128 parity.
+#[inline]
+pub fn layernorm_gelu_i8_scalar(
+    tokens: usize,
+    c: usize,
+    inp: &[i8],
+    out: &mut [i8],
+    shift: u32,
+) {
+    if c == 0 {
+        return;
+    }
+    let ci = c as i32;
+    for t in 0..tokens {
+        let row_in = &inp[t * c..(t + 1) * c];
+        let row_out = &mut out[t * c..(t + 1) * c];
+        let mut sum: i32 = 0;
+        for &v in row_in {
+            sum += v as i32;
+        }
+        let mean = sum / ci;
+        let mut var_sum: i64 = 0;
+        for &v in row_in {
+            let d = (v as i32 - mean) as i64;
+            var_sum += d * d;
+        }
+        let mut std_i = isqrt_u64((var_sum / ci as i64) as u64) as i32;
+        if std_i < 1 {
+            std_i = 1;
+        }
+        for i in 0..c {
+            let norm = ((row_in[i] as i32 - mean) * 64) / std_i;
+            row_out[i] = gelu_scalar_i32_to_i8(norm, shift);
+        }
+    }
+}
+
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+#[inline]
+pub fn layernorm_gelu_i8_simd128(
+    tokens: usize,
+    c: usize,
+    inp: &[i8],
+    out: &mut [i8],
+    shift: u32,
+) {
+    use core::arch::wasm32::*;
+    if c == 0 {
+        return;
+    }
+    let ci = c as i32;
+    for t in 0..tokens {
+        let row_in = &inp[t * c..(t + 1) * c];
+        let row_out = &mut out[t * c..(t + 1) * c];
+
+        // SIMD128 sum reduction across channels (exact i32)
+        let mut sum_v = i32x4_splat(0);
+        let mut i = 0usize;
+        while i + 16 <= c {
+            let v = unsafe { v128_load(row_in.as_ptr().add(i) as *const v128) };
+            let lo = i16x8_extend_low_i8x16(v);
+            let hi = i16x8_extend_high_i8x16(v);
+            sum_v = i32x4_add(sum_v, i32x4_extend_low_i16x8(lo));
+            sum_v = i32x4_add(sum_v, i32x4_extend_high_i16x8(lo));
+            sum_v = i32x4_add(sum_v, i32x4_extend_low_i16x8(hi));
+            sum_v = i32x4_add(sum_v, i32x4_extend_high_i16x8(hi));
+            i += 16;
+        }
+        let mut sum: i32 = i32x4_extract_lane::<0>(sum_v)
+            + i32x4_extract_lane::<1>(sum_v)
+            + i32x4_extract_lane::<2>(sum_v)
+            + i32x4_extract_lane::<3>(sum_v);
+        while i < c {
+            sum += row_in[i] as i32;
+            i += 1;
+        }
+        let mean = sum / ci;
+
+        let mut var_sum: i64 = 0;
+        let mean_v = i32x4_splat(mean);
+        let mut j = 0usize;
+        while j + 16 <= c {
+            let v = unsafe { v128_load(row_in.as_ptr().add(j) as *const v128) };
+            let lo = i16x8_extend_low_i8x16(v);
+            let hi = i16x8_extend_high_i8x16(v);
+            let d0 = i32x4_sub(i32x4_extend_low_i16x8(lo), mean_v);
+            let d1 = i32x4_sub(i32x4_extend_high_i16x8(lo), mean_v);
+            let d2 = i32x4_sub(i32x4_extend_low_i16x8(hi), mean_v);
+            let d3 = i32x4_sub(i32x4_extend_high_i16x8(hi), mean_v);
+            let s0 = i32x4_add(i32x4_mul(d0, d0), i32x4_mul(d1, d1));
+            let s1 = i32x4_add(i32x4_mul(d2, d2), i32x4_mul(d3, d3));
+            let st = i32x4_add(s0, s1);
+            var_sum += i32x4_extract_lane::<0>(st) as i64
+                + i32x4_extract_lane::<1>(st) as i64
+                + i32x4_extract_lane::<2>(st) as i64
+                + i32x4_extract_lane::<3>(st) as i64;
+            j += 16;
+        }
+        while j < c {
+            let d = (row_in[j] as i32 - mean) as i64;
+            var_sum += d * d;
+            j += 1;
+        }
+        let mut std_i = isqrt_u64((var_sum / ci as i64) as u64) as i32;
+        if std_i < 1 {
+            std_i = 1;
+        }
+        for k in 0..c {
+            let norm = ((row_in[k] as i32 - mean) * 64) / std_i;
+            row_out[k] = gelu_scalar_i32_to_i8(norm, shift);
+        }
+    }
+}
+
+#[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+#[inline]
+pub fn layernorm_gelu_i8_simd128(
+    tokens: usize,
+    c: usize,
+    inp: &[i8],
+    out: &mut [i8],
+    shift: u32,
+) {
+    layernorm_gelu_i8_scalar(tokens, c, inp, out, shift);
+}
+
+#[inline]
+fn isqrt_u64(n: u64) -> u64 {
+    if n < 2 {
+        return n;
+    }
+    let mut x = n;
+    let mut y = (x + 1) >> 1;
+    while y < x {
+        x = y;
+        y = (x + n / x) >> 1;
+    }
+    x
+}
+
+/// Checksum sink for INT8 outputs preventing dead-code elimination.
+#[inline]
+pub fn checksum_i8(buf: &[i8]) -> i64 {
+    let mut s: i64 = 0;
+    for &v in buf {
+        s = s.wrapping_add(v as i64);
+    }
+    s
+}

@@ -165,6 +165,48 @@ pub unsafe extern "C" fn omr_find_zoom_windows(
     wfst::find_zoom_windows(ents, threshold, inner_core, out) as i32
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn omr_bench_residual_add_i8(
+    len: u32,
+    a_ptr: *const i8,
+    b_ptr: *const i8,
+    out_ptr: *mut i8,
+    iters: u32,
+) -> i64 {
+    if a_ptr.is_null() || b_ptr.is_null() || out_ptr.is_null() {
+        return -1;
+    }
+    let n = len as usize;
+    let a = core::slice::from_raw_parts(a_ptr, n);
+    let b = core::slice::from_raw_parts(b_ptr, n);
+    let out = core::slice::from_raw_parts_mut(out_ptr, n);
+    for _ in 0..iters {
+        kernels::residual_add_sat_i8_simd128(a, b, out);
+    }
+    kernels::checksum_i8(out)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_bench_layernorm_gelu_i8(
+    tokens: u32,
+    c: u32,
+    in_ptr: *const i8,
+    out_ptr: *mut i8,
+    shift: u32,
+    iters: u32,
+) -> i64 {
+    if in_ptr.is_null() || out_ptr.is_null() {
+        return -1;
+    }
+    let n = (tokens as usize) * (c as usize);
+    let inp = core::slice::from_raw_parts(in_ptr, n);
+    let out = core::slice::from_raw_parts_mut(out_ptr, n);
+    for _ in 0..iters {
+        kernels::layernorm_gelu_i8_simd128(tokens as usize, c as usize, inp, out, shift);
+    }
+    kernels::checksum_i8(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -335,5 +377,21 @@ mod tests {
         let c_cross = [v0_c4, v1_c5, v1_g3];
         assert_eq!(wfst::decode_measure_nostd(&[0, 1, 3], &c_cross, 0, 1, 0, 4, 4, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), 0);
         assert_eq!(idx[1], 2);
+
+    #[test]
+    fn convnext_residual_and_layernorm_gelu_parity() {
+        let a: Vec<i8> = (0..64).map(|i| ((i * 5) % 240) as i16 - 120).map(|v| v as i8).collect();
+        let b: Vec<i8> = (0..64).map(|i| ((i * 7) % 200) as i16 - 100).map(|v| v as i8).collect();
+        let mut r_ref = [0i8; 64];
+        let mut r_sim = [0i8; 64];
+        kernels::residual_add_sat_i8_scalar(&a, &b, &mut r_ref);
+        kernels::residual_add_sat_i8_simd128(&a, &b, &mut r_sim);
+        assert_eq!(r_ref, r_sim);
+
+        let mut ln_ref = [0i8; 64];
+        let mut ln_sim = [0i8; 64];
+        kernels::layernorm_gelu_i8_scalar(2, 32, &a, &mut ln_ref, 1);
+        kernels::layernorm_gelu_i8_simd128(2, 32, &a, &mut ln_sim, 1);
+        assert_eq!(ln_ref, ln_sim);
     }
 }
