@@ -926,7 +926,13 @@ fn analyze_brace_lang(
                 if k < n && b[k] == b'{' {
                     if let Some(close) = find_matching_brace(b, k) {
                         let lbody = &masked[k + 1..close];
-                        if !contains_tok(lbody, "break") && !contains_tok(lbody, "return") {
+                        let raw_lbody = src.get(k + 1..close).unwrap_or("");
+                        let is_wfi_halt = raw_lbody.contains("asm!(\"wfi\")")
+                            || raw_lbody.contains("asm!(\"wfe\")");
+                        if !contains_tok(lbody, "break")
+                            && !contains_tok(lbody, "return")
+                            && !is_wfi_halt
+                        {
                             unbounded_loops += 1;
                         }
                         alloc_in_loops += count_hot_rust_allocs(lbody);

@@ -4856,3 +4856,23 @@ fn test_build_op_honors_py_allow_unbounded_pragma() {
 
     assert_eq!(rep.summary.python_unbounded_loops, 1);
 }
+
+#[test]
+fn test_build_op_exempts_bare_metal_wfi_halt_loops() {
+    use super::build_op::analyze_project_build_op;
+
+    let dir = std::env::temp_dir().join(format!("rattle_wfi_halt_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::create_dir_all(&dir);
+
+    std::fs::write(
+        dir.join("boot.rs"),
+        "pub extern \"C\" fn trap() -> ! { loop { unsafe { core::arch::asm!(\"wfi\"); } } }\npub fn bad() { loop { tick(); } }\n",
+    )
+    .expect("write boot.rs");
+
+    let rep = analyze_project_build_op(&dir).expect("analyze_project_build_op");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(rep.summary.rust_unbounded_loops, 1);
+}
