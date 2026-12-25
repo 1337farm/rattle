@@ -976,7 +976,7 @@ def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo, warnings: Optional[Lis
 
 
 
-_OMR_VERSION = "v10"
+_OMR_VERSION = "v11"
 _VALID_METERS = {"2/4", "3/4", "4/4", "5/4", "7/4", "2/2", "3/2", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8", "C", "C/"}
 
 
@@ -1864,6 +1864,118 @@ def _remove_ledger_lines(no_staff: np.ndarray, staves: List[StaffInfo], line_h: 
     return out
 
 
+def _detect_and_mask_slurs(
+    no_staff: np.ndarray,
+    staves: List[StaffInfo],
+    line_h: int,
+) -> Tuple[np.ndarray, int]:
+    """
+    v11: Detect and mask thin curved slur/tie arcs so they do not merge noteheads
+    or masquerade as beams. Leaves thick straight/slanted beams untouched.
+    """
+    out = no_staff.copy()
+    h, w = out.shape
+    slur_count = 0
+    for st in staves:
+        sp = st.staff_space
+        max_stroke = max(3, int(round(sp * 0.28)))
+        min_w = max(14, int(round(sp * 2.2)))
+        min_h = max(4, int(round(sp * 0.35)))
+        max_h = max(12, int(round(sp * 3.5)))
+        y_lo = max(0, int(round(st.y_lines[0] - 3.8 * sp)))
+        y_hi = min(h, int(round(st.y_lines[-1] + 3.8 * sp)))
+        x_lo = max(0, st.x_start)
+        x_hi = min(w, st.x_end + 1)
+        if y_hi <= y_lo + min_h or x_hi <= x_lo + min_w:
+            continue
+        roi = out[y_lo:y_hi, x_lo:x_hi]
+        num, labels, stats, _ = cv2.connectedComponentsWithStats(roi, connectivity=8)
+        erase_mask = np.zeros_like(roi)
+        for lbl in range(1, num):
+            bw = int(stats[lbl, cv2.CC_STAT_WIDTH])
+            bh = int(stats[lbl, cv2.CC_STAT_HEIGHT])
+            area = int(stats[lbl, cv2.CC_STAT_AREA])
+            if bw < min_w or not (min_h <= bh <= max_h):
+                continue
+            fill = float(area) / float(max(1, bw * bh))
+            if fill > 0.30:
+                continue
+            bx = int(stats[lbl, cv2.CC_STAT_LEFT])
+            by = int(stats[lbl, cv2.CC_STAT_TOP])
+            comp = (labels[by : by + bh, bx : bx + bw] == lbl)
+            col_counts = np.sum(comp, axis=0)
+            active_counts = col_counts[col_counts > 0]
+            if active_counts.size < min_w * 0.7:
+                continue
+            # Reject thick beams / bars
+            if float(np.median(active_counts)) > float(max_stroke):
+                continue
+            # Require genuine arc curvature: middle third deviates vertically from endpoints
+            q = max(2, bw // 4)
+            m0, m1 = bw // 3, (2 * bw) // 3
+            def _mean_y(sub: np.ndarray) -> Optional[float]:
+                ys_s, _ = np.where(sub)
+                return float(np.mean(ys_s)) if ys_s.size > 0 else None
+            yl = _mean_y(comp[:, :q])
+            yr = _mean_y(comp[:, bw - q :])
+            ym = _mean_y(comp[:, m0:m1])
+            if yl is None or yr is None or ym is None:
+                continue
+            end_y = 0.5 * (yl + yr)
+            if abs(ym - end_y) < sp * 0.22:
+                continue
+            erase_mask[by : by + bh, bx : bx + bw] |= (comp.astype(np.uint8) * 255)
+            slur_count += 1
+        if slur_count > 0 and np.any(erase_mask):
+            out[y_lo:y_hi, x_lo:x_hi] = cv2.bitwise_and(roi, cv2.bitwise_not(erase_mask))
+    return out, slur_count
+
+
+def apply_measure_accidentals(notes: List[DetectedNote], key_sig: str) -> int:
+    """
+    v11: Track explicit in-measure accidental alterations (#, b, natural) across
+    each (staff_index, measure_index), resetting cleanly at barlines.
+    Returns count of subsequent notes updated by an active in-measure accidental.
+    """
+    key_map = _KEY_SIG_ALTERATIONS.get(key_sig or "", {})
+    by_sm: dict[Tuple[int, int], List[DetectedNote]] = {}
+    for n in notes:
+        if n.pitch == "r" or len(n.pitch) < 2:
+            continue
+        by_sm.setdefault((n.staff_index, n.measure_index), []).append(n)
+    updated = 0
+    for _key, m_notes in by_sm.items():
+        m_notes.sort(key=lambda n: n.x)
+        active: dict[Tuple[str, str], str] = {}
+        for n in m_notes:
+            p = n.pitch
+            letter = p[0]
+            octave = p[-1]
+            acc = p[1:-1] if len(p) > 2 else ""
+            if not octave.isdigit():
+                continue
+            slot = (letter, octave)
+            key_acc = key_map.get(letter, "")
+            if acc == "n":
+                # Explicit natural cancels active/key accidental for the measure
+                n.pitch = f"{letter}{octave}"
+                active[slot] = ""
+                updated += 1
+            elif acc in ("#", "b"):
+                if slot in active:
+                    # Keep explicit accidental as active state
+                    active[slot] = acc
+                elif acc != key_acc:
+                    active[slot] = acc
+            elif slot in active:
+                target_acc = active[slot]
+                new_pitch = f"{letter}{target_acc}{octave}"
+                if new_pitch != n.pitch:
+                    n.pitch = new_pitch
+                    updated += 1
+    return updated
+
+
 def _duration_to_beats(dur: str, beat_unit: int = 4) -> float:
     """Convert Urtext duration token (e.g. '4', '8.', '2') into beats relative to beat_unit."""
     s = (dur or "").strip()
@@ -2011,7 +2123,9 @@ def run_omr(
     eff_clef = per_staff_clefs[0] if per_staff_clefs else (clef if not auto_clef else "treble")
     eff_key = detect_key_signature_auto(no_staff, staves, time_sig_x, warnings=warnings) if (not key_sig or key_sig == "auto") else key_sig
     no_ledger = _remove_ledger_lines(no_staff, staves, line_h)
-    notes = detect_notes(no_ledger, staves, eff_clef, mode, key_sig=eff_key, per_staff_clefs=per_staff_clefs, time_sig_x=time_sig_x)
+    no_slurs, slurs_masked = _detect_and_mask_slurs(no_ledger, staves, line_h)
+    notes = detect_notes(no_slurs, staves, eff_clef, mode, key_sig=eff_key, per_staff_clefs=per_staff_clefs, time_sig_x=time_sig_x)
+    accidentals_applied = apply_measure_accidentals(notes, eff_key)
     rests = detect_quarter_rests(no_staff, staves, notes, mode, time_sig_x=time_sig_x)
     notes.extend(rests)
     notes.sort(key=lambda n: (n.staff_index, n.x, n.y))
@@ -2064,6 +2178,8 @@ def run_omr(
         "part_labels": part_labels,
         "omr_version": _OMR_VERSION,
         "dynamics": dynamics,
+        "slurs_masked": slurs_masked,
+        "accidentals_applied": accidentals_applied,
         "triage": triage,
         "image_size": [int(gray.shape[1]), int(gray.shape[0])],
         "skew_angle_deg": skew_deg,

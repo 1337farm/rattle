@@ -503,7 +503,33 @@ def main() -> int:
         failed += 1
         print(f"  [FAIL] v10_ledger_slanted_beams_and_triage: ledger={_ledger_ok} slant_boxes={len(_sb_boxes)} triage={_tr}")
 
-    print(f"=== OMR v10 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
+    # 11. OMR v11 checks: _detect_and_mask_slurs masks thin arc & preserves thick beam; apply_measure_accidentals propagates & resets at barlines
+    _sl_img = _np.zeros((140, 180), dtype=_np.uint8)
+    _sl_st = _op.StaffInfo(index=0, y_lines=[50, 60, 70, 80, 90], staff_space=10.0, x_start=10, x_end=170, barlines_x=[])
+    _cv2.ellipse(_sl_img, (60, 40), (30, 10), 0, 180, 360, 255, 2)  # thin curved slur arc
+    _cv2.rectangle(_sl_img, (110, 30), (150, 36), 255, -1)  # thick beam (6px > max_stroke=3)
+    _sl_clean, _sl_cnt = _op._detect_and_mask_slurs(_sl_img, [_sl_st], 1)
+    _slur_ok = _sl_cnt == 1 and int(_sl_clean[30, 60]) == 0 and int(_sl_clean[33, 130]) == 255
+
+    _acc_notes = [
+        _op.DetectedNote(0, 0, 20.0, 60.0, "G#4", "4", True, True, 0.9, 0),
+        _op.DetectedNote(0, 0, 40.0, 60.0, "G4", "4", True, True, 0.9, 0),   # inherits # in m.0
+        _op.DetectedNote(0, 0, 60.0, 60.0, "Fn4", "4", True, True, 0.9, 0),  # explicit natural cancels key F#
+        _op.DetectedNote(0, 0, 80.0, 60.0, "F#4", "4", True, True, 0.9, 0),  # explicit F# restores #
+        _op.DetectedNote(0, 1, 120.0, 60.0, "G4", "4", True, True, 0.9, 0),  # barline resets -> stays G4
+    ]
+    _acc_upd = _op.apply_measure_accidentals(_acc_notes, "D")
+    _acc_pitches = [n.pitch for n in _acc_notes]
+    _acc_ok = _acc_upd == 2 and _acc_pitches == ["G#4", "G#4", "F4", "F#4", "G4"]
+
+    if _slur_ok and _acc_ok:
+        passed += 1
+        print(f"  [PASS] v11_slur_mask_and_measure_accidentals: slurs={_sl_cnt} acc_upd={_acc_upd} pitches={_acc_pitches}")
+    else:
+        failed += 1
+        print(f"  [FAIL] v11_slur_mask_and_measure_accidentals: slur_ok={_slur_ok} sl_cnt={_sl_cnt} acc_ok={_acc_ok} upd={_acc_upd} pitches={_acc_pitches}")
+
+    print(f"=== OMR v11 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 
 
