@@ -38,6 +38,22 @@ export const OMR_RES_FLAG_ANACRUSIS_USED = 1 << 2;
 export const OMR_CAND_STRIDE_BYTES = 32;
 export const OMR_RESULT_STRIDE_BYTES = 40;
 
+export const TIER2A_IN_BYTES = 64 * 48 * 2; // 6,144 B (64x48x2 INT8, 1 sp = 8 px)
+export const TIER2A_NUM_CLASSES = 32;
+export const TIER2A_CLASSES = Object.freeze([
+  "clef_treble", "clef_bass", "clef_alto", "clef_tenor",
+  "acc_#", "acc_b", "acc_n", "acc_##", "acc_bb",
+  "nh_solid", "nh_half", "nh_whole",
+  "rest_1_2", "rest_4", "rest_8", "rest_16_plus",
+  "flag_8", "flag_16", "flag_32_plus",
+  "digit_2", "digit_3", "digit_4", "digit_6", "digit_8", "time_C",
+  "dyn_p", "dyn_f", "dyn_mp_mf", "dyn_pp_ff",
+  "NONE_DUST_STAFF", "TEXT_LYRIC", "OTHER_SYMBOL",
+]);
+export const TIER2A_HARD_NEG_START = 29; // 29=NONE_DUST_STAFF, 30=TEXT_LYRIC
+
+const align16 = (x) => (x + 15) & ~15;
+
 const PITCH_TO_SEMITONE = Object.freeze([0, 2, 4, 5, 7, 9, 11]);
 const ACC_TO_SEMITONE = Object.freeze([0, 1, -1, 0, 2, -2, 2]);
 
@@ -83,7 +99,11 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
   const { instance } = await WebAssembly.instantiate(wasmBytes, {});
   const exports = instance.exports;
   const memory = exports.memory;
-  const scratchBase = (opts.scratchBase ?? 65536) >>> 0;
+  const moduleHeapBase = align16(
+    exports.__heap_base ? (exports.__heap_base.value >>> 0) : memory.buffer.byteLength,
+  );
+  const scratchBase = align16(opts.scratchBase ?? moduleHeapBase) >>> 0;
+  let tier2aState = null;
 
   const sab = opts.sab ?? new SharedArrayBuffer(OMR_RSAB_MIN_PAGES * 65536);
   const rsabBinder = createOmrSabViews(sab);
@@ -97,6 +117,92 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
     sab,
     rsabBinder,
     rsabViews,
+
+
+    /**
+     * Load a 16-byte-aligned Tier-2a INT8 `.safetensors` buffer into a persistent
+     * WASM linear memory slab placed strictly past `scratchBase + 64 KiB` so
+     * `decodeMeasure` and `findZoomWindows` never overlap it.
+     */
+    loadTier2aModel(modelBytes) {
+      if (typeof exports.omr_tier2a_infer_crop !== "function") {
+        throw new Error("omr_engine.wasm missing omr_tier2a_infer_crop export");
+      }
+      const bytes = modelBytes instanceof Uint8Array ? modelBytes : new Uint8Array(modelBytes);
+      const arenaBytes = exports.omr_tier2a_infer_arena_bytes() >>> 0;
+      const slabBase = align16(scratchBase + 65536);
+      const cropPtr = slabBase;
+      const stPtr = align16(cropPtr + TIER2A_IN_BYTES);
+      const arenaPtr = align16(stPtr + bytes.byteLength);
+      const logitsPtr = align16(arenaPtr + arenaBytes);
+      const totalNeeded = logitsPtr + TIER2A_NUM_CLASSES * 4 + 4096;
+
+      if (totalNeeded > memory.buffer.byteLength) {
+        const pages = Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536);
+        memory.grow(pages);
+      }
+      new Uint8Array(memory.buffer, stPtr, bytes.byteLength).set(bytes);
+      tier2aState = {
+        cropPtr,
+        stPtr,
+        stLen: bytes.byteLength >>> 0,
+        arenaPtr,
+        arenaBytes,
+        logitsPtr,
+      };
+      return { modelBytes: bytes.byteLength, arenaBytes };
+    },
+
+    /**
+     * Run live zero-alloc Tier-2a SIMD128 inference on one 64x48x2 INT8 crop.
+     */
+    inferTier2aCrop(cropI8) {
+      if (tier2aState === null) {
+        throw new Error("Tier-2a model not loaded; call loadTier2aModel() first");
+      }
+      if (!cropI8 || cropI8.length !== TIER2A_IN_BYTES) {
+        throw new RangeError(`Expected ${TIER2A_IN_BYTES}-byte Int8Array crop`);
+      }
+      const { cropPtr, stPtr, stLen, arenaPtr, arenaBytes, logitsPtr } = tier2aState;
+      new Int8Array(memory.buffer, cropPtr, TIER2A_IN_BYTES).set(cropI8);
+      const cls = exports.omr_tier2a_infer_crop(
+        cropPtr,
+        stPtr,
+        stLen,
+        arenaPtr,
+        arenaBytes,
+        logitsPtr,
+      );
+      if (cls < 0 || cls >= TIER2A_NUM_CLASSES) {
+        throw new Error(`omr_tier2a_infer_crop failed with code ${cls}`);
+      }
+      const logits = new Float32Array(TIER2A_NUM_CLASSES);
+      logits.set(new Float32Array(memory.buffer, logitsPtr, TIER2A_NUM_CLASSES));
+      return {
+        classIndex: cls,
+        className: TIER2A_CLASSES[cls],
+        maxLogit: logits[cls],
+        isHardNegative: cls === 29 || cls === 30,
+        logits,
+      };
+    },
+
+    /**
+     * Read a 64x48x2 INT8 crop directly from the RSAB v1 `imgTileIn` slot
+     * (256 KiB shared tile buffer) and classify it with Tier-2a WASM SIMD128.
+     */
+    inferTier2aFromRsabTile(byteOffset = 0) {
+      const off = byteOffset >>> 0;
+      if (off + TIER2A_IN_BYTES > rsabViews.imgTileIn.byteLength) {
+        throw new RangeError("RSAB imgTileIn crop offset out of bounds");
+      }
+      const view = new Int8Array(
+        rsabViews.imgTileIn.buffer,
+        rsabViews.imgTileIn.byteOffset + off,
+        TIER2A_IN_BYTES,
+      );
+      return this.inferTier2aCrop(view);
+    },
 
     ticksPerWhole() {
       return exports.omr_ticks_per_whole() >>> 0;

@@ -1,0 +1,81 @@
+#![dialect(Rust)]
+//! Wave 24B Rattle (`.rt`) migration of `examples/urtext-studio-wasm/omr/tier2a_model.py`
+//! 32-class taxonomy, hard-negative guards, `1 sp = 8 px` crop geometry, and
+//! 16-byte SIMD128 alignment invariants.
+
+pub const SIMD_ALIGN: usize = 16;
+pub const INPUT_H: usize = 64;
+pub const INPUT_W: usize = 48;
+pub const INPUT_C: usize = 2;
+pub const INPUT_BYTES: usize = INPUT_H * INPUT_W * INPUT_C; // 6,144
+pub const NUM_CLASSES: usize = 32;
+pub const CROP_SCALE_PX_PER_SP: f64 = 8.0;
+
+pub const CROP_PAD_LEFT_SP: f64 = 2.35;
+pub const CROP_PAD_RIGHT_SP: f64 = 0.80;
+pub const CROP_PAD_TOP_SP: f64 = 1.65;
+pub const CROP_PAD_BOTTOM_SP: f64 = 1.65;
+
+pub const MIN_MODEL_BYTES: usize = 1_000_000;
+pub const MAX_MODEL_BYTES: usize = 5_000_000;
+
+pub const CLASS_NONE_DUST_STAFF: u8 = 29;
+pub const CLASS_TEXT_LYRIC: u8 = 30;
+pub const CLASS_OTHER_SYMBOL: u8 = 31;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tier2aCategory {
+    Clef,
+    Accidental,
+    Notehead,
+    Rest,
+    Flag,
+    MeterDigit,
+    Dynamic,
+    HardNegative,
+    Other,
+}
+
+#[inline]
+pub const fn classify_tier2a_category(class_idx: u8) -> Tier2aCategory {
+    match class_idx {
+        0..=3 => Tier2aCategory::Clef,
+        4..=8 => Tier2aCategory::Accidental,
+        9..=11 => Tier2aCategory::Notehead,
+        12..=15 => Tier2aCategory::Rest,
+        16..=18 => Tier2aCategory::Flag,
+        19..=24 => Tier2aCategory::MeterDigit,
+        25..=28 => Tier2aCategory::Dynamic,
+        29..=30 => Tier2aCategory::HardNegative,
+        _ => Tier2aCategory::Other,
+    }
+}
+
+#[inline]
+pub const fn is_hard_negative(class_idx: u8) -> bool {
+    class_idx == CLASS_NONE_DUST_STAFF || class_idx == CLASS_TEXT_LYRIC
+}
+
+/// Verify `.safetensors` byte size and 16-byte SIMD128 data alignment invariants.
+#[inline]
+pub const fn is_valid_tier2a_artifact(total_bytes: usize, data_base: usize, last_dim: usize) -> bool {
+    total_bytes >= MIN_MODEL_BYTES
+        && total_bytes <= MAX_MODEL_BYTES
+        && (data_base % SIMD_ALIGN) == 0
+        && last_dim > 0
+        && (last_dim % SIMD_ALIGN) == 0
+}
+
+/// Deterministic composer/edition split matching `train_tier2a.py::split_by_composer_edition`
+/// (`0` = train 70%, `1` = val 15%, `2` = test 15%).
+#[inline]
+pub const fn split_bucket_for_sorted_group(sorted_group_idx: usize) -> u8 {
+    let r = sorted_group_idx % 20;
+    if r < 14 {
+        0
+    } else if r < 17 {
+        1
+    } else {
+        2
+    }
+}
