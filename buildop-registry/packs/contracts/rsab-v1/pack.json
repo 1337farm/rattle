@@ -13,6 +13,6 @@
     "antt://wasm_refinement/SabLayout#non_overlap_left_disjoint",
     "antt://wasm_refinement/SabLayout#rsab_payload_injective",
     "antt://wasm_refinement/SabLayout#pack_three_disjoint_transitive",
-    "antt://wasm_refinement/SabLayout#align_add_closed"
+    "antt://wasm_refinement/SabLayout#aligned_offset_add"
   ]
 }

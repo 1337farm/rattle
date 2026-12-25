@@ -1020,6 +1020,7 @@ fn analyze_brace_lang(
 
     // Per-function / file structural checks (unsafe, unwrap/expect/panic, loop checks, contracts).
     let mut unsafe_count = 0u64;
+    let mut undocumented_unsafe_count = 0u64;
     let mut panic_count = 0u64;
     let mut unbounded_loops = 0u64;
     let mut alloc_in_loops = 0u64;
@@ -1063,6 +1064,9 @@ fn analyze_brace_lang(
                 && (p + 6 == n || !is_ident(b[p + 6]))
             {
                 unsafe_count += 1;
+                if !has_safety_invariant_comment(src, p) {
+                    undocumented_unsafe_count += 1;
+                }
                 p += 6;
                 continue;
             }
@@ -1179,16 +1183,16 @@ fn analyze_brace_lang(
         report.summary.rust_await_in_loops += await_in_loops;
     }
 
-    if unsafe_count > 0 {
+    if undocumented_unsafe_count > 0 {
         report.push_diag(BuildOpDiagnostic {
             code: if is_rattle { "RATTLE_UNSAFE" } else { "RUST_UNSAFE" },
             severity: BuildOpSeverity::Info,
             target: label.to_owned(),
-            measured: format!("unsafe_occurrences={unsafe_count}"),
+            measured: format!("undocumented_unsafe={undocumented_unsafe_count}/{unsafe_count}"),
             remediation: if is_rattle {
-                "Verify every `unsafe` block discharges its Rattle/AnTT proof obligations."
+                "Verify every `unsafe` block discharges its Rattle/AnTT proof obligations and document `// SAFETY:`."
             } else {
-                "Isolate `unsafe` behind audited minimal FFI wrappers with explicit safety invariants."
+                "Isolate `unsafe` behind audited minimal FFI wrappers with explicit `// SAFETY:` or `/// # Safety` invariants."
             }.into(),
         });
     }
@@ -1672,5 +1676,33 @@ pub fn analyze_html_build_op(src: &str, label: &str, report: &mut BuildOpReport)
         }
         idx += 1;
         pos = body_end + "</script>".len();
+    }
+}
+
+/// Returns `true` when an `unsafe` site at `byte_pos` is preceded (within 5 lines)
+/// or annotated on the same line by an explicit `// SAFETY:` or `/// # Safety` invariant.
+fn has_safety_invariant_comment(src: &str, byte_pos: usize) -> bool {
+    let bytes = src.as_bytes();
+    let end = byte_pos.min(bytes.len());
+    let mut start = end;
+    let mut newlines = 0u8;
+    while start > 0 {
+        start -= 1;
+        if bytes[start] == b'\n' {
+            newlines += 1;
+            if newlines >= 5 {
+                start += 1;
+                break;
+            }
+        }
+    }
+    let mut line_end = end;
+    while line_end < bytes.len() && bytes[line_end] != b'\n' {
+        line_end += 1;
+    }
+    if let Some(window) = src.get(start..line_end) {
+        window.contains("// SAFETY:") || window.contains("# Safety")
+    } else {
+        false
     }
 }
