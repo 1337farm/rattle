@@ -187,51 +187,116 @@ pub fn dwconv7x7_i8_simd128(
     output: &mut [i32],
 ) {
     use core::arch::wasm32::*;
+    if h == 0 || strip_cols == 0 || c == 0 {
+        return;
+    }
     if c % 16 != 0 {
         dwconv7x7_i8_scalar(h, strip_cols, c, halo, input, weights, output);
         return;
     }
     let eff_w = strip_cols + 2 * halo;
+    let in_ptr = input.as_ptr();
+    let w_ptr = weights.as_ptr();
+    let out_ptr = output.as_mut_ptr();
+    let row_stride = eff_w * c;
+    let out_row_stride = strip_cols * c;
+    let unclamped_x = halo >= 3;
+
+    // L1D-friendly loop order: y -> ch -> x -> ky -> kx (13 peak live v128s, zero XMM spill)
     for y in 0..h {
-        for x in 0..strip_cols {
-            let out_base = (y * strip_cols + x) * c;
-            let mut ch = 0usize;
-            while ch < c {
+        let mut sy_rows = [in_ptr; 7];
+        for ky in 0..7 {
+            let sy = (y + ky).saturating_sub(halo).min(h - 1);
+            sy_rows[ky] = unsafe { in_ptr.add(sy * row_stride) };
+        }
+        let out_row = unsafe { out_ptr.add(y * out_row_stride) };
+
+        let mut ch = 0usize;
+        while ch < c {
+            for x in 0..strip_cols {
                 let mut acc0 = i32x4_splat(0);
                 let mut acc1 = i32x4_splat(0);
                 let mut acc2 = i32x4_splat(0);
                 let mut acc3 = i32x4_splat(0);
+
                 for ky in 0..7 {
-                    let sy = (y + ky).saturating_sub(halo).min(h - 1);
-                    for kx in 0..7 {
-                        let sx = (x + kx).min(eff_w - 1);
+                    let row_p = unsafe { sy_rows[ky].add(ch) };
+                    let w_row_p = unsafe { w_ptr.add(ky * 7 * c + ch) };
+
+                    // 3 adjacent kx pairs: (0,1), (2,3), (4,5) -> i32x4_dot_i16x8 (pmaddwd)
+                    let mut kx = 0usize;
+                    while kx < 6 {
+                        let (sx0, sx1) = if unclamped_x {
+                            (x + kx, x + kx + 1)
+                        } else {
+                            ((x + kx).min(eff_w - 1), (x + kx + 1).min(eff_w - 1))
+                        };
                         unsafe {
-                            let iv = v128_load(
-                                input.as_ptr().add((sy * eff_w + sx) * c + ch) as *const v128,
+                            let iv0 = v128_load(row_p.add(sx0 * c) as *const v128);
+                            let iv1 = v128_load(row_p.add(sx1 * c) as *const v128);
+                            let wv0 = v128_load(w_row_p.add(kx * c) as *const v128);
+                            let wv1 = v128_load(w_row_p.add((kx + 1) * c) as *const v128);
+
+                            let il = i8x16_shuffle::<
+                                0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23,
+                            >(iv0, iv1);
+                            let wl = i8x16_shuffle::<
+                                0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23,
+                            >(wv0, wv1);
+                            acc0 = i32x4_add(
+                                acc0,
+                                i32x4_dot_i16x8(i16x8_extend_low_i8x16(il), i16x8_extend_low_i8x16(wl)),
                             );
-                            let wv = v128_load(
-                                weights.as_ptr().add((ky * 7 + kx) * c + ch) as *const v128,
+                            acc1 = i32x4_add(
+                                acc1,
+                                i32x4_dot_i16x8(i16x8_extend_high_i8x16(il), i16x8_extend_high_i8x16(wl)),
                             );
-                            let i_lo = i16x8_extend_low_i8x16(iv);
-                            let w_lo = i16x8_extend_low_i8x16(wv);
-                            let i_hi = i16x8_extend_high_i8x16(iv);
-                            let w_hi = i16x8_extend_high_i8x16(wv);
-                            acc0 = i32x4_add(acc0, i32x4_mul(i32x4_extend_low_i16x8(i_lo), i32x4_extend_low_i16x8(w_lo)));
-                            acc1 = i32x4_add(acc1, i32x4_mul(i32x4_extend_high_i16x8(i_lo), i32x4_extend_high_i16x8(w_lo)));
-                            acc2 = i32x4_add(acc2, i32x4_mul(i32x4_extend_low_i16x8(i_hi), i32x4_extend_low_i16x8(w_hi)));
-                            acc3 = i32x4_add(acc3, i32x4_mul(i32x4_extend_high_i16x8(i_hi), i32x4_extend_high_i16x8(w_hi)));
+
+                            let ih = i8x16_shuffle::<
+                                8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31,
+                            >(iv0, iv1);
+                            let wh = i8x16_shuffle::<
+                                8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31,
+                            >(wv0, wv1);
+                            acc2 = i32x4_add(
+                                acc2,
+                                i32x4_dot_i16x8(i16x8_extend_low_i8x16(ih), i16x8_extend_low_i8x16(wh)),
+                            );
+                            acc3 = i32x4_add(
+                                acc3,
+                                i32x4_dot_i16x8(i16x8_extend_high_i8x16(ih), i16x8_extend_high_i8x16(wh)),
+                            );
                         }
+                        kx += 2;
+                    }
+
+                    // Tail tap kx = 6: i16x8_extmul (exact in signed i16)
+                    let sx6 = if unclamped_x {
+                        x + 6
+                    } else {
+                        (x + 6).min(eff_w - 1)
+                    };
+                    unsafe {
+                        let iv = v128_load(row_p.add(sx6 * c) as *const v128);
+                        let wv = v128_load(w_row_p.add(6 * c) as *const v128);
+                        let p_lo = i16x8_extmul_low_i8x16(iv, wv);
+                        let p_hi = i16x8_extmul_high_i8x16(iv, wv);
+                        acc0 = i32x4_add(acc0, i32x4_extend_low_i16x8(p_lo));
+                        acc1 = i32x4_add(acc1, i32x4_extend_high_i16x8(p_lo));
+                        acc2 = i32x4_add(acc2, i32x4_extend_low_i16x8(p_hi));
+                        acc3 = i32x4_add(acc3, i32x4_extend_high_i16x8(p_hi));
                     }
                 }
+
                 unsafe {
-                    let op = output.as_mut_ptr().add(out_base + ch);
+                    let op = out_row.add(x * c + ch);
                     v128_store(op as *mut v128, acc0);
                     v128_store(op.add(4) as *mut v128, acc1);
                     v128_store(op.add(8) as *mut v128, acc2);
                     v128_store(op.add(12) as *mut v128, acc3);
                 }
-                ch += 16;
             }
+            ch += 16;
         }
     }
 }
