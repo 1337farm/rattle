@@ -457,7 +457,7 @@ def main() -> int:
             _ts_st = _op.StaffInfo(index=0, y_lines=[20, 32, 44, 56, 68], staff_space=12.0, x_start=0, x_end=199, barlines_x=[])
             _ts_w: list[str] = []
             _ts_val, _ts_x = _op.detect_time_signature(_ts_img, [_ts_st], warnings=_ts_w)
-            if _ts_val == "4/4" and _ts_x is not None and len(_ts_w) == 1 and "9/9" in _ts_w[0]:
+            if _ts_val == "4/4" and _ts_x is None and len(_ts_w) == 1 and "9/9" in _ts_w[0]:
                 passed += 1
                 print(f"  [PASS] wave3_invalid_meter_warning: meter={_ts_val} x={_ts_x} w={_ts_w}")
             else:
@@ -857,7 +857,63 @@ def main() -> int:
         failed += 1
         print(f"  [FAIL] v13_double_accidentals_detect_and_propagate: bb={_det_bb!r} x={_det_x!r} pitches={[n.pitch for n in _dacc_notes]} upd={_dacc_upd} rare={len(_rare_cands)}")
 
-    print(f"=== OMR v13 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
+    # 16. OMR v14: unified event_index (with rests) + expressive DSL wiring matching 03_parser.js contract
+    _v14_st = _op.StaffInfo(index=0, y_lines=[40, 50, 60, 70, 80], staff_space=10.0, x_start=0, x_end=300, barlines_x=[180])
+    _v14_notes = [
+        _op.DetectedNote(0, 0, 50.0, 70.0, "r", "4", False, False, 0.95, 0),
+        _op.DetectedNote(0, 0, 90.0, 70.0, "C4", "4", True, True, 0.95, 0),
+        _op.DetectedNote(0, 0, 130.0, 65.0, "D4", "2", False, True, 0.95, 1),
+    ]
+    _v14_idx_map = _op._staff_note_index_map(_v14_notes)
+    _v14_dsl = _op.emit_dsl(
+        "Test v14", "treble", [_v14_st], _v14_notes, "engraved",
+        key_sig="C", time_sig="4/4",
+        dynamics=[{"staff_index": 0, "measure_index": 0, "note_index_in_measure": 1, "mark": "mf"}],
+        hairpins=[{"staff_index": 0, "start_measure": 0, "start_note": 1, "end_measure": 0, "end_note": 2, "kind": "cresc", "confidence": 0.90}],
+        ornaments=[{"staff_index": 0, "measure_index": 0, "note_index": 1, "kind": "tr", "confidence": 0.90}],
+        articulations=[{"staff_index": 0, "measure_index": 0, "note_index": 1, "kind": "stac", "confidence": 0.90}],
+        slurs=[{"staff_index": 0, "start_measure": 0, "start_note": 1, "end_measure": 0, "end_note": 2, "side": "above", "nesting_depth": 0, "confidence": 0.90}],
+    )
+    _v14_exp_ok = (
+        _op._OMR_VERSION == "v14"
+        and len(_v14_idx_map[0]) == 3
+        and "r:4 @mf @< @tr ( C4:4!stac D4:2 @! )" in _v14_dsl
+        and _op._PIXEL_LEAK_RE.search(_v14_dsl) is None
+    )
+    if _v14_exp_ok:
+        passed += 1
+        print("  [PASS] v14_expressive_dsl_unified_event_index: 03_parser.js contract + rest-safe indices ok")
+    else:
+        failed += 1
+        print(f"  [FAIL] v14_expressive_dsl_unified_event_index: dsl={_v14_dsl!r}")
+
+    # 17. OMR v14: exact rational Fraction triage (16th-note delta, full-bar rest in 3/4, pickup + closing partial)
+    _t14_notes = [
+        _op.DetectedNote(0, 0, 20.0, 70.0, "C4", "4", True, True, 0.95, 0),       # pickup 1/4 in 3/4
+        _op.DetectedNote(0, 1, 60.0, 70.0, "r", "1", False, False, 0.95, 0),       # full-bar rest in 3/4 -> ok
+        _op.DetectedNote(0, 2, 100.0, 70.0, "D4", "2", False, True, 0.95, 1),      # 1/2
+        _op.DetectedNote(0, 2, 130.0, 70.0, "E4", "8.", True, True, 0.95, 2),      # 3/16 -> sum 11/16, delta -1/16!
+        _op.DetectedNote(0, 3, 170.0, 70.0, "F4", "2", False, True, 0.95, 3),      # closing partial 1/2 + pickup 1/4 == 3/4
+    ]
+    _t14 = _op.triage_uncertain_elements(_t14_notes, [], [_v14_st], "3/4")
+    _mc14 = _t14["tier2_measure_candidates"]
+    _t14_ok = (
+        _t14["tier1_accepted_measures"] == 3
+        and len(_mc14) == 1
+        and _mc14[0]["measure_index"] == 2
+        and _mc14[0]["exact_delta"] == "-1/16"
+        and _mc14[0]["suggested_tier"] == "tier2a_glyph"
+        and any(pr["op"] == "SET_DURATION" and pr["cost"] == 1 for pr in _mc14[0]["proposals"])
+        and any(pr["op"] == "INSERT_REST" and pr["cost"] == 2 and pr["duration"] == "1/16" for pr in _mc14[0]["proposals"])
+    )
+    if _t14_ok:
+        passed += 1
+        print(f"  [PASS] v14_exact_rational_triage_fraction: delta={_mc14[0]['exact_delta']} proposals={len(_mc14[0]['proposals'])} tier1_m={_t14['tier1_accepted_measures']}")
+    else:
+        failed += 1
+        print(f"  [FAIL] v14_exact_rational_triage_fraction: triage={_t14}")
+
+    print(f"=== OMR v14 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 
 
