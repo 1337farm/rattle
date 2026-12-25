@@ -146,7 +146,7 @@ def main() -> None:
     py_results = []
     wasm_cases = []
 
-    for case_idx in range(100):
+    for case_idx in range(200):
         mn, md = rng.choice(meters)
         fifths = rng.randint(-7, 7)
         py_ks, wasm_ks = make_key_sig(fifths)
@@ -240,7 +240,7 @@ def main() -> None:
         check=True,
     )
     wasm_results = json.loads(proc.stdout)
-    assert len(wasm_results) == len(py_results) == 100
+    assert len(wasm_results) == len(py_results) == 200
 
     for i, (pr, wr) in enumerate(zip(py_results, wasm_results)):
         assert wr["rc"] == 0, f"case {i}: wasm rc={wr['rc']}"
@@ -258,7 +258,7 @@ def main() -> None:
         p_crt = [bool(e["courtesy_natural"]) for e in pr.events]
         assert w_crt == p_crt, f"case {i}: courtesy {w_crt} != {p_crt}"
 
-    print("DIFFERENTIAL PY-vs-WASM ANTI-CHEAT: 100/100 randomized measures BIT-EXACT")
+    print("DIFFERENTIAL PY-vs-WASM ANTI-CHEAT: 200/200 randomized measures BIT-EXACT")
 
 
 if __name__ == "__main__":

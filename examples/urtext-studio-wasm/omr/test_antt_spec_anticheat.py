@@ -2,21 +2,27 @@
 # SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
 # Source: https://github.com/1337farm/licensing
 # Copyright (c) 2026 Daniel White
-"""Anti-cheat cross-verifier between AnTT formal proofs (*.antt) and live WASM/JS/Rust code.
+"""Anti-cheat cross-verifier between AnTT formal proofs (*.antt) and live WASM/JS/Rust/Python code.
 
 Prevents formal-spec drift and proof cheating by verifying:
   1. Zero holes (`?`, `sorry`, `admit`, `postulate`, `axiom`, `TODO`, `FIXME`) in all `.antt` specs.
   2. Every `.antt` module in `examples/specs/src/` and `plugins/wasm-backend/specs/src/` is registered in `Lib.antt`.
-  3. `OmrMemory.antt` regions, alignment, capacities, and `ticks_per_whole` match `omr_worker_rsab.mjs`, `omr_solver.mjs` & `omr-wasm/src/wfst.rs` bit-for-bit.
-  4. `UrtextMemory.antt` regions match `web/urtext_wasm_bridge.mjs` (`SAB_LAYOUT`) and `web/urtext_engine.wasm` RSAB v1 custom section.
-  5. `SabLayout.antt` wire invariants (`8 + n * 16`, `flags <= 3`, natural alignment, non-overlap of non-alias slots) hold on `web/urtext_engine.wasm`.
-  6. `OmrMemory.antt` & `SimdVector.antt` SIMD128 `i8x16` / `i32` MAC non-overflow bounds hold against `omr-wasm/src/kernels.rs`.
+  3. `OmrMemory.antt` regions, alignment, capacities, `ticks_per_whole`, ConvNeXt arena caps, and
+     64 MB weight budget rollup match `omr_worker_rsab.mjs`, `omr_solver.mjs`, `omr64m_spec.py`,
+     `omr-wasm/src/arena.rs`, and `omr-wasm/src/wfst.rs` bit-for-bit.
+  4. `UrtextMemory.antt` all 29 regions match EVERY SINGLE ONE of the 28 RSAB v1 slots in compiled
+     `web/urtext_engine.wasm` (`5,549` B) and `web/urtext_wasm_bridge.mjs` (`SAB_LAYOUT`).
+  5. `SabLayout.antt` wire invariants (`8 + n * 16`, `flags <= 3`, natural alignment, non-overlap of
+     non-alias slots) hold on `web/urtext_engine.wasm`.
+  6. `OmrMemory.antt` & `SimdVector.antt` SIMD128 `i8x16` / `i32` MAC non-overflow bounds hold against
+     `omr-wasm/src/kernels.rs`.
 """
 
 from __future__ import annotations
 
 import re
 import struct
+import sys
 import unittest
 from pathlib import Path
 
@@ -24,11 +30,15 @@ HERE = Path(__file__).resolve().parent
 APP_ROOT = HERE.parent
 REPO_ROOT = APP_ROOT.parent.parent
 
+sys.path.insert(0, str(HERE))
+import omr64m_spec as spec  # noqa: E402
+
 EXAMPLES_SPECS_DIR = REPO_ROOT / "examples" / "specs" / "src"
 PLUGIN_SPECS_DIR = REPO_ROOT / "plugins" / "wasm-backend" / "specs" / "src"
 
 OMR_RSAB_JS = HERE / "omr_worker_rsab.mjs"
 OMR_SOLVER_JS = HERE / "omr_solver.mjs"
+OMR_WASM_ARENA_RS = APP_ROOT / "omr-wasm" / "src" / "arena.rs"
 OMR_WASM_KERNELS_RS = APP_ROOT / "omr-wasm" / "src" / "kernels.rs"
 OMR_WASM_WFST_RS = APP_ROOT / "omr-wasm" / "src" / "wfst.rs"
 URTEXT_WASM = APP_ROOT / "web" / "urtext_engine.wasm"
@@ -135,7 +145,7 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
             disk_mods = {p.stem for p in d.glob("*.antt") if p.stem != "Lib"}
             self.assertEqual(exported, disk_mods, f"Lib.antt module mismatch in {d}: exported={exported} vs disk={disk_mods}")
 
-    def test_03_omr_memory_antt_matches_js_and_rust_bit_exact(self) -> None:
+    def test_03_omr_memory_antt_matches_js_rust_and_python_spec_bit_exact(self) -> None:
         antt_src = (EXAMPLES_SPECS_DIR / "OmrMemory.antt").read_text(encoding="utf-8")
         regions = _parse_antt_regions(antt_src)
         nats = _parse_antt_nats(antt_src)
@@ -175,41 +185,62 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
         self.assertEqual(nats["omr_sab_bytes"], 6 * 65536)
         self.assertLessEqual(nats["omr_rsab_min_bytes"], nats["omr_sab_bytes"])
 
-        # Cross-check TICKS_PER_WHOLE in both omr_solver.mjs and omr-wasm/src/wfst.rs
+        # Cross-check TICKS_PER_WHOLE across omr_solver.mjs and omr-wasm/src/wfst.rs
         solver_src = OMR_SOLVER_JS.read_text(encoding="utf-8")
         m_ticks = re.search(r"TICKS_PER_WHOLE\s*=\s*(\d+)", solver_src)
-        self.assertIsNotNone(m_ticks, "Missing TICKS_PER_WHOLE in omr_solver.mjs")
+        self.assertIsNotNone(m_ticks)
         self.assertEqual(int(m_ticks.group(1)), nats["ticks_per_whole"])
 
         wfst_src = OMR_WASM_WFST_RS.read_text(encoding="utf-8")
         m_rs_ticks = re.search(r"TICKS_PER_WHOLE:\s*u32\s*=\s*([0-9_]+)", wfst_src)
-        self.assertIsNotNone(m_rs_ticks, "Missing TICKS_PER_WHOLE in wfst.rs")
+        self.assertIsNotNone(m_rs_ticks)
         self.assertEqual(int(m_rs_ticks.group(1).replace("_", "")), nats["ticks_per_whole"])
 
         for div in (1, 2, 4, 8, 16, 32, 64, 128, 3, 5, 7):
             self.assertEqual(nats["ticks_per_whole"] % div, 0)
 
-    def test_04_urtext_memory_antt_matches_bridge_and_wasm_rsab(self) -> None:
+        # Cross-check ConvNeXt tiled strip arena constants against omr64m_spec.py & arena.rs
+        arena_rs = OMR_WASM_ARENA_RS.read_text(encoding="utf-8")
+        m_cap = re.search(r"ARENA_CONVNEXT_INT8_CAP_BYTES:\s*usize\s*=\s*([0-9_]+)", arena_rs)
+        self.assertIsNotNone(m_cap)
+        self.assertEqual(int(m_cap.group(1).replace("_", "")), nats["arena_convnext_int8_cap"])
+        self.assertEqual(spec.estimate_convnext_strip_arena_bytes(num_staves=2, strip_cols=128, halo_cols=3, pw1_dtype_bytes=1)["total_scratch_bytes"], nats["arena_s2_w128_bytes"])
+        self.assertEqual(spec.estimate_convnext_strip_arena_bytes(num_staves=4, strip_cols=96, halo_cols=3, pw1_dtype_bytes=1)["total_scratch_bytes"], nats["arena_s4_w96_bytes"])
+        self.assertEqual(spec.estimate_convnext_strip_arena_bytes(num_staves=4, strip_cols=128, halo_cols=3, pw1_dtype_bytes=1)["total_scratch_bytes"], nats["arena_s4_w128_bytes"])
+
+        # Cross-check 64 MB weight budget rollup against live spec.verify_module_rollup()
+        rollup = spec.verify_module_rollup()
+        self.assertEqual(rollup["shard_a_bytes"], nats["omr64m_shard_a_bytes"])
+        self.assertEqual(rollup["shard_b_bytes"], nats["omr64m_shard_b_bytes"])
+        self.assertEqual(rollup["total_bytes"], nats["omr64m_total_bytes"])
+        self.assertEqual(rollup["header_headroom_bytes"], nats["omr64m_header_headroom_bytes"])
+        self.assertEqual(rollup["shard_a_bytes"] + rollup["shard_b_bytes"], rollup["total_bytes"])
+        self.assertEqual(rollup["total_bytes"] + rollup["header_headroom_bytes"], nats["omr64m_budget_bytes"])
+
+    def test_04_urtext_memory_antt_covers_all_28_wasm_rsab_slots(self) -> None:
         antt_src = (EXAMPLES_SPECS_DIR / "UrtextMemory.antt").read_text(encoding="utf-8")
         regions = _parse_antt_regions(antt_src)
         nats = _parse_antt_nats(antt_src)
 
         ordered = list(regions.items())
-        self.assertEqual(len(ordered), 15)
+        self.assertEqual(len(ordered), 29, f"Expected 29 UrtextMemory.antt regions, got {len(ordered)}")
         for i in range(len(ordered)):
             name, (lo, hi) = ordered[i]
             self.assertLess(lo, hi, f"{name} empty")
             if i > 0:
                 prev_name, (_, prev_hi) = ordered[i - 1]
                 self.assertLessEqual(prev_hi, lo, f"{prev_name} overlaps {name}")
-        self.assertLessEqual(ordered[-1][1][1], nats["urtext_sab_bytes"])
+        self.assertLessEqual(regions["ureg_pg_arena"][1], nats["urtext_sab_bytes"])
+        self.assertLessEqual(ordered[-1][1][1], nats["urtext_sab_max_bytes"])
 
         wasm_bytes = URTEXT_WASM.read_bytes()
         self.assertEqual(len(wasm_bytes), 5549, f"urtext_engine.wasm size drifted: {len(wasm_bytes)} != 5549")
         secs = _extract_wasm_custom_sections(wasm_bytes, "rattle_sab_layout")
         self.assertEqual(len(secs), 1, f"Expected exactly 1 rattle_sab_layout section, got {len(secs)}")
         slots = _parse_rsab_v1(secs[0])
+        self.assertEqual(len(slots), 28, f"Expected 28 RSAB v1 slots in urtext_engine.wasm, got {len(slots)}")
 
+        # SabLayout.antt wire invariants on compiled binary
         non_alias_spans = []
         for s in slots:
             self.assertLessEqual(s["flags"], 3, f"Invalid RSAB flags {s['flags']} on slot {s['id']}")
@@ -218,7 +249,7 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
             self.assertGreaterEqual(s["len"], 1)
             self.assertEqual(s["offset"] % s["elem_size"], 0, f"Slot {s['id']} unaligned")
             span = s["len"] * s["elem_size"]
-            self.assertLessEqual(s["offset"] + span, 8 * 65536, f"Slot {s['id']} exceeds 8-page max SAB")
+            self.assertLessEqual(s["offset"] + span, nats["urtext_sab_max_bytes"], f"Slot {s['id']} exceeds 8-page max SAB")
             if (s["flags"] & 1) == 0:
                 non_alias_spans.append((s["offset"], s["offset"] + span, s["id"]))
 
@@ -228,24 +259,48 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
             cur_lo, _, cur_id = non_alias_spans[i]
             self.assertLessEqual(prev_hi, cur_lo, f"Non-alias RSAB slots {prev_id} and {cur_id} overlap")
 
+        # 100% slot-by-slot verification of ALL 28 RSAB v1 slots against UrtextMemory.antt!
         by_id = {s["id"]: s for s in slots}
-        expected_matches = [
-            (0, "ureg_ctrl"),
-            (1, "ureg_kp_in"),
-            (2, "ureg_kp_prev"),
-            (3, "ureg_sr_in"),
-            (4, "ureg_sr_out"),
-            (5, "ureg_vit_cands"),
-            (6, "ureg_vit_out"),
-            (7, "ureg_mic_pcm"),
-            (10, "ureg_perf_in"),
-            (12, "ureg_perf_out"),
-        ]
-        for slot_id, reg_name in expected_matches:
+        exact_region_map = {
+            0: "ureg_ctrl",
+            1: "ureg_kp_in",
+            2: "ureg_kp_prev",
+            3: "ureg_sr_in",
+            4: "ureg_sr_out",
+            5: "ureg_vit_cands",
+            6: "ureg_vit_out",
+            7: "ureg_mic_pcm",
+            10: "ureg_perf_in",
+            11: "ureg_perf_in",   # aliased i32 view over perfIn
+            12: "ureg_perf_out",
+            13: "ureg_perf_out",  # aliased i32 view over perfOut
+            14: "ureg_pg_arena",
+            15: "ureg_dl_header",
+            16: "ureg_dl_kind",
+            17: "ureg_dl_layer",
+            18: "ureg_dl_flags",
+            19: "ureg_dl_style_id",
+            20: "ureg_dl_x0",
+            21: "ureg_dl_y0",
+            22: "ureg_dl_x1",
+            23: "ureg_dl_y1",
+            24: "ureg_dl_aux",
+            25: "ureg_dl_str_pool",
+            26: "ureg_hit_bounds",
+            27: "ureg_hit_meta",
+        }
+        for slot_id, reg_name in exact_region_map.items():
             lo, hi = regions[reg_name]
             s = by_id[slot_id]
             self.assertEqual(s["offset"], lo, f"RSAB slot {slot_id} offset != {reg_name}.lo")
             self.assertEqual(s["offset"] + s["len"] * s["elem_size"], hi, f"RSAB slot {slot_id} end != {reg_name}.hi")
+
+        # Slots 8 (pitchTel) and 9 (ekfState) partition ureg_dsp_state (0x1D800..0x1D880) exactly into two 64B halves
+        dsp_lo, dsp_hi = regions["ureg_dsp_state"]
+        s8, s9 = by_id[8], by_id[9]
+        self.assertEqual(s8["offset"], dsp_lo)
+        self.assertEqual(s8["offset"] + s8["len"] * s8["elem_size"], s9["offset"])
+        self.assertEqual(s9["offset"] + s9["len"] * s9["elem_size"], dsp_hi)
 
     def test_05_simd_antt_bounds_match_omr_wasm_kernels_rust(self) -> None:
         simd_src = (PLUGIN_SPECS_DIR / "SimdVector.antt").read_text(encoding="utf-8")
@@ -255,7 +310,6 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
 
         self.assertEqual(simd_nats["v128_bytes"], 16)
         self.assertEqual(omr_nats["i8x16_lanes"], 16)
-        # Verify i8_mac_i32_no_overflow tight bound: 131071 * 128 * 128 < 2^31 <= 131072 * 128 * 128
         self.assertLess(131071 * 128 * 128, 2**31)
         self.assertGreaterEqual(131072 * 128 * 128, 2**31)
 

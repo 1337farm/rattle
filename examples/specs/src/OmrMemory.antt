@@ -7,8 +7,9 @@
 
 --
 -- Machine-checked SharedArrayBuffer Memory Map, SIMD128 `i8x16` Kernel Bounds,
--- and Exact 26,880-Tick Rational Timing Proofs for Urtext Studio OMR-64M
--- (`omr_engine.wasm` + `omr_worker_rsab.mjs`).
+-- ConvNeXt Tiled Strip Arena Caps, 64 MB Weight Budget Rollup, and Exact
+-- 26,880-Tick Rational Timing Proofs for Urtext Studio OMR-64M
+-- (`omr_engine.wasm` + `omr_worker_rsab.mjs` + `omr64m_spec.py`).
 -- Proves pairwise disjointness & 64-byte alignment across all 7 standalone OMR
 -- RSAB v1 regions (`0x00000..0x50040` <= 6 WASM pages = 393,216 B), isolating
 -- OMR's 256 KiB `imgTileIn` from `urtext_engine.wasm`'s 8-page DisplayList arena.
@@ -176,3 +177,52 @@ pub ticks_per_whole_exact_divisors :
 unfolding ticks_per_whole
 ticks_per_whole_exact_divisors =
   (refl, refl, refl, refl, refl, refl, refl, refl, refl, refl, refl)
+
+-- =============================================================================
+-- 5. OMR-64M ConvNeXt Tiled Strip Arena & 64 MB Weight Budget Proofs
+-- =============================================================================
+
+unfoldable pub arena_convnext_int8_cap : ℕ
+arena_convnext_int8_cap = 16000000
+
+unfoldable pub arena_s2_w128_bytes : ℕ
+arena_s2_w128_bytes = 9584640
+
+unfoldable pub arena_s4_w96_bytes : ℕ
+arena_s4_w96_bytes = 14450688
+
+unfoldable pub arena_s4_w128_bytes : ℕ
+arena_s4_w128_bytes = 19169280
+
+-- Theorem 8: Recommended tiled ConvNeXt strip widths (S=2 -> 128 cols, S=4 -> 96 cols)
+-- fit strictly within the 16 MB INT8 arena cap, whereas S=4 at 128 cols exceeds it.
+pub convnext_tiled_strip_cap_sound :
+  (arena_s2_w128_bytes ≤ arena_convnext_int8_cap) ×
+  (arena_s4_w96_bytes ≤ arena_convnext_int8_cap) ×
+  (arena_convnext_int8_cap < arena_s4_w128_bytes)
+unfolding arena_convnext_int8_cap arena_s2_w128_bytes arena_s4_w96_bytes arena_s4_w128_bytes
+convnext_tiled_strip_cap_sound = (omega, omega, omega)
+
+unfoldable pub omr64m_shard_a_bytes : ℕ
+omr64m_shard_a_bytes = 53837024
+
+unfoldable pub omr64m_shard_b_bytes : ℕ
+omr64m_shard_b_bytes = 9972864
+
+unfoldable pub omr64m_total_bytes : ℕ
+omr64m_total_bytes = 63809888
+
+unfoldable pub omr64m_header_headroom_bytes : ℕ
+omr64m_header_headroom_bytes = 190112
+
+unfoldable pub omr64m_budget_bytes : ℕ
+omr64m_budget_bytes = 64000000
+
+-- Theorem 9: OMR-64M two-shard quantized weight rollup sums exactly to `total_bytes`
+-- and leaves `190,112` B of header headroom inside the 64,000,000 B hard budget.
+pub omr64m_weight_budget_exact :
+  (omr64m_shard_a_bytes + omr64m_shard_b_bytes ≡ omr64m_total_bytes) ×
+  (omr64m_total_bytes + omr64m_header_headroom_bytes ≡ omr64m_budget_bytes)
+unfolding omr64m_shard_a_bytes omr64m_shard_b_bytes omr64m_total_bytes
+  omr64m_header_headroom_bytes omr64m_budget_bytes
+omr64m_weight_budget_exact = (refl, refl)
