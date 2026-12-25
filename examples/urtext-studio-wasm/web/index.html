@@ -23679,8 +23679,8 @@ V1:
         ticksPerWhole: typeof session.ticksPerWhole === 'function' ? session.ticksPerWhole() : 0,
         stripCols: typeof session.recommendStripCols === 'function' ? session.recommendStripCols(2) : 0,
         persistentBytes: arena && typeof arena.persistentBytes === 'number' ? arena.persistentBytes : 0,
-        transientBytes: arena && typeof arena.transientBytes === 'number' ? arena.transientBytes : 0,
-        canaryOk: arena ? (arena.canaryOk !== false) : true,
+        transientBytes: arena && typeof arena.transientHighWater === 'number' ? arena.transientHighWater : 0,
+        canaryOk: arena ? (arena.canaryArmed !== false && arena.disjoint !== false) : false,
       };
       omrSetText(
         'omr-status-badge',

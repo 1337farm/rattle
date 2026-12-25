@@ -135,9 +135,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Rust toolchain (only when Rust/WASM sources changed)
-        if: env.RUN_RUST == 'true'
+      - name: Setup Rust toolchain (with wasm32 target for omr_engine.wasm & Pages)
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
 
       - name: Cache Cargo builds
         if: env.RUN_RUST == 'true'
@@ -205,7 +206,7 @@ jobs:
           if [ -f /tmp/omr_engine.wasm ]; then
             cp /tmp/omr_engine.wasm _site/urtext/omr_engine.wasm
           elif command -v rustc >/dev/null 2>&1; then
-            OUT_DIR=_site/urtext sh examples/urtext-studio-wasm/omr-wasm/build.sh
+            OUT_DIR="$PWD/_site/urtext" sh examples/urtext-studio-wasm/omr-wasm/build.sh
           fi
           ls -lh _site/ _site/urtext/
 
