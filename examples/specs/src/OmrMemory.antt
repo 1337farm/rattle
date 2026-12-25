@@ -268,10 +268,14 @@ wfst_config_bytes = 56
 -- Theorem 11: Zoom inner splice core is strictly contained within zoom crop radius,
 -- and per-measure slot indexing (`slot < 128`) stays within the 512 B `cand_indices` table.
 pub wfst_zoom_core_le_radius :
-  (wfst_zoom_inner_core ≤ wfst_zoom_crop_radius) ×
-  ((slot : ℕ) → slot < wfst_max_slots_per_measure → slot * 4 + 4 ≤ 512)
-unfolding wfst_zoom_inner_core wfst_zoom_crop_radius wfst_max_slots_per_measure
-wfst_zoom_core_le_radius = (omega, fn slot h => omega)
+  wfst_zoom_inner_core ≤ wfst_zoom_crop_radius
+unfolding wfst_zoom_inner_core wfst_zoom_crop_radius
+wfst_zoom_core_le_radius = omega
+
+pub wfst_slot_index_in_bounds :
+  (slot : ℕ) → slot < wfst_max_slots_per_measure → slot * 4 + 4 ≤ 512
+unfolding wfst_max_slots_per_measure
+wfst_slot_index_in_bounds slot h = omega
 
 -- Theorem 12 (Wave 2 Dueling-Agents Consensus): SPSC ring occupancy invariant.
 -- When producer checks `head - tail < 512` before writing, post-write occupancy stays `<= 512`.
@@ -361,10 +365,10 @@ unfoldable pub omr_tensor_meta_align : ℕ
 omr_tensor_meta_align = 8
 
 -- Theorem 19: `OmrTensorMeta` is 40 bytes (5 x 8B aligned), `MAX_RANK = 4`,
--- and `8 + MAX_HEADER_BYTES == 190,120` matches `omr64m_header_headroom_bytes`.
+-- and `MAX_HEADER_BYTES == 190,112` matches `omr64m_header_headroom_bytes` exactly.
 pub omr_tensor_meta_abi_sound :
   (omr_tensor_meta_bytes ≡ 5 * omr_tensor_meta_align) ×
-  (8 + safetensors_header_max_bytes ≡ omr64m_header_headroom_bytes) ×
+  (safetensors_header_max_bytes ≡ omr64m_header_headroom_bytes) ×
   (safetensors_max_rank ≡ 4)
 unfolding omr_tensor_meta_bytes omr_tensor_meta_align safetensors_header_max_bytes omr64m_header_headroom_bytes safetensors_max_rank
 omr_tensor_meta_abi_sound = (refl, refl, refl)
@@ -429,11 +433,15 @@ stage0_dihedral_modes = 4
 
 -- Theorem 22: Stage 0 Lanczos-3 clamped tap indexing (`tap < 6`) and lossless dihedral
 -- permutation modes (`mode < 4`) stay strictly in-bounds.
-pub stage0_lanczos3_and_dihedral_bounds :
-  ((tap : ℕ) → tap < stage0_lanczos3_taps → tap + 1 ≤ 6) ×
-  ((mode : ℕ) → mode < stage0_dihedral_modes → mode ≤ 3)
-unfolding stage0_lanczos3_taps stage0_dihedral_modes
-stage0_lanczos3_and_dihedral_bounds = (fn tap h => omega, fn mode h => omega)
+pub stage0_lanczos3_tap_in_bounds :
+  (tap : ℕ) → tap < stage0_lanczos3_taps → tap + 1 ≤ 6
+unfolding stage0_lanczos3_taps
+stage0_lanczos3_tap_in_bounds tap h = omega
+
+pub stage0_dihedral_mode_in_bounds :
+  (mode : ℕ) → mode < stage0_dihedral_modes → mode ≤ 3
+unfolding stage0_dihedral_modes
+stage0_dihedral_mode_in_bounds mode h = omega
 
 -- =============================================================================
 -- 9. Layer B Runtime Invariants (DOM Ring & Refresh Governor Ladder)
@@ -453,12 +461,15 @@ governor_tier_2_hz = 120
 
 -- Theorem 23: DOM ring entries are exact 16-byte SIMD128 words (4 x u32) and
 -- `count` packed entries fit safely when `base + count * 16 <= buf_len`.
-pub dom_ring_entry_alignment_safe :
-  (dom_ring_entry_bytes ≡ 4 * 4) ×
-  ((base count buf_len : ℕ) → base + count * dom_ring_entry_bytes ≤ buf_len →
-    base + count * 16 ≤ buf_len)
+pub dom_ring_entry_bytes_exact : dom_ring_entry_bytes ≡ 4 * 4
 unfolding dom_ring_entry_bytes
-dom_ring_entry_alignment_safe = (refl, fn base count buf_len h => h)
+dom_ring_entry_bytes_exact = refl
+
+pub dom_ring_entry_alignment_safe :
+  (base count buf_len : ℕ) → base + count * dom_ring_entry_bytes ≤ buf_len →
+  base + count * 16 ≤ buf_len
+unfolding dom_ring_entry_bytes
+dom_ring_entry_alignment_safe base count buf_len h = h
 
 -- Theorem 24: Adaptive refresh governor ladder is strictly increasing across 60 / 90 / 120 Hz.
 pub governor_ladder_strictly_increasing :

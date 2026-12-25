@@ -498,7 +498,7 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
         self.assertEqual(nats["tier2a_in_bytes"], 6144)
         self.assertEqual(nats["tier2a_num_classes"], 32)
         self.assertEqual(nats["tier2a_infer_arena_bytes"], 104448)
-        for sym in ("tier2a_crop_and_arena_simd128_sound", "stage0_lanczos3_and_dihedral_bounds"):
+        for sym in ("tier2a_crop_and_arena_simd128_sound", "stage0_lanczos3_tap_in_bounds", "stage0_dihedral_mode_in_bounds"):
             self.assertIn(f"pub {sym} :", omr_mem)
 
         t2a_rs = (APP_ROOT / "omr-wasm/src/tier2a.rs").read_text(encoding="utf-8")
@@ -513,7 +513,7 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
     def test_11_layer_b_runtime_invariants(self) -> None:
         """Verify Section 9 Layer B runtime AnTT proofs match dom_runtime.mjs, frame_governor.mjs & arena_packer.mjs."""
         omr_mem = (REPO_ROOT / "examples/specs/src/OmrMemory.antt").read_text(encoding="utf-8")
-        for sym in ("dom_ring_entry_alignment_safe", "governor_ladder_strictly_increasing"):
+        for sym in ("dom_ring_entry_bytes_exact", "dom_ring_entry_alignment_safe", "governor_ladder_strictly_increasing"):
             self.assertIn(f"pub {sym} :", omr_mem)
         rt_dir = REPO_ROOT / "plugins/wasm-backend/runtime"
         ap = (rt_dir / "arena_packer.mjs").read_text(encoding="utf-8")
@@ -524,6 +524,11 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
         self.assertIn("Number.isSafeInteger(ctrlOffset)", dr)
         self.assertIn("domRingEntryBytes: 16", dr)
         self.assertIn("[60, 90, 120]", fg)
+        sab_layout = (REPO_ROOT / "plugins/wasm-backend/specs/src/SabLayout.antt").read_text(encoding="utf-8")
+        self.assertIn("pub align_add_closed :", sab_layout)
+        for p in sorted((REPO_ROOT / "examples/specs/src").glob("*.antt")):
+            txt = p.read_text(encoding="utf-8")
+            self.assertNotIn(" fn ", txt, f"Invalid inline `fn` lambda in {p.name}")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

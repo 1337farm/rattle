@@ -154,3 +154,8 @@ alias_contained_in_total b_lo a_lo a_hi b_hi total h1 h2 h3 h4 = (h1, omega)
 pub contiguous_pack_separates :
   (s1 span1 s2 span2 : ℕ) → 1 ≤ span1 → s1 + span1 ≤ s2 → s1 < s2 + span2
 contiguous_pack_separates s1 span1 s2 span2 h1 h2 = omega
+
+-- Alias theorem referenced by `contracts/rsab-v1` registry proof_ref
+-- (`antt://wasm_refinement/SabLayout#align_add_closed`).
+pub align_add_closed : (k m align : ℕ) → k * align + m * align ≡ (k + m) * align
+align_add_closed k m align = aligned_offset_add k m align
