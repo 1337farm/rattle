@@ -4971,3 +4971,42 @@ impl R { pub fn recur(&self, n: u32) -> u32 { if n == 0 { 0 } else { self.recur(
     assert!(!rep.diagnostics.iter().any(|d| d.target.ends_with("delegate.rs::status_prefix")));
     assert!(!rep.diagnostics.iter().any(|d| d.target.ends_with("waker.rs::dummy_raw_waker")));
 }
+
+#[test]
+fn test_build_op_exempts_impl_index_panic_and_daemon_sleep() {
+    let dir = std::env::temp_dir().join(format!("rattle_index_daemon_test_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+
+    // 1. std::ops::Index contract -> exempt; normal method -> still flagged.
+    std::fs::write(
+        dir.join("idx.rs"),
+        r#"struct M; impl core::ops::Index<usize> for M { type Output = u32; fn index(&self, _: usize) -> &u32 { None.expect("missing") } } fn bad() { Some(1).unwrap(); }"#,
+    )
+    .expect("write idx.rs");
+
+    // 2. Python daemon loop with rattle:allow-unbounded -> sleep exempt; normal loop -> still flagged.
+    std::fs::write(
+        dir.join("daemon.py"),
+        "import time
+while True:  # rattle:allow-unbounded
+    time.sleep(1.0)
+",
+    )
+    .expect("write daemon.py");
+    std::fs::write(
+        dir.join("bad_sleep.py"),
+        "import time
+for i in range(5):
+    time.sleep(1.0)
+",
+    )
+    .expect("write bad_sleep.py");
+
+    let rep = analyze_project_build_op(&dir).expect("analyze_project_build_op");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(rep.summary.rust_panic_calls, 1);
+    assert!(!rep.diagnostics.iter().any(|d| d.code == "PY_BLOCKING_IN_LOOP" && d.target.ends_with("daemon.py")));
+    assert!(rep.diagnostics.iter().any(|d| d.code == "PY_BLOCKING_IN_LOOP" && d.target.ends_with("bad_sleep.py")));
+}

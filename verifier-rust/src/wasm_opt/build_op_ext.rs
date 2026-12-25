@@ -1026,6 +1026,34 @@ fn analyze_brace_lang(
     let mut await_in_loops = 0u64;
     let mut rattle_contracts = 0u64;
 
+    // Collect `impl ... Index<...> for ... { ... }` ranges (std::ops::Index contract requires returning `&T`).
+    let mut index_impl_ranges: Vec<(usize, usize)> = Vec::new();
+    if !is_rattle {
+        let mut ip = 0usize;
+        while ip + 4 < n {
+            if &b[ip..ip + 4] == b"impl"
+                && (ip == 0 || !is_ident(b[ip - 1]))
+                && (b[ip + 4].is_ascii_whitespace() || b[ip + 4] == b'<')
+            {
+                let mut k = ip + 4;
+                while k < n && b[k] != b'{' && b[k] != b';' {
+                    k += 1;
+                }
+                if k < n && b[k] == b'{' {
+                    let hdr = &masked[ip..k];
+                    if contains_tok(hdr, "Index") && contains_tok(hdr, "for") {
+                        if let Some(close) = find_matching_brace(b, k) {
+                            index_impl_ranges.push((k, close));
+                        }
+                    }
+                    ip = k + 1;
+                    continue;
+                }
+            }
+            ip += 1;
+        }
+    }
+
     let mut p = 0usize;
     while p < n {
         if !in_test(p) {
@@ -1044,6 +1072,7 @@ fn analyze_brace_lang(
                 rattle_contracts += 1;
             }
             if !is_rattle
+                && !index_impl_ranges.iter().any(|&(rs, re)| p > rs && p < re)
                 && ((b[p] == b'.' && p + 8 <= n && &b[p..p + 8] == b".unwrap(")
                     || (b[p] == b'.' && p + 8 <= n && &b[p..p + 8] == b".expect(")
                     || (b[p] == b'p' && p + 7 <= n && &b[p..p + 7] == b"panic!("))
@@ -1288,6 +1317,8 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
             dyn_eval += 1;
         }
         if trimmed.starts_with("while True:") || trimmed.starts_with("for ") || trimmed.starts_with("while ") {
+            let is_while_true = trimmed.starts_with("while True:");
+            let allow_unbounded = lines[li].contains("rattle:allow-unbounded");
             let mut end = li + 1;
             let mut has_exit = false;
             while end < lines.len() {
@@ -1300,7 +1331,8 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
                     if contains_tok(lt, "break") || contains_tok(lt, "return") || contains_tok(lt, "raise") {
                         has_exit = true;
                     }
-                    if (lt.contains("subprocess.run(") || lt.contains("time.sleep(") || contains_bare_py_call(lt, "open"))
+                    let is_blocking_sleep = lt.contains("time.sleep(") && !(is_while_true && allow_unbounded);
+                    if (lt.contains("subprocess.run(") || is_blocking_sleep || contains_bare_py_call(lt, "open"))
                         && seen_block_lines.insert(end)
                     {
                         block_in_loop += 1;
@@ -1308,9 +1340,9 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
                 }
                 end += 1;
             }
-            if trimmed.starts_with("while True:")
+            if is_while_true
                 && !has_exit
-                && !lines[li].contains("rattle:allow-unbounded")
+                && !allow_unbounded
             {
                 unbounded += 1;
             }
