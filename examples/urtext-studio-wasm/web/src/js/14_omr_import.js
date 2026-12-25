@@ -422,6 +422,33 @@
         e.target.value = '';
       });
     }
+    const logToggle = omrEl('omr-btn-toggle-logs');
+    const diagEl = omrEl('omr-diagnostics');
+    if (logToggle && diagEl) {
+      logToggle.addEventListener('click', () => {
+        const shown = diagEl.style.display !== 'none';
+        diagEl.style.display = shown ? 'none' : 'block';
+        logToggle.textContent = shown ? 'Show Logs' : 'Hide Logs';
+        if (typeof logToggle.setAttribute === 'function') {
+          logToggle.setAttribute('aria-expanded', shown ? 'false' : 'true');
+        }
+      });
+    }
+    const copyBtn = omrEl('omr-btn-copy-logs');
+    if (copyBtn && diagEl) {
+      copyBtn.addEventListener('click', () => {
+        const txt = String(diagEl.textContent || '');
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(txt).then(() => {
+            copyBtn.textContent = 'Copied!';
+          }).catch(() => {
+            copyBtn.textContent = 'Copy Failed';
+          });
+        } else {
+          copyBtn.textContent = 'No Clipboard';
+        }
+      });
+    }
   }
 
   window.__urtextOmrImport = handleOmrImport;

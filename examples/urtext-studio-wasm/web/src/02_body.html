@@ -384,7 +384,14 @@
             <canvas id="omr-canvas-stage0"></canvas>
           </div>
         </div>
-        <pre id="omr-diagnostics" class="omr-diag"></pre>
+        <div class="omr-log-bar">
+          <span class="omr-pane-title">Console / Diagnostics</span>
+          <div class="omr-actions">
+            <button id="omr-btn-toggle-logs" type="button" class="qs-btn" aria-expanded="false">Show Logs</button>
+            <button id="omr-btn-copy-logs" type="button" class="qs-btn">Copy Logs</button>
+          </div>
+        </div>
+        <pre id="omr-diagnostics" class="omr-diag" style="display:none;"></pre>
       </div>
     </div>
   </div>
