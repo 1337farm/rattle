@@ -20,6 +20,7 @@ file js/10_lab_scenarios.js
 file js/11_interchange.js
 file js/12_plugins_dd.js
 file js/13_parity_ui.js
+file js/14a_omr_classical.js
 file js/14_omr_import.js
 literal </script>\n
 file 99_tail.html

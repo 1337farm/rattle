@@ -11,6 +11,7 @@
   'use strict';
 
   const OMR_MAX_TILE_DIM = 512;
+  const OMR_MAX_CLASSICAL_DIM = 1400;
   const OMR_MAX_PDF_SCAN_BYTES = 16 * 1024 * 1024;
   const OMR_MAX_PDF_PAGES_COUNT = 256;
   const OMR_MAX_WEIGHTS_BYTES = 256 * 1024 * 1024;
@@ -22,6 +23,7 @@
   let _omrLoadErr = null;
   let _omrWeightsInfo = null;
   let _omrLastContext = null;
+  let _omrLastDsl = '';
 
   function omrEl(id) {
     return typeof document !== 'undefined' ? document.getElementById(id) : null;
@@ -92,7 +94,7 @@
     ctx.putImageData(imgData, 0, 0);
   }
 
-  async function decodeImageFileToGray(file) {
+  async function decodeImageFileToGray(file, maxDim) {
     if (typeof createImageBitmap !== 'function') {
       throw new Error('createImageBitmap is not supported in this browser');
     }
@@ -100,7 +102,8 @@
     try {
       const srcW = bitmap.width || 1;
       const srcH = bitmap.height || 1;
-      const scale = Math.min(1, OMR_MAX_TILE_DIM / Math.max(srcW, srcH));
+      const cap = typeof maxDim === 'number' && maxDim > 0 ? maxDim : OMR_MAX_TILE_DIM;
+      const scale = Math.min(1, cap / Math.max(srcW, srcH));
       const dstW = Math.max(1, Math.round(srcW * scale));
       const dstH = Math.max(1, Math.round(srcH * scale));
 
@@ -241,15 +244,28 @@
       lines.push(`ticksPerWhole: ${ctx.omrStats.ticksPerWhole} | recommendStripCols(2): ${ctx.omrStats.stripCols}`);
       lines.push(`Arena: Persistent=${ctx.omrStats.persistentBytes} B, Canary=0xDEADBEEF (${ctx.omrStats.canaryOk ? 'OK' : 'FAIL'}), Transient=${ctx.omrStats.transientBytes} B`);
     }
+    if (ctx.classical) {
+      const c = ctx.classical;
+      lines.push(`Classical scan (${c.width}x${c.height} px, zero weights):`);
+      lines.push(`  Line thickness: ${c.lineThickness} px | Staves found: ${c.staves.length} | Barlines: ${c.totalBarlines} | Notes: ${c.notes.length}`);
+      if (c.staves.length > 0) {
+        const sps = c.staves.map((s) => s.staffSpace).join(', ');
+        lines.push(`  Staff spacing (px): [${sps}]`);
+      }
+      if (c.notes.length > 0) {
+        const sample = c.notes.slice(0, 12).map((n) => `${n.pitch}:${n.duration}`).join(' ');
+        lines.push(`  First notes: ${sample}${c.notes.length > 12 ? ' ...' : ''}`);
+      }
+    }
     lines.push(
       _omrWeightsInfo
         ? `Weights loaded: ${_omrWeightsInfo.name} (${_omrWeightsInfo.bytes} B)`
-        : 'OMR/OCR Weights: NONE LOADED — no notation, lyrics, or OCR text was fabricated.'
+        : 'Neural OMR-64M/OCR Weights: NONE LOADED (classical CV extractor ran without neural weights; no lyrics/OCR text fabricated).'
     );
     return lines.join('\n');
   }
 
-  async function runOmrStage0Diagnostics(decoded, meta) {
+  async function runOmrStage0Diagnostics(decoded, meta, hiResDecoded) {
     drawRgbaToCanvas(omrEl('omr-canvas-src'), decoded.rgba, decoded.w, decoded.h);
     const ctx = {
       fileName: meta.fileName,
@@ -326,6 +342,42 @@
       omrSetText('omr-honest-note', `Could not initialize omr_engine.wasm: ${err && err.message ? err.message : err}`);
     }
 
+    // Run zero-weight classical CV pipeline (Sauvola -> staves -> barlines -> notes -> Urtext DSL)
+    _omrLastDsl = '';
+    const loadBtn = omrEl('omr-btn-load-dsl');
+    if (loadBtn) loadBtn.disabled = true;
+    const scanImg = hiResDecoded || decoded;
+    if (typeof window !== 'undefined' && window.UrtextOmrClassical && typeof window.UrtextOmrClassical.runClassicalOmr === 'function') {
+      try {
+        const titleBase = String(meta.fileName || 'Classical OMR Scan').replace(/\.[^.]+$/, '');
+        const cl = window.UrtextOmrClassical.runClassicalOmr(scanImg.gray, scanImg.w, scanImg.h, {
+          title: titleBase,
+          clef: 'treble',
+          mode: 'camera',
+        });
+        ctx.classical = cl;
+        if (cl.staves.length > 0 && cl.notes.length > 0) {
+          _omrLastDsl = cl.dsl;
+          if (loadBtn) loadBtn.disabled = false;
+          omrSetText(
+            'omr-status-badge',
+            `Classical Scan Ready · ${cl.staves.length} staves · ${cl.totalBarlines} barlines · ${cl.notes.length} notes (0 weights)`
+          );
+          omrSetText(
+            'omr-honest-note',
+            'Zero-weight classical CV extracted notation from this image. Click "Load into Editor" to review/edit it in Urtext Studio (verify pitches, clefs, accidentals & durations — no lyrics/OCR text were fabricated).'
+          );
+        } else if (cl.staves.length > 0) {
+          omrSetText(
+            'omr-status-badge',
+            `Classical Scan · ${cl.staves.length} staves, 0 notes detected (0 weights)`
+          );
+        }
+      } catch (clErr) {
+        ctx.classicalError = String(clErr && clErr.message ? clErr.message : clErr);
+      }
+    }
+
     _omrLastContext = ctx;
     omrSetText('omr-diagnostics', buildStatusSummaryText(ctx));
   }
@@ -350,12 +402,13 @@
           return;
         }
         if (info.jpegBlob) {
-          const decoded = await decodeImageFileToGray(info.jpegBlob);
+          const decoded = await decodeImageFileToGray(info.jpegBlob, OMR_MAX_TILE_DIM);
+          const hiRes = await decodeImageFileToGray(info.jpegBlob, OMR_MAX_CLASSICAL_DIM);
           await runOmrStage0Diagnostics(decoded, {
             fileName: file.name,
             kind: 'PDF (embedded JPEG page stream)',
             pageCount: info.pageCount,
-          });
+          }, hiRes);
           return;
         }
         // Fail closed honestly on vector/FlateDecode-only PDFs with no embedded JPEG raster
@@ -371,11 +424,12 @@
         return;
       }
 
-      const decoded = await decodeImageFileToGray(file);
+      const decoded = await decodeImageFileToGray(file, OMR_MAX_TILE_DIM);
+      const hiRes = await decodeImageFileToGray(file, OMR_MAX_CLASSICAL_DIM);
       await runOmrStage0Diagnostics(decoded, {
         fileName: file.name,
         kind: file.type || 'image',
-      });
+      }, hiRes);
     } catch (err) {
       omrSetText('omr-status-badge', 'Import failed');
       omrSetText('omr-honest-note', `Client-side decode failed: ${err && err.message ? err.message : err}`);
@@ -431,6 +485,31 @@
         logToggle.textContent = shown ? 'Show Logs' : 'Hide Logs';
         if (typeof logToggle.setAttribute === 'function') {
           logToggle.setAttribute('aria-expanded', shown ? 'false' : 'true');
+        }
+      });
+    }
+    const loadDslBtn = omrEl('omr-btn-load-dsl');
+    if (loadDslBtn) {
+      loadDslBtn.addEventListener('click', () => {
+        if (!_omrLastDsl) return;
+        try {
+          if (typeof state !== 'undefined') {
+            state.activePart = 'all';
+            state.fullDsl = _omrLastDsl;
+            state.selectedNote = null;
+          }
+          if (typeof applyDslWithUndo === 'function') {
+            applyDslWithUndo(_omrLastDsl, 'Classical OMR Import');
+          }
+          if (typeof syncPartDropdown === 'function') {
+            syncPartDropdown(_omrLastDsl);
+          }
+          omrClosePanel();
+          if (typeof showToast === 'function') {
+            showToast('Loaded classical OMR scan into editor.');
+          }
+        } catch (err) {
+          omrSetText('omr-honest-note', `Failed to load into editor: ${err && err.message ? err.message : err}`);
         }
       });
     }
