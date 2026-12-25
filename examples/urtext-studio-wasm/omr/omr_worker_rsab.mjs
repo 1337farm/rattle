@@ -169,20 +169,23 @@ export function drainSymRing(views, onRecord) {
 export function consumeOmrSignal(binder, onRecord) {
   const views = binder.getViews();
   Atomics.store(views.ctrl, OMR_CTRL_SIGNAL, 0);
+  const preGen = Atomics.load(views.ctrlU32, OMR_CTRL_GEN) >>> 0;
   if (!validateOmrCanaries(views)) {
     return { ok: false, reason: "canary_mismatch", drained: 0, text: "" };
   }
   const drained = drainSymRing(views, onRecord);
   const utf8Len = Atomics.load(views.ctrlU32, OMR_CTRL_UTF8_LEN) >>> 0;
   const text = utf8Len > 0 ? views.readUtf8(utf8Len) : "";
-  if (!validateOmrCanaries(views)) {
+  const postGen = Atomics.load(views.ctrlU32, OMR_CTRL_GEN) >>> 0;
+  if (postGen !== preGen || !validateOmrCanaries(views)) {
     return { ok: false, reason: "torn_post_drain", drained, text: "" };
   }
-  return { ok: true, reason: "", drained, text, gen: Atomics.load(views.ctrlU32, OMR_CTRL_GEN) >>> 0 };
+  return { ok: true, reason: "", drained, text, gen: postGen };
 }
 
 // Pure delegated HitIndex lookup: noteHits circle check BEFORE measureRects (zero DOM .note-hit circles)
 export function hitTestPage(views, hitCount, pageIdx, sx, sy, measureRects = []) {
+  if (!Number.isFinite(sx) || !Number.isFinite(sy)) return null;
   const hb = views.hitBounds;
   const hm = views.hitMeta;
   const n = Math.min(Math.max(0, hitCount | 0), hb.length >>> 2, hm.length >>> 1);

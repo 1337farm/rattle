@@ -268,4 +268,19 @@ test("publish_commit_invalidates_canary_before_utf8_write", () => {
   assert.equal(validateOmrCanaries(views), true, "canary must be valid AFTER publishOmrCommit");
 });
 
+
+test("aba_gen_advance_mid_drain_fails_closed", () => {
+  const sab = new SharedArrayBuffer(OMR_RSAB_MIN_BYTES);
+  const binder = createOmrSabViews(sab);
+  const v = binder.getViews();
+  initOmrCtrl(v);
+  publishOmrCommit(v, 1, new TextEncoder().encode("gen1"));
+  pushSymRecord(v, new Uint32Array([42, 0, 1, 0, 0, 60, 4, 900]));
+  const res = consumeOmrSignal(binder, () => {
+    publishOmrCommit(v, 2, new TextEncoder().encode("gen2"));
+  });
+  assert.equal(res.ok, false, "ABA gen advance mid-drain must fail closed");
+  assert.equal(res.reason, "torn_post_drain");
+});
+
 console.log(`OMR RSAB ANTI-CHEAT: ${passed}/${passed} passed`);

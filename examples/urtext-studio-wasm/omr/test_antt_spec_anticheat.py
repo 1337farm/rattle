@@ -530,5 +530,16 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
             txt = p.read_text(encoding="utf-8")
             self.assertNotIn(" fn ", txt, f"Invalid inline `fn` lambda in {p.name}")
 
+    def test_12_wave8_crop_coords_and_aba_gen_specs(self) -> None:
+        """Verify Section 10 Tier-2a crop coordinate & RSAB ABA gen proofs."""
+        omr_mem = (REPO_ROOT / "examples/specs/src/OmrMemory.antt").read_text(encoding="utf-8")
+        for sym in ("tier2a_crop_pixel_count_exact", "tier2a_crop_byte_offset_safe", "omr_rsab_gen_match_sound"):
+            self.assertIn(f"pub {sym} :", omr_mem)
+        worker_js = (APP_ROOT / "omr/omr_worker_rsab.mjs").read_text(encoding="utf-8")
+        self.assertIn("postGen !== preGen", worker_js)
+        kernels_rs = (APP_ROOT / "omr-wasm/src/kernels.rs").read_text(encoding="utf-8")
+        self.assertIn("checked_mul(k)", kernels_rs)
+        self.assertIn("checked_mul(49)", kernels_rs)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
