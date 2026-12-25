@@ -1535,4 +1535,32 @@ mod tests {
         assert_eq!(vs.read_f32(usize::MAX / 4), Err(safetensors::SafetensorsError::InvalidOffset));
         assert_eq!(vs.read_f32(1), Err(safetensors::SafetensorsError::InvalidOffset));
     }
+
+    #[test]
+    fn anticheat_stage0_nan_and_overflow_guards() {
+        let img = [200u8; 4 * 4];
+        // NaN coordinates must return 0 instead of saturating to pixel (0, 0) = 200
+        assert_eq!(stage0::sample_lanczos3_clamped_u8(&img, 4, 4, f32::NAN, 1.0), 0);
+        assert_eq!(stage0::sample_lanczos3_clamped_u8(&img, 4, 4, 1.0, f32::INFINITY), 0);
+        assert_eq!(stage0::sample_lanczos3_clamped_u8(&img, 0, 0, 0.0, 0.0), 0);
+
+        // checked_mul overflow in resample & permute & warp returns error cleanly
+        let mut dst = [0u8; 16];
+        assert_eq!(stage0::resample_lanczos3_clamped_u8(&img, usize::MAX, 2, &[], &[], &mut dst, 1, 1), -1);
+        assert_eq!(stage0::permute_dihedral_u8(&img, &mut dst, usize::MAX, 2, 0), -1);
+        assert_eq!(stage0::warp_affine_curl_lanczos3_u8(&img, 4, 4, &mut dst, usize::MAX, 2, 1.0, 0.0, &[], 0), -2);
+        assert_eq!(stage0::warp_affine_curl_lanczos3_u8(&img, 4, 4, &mut dst, 4, 4, 1.0, f32::NAN, &[], 0), -2);
+
+        // NaN thresholds in bleed_lift_hermite_u8 leave buffer unchanged
+        let mut ink = [10u8, 20, 30, 200];
+        stage0::bleed_lift_hermite_u8(&mut ink, f32::NAN, 45.0);
+        assert_eq!(ink, [10u8, 20, 30, 200]);
+
+        // NaN / negative eps in RDP fails closed returning 0
+        let xs = [0.0f32, 1.0, 2.0];
+        let ys = [0.0f32, 1.0, 0.0];
+        let mut keep = [0u8; 3];
+        assert_eq!(stage0::rdp_mark_iterative_f32(&xs, &ys, f32::NAN, &mut keep), 0);
+        assert_eq!(stage0::rdp_mark_iterative_f32(&xs, &ys, -0.5, &mut keep), 0);
+    }
 }

@@ -81,7 +81,15 @@ pub fn sample_lanczos3_clamped_u8(
     sx: f32,
     sy: f32,
 ) -> u8 {
-    if sx < 0.0 || sy < 0.0 || sx > (src_w - 1) as f32 || sy > (src_h - 1) as f32 {
+    if src_w == 0
+        || src_h == 0
+        || !sx.is_finite()
+        || !sy.is_finite()
+        || sx < 0.0
+        || sy < 0.0
+        || sx > (src_w - 1) as f32
+        || sy > (src_h - 1) as f32
+    {
         return 0;
     }
     let x0 = sx as isize;
@@ -147,10 +155,12 @@ pub fn resample_lanczos3_clamped_u8(
     dst_w: usize,
     dst_h: usize,
 ) -> i32 {
-    let n = dst_w * dst_h;
+    let (Some(src_n), Some(n)) = (src_w.checked_mul(src_h), dst_w.checked_mul(dst_h)) else {
+        return -1;
+    };
     if src_w == 0
         || src_h == 0
-        || src.len() < src_w * src_h
+        || src.len() < src_n
         || map_x.len() < n
         || map_y.len() < n
         || dst.len() < n
@@ -167,7 +177,9 @@ pub fn resample_lanczos3_clamped_u8(
 
 /// Lossless dihedral pixel-index permutation (`mode`: 0=id, 1=rot180, 2=flip_h, 3=flip_v).
 pub fn permute_dihedral_u8(src: &[u8], dst: &mut [u8], w: usize, h: usize, mode: u32) -> i32 {
-    let n = w * h;
+    let Some(n) = w.checked_mul(h) else {
+        return -1;
+    };
     if w == 0 || h == 0 || src.len() < n || dst.len() < n {
         return -1;
     }
@@ -192,7 +204,7 @@ pub fn permute_dihedral_u8(src: &[u8], dst: &mut [u8], w: usize, h: usize, mode:
 
 /// Soft-knee cubic Hermite verso bleed-through lift via a 256-entry stack LUT (zero per-pixel FP).
 pub fn bleed_lift_hermite_u8(ink: &mut [u8], tau_lo: f32, tau_hi: f32) {
-    if tau_hi <= tau_lo + 1e-3 {
+    if !tau_lo.is_finite() || !tau_hi.is_finite() || tau_hi <= tau_lo + 1e-3 {
         return;
     }
     let mut lut = [0u8; 256];
@@ -290,7 +302,7 @@ fn point_seg_dist_sq_f32(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -
 /// Writes 1/0 into `keep[0..n]` and returns number of kept vertices.
 pub fn rdp_mark_iterative_f32(xs: &[f32], ys: &[f32], eps: f32, keep: &mut [u8]) -> usize {
     let n = xs.len();
-    if n == 0 || ys.len() < n || keep.len() < n {
+    if n == 0 || ys.len() < n || keep.len() < n || !eps.is_finite() || eps < 0.0 {
         return 0;
     }
     let mut i = 0usize;
@@ -463,14 +475,18 @@ pub fn warp_affine_curl_lanczos3_u8(
     curl_dy: &[f32],
     border_val: u8,
 ) -> i32 {
+    let (Some(src_n), Some(dst_n)) = (src_w.checked_mul(src_h), dst_w.checked_mul(dst_h)) else {
+        return -2;
+    };
     if src_w == 0
         || src_h == 0
         || dst_w == 0
         || dst_h == 0
         || !scale.is_finite()
         || scale <= 1e-6
-        || src.len() < src_w * src_h
-        || dst.len() < dst_w * dst_h
+        || !rot_deg.is_finite()
+        || src.len() < src_n
+        || dst.len() < dst_n
     {
         return -2;
     }
@@ -499,7 +515,7 @@ pub fn warp_affine_curl_lanczos3_u8(
             } else {
                 sy_aff
             };
-            dst[row_off + u] = if sx < 0.0 || sx > max_sx || sy < 0.0 || sy > max_sy {
+            dst[row_off + u] = if !sx.is_finite() || !sy.is_finite() || sx < 0.0 || sx > max_sx || sy < 0.0 || sy > max_sy {
                 border_val
             } else {
                 sample_lanczos3_clamped_u8(src, src_w, src_h, sx, sy)

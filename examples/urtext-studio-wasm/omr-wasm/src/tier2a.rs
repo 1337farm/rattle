@@ -330,6 +330,9 @@ fn tier2a_infer_crop_impl(
             Err(e) => return e as i32,
         };
         let logit = (head_i32[cls] as f32) * sc + bi;
+        if !logit.is_finite() {
+            return -21;
+        }
         out_logits[cls] = logit;
         if logit > best_val {
             best_val = logit;
@@ -480,6 +483,9 @@ pub fn tier2a_extract_and_infer_batch_simd128(
     out_classes: &mut [u8],
     out_max_logits: &mut [f32],
 ) -> i32 {
+    if num_cands > (i32::MAX as usize) {
+        return -1;
+    }
     let Some(xy_len) = num_cands.checked_mul(2) else {
         return -1;
     };

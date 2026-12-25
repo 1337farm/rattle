@@ -522,3 +522,19 @@ pub safetensors_header_base_bounded :
   (9 ≤ 8 + hdr) × (8 + hdr ≤ 190120)
 unfolding safetensors_header_max_bytes
 safetensors_header_base_bounded hdr h1 h2 = (omega, omega)
+
+-- =============================================================================
+-- 12. Stage 0 Pixel Indexing & Tier-2a Batch Bounds (Wave 10)
+-- =============================================================================
+
+-- Theorem 30: Any valid (y, x) inside an h × w Stage 0 image indexes strictly
+-- below h * w (no out-of-bounds read/write in dihedral or Lanczos-3 loops).
+pub stage0_pixel_index_in_bounds :
+  (y x h w : ℕ) → y < h → x < w → y * w + x < h * w
+stage0_pixel_index_in_bounds y x h w hy hx = omega
+
+-- Theorem 31: Tier-2a batch candidate count capped by i32::MAX guarantees
+-- `num_cands` converts cleanly to a non-negative signed 32-bit return value.
+pub tier2a_batch_count_nonneg_i32 :
+  (n : ℕ) → n ≤ 2147483647 → n < 2147483648
+tier2a_batch_count_nonneg_i32 n h = omega

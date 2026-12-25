@@ -557,5 +557,18 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
         self.assertIn("off.checked_add(4)", st_rs)
         self.assertIn("if dtype.is_some()", st_rs)
 
+    def test_14_wave10_stage0_and_tier2a_nan_overflow_specs(self) -> None:
+        """Verify Section 12 Wave 10 Stage 0 & Tier-2a NaN/overflow proofs and guards."""
+        omr_mem = (REPO_ROOT / "examples/specs/src/OmrMemory.antt").read_text(encoding="utf-8")
+        for sym in ("stage0_pixel_index_in_bounds", "tier2a_batch_count_nonneg_i32"):
+            self.assertIn(f"pub {sym} :", omr_mem)
+        s0_rs = (APP_ROOT / "omr-wasm/src/stage0.rs").read_text(encoding="utf-8")
+        self.assertIn("!sx.is_finite()", s0_rs)
+        self.assertIn("!tau_lo.is_finite()", s0_rs)
+        self.assertIn("dst_w.checked_mul(dst_h)", s0_rs)
+        t2a_rs = (APP_ROOT / "omr-wasm/src/tier2a.rs").read_text(encoding="utf-8")
+        self.assertIn("if !logit.is_finite()", t2a_rs)
+        self.assertIn("num_cands > (i32::MAX as usize)", t2a_rs)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
