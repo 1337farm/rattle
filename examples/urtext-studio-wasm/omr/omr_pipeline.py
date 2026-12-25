@@ -133,52 +133,143 @@ def _rotate_image(img: np.ndarray, angle_deg: float, border_val: int) -> np.ndar
     return cv2.warpAffine(img, M, (w, h), flags=cv2.INTER_CUBIC, borderValue=border_val)
 
 
+def _order_quad_points(pts: np.ndarray) -> np.ndarray:
+    """Order 4 quad corners as (TL, TR, BR, BL)."""
+    s = pts.sum(axis=1)
+    diff = np.diff(pts, axis=1).reshape(-1)
+    return np.array([
+        pts[int(np.argmin(s))],
+        pts[int(np.argmin(diff))],
+        pts[int(np.argmax(s))],
+        pts[int(np.argmax(diff))],
+    ], dtype=np.float32)
+
+
+def _maybe_dewarp_quad(gray: np.ndarray, skip_deg: float = 1.5) -> Tuple[np.ndarray, bool]:
+    """Perspective quad de-warp with <= skip_deg bypass for flat/near-axis captures."""
+    h, w = gray.shape[:2]
+    if min(h, w) < 64:
+        return gray, False
+    scale = min(1.0, 900.0 / float(max(h, w)))
+    small = cv2.resize(gray, (0, 0), fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1.0 else gray
+    blur = cv2.GaussianBlur(small, (5, 5), 0)
+    edges = cv2.Canny(blur, 50, 150)
+    cnts, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not cnts:
+        return gray, False
+    sh, sw = small.shape[:2]
+    min_area = 0.45 * float(sh * sw)
+    largest = max(cnts, key=cv2.contourArea)
+    if cv2.contourArea(largest) < min_area:
+        return gray, False
+    peri = cv2.arcLength(largest, True)
+    approx = cv2.approxPolyDP(largest, 0.02 * peri, True)
+    if len(approx) != 4 or not cv2.isContourConvex(approx):
+        return gray, False
+    quad = _order_quad_points(approx.reshape(4, 2).astype(np.float32)) / float(scale)
+    # Check max edge deviation from 0 / 90 degrees
+    max_err = 0.0
+    for i in range(4):
+        p0, p1 = quad[i], quad[(i + 1) % 4]
+        ang = abs(np.degrees(np.arctan2(p1[1] - p0[1], p1[0] - p0[0])))
+        err = min(ang, abs(ang - 90.0), abs(ang - 180.0))
+        if err > max_err:
+            max_err = err
+    if max_err <= skip_deg:
+        return gray, False
+    w_top = float(np.linalg.norm(quad[1] - quad[0]))
+    w_bot = float(np.linalg.norm(quad[2] - quad[3]))
+    h_left = float(np.linalg.norm(quad[3] - quad[0]))
+    h_right = float(np.linalg.norm(quad[2] - quad[1]))
+    out_w = max(32, int(round(max(w_top, w_bot))))
+    out_h = max(32, int(round(max(h_left, h_right))))
+    dst = np.array([[0, 0], [out_w - 1, 0], [out_w - 1, out_h - 1], [0, out_h - 1]], dtype=np.float32)
+    mat = cv2.getPerspectiveTransform(quad, dst)
+    warped = cv2.warpPerspective(gray, mat, (out_w, out_h), flags=cv2.INTER_CUBIC, borderValue=255)
+    return warped, True
+
+
+def _sauvola_binarize(img: np.ndarray, win_size: int, k: float = 0.20, r_dyn: float = 128.0) -> np.ndarray:
+    """Vectorized Sauvola adaptive thresholding via boxFilter (zero cv2.ximgproc dependency)."""
+    w = max(15, int(win_size) | 1)
+    f = img.astype(np.float32)
+    mean = cv2.boxFilter(f, cv2.CV_32F, (w, w), borderType=cv2.BORDER_REFLECT_101)
+    mean_sq = cv2.boxFilter(f * f, cv2.CV_32F, (w, w), borderType=cv2.BORDER_REFLECT_101)
+    std = np.sqrt(np.maximum(0.0, mean_sq - mean * mean))
+    thr = mean * (1.0 + k * (std / r_dyn - 1.0))
+    return np.where(f < thr, 255, 0).astype(np.uint8)
+
+
+def _flatten_illumination(gray: np.ndarray, ss_est: float) -> np.ndarray:
+    """1/2-scale morphological closing background division (replaces slow fastNlMeansDenoising)."""
+    h, w = gray.shape[:2]
+    if min(h, w) < 32:
+        return gray
+    k = max(15, int(round(2.5 * ss_est)) | 1)
+    small = cv2.resize(gray, (0, 0), fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+    ks = max(7, (k // 2) | 1)
+    se = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ks, ks))
+    bg_s = cv2.morphologyEx(small, cv2.MORPH_CLOSE, se)
+    bg_s = cv2.GaussianBlur(bg_s, (0, 0), sigmaX=max(3.0, k * 0.15))
+    bg = np.clip(cv2.resize(bg_s, (w, h), interpolation=cv2.INTER_LINEAR), 1, 255).astype(np.float32)
+    return np.clip((gray.astype(np.float32) / bg) * 245.0, 0, 255).astype(np.uint8)
+
+
+def _suppress_bleed_through(flat: np.ndarray, handwritten: bool = False) -> np.ndarray:
+    """Soft-knee cubic Hermite lift for faint verso bleed-through without eroding real ink."""
+    if flat.size < 64:
+        return flat
+    p_bg = float(np.percentile(flat, 85))
+    p_ink = float(np.percentile(flat, 2))
+    span = max(10.0, p_bg - p_ink)
+    tau_lo = p_bg - (0.18 * span) + (18.0 if handwritten else 0.0)
+    tau_hi = p_bg - 2.0
+    if tau_hi <= tau_lo + 1.0:
+        return flat
+    f = flat.astype(np.float32)
+    t = np.clip((f - tau_lo) / (tau_hi - tau_lo), 0.0, 1.0)
+    alpha = t * t * (3.0 - 2.0 * t)
+    if handwritten:
+        alpha *= 0.65
+    return np.clip(f * (1.0 - alpha) + 255.0 * alpha, 0, 255).astype(np.uint8)
+
+
 def preprocess(gray: np.ndarray, mode: str) -> Tuple[np.ndarray, np.ndarray, float]:
     """
     Return (deskewed_gray, binary_inv [ink=255, bg=0], skew_angle_deg).
     """
     if mode == "camera":
-        # Resolution-scaled shadow normalization (blurred at 1/4 scale for speed & wide gradient capture)
-        ch, cw = gray.shape[:2]
-        bg_sigma = max(35.0, min(ch, cw) * 0.035)
-        small_gray = cv2.resize(gray, (0, 0), fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA)
-        bg_small = cv2.GaussianBlur(small_gray, (0, 0), sigmaX=bg_sigma * 0.25, sigmaY=bg_sigma * 0.25)
-        bg = np.clip(cv2.resize(bg_small, (cw, ch), interpolation=cv2.INTER_LINEAR), 1, 255)
-        norm = np.clip((gray.astype(np.float32) / bg.astype(np.float32)) * 245.0, 0, 255).astype(np.uint8)
-        denoised = cv2.fastNlMeansDenoising(norm, h=9, templateWindowSize=7, searchWindowSize=21)
-        block = max(31, int(round(cw / 60.0)) | 1)
-        bin_inv = cv2.adaptiveThreshold(
-            denoised, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, block, 14
-        )
+        gray_dw, _ = _maybe_dewarp_quad(gray, skip_deg=1.5)
+        ch, cw = gray_dw.shape[:2]
+        ss0 = max(8.0, float(min(ch, cw)) / 95.0)
+        flat = _flatten_illumination(gray_dw, ss0)
+        clean = _suppress_bleed_through(flat, handwritten=False)
+        win = max(21, int(round(3.0 * ss0)) | 1)
+        bin_inv = _sauvola_binarize(clean, win, k=0.20)
         skew = _estimate_skew_angle(bin_inv, max_deg=8.0, step_deg=0.4)
-        gray_rot = _rotate_image(denoised, skew, 255)
-        bin_inv = cv2.adaptiveThreshold(
-            gray_rot, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, block, 14
-        )
-        if min(ch, cw) >= 1200:
-            k = cv2.getStructuringElement(cv2.MORPH_RECT, (2, 2))
-            bin_inv = cv2.morphologyEx(bin_inv, cv2.MORPH_OPEN, k)
-        return gray_rot, bin_inv, skew
-
-    if mode == "handwritten":
-        # Gentle contrast stretch for pencil/faint ink
-        clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8))
-        enhanced = clahe.apply(gray)
-        blur = cv2.GaussianBlur(enhanced, (3, 3), 0)
-        bin_inv = cv2.adaptiveThreshold(
-            blur, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 41, 11
-        )
-        skew = _estimate_skew_angle(bin_inv, max_deg=6.0, step_deg=0.3)
-        gray_rot = _rotate_image(enhanced, skew, 255)
-        bin_inv = cv2.adaptiveThreshold(
-            gray_rot, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 41, 11
-        )
-        # Slightly bridge tiny pencil gaps along horizontal staves
+        gray_rot = _rotate_image(clean, skew, 255)
+        bin_inv = _sauvola_binarize(gray_rot, win, k=0.20)
+        # Preserve thin 1-2px horizontal staff lines (avoid 2x2 MORPH_OPEN which erases them)
         k_close = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 1))
         bin_inv = cv2.morphologyEx(bin_inv, cv2.MORPH_CLOSE, k_close)
         return gray_rot, bin_inv, skew
 
-    # Default: engraved / digital scan
+    if mode == "handwritten":
+        gray_dw, _ = _maybe_dewarp_quad(gray, skip_deg=1.5)
+        ch, cw = gray_dw.shape[:2]
+        ss0 = max(8.0, float(min(ch, cw)) / 95.0)
+        flat = _flatten_illumination(gray_dw, ss0)
+        clean = _suppress_bleed_through(flat, handwritten=True)
+        win = max(21, int(round(3.0 * ss0)) | 1)
+        bin_inv = _sauvola_binarize(clean, win, k=0.14)
+        skew = _estimate_skew_angle(bin_inv, max_deg=8.0, step_deg=0.3)
+        gray_rot = _rotate_image(clean, skew, 255)
+        bin_inv = _sauvola_binarize(gray_rot, win, k=0.14)
+        k_close = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 1))
+        bin_inv = cv2.morphologyEx(bin_inv, cv2.MORPH_CLOSE, k_close)
+        return gray_rot, bin_inv, skew
+
+    # Default: engraved / digital scan (strict fast-path bypass — zero v17 overhead)
     _, bin_inv = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     skew = _estimate_skew_angle(bin_inv, max_deg=3.0, step_deg=0.25)
     gray_rot = _rotate_image(gray, skew, 255)
@@ -264,9 +355,9 @@ def detect_staves(bin_inv: np.ndarray, mode: str) -> Tuple[List[StaffInfo], int]
     # Smooth projection slightly for handwritten/wavy staves
     proj = np.sum(bin_inv > 0, axis=1, dtype=np.float32)
     if mode == "handwritten":
-        proj = cv2.GaussianBlur(proj.reshape(-1, 1), (1, 7), 1.6).ravel()
+        proj = cv2.GaussianBlur(proj.reshape(-1, 1), (1, 3), 0.45).ravel()
     elif mode == "camera":
-        proj = cv2.GaussianBlur(proj.reshape(-1, 1), (1, 5), 1.0).ravel()
+        proj = cv2.GaussianBlur(proj.reshape(-1, 1), (1, 3), 0.35).ravel()
 
     def _find_peaks(min_ratio_val: float, peak_frac: float) -> List[float]:
         thresh_val = max(float(w) * min_ratio_val, float(np.max(proj)) * peak_frac)
@@ -1242,7 +1333,7 @@ def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo, warnings: Optional[Lis
 
 
 
-_OMR_VERSION = "v16"
+_OMR_VERSION = "v17"
 _VALID_METERS = {"2/4", "3/4", "4/4", "5/4", "7/4", "2/2", "3/2", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8", "C", "C/"}
 
 
@@ -3579,8 +3670,8 @@ def _duration_to_beats(dur: str, beat_unit: int = 4) -> float:
     return beats * mult
 
 
-def _event_duration_fraction(dur: str) -> Fraction:
-    """Exact rational whole-note fraction mirroring omr_solver.mjs."""
+def _event_duration_fraction(dur: str, tuplets: Optional[List[Tuple[int, int]]] = None) -> Fraction:
+    """Exact rational whole-note fraction mirroring omr_solver.mjs (incl. tuplets)."""
     s = (dur or "").strip()
     dots = s.count(".")
     base_s = s.replace(".", "")
@@ -3602,6 +3693,10 @@ def _event_duration_fraction(dur: str) -> Fraction:
             mult += step
             step /= 2
         frac *= mult
+    if tuplets:
+        for normal, actual in tuplets:
+            if actual > 0 and normal > 0:
+                frac *= Fraction(int(normal), int(actual))
     return frac
 
 
@@ -3821,7 +3916,7 @@ def run_omr(
     slurs = detect_slurs(no_staff, staves, notes, mode=mode, existing_ties=ties)
     articulations = detect_articulations(no_staff, staves, notes, mode=mode)
     hairpins = detect_hairpins(no_staff, staves, notes, mode=mode)
-    ornaments = detect_ornaments(gray, no_staff, staves, notes, mode=mode)
+    ornaments = detect_ornaments(gray_proc, no_staff, staves, notes, mode=mode)
     with ThreadPoolExecutor(max_workers=4) as _ocr_pool:
         _f_hdr = _ocr_pool.submit(ocr_header_metadata, gray_proc, staves)
         _f_tempo = _ocr_pool.submit(ocr_tempo_marking, gray_proc, bin_inv, no_staff, staves)

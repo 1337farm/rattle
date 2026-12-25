@@ -29,15 +29,36 @@ export function rat(num, den = 1) {
 }
 
 export function ratAdd(a, b) {
-  return rat(a.num * b.den + b.num * a.den, a.den * b.den);
+  const g = gcd(a.den, b.den);
+  const bd = b.den / g;
+  const ad = a.den / g;
+  return rat(a.num * bd + b.num * ad, ad * b.den);
 }
 
 export function ratSub(a, b) {
-  return rat(a.num * b.den - b.num * a.den, a.den * b.den);
+  const g = gcd(a.den, b.den);
+  const bd = b.den / g;
+  const ad = a.den / g;
+  return rat(a.num * bd - b.num * ad, ad * b.den);
 }
 
 export function ratMul(a, b) {
-  return rat(a.num * b.num, a.den * b.den);
+  const g1 = gcd(a.num, b.den);
+  const g2 = gcd(b.num, a.den);
+  return rat((a.num / g1) * (b.num / g2), (a.den / g2) * (b.den / g1));
+}
+
+// OMR-64M §3.4: LCM(64, 3, 5, 7) = 6,720 ticks per whole note (fits u16 <= 65,535)
+export const TICKS_PER_WHOLE = 6720;
+
+export function durationToTicks(r, tpq = TICKS_PER_WHOLE) {
+  if (!r || !Number.isInteger(r.num) || !Number.isInteger(r.den) || r.den <= 0) return null;
+  const g = gcd(r.den, tpq);
+  const rem = r.den / g;
+  if (r.num % rem !== 0) return null; // non-exact -> caller retains rational fallback
+  const ticks = (r.num / rem) * (tpq / g);
+  if (ticks < 0 || ticks > 65535) return null; // u16 bounds guard
+  return ticks;
 }
 
 export function ratCmp(a, b) {
@@ -86,27 +107,29 @@ export function eventDuration(ev) {
  */
 export function checkRhythmicMeasures(measures) {
   const violations = [];
-  let pickupSum = null;
+  const pickupSums = Object.create(null); // `${staffIdx}:${voiceIdx}` -> rat
 
   for (const m of measures) {
+    const svKey = `${m.staffIdx || 0}:${m.voiceIdx || 0}`;
     const meterNum = m.meterNum || 4;
     const meterDen = m.meterDen || 4;
     const expected = rat(meterNum, meterDen);
     let actual = rat(0, 1);
-    if ((m.events || []).length === 1 && m.events[0].isRest && (m.events[0].baseDur || 4) === 1) {
+    const evs = m.events || [];
+    if (evs.length === 1 && evs[0].isRest && (evs[0].baseDur || 4) === 1 && !(evs[0].dots > 0)) {
       actual = expected;
     } else {
-      for (const ev of m.events || []) {
+      for (const ev of evs) {
         actual = ratAdd(actual, eventDuration(ev));
       }
     }
 
-    if (m.measureIdx === 0 && m.isPickup && ratCmp(actual, rat(0, 1)) > 0 && ratCmp(actual, expected) < 0) {
-      pickupSum = actual;
+    if (m.isPickup && ratCmp(actual, rat(0, 1)) > 0 && ratCmp(actual, expected) < 0) {
+      pickupSums[svKey] = actual;
       continue;
     }
-    if (m.isClosingPartial && pickupSum !== null) {
-      const combined = ratAdd(pickupSum, actual);
+    if (m.isClosingPartial && Object.prototype.hasOwnProperty.call(pickupSums, svKey)) {
+      const combined = ratAdd(pickupSums[svKey], actual);
       if (ratCmp(combined, expected) === 0) {
         continue;
       }
@@ -122,7 +145,7 @@ export function checkRhythmicMeasures(measures) {
     for (const ev of m.events || []) {
       const evDur = eventDuration(ev);
       const target = ratSub(evDur, delta);
-      if (ratCmp(target, rat(0, 1)) > 0 && [1, 2, 4, 8, 16, 32].includes(target.den) && target.num <= 3) {
+      if (ratCmp(target, rat(0, 1)) > 0 && [1, 2, 4, 8, 16, 32, 64].includes(target.den) && [1, 3, 7, 15].includes(target.num)) {
         proposals.push({
           cost: 1,
           op: "SET_DURATION",
@@ -189,7 +212,7 @@ export function keySignatureAlterations(keyFifths) {
 export function resolveAccidentalState(measures, keyFifths = 0) {
   const keyMap = keySignatureAlterations(keyFifths);
   const resolved = [];
-  let crossBarTie = null; // { step, octave, alt }
+  const crossBarTies = Object.create(null); // `${step}${octave}` -> alt
 
   for (const m of measures) {
     const active = Object.create(null); // `${step}${octave}` -> alt
@@ -201,12 +224,12 @@ export function resolveAccidentalState(measures, keyFifths = 0) {
       const key = `${ev.step}${ev.octave}`;
       let alt;
       if (ev.accidental !== undefined && ev.accidental !== null) {
-        alt = ev.accidental === "n" ? "" : ev.accidental;
+        alt = ev.accidental === "n" ? "" : ev.accidental === "x" ? "##" : ev.accidental;
         active[key] = alt;
-        crossBarTie = null;
-      } else if (crossBarTie && crossBarTie.step === ev.step && crossBarTie.octave === ev.octave) {
-        alt = crossBarTie.alt;
-        crossBarTie = null;
+        delete crossBarTies[key];
+      } else if (Object.prototype.hasOwnProperty.call(crossBarTies, key)) {
+        alt = crossBarTies[key];
+        delete crossBarTies[key];
       } else if (Object.prototype.hasOwnProperty.call(active, key)) {
         alt = active[key];
       } else {
@@ -215,7 +238,7 @@ export function resolveAccidentalState(measures, keyFifths = 0) {
       const pitch = `${ev.step}${alt}${ev.octave}`;
       resolved.push({ symId: ev.symId, measureIdx: m.measureIdx, pitch });
       if (ev.tieOut) {
-        crossBarTie = { step: ev.step, octave: ev.octave, alt };
+        crossBarTies[key] = alt;
       }
     }
   }
@@ -231,4 +254,48 @@ export function canonicalJson(value) {
     }
     return v;
   });
+}
+
+// OMR-64M §3.5: Deterministic voice-crossing hysteresis penalties (in nats)
+export const SWAP_PENALTY_IN_SLUR = 0.35;
+export const SWAP_PENALTY_BARLINE = 0.15;
+export const SWAP_PENALTY_DEFAULT = 1.25;
+
+export function voiceCrossingPenalty({ crossed, inSlur = false, acrossBarline = false, holdCount = 0 } = {}) {
+  if (!crossed) return 0;
+  // Hysteresis latch: once crossed and held for >= 2 events inside slur, reduce chatter penalty
+  if (inSlur && holdCount >= 2) return 0.10;
+  if (acrossBarline) return SWAP_PENALTY_BARLINE;
+  if (inSlur) return SWAP_PENALTY_IN_SLUR;
+  return SWAP_PENALTY_DEFAULT;
+}
+
+// OMR-64M §3.3: Zoom refiner inner-core [centerT - halfCore .. centerT + halfCore] splice & dedup
+export function spliceZoomEvents(trunkEvents, zoomEvents, centerT, halfContext = 16, halfCore = 12) {
+  const coreLo = centerT - halfCore;
+  const coreHi = centerT + halfCore;
+  const keptZoom = (zoomEvents || []).filter((ev) => ev.t >= coreLo && ev.t <= coreHi);
+  const keptTrunk = (trunkEvents || []).filter((ev) => {
+    if (ev.t >= coreLo && ev.t <= coreHi) return false;
+    // Boundary dedup guard within +-1 column of inner-core edges
+    if (Math.abs(ev.t - coreLo) <= 1 || Math.abs(ev.t - coreHi) <= 1) {
+      const dup = keptZoom.some(
+        (z) =>
+          (z.staffIdx || 0) === (ev.staffIdx || 0) &&
+          (z.voiceIdx || 0) === (ev.voiceIdx || 0) &&
+          z.pitch === ev.pitch &&
+          Math.abs(z.t - ev.t) <= 1
+      );
+      if (dup) return false;
+    }
+    return true;
+  });
+  return [...keptTrunk, ...keptZoom].sort(
+    (a, b) =>
+      (a.staffIdx || 0) - (b.staffIdx || 0) ||
+      (a.measureIdx || 0) - (b.measureIdx || 0) ||
+      a.t - b.t ||
+      (a.voiceIdx || 0) - (b.voiceIdx || 0) ||
+      String(a.pitch || "").localeCompare(String(b.pitch || ""))
+  );
 }

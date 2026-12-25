@@ -216,6 +216,7 @@ def main() -> int:
 
     # 8. _scan_stem direction & beam-side filtering + dot fill ratio + wave-tolerant remove_staves
     import numpy as _np
+    from fractions import Fraction as _Fraction
     _img_up = _np.zeros((100, 100), dtype=_np.uint8)
     _img_up[25:60, 56:58] = 255  # stem going up on right of (50, 60)
     _has_u, _dir_u = _op._scan_stem(_img_up, 50.0, 60.0, 10.0)
@@ -875,7 +876,7 @@ def main() -> int:
         slurs=[{"staff_index": 0, "start_measure": 0, "start_note": 1, "end_measure": 0, "end_note": 2, "side": "above", "nesting_depth": 0, "confidence": 0.90}],
     )
     _v14_exp_ok = (
-        _op._OMR_VERSION == "v16"
+        _op._OMR_VERSION == "v17"
         and len(_v14_idx_map[0]) == 3
         and "r:4 @mf @< @tr ( C4:4!stac D4:2 @! )" in _v14_dsl
         and _op._PIXEL_LEAK_RE.search(_v14_dsl) is None
@@ -931,7 +932,7 @@ def main() -> int:
     _f15_img[22:25, 22:36] = 255  # single flag stroke across p1..p3 (sp=20 -> x=26,29,33)
     _f15_img[29:32, 32:34] = 255  # tiny curved tail creating 2nd run strictly at p3 (x=33)
     _f15_cnt = _op._count_stem_flags(_f15_img, 20, 20, 65, "up", 20.0, mode="engraved")
-    _v15_ok = (_op._OMR_VERSION == "v16" and _s15_ok and _s15_dir == "down" and len(_eq_arts) == 0 and _f15_cnt == 1)
+    _v15_ok = (_op._OMR_VERSION == "v17" and _s15_ok and _s15_dir == "down" and len(_eq_arts) == 0 and _f15_cnt == 1)
     if _v15_ok:
         passed += 1
         print(f"  [PASS] v15_small_staff_stem_flag_and_eq_guard: stem={(_s15_ok, _s15_dir)} eq_arts={len(_eq_arts)} flag={_f15_cnt}")
@@ -973,7 +974,7 @@ def main() -> int:
     finally:
         _op.pytesseract = _orig_tess
     _v16_ok = (
-        _op._OMR_VERSION == "v16"
+        _op._OMR_VERSION == "v17"
         and _cn_pitches == ["E4", "E#4", "En4"]
         and _fx_kept == "Fx4"
         and len(_tr16_n) == 1
@@ -990,7 +991,43 @@ def main() -> int:
         failed += 1
         print(f"  [FAIL] v16_courtesy_natural_double_sharp_and_safety: cn={_cn_pitches} fx={_fx_kept!r} tr={_tr16_n}")
 
-    print(f"=== OMR v16 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
+
+    # 20. OMR v17: camera/handwritten restoration helpers (quad <=1.5deg skip, morph flatten, bleed ramp, Sauvola) + Python tuplet Fraction parity
+    _q_flat = _np.full((240, 320), 255, dtype=_np.uint8)
+    _cv2.rectangle(_q_flat, (20, 20), (300, 220), 0, 2)
+    _, _q_skipped = _op._maybe_dewarp_quad(_q_flat, skip_deg=1.5)
+    _grad = _np.tile(_np.linspace(120, 250, 240, dtype=_np.uint8), (180, 1))
+    _flat_out = _op._flatten_illumination(_grad, 12.0)
+    _grad_spread_before = int(_grad.max()) - int(_grad.min())
+    _grad_spread_after = int(_flat_out.max()) - int(_flat_out.min())
+    _bleed_in = _np.full((100, 100), 245, dtype=_np.uint8)
+    _bleed_in[20:40, 20:40] = 225  # faint verso ink
+    _bleed_in[60:80, 60:80] = 30   # real dark ink
+    _bleed_out = _op._suppress_bleed_through(_bleed_in, handwritten=False)
+    _sauv_bin = _op._sauvola_binarize(_bleed_out, 21, k=0.20)
+    _tup_trip = _op._event_duration_fraction("8", [(2, 3)])
+    _tup_quint = _op._event_duration_fraction("16", [(4, 5)])
+    _tup_sept = _op._event_duration_fraction("16", [(4, 7)])
+    _v17_ok = (
+        _op._OMR_VERSION == "v17"
+        and _q_skipped is False
+        and _grad_spread_after < _grad_spread_before
+        and int(_bleed_out[30, 30]) > int(_bleed_in[30, 30])
+        and int(_bleed_out[70, 70]) <= 35
+        and int(_sauv_bin[70, 70]) == 255
+        and int(_sauv_bin[5, 5]) == 0
+        and _tup_trip == _Fraction(1, 12)
+        and _tup_quint == _Fraction(1, 20)
+        and _tup_sept == _Fraction(1, 28)
+    )
+    if _v17_ok:
+        passed += 1
+        print(f"  [PASS] v17_restoration_and_tuplet_parity: spread={_grad_spread_before}->{_grad_spread_after} trip={_tup_trip} quint={_tup_quint} sept={_tup_sept}")
+    else:
+        failed += 1
+        print(f"  [FAIL] v17_restoration_and_tuplet_parity: q_skip={_q_skipped} spread={_grad_spread_before}->{_grad_spread_after} bleed={(_bleed_out[30,30], _bleed_out[70,70])} trip={_tup_trip}")
+
+    print(f"=== OMR v17 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 
 
