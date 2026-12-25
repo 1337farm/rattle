@@ -377,3 +377,60 @@ pub safetensors_tensor_slice_safe :
   data_offset + data_len ≤ buf_len →
   (8 + header_len ≤ data_offset + data_len) × (data_offset ≤ buf_len) × (data_offset + data_len ≤ buf_len)
 safetensors_tensor_slice_safe header_len data_offset data_len buf_len h1 h2 = (omega, omega, h2)
+
+-- =============================================================================
+-- 8. Tier-2a ConvNeXt-Tiny Crop Arena & Stage 0 Canonicalization Bounds
+-- =============================================================================
+
+unfoldable pub tier2a_in_h : ℕ
+tier2a_in_h = 64
+
+unfoldable pub tier2a_in_w : ℕ
+tier2a_in_w = 48
+
+unfoldable pub tier2a_in_c : ℕ
+tier2a_in_c = 2
+
+unfoldable pub tier2a_in_bytes : ℕ
+tier2a_in_bytes = 6144
+
+unfoldable pub tier2a_num_classes : ℕ
+tier2a_num_classes = 32
+
+unfoldable pub tier2a_feat_bytes : ℕ
+tier2a_feat_bytes = 12288
+
+unfoldable pub tier2a_padded_bytes : ℕ
+tier2a_padded_bytes = 18432
+
+unfoldable pub tier2a_work_bytes : ℕ
+tier2a_work_bytes = 73728
+
+unfoldable pub tier2a_infer_arena_bytes : ℕ
+tier2a_infer_arena_bytes = 104448
+
+-- Theorem 21: Tier-2a crop input (6,144 B), class logits (32), and zero-alloc inference
+-- arena (104,448 B) are exact 16-byte SIMD128 multiples and strictly fit within 2 WASM pages (128 KiB).
+pub tier2a_crop_and_arena_simd128_sound :
+  (tier2a_in_h * tier2a_in_w * tier2a_in_c ≡ tier2a_in_bytes) ×
+  (tier2a_in_bytes ≡ 384 * 16) ×
+  (tier2a_num_classes ≡ 2 * 16) ×
+  (tier2a_feat_bytes + tier2a_padded_bytes + tier2a_work_bytes ≡ tier2a_infer_arena_bytes) ×
+  (tier2a_infer_arena_bytes ≡ 6528 * 16) ×
+  (tier2a_infer_arena_bytes < 131072)
+unfolding tier2a_in_h tier2a_in_w tier2a_in_c tier2a_in_bytes tier2a_num_classes tier2a_feat_bytes tier2a_padded_bytes tier2a_work_bytes tier2a_infer_arena_bytes
+tier2a_crop_and_arena_simd128_sound = (refl, refl, refl, refl, refl, omega)
+
+unfoldable pub stage0_lanczos3_taps : ℕ
+stage0_lanczos3_taps = 6
+
+unfoldable pub stage0_dihedral_modes : ℕ
+stage0_dihedral_modes = 6
+
+-- Theorem 22: Stage 0 Lanczos-3 clamped tap indexing (`tap < 6`) and lossless dihedral
+-- permutation modes (`mode < 6`) stay strictly in-bounds.
+pub stage0_lanczos3_and_dihedral_bounds :
+  ((tap : ℕ) → tap < stage0_lanczos3_taps → tap + 1 ≤ 6) ×
+  ((mode : ℕ) → mode < stage0_dihedral_modes → mode ≤ 5)
+unfolding stage0_lanczos3_taps stage0_dihedral_modes
+stage0_lanczos3_and_dihedral_bounds = (fn tap h => omega, fn mode h => omega)

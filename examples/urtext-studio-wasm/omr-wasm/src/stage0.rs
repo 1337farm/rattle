@@ -11,10 +11,19 @@
 fn fast_sin_f32(mut x: f32) -> f32 {
     const PI: f32 = core::f32::consts::PI;
     const TWO_PI: f32 = 2.0 * PI;
-    while x > PI {
-        x -= TWO_PI;
+    if !x.is_finite() {
+        return 0.0;
     }
-    while x < -PI {
+    // O(1) range reduction so huge finite inputs (e.g. 1e30) never hang in a loop
+    let k = (x / TWO_PI) as i64;
+    if k != 0 && x.abs() < 1e9 {
+        x -= (k as f32) * TWO_PI;
+    } else if x.abs() >= 1e9 {
+        return 0.0;
+    }
+    if x > PI {
+        x -= TWO_PI;
+    } else if x < -PI {
         x += TWO_PI;
     }
     if x > 0.5 * PI {
