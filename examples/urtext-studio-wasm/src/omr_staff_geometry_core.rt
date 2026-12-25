@@ -1,0 +1,135 @@
+#![dialect(Rust)]
+//! Wave 27 Rattle (`.rt`) core for OMR Staff & Diatonic Pitch Geometry (`omr/omr_pipeline.py`).
+//! Pure `#![no_std]` integer/fixed-point geometry & pitch mapping:
+//!   - 9 canonical clef bottom-line diatonic steps (`C0 = 0 .. B8 = 62`)
+//!   - Staff y-coordinate -> quantized half-space diatonic offset -> pitch letter/octave/MIDI
+//!   - Key-signature accidental lookup & measure-level accidental resolution
+//!   - Pickup (anacrusis) measure numbering invariant (`m0` pickup -> `m1` first full measure)
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ClefKind {
+    Treble = 0,
+    Alto = 1,
+    Tenor = 2,
+    Bass = 3,
+    Treble8vb = 4,
+    Bass8vb = 5,
+    Soprano = 6,
+    Mezzo = 7,
+    Baritone = 8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DiatonicPitch {
+    pub letter: u8, // 0=C, 1=D, 2=E, 3=F, 4=G, 5=A, 6=B
+    pub octave: i8,
+    pub diatonic_step: i32,
+}
+
+pub const SEMITONES_BY_LETTER: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
+
+/// Bottom staff line (line 0, lowest line) diatonic step (`C0 = 0`), matching `omr_pipeline.py`.
+#[inline]
+pub const fn clef_bottom_step(clef: ClefKind) -> i32 {
+    match clef {
+        ClefKind::Treble => 4 * 7 + 2,    // E4 = 30
+        ClefKind::Alto => 3 * 7 + 3,      // F3 = 24
+        ClefKind::Tenor => 3 * 7 + 1,     // D3 = 22
+        ClefKind::Bass => 2 * 7 + 4,      // G2 = 18
+        ClefKind::Treble8vb => 3 * 7 + 2, // E3 = 23
+        ClefKind::Bass8vb => 1 * 7 + 4,   // G1 = 11
+        ClefKind::Soprano => 4 * 7 + 0,   // C4 = 28
+        ClefKind::Mezzo => 3 * 7 + 5,     // A3 = 26
+        ClefKind::Baritone => 2 * 7 + 6,  // B2 = 20
+    }
+}
+
+/// Quantize a notehead y-coordinate relative to the bottom staff line (`y_bottom`) and
+/// `staff_space_px` into signed half-space diatonic steps above the bottom line.
+#[inline]
+pub fn y_to_diatonic_offset(y: f64, y_bottom: f64, staff_space_px: f64) -> i32 {
+    if !(staff_space_px > 0.0) {
+        return 0;
+    }
+    let half_sp = 0.5 * staff_space_px;
+    let raw = (y_bottom - y) / half_sp;
+    if raw >= 0.0 {
+        (raw + 0.5) as i32
+    } else {
+        (raw - 0.5) as i32
+    }
+}
+
+/// Convert a diatonic step (`C0 = 0`) to `(letter, octave)` using Euclidean division.
+#[inline]
+pub const fn step_to_diatonic_pitch(diatonic_step: i32) -> DiatonicPitch {
+    let mut letter = diatonic_step % 7;
+    let mut octave = diatonic_step / 7;
+    if letter < 0 {
+        letter += 7;
+        octave -= 1;
+    }
+    DiatonicPitch {
+        letter: letter as u8,
+        octave: octave as i8,
+        diatonic_step,
+    }
+}
+
+/// Map `(clef, diatonic_offset)` to `DiatonicPitch`.
+#[inline]
+pub const fn clef_offset_to_pitch(clef: ClefKind, diatonic_offset: i32) -> DiatonicPitch {
+    step_to_diatonic_pitch(clef_bottom_step(clef) + diatonic_offset)
+}
+
+/// Convert `(DiatonicPitch, accidental_semitones in -2..=+2)` to MIDI note `[0, 127]`.
+#[inline]
+pub const fn pitch_to_midi(p: DiatonicPitch, acc_semitones: i32) -> u8 {
+    let semi = SEMITONES_BY_LETTER[(p.letter % 7) as usize];
+    let raw = ((p.octave as i32) + 1) * 12 + semi + acc_semitones;
+    if raw < 0 {
+        0
+    } else if raw > 127 {
+        127
+    } else {
+        raw as u8
+    }
+}
+
+/// Measure numbering invariant: pickup measure (anacrusis) is `0`, first full measure is `1`.
+#[inline]
+pub const fn display_measure_number(zero_based_bar_idx: u32, has_anacrusis: bool) -> u32 {
+    if has_anacrusis {
+        zero_based_bar_idx
+    } else {
+        zero_based_bar_idx + 1
+    }
+}
+
+/// Validate 5-line staff spacing regularity: max deviation of adjacent gaps from mean `<= 0.18 * sp`.
+#[inline]
+pub fn is_valid_5line_staff(y_lines: &[f64; 5]) -> (bool, f64) {
+    let mut gaps = [0.0f64; 4];
+    let mut sum = 0.0f64;
+    let mut i = 0usize;
+    while i < 4 {
+        let g = y_lines[i + 1] - y_lines[i];
+        if !(g > 2.0) {
+            return (false, 0.0);
+        }
+        gaps[i] = g;
+        sum += g;
+        i += 1;
+    }
+    let sp = sum * 0.25;
+    let mut j = 0usize;
+    while j < 4 {
+        let diff = (gaps[j] - sp).abs();
+        if diff > 0.18 * sp {
+            return (false, sp);
+        }
+        j += 1;
+    }
+    (true, sp)
+}

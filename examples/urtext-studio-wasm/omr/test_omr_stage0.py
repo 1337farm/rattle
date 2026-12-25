@@ -295,5 +295,42 @@ class TestOmrStage0Gates(unittest.TestCase):
         np.testing.assert_array_equal(canon, 255 - clean_gray)
 
 
+
+class TestOmrStage0EndToEndPipeline(unittest.TestCase):
+    def test_e2e_dark_mode_and_skewed_photocopy_into_run_omr(self) -> None:
+        import os
+        import tempfile
+        from omr_pipeline import run_omr
+
+        with tempfile.TemporaryDirectory() as td:
+            # 1. Inverted dark-mode score -> Stage 0 canonicalizes -> run_omr finds 2 staves + valid DSL
+            dark = _render_synthetic_score(
+                w=560, h=280, sp=14, staff_y0s=(65, 165),
+                bg_bgr=(12, 12, 12), line_bgr=(245, 245, 245), note_bgr=(245, 245, 245),
+            )
+            p_dark = os.path.join(td, "dark_score.png")
+            cv2.imwrite(p_dark, dark)
+            res_dark = run_omr(p_dark, mode="engraved", use_stage0=True)
+            self.assertEqual(res_dark["stage0"]["color_mode"], "inverted_dark")
+            self.assertGreaterEqual(res_dark["stave_count"], 2)
+            self.assertIn("clef:", res_dark["dsl"])
+            self.assertIn("V1:", res_dark["dsl"])
+
+            # 2. Skewed (+8 deg) yellowed photocopy with left gutter -> Stage 0 rectifies -> run_omr finds staves
+            photo = _render_synthetic_score(
+                w=580, h=300, sp=14, staff_y0s=(75, 175),
+                bg_bgr=(175, 222, 240), line_bgr=(35, 40, 45), note_bgr=(35, 40, 45), x_margin=72,
+            )
+            M = cv2.getRotationMatrix2D((290.0, 150.0), 8.0, 1.0)
+            photo_rot = cv2.warpAffine(photo, M, (580, 300), flags=cv2.INTER_LINEAR, borderValue=(175, 222, 240))
+            photo_rot[:, :46] = (10, 10, 10)
+            p_photo = os.path.join(td, "photo_skew.png")
+            cv2.imwrite(p_photo, photo_rot)
+            res_photo = run_omr(p_photo, mode="camera", use_stage0=True)
+            self.assertTrue(res_photo["stage0"]["gutter_masked"])
+            self.assertEqual(res_photo["stage0"]["resample_passes"], 1)
+            self.assertGreaterEqual(res_photo["stave_count"], 2)
+
+
 if __name__ == "__main__":
     unittest.main()

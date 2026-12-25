@@ -455,5 +455,107 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
 
       return { ...result, chosenIndices, effAcc, courtesy, publishedGen };
     },
+
+    /**
+     * Stage 0 single-pass clamped Lanczos-3 backward resample (zero Gibbs ringing).
+     */
+    stage0ResampleLanczos3Clamped(srcU8, srcW, srcH, mapX, mapY, dstW, dstH) {
+      if (typeof exports.omr_stage0_resample_lanczos3_u8 !== "function") {
+        throw new Error("omr_engine.wasm missing omr_stage0_resample_lanczos3_u8 export");
+      }
+      const sw = srcW >>> 0;
+      const sh = srcH >>> 0;
+      const dw = dstW >>> 0;
+      const dh = dstH >>> 0;
+      const srcLen = sw * sh;
+      const dstLen = dw * dh;
+      let ptr = align16(scratchBase);
+      const srcPtr = ptr;
+      ptr = align16(ptr + srcLen);
+      const mxPtr = ptr;
+      ptr = align16(ptr + dstLen * 4);
+      const myPtr = ptr;
+      ptr = align16(ptr + dstLen * 4);
+      const dstPtr = ptr;
+      const totalNeeded = align16(dstPtr + dstLen) + 4096;
+      if (totalNeeded > memory.buffer.byteLength) {
+        memory.grow(Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536));
+      }
+      new Uint8Array(memory.buffer, srcPtr, srcLen).set(srcU8);
+      new Float32Array(memory.buffer, mxPtr, dstLen).set(mapX);
+      new Float32Array(memory.buffer, myPtr, dstLen).set(mapY);
+      const rc = exports.omr_stage0_resample_lanczos3_u8(srcPtr, sw, sh, mxPtr, myPtr, dstPtr, dw, dh);
+      if (rc !== 0) {
+        throw new Error(`omr_stage0_resample_lanczos3_u8 failed with code ${rc}`);
+      }
+      const out = new Uint8Array(dstLen);
+      out.set(new Uint8Array(memory.buffer, dstPtr, dstLen));
+      return out;
+    },
+
+    /**
+     * Stage 0 lossless dihedral permutation (`mode`: 0=id, 1=rot180, 2=flip_h, 3=flip_v).
+     */
+    stage0PermuteDihedral(srcU8, w, h, mode) {
+      if (typeof exports.omr_stage0_permute_dihedral_u8 !== "function") {
+        throw new Error("omr_engine.wasm missing omr_stage0_permute_dihedral_u8 export");
+      }
+      const ww = w >>> 0;
+      const hh = h >>> 0;
+      const n = ww * hh;
+      let ptr = align16(scratchBase);
+      const srcPtr = ptr;
+      ptr = align16(ptr + n);
+      const dstPtr = ptr;
+      const totalNeeded = align16(dstPtr + n) + 4096;
+      if (totalNeeded > memory.buffer.byteLength) {
+        memory.grow(Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536));
+      }
+      new Uint8Array(memory.buffer, srcPtr, n).set(srcU8);
+      const rc = exports.omr_stage0_permute_dihedral_u8(srcPtr, dstPtr, ww, hh, mode >>> 0);
+      if (rc !== 0) {
+        throw new Error(`omr_stage0_permute_dihedral_u8 failed with code ${rc}`);
+      }
+      const out = new Uint8Array(n);
+      out.set(new Uint8Array(memory.buffer, dstPtr, n));
+      return out;
+    },
+
+    /**
+     * Stage 0 soft-knee cubic Hermite verso bleed-through lift (256-entry stack LUT).
+     */
+    stage0BleedLiftHermite(inkU8, tauLo, tauHi) {
+      if (typeof exports.omr_stage0_bleed_lift_u8 !== "function") {
+        throw new Error("omr_engine.wasm missing omr_stage0_bleed_lift_u8 export");
+      }
+      const n = inkU8.length >>> 0;
+      const ptr = align16(scratchBase);
+      const totalNeeded = align16(ptr + n) + 4096;
+      if (totalNeeded > memory.buffer.byteLength) {
+        memory.grow(Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536));
+      }
+      new Uint8Array(memory.buffer, ptr, n).set(inkU8);
+      exports.omr_stage0_bleed_lift_u8(ptr, n, tauLo, tauHi);
+      const out = new Uint8Array(n);
+      out.set(new Uint8Array(memory.buffer, ptr, n));
+      return out;
+    },
+
+    /**
+     * Stage 0 zero-mean 5-line periodic comb scorer over a Float32Array projection.
+     */
+    stage0Score5LineComb(projF32, sp) {
+      if (typeof exports.omr_stage0_score_5line_comb !== "function") {
+        throw new Error("omr_engine.wasm missing omr_stage0_score_5line_comb export");
+      }
+      const n = projF32.length >>> 0;
+      const ptr = align16(scratchBase);
+      const totalNeeded = align16(ptr + n * 4) + 4096;
+      if (totalNeeded > memory.buffer.byteLength) {
+        memory.grow(Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536));
+      }
+      new Float32Array(memory.buffer, ptr, n).set(projF32);
+      return exports.omr_stage0_score_5line_comb(ptr, n, sp >>> 0);
+    },
   };
 }
