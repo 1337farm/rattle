@@ -292,3 +292,29 @@ pub urtext_hit_bounds_safe :
   (ureg_hit_meta.lo + i * 8 + 8 ≤ ureg_hit_meta.hi)
 unfolding max_urtext_hits ureg_hit_bounds ureg_hit_meta
 urtext_hit_bounds_safe i h = (omega, omega)
+
+unfoldable pub max_pg_cells : ℕ
+max_pg_cells = 40960
+
+-- Theorem 9: PagePixelGuard arena accesses (`cell < 40960`, 2 B per u16 cell) stay inside `ureg_pg_arena`.
+pub pg_arena_bounds_safe :
+  (cell : ℕ) → cell < max_pg_cells →
+  ureg_pg_arena.lo + cell * 2 + 2 ≤ ureg_pg_arena.hi
+unfolding max_pg_cells ureg_pg_arena
+pg_arena_bounds_safe cell h = omega
+
+-- Theorem 10: DisplayList UTF-8 string pool accesses (`off + len <= 32768`) stay inside `ureg_dl_str_pool`.
+pub dl_str_pool_bounds_safe :
+  (off len : ℕ) → off + len ≤ max_dl_str_bytes →
+  ureg_dl_str_pool.lo + off + len ≤ ureg_dl_str_pool.hi
+unfolding max_dl_str_bytes ureg_dl_str_pool
+dl_str_pool_bounds_safe off len h = omega
+
+-- Theorem 11: `ureg_dsp_state` (0x1D800..0x1D880) partitions into two disjoint 64 B slots:
+-- `pitchTel` (0x1D800..0x1D840, 16 x f32) and `ekfState` (0x1D840..0x1D880, 16 x f32).
+pub dsp_state_subslots_safe :
+  (i j : ℕ) → i < 16 → j < 16 →
+  (ureg_dsp_state.lo + i * 4 + 4 ≤ ureg_dsp_state.lo + 64) ×
+  (ureg_dsp_state.lo + 64 + j * 4 + 4 ≤ ureg_dsp_state.hi)
+unfolding ureg_dsp_state
+dsp_state_subslots_safe i j hi hj = (omega, omega)

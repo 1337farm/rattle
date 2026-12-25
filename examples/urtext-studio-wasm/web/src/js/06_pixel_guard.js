@@ -75,7 +75,7 @@
     }
 
     addEllipse(cx, cy, rx, ry, kind = 'note') {
-      if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
+      if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(rx) || !Number.isFinite(ry) || rx < 0 || ry < 0) return;
       this.outlines.push({ x0: cx - rx, y0: cy - ry, x1: cx + rx, y1: cy + ry, kind });
       const mask = PG_KIND_TO_LAYER[kind] || PG_LAYER.NOTE;
       const r = this.res;
@@ -97,7 +97,7 @@
     }
 
     addSegment(x0, y0, x1, y1, halfThick = 0.08, kind = 'stroke') {
-      if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) return;
+      if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(halfThick) || halfThick < 0) return;
       // For slanted beams/strokes, emit tight piecewise outline slices along the slope instead of a coarse AABB
       if (Math.abs(y1 - y0) > 0.15 && Math.abs(x1 - x0) > 0.5) {
         const slices = 8;
@@ -133,6 +133,7 @@
     }
 
     addSlurRibbon(p0, p1, p2, p3, dir, boost = 1.0) {
+      if (!p0 || !p1 || !p2 || !p3 || !Number.isFinite(p0.x) || !Number.isFinite(p0.y) || !Number.isFinite(p1.x) || !Number.isFinite(p1.y) || !Number.isFinite(p2.x) || !Number.isFinite(p2.y) || !Number.isFinite(p3.x) || !Number.isFinite(p3.y) || !Number.isFinite(dir) || !Number.isFinite(boost)) return;
       const belly = 0.24 * boost * dir;
       const tip = 0.05 * boost * dir;
       const evalB = (t, off) => {
@@ -174,8 +175,12 @@
     }
 
     static textOutlineBox(text, x, baselineY, fontSize, anchor = 'start', isBold = false) {
+      const s = String(text ?? '');
+      const sx = Number.isFinite(x) ? x : 0;
+      const sy = Number.isFinite(baselineY) ? baselineY : 0;
+      const fs = (Number.isFinite(fontSize) && fontSize > 0) ? fontSize : 1;
       let advance = 0;
-      for (const ch of String(text || '')) {
+      for (const ch of s) {
         if (ch === ' ') advance += 0.28;
         else if ('ilI1.,:;\'|!'.includes(ch)) advance += 0.30;
         else if ('()[]ftjr'.includes(ch)) advance += 0.36;
@@ -184,13 +189,13 @@
         else if (ch >= 'A' && ch <= 'Z') advance += 0.68;
         else advance += 0.54;
       }
-      const w = advance * fontSize * (isBold ? 1.05 : 1.0);
-      const hasTall = /[♩()A-Z0-9bdfhklt]/.test(text);
-      const hasDesc = /[gjpqy(),;♩]/.test(text);
-      const ascent = fontSize * (text.includes('♩') ? 0.88 : (hasTall ? 0.74 : 0.56));
-      const descent = fontSize * (hasDesc ? 0.24 : 0.06);
-      const x0 = anchor === 'middle' ? (x - w * 0.5) : (anchor === 'end' ? (x - w) : x);
-      return { x0, y0: baselineY - ascent, x1: x0 + w, y1: baselineY + descent, ascent, descent, w };
+      const w = advance * fs * (isBold ? 1.05 : 1.0);
+      const hasTall = /[♩()A-Z0-9bdfhklt]/.test(s);
+      const hasDesc = /[gjpqy(),;♩]/.test(s);
+      const ascent = fs * (s.includes('♩') ? 0.88 : (hasTall ? 0.74 : 0.56));
+      const descent = fs * (hasDesc ? 0.24 : 0.06);
+      const x0 = anchor === 'middle' ? (sx - w * 0.5) : (anchor === 'end' ? (sx - w) : sx);
+      return { x0, y0: sy - ascent, x1: x0 + w, y1: sy + descent, ascent, descent, w };
     }
 
     queryOutlineMinY(x0, x1, bandMinY, bandMaxY, skipKind = null) {

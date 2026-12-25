@@ -9,7 +9,7 @@
 // Zero-dependency ES module bridge for `urtext_engine.wasm` (Rattle wasm32 + SIMD128 + SAB + Atomics).
 // Wave 40: Adds dedicated Zero-rAF Web Worker (`urtext_worker.mjs`) + `Atomics.waitAsync`
 // consumer loop on `ctrl[8]` (`0x20` offSignalState) with mandatory pre-drain `Atomics.store(0)`.
-// Memory layout is 100% machine-checked in `plugins/wasm-backend/specs/src/UrtextMemory.antt`
+// Memory layout is 100% machine-checked in `examples/specs/src/UrtextMemory.antt`
 // and `SimdVector.antt`.
 
 const SENTINEL_UNUSED = 1e20;
@@ -85,6 +85,7 @@ export function decodeSabDescriptor(moduleOrSectionBytes, slotKeys = URTEXT_SLOT
   const count = dv.getUint16(6, true);
   if (dv.byteLength !== 8 + count * 16) return null;
   const out = {};
+  const nonAliasSpans = [];
   for (let i = 0; i < count; i++) {
     const o = 8 + i * 16;
     const id = dv.getUint32(o, true);
@@ -92,10 +93,22 @@ export function decodeSabDescriptor(moduleOrSectionBytes, slotKeys = URTEXT_SLOT
     const len = dv.getUint32(o + 8, true);
     const type = RSAB_ELEM_NAME[dv.getUint8(o + 12)];
     const flags = dv.getUint8(o + 13);
+    const reserved = dv.getUint16(o + 14, true);
+    if (!type || flags > 3 || reserved !== 0 || len === 0) return null;
+    const Ctor = VIEW_CTORS[type];
+    const elemSize = Ctor ? Ctor.BYTES_PER_ELEMENT : 8;
+    if ((offset % elemSize) !== 0) return null;
+    const byteEnd = offset + len * elemSize;
+    if (byteEnd > 8 * 65536) return null;
+    if ((flags & 1) === 0) nonAliasSpans.push([offset, byteEnd]);
     const key = slotKeys[id];
-    if (key && type) {
+    if (key) {
       out[key] = Object.freeze({ offset, len, type, flags });
     }
+  }
+  nonAliasSpans.sort((a, b) => a[0] - b[0]);
+  for (let i = 1; i < nonAliasSpans.length; i++) {
+    if (nonAliasSpans[i - 1][1] > nonAliasSpans[i][0]) return null;
   }
   return Object.freeze(out);
 }
@@ -546,6 +559,9 @@ export class UrtextWasmEngine {
    */
   stepEkfTempo(obsBpm, conf, isRest, dt) {
     if (!this.ready) return obsBpm;
+    if (!Number.isFinite(dt) || dt <= 0 || !Number.isFinite(obsBpm) || !Number.isFinite(conf)) {
+      return this.ensureViews().ekfState[0];
+    }
     const t0 = performance.now();
     const bpm = this.exports.ekf_tempo_step(obsBpm, conf, isRest ? 1 : 0, dt);
     this.stats.ekfUs = Math.round((performance.now() - t0) * 1000);

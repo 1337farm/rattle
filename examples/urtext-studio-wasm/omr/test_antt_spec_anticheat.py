@@ -319,5 +319,76 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
         self.assertIn("i32x4_dot_i16x8", rs_src)
 
 
+    def test_06_bridge_sab_layout_wfst_abi_and_theorem_signatures(self) -> None:
+        # 1. Verify web/urtext_wasm_bridge.mjs SAB_LAYOUT matches compiled urtext_engine.wasm RSAB v1 slot-for-slot
+        bridge_src = (APP_ROOT / "web" / "urtext_wasm_bridge.mjs").read_text(encoding="utf-8")
+        self.assertIn("examples/specs/src/UrtextMemory.antt", bridge_src, "Bridge doc path must cite examples/specs/src/UrtextMemory.antt")
+        slot_pat = re.compile(
+            r"([a-zA-Z0-9_]+):\s*Object\.freeze\(\{\s*offset:\s*(0x[0-9a-fA-F]+|\d+),\s*len:\s*([0-9a-fA-Fx* ]+),\s*type:\s*'([^']+)'\s*\}\)"
+        )
+        bridge_slots = []
+        for m in slot_pat.finditer(bridge_src):
+            name = m.group(1)
+            off = int(m.group(2), 0)
+            len_expr = m.group(3).strip()
+            length = 1
+            for part in len_expr.split("*"):
+                length *= int(part.strip(), 0)
+            bridge_slots.append((name, off, length, m.group(4)))
+        self.assertEqual(len(bridge_slots), 28, f"Expected 28 SAB_LAYOUT entries in bridge, got {len(bridge_slots)}")
+
+        wasm_slots = _parse_rsab_v1(_extract_wasm_custom_sections(URTEXT_WASM.read_bytes(), "rattle_sab_layout")[0])
+        for idx, (b_name, b_off, b_len, b_type) in enumerate(bridge_slots):
+            ws = wasm_slots[idx]
+            self.assertEqual(ws["id"], idx, f"Slot id order mismatch at {b_name}")
+            self.assertEqual(ws["offset"], b_off, f"Bridge vs WASM offset mismatch on {b_name}")
+            self.assertEqual(ws["len"], b_len, f"Bridge vs WASM len mismatch on {b_name}")
+            self.assertEqual(ws["type"], b_type, f"Bridge vs WASM type mismatch on {b_name}")
+
+        # 2. Verify all load-bearing AnTT theorem signatures are present in UrtextMemory.antt & OmrMemory.antt
+        urtext_src = _strip_antt_comments((EXAMPLES_SPECS_DIR / "UrtextMemory.antt").read_text(encoding="utf-8"))
+        for thm in (
+            "urtext_sab_disjoint_and_in_bounds",
+            "urtext_extended_sab_disjoint_and_in_bounds",
+            "kp_bounds_safe",
+            "sr_bounds_safe",
+            "viterbi_bounds_safe",
+            "yin_lag_safe",
+            "perf_bounds_safe",
+            "dl_soa_bounds_safe",
+            "urtext_hit_bounds_safe",
+            "pg_arena_bounds_safe",
+            "dl_str_pool_bounds_safe",
+            "dsp_state_subslots_safe",
+        ):
+            self.assertRegex(urtext_src, rf"\bpub\s+{thm}\s*:", f"Missing theorem {thm} in UrtextMemory.antt")
+
+        omr_src = _strip_antt_comments((EXAMPLES_SPECS_DIR / "OmrMemory.antt").read_text(encoding="utf-8"))
+        for thm in (
+            "omr_sab_disjoint_and_in_bounds",
+            "omr_slots_64b_aligned",
+            "omr_sym_ring_bounds_safe",
+            "omr_hit_index_bounds_safe",
+            "omr_utf8_scratch_bounds_safe",
+            "omr_img_tile_simd16_load_safe",
+            "simd16_loop_tail_partition",
+            "i8_mac_i32_no_overflow",
+            "ticks_per_whole_exact_divisors",
+            "convnext_tiled_strip_cap_sound",
+            "omr64m_weight_budget_exact",
+            "omr_anchor_graph_bounds_safe",
+            "wfst_zoom_core_le_radius",
+        ):
+            self.assertRegex(omr_src, rf"\bpub\s+{thm}\s*:", f"Missing theorem {thm} in OmrMemory.antt")
+
+        # 3. Cross-check wfst.rs & arena.rs ABI constants against OmrMemory.antt
+        omr_nats = _parse_antt_nats((EXAMPLES_SPECS_DIR / "OmrMemory.antt").read_text(encoding="utf-8"))
+        wfst_src = OMR_WASM_WFST_RS.read_text(encoding="utf-8")
+        arena_src = OMR_WASM_ARENA_RS.read_text(encoding="utf-8")
+        self.assertEqual(int(re.search(r"MAX_BEAM:\s*usize\s*=\s*(\d+)", wfst_src).group(1)), omr_nats["wfst_max_beam"])
+        self.assertEqual(int(re.search(r"MAX_SLOTS_PER_MEASURE:\s*usize\s*=\s*(\d+)", wfst_src).group(1)), omr_nats["wfst_max_slots_per_measure"])
+        self.assertEqual(int(re.search(r"ZOOM_CROP_RADIUS:\s*u32\s*=\s*(\d+)", arena_src).group(1)), omr_nats["wfst_zoom_crop_radius"])
+        self.assertEqual(int(re.search(r"ZOOM_INNER_CORE:\s*u32\s*=\s*(\d+)", arena_src).group(1)), omr_nats["wfst_zoom_inner_core"])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

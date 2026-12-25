@@ -124,12 +124,6 @@ pub pack_three_in_total_bytes :
   base + (w1 + (w2 + w3)) ≤ total
 pack_three_in_total_bytes base w1 w2 w3 total h = omega
 
--- Natural alignment preservation: if `offset` and `span` are both multiples of `align`,
--- then `offset + span` (the next contiguous slot offset) is also a multiple of `align`.
-pub align_add_closed :
-  (k1 k2 a : ℕ) → k1 * a + k2 * a ≡ (k1 + k2) * a
-align_add_closed k1 k2 a = omega
-
 -- Wave 142: RSAB v1 header/payload arithmetic bounds.
 pub rsab_header_le_payload : (n : ℕ) → 8 ≤ 8 + n * 16
 rsab_header_le_payload n = omega

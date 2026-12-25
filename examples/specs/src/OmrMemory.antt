@@ -142,9 +142,12 @@ unfoldable pub i8x16_lanes : ℕ
 i8x16_lanes = 16
 
 -- Exact 16-lane vector loop + scalar tail partition for `GEMM_I8` & `DWCONV7x7_I8`
+-- with strict remainder bound `r < 16` guaranteeing every vector iteration `iter < q`
+-- loads strictly within `total` bytes (`iter * 16 + 16 <= total`).
 pub simd16_loop_tail_partition :
-  (q r total : ℕ) → 16 * q + r ≡ total → q * 16 + r ≡ total
-simd16_loop_tail_partition q r total h = omega
+  (q r total iter : ℕ) → r < 16 → 16 * q + r ≡ total → iter < q →
+  (q * 16 + r ≡ total) × (iter * 16 + 16 ≤ total)
+simd16_loop_tail_partition q r total iter hr h hiter = (omega, omega)
 
 -- Worst-case `i8 * i8` product magnitude is `|-128 * -128| = 16384`.
 -- Proves `i32` accumulator (`< 2^31 = 2147483648`) cannot overflow for any inner
@@ -226,3 +229,46 @@ pub omr64m_weight_budget_exact :
 unfolding omr64m_shard_a_bytes omr64m_shard_b_bytes omr64m_total_bytes
   omr64m_header_headroom_bytes omr64m_budget_bytes
 omr64m_weight_budget_exact = (refl, refl)
+
+-- =============================================================================
+-- 6. Anchor Graph Bounds & `omr-wasm/src/wfst.rs` #[repr(C)] ABI Invariants
+-- =============================================================================
+
+unfoldable pub omr_max_anchor_words : ℕ
+omr_max_anchor_words = 4096
+
+-- Theorem 10: Relational anchor graph accesses (`idx < 4096`, 4 B per u32) stay inside `oreg_anchor_graph`.
+pub omr_anchor_graph_bounds_safe :
+  (idx : ℕ) → idx < omr_max_anchor_words →
+  oreg_anchor_graph.lo + idx * 4 + 4 ≤ oreg_anchor_graph.hi
+unfolding omr_max_anchor_words oreg_anchor_graph
+omr_anchor_graph_bounds_safe idx h = omega
+
+unfoldable pub wfst_max_beam : ℕ
+wfst_max_beam = 8
+
+unfoldable pub wfst_max_slots_per_measure : ℕ
+wfst_max_slots_per_measure = 128
+
+unfoldable pub wfst_zoom_crop_radius : ℕ
+wfst_zoom_crop_radius = 16
+
+unfoldable pub wfst_zoom_inner_core : ℕ
+wfst_zoom_inner_core = 12
+
+unfoldable pub wfst_candidate_event_bytes : ℕ
+wfst_candidate_event_bytes = 32
+
+unfoldable pub wfst_decode_result_bytes : ℕ
+wfst_decode_result_bytes = 40
+
+unfoldable pub wfst_config_bytes : ℕ
+wfst_config_bytes = 56
+
+-- Theorem 11: Zoom inner splice core is strictly contained within zoom crop radius,
+-- and per-measure slot indexing (`slot < 128`) stays within the 512 B `cand_indices` table.
+pub wfst_zoom_core_le_radius :
+  (wfst_zoom_inner_core ≤ wfst_zoom_crop_radius) ×
+  ((slot : ℕ) → slot < wfst_max_slots_per_measure → slot * 4 + 4 ≤ 512)
+unfolding wfst_zoom_inner_core wfst_zoom_crop_radius wfst_max_slots_per_measure
+wfst_zoom_core_le_radius = (omega, fn slot h => omega)

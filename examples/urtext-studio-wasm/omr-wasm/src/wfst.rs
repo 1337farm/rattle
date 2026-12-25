@@ -580,3 +580,11 @@ pub fn find_zoom_windows(
 
     out_len
 }
+
+// Compile-time #[repr(C)] ABI layout invariants (cross-checked in OmrMemory.antt)
+const _: () = assert!(core::mem::size_of::<WfstConfig>() == 56);
+const _: () = assert!(core::mem::align_of::<WfstConfig>() == 8);
+const _: () = assert!(core::mem::size_of::<CandidateEvent>() == 32);
+const _: () = assert!(core::mem::align_of::<CandidateEvent>() == 8);
+const _: () = assert!(core::mem::size_of::<DecodeMeasureResult>() == 40);
+const _: () = assert!(core::mem::align_of::<DecodeMeasureResult>() == 8);
