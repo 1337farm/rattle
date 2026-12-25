@@ -54,3 +54,8 @@ python3 test_omr_pipeline.py
 ```
 
 *License: `LicenseRef-DanielWhite-Mandatory-Attribution-1.0` (`https://github.com/1337farm/licensing`)*
+
+## Bundled PDF Fixtures & Examples
+
+- `fixtures/`: 5 engraved proof PDFs (*The Holly and the Ivy* full scores and parts) used directly by `test_omr_pipeline.py` without external paths.
+- `examples/`: 18 vector-engraved PDF examples generated from `../web/dual_suite/*.urtext` via `../web/render_pdf.py` covering clefs, key/time signatures, dynamics, dotted rhythms, cross-barline ties, chromatic accidentals, mixed rests, multi-beam runs, and 4-staff scores. See `examples/README.md` for the full index and baseline OMR v10 smoke counts.

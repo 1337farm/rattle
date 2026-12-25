@@ -19,12 +19,13 @@ sys.path.insert(0, HERE)
 from omr_pipeline import run_omr  # noqa: E402
 
 HOLLY_PDF_CANDIDATES = [
+    os.path.join(HERE, "fixtures", "holly_part_v4_bassoon_portrait.pdf"),
     os.path.join(HERE, "..", "web", "holly_part_v4_bassoon_portrait.pdf"),
     os.path.join(HERE, "..", "..", "..", "..", "handoff", "proofs", "holly_part_v4_bassoon_portrait.pdf"),
-    "/working_dir/c_cd303d52d1c9a843/artifacts/file_generation/ttl=63d/output/holly_part_v4_bassoon_portrait.pdf",
 ]
 
 HOLLY_FULL_PDF_CANDIDATES = [
+    os.path.join(HERE, "fixtures", "holly_full_score_3vln_1bsn_landscape.pdf"),
     os.path.join(HERE, "..", "web", "holly_full_score_3vln_1bsn_landscape.pdf"),
     os.path.join(HERE, "..", "..", "..", "..", "handoff", "proofs", "holly_full_score_3vln_1bsn_landscape.pdf"),
 ]
@@ -664,6 +665,26 @@ def main() -> int:
         print(f"  [FAIL] v12_local_accidental_detector: sharp={_det_sharp!r} flat={_det_flat!r} nat={_det_nat!r} empty={_acc_empty!r}")
 
     print(f"=== OMR v12 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
+    print(f"=== OMR v11 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
+    # 24. Bundled PDF fixtures & engraved examples integrity
+    _fix_dir = os.path.join(HERE, "fixtures")
+    _ex_dir = os.path.join(HERE, "examples")
+    _fix_pdfs = sorted(f for f in os.listdir(_fix_dir) if f.endswith(".pdf")) if os.path.isdir(_fix_dir) else []
+    _ex_pdfs = sorted(f for f in os.listdir(_ex_dir) if f.endswith(".pdf")) if os.path.isdir(_ex_dir) else []
+    _bad_hdr = []
+    for _d, _fs in ((_fix_dir, _fix_pdfs), (_ex_dir, _ex_pdfs)):
+        for _fn in _fs:
+            with open(os.path.join(_d, _fn), "rb") as _fh:
+                if _fh.read(5) != b"%PDF-":
+                    _bad_hdr.append(_fn)
+    if len(_fix_pdfs) >= 5 and len(_ex_pdfs) >= 18 and not _bad_hdr:
+        passed += 1
+        print(f"  [PASS] bundled_pdf_fixtures_and_examples: fixtures={len(_fix_pdfs)} examples={len(_ex_pdfs)}")
+    else:
+        failed += 1
+        print(f"  [FAIL] bundled_pdf_fixtures_and_examples: fixtures={len(_fix_pdfs)} examples={len(_ex_pdfs)} bad={_bad_hdr}")
+
+    print(f"=== OMR v10 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 
 
