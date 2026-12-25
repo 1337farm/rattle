@@ -294,10 +294,23 @@ def remove_staves(bin_inv: np.ndarray, staves: List[StaffInfo], line_h: int, mod
                 col = cleaned[y_lo:y_hi, x] > 0
                 if not np.any(col):
                     continue
-                # Find run covering yc (within +-line_h)
+                # Find run covering yc (tolerate +-1..2 px wavy drift in camera/handwritten modes)
                 center_rel = yc - y_lo
-                if not col[center_rel]:
+                drift_tol = 2 if mode == "handwritten" else (1 if mode == "camera" else 0)
+                hit_rel = -1
+                if col[center_rel]:
+                    hit_rel = center_rel
+                elif drift_tol > 0:
+                    for off in range(1, drift_tol + 1):
+                        if center_rel - off >= 0 and col[center_rel - off]:
+                            hit_rel = center_rel - off
+                            break
+                        if center_rel + off < len(col) and col[center_rel + off]:
+                            hit_rel = center_rel + off
+                            break
+                if hit_rel < 0:
                     continue
+                center_rel = hit_rel
                 r0 = center_rel
                 while r0 > 0 and col[r0 - 1]:
                     r0 -= 1
@@ -365,8 +378,8 @@ def apply_key_signature(pitch: str, key_sig: str) -> str:
 def _has_augmentation_dot(no_staff: np.ndarray, cx: float, cy: float, sp: float) -> bool:
     """Detect a small circular augmentation dot immediately to the right of a notehead."""
     h, w = no_staff.shape
-    x0 = max(0, int(round(cx + 0.65 * sp)))
-    x1 = min(w, int(round(cx + 1.60 * sp)))
+    x0 = max(0, int(round(cx + 0.72 * sp)))
+    x1 = min(w, int(round(cx + 1.62 * sp)))
     y0 = max(0, int(round(cy - 0.72 * sp)))
     y1 = min(h, int(round(cy + 0.50 * sp)))
     if x1 <= x0 or y1 <= y0:
@@ -385,6 +398,9 @@ def _has_augmentation_dot(no_staff: np.ndarray, cx: float, cy: float, sp: float)
         if aspect < 0.52 or aspect > 1.92:
             continue
         if area < max(4, int(sp * sp * 0.025)):
+            continue
+        fill_ratio = area / max(1.0, float(bw * bh))
+        if fill_ratio < 0.55:
             continue
         return True
     return False
@@ -421,13 +437,61 @@ def _detect_beam_boxes(no_staff: np.ndarray, st: StaffInfo) -> List[Tuple[int, i
     return boxes
 
 
-def _count_intersecting_beams(beam_boxes: List[Tuple[int, int, int, int]], cx: float, cy: float, sp: float) -> int:
-    """Count distinct beam bars connected to a notehead's stem above or below."""
+def _scan_stem(no_staff: np.ndarray, cx: float, cy: float, sp: float, pad_ratio: float = 0.88) -> Tuple[bool, str]:
+    """Detect vertical stem on left (down-stem) or right (up-stem) edge band.
+    Returns (has_stem, stem_dir) where stem_dir is 'up', 'down', or ''."""
+    h, w = no_staff.shape
+    sx_l = max(0, int(round(cx - sp * pad_ratio)))
+    sx_r = min(w, int(round(cx + sp * pad_ratio)))
+    sy_t = max(0, int(round(cy - sp * 3.9)))
+    sy_b = min(h, int(round(cy + sp * 3.9)))
+    if sx_r <= sx_l or sy_b <= sy_t:
+        return False, ""
+    stem_strip = no_staff[sy_t:sy_b, sx_l:sx_r] > 0
+    sw = stem_strip.shape[1]
+    band_w = min(sw, max(4, int(sp * 0.42)))
+    left_cols = range(0, band_w)
+    right_cols = range(max(0, sw - band_w), sw)
+    best_len = 0
+    best_dir = ""
+    cy_rel = int(round(cy)) - sy_t
+    for side, cols in (("left", left_cols), ("right", right_cols)):
+        for cc in cols:
+            col = stem_strip[:, cc]
+            if not np.any(col):
+                continue
+            padded = np.concatenate(([False], col, [False]))
+            d = np.diff(padded.astype(np.int8))
+            starts = np.where(d == 1)[0]
+            ends = np.where(d == -1)[0]
+            for s, e in zip(starts, ends):
+                length = int(e - s)
+                if length > best_len:
+                    best_len = length
+                    mid = 0.5 * (s + e)
+                    best_dir = "up" if mid < cy_rel else ("down" if mid > cy_rel else ("up" if side == "right" else "down"))
+    if best_len >= int(sp * 1.55):
+        return True, best_dir
+    return False, ""
+
+
+def _count_intersecting_beams(
+    beam_boxes: List[Tuple[int, int, int, int]],
+    cx: float,
+    cy: float,
+    sp: float,
+    stem_dir: str = "",
+) -> int:
+    """Count distinct beam bars connected to a notehead's stem on its actual stem side."""
     hits = 0
     for bx0, by0, bx1, by1 in beam_boxes:
         if cx < bx0 - 0.85 * sp or cx > bx1 + 0.85 * sp:
             continue
         bcy = 0.5 * (by0 + by1)
+        if stem_dir == "up" and bcy >= cy:
+            continue
+        if stem_dir == "down" and bcy <= cy:
+            continue
         dy = abs(bcy - cy)
         if 1.15 * sp <= dy <= 4.3 * sp:
             hits += 1
@@ -493,24 +557,7 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
             if any(abs(cx - bx) <= sp * 0.45 for bx in st.barlines_x):
                 continue
 
-            # Check for a nearby vertical stem on the left or right edge band
-            sx_l = max(0, int(round(cx - sp * 0.88)))
-            sx_r = min(w, int(round(cx + sp * 0.88)))
-            sy_t = max(0, int(round(cy - sp * 3.9)))
-            sy_b = min(h, int(round(cy + sp * 3.9)))
-            stem_strip = no_staff[sy_t:sy_b, sx_l:sx_r] > 0
-            sw = stem_strip.shape[1]
-            edge_cols = list(range(0, min(sw, max(4, int(sp * 0.42))))) + list(range(max(0, sw - max(4, int(sp * 0.42))), sw))
-            max_v_run = 0
-            for cc in edge_cols:
-                col = stem_strip[:, cc]
-                if np.any(col):
-                    padded = np.concatenate(([False], col, [False]))
-                    d = np.diff(padded.astype(np.int8))
-                    lens = np.where(d == -1)[0] - np.where(d == 1)[0]
-                    if len(lens):
-                        max_v_run = max(max_v_run, int(np.max(lens)))
-            has_stem = max_v_run >= int(sp * 1.55)
+            has_stem, stem_dir = _scan_stem(no_staff, cx, cy, sp, pad_ratio=0.88)
 
             # Classify filled vs hollow using original un-opened ROI
             lx = max(0, int(round(cx - x_lo - bw * 0.35)))
@@ -520,7 +567,7 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
             center_patch = roi[ty:by, lx:rx]
             center_density = float(np.mean(center_patch > 0)) if center_patch.size else 1.0
             filled = center_density >= 0.48
-            n_beams = _count_intersecting_beams(beam_boxes, cx, cy, sp) if (filled and has_stem) else 0
+            n_beams = _count_intersecting_beams(beam_boxes, cx, cy, sp, stem_dir=stem_dir) if (filled and has_stem) else 0
             beamed = n_beams > 0
             if filled:
                 duration = "16" if n_beams >= 2 else ("8" if n_beams == 1 else "4")
@@ -602,26 +649,9 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
                     continue
                 if any(abs(cx - bx2) <= sp * 0.45 for bx2 in st.barlines_x):
                     continue
-                if any(math.hypot(cx - ex, cy - ey) < sp * 0.65 for ex, ey in existing_pts):
+                if any(math.hypot(cx - ex, cy - ey) < sp * 0.48 for ex, ey in existing_pts):
                     continue
-                # Check for vertical stem attached to either side (scan edge bands)
-                sx_l = max(0, int(round(cx - sp * 0.92)))
-                sx_r = min(w, int(round(cx + sp * 0.92)))
-                sy_t = max(0, int(round(cy - sp * 3.9)))
-                sy_b = min(h, int(round(cy + sp * 3.9)))
-                stem_strip = no_staff[sy_t:sy_b, sx_l:sx_r] > 0
-                sw = stem_strip.shape[1]
-                edge_cols = list(range(0, min(sw, max(4, int(sp * 0.42))))) + list(range(max(0, sw - max(4, int(sp * 0.42))), sw))
-                max_v_run = 0
-                for cc in edge_cols:
-                    col = stem_strip[:, cc]
-                    if np.any(col):
-                        padded = np.concatenate(([False], col, [False]))
-                        d = np.diff(padded.astype(np.int8))
-                        lens = np.where(d == -1)[0] - np.where(d == 1)[0]
-                        if len(lens):
-                            max_v_run = max(max_v_run, int(np.max(lens)))
-                has_stem = max_v_run >= int(sp * 1.55)
+                has_stem, _ = _scan_stem(no_staff, cx, cy, sp, pad_ratio=0.92)
                 duration = "2" if has_stem else "1"
                 dotted = _has_augmentation_dot(no_staff, cx, cy, sp)
                 if dotted:
@@ -872,8 +902,18 @@ def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], tim
                 mid_y = max(1, bh // 2)
                 top_ink = int(np.sum(comp[:mid_y, :]))
                 bot_ink = int(np.sum(comp[mid_y:, :]))
-                # Flats carry significantly more ink in their lower belly than upper stem
-                if bot_ink > top_ink * 1.48 and bw <= sp * 1.05:
+                # Check for a closed interior loop (flat belly in lower half vs sharp central grid)
+                comp_u8 = (comp.astype(np.uint8) * 255)
+                c_cnts, c_hier = cv2.findContours(comp_u8, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+                has_lower_hole = False
+                if c_hier is not None:
+                    for ci_k, c_k in enumerate(c_cnts):
+                        if c_hier[0][ci_k][3] >= 0:
+                            _, hy, _, hh = cv2.boundingRect(c_k)
+                            if (hy + 0.5 * hh) >= bh * 0.62 and cv2.contourArea(c_k) >= 3.0:
+                                has_lower_hole = True
+                                break
+                if ((has_lower_hole and bot_ink > top_ink * 1.25) or bot_ink > top_ink * 1.48) and bw <= sp * 1.05:
                     flats += 1
                 else:
                     sharps += 1
@@ -1430,6 +1470,8 @@ def run_omr(
     low_conf = sum(1 for n in notes if n.confidence < 0.65)
     if low_conf > 0:
         warnings.append(f"{low_conf}/{len(notes)} detected noteheads have confidence < 0.65 — review highlighted overlay.")
+    if staves and time_sig_x is None:
+        warnings.append("Time signature not detected in preamble; defaulted to 4/4 — verify meter.")
     if mode == "handwritten":
         warnings.append("Handwritten mode uses classical CV heuristics in v1; verify all pitches, accidentals, beams, and rhythms.")
 

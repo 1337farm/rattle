@@ -72,7 +72,8 @@ for (const c of mf.cases) {
   const ur = fs.readFileSync(path.join(webDir, 'dual_suite', c.files.urtext), 'utf8');
   const ly = fs.readFileSync(path.join(webDir, 'dual_suite', c.files.lilypond), 'utf8');
   const res = UrtextIO.importLilyPondDetailed(ly);
-  const expEvents = c.note_count;
+  const hasMrep = res.dsl.includes('@mrep r:1');
+  const expEvents = (c.id === 'd08_percent_mrep' && hasMrep) ? c.expected_urtext_note_hits : c.note_count;
   const ok = (res.eventCount === expEvents && res.measureCount === c.measures && res.staves === c.staves);
   if (ok) dsOk++;
   else dsFails.push({ id: c.id, expEvents, gotEvents: res.eventCount, expM: c.measures, gotM: res.measureCount, expS: c.staves, gotS: res.staves });
@@ -121,7 +122,10 @@ const regChecks = {
   key_major_sharp: UrtextIO.importLilyPondDetailed("\\score { { \\key fis \\major fis'4 } }").dsl.includes('key: F#'),
   clef_alto: UrtextIO.importLilyPondDetailed("\\score { { \\clef alto c'4 } }").dsl.includes('clef: alto'),
   clef_tenor: UrtextIO.importLilyPondDetailed("\\score { { \\clef tenor c'4 } }").dsl.includes('clef: tenor'),
-  repeat_percent: UrtextIO.importLilyPondDetailed("\\score { { \\repeat percent 2 { c'4 d'4 } } }").noteCount === 4,
+  repeat_percent: (() => {
+    const r = UrtextIO.importLilyPondDetailed("\\score { { \\repeat percent 2 { c'4 d'4 } } }");
+    return r.noteCount === 2 && r.dsl.includes('@mrep r:1');
+  })(),
   repeat_unfold: UrtextIO.importLilyPondDetailed("\\score { { \\repeat unfold 3 { e'8 f'8 } } }").noteCount === 6,
   var_and_chordmode: (() => {
     const r = UrtextIO.importLilyPondDetailed("ch = \\chordmode { c1 d1:m7 }\n\\score { \\new Staff { \\ch } }");
@@ -172,7 +176,7 @@ console.log(JSON.stringify({
     ok = (
         data["ds_ok"] == data["ds_total"]
         and data["ds_header_diffs"] == 0
-        and data["ds_exact_pitch_dur"] >= 65
+        and data["ds_exact_pitch_dur"] >= 66
         and data["verb_ok"] == data["verb_total"]
         and data["verb_err"] == 0
         and data["verb_with_notes"] >= int(data["verb_total"] * 0.90)

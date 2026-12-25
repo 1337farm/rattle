@@ -1281,9 +1281,14 @@
               const end = _lyMatchBrace(body, i);
               if (end > i && repExpansions < 64) {
                 const inner = body.slice(i + 1, end);
-                const copies = (repKind === 'percent' || repKind === 'unfold') ? repN : 1;
                 let expanded = '';
-                for (let c = 0; c < copies; c++) expanded += (c > 0 ? ' | ' : '') + inner;
+                if (repKind === 'percent' && !inner.includes('|')) {
+                  expanded = inner;
+                  for (let c = 1; c < repN; c++) expanded += ' | \\urtextMrep ';
+                } else {
+                  const copies = (repKind === 'percent' || repKind === 'unfold') ? repN : 1;
+                  for (let c = 0; c < copies; c++) expanded += (c > 0 ? ' | ' : '') + inner;
+                }
                 body = expanded + ' ' + body.slice(end + 1);
                 n = body.length;
                 i = 0;
@@ -1292,6 +1297,9 @@
               }
             }
           }
+        } else if (cmd === 'urtextMrep') {
+          bars[bars.length - 1].push('@mrep');
+          bars[bars.length - 1].push('r:1');
         } else if (cmd === 'bar' || cmd === 'mark' || cmd === 'ottava' || cmd === 'tag' || cmd === 'version') {
           const am = /^\s*(?:"[^"]*"|#\S+|\\[a-zA-Z]+)/.exec(body.slice(i));
           if (am) i += am[0].length;

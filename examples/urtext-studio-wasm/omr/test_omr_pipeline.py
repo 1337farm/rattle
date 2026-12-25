@@ -213,6 +213,45 @@ def main() -> int:
         failed += 1
         print(f"  [FAIL] audit_dsl_alignment_meters_keys: v2={_v2_part[:2]}")
 
+    # 8. _scan_stem direction & beam-side filtering + dot fill ratio + wave-tolerant remove_staves
+    import numpy as _np
+    _img_up = _np.zeros((100, 100), dtype=_np.uint8)
+    _img_up[25:60, 56:58] = 255  # stem going up on right of (50, 60)
+    _has_u, _dir_u = _op._scan_stem(_img_up, 50.0, 60.0, 10.0)
+    _img_dn = _np.zeros((100, 100), dtype=_np.uint8)
+    _img_dn[40:75, 43:45] = 255  # stem going down on left of (50, 40)
+    _has_d, _dir_d = _op._scan_stem(_img_dn, 50.0, 40.0, 10.0)
+    _img_none = _np.zeros((100, 100), dtype=_np.uint8)
+    _has_n, _dir_n = _op._scan_stem(_img_none, 50.0, 50.0, 10.0)
+    _beams = [(40, 20, 80, 24)]  # above cy=60
+    _b_up = _op._count_intersecting_beams(_beams, 50.0, 60.0, 10.0, stem_dir="up")
+    _b_dn = _op._count_intersecting_beams(_beams, 50.0, 60.0, 10.0, stem_dir="down")
+    _dot_img = _np.zeros((60, 80), dtype=_np.uint8)
+    _dot_img[26:30, 50:54] = 255  # solid 4x4 dot to the right of (40, 30)
+    _dot_ok = _op._has_augmentation_dot(_dot_img, 40.0, 30.0, 10.0)
+    _hollow_img = _np.zeros((60, 80), dtype=_np.uint8)
+    _hollow_img[24:31, 49:56] = 255
+    _hollow_img[25:30, 50:55] = 0  # hollow 7x7 ring (fill=0.49 < 0.55)
+    _hollow_rej = not _op._has_augmentation_dot(_hollow_img, 40.0, 30.0, 10.0)
+    _wave = _np.zeros((40, 100), dtype=_np.uint8)
+    _wave[12, 10:90] = 255  # line drifted +2px below yc=10
+    _wst = _op.StaffInfo(index=0, y_lines=[10, 20, 30, 40, 50], staff_space=10.0, x_start=10, x_end=89, barlines_x=[])
+    _wclean = _op.remove_staves(_wave, [_wst], 1, "handwritten")
+    _wave_ok = int(_np.sum(_wclean[12, 10:90] > 0)) == 0
+    _deep_ok = (
+        _has_u and _dir_u == "up"
+        and _has_d and _dir_d == "down"
+        and (not _has_n and _dir_n == "")
+        and _b_up == 1 and _b_dn == 0
+        and _dot_ok and _hollow_rej and _wave_ok
+    )
+    if _deep_ok:
+        passed += 1
+        print(f"  [PASS] deep_stem_beam_dot_wave_checks: up={(_has_u,_dir_u)} dn={(_has_d,_dir_d)} beam_up={_b_up} beam_dn={_b_dn} dot={_dot_ok} hollow_rej={_hollow_rej} wave={_wave_ok}")
+    else:
+        failed += 1
+        print(f"  [FAIL] deep_stem_beam_dot_wave_checks: up={(_has_u,_dir_u)} dn={(_has_d,_dir_d)} beam_up={_b_up} beam_dn={_b_dn} dot={_dot_ok} hollow_rej={_hollow_rej} wave={_wave_ok}")
+
     print(f"=== OMR v7 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 
