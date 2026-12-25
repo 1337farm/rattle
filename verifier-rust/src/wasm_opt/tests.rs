@@ -5051,3 +5051,33 @@ fn hrtb<F: for<'a> Fn(&'a str)>(_f: F) {
     assert!(!rep.diagnostics.iter().any(|d| d.code == "RUST_ALLOC_IN_LOOP" && d.target.ends_with("defaults.rs")));
     assert_eq!(rep.summary.rust_alloc_in_loops, 1);
 }
+
+#[test]
+fn test_build_op_exempts_select_daemon_loop_from_await_in_loop() {
+    let daemon_src = r#"
+async fn run_daemon(mut rx: tokio::sync::watch::Receiver<bool>) {
+    loop {
+        if *rx.borrow() { break; }
+        tick().await;
+        tokio::select! {
+            _ = tokio::time::sleep(std::time::Duration::from_secs(1)) => {}
+            _ = rx.changed() => { break; }
+        }
+    }
+}
+"#;
+    let mut rep = BuildOpReport::default();
+    analyze_rust_build_op(daemon_src, "daemon.rs", &mut rep);
+    assert_eq!(rep.summary.rust_await_in_loops, 0, "select! daemon loop must not warn");
+
+    let serial_src = r#"
+async fn process_items(items: Vec<u32>) {
+    for x in items {
+        work(x).await;
+    }
+}
+"#;
+    let mut rep2 = BuildOpReport::default();
+    analyze_rust_build_op(serial_src, "serial.rs", &mut rep2);
+    assert_eq!(rep2.summary.rust_await_in_loops, 1, "for-loop .await must still warn");
+}

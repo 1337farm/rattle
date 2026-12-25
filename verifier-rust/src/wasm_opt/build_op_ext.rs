@@ -1105,7 +1105,10 @@ fn analyze_brace_lang(
                         }
                         if p >= alloc_scan_end {
                             alloc_in_loops += count_hot_rust_allocs(lbody);
-                            if lbody.contains(".await") {
+                            // Event-driven `loop { ... select! ... }` daemons multiplex wakes
+                            // rather than serializing independent batchable futures.
+                            let is_select_daemon = lbody.contains("select!");
+                            if lbody.contains(".await") && !is_select_daemon {
                                 await_in_loops += 1;
                             }
                             alloc_scan_end = close;
