@@ -22,6 +22,7 @@ import argparse
 import json
 import math
 import os
+import re
 import sys
 from dataclasses import dataclass, asdict
 from typing import List, Optional, Tuple
@@ -750,7 +751,7 @@ def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo) -> str:
 
 
 
-_OMR_VERSION = "v6"
+_OMR_VERSION = "v7"
 _VALID_METERS = {"2/4", "3/4", "4/4", "5/4", "7/4", "2/2", "3/2", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8"}
 
 
@@ -976,23 +977,308 @@ def group_systems(no_staff: np.ndarray, staves: List[StaffInfo]) -> List[List[in
     return systems
 
 
-def ocr_title_header(gray: np.ndarray, staves: List[StaffInfo]) -> str:
-    """Optionally read the score title above the first staff via Tesseract."""
+_VALID_DYNAMICS = {"ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"}
+
+
+def _clean_ocr_text(raw: str, max_len: int = 100) -> str:
+    txt = re.sub(r"\s+", " ", (raw or "").strip())
+    txt = txt.strip(" |[]{}_~")
+    return txt[:max_len]
+
+
+def ocr_header_metadata(gray: np.ndarray, staves: List[StaffInfo]) -> dict:
+    """
+    Read header metadata above Staff 0 via Tesseract layout boxes:
+      - title (top centered line)
+      - subtitle (second centered line)
+      - composer (right-aligned line)
+      - part_header (left-aligned label on single-part exports)
+    """
+    meta = {
+        "title": "Scanned Score (OMR Draft)",
+        "subtitle": "",
+        "composer": "",
+        "part_header": "",
+    }
     if pytesseract is None or not staves:
-        return "Scanned Score (OMR Draft)"
-    y_end = max(1, int(round(staves[0].y_lines[0] - staves[0].staff_space * 2.5)))
+        return meta
+    h, w = gray.shape
+    sp = staves[0].staff_space
+    y_end = max(1, int(round(staves[0].y_lines[0] - sp * 3.8)))
     if y_end < 30:
-        return "Scanned Score (OMR Draft)"
+        return meta
     header = gray[:y_end, :]
     try:
-        raw = pytesseract.image_to_string(header, config="--psm 6")
-        for ln in raw.splitlines():
-            clean = ln.strip()
-            if len(clean) >= 3 and any(ch.isalpha() for ch in clean):
-                return clean[:80]
+        data = pytesseract.image_to_data(header, config="--psm 6", output_type=pytesseract.Output.DICT)
+    except Exception:
+        return meta
+
+    line_words: dict[tuple, List[tuple]] = {}
+    for i, txt in enumerate(data.get("text", [])):
+        t = (txt or "").strip()
+        try:
+            conf = int(data["conf"][i])
+        except Exception:
+            conf = -1
+        if not t or conf < 25:
+            continue
+        key = (data["block_num"][i], data["par_num"][i], data["line_num"][i])
+        x = int(data["left"][i])
+        y = int(data["top"][i])
+        bw = int(data["width"][i])
+        bh = int(data["height"][i])
+        line_words.setdefault(key, []).append((x, y, x + bw, y + bh, t))
+
+    segments: List[tuple] = []
+    gap_thresh = w * 0.10
+    for words in line_words.values():
+        words.sort(key=lambda item: item[0])
+        cur = [words[0]]
+        for item in words[1:]:
+            if item[0] - cur[-1][2] > gap_thresh:
+                segments.append(cur)
+                cur = [item]
+            else:
+                cur.append(item)
+        segments.append(cur)
+
+    parsed_segs = []
+    for seg in segments:
+        x0 = min(s[0] for s in seg)
+        y0 = min(s[1] for s in seg)
+        x1 = max(s[2] for s in seg)
+        y1 = max(s[3] for s in seg)
+        text = _clean_ocr_text(" ".join(s[4] for s in seg))
+        if len(text) < 2 or not any(ch.isalpha() for ch in text):
+            continue
+        cx = 0.5 * (x0 + x1) / max(1.0, float(w))
+        cy = 0.5 * (y0 + y1)
+        bh = y1 - y0
+        parsed_segs.append((cy, cx, bh, x0, x1, text))
+
+    parsed_segs.sort(key=lambda s: s[0])
+    centered = [s for s in parsed_segs if 0.30 <= s[1] <= 0.70]
+    right_aligned = [s for s in parsed_segs if s[1] > 0.70]
+    left_aligned = [s for s in parsed_segs if s[1] < 0.30]
+
+    if centered:
+        title_seg = centered[0]
+        if len(title_seg[5]) >= 3:
+            meta["title"] = title_seg[5][:80]
+        if len(centered) >= 2 and len(centered[1][5]) >= 3:
+            meta["subtitle"] = centered[1][5][:100]
+    elif parsed_segs:
+        meta["title"] = parsed_segs[0][5][:80]
+
+    if right_aligned:
+        comp = right_aligned[0][5]
+        if len(comp) >= 3 and sum(ch.isalpha() for ch in comp) >= 3:
+            meta["composer"] = comp[:80]
+
+    if left_aligned:
+        top_left = left_aligned[0]
+        if top_left[0] < y_end * 0.92 and sum(ch.isalpha() for ch in top_left[5]) >= 3:
+            meta["part_header"] = top_left[5][:40]
+
+    return meta
+
+
+def ocr_title_header(gray: np.ndarray, staves: List[StaffInfo]) -> str:
+    """Optionally read the score title above the first staff via Tesseract."""
+    return ocr_header_metadata(gray, staves)["title"]
+
+
+def ocr_tempo_marking(
+    gray: np.ndarray,
+    bin_inv: np.ndarray,
+    no_staff: np.ndarray,
+    staves: List[StaffInfo],
+) -> Tuple[str, Optional[int]]:
+    """
+    Detect tempo marking text (e.g. 'Allegretto') and BPM (e.g. 108) just above Staff 0.
+    """
+    if pytesseract is None or not staves:
+        return "", None
+    st0 = staves[0]
+    sp = st0.staff_space
+    h, w = gray.shape
+    opening_x = _find_staff_opening_x(no_staff, st0)
+
+    ty0 = max(0, int(round(st0.y_lines[0] - sp * 5.8)))
+    ty1 = max(ty0 + 1, int(round(st0.y_lines[0] - sp * 1.4)))
+    tx0 = max(0, int(opening_x))
+    tx1 = min(w, int(round(opening_x + sp * 28)))
+    if ty1 <= ty0 + 6 or tx1 <= tx0 + 20:
+        return "", None
+
+    band_inv = bin_inv[ty0:ty1, tx0:tx1]
+    row_sum = np.sum(band_inv > 0, axis=1)
+    rows = np.where(row_sum > 3)[0]
+    if len(rows) == 0:
+        return "", None
+
+    gaps = np.where(np.diff(rows) >= 3)[0]
+    if len(gaps) > 0:
+        runs = []
+        prev = 0
+        for g in gaps:
+            r0, r1 = int(rows[prev]), int(rows[g]) + 1
+            runs.append((int(np.sum(band_inv[r0:r1, :] > 0)), r0, r1))
+            prev = g + 1
+        r0, r1 = int(rows[prev]), int(rows[-1]) + 1
+        runs.append((int(np.sum(band_inv[r0:r1, :] > 0)), r0, r1))
+        _, ry0, ry1 = max(runs)
+    else:
+        ry0, ry1 = int(rows[0]), int(rows[-1]) + 1
+
+    if ry1 - ry0 < 6:
+        return "", None
+    sub_inv = band_inv[ry0:ry1, :]
+    xs = np.where(np.sum(sub_inv > 0, axis=0) > 0)[0]
+    if len(xs) < 12:
+        return "", None
+    cx0, cx1 = int(xs[0]), int(xs[-1]) + 1
+    tight = gray[ty0 + ry0 : ty0 + ry1, tx0 + cx0 : tx0 + cx1]
+    if tight.size == 0 or tight.shape[1] < 20:
+        return "", None
+
+    tempo_text = ""
+    bpm: Optional[int] = None
+    try:
+        lh = tight[:, : max(10, int(tight.shape[1] * 0.65))]
+        lh_up = cv2.resize(lh, (0, 0), fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+        lh_pad = cv2.copyMakeBorder(lh_up, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255)
+        raw_word = pytesseract.image_to_string(
+            lh_pad,
+            config="--psm 7 -c tessedit_char_whitelist=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz ",
+        )
+        word = _clean_ocr_text(raw_word, max_len=40)
+        if len(word) >= 4 and word[0].isupper():
+            m_word = re.match(r"^([A-Za-z]{4,})", word)
+            if m_word:
+                tempo_text = m_word.group(1)
+
+        rh = tight[:, int(tight.shape[1] * 0.55) :]
+        if rh.shape[1] >= 10:
+            rh_up = cv2.resize(rh, (0, 0), fx=4, fy=4, interpolation=cv2.INTER_CUBIC)
+            rh_pad = cv2.copyMakeBorder(rh_up, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255)
+            raw_bpm = pytesseract.image_to_string(
+                rh_pad,
+                config="--psm 7 -c tessedit_char_whitelist=0123456789=)",
+            ).strip()
+            m_bpm = re.search(r"=\s*(\d{2,3})\b", raw_bpm) or re.search(r"\b(\d{2,3})\b", raw_bpm)
+            if m_bpm:
+                val = int(m_bpm.group(1))
+                if 30 <= val <= 300:
+                    bpm = val
     except Exception:
         pass
-    return "Scanned Score (OMR Draft)"
+    return tempo_text, bpm
+
+
+def ocr_part_labels(
+    gray: np.ndarray,
+    bin_inv: np.ndarray,
+    no_staff: np.ndarray,
+    staves: List[StaffInfo],
+    systems: List[List[int]],
+) -> List[str]:
+    """Read left-margin instrument/part labels for multi-staff scores (System 0)."""
+    if pytesseract is None or not staves or not systems or len(systems[0]) <= 1:
+        return []
+    h, w = gray.shape
+    labels: List[str] = []
+    for idx in systems[0]:
+        st = staves[idx]
+        sp = st.staff_space
+        ox = _find_staff_opening_x(no_staff, st)
+        px0 = max(0, ox - int(round(sp * 11.0)))
+        px1 = max(px0, ox - int(round(sp * 1.4)))
+        py0 = max(0, int(round(st.y_lines[0] - sp * 0.5)))
+        py1 = min(h, int(round(st.y_lines[-1] + sp * 0.5)))
+        if px1 <= px0 + 8 or py1 <= py0 + 8:
+            labels.append("")
+            continue
+        dark_px = int(np.sum(bin_inv[py0:py1, px0:px1] > 0))
+        if dark_px < max(18, int(sp * 1.5)):
+            labels.append("")
+            continue
+        crop = gray[py0:py1, px0:px1]
+        up = cv2.resize(crop, (0, 0), fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+        pad = cv2.copyMakeBorder(up, 16, 16, 16, 16, cv2.BORDER_CONSTANT, value=255)
+        try:
+            raw = pytesseract.image_to_string(pad, config="--psm 7")
+            txt = _clean_ocr_text(raw, max_len=36)
+            labels.append(txt if sum(ch.isalpha() for ch in txt) >= 2 else "")
+        except Exception:
+            labels.append("")
+    return labels if any(labels) else []
+
+
+def ocr_dynamics(
+    gray: np.ndarray,
+    bin_inv: np.ndarray,
+    no_staff: np.ndarray,
+    staves: List[StaffInfo],
+) -> List[dict]:
+    """Detect engraved dynamic markings (p, pp, mp, mf, f, ff, etc.) below each staff."""
+    if pytesseract is None or not staves:
+        return []
+    h, w = gray.shape
+    results: List[dict] = []
+    for st in staves:
+        sp = st.staff_space
+        ox = _find_staff_opening_x(no_staff, st)
+        dy0 = min(h - 1, int(round(st.y_lines[-1] + sp * 0.8)))
+        dy1 = min(h, int(round(st.y_lines[-1] + sp * 3.8)))
+        dx0 = max(0, ox)
+        dx1 = min(w, st.x_end)
+        if dy1 <= dy0 + 6 or dx1 <= dx0 + 10:
+            continue
+        dband = bin_inv[dy0:dy1, dx0:dx1]
+        xs = np.where(np.sum(dband > 0, axis=0) > 0)[0]
+        if len(xs) == 0:
+            continue
+        splits = np.where(np.diff(xs) > int(sp * 1.2))[0]
+        for g in np.split(xs, splits + 1):
+            if len(g) < 3:
+                continue
+            gx0, gx1 = int(g[0]), int(g[-1]) + 1
+            bw = gx1 - gx0
+            if not (sp * 0.45 <= bw <= sp * 3.8):
+                continue
+            col_patch = dband[:, gx0:gx1]
+            ys = np.where(np.sum(col_patch > 0, axis=1) > 0)[0]
+            if len(ys) == 0:
+                continue
+            y_lo, y_hi = int(ys[0]), int(ys[-1]) + 1
+            bh = y_hi - y_lo
+            if not (sp * 0.85 <= bh <= sp * 3.3):
+                continue
+            if int(np.sum(col_patch[y_lo:y_hi, :] > 0)) < max(12, int(sp * 1.4)):
+                continue
+            crop = gray[max(0, dy0 + y_lo - 2) : min(h, dy0 + y_hi + 2), max(0, dx0 + gx0 - 2) : min(w, dx0 + gx1 + 2)]
+            if crop.size == 0:
+                continue
+            up = cv2.resize(crop, (0, 0), fx=4, fy=4, interpolation=cv2.INTER_CUBIC)
+            pad = cv2.copyMakeBorder(up, 24, 24, 24, 24, cv2.BORDER_CONSTANT, value=255)
+            try:
+                mark = pytesseract.image_to_string(
+                    pad,
+                    config="--psm 7 -c tessedit_char_whitelist=pmf",
+                ).strip().lower()
+            except Exception:
+                continue
+            if mark in _VALID_DYNAMICS:
+                cx = dx0 + int(round(0.5 * (gx0 + gx1)))
+                m_idx = sum(1 for bx in st.barlines_x if bx < cx)
+                results.append({
+                    "staff_index": st.index,
+                    "measure_index": m_idx,
+                    "x": cx,
+                    "mark": mark,
+                })
+    return results
 
 
 def emit_dsl(
@@ -1005,6 +1291,10 @@ def emit_dsl(
     time_sig: str = "4/4",
     systems: Optional[List[List[int]]] = None,
     per_staff_clefs: Optional[List[str]] = None,
+    subtitle: str = "",
+    composer: str = "",
+    tempo_bpm: Optional[int] = None,
+    part_labels: Optional[List[str]] = None,
 ) -> str:
     """Emit loadable Urtext Studio DSL (single-voice or multi-voice systems) with barlines."""
     eff_systems = systems if systems else [[s.index] for s in staves]
@@ -1015,8 +1305,8 @@ def emit_dsl(
 
     lines = [
         f"title: {title}",
-        f"subtitle: OMR {_OMR_VERSION} Draft ({mode} mode — verify pitches, accidentals, beams & rhythms)",
-        "composer: Unknown (Scanned)",
+        f"subtitle: {subtitle if subtitle else f'OMR {_OMR_VERSION} Draft ({mode} mode — verify pitches, accidentals, beams & rhythms)'}",
+        f"composer: {composer if composer else 'Unknown (Scanned)'}",
     ]
     if n_voices > 1:
         v_clefs = []
@@ -1025,11 +1315,17 @@ def emit_dsl(
             c = per_staff_clefs[first_idx] if (per_staff_clefs and first_idx < len(per_staff_clefs)) else clef
             v_clefs.append(c)
         lines.append(f"voices: {n_voices}")
+        if part_labels and len(part_labels) == n_voices and any(part_labels):
+            lines.append(f"parts: {', '.join(p or f'Voice {i + 1}' for i, p in enumerate(part_labels))}")
         lines.append(f"clefs: {', '.join(v_clefs)}")
     else:
+        if part_labels and part_labels[0]:
+            lines.append(f"parts: {part_labels[0]}")
         lines.append(f"clef: {clef}")
     lines.append(f"time: {time_sig or '4/4'}")
     lines.append(f"key: {key_sig or 'C'}")
+    if tempo_bpm is not None:
+        lines.append(f"tempo: {tempo_bpm}")
 
     for vi in range(n_voices):
         lines.append("")
@@ -1108,11 +1404,21 @@ def run_omr(
     rests = detect_quarter_rests(no_staff, staves, notes, mode, time_sig_x=time_sig_x)
     notes.extend(rests)
     notes.sort(key=lambda n: (n.staff_index, n.x, n.y))
-    title = ocr_title_header(gray_proc, staves)
+    hdr_meta = ocr_header_metadata(gray_proc, staves)
+    title = hdr_meta["title"]
+    tempo_text, tempo_bpm = ocr_tempo_marking(gray_proc, bin_inv, no_staff, staves)
+    part_labels = ocr_part_labels(gray_proc, bin_inv, no_staff, staves, systems)
+    if not part_labels and hdr_meta["part_header"]:
+        part_labels = [hdr_meta["part_header"]]
+    dynamics = ocr_dynamics(gray_proc, bin_inv, no_staff, staves)
     dsl = emit_dsl(
         title, eff_clef, staves, notes, mode,
         key_sig=eff_key, time_sig=time_sig,
         systems=systems, per_staff_clefs=per_staff_clefs,
+        subtitle=hdr_meta["subtitle"],
+        composer=hdr_meta["composer"],
+        tempo_bpm=tempo_bpm,
+        part_labels=part_labels,
     )
 
     if overlay_path:
@@ -1136,6 +1442,12 @@ def run_omr(
         "key_sig": eff_key,
         "time_sig": time_sig,
         "title": title,
+        "subtitle": hdr_meta["subtitle"],
+        "composer": hdr_meta["composer"],
+        "tempo_text": tempo_text,
+        "tempo_bpm": tempo_bpm,
+        "part_labels": part_labels,
+        "dynamics": dynamics,
         "image_size": [int(gray.shape[1]), int(gray.shape[0])],
         "skew_angle_deg": skew_deg,
         "staff_line_thickness_px": line_h,

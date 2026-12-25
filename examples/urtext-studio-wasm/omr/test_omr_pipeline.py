@@ -128,6 +128,14 @@ def main() -> int:
                 and r_auto["systems"] == [[0], [1], [2], [3]],
                 f"clef={r_auto['clef']} key={r_auto['key_sig']} time={r_auto['time_sig']} systems={r_auto['systems']}",
             )
+            check(
+                "v7_single_part_text_ocr",
+                r_auto["composer"] == "Traditional English"
+                and r_auto["tempo_text"] == "Allegretto"
+                and r_auto["tempo_bpm"] == 108
+                and any(d["mark"] == "p" for d in r_auto["dynamics"]),
+                f"composer={r_auto['composer']!r} tempo={r_auto['tempo_text']!r}/{r_auto['tempo_bpm']} dyn={r_auto['dynamics']}",
+            )
 
         r_cam = run_omr(cam, mode="camera", clef="bass")
         check(
@@ -164,6 +172,18 @@ def main() -> int:
                     and "V4:" in r_full["dsl"],
                     f"staves={r_full['stave_count']} notes={r_full['note_count']} key={r_full['key_sig']} time={r_full['time_sig']} systems={r_full['systems']}",
                 )
+                check(
+                    "v7_full_score_text_ocr_metadata",
+                    r_full["composer"] == "Traditional English"
+                    and r_full["tempo_text"] == "Allegretto"
+                    and r_full["tempo_bpm"] == 108
+                    and r_full["part_labels"] == ["Violin I", "Violin II", "Violin III", "Viola"]
+                    and "parts: Violin I, Violin II, Violin III, Viola" in r_full["dsl"]
+                    and "tempo: 108" in r_full["dsl"]
+                    and any(d["mark"] == "mf" for d in r_full["dynamics"])
+                    and any(d["mark"] == "p" for d in r_full["dynamics"]),
+                    f"composer={r_full['composer']!r} tempo={r_full['tempo_text']!r}/{r_full['tempo_bpm']} parts={r_full['part_labels']} dyn_count={len(r_full['dynamics'])}",
+                )
 
     # 7. Audit regression checks: multi-voice empty measure alignment, odd/multi-digit meters, 7-accidental keys
     import omr_pipeline as _op
@@ -193,7 +213,7 @@ def main() -> int:
         failed += 1
         print(f"  [FAIL] audit_dsl_alignment_meters_keys: v2={_v2_part[:2]}")
 
-    print(f"=== OMR v6 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
+    print(f"=== OMR v7 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 
 

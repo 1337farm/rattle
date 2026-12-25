@@ -1,4 +1,4 @@
-# Urtext Studio Optical Music Recognition (OMR) v6
+# Urtext Studio Optical Music Recognition (OMR) v7
 
 Command-line pipeline converting sheet music images (PDF rasterizations, scans, smartphone camera photos, and handwritten drafts) into editable **Urtext Studio DSL**, structured JSON reports, and color-coded visual QA overlays.
 
@@ -36,6 +36,7 @@ python3 omr_pipeline.py input.png \
 - **v4:** Automatic clef detection (`--clef auto`: treble/bass/alto with opening-barline skip) and flat (`b`) vs sharp (`#`) key-signature discrimination.
 - **v5:** Multi-staff system grouping (`>= 82%` continuous vertical gap coverage), per-staff clef pitch mapping, and multi-voice DSL emission (`voices: N`, `clefs: ...`, `V1:`..`VN:`).
 - **v6:** Shared `_find_staff_opening_x` preamble lookup across clef, key-signature, and time-signature detection so bracketed multi-staff full scores with left-margin instrument labels auto-detect `key` and `time`, plus 3× `INTER_CUBIC` upscaling for small time-signature digits.
+- **v7:** Multi-zone header OCR (`title`, `subtitle`, `composer`, `part_header` with horizontal gap splitting), tempo marking + BPM OCR (`Allegretto`, `tempo: 108`), left-margin multi-staff part label OCR (`parts: Violin I, Violin II, Violin III, Viola`), and italic dynamic marking OCR (`p`, `pp`, `mp`, `mf`, `f`, `ff`).
 - **Planned next phases:** Natural/courtesy accidental tracking inside measures, flag/tuplet/tie/slur recognition, and a quantized neural-OMR model (ONNX/WASM) for dense engraved scores and cursive handwritten notation.
 
 ## Regression Test
