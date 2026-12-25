@@ -27,8 +27,11 @@ export const ARENA_CANARY_SENTINEL = 0xdeadbeef >>> 0;
 export const ARENA_GROW_TAIL_PAD = 4096;
 
 export function alignUp(offset, align = ARENA_SIMD_ALIGN) {
+  if (!Number.isSafeInteger(offset) || offset < 0) {
+    throw new RangeError(`Arena offset must be a non-negative safe integer, got ${offset}`);
+  }
   const a = align < ARENA_SIMD_ALIGN ? ARENA_SIMD_ALIGN : align;
-  if ((a & (a - 1)) !== 0) {
+  if (!Number.isSafeInteger(a) || (a & (a - 1)) !== 0) {
     throw new RangeError(`Arena alignment must be a power of two, got ${a}`);
   }
   const rem = offset % a;
@@ -47,7 +50,10 @@ export function align16(offset) {
  * @param {number} rawArenaBase
  */
 export function createLinearArenaPacker(memory, rawArenaBase) {
-  const arenaBase = align16(rawArenaBase >>> 0);
+  if (!Number.isSafeInteger(rawArenaBase) || rawArenaBase < 0) {
+    throw new RangeError(`Arena base must be a non-negative safe integer, got ${rawArenaBase}`);
+  }
+  const arenaBase = align16(rawArenaBase);
   let persistentCursor = arenaBase;
   let canaryBase = arenaBase;
   let transientBase = align16(canaryBase + ARENA_CANARY_BYTES);
@@ -97,7 +103,10 @@ export function createLinearArenaPacker(memory, rawArenaBase) {
       if (frameActive) {
         throw new Error("Cannot allocate persistent memory while a transient frame is active");
       }
-      const len = bytes >>> 0;
+      if (!Number.isSafeInteger(bytes) || bytes < 0) {
+        throw new RangeError(`Persistent allocation size must be a non-negative safe integer, got ${bytes}`);
+      }
+      const len = bytes;
       const ptr = alignUp(persistentCursor, align);
       persistentCursor = ptr + len;
       canaryBase = align16(persistentCursor);
@@ -150,7 +159,10 @@ export function createLinearArenaPacker(memory, rawArenaBase) {
           if (committed) {
             throw new Error("Cannot allocate after commitCapacity(); declare all frame buffers before committing");
           }
-          const len = bytes >>> 0;
+          if (!Number.isSafeInteger(bytes) || bytes < 0) {
+            throw new RangeError(`Transient allocation size must be a non-negative safe integer, got ${bytes}`);
+          }
+          const len = bytes;
           const ptr = alignUp(transientCursor, align);
           transientCursor = ptr + len;
           if (transientHighWater < transientCursor) {

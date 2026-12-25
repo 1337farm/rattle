@@ -510,5 +510,20 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
         self.assertNotIn("while x > PI", s0_rs, "fast_sin_f32 must use O(1) reduction, not unbounded while")
         self.assertIn("align_of::<f32>()", lib_rs)
 
+    def test_11_layer_b_runtime_invariants(self) -> None:
+        """Verify Section 9 Layer B runtime AnTT proofs match dom_runtime.mjs, frame_governor.mjs & arena_packer.mjs."""
+        omr_mem = (REPO_ROOT / "examples/specs/src/OmrMemory.antt").read_text(encoding="utf-8")
+        for sym in ("dom_ring_entry_alignment_safe", "governor_ladder_strictly_increasing"):
+            self.assertIn(f"pub {sym} :", omr_mem)
+        rt_dir = REPO_ROOT / "plugins/wasm-backend/runtime"
+        ap = (rt_dir / "arena_packer.mjs").read_text(encoding="utf-8")
+        fg = (rt_dir / "frame_governor.mjs").read_text(encoding="utf-8")
+        dr = (rt_dir / "dom_runtime.mjs").read_text(encoding="utf-8")
+        self.assertIn("Number.isSafeInteger(bytes)", ap)
+        self.assertIn("Number.isFinite(workMs)", fg)
+        self.assertIn("Number.isSafeInteger(ctrlOffset)", dr)
+        self.assertIn("domRingEntryBytes: 16", dr)
+        self.assertIn("[60, 90, 120]", fg)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

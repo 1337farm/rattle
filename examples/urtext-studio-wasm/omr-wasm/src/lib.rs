@@ -1375,4 +1375,54 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn anticheat_stage0_dihedral_bleed_and_lanczos_invariants() {
+        // 1. Dihedral modes 0=id, 1=rot180, 2=flip_h, 3=flip_v are all involutions; mode >= 4 returns -2
+        let w = 8usize;
+        let h = 8usize;
+        let orig: Vec<u8> = (0..(w * h)).map(|i| ((i * 19 + 7) & 0xFF) as u8).collect();
+        let mut a = orig.clone();
+        let mut b = vec![0u8; w * h];
+        for &mode in &[0u32, 1u32, 2u32, 3u32] {
+            assert_eq!(stage0::permute_dihedral_u8(&orig, &mut a, w, h, mode), 0);
+            assert_eq!(stage0::permute_dihedral_u8(&a, &mut b, w, h, mode), 0);
+            assert_eq!(b, orig, "dihedral mode {} must be an involution", mode);
+        }
+        assert_eq!(stage0::permute_dihedral_u8(&orig, &mut a, w, h, 4), -2);
+
+        // 3. Hermite bleed-lift is monotonic non-decreasing across all 256 byte values
+        let mut ramp: Vec<u8> = (0..=255u8).collect();
+        stage0::bleed_lift_hermite_u8(&mut ramp, 0.25, 0.75);
+        for i in 1..256 {
+            assert!(ramp[i] >= ramp[i - 1], "bleed_lift must be monotonic at {}", i);
+        }
+
+        // 4. Lanczos-3 resampling preserves constant fields without Gibbs overshoot
+        let src = vec![123u8; 16 * 16];
+        let mut dst = vec![0u8; 16 * 16];
+        assert_eq!(
+            stage0::warp_affine_curl_lanczos3_u8(&src, 16, 16, &mut dst, 16, 16, 1.0, 12.5, &[], 123),
+            0
+        );
+        for &px in &dst {
+            assert!((px as i32 - 123).abs() <= 1, "constant image must stay ~123, got {}", px);
+        }
+
+        // 5. Extreme finite rotation terminates in O(1) without panic or hang
+        assert_eq!(
+            stage0::warp_affine_curl_lanczos3_u8(&src, 16, 16, &mut dst, 16, 16, 1.0, 1e30, &[], 255),
+            0
+        );
+    }
+
+    #[test]
+    fn anticheat_tier2a_arena_and_crop_constants() {
+        let arena_bytes = tier2a::tier2a_infer_arena_bytes();
+        assert_eq!(arena_bytes, 104_448);
+        assert_eq!(arena_bytes % 16, 0);
+        assert_eq!(tier2a::TIER2A_IN_BYTES, 6_144);
+        assert_eq!(tier2a::TIER2A_IN_BYTES % 16, 0);
+        assert_eq!(tier2a::TIER2A_NUM_CLASSES, 32);
+    }
 }

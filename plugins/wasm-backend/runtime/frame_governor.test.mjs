@@ -46,3 +46,14 @@ test("FrameGovernor demotes on sustained pressure, compensates overshoot, and ho
   assert.equal(ovGov.emaWorkMs, 0);
   assert.equal(ovGov.emaOvershootMs, 0);
 });
+
+
+test("FrameGovernor resists NaN and Infinity telemetry without poisoning EWMA", () => {
+  const gov = createFrameGovernor({ initialHz: 90 });
+  gov.record(Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.NaN);
+  gov.record(Number.NaN, -5, 100);
+  assert.ok(Number.isFinite(gov.emaWorkMs));
+  assert.ok(Number.isFinite(gov.emaOvershootMs));
+  assert.ok(Number.isFinite(gov.nextDelayMs(Number.POSITIVE_INFINITY)));
+  assert.equal(gov.nextDelayMs(Number.POSITIVE_INFINITY), 11);
+});

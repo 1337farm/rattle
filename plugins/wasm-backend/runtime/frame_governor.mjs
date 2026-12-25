@@ -72,8 +72,9 @@ export function createFrameGovernor({ initialHz = 90, reducedMotion = false } = 
 
     record(workMs, dtMs, nowMs = 0, transient = false) {
       if (reducedMotion) return 60;
-      const w = workMs > 0 ? workMs : 0;
-      const dt = dtMs > 0 ? dtMs : budget;
+      const w = Number.isFinite(workMs) && workMs > 0 ? workMs : 0;
+      const dt = Number.isFinite(dtMs) && dtMs > 0 ? dtMs : budget;
+      const now = Number.isFinite(nowMs) ? nowMs : 0;
 
       const rawOv = dt - lastDelay;
       if (rawOv > 0) {
@@ -91,8 +92,8 @@ export function createFrameGovernor({ initialHz = 90, reducedMotion = false } = 
         slowCount++;
         promoteStreak = promoteStreak > 3 ? promoteStreak - 3 : 0;
         const sustained = (slowCount >= 6 && emaWork > slowWork) || slowCount >= 8;
-        if (sustained && tierIdx > 0 && (nowMs - lastChangeMs) >= 1500) {
-          setTier(tierIdx - 1, nowMs);
+        if (sustained && tierIdx > 0 && (now - lastChangeMs) >= 1500) {
+          setTier(tierIdx - 1, now);
         }
         return hz;
       }
@@ -101,8 +102,8 @@ export function createFrameGovernor({ initialHz = 90, reducedMotion = false } = 
       if (tierIdx < 2) {
         if (emaWork <= promoteWork && dt <= promoteDt) {
           promoteStreak++;
-          if (promoteStreak >= 24 && (nowMs - lastChangeMs) >= 3000) {
-            setTier(tierIdx + 1, nowMs);
+          if (promoteStreak >= 24 && (now - lastChangeMs) >= 3000) {
+            setTier(tierIdx + 1, now);
           }
         } else if (promoteStreak > 3) {
           promoteStreak -= 3;
@@ -114,7 +115,7 @@ export function createFrameGovernor({ initialHz = 90, reducedMotion = false } = 
     },
 
     nextDelayMs(elapsedMs = 0) {
-      const e = elapsedMs > 0 ? elapsedMs : 0;
+      const e = Number.isFinite(elapsedMs) && elapsedMs > 0 ? elapsedMs : 0;
       const d = budget - e - emaOvershoot * 0.5;
       const clamped = d > 2 ? (d + 0.5) | 0 : 2;
       lastDelay = clamped;

@@ -425,12 +425,44 @@ unfoldable pub stage0_lanczos3_taps : ℕ
 stage0_lanczos3_taps = 6
 
 unfoldable pub stage0_dihedral_modes : ℕ
-stage0_dihedral_modes = 6
+stage0_dihedral_modes = 4
 
 -- Theorem 22: Stage 0 Lanczos-3 clamped tap indexing (`tap < 6`) and lossless dihedral
--- permutation modes (`mode < 6`) stay strictly in-bounds.
+-- permutation modes (`mode < 4`) stay strictly in-bounds.
 pub stage0_lanczos3_and_dihedral_bounds :
   ((tap : ℕ) → tap < stage0_lanczos3_taps → tap + 1 ≤ 6) ×
-  ((mode : ℕ) → mode < stage0_dihedral_modes → mode ≤ 5)
+  ((mode : ℕ) → mode < stage0_dihedral_modes → mode ≤ 3)
 unfolding stage0_lanczos3_taps stage0_dihedral_modes
 stage0_lanczos3_and_dihedral_bounds = (fn tap h => omega, fn mode h => omega)
+
+-- =============================================================================
+-- 9. Layer B Runtime Invariants (DOM Ring & Refresh Governor Ladder)
+-- =============================================================================
+
+unfoldable pub dom_ring_entry_bytes : ℕ
+dom_ring_entry_bytes = 16
+
+unfoldable pub governor_tier_0_hz : ℕ
+governor_tier_0_hz = 60
+
+unfoldable pub governor_tier_1_hz : ℕ
+governor_tier_1_hz = 90
+
+unfoldable pub governor_tier_2_hz : ℕ
+governor_tier_2_hz = 120
+
+-- Theorem 23: DOM ring entries are exact 16-byte SIMD128 words (4 x u32) and
+-- `count` packed entries fit safely when `base + count * 16 <= buf_len`.
+pub dom_ring_entry_alignment_safe :
+  (dom_ring_entry_bytes ≡ 4 * 4) ×
+  ((base count buf_len : ℕ) → base + count * dom_ring_entry_bytes ≤ buf_len →
+    base + count * 16 ≤ buf_len)
+unfolding dom_ring_entry_bytes
+dom_ring_entry_alignment_safe = (refl, fn base count buf_len h => h)
+
+-- Theorem 24: Adaptive refresh governor ladder is strictly increasing across 60 / 90 / 120 Hz.
+pub governor_ladder_strictly_increasing :
+  (governor_tier_0_hz < governor_tier_1_hz) ×
+  (governor_tier_1_hz < governor_tier_2_hz)
+unfolding governor_tier_0_hz governor_tier_1_hz governor_tier_2_hz
+governor_ladder_strictly_increasing = (omega, omega)

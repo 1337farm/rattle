@@ -57,4 +57,17 @@ assert.throws(() => f2.end(), /canary corrupted/i);
 canaryView[0] = ARENA_CANARY_SENTINEL;
 assert.equal(arena.verifyCanary(), true);
 
+
+// Wave 6 anti-cheat: reject negative/non-finite sizes & offsets
+{
+  const mem = new WebAssembly.Memory({ initial: 1, maximum: 4 });
+  assert.throws(() => createLinearArenaPacker(mem, -16), RangeError);
+  assert.throws(() => createLinearArenaPacker(mem, Number.NaN), RangeError);
+  const p = createLinearArenaPacker(mem, 0);
+  assert.throws(() => p.allocPersistent(-1), RangeError);
+  const fr = p.beginFrame();
+  assert.throws(() => fr.alloc(-16), RangeError);
+  assert.throws(() => fr.alloc(Number.POSITIVE_INFINITY), RangeError);
+  fr.end();
+}
 console.log("arena_packer.test.mjs: PASS");

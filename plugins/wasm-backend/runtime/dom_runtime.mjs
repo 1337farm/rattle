@@ -94,8 +94,14 @@ export class RattleDomRuntime {
   /** Reads a UTF-8 slice directly from linear memory (supports wasm32 Number & wasm64 BigInt ptrs). */
   readUtf8(ptr, len) {
     const bytePtr = Number(ptr);
-    const byteLen = Number(len) | 0;
-    if (byteLen <= 0 || bytePtr < 0 || bytePtr + byteLen > this.memory.buffer.byteLength) {
+    const byteLen = Number(len);
+    if (
+      !Number.isSafeInteger(bytePtr) ||
+      !Number.isSafeInteger(byteLen) ||
+      byteLen <= 0 ||
+      bytePtr < 0 ||
+      bytePtr + byteLen > this.memory.buffer.byteLength
+    ) {
       return "";
     }
     const view = new Uint8Array(this.memory.buffer, bytePtr, byteLen);
@@ -136,9 +142,10 @@ export class RattleDomRuntime {
         flush_ring: (ringPtr, count) => {
           // Drain packed 16-byte binary DOM ring entries: [op:u32, handle:u32, arg2:u32, arg3:u32]
           const basePtr = Number(ringPtr);
-          const requested = Math.max(0, Number(count) | 0);
+          const rawCount = Number(count);
+          const requested = Number.isSafeInteger(rawCount) && rawCount > 0 ? rawCount : 0;
           const bufLen = this.memory.buffer.byteLength;
-          if (requested === 0 || basePtr < 0 || basePtr >= bufLen) {
+          if (requested === 0 || !Number.isSafeInteger(basePtr) || basePtr < 0 || basePtr >= bufLen) {
             this.flushedBatches++;
             return 0;
           }
@@ -207,6 +214,14 @@ export class RattleDomRuntime {
     const verWord = lay.offGlobalVersion >>> 2;
     const l0Word = lay.offDirtyL0Summary >>> 2;
     const neededWords = Math.max(sigWord, verWord, l0Word) + 1;
+    if (
+      !Number.isSafeInteger(ctrlOffset) ||
+      ctrlOffset < 0 ||
+      (ctrlOffset & 3) !== 0 ||
+      ctrlOffset + neededWords * 4 > this.memory.buffer.byteLength
+    ) {
+      throw new RangeError(`awaitSignal ctrlOffset ${ctrlOffset} invalid or out of bounds`);
+    }
     const ctrl = new Int32Array(this.memory.buffer, ctrlOffset, neededWords);
     const wait = Atomics.waitAsync(ctrl, sigWord, 0);
     if (wait.async) {
