@@ -439,6 +439,35 @@ pub unsafe extern "C" fn omr_stage0_score_5line_comb(
     stage0::score_5line_comb_f32(proj, sp as usize)
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_trace_polyline_rdp(
+    xs_ptr: *const f32,
+    ys_ptr: *const f32,
+    len: u32,
+    eps_sp: f32,
+    keep_out_ptr: *mut u8,
+) -> u32 {
+    if xs_ptr.is_null() || ys_ptr.is_null() || keep_out_ptr.is_null() || len == 0 {
+        return 0;
+    }
+    let n = len as usize;
+    let xs = core::slice::from_raw_parts(xs_ptr, n);
+    let ys = core::slice::from_raw_parts(ys_ptr, n);
+    let keep = core::slice::from_raw_parts_mut(keep_out_ptr, n);
+    stage0::rdp_mark_iterative_f32(xs, ys, eps_sp, keep) as u32
+}
+
+#[no_mangle]
+pub extern "C" fn omr_stage0_classify_stroke(
+    width_sp: f32,
+    height_sp: f32,
+    area_sp2: f32,
+    sagitta_ratio: f32,
+    fill_ratio: f32,
+) -> u32 {
+    stage0::classify_stroke_sp_u32(width_sp, height_sp, area_sp2, sagitta_ratio, fill_ratio)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -816,5 +845,23 @@ mod tests {
         let sc_true = stage0::score_5line_comb_f32(&proj, 10);
         let sc_wrong = stage0::score_5line_comb_f32(&proj, 7);
         assert!(sc_true > 90.0 && sc_true > sc_wrong * 3.0);
+    }
+
+    #[test]
+    fn stage0_rdp_and_stroke_classification_parity() {
+        // Collinear line simplifies to 2 endpoints; L-corner keeps 3 vertices
+        let xs = [0.0f32, 1.0, 2.0, 2.0, 2.0];
+        let ys = [0.0f32, 0.0, 0.0, 1.0, 2.0];
+        let mut keep = [0u8; 5];
+        let kept = stage0::rdp_mark_iterative_f32(&xs, &ys, 0.08, &mut keep);
+        assert_eq!(kept, 3);
+        assert_eq!(keep, [1, 0, 1, 0, 1]);
+
+        assert_eq!(stage0::classify_stroke_sp_u32(12.0, 0.15, 1.8, 0.0, 0.9), 1); // staff_line
+        assert_eq!(stage0::classify_stroke_sp_u32(0.18, 3.0, 0.54, 0.0, 0.9), 2); // stem_or_barline
+        assert_eq!(stage0::classify_stroke_sp_u32(4.5, 0.6, 2.0, 0.01, 0.74), 3); // beam
+        assert_eq!(stage0::classify_stroke_sp_u32(5.0, 1.4, 1.1, 0.20, 0.16), 4); // slur_or_tie
+        assert_eq!(stage0::classify_stroke_sp_u32(1.1, 0.85, 0.72, 0.0, 0.77), 5); // notehead
+        assert_eq!(stage0::classify_stroke_sp_u32(0.32, 0.32, 0.08, 0.0, 0.78), 6); // dot
     }
 }

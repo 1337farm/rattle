@@ -255,3 +255,123 @@ pub fn score_5line_comb_f32(proj: &[f32], sp: usize) -> f32 {
     }
     best
 }
+
+#[inline]
+fn point_seg_dist_sq_f32(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
+    let dx = bx - ax;
+    let dy = by - ay;
+    let len_sq = dx * dx + dy * dy;
+    if len_sq <= 1e-12 {
+        let ex = px - ax;
+        let ey = py - ay;
+        return ex * ex + ey * ey;
+    }
+    let mut t = ((px - ax) * dx + (py - ay) * dy) / len_sq;
+    if t < 0.0 {
+        t = 0.0;
+    } else if t > 1.0 {
+        t = 1.0;
+    }
+    let ex = px - (ax + t * dx);
+    let ey = py - (ay + t * dy);
+    ex * ex + ey * ey
+}
+
+/// Iterative stack-bounded Ramer-Douglas-Peucker simplification (zero heap, zero recursion).
+/// Writes 1/0 into `keep[0..n]` and returns number of kept vertices.
+pub fn rdp_mark_iterative_f32(xs: &[f32], ys: &[f32], eps: f32, keep: &mut [u8]) -> usize {
+    let n = xs.len();
+    if n == 0 || ys.len() < n || keep.len() < n {
+        return 0;
+    }
+    let mut i = 0usize;
+    while i < n {
+        keep[i] = 0;
+        i += 1;
+    }
+    keep[0] = 1;
+    if n == 1 {
+        return 1;
+    }
+    keep[n - 1] = 1;
+    if n == 2 {
+        return 2;
+    }
+    let eps_sq = eps * eps;
+    let mut stack = [(0usize, 0usize); 64];
+    let mut sp = 0usize;
+    stack[sp] = (0, n - 1);
+    sp += 1;
+    while sp > 0 {
+        sp -= 1;
+        let (a, b) = stack[sp];
+        if b <= a + 1 {
+            continue;
+        }
+        let mut max_d2 = -1.0f32;
+        let mut max_idx = a;
+        let mut k = a + 1;
+        while k < b {
+            let d2 = point_seg_dist_sq_f32(xs[k], ys[k], xs[a], ys[a], xs[b], ys[b]);
+            if d2 > max_d2 {
+                max_d2 = d2;
+                max_idx = k;
+            }
+            k += 1;
+        }
+        if max_d2 > eps_sq && max_idx > a && max_idx < b {
+            keep[max_idx] = 1;
+            if sp + 2 <= 64 {
+                stack[sp] = (a, max_idx);
+                sp += 1;
+                stack[sp] = (max_idx, b);
+                sp += 1;
+            }
+        }
+    }
+    let mut kept = 0usize;
+    let mut j = 0usize;
+    while j < n {
+        if keep[j] != 0 {
+            kept += 1;
+        }
+        j += 1;
+    }
+    kept
+}
+
+/// Classify a traced contour strictly from staff-relative (`sp`) invariants.
+/// Codes: 0=unknown, 1=staff_line, 2=stem_or_barline, 3=beam, 4=slur_or_tie, 5=notehead, 6=dot.
+#[inline]
+pub fn classify_stroke_sp_u32(
+    width_sp: f32,
+    height_sp: f32,
+    area_sp2: f32,
+    sagitta_ratio: f32,
+    fill_ratio: f32,
+) -> u32 {
+    if width_sp <= 0.45 && height_sp <= 0.45 && area_sp2 >= 0.015 && area_sp2 <= 0.28 {
+        return 6;
+    }
+    if width_sp >= 6.0 && height_sp <= 0.40 {
+        return 1;
+    }
+    if height_sp >= 1.8 && width_sp <= 0.35 {
+        return 2;
+    }
+    if width_sp >= 0.55
+        && width_sp <= 1.85
+        && height_sp >= 0.45
+        && height_sp <= 1.45
+        && fill_ratio >= 0.45
+    {
+        return 5;
+    }
+    if width_sp >= 1.4 && sagitta_ratio >= 0.08 && fill_ratio < 0.45 {
+        return 4;
+    }
+    if width_sp >= 1.4 && height_sp <= 1.6 && sagitta_ratio < 0.08 {
+        return 3;
+    }
+    0
+}

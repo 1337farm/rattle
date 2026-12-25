@@ -69,4 +69,47 @@ const session = await createOmrWasmSession(wasmBytes);
   assert.ok(scTrue > 90.0 && scTrue > scWrong * 3.0, `comb scores: true=${scTrue}, wrong=${scWrong}`);
 }
 
-console.log("OMR WASM STAGE 0 BRIDGE PARITY TEST: 4/4 passed");
+// 5. Iterative RDP simplification via WASM matches exact L-corner vertices
+{
+  const xs = new Float32Array([0, 1, 2, 2, 2]);
+  const ys = new Float32Array([0, 0, 0, 1, 2]);
+  const { kept, keepMask } = session.stage0TracePolylineRdp(xs, ys, 0.08);
+  assert.equal(kept, 3);
+  assert.deepEqual(Array.from(keepMask), [1, 0, 1, 0, 1]);
+}
+
+// 6. Staff-relative (sp) stroke classifier parity (1=staff_line..6=dot)
+{
+  assert.equal(session.stage0ClassifyStroke(12.0, 0.15, 1.8, 0.0, 0.9), 1);
+  assert.equal(session.stage0ClassifyStroke(0.18, 3.0, 0.54, 0.0, 0.9), 2);
+  assert.equal(session.stage0ClassifyStroke(4.5, 0.6, 2.0, 0.01, 0.74), 3);
+  assert.equal(session.stage0ClassifyStroke(5.0, 1.4, 1.1, 0.20, 0.16), 4);
+  assert.equal(session.stage0ClassifyStroke(1.1, 0.85, 0.72, 0.0, 0.77), 5);
+  assert.equal(session.stage0ClassifyStroke(0.32, 0.32, 0.08, 0.0, 0.78), 6);
+}
+
+// 7. In-place RSAB v1 imgTileIn Stage 0 canonicalization (bleed lift + rot180 + 5-line comb)
+{
+  const w = 64;
+  const h = 80;
+  const tile = new Uint8Array(w * h);
+  tile.fill(10); // faint verso ghost across tile -> lifted to 1
+  for (let k = 0; k < 5; k += 1) {
+    const y = 15 + k * 10;
+    for (let x = 0; x < w; x += 1) tile[y * w + x] = 220;
+  }
+  session.rsabViews.imgTileIn.set(tile, 0);
+  const { combScore, bytesProcessed } = session.stage0CanonicalizeRsabTile({
+    imgW: w,
+    imgH: h,
+    sp: 10,
+    tauLo: 2.0,
+    tauHi: 45.0,
+    dihedralMode: 1,
+  });
+  assert.equal(bytesProcessed, w * h);
+  assert.ok(combScore > 200.0, `expected strong comb score > 200, got ${combScore}`);
+  assert.ok(session.rsabViews.imgTileIn[0] <= 2, "verso ghost in RSAB tile lifted");
+}
+
+console.log("OMR WASM STAGE 0 BRIDGE PARITY TEST: 7/7 passed");

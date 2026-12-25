@@ -557,5 +557,81 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
       new Float32Array(memory.buffer, ptr, n).set(projF32);
       return exports.omr_stage0_score_5line_comb(ptr, n, sp >>> 0);
     },
+
+    /**
+     * Stage 0 iterative RDP polyline simplification in staff-relative (`sp`) units.
+     */
+    stage0TracePolylineRdp(xsF32, ysF32, epsSp = 0.08) {
+      if (typeof exports.omr_stage0_trace_polyline_rdp !== "function") {
+        throw new Error("omr_engine.wasm missing omr_stage0_trace_polyline_rdp export");
+      }
+      const n = xsF32.length >>> 0;
+      let ptr = align16(scratchBase);
+      const xPtr = ptr;
+      ptr = align16(ptr + n * 4);
+      const yPtr = ptr;
+      ptr = align16(ptr + n * 4);
+      const kPtr = ptr;
+      const totalNeeded = align16(kPtr + n) + 4096;
+      if (totalNeeded > memory.buffer.byteLength) {
+        memory.grow(Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536));
+      }
+      new Float32Array(memory.buffer, xPtr, n).set(xsF32);
+      new Float32Array(memory.buffer, yPtr, n).set(ysF32);
+      const kept = exports.omr_stage0_trace_polyline_rdp(xPtr, yPtr, n, epsSp, kPtr) >>> 0;
+      const keepMask = new Uint8Array(n);
+      keepMask.set(new Uint8Array(memory.buffer, kPtr, n));
+      return { kept, keepMask };
+    },
+
+    /**
+     * Stage 0 staff-relative (`sp`) stroke classifier (0=unknown..6=dot).
+     */
+    stage0ClassifyStroke(widthSp, heightSp, areaSp2, sagittaRatio, fillRatio) {
+      if (typeof exports.omr_stage0_classify_stroke !== "function") {
+        throw new Error("omr_engine.wasm missing omr_stage0_classify_stroke export");
+      }
+      return exports.omr_stage0_classify_stroke(widthSp, heightSp, areaSp2, sagittaRatio, fillRatio) >>> 0;
+    },
+
+    /**
+     * Canonicalize an `imgW x imgH` soft-ink `u8` tile directly in RSAB v1 `imgTileIn`:
+     * applies Hermite verso bleed lift + optional dihedral permutation in place and returns
+     * the 5-line comb score at `sp` (ready for `extractAndInferTier2aBatch`).
+     */
+    stage0CanonicalizeRsabTile({
+      imgW,
+      imgH,
+      sp,
+      tauLo = 2.0,
+      tauHi = 45.0,
+      dihedralMode = 0,
+      tileByteOffset = 0,
+    }) {
+      const w = imgW >>> 0;
+      const h = imgH >>> 0;
+      const n = w * h;
+      const off = tileByteOffset >>> 0;
+      if (off + n > rsabViews.imgTileIn.byteLength) {
+        throw new RangeError("RSAB imgTileIn tile slice out of bounds");
+      }
+      let tile = rsabViews.imgTileIn.subarray(off, off + n);
+      tile = this.stage0BleedLiftHermite(tile, tauLo, tauHi);
+      if ((dihedralMode >>> 0) !== 0) {
+        tile = this.stage0PermuteDihedral(tile, w, h, dihedralMode >>> 0);
+      }
+      rsabViews.imgTileIn.set(tile, off);
+      // Compute row-mean horizontal projection for 5-line comb verification
+      const proj = new Float32Array(h);
+      const invW = w > 0 ? 1.0 / w : 0.0;
+      for (let y = 0; y < h; y += 1) {
+        let sum = 0;
+        const rowBase = y * w;
+        for (let x = 0; x < w; x += 1) sum += tile[rowBase + x];
+        proj[y] = sum * invW;
+      }
+      const combScore = this.stage0Score5LineComb(proj, sp >>> 0);
+      return { combScore, bytesProcessed: n };
+    },
   };
 }
