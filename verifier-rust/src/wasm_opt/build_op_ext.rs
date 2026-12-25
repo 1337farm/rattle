@@ -754,6 +754,47 @@ fn contains_sync_xhr_open(masked: &str) -> bool {
 // 3. Rust (.rs) & Rattle (.rt) Clean-Room Static BuildOp Frontend
 // =============================================================================
 
+fn is_cfg_test_attr_body(body: &str) -> bool {
+    let target = b"cfg(test)";
+    let mut ti = 0usize;
+    for b in body.bytes() {
+        if b.is_ascii_whitespace() {
+            continue;
+        }
+        if ti >= target.len() || b != target[ti] {
+            return false;
+        }
+        ti += 1;
+    }
+    ti == target.len()
+}
+
+/// Returns `true` iff `masked` (already stripped of comments and string literals)
+/// contains a top-level inner `#![cfg(test)]` attribute before the first non-attribute item.
+fn has_inner_cfg_test(masked: &str) -> bool {
+    let mut rest = masked;
+    loop {
+        rest = rest.trim_start();
+        if let Some(after_hash) = rest.strip_prefix('#') {
+            let after_ws = after_hash.trim_start();
+            if let Some(after_bang) = after_ws.strip_prefix('!') {
+                let after_ws2 = after_bang.trim_start();
+                if let Some(after_brack) = after_ws2.strip_prefix('[') {
+                    let Some(end) = after_brack.find(']') else {
+                        return false;
+                    };
+                    if is_cfg_test_attr_body(&after_brack[..end]) {
+                        return true;
+                    }
+                    rest = &after_brack[end + 1..];
+                    continue;
+                }
+            }
+        }
+        return false;
+    }
+}
+
 fn analyze_brace_lang(
     src: &str,
     label: &str,
@@ -766,6 +807,9 @@ fn analyze_brace_lang(
         report.summary.rust_files += 1;
     }
     let masked = mask_non_code_keep_newlines(src, false);
+    if !is_rattle && has_inner_cfg_test(&masked) {
+        return;
+    }
     let b = masked.as_bytes();
     let n = b.len();
 

@@ -4876,3 +4876,47 @@ fn test_build_op_exempts_bare_metal_wfi_halt_loops() {
 
     assert_eq!(rep.summary.rust_unbounded_loops, 1);
 }
+
+#[test]
+fn test_build_op_skips_only_top_level_inner_cfg_test_files() {
+    use super::build_op::analyze_project_build_op;
+
+    let dir = std::env::temp_dir().join(format!("rattle_inner_cfg_test_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::create_dir_all(&dir);
+
+    // 1. Real top-level #![cfg(test)] (preceded by doc comment & #![allow(...)]) -> skipped.
+    std::fs::write(
+        dir.join("pure_tests.rs"),
+        "//! test module\n#![allow(dead_code)]\n#! [ cfg ( test ) ]\nfn t() { Some(1).unwrap(); }\n",
+    )
+    .expect("write pure_tests.rs");
+
+    // 2. Outer #[cfg(test)] mod tests -> prod code still checked.
+    std::fs::write(
+        dir.join("mixed.rs"),
+        "pub fn prod() { Some(1).unwrap(); }\n#[cfg(test)] mod tests { fn t() { Some(2).unwrap(); } }\n",
+    )
+    .expect("write mixed.rs");
+
+    // 3. #![cfg(test)] only inside comment/string -> NOT skipped.
+    std::fs::write(
+        dir.join("fake_comment.rs"),
+        "// #![cfg(test)]\n/* #![cfg(test)] */\nconst S: &str = \"#![cfg(test)]\";\npub fn prod() { Some(1).unwrap(); }\n",
+    )
+    .expect("write fake_comment.rs");
+
+    // 4. #![cfg(test)] inside nested mod -> NOT skipped.
+    std::fs::write(
+        dir.join("nested_mod.rs"),
+        "mod inner { #![cfg(test)] fn t() {} }\npub fn prod() { Some(1).unwrap(); }\n",
+    )
+    .expect("write nested_mod.rs");
+
+    let rep = analyze_project_build_op(&dir).expect("analyze_project_build_op");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // mixed.rs + fake_comment.rs + nested_mod.rs = 3 panic sites; pure_tests.rs = 0.
+    assert_eq!(rep.summary.rust_panic_calls, 3);
+    assert!(!rep.diagnostics.iter().any(|d| d.target.ends_with("pure_tests.rs")));
+}
