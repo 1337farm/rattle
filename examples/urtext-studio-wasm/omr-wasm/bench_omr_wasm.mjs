@@ -220,6 +220,44 @@ async function main() {
   console.log(`OMR-WASM PARITY: ${passedMeasures}/${golden.measure_cases.length} golden measures BIT-EXACT (${wasmBytes.length} B wasm)`);
   console.log(`BENCH GEMM_I8 (${M}x${N}x${K} x${gemmIters}): ${gemmMedMs.toFixed(2)} ms median -> ${gemmGmacS.toFixed(2)} GMAC/s (checksum=${gemmChecksum})`);
   console.log(`BENCH DWCONV7x7_I8 (${H}x${W}x${C} halo=${HALO} x${dwIters}): ${dwMedMs.toFixed(2)} ms median -> ${dwGmacS.toFixed(2)} GMAC/s (checksum=${dwChecksum})`);
+  // 4. Wave 20 SIMD128 Residual Add & LayerNorm+GELU fused microbenchmarks
+  const resLen = 262144, resIters = 20;
+  let rPtr = alignUp(scratchBase, 16);
+  const raPtr = rPtr; rPtr = alignUp(rPtr + resLen, 16);
+  const rbPtr = rPtr; rPtr = alignUp(rPtr + resLen, 16);
+  const roPtr = rPtr;
+  if (roPtr + resLen > mem.buffer.byteLength) {
+    mem.grow(Math.ceil((roPtr + resLen - mem.buffer.byteLength) / 65536));
+  }
+  const ra = new Int8Array(mem.buffer, raPtr, resLen);
+  const rb = new Int8Array(mem.buffer, rbPtr, resLen);
+  for (let i = 0; i < resLen; i++) { ra[i] = (i % 120) - 60; rb[i] = ((i * 7) % 120) - 60; }
+  for (let w = 0; w < 2; w++) ex.omr_bench_residual_add_i8(resLen, raPtr, rbPtr, roPtr, 1);
+  const resSamples = [];
+  let resCsum = 0n;
+  for (let r = 0; r < 5; r++) {
+    const t0 = performance.now();
+    resCsum = ex.omr_bench_residual_add_i8(resLen, raPtr, rbPtr, roPtr, resIters);
+    resSamples.push(performance.now() - t0);
+  }
+  const resMedMs = median(resSamples);
+  const resGbs = ((resLen * 3 * resIters) / 1e9) / (resMedMs / 1e3);
+
+  const lnTok = 256, lnC = 96, lnIters = 8;
+  const lnLen = lnTok * lnC;
+  for (let w = 0; w < 2; w++) ex.omr_bench_layernorm_gelu_i8(lnTok, lnC, raPtr, roPtr, 1, 1);
+  const lnSamples = [];
+  let lnCsum = 0n;
+  for (let r = 0; r < 5; r++) {
+    const t0 = performance.now();
+    lnCsum = ex.omr_bench_layernorm_gelu_i8(lnTok, lnC, raPtr, roPtr, 1, lnIters);
+    lnSamples.push(performance.now() - t0);
+  }
+  const lnMedMs = median(lnSamples);
+  const lnMelemS = ((lnLen * lnIters) / 1e6) / (lnMedMs / 1e3);
+
+  console.log(`BENCH RESIDUAL_ADD_I8 (${resLen} x${resIters}): ${resMedMs.toFixed(2)} ms median -> ${resGbs.toFixed(2)} GB/s (checksum=${resCsum})`);
+  console.log(`BENCH LAYERNORM_GELU_I8 (${lnTok}x${lnC} x${lnIters}): ${lnMedMs.toFixed(2)} ms median -> ${lnMelemS.toFixed(2)} Melem/s (checksum=${lnCsum})`);
   console.log(`PROJECTED OMR-64M (naive baseline +simd128): S=2 ~${projS2Sec.toFixed(1)}s/sys, S=4 ~${projS4Sec.toFixed(1)}s/sys`);
 }
 
