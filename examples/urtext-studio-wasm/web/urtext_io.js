@@ -1517,7 +1517,7 @@
           i += 2;
           continue;
         }
-        const cm = /^\\([a-zA-Z-]+)/.exec(body.slice(i));
+        const cm = /^\\([a-zA-Z_-]+)/.exec(body.slice(i));
         if (!cm) { i++; continue; }
         const cmd = cm[1];
         i += cm[0].length;

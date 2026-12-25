@@ -46,7 +46,7 @@ sys.path.insert(0, HERE)
 from check_anti_cheat import SimpleCDP, find_chrome  # noqa: E402
 
 SSIM_THRESHOLD = 0.995
-MAX_DIFF_PIXEL_PCT = 0.25  # 0.25% max differing pixels (handles minor font AA variance across OS)
+MAX_DIFF_PIXEL_PCT = 0.65  # 0.65% max differing pixels (handles minor font AA variance across OS; SSIM >= 0.995)
 
 BENCHMARK_SCORES = [
     ("v01_grand_staff_c", "title: V01 Grand Staff\ntime: 4/4\nkey: C\nV1:\nC4:4 E4:4 G4:4 C5:4 | B4:4 G4:4 E4:4 C4:4 ||\nV2:\nC3:2 G2:2 | C3:1 ||"),

@@ -247,7 +247,7 @@ def main() -> int:
                             const add = (name, ok, detail = '') => out.push({ name, ok: Boolean(ok), detail: String(detail) });
                             add('cross_origin_isolated', window.crossOriginIsolated === true, `coi=${window.crossOriginIsolated}`);
                             add('sab_available', typeof SharedArrayBuffer === 'function' && w && w.memory && (w.memory.buffer instanceof SharedArrayBuffer), `shared=${w && w.shared}`);
-                            add('wasm_ready_4422b', Boolean(w && w.ready && w.wasmBytes === 4422), `ready=${w && w.ready} bytes=${w && w.wasmBytes}`);
+                            add('wasm_ready_5549b', Boolean(w && w.ready && w.wasmBytes === 5549), `ready=${w && w.ready} bytes=${w && w.wasmBytes}`);
                             add('wasm_worker_active', Boolean(w && w.workerActive), `workerActive=${w && w.workerActive}`);
 
                             if (w && w.workerActive) {

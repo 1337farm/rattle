@@ -54,7 +54,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends lilypond chromium-browser fonts-liberation
-          python3 -m pip install --upgrade pip websockets verovio pillow numpy
+          python3 -m pip install --upgrade pip websockets verovio pillow numpy opencv-python-headless
 
       - name: Compile & verify paired dual-suite (Urtext + LilyPond v2.26 + MusicXML 4.0 + MEI 5.0/Verovio)
         run: |
