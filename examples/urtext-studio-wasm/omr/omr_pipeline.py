@@ -888,7 +888,7 @@ def _find_staff_opening_x(no_staff: np.ndarray, st: StaffInfo) -> int:
     return staff_bar_x
 
 
-def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo) -> str:
+def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo, warnings: Optional[List[str]] = None) -> str:
     """
     Classify a staff's clef ('treble', 'bass', 'alto') from its preamble geometry:
       - Treble (G-clef): extends significantly both above line 5 and below line 1.
@@ -903,11 +903,15 @@ def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo) -> str:
     y_top_scan = max(0, int(round(st.y_lines[0] - 2.6 * sp)))
     y_bot_scan = min(h, int(round(st.y_lines[-1] + 2.4 * sp)))
     if x1 <= x0 + 4 or y_bot_scan <= y_top_scan + 4:
+        if warnings is not None:
+            warnings.append("Clef preamble crop too small; defaulted to treble.")
         return "treble"
 
     patch = no_staff[y_top_scan:y_bot_scan, x0:x1]
     ys, xs = np.where(patch > 0)
     if len(ys) < 10:
+        if warnings is not None:
+            warnings.append("Clef preamble too sparse; defaulted to treble.")
         return "treble"
     # Trim isolated speck rows so stray camera noise doesn't inflate above_sp/below_sp
     row_cnt = np.sum(patch > 0, axis=1)
@@ -964,7 +968,7 @@ def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo) -> str:
 
 
 _OMR_VERSION = "v9"
-_VALID_METERS = {"2/4", "3/4", "4/4", "5/4", "7/4", "2/2", "3/2", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8"}
+_VALID_METERS = {"2/4", "3/4", "4/4", "5/4", "7/4", "2/2", "3/2", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8", "C", "C/"}
 
 
 def _ocr_single_digit(patch_bin_inv: np.ndarray) -> str:
@@ -1011,6 +1015,7 @@ def detect_time_signature(
     no_staff: np.ndarray,
     staves: List[StaffInfo],
     bin_inv: Optional[np.ndarray] = None,
+    warnings: Optional[List[str]] = None,
 ) -> Tuple[str, Optional[float]]:
     """
     Detect time signature (e.g. '3/4', '4/4', '6/8') on Staff 0 via Tesseract.
@@ -1070,10 +1075,12 @@ def detect_time_signature(
                 return cand, 0.5 * (tx0 + tx1)
     if meter in _VALID_METERS:
         return meter, 0.5 * (tx0 + tx1)
+    if warnings is not None:
+        warnings.append(f"Detected meter '{meter}' invalid/unrecognized; defaulted to 4/4.")
     return "4/4", 0.5 * (tx0 + tx1)
 
 
-def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], time_sig_x: Optional[float]) -> str:
+def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], time_sig_x: Optional[float], warnings: Optional[List[str]] = None) -> str:
     """Count sharp (#) symbols in Staff 0 preamble between clef and time signature."""
     if not staves:
         return "C"
@@ -1087,6 +1094,8 @@ def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], tim
     x1 = int(round(time_sig_x - 0.55 * sp)) if time_sig_x else int(round(opening_x + 6.0 * sp))
     x1 = min(w, max(x0, x1))
     if x1 <= x0 + int(sp * 0.4):
+        if warnings is not None:
+            warnings.append("Key signature preamble crop too narrow; defaulted to C.")
         return "C"
     # Vertical-only dilation preserves spacing between adjacent sharps (e.g. F# and C# on engraved PDFs)
     patch = cv2.dilate(no_staff[y0:y1, x0:x1], np.ones((3, 1), dtype=np.uint8), iterations=1)
@@ -1137,7 +1146,11 @@ def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], tim
         else:
             i_leg += 1
     if flats > sharps and flats > 0:
+        if flats not in _FLATS_TO_KEY and warnings is not None:
+            warnings.append(f"Detected {flats} flats (out of 1..7 range); defaulted key to C.")
         return _FLATS_TO_KEY.get(flats, "C")
+    if sharps not in _SHARPS_TO_KEY and warnings is not None:
+        warnings.append(f"Detected {sharps} sharps (out of 0..7 range); defaulted key to C.")
     return _SHARPS_TO_KEY.get(sharps, "C")
 
 
@@ -1821,24 +1834,38 @@ def run_omr(
     if gray is None:
         raise FileNotFoundError(f"Could not read image: {image_path}")
 
+    warnings: List[str] = []
+    if pytesseract is None:
+        warnings.append("pytesseract is unavailable; header, tempo, part labels, time signature, and dynamics OCR skipped.")
     gray_proc, bin_inv, skew_deg = preprocess(gray, mode)
     staves, line_h = detect_staves(bin_inv, mode)
     no_staff = remove_staves(bin_inv, staves, line_h, mode)
     detect_barlines(no_staff, staves)
     systems = group_systems(no_staff, staves)
     filter_system_barlines(staves, systems)
-    time_sig, time_sig_x = detect_time_signature(no_staff, staves, bin_inv=bin_inv)
+    time_sig, time_sig_x = detect_time_signature(no_staff, staves, bin_inv=bin_inv, warnings=warnings)
+    time_sig_from_vote = False
     if time_sig == "4/4" and len(staves) > 1:
         votes: dict[str, int] = {}
+        vote_x: dict[str, float] = {}
         for _si in range(1, min(4, len(staves))):
             _m, _tx = detect_time_signature(no_staff, [staves[_si]], bin_inv=bin_inv)
             if _m != "4/4":
                 votes[_m] = votes.get(_m, 0) + 1
+                if _tx is not None and _m not in vote_x:
+                    vote_x[_m] = _tx
         if votes:
             time_sig = max(votes.items(), key=lambda kv: kv[1])[0]
-    eff_clef = detect_clef_auto(no_staff, staves[0]) if (staves and (not clef or clef == "auto")) else (clef if clef and clef != "auto" else "treble")
-    per_staff_clefs = [detect_clef_auto(no_staff, s) if (not clef or clef == "auto") else eff_clef for s in staves]
-    eff_key = detect_key_signature_auto(no_staff, staves, time_sig_x) if (not key_sig or key_sig == "auto") else key_sig
+            time_sig_from_vote = True
+            if time_sig_x is None and time_sig in vote_x:
+                time_sig_x = vote_x[time_sig]
+    auto_clef = not clef or clef == "auto"
+    per_staff_clefs = [
+        detect_clef_auto(no_staff, s, warnings=warnings if i == 0 else None) if auto_clef else clef
+        for i, s in enumerate(staves)
+    ]
+    eff_clef = per_staff_clefs[0] if per_staff_clefs else (clef if not auto_clef else "treble")
+    eff_key = detect_key_signature_auto(no_staff, staves, time_sig_x, warnings=warnings) if (not key_sig or key_sig == "auto") else key_sig
     notes = detect_notes(no_staff, staves, eff_clef, mode, key_sig=eff_key, per_staff_clefs=per_staff_clefs, time_sig_x=time_sig_x)
     rests = detect_quarter_rests(no_staff, staves, notes, mode, time_sig_x=time_sig_x)
     notes.extend(rests)
@@ -1865,13 +1892,12 @@ def run_omr(
     if overlay_path:
         draw_debug_overlay(gray_proc, staves, notes, overlay_path)
 
-    warnings: List[str] = []
     if not staves:
         warnings.append("No 5-line staves detected. Check framing, lighting, or try --mode camera / handwritten.")
     low_conf = sum(1 for n in notes if n.confidence < 0.65)
     if low_conf > 0:
         warnings.append(f"{low_conf}/{len(notes)} detected noteheads have confidence < 0.65 — review highlighted overlay.")
-    if staves and time_sig_x is None:
+    if staves and time_sig_x is None and not time_sig_from_vote:
         warnings.append("Time signature not detected in preamble; defaulted to 4/4 — verify meter.")
     if mode == "handwritten":
         warnings.append("Handwritten mode uses classical CV heuristics in v1; verify all pitches, accidentals, beams, and rhythms.")

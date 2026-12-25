@@ -108,9 +108,13 @@
         else if (k === 'tempo') meta.tempo = clamp(parseInt(v, 10) || 84, 40, 200);
         else if (k === 'tempotext') meta.tempoText = v;
         else if (k === 'time') {
-          const tm = /^(\d+)\/(\d+)$/.exec(v);
-          if (tm) { meta.timeNum = parseInt(tm[1], 10); meta.timeDen = parseInt(tm[2], 10); }
-          else errors.push(`Line ${i + 1}: Invalid time signature "${v}"`);
+          if (v === 'C') { meta.timeNum = 4; meta.timeDen = 4; meta.timeSymbol = 'common'; }
+          else if (v === 'C/') { meta.timeNum = 2; meta.timeDen = 2; meta.timeSymbol = 'cut'; }
+          else {
+            const tm = /^(\d+)\/(\d+)$/.exec(v);
+            if (tm) { meta.timeNum = parseInt(tm[1], 10); meta.timeDen = parseInt(tm[2], 10); }
+            else errors.push(`Line ${i + 1}: Invalid time signature "${v}"`);
+          }
         }
         else if (k === 'key') meta.key = KEY_SIGS[v] ? v : 'C';
         else if (k === 'clef') meta.clef = v.toLowerCase();

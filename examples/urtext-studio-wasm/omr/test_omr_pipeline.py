@@ -421,6 +421,50 @@ def main() -> int:
         failed += 1
         print(f"  [FAIL] v9_relational_anchors_and_barlines: fb_ok={_fb_ok} anchored={_anchored} dsl={_rdsl!r}")
 
+
+    # 15. Wave 3: emit_dsl emits tempotext: header and _VALID_METERS includes C and C/
+    _tt_dsl = _op.emit_dsl("TempoTest", "treble", [_dyn_st], _dyn_notes, "engraved", time_sig="C/", tempo_bpm=112, tempo_text="Allegro")
+    if "time: C/" in _tt_dsl and "tempo: 112" in _tt_dsl and "tempotext: Allegro" in _tt_dsl and {"C", "C/"}.issubset(_op._VALID_METERS):
+        passed += 1
+        print("  [PASS] wave3_emit_dsl_tempotext_and_cut_common_meters")
+    else:
+        failed += 1
+        print(f"  [FAIL] wave3_emit_dsl_tempotext_and_cut_common_meters: dsl={_tt_dsl[:220]!r}")
+
+    # 16. Wave 3: detect_clef_auto / detect_key_signature_auto warning plumbing
+    _w_clef: list[str] = []
+    _empty_ns = _np.zeros((100, 200), dtype=_np.uint8)
+    _w_st = _op.StaffInfo(index=0, y_lines=[20, 30, 40, 50, 60], staff_space=10.0, x_start=10, x_end=190, barlines_x=[])
+    _c_def = _op.detect_clef_auto(_empty_ns, _w_st, warnings=_w_clef)
+    _w_key: list[str] = []
+    _k_def = _op.detect_key_signature_auto(_empty_ns, [_w_st], time_sig_x=30.0, warnings=_w_key)
+    if _c_def == "treble" and len(_w_clef) == 1 and _k_def == "C" and len(_w_key) == 1:
+        passed += 1
+        print(f"  [PASS] wave3_warning_plumbing: clef_w={len(_w_clef)} key_w={len(_w_key)}")
+    else:
+        failed += 1
+        print(f"  [FAIL] wave3_warning_plumbing: clef={_c_def}({_w_clef}) key={_k_def}({_w_key})")
+
+    # 17. Wave 3: invalid-meter warning emits exactly once on invalid OCR, and no duplicate staff-0 clef warning
+    if _op.pytesseract is not None:
+        _orig_i2s = getattr(_op.pytesseract, "image_to_string", None)
+        try:
+            _op.pytesseract.image_to_string = lambda img, config="": "9"
+            _ts_img = _np.zeros((100, 200), dtype=_np.uint8)
+            _ts_img[25:45, 55:65] = 255
+            _ts_img[50:70, 55:65] = 255
+            _ts_st = _op.StaffInfo(index=0, y_lines=[20, 32, 44, 56, 68], staff_space=12.0, x_start=0, x_end=199, barlines_x=[])
+            _ts_w: list[str] = []
+            _ts_val, _ts_x = _op.detect_time_signature(_ts_img, [_ts_st], warnings=_ts_w)
+            if _ts_val == "4/4" and _ts_x is not None and len(_ts_w) == 1 and "9/9" in _ts_w[0]:
+                passed += 1
+                print(f"  [PASS] wave3_invalid_meter_warning: meter={_ts_val} x={_ts_x} w={_ts_w}")
+            else:
+                failed += 1
+                print(f"  [FAIL] wave3_invalid_meter_warning: meter={_ts_val} x={_ts_x} w={_ts_w}")
+        finally:
+            _op.pytesseract.image_to_string = _orig_i2s
+
     print(f"=== OMR v9 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 

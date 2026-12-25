@@ -133,6 +133,55 @@
     return CLEF_MAP[key] || CLEF_MAP[voiceEntry.defaultClef] || CLEF_MAP.treble;
   }
 
+  const VALID_DYNAMICS = new Set(['ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff', 'fp', 'sf', 'sfz', 'sffz', 'rf', 'rfz', 'fz']);
+
+  function normalizeDynamic(raw) {
+    const d = String(raw || '').trim().toLowerCase();
+    return VALID_DYNAMICS.has(d) ? d : '';
+  }
+
+  function quarterBeatToMeiTstamp(q, timeDen) {
+    const den = Number(timeDen) || 4;
+    return Number((1 + Math.max(0, q) * (den / 4)).toFixed(3));
+  }
+
+  function meiTstampToQuarterBeat(tstamp, timeDen) {
+    const den = Number(timeDen) || 4;
+    const t = Number(tstamp);
+    if (!Number.isFinite(t)) return 0;
+    return Math.max(0, (t - 1) * (4 / den));
+  }
+
+  function appendDirectionDynamics(dirEl, staffPendingDyn) {
+    const st = dirEl.querySelector('staff')?.textContent?.trim() || '1';
+    const dynEls = Array.from(dirEl.querySelectorAll('direction-type dynamics > *'));
+    for (const dEl of dynEls) {
+      const mark = normalizeDynamic(dEl.localName);
+      if (!mark) continue;
+      if (!staffPendingDyn.has(st)) staffPendingDyn.set(st, []);
+      staffPendingDyn.get(st).push(mark);
+    }
+  }
+
+  function reverseClefName(sign, line, octChange, staffLines) {
+    let s = String(sign || '').trim().toLowerCase();
+    if (s === 'perc') s = 'percussion';
+    const l = parseInt(line || '0', 10) || 0;
+    const oc = parseInt(octChange || '0', 10) || 0;
+    const sl = parseInt(staffLines || '0', 10) || 0;
+    if (s === 'percussion' && (l === 1 || sl === 1)) return 'perc1';
+    for (const [name, spec] of Object.entries(CLEF_MAP)) {
+      if (spec.sign.toLowerCase() === s && spec.line === l && (spec.octChange || 0) === oc) {
+        return name;
+      }
+    }
+    if (s === 'g') return oc > 0 ? 'treble8va' : (oc < 0 ? 'treble8vb' : 'treble');
+    if (s === 'f') return oc < 0 ? 'bass8vb' : 'bass';
+    if (s === 'c') return l === 4 ? 'tenor' : (l === 1 ? 'soprano' : (l === 2 ? 'mezzo' : (l === 5 ? 'baritone' : 'alto')));
+    if (s === 'percussion') return 'perc';
+    return 'treble';
+  }
+
   function resolveKeyMode(key) {
     return typeof key === 'string' && key.endsWith('m') ? 'minor' : 'major';
   }
@@ -172,11 +221,20 @@
           out.push(`        <key><fifths>${fifths}</fifths><mode>${keyMode}</mode></key>`);
           out.push(`        <time><beats>${timeNum}</beats><beat-type>${timeDen}</beat-type></time>`);
           out.push(`        <clef><sign>${clefSpec.sign}</sign><line>${clefSpec.line}</line>${clefSpec.octChange ? `<clef-octave-change>${clefSpec.octChange}</clef-octave-change>` : ''}</clef>`);
+          if (clefSpec.sign === 'percussion' && clefSpec.line === 1) {
+            out.push('        <staff-details><staff-lines>1</staff-lines></staff-details>');
+          }
           out.push('      </attributes>');
         }
         const evs = Array.isArray(v.voice.measures[m]) ? v.voice.measures[m] : [];
         for (const ev of evs) {
           if (!ev || ev.isSpacer) continue;
+          const dyn = normalizeDynamic(ev.dynamic);
+          if (dyn) {
+            out.push('      <direction placement="below">');
+            out.push(`        <direction-type><dynamics><${dyn}/></dynamics></direction-type>`);
+            out.push('      </direction>');
+          }
           const rawBeats = Number.isFinite(ev.beats) && ev.beats > 0 ? ev.beats : 1;
           const durTicks = Math.max(1, Math.round(rawBeats * divisions));
           const xmlType = DUR_TO_XML_TYPE[ev.baseDur] || 'quarter';
@@ -250,11 +308,19 @@
     const prevTieByVoice = voices.map(() => false);
     for (let m = 0; m < measureCount; m++) {
       out.push(`      <measure n="${m + 1}">`);
+      const measureDynams = [];
       voices.forEach((v, idx) => {
         out.push(`        <staff n="${idx + 1}"><layer n="1">`);
         const evs = v.voice.measures[m] || [];
+        let mBeatPos = 0;
         for (const ev of evs) {
           if (ev.isSpacer) continue;
+          const dyn = normalizeDynamic(ev.dynamic);
+          if (dyn) {
+            const tstamp = quarterBeatToMeiTstamp(mBeatPos, timeDen);
+            measureDynams.push(`        <dynam staff="${idx + 1}" place="below" tstamp="${tstamp}">${xmlEsc(dyn)}</dynam>`);
+          }
+          const rawBeats = Number.isFinite(ev.beats) && ev.beats > 0 ? ev.beats : 1;
           const dur = ev.baseDur === 0 ? 'breve' : (ev.baseDur != null ? ev.baseDur : 4);
           const dotsAttr = ev.dotCount ? ` dots="${ev.dotCount}"` : '';
           if (ev.isRest || !ev.pitches || ev.pitches.length === 0) {
@@ -280,9 +346,11 @@
             }
             prevTieByVoice[idx] = isTieOut;
           }
+          mBeatPos += rawBeats;
         }
         out.push('        </layer></staff>');
       });
+      for (const dLine of measureDynams) out.push(dLine);
       out.push('      </measure>');
     }
     out.push('    </section>');
@@ -414,24 +482,50 @@
 
     const parts = Array.from(doc.querySelectorAll('part'));
     const voiceStreams = []; // each entry: array of measure strings
+    const voiceClefs = [];
 
     for (const part of parts) {
       let divisions = 1;
       const measures = Array.from(part.querySelectorAll('measure'));
+      const staffClefMap = new Map();
+      const staffLinesMap = new Map();
       // Track per-staff (or per-part) streams cleanly when <backup>/<staff> appear
       const staffMeasureMap = new Map(); // staffKey -> array of measure token strings
       for (let mi = 0; mi < measures.length; mi++) {
         const m = measures[mi];
-        const divEl = m.querySelector('attributes divisions');
-        if (divEl) {
-          const parsedDiv = parseInt(divEl.textContent.trim(), 10);
-          if (parsedDiv > 0) divisions = parsedDiv;
+        const attrEl = m.querySelector('attributes');
+        if (attrEl) {
+          const divEl = attrEl.querySelector('divisions');
+          if (divEl) {
+            const parsedDiv = parseInt(divEl.textContent.trim(), 10);
+            if (parsedDiv > 0) divisions = parsedDiv;
+          }
+          for (const sd of Array.from(attrEl.querySelectorAll('staff-details'))) {
+            const sn = sd.getAttribute('number') || '1';
+            const sl = parseInt(sd.querySelector('staff-lines')?.textContent?.trim() || '0', 10);
+            if (sl > 0 && !staffLinesMap.has(sn)) staffLinesMap.set(sn, sl);
+          }
+          for (const cf of Array.from(attrEl.querySelectorAll('clef'))) {
+            const sn = cf.getAttribute('number') || '1';
+            if (!staffClefMap.has(sn)) {
+              const sign = cf.querySelector('sign')?.textContent?.trim() || 'G';
+              const line = cf.querySelector('line')?.textContent?.trim() || '2';
+              const octCh = cf.querySelector('clef-octave-change')?.textContent?.trim() || '0';
+              staffClefMap.set(sn, reverseClefName(sign, line, octCh, staffLinesMap.get(sn) || 0));
+            }
+          }
         }
-        // Group notes in this measure by staff number (default '1'), taking primary voice per staff
+        // Group notes and pending FIFO dynamics in this measure by staff number (default '1')
         const staffNotes = new Map();
         const staffPrimaryVoice = new Map();
+        const staffPendingDyn = new Map();
+        const staffNoteDyns = new WeakMap();
         for (const child of Array.from(m.children)) {
           const tag = child.localName;
+          if (tag === 'direction') {
+            appendDirectionDynamics(child, staffPendingDyn);
+            continue;
+          }
           if (tag !== 'note') continue;
           if (child.querySelector('grace')) continue; // skip zero-duration grace ornaments for beat stability
           const st = child.querySelector('staff')?.textContent?.trim() || '1';
@@ -440,6 +534,10 @@
           if (vc !== staffPrimaryVoice.get(st)) continue;
           if (!staffNotes.has(st)) staffNotes.set(st, []);
           staffNotes.get(st).push(child);
+          const isChord = Boolean(child.querySelector('chord'));
+          if (!isChord && staffPendingDyn.has(st) && staffPendingDyn.get(st).length > 0) {
+            staffNoteDyns.set(child, staffPendingDyn.get(st).shift());
+          }
         }
         if (staffNotes.size === 0) {
           const restTok = `r:${beatType === '4' && beats === '4' ? '1' : '2'}`;
@@ -452,16 +550,18 @@
           let chordBuf = null;
           const flushChord = () => {
             if (!chordBuf) return;
+            const prefix = chordBuf.dyn ? `@${chordBuf.dyn} ` : '';
             toks.push(
               chordBuf.pitches.length === 1
-                ? `${chordBuf.pitches[0]}:${chordBuf.dur}`
-                : `[${chordBuf.pitches.join(',')}]:${chordBuf.dur}`,
+                ? `${prefix}${chordBuf.pitches[0]}:${chordBuf.dur}`
+                : `${prefix}[${chordBuf.pitches.join(',')}]:${chordBuf.dur}`,
             );
             chordBuf = null;
           };
           for (const n of notes) {
             const isRest = Boolean(n.querySelector('rest'));
             const isChord = Boolean(n.querySelector('chord'));
+            const dynMark = staffNoteDyns.get(n) || '';
             const typeEl = n.querySelector('type');
             const durEl = n.querySelector('duration');
             let durStr;
@@ -478,7 +578,7 @@
             const tieStart = Boolean(n.querySelector('tie[type="start"]'));
             if (isRest) {
               flushChord();
-              toks.push(`r:${durStr}`);
+              toks.push(dynMark ? `@${dynMark} r:${durStr}` : `r:${durStr}`);
               continue;
             }
             const step = (n.querySelector('pitch step')?.textContent?.trim() || 'C').toUpperCase();
@@ -492,7 +592,7 @@
               if (tieStart && !chordBuf.dur.endsWith('~')) chordBuf.dur += '~';
             } else {
               flushChord();
-              chordBuf = { pitches: [pitchStr], dur: durStr + (tieStart ? '~' : '') };
+              chordBuf = { pitches: [pitchStr], dur: durStr + (tieStart ? '~' : ''), dyn: dynMark };
             }
           }
           flushChord();
@@ -509,9 +609,22 @@
           if (!staffNotes.has(trackedSt)) list.push(restPad);
         }
       }
-      for (const [, mList] of Array.from(staffMeasureMap.entries()).sort((a, b) => Number(a[0]) - Number(b[0]))) {
+      for (const [stKey, mList] of Array.from(staffMeasureMap.entries()).sort((a, b) => Number(a[0]) - Number(b[0]))) {
         voiceStreams.push(mList);
+        if (staffClefMap.has(stKey)) {
+          const cf = staffClefMap.get(stKey);
+          const sl = staffLinesMap.get(stKey) || 0;
+          voiceClefs.push(cf === 'perc' && sl === 1 ? 'perc1' : cf);
+        } else {
+          voiceClefs.push('');
+        }
       }
+    }
+
+    const activeClefs = voiceClefs.slice(0, 4);
+    if (activeClefs.some(Boolean)) {
+      if (voiceStreams.length <= 1) header.push(`clef: ${activeClefs[0] || 'treble'}`);
+      else header.push(`clefs: ${activeClefs.map((c) => c || 'treble').join(', ')}`);
     }
 
     const voiceNames = ['V1', 'V2', 'V3', 'V4'];
@@ -525,15 +638,29 @@
     return header.join('\n') + '\n' + body.join('\n');
   }
 
-  function collectMeiLayerTokens(node, toks) {
-    const stack = Array.from(node.children).reverse();
+  function collectMeiLayerTokens(node, entries, state) {
+    const st = state || { beat: 0, scale: 1, barBeats: 4 };
+    const MAX_DEPTH = 32;
+    const stack = [];
+    const rootChildren = node.children;
+    for (let i = rootChildren.length - 1; i >= 0; i--) {
+      stack.push({ el: rootChildren[i], scale: st.scale, depth: 0 });
+    }
     while (stack.length > 0) {
-      const child = stack.pop();
+      const frame = stack.pop();
+      const child = frame.el;
       const tag = child.localName;
       if (tag === 'beam' || tag === 'tuplet' || tag === 'bTrem' || tag === 'fTrem' || tag === 'layer') {
+        if (frame.depth >= MAX_DEPTH) continue;
+        let nextScale = frame.scale;
+        if (tag === 'tuplet') {
+          const num = parseInt(child.getAttribute('num') || '0', 10);
+          const numbase = parseInt(child.getAttribute('numbase') || '0', 10);
+          if (num > 0 && numbase > 0) nextScale = frame.scale * (numbase / num);
+        }
         const nested = child.children;
         for (let i = nested.length - 1; i >= 0; i--) {
-          stack.push(nested[i]);
+          stack.push({ el: nested[i], scale: nextScale, depth: frame.depth + 1 });
         }
         continue;
       }
@@ -542,14 +669,18 @@
       const dur = rawDur === 'breve' ? '0' : rawDur;
       const dots = parseInt(child.getAttribute('dots') || '0', 10);
       const durStr = `${dur}${dots === 2 ? '..' : (dots === 1 ? '.' : '')}`;
+      const baseQ = tag === 'mRest' ? st.barBeats : (dur === '0' ? 8 : (4 / (parseFloat(dur) || 4)));
+      const qDur = (tag === 'mRest' ? baseQ : (dots === 2 ? baseQ * 1.75 : (dots === 1 ? baseQ * 1.5 : baseQ))) * frame.scale;
       if (tag === 'rest' || tag === 'mRest') {
-        toks.push(`r:${tag === 'mRest' ? '1' : durStr}`);
+        entries.push({ tok: `r:${tag === 'mRest' ? '1' : durStr}`, beat: st.beat, dyns: [] });
+        st.beat += qDur;
       } else if (tag === 'note') {
         const pname = (child.getAttribute('pname') || 'c').toUpperCase();
         const oct = child.getAttribute('oct') || '4';
         const acc = child.getAttribute('accid') || child.getAttribute('accid.ges') || '';
         const accSym = acc === 's' ? '#' : (acc === 'f' ? 'b' : (acc === 'ss' || acc === 'x' ? '##' : (acc === 'ff' ? 'bb' : '')));
-        toks.push(`${pname}${accSym}${oct}:${durStr}`);
+        entries.push({ tok: `${pname}${accSym}${oct}:${durStr}`, beat: st.beat, dyns: [] });
+        st.beat += qDur;
       } else if (tag === 'chord') {
         const notes = Array.from(child.getElementsByTagNameNS('*', 'note')).map((n) => {
           const pname = (n.getAttribute('pname') || 'c').toUpperCase();
@@ -558,7 +689,10 @@
           const accSym = acc === 's' ? '#' : (acc === 'f' ? 'b' : (acc === 'ss' || acc === 'x' ? '##' : (acc === 'ff' ? 'bb' : '')));
           return `${pname}${accSym}${oct}`;
         });
-        if (notes.length > 0) toks.push(`[${notes.join(',')}]:${durStr}`);
+        if (notes.length > 0) {
+          entries.push({ tok: `[${notes.join(',')}]:${durStr}`, beat: st.beat, dyns: [] });
+          st.beat += qDur;
+        }
       }
     }
   }
@@ -573,6 +707,7 @@
     const scoreDef = doc.getElementsByTagNameNS('*', 'scoreDef')[0];
     const beats = scoreDef?.getAttribute('meter.count') || '4';
     const beatType = scoreDef?.getAttribute('meter.unit') || '4';
+    const barBeats = (parseInt(beats, 10) || 4) * (4 / (parseInt(beatType, 10) || 4));
     const keySig = scoreDef?.getAttribute('key.sig') || '0';
     const keyMode = (scoreDef?.getAttribute('key.mode') || 'major').toLowerCase();
     let fifths = '0';
@@ -580,10 +715,24 @@
     else if (/^\d+f$/i.test(keySig)) fifths = String(-parseInt(keySig, 10));
     const key = keyMode === 'minor' ? (FIFTHS_TO_MINOR[fifths] || 'Am') : (FIFTHS_TO_MAJOR[fifths] || 'C');
 
+    const staffClefMap = new Map();
+    for (const sd of Array.from(doc.getElementsByTagNameNS('*', 'staffDef'))) {
+      const sn = sd.getAttribute('n') || '1';
+      const shape = sd.getAttribute('clef.shape');
+      if (!shape) continue;
+      const line = sd.getAttribute('clef.line') || '2';
+      const dis = parseInt(sd.getAttribute('clef.dis') || '0', 10) || 0;
+      const disPlace = (sd.getAttribute('clef.dis.place') || '').toLowerCase();
+      const octCh = dis === 8 ? (disPlace === 'below' ? -1 : 1) : 0;
+      const sl = parseInt(sd.getAttribute('lines') || '5', 10) || 5;
+      staffClefMap.set(sn, reverseClefName(shape, line, octCh, sl));
+    }
+
     const measures = Array.from(doc.getElementsByTagNameNS('*', 'measure'));
     const staffMap = new Map();
     for (let mi = 0; mi < measures.length; mi++) {
       const m = measures[mi];
+      const measureDyns = Array.from(m.children).filter((c) => c.localName === 'dynam');
       const staves = Array.from(m.getElementsByTagNameNS('*', 'staff'));
       const seenStaves = new Set();
       for (const st of staves) {
@@ -591,8 +740,21 @@
         seenStaves.add(sn);
         if (!staffMap.has(sn)) staffMap.set(sn, new Array(mi).fill('r:1'));
         const layer = st.getElementsByTagNameNS('*', 'layer')[0] || st;
-        const toks = [];
-        collectMeiLayerTokens(layer, toks);
+        const entries = [];
+        collectMeiLayerTokens(layer, entries, { beat: 0, scale: 1, barBeats });
+        if (entries.length > 0 && measureDyns.length > 0) {
+          for (const dEl of measureDyns) {
+            const staffAttr = (dEl.getAttribute('staff') || '1').trim().split(/\s+/);
+            if (!staffAttr.includes(sn)) continue;
+            const mark = normalizeDynamic(dEl.textContent);
+            if (!mark) continue;
+            const targetBeat = meiTstampToQuarterBeat(dEl.getAttribute('tstamp') || '1', parseInt(beatType, 10) || 4);
+            let idx = entries.findIndex((e) => e.beat >= targetBeat - 0.05);
+            if (idx < 0) idx = entries.length - 1;
+            entries[idx].dyns.push(mark);
+          }
+        }
+        const toks = entries.map((e) => (e.dyns.length > 0 ? `@${e.dyns[e.dyns.length - 1]} ${e.tok}` : e.tok));
         staffMap.get(sn).push(toks.length > 0 ? toks.join(' ') : 'r:1');
       }
       for (const [trackedSn, list] of staffMap.entries()) {
@@ -600,9 +762,15 @@
       }
     }
     const header = [`title: ${title}`, `time: ${beats}/${beatType}`, `key: ${key}`];
+    const sortedEntries = Array.from(staffMap.entries()).sort((a, b) => Number(a[0]) - Number(b[0])).slice(0, 4);
+    if (staffClefMap.size > 0 && sortedEntries.length > 0) {
+      const clefs = sortedEntries.map(([sn]) => staffClefMap.get(sn) || 'treble');
+      if (clefs.length <= 1) header.push(`clef: ${clefs[0]}`);
+      else header.push(`clefs: ${clefs.join(', ')}`);
+    }
     const voiceNames = ['V1', 'V2', 'V3', 'V4'];
     const body = [];
-    Array.from(staffMap.entries()).sort((a, b) => Number(a[0]) - Number(b[0])).slice(0, 4).forEach(([, mList], idx) => {
+    sortedEntries.forEach(([, mList], idx) => {
       const nonEmpty = mList.filter(Boolean);
       if (nonEmpty.length > 0) body.push(`${voiceNames[idx]}:\n${nonEmpty.join(' | ')} ||`);
     });
