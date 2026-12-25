@@ -102,7 +102,7 @@ impl WfstConfig {
             zoom_crop_radius: 16,
             zoom_inner_core: 12,
             tau_nats: 2.4,
-            voice_swap_penalty: 0.65,
+            voice_swap_penalty: SWAP_PENALTY_DEFAULT,
             meter_mismatch_penalty: 6.0,
             zoom_entropy_threshold: 1.65,
         }
@@ -269,7 +269,7 @@ pub const SWAP_PENALTY_LATCH: f64 = 0.10;
 
 /// Soft hysteresis penalty only when voices genuinely cross in pitch (v18 parity).
 #[inline]
-fn voice_crossing_penalty(prev: &BeamState, cand: &CandidateEvent, _cfg: &WfstConfig) -> f64 {
+fn voice_crossing_penalty(prev: &BeamState, cand: &CandidateEvent, cfg: &WfstConfig) -> f64 {
     if prev.last_voice < 0 || cand.is_rest() || prev.last_pitch < 0 {
         return 0.0;
     }
@@ -285,6 +285,8 @@ fn voice_crossing_penalty(prev: &BeamState, cand: &CandidateEvent, _cfg: &WfstCo
     }
     if cand.in_slur() {
         SWAP_PENALTY_IN_SLUR
+    } else if cfg.voice_swap_penalty > 0.0 {
+        cfg.voice_swap_penalty
     } else {
         SWAP_PENALTY_DEFAULT
     }

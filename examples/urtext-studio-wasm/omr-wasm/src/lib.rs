@@ -403,4 +403,34 @@ mod tests {
             assert!(o_sim.iter().all(|&v| v == 49 * 128 * 128));
         }
     }
+
+    #[test]
+    fn anticheat_wfst_config_voice_swap_penalty_is_live() {
+        let cfg_high = WfstConfig::default_omr64m();
+        assert!((cfg_high.voice_swap_penalty - wfst::SWAP_PENALTY_DEFAULT).abs() < 1e-12);
+        let mut cfg_low = cfg_high;
+        cfg_low.voice_swap_penalty = 0.01;
+        let ks = [0u8; 7];
+        let mut res = DecodeMeasureResult {
+            staff_index: 0, measure_index: 0, voice_index: 0,
+            total_ticks: 0, expected_ticks: 0, event_count: 0, flags: 0, _pad: 0, margin_nats: 0.0,
+        };
+        let mut idx = [0u32; 8];
+        let mut eff = [0u8; 8];
+        let mut crt = [0u8; 8];
+
+        let mut v0_c4 = mk_cand(0, BaseDur::W2, 0, 0, 4, 0, false, 0, 0, -0.1);
+        v0_c4.voice_index = 0;
+        let mut v1_c5 = mk_cand(10, BaseDur::W2, 0, 0, 5, 0, false, 0, 0, -0.1);
+        v1_c5.voice_index = 1;
+        let mut v1_g3 = mk_cand(10, BaseDur::W2, 0, 4, 3, 0, false, 0, 0, -0.2);
+        v1_g3.voice_index = 1;
+        let c = [v0_c4, v1_c5, v1_g3];
+
+        // With default penalty 1.25, uncrossed v1_g3 (idx 2) wins; with tiny penalty 0.01, crossed v1_c5 (idx 1) wins!
+        assert_eq!(wfst::decode_measure_nostd(&[0, 1, 3], &c, 0, 1, 0, 4, 4, &ks, &cfg_high, &mut res, &mut idx, &mut eff, &mut crt), 0);
+        assert_eq!(idx[1], 2);
+        assert_eq!(wfst::decode_measure_nostd(&[0, 1, 3], &c, 0, 1, 0, 4, 4, &ks, &cfg_low, &mut res, &mut idx, &mut eff, &mut crt), 0);
+        assert_eq!(idx[1], 1);
+    }
 }

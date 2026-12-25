@@ -83,16 +83,27 @@ contiguous_pack_non_overlapping s1 span1 = omega
 -- =============================================================================
 
 -- Stripping all preexisting RSAB sections (leaving 0) then appending 1 always yields exactly 1
+unfoldable pub strip_rsab_count : ℕ → ℕ
+strip_rsab_count _ = 0
+
+unfoldable pub append_one_rsab : ℕ → ℕ
+append_one_rsab n = n + 1
+
 unfoldable pub replace_rsab_count : ℕ → ℕ
-replace_rsab_count _ = 1
+replace_rsab_count prior = append_one_rsab (strip_rsab_count prior)
 
 pub replace_rsab_idempotent : (prior : ℕ) → replace_rsab_count (replace_rsab_count prior) ≡ 1
-unfolding replace_rsab_count
+unfolding replace_rsab_count append_one_rsab strip_rsab_count
 replace_rsab_idempotent _ = refl
 
 pub replace_rsab_exact_one : (prior : ℕ) → replace_rsab_count prior ≡ 1
-unfolding replace_rsab_count
+unfolding replace_rsab_count append_one_rsab strip_rsab_count
 replace_rsab_exact_one _ = refl
+
+-- Full two-interval ordering: non-empty [s1, e1) preceding non-empty [s2, e2) satisfies s1 < e2
+pub non_overlap_intervals_ordered :
+  (s1 e1 s2 e2 : ℕ) → s1 < e1 → e1 ≤ s2 → s2 < e2 → s1 < e2
+non_overlap_intervals_ordered s1 e1 s2 e2 h1 h12 h2 = omega
 
 -- =============================================================================
 -- 5. Wave 117: RSAB v1 Payload Injectivity, Chain Bounds & Strict Disjointness

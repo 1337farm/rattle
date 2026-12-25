@@ -190,7 +190,15 @@ export class UrtextWasmEngine {
    */
   ensureDisplayListCapacity() {
     if (!this.memory) return null;
-    const needBytes = 0x68040;
+    let needBytes = 0x68040;
+    if (this._layout) {
+      needBytes = 0;
+      for (const slot of Object.values(this._layout)) {
+        const Ctor = VIEW_CTORS[slot.type];
+        const end = slot.offset + slot.len * (Ctor ? Ctor.BYTES_PER_ELEMENT : 4);
+        if (end > needBytes) needBytes = end;
+      }
+    }
     const curBytes = this.memory.buffer.byteLength;
     if (curBytes < needBytes) {
       const addPages = Math.ceil((needBytes - curBytes) / 65536);
@@ -424,7 +432,7 @@ export class UrtextWasmEngine {
       srIn[i * 2] = cols[i] && Number.isFinite(cols[i].idealGap) ? cols[i].idealGap : 2;
       srIn[i * 2 + 1] = cols[i] && Number.isFinite(cols[i].minRod) ? cols[i].minRod : 1;
     }
-    const finalW = this.exports.solve_spring_rod(n, targetW, leftPad, rightPad);
+    const finalW = this.exports.solve_spring_rod(n, Number.isFinite(targetW) ? targetW : 0, Number.isFinite(leftPad) ? leftPad : 0, Number.isFinite(rightPad) ? rightPad : 0);
     const xs = new Float32Array(n);
     xs.set(this.views.srOut.subarray(0, n));
     this.stats.srUs = Math.round((performance.now() - t0) * 1000);
@@ -493,10 +501,12 @@ export class UrtextWasmEngine {
   _runYinOnSab(sampleRate, threshold) {
     const t0 = performance.now();
     const rawHz = this.exports.pitch_yin_f32(1024, sampleRate, threshold);
-    const conf = this.views.pitchTel[1];
-    const rms = this.views.pitchTel[2];
+    const rawConf = this.views.pitchTel[1];
+    const rawRms = this.views.pitchTel[2];
+    const conf = Number.isFinite(rawConf) ? rawConf : 0;
+    const rms = Number.isFinite(rawRms) ? rawRms : 0;
     this.stats.yinUs = Math.round((performance.now() - t0) * 1000);
-    return this._finalizeYin(rawHz, conf, rms);
+    return this._finalizeYin(Number.isFinite(rawHz) ? rawHz : 0, conf, rms);
   }
 
   /**

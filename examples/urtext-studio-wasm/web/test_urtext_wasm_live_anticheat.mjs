@@ -277,4 +277,25 @@ test("5. Hardened decodeSabDescriptor rejects overlapping non-alias, unaligned, 
   assert.equal(decodeSabDescriptor(makeCorrupted((dv) => dv.setUint32(8 + 16 + 4, 0, true))), null, "Accepted overlapping non-alias slots");
 });
 
+
+test("6. Bridge solveSpringRod and _runYinOnSab sanitize NaN inputs without propagating NaN telemetry", () => {
+  const { engine } = instantiateEngine(4);
+  const views = engine.ensureViews();
+  // NaN in srIn / targetW must produce finite finalW and finite xs
+  const srRes = engine.solveSpringRod([{ idealGap: NaN, minRod: 1.5 }, { idealGap: 3, minRod: NaN }], NaN, NaN, NaN);
+  assert.ok(Number.isFinite(srRes.finalW), `solveSpringRod leaked NaN finalW=${srRes.finalW}`);
+  for (let i = 0; i < srRes.xs.length; i++) {
+    assert.ok(Number.isFinite(srRes.xs[i]), `solveSpringRod leaked NaN xs[${i}]`);
+  }
+  // NaN sample in pcmIn must never leak NaN rms or conf out of _runYinOnSab
+  views.pcmIn.fill(0);
+  views.pcmIn[10] = NaN;
+  const yinRes = engine._runYinOnSab(48000, 0.14);
+  if (yinRes !== null) {
+    assert.ok(Number.isFinite(yinRes.rms), `_runYinOnSab leaked NaN rms=${yinRes.rms}`);
+    assert.ok(Number.isFinite(yinRes.conf), `_runYinOnSab leaked NaN conf=${yinRes.conf}`);
+    assert.ok(Number.isFinite(yinRes.hz), `_runYinOnSab leaked NaN hz=${yinRes.hz}`);
+  }
+});
+
 console.log(`ALL ${passed} LIVE URTEXT WASM KERNEL & CANARY ANTI-CHEAT TESTS PASSED`);
