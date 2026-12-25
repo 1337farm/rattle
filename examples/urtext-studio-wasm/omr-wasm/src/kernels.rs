@@ -681,17 +681,31 @@ const fn align_up_16(x: usize) -> usize {
 }
 
 /// Exact scratch arena bytes required for one tiled `ConvNeXtBlock`
-/// (`DWConv7x7 -> LayerNorm -> PW1 GEMM + GELU -> PW2 GEMM -> ResidualAdd`).
-/// Uses dual-purpose `pw1_buf` (`dw_i32` aliases `pw1_i8`, identical size `4*tokens*c`)
-/// and token-tiled `tile_i32` (`m_tile * 4 * c * 4` bytes) to stay <= 16 MB.
+/// (`DWConv7x7 -> LayerNorm -> PW1 GEMM + GELU -> PW2 GEMM -> ResidualAdd`)
+/// with arbitrary 16-aligned expansion width `mid_c` (e.g. `3*c` for Tier-2a
+/// or `4*c` for OMR-64M).
 #[inline]
-pub const fn convnext_block_arena_bytes(h: usize, strip_cols: usize, c: usize, m_tile: usize) -> usize {
+pub const fn convnext_block_arena_bytes_ex(
+    h: usize,
+    strip_cols: usize,
+    c: usize,
+    mid_c: usize,
+    m_tile: usize,
+) -> usize {
     let tokens = h * strip_cols;
     let c4 = 4 * c;
+    let pw1_cap = if mid_c > c4 { mid_c } else { c4 };
+    let tile_cols = if mid_c > c { mid_c } else { c };
     let ping_b = align_up_16(tokens * c);
-    let pw1_buf = align_up_16(tokens * c4); // == tokens * c * 4 bytes (also holds dw_i32)
-    let tile_i32 = align_up_16(m_tile * c4 * 4);
+    let pw1_buf = align_up_16(tokens * pw1_cap); // >= tokens * c * 4 bytes (also holds dw_i32)
+    let tile_i32 = align_up_16(m_tile * tile_cols * 4);
     ping_b + pw1_buf + tile_i32
+}
+
+/// Backward-compatible arena sizing for standard `4*c` expansion `ConvNeXtBlock`.
+#[inline]
+pub const fn convnext_block_arena_bytes(h: usize, strip_cols: usize, c: usize, m_tile: usize) -> usize {
+    convnext_block_arena_bytes_ex(h, strip_cols, c, 4 * c, m_tile)
 }
 
 #[inline]
@@ -700,6 +714,7 @@ fn convnext_block_i8_impl(
     h: usize,
     strip_cols: usize,
     c: usize,
+    mid_c: usize,
     halo: usize,
     m_tile: usize,
     input: &[i8],
@@ -713,31 +728,33 @@ fn convnext_block_i8_impl(
     pw1_shift: u32,
     pw2_shift: u32,
 ) -> i32 {
-    if h == 0 || strip_cols == 0 || c == 0 || m_tile == 0 || (c % 16) != 0 {
+    if h == 0 || strip_cols == 0 || c == 0 || mid_c == 0 || m_tile == 0 || (c % 16) != 0 || (mid_c % 16) != 0 {
         return -1;
     }
     let eff_w = strip_cols + 2 * halo;
     let tokens = h * strip_cols;
-    let c4 = 4 * c;
-    let req = convnext_block_arena_bytes(h, strip_cols, c, m_tile);
+    let req = convnext_block_arena_bytes_ex(h, strip_cols, c, mid_c, m_tile);
     if arena.len() < req
         || (arena.as_ptr() as usize) % 16 != 0
         || input.len() < h * eff_w * c
         || dw_w.len() < 49 * c
-        || pw1_w.len() < c4 * c
-        || pw2_w.len() < c * c4
+        || pw1_w.len() < mid_c * c
+        || pw2_w.len() < c * mid_c
         || out.len() < tokens * c
     {
         return -2;
     }
 
+    let c4 = 4 * c;
+    let pw1_cap = if mid_c > c4 { mid_c } else { c4 };
+    let tile_cols = if mid_c > c { mid_c } else { c };
     let ping_b_bytes = align_up_16(tokens * c);
-    let pw1_bytes = align_up_16(tokens * c4);
+    let pw1_bytes = align_up_16(tokens * pw1_cap);
     let (ping_b_raw, rest) = arena.split_at_mut(ping_b_bytes);
     let (pw1_raw, tile_raw) = rest.split_at_mut(pw1_bytes);
 
     let ping_b: &mut [i8] = unsafe { core::slice::from_raw_parts_mut(ping_b_raw.as_mut_ptr() as *mut i8, tokens * c) };
-    let tile_i32: &mut [i32] = unsafe { core::slice::from_raw_parts_mut(tile_raw.as_mut_ptr() as *mut i32, m_tile * c4) };
+    let tile_i32: &mut [i32] = unsafe { core::slice::from_raw_parts_mut(tile_raw.as_mut_ptr() as *mut i32, m_tile * tile_cols) };
 
     // Step 1: DWConv7x7 (i8 -> i32 into pw1_raw)
     {
@@ -753,7 +770,7 @@ fn convnext_block_i8_impl(
         }
     }
 
-    // Step 2b: Per-token LayerNorm (ping_b -> pw1_i8 front? No, copy-free via out as temp then ping_b)
+    // Step 2b: Per-token LayerNorm (ping_b -> out -> ping_b)
     if use_simd {
         layernorm_i8_simd128(tokens, c, ping_b, out, ln_shift);
     } else {
@@ -761,35 +778,35 @@ fn convnext_block_i8_impl(
     }
     ping_b.copy_from_slice(&out[..tokens * c]);
 
-    // Step 3: Tiled PW1 GEMM ([tokens, c] * [c4, c]^T -> [tokens, c4]) + GELU into pw1_i8
-    let pw1_i8: &mut [i8] = unsafe { core::slice::from_raw_parts_mut(pw1_raw.as_mut_ptr() as *mut i8, tokens * c4) };
+    // Step 3: Tiled PW1 GEMM ([tokens, c] * [mid_c, c]^T -> [tokens, mid_c]) + GELU into pw1_i8
+    let pw1_i8: &mut [i8] = unsafe { core::slice::from_raw_parts_mut(pw1_raw.as_mut_ptr() as *mut i8, tokens * mid_c) };
     let mut t0 = 0usize;
     while t0 < tokens {
         let m_cur = (tokens - t0).min(m_tile);
         let a_slice = &ping_b[t0 * c..(t0 + m_cur) * c];
-        let c_slice = &mut tile_i32[..m_cur * c4];
+        let c_slice = &mut tile_i32[..m_cur * mid_c];
         if use_simd {
-            gemm_i8_simd128(m_cur, c4, c, a_slice, pw1_w, c_slice);
+            gemm_i8_simd128(m_cur, mid_c, c, a_slice, pw1_w, c_slice);
         } else {
-            gemm_i8_scalar(m_cur, c4, c, a_slice, pw1_w, c_slice);
+            gemm_i8_scalar(m_cur, mid_c, c, a_slice, pw1_w, c_slice);
         }
-        let dst = &mut pw1_i8[t0 * c4..(t0 + m_cur) * c4];
-        for i in 0..(m_cur * c4) {
+        let dst = &mut pw1_i8[t0 * mid_c..(t0 + m_cur) * mid_c];
+        for i in 0..(m_cur * mid_c) {
             dst[i] = gelu_safe_i32_to_i8(c_slice[i], pw1_shift, 0);
         }
         t0 += m_cur;
     }
 
-    // Step 4: Tiled PW2 GEMM ([tokens, c4] * [c, c4]^T -> [tokens, c]) + requant into ping_b
+    // Step 4: Tiled PW2 GEMM ([tokens, mid_c] * [c, mid_c]^T -> [tokens, c]) + requant into ping_b
     t0 = 0;
     while t0 < tokens {
         let m_cur = (tokens - t0).min(m_tile);
-        let a_slice = &pw1_i8[t0 * c4..(t0 + m_cur) * c4];
+        let a_slice = &pw1_i8[t0 * mid_c..(t0 + m_cur) * mid_c];
         let c_slice = &mut tile_i32[..m_cur * c];
         if use_simd {
-            gemm_i8_simd128(m_cur, c, c4, a_slice, pw2_w, c_slice);
+            gemm_i8_simd128(m_cur, c, mid_c, a_slice, pw2_w, c_slice);
         } else {
-            gemm_i8_scalar(m_cur, c, c4, a_slice, pw2_w, c_slice);
+            gemm_i8_scalar(m_cur, c, mid_c, a_slice, pw2_w, c_slice);
         }
         let dst = &mut ping_b[t0 * c..(t0 + m_cur) * c];
         for i in 0..(m_cur * c) {
@@ -815,6 +832,56 @@ fn convnext_block_i8_impl(
 }
 
 #[inline]
+pub fn convnext_block_i8_ex_scalar(
+    h: usize,
+    strip_cols: usize,
+    c: usize,
+    mid_c: usize,
+    halo: usize,
+    m_tile: usize,
+    input: &[i8],
+    dw_w: &[i8],
+    pw1_w: &[i8],
+    pw2_w: &[i8],
+    out: &mut [i8],
+    arena: &mut [u8],
+    dw_shift: u32,
+    ln_shift: u32,
+    pw1_shift: u32,
+    pw2_shift: u32,
+) -> i32 {
+    convnext_block_i8_impl(
+        false, h, strip_cols, c, mid_c, halo, m_tile, input, dw_w, pw1_w, pw2_w, out, arena,
+        dw_shift, ln_shift, pw1_shift, pw2_shift,
+    )
+}
+
+#[inline]
+pub fn convnext_block_i8_ex_simd128(
+    h: usize,
+    strip_cols: usize,
+    c: usize,
+    mid_c: usize,
+    halo: usize,
+    m_tile: usize,
+    input: &[i8],
+    dw_w: &[i8],
+    pw1_w: &[i8],
+    pw2_w: &[i8],
+    out: &mut [i8],
+    arena: &mut [u8],
+    dw_shift: u32,
+    ln_shift: u32,
+    pw1_shift: u32,
+    pw2_shift: u32,
+) -> i32 {
+    convnext_block_i8_impl(
+        true, h, strip_cols, c, mid_c, halo, m_tile, input, dw_w, pw1_w, pw2_w, out, arena,
+        dw_shift, ln_shift, pw1_shift, pw2_shift,
+    )
+}
+
+#[inline]
 pub fn convnext_block_i8_scalar(
     h: usize,
     strip_cols: usize,
@@ -832,8 +899,8 @@ pub fn convnext_block_i8_scalar(
     pw1_shift: u32,
     pw2_shift: u32,
 ) -> i32 {
-    convnext_block_i8_impl(
-        false, h, strip_cols, c, halo, m_tile, input, dw_w, pw1_w, pw2_w, out, arena,
+    convnext_block_i8_ex_scalar(
+        h, strip_cols, c, 4 * c, halo, m_tile, input, dw_w, pw1_w, pw2_w, out, arena,
         dw_shift, ln_shift, pw1_shift, pw2_shift,
     )
 }
@@ -856,8 +923,8 @@ pub fn convnext_block_i8_simd128(
     pw1_shift: u32,
     pw2_shift: u32,
 ) -> i32 {
-    convnext_block_i8_impl(
-        true, h, strip_cols, c, halo, m_tile, input, dw_w, pw1_w, pw2_w, out, arena,
+    convnext_block_i8_ex_simd128(
+        h, strip_cols, c, 4 * c, halo, m_tile, input, dw_w, pw1_w, pw2_w, out, arena,
         dw_shift, ln_shift, pw1_shift, pw2_shift,
     )
 }

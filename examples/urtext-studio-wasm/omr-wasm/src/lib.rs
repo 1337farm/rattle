@@ -7,6 +7,7 @@
 pub mod arena;
 pub mod kernels;
 pub mod safetensors;
+pub mod tier2a;
 pub mod wfst;
 
 #[cfg(not(test))]
@@ -302,6 +303,31 @@ pub unsafe extern "C" fn omr_convnext_block_i8_simd128(
     kernels::checksum_i8(out)
 }
 
+
+#[no_mangle]
+pub extern "C" fn omr_tier2a_infer_arena_bytes() -> u32 {
+    tier2a::tier2a_infer_arena_bytes() as u32
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_tier2a_infer_crop(
+    crop_ptr: *const i8,
+    st_ptr: *const u8,
+    st_len: u32,
+    arena_ptr: *mut u8,
+    arena_cap: u32,
+    out_logits_ptr: *mut f32,
+) -> i32 {
+    if crop_ptr.is_null() || st_ptr.is_null() || arena_ptr.is_null() || out_logits_ptr.is_null() {
+        return -1;
+    }
+    let crop = core::slice::from_raw_parts(crop_ptr, tier2a::TIER2A_IN_BYTES);
+    let st_buf = core::slice::from_raw_parts(st_ptr, st_len as usize);
+    let arena = core::slice::from_raw_parts_mut(arena_ptr, arena_cap as usize);
+    let out_logits = core::slice::from_raw_parts_mut(out_logits_ptr, tier2a::TIER2A_NUM_CLASSES);
+    tier2a::tier2a_infer_crop_simd128(crop, st_buf, arena, out_logits)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -568,5 +594,33 @@ mod tests {
             ),
             -2
         );
+    }
+
+    #[test]
+    fn tier2a_end_to_end_scalar_vs_simd128_and_arena_size() {
+        assert_eq!(tier2a::tier2a_infer_arena_bytes(), 104_448);
+        // If /tmp/tier2a_convnext_i8.safetensors exists, run real end-to-end parity test
+        if let Ok(st_buf) = std::fs::read("/tmp/tier2a_convnext_i8.safetensors") {
+            let crop: Vec<i8> = (0..tier2a::TIER2A_IN_BYTES)
+                .map(|i| (((i * 13 + 7) % 200) as i16 - 100) as i8)
+                .collect();
+            let req = tier2a::tier2a_infer_arena_bytes();
+            let mut raw_a = vec![0u8; req + 16];
+            let off_a = (16 - (raw_a.as_ptr() as usize % 16)) % 16;
+            let mut raw_b = vec![0u8; req + 16];
+            let off_b = (16 - (raw_b.as_ptr() as usize % 16)) % 16;
+            let mut logits_ref = [0.0f32; tier2a::TIER2A_NUM_CLASSES];
+            let mut logits_sim = [0.0f32; tier2a::TIER2A_NUM_CLASSES];
+            let cls_ref = tier2a::tier2a_infer_crop_scalar(
+                &crop, &st_buf, &mut raw_a[off_a..off_a + req], &mut logits_ref,
+            );
+            let cls_sim = tier2a::tier2a_infer_crop_simd128(
+                &crop, &st_buf, &mut raw_b[off_b..off_b + req], &mut logits_sim,
+            );
+            assert!((0..32).contains(&cls_ref), "expected valid class, got {cls_ref}");
+            assert_eq!(cls_ref, cls_sim);
+            assert_eq!(logits_ref, logits_sim);
+            assert!(logits_sim.iter().all(|v| v.is_finite()));
+        }
     }
 }

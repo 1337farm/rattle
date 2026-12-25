@@ -1,0 +1,190 @@
+#![dialect(Rust)]
+//! Wave 23B Rattle (`.rt`) migration of `examples/urtext-studio-wasm/web/src/js/04_layout_math.js`
+//! Viterbi dynamic-programming guitar auto-fretting cost model and solver.
+
+pub const GUITAR_STRINGS: [i32; 6] = [64, 59, 55, 50, 45, 40];
+pub const MAX_SINGLE_NOTE_FRET: i32 = 15;
+pub const MAX_CHORD_FRET: i32 = 14;
+pub const MAX_CHORD_NOTES: usize = 6;
+
+pub const AVG_FRET_WEIGHT: f64 = 0.6;
+pub const OPEN_STRING_BONUS: f64 = -0.35;
+pub const TRANSITION_WEIGHT: f64 = 1.35;
+pub const SPAN_COST_LINEAR: f64 = 1.3;
+pub const SPAN_COST_STRETCH_BASE: f64 = 36.0;
+pub const SPAN_COST_STRETCH_SLOPE: f64 = 5.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FretAssignment {
+    pub string_idx: u8,
+    pub fret: i32,
+    pub midi: i32,
+}
+
+/// Mean of nonzero frets in a chord candidate (`0.0` if all open strings).
+#[inline]
+pub fn avg_fret(cands: &[FretAssignment]) -> f64 {
+    let mut sum: i32 = 0;
+    let mut cnt: i32 = 0;
+    let mut i: usize = 0;
+    while i < cands.len() {
+        let f = cands[i].fret;
+        if f > 0 {
+            sum += f;
+            cnt += 1;
+        }
+        i += 1;
+    }
+    if cnt == 0 {
+        0.0
+    } else {
+        (sum as f64) / (cnt as f64)
+    }
+}
+
+/// Hand-stretch span penalty over nonzero frets (`spn > 4 ? 36 + spn * 5 : spn * 1.3`).
+#[inline]
+pub fn span_cost(cands: &[FretAssignment]) -> f64 {
+    let mut min_f: i32 = i32::MAX;
+    let mut max_f: i32 = i32::MIN;
+    let mut cnt: usize = 0;
+    let mut i: usize = 0;
+    while i < cands.len() {
+        let f = cands[i].fret;
+        if f > 0 {
+            if f < min_f {
+                min_f = f;
+            }
+            if f > max_f {
+                max_f = f;
+            }
+            cnt += 1;
+        }
+        i += 1;
+    }
+    if cnt <= 1 {
+        return 0.0;
+    }
+    let spn: i32 = max_f - min_f;
+    if spn > 4 {
+        SPAN_COST_STRETCH_BASE + (spn as f64) * SPAN_COST_STRETCH_SLOPE
+    } else {
+        (spn as f64) * SPAN_COST_LINEAR
+    }
+}
+
+/// Local candidate cost: `avg_fret * 0.6 + span_cost + (has_open_string ? -0.35 : 0.0)`.
+#[inline]
+pub fn local_cost(cands: &[FretAssignment]) -> f64 {
+    let mut has_open = false;
+    let mut i: usize = 0;
+    while i < cands.len() {
+        if cands[i].fret == 0 {
+            has_open = true;
+            break;
+        }
+        i += 1;
+    }
+    let open_bonus = if has_open { OPEN_STRING_BONUS } else { 0.0 };
+    avg_fret(cands) * AVG_FRET_WEIGHT + span_cost(cands) + open_bonus
+}
+
+/// Inter-event hand-shift transition cost: `|af - prev_af| * 1.35`.
+#[inline]
+pub fn transition_cost(prev_avg_fret: f64, cur_avg_fret: f64) -> f64 {
+    let diff = cur_avg_fret - prev_avg_fret;
+    let abs_diff = if diff < 0.0 { -diff } else { diff };
+    abs_diff * TRANSITION_WEIGHT
+}
+
+/// Zero-alloc Viterbi DP step over flattened candidate arrays (`cand_offsets[i..i+1]`).
+/// Writes chosen local candidate indices into `out_chosen[0..num_events]`.
+/// Returns `0` on success, `-1` on invalid buffer sizes.
+pub fn solve_guitar_viterbi(
+    num_events: usize,
+    cand_offsets: &[usize],
+    cand_avg_frets: &[f64],
+    cand_local_costs: &[f64],
+    dp_cost: &mut [f64],
+    dp_prev: &mut [i32],
+    out_chosen: &mut [usize],
+) -> i32 {
+    if num_events == 0 {
+        return 0;
+    }
+    if cand_offsets.len() < num_events + 1 || out_chosen.len() < num_events {
+        return -1;
+    }
+    let total_cands = cand_offsets[num_events];
+    if cand_avg_frets.len() < total_cands
+        || cand_local_costs.len() < total_cands
+        || dp_cost.len() < total_cands
+        || dp_prev.len() < total_cands
+    {
+        return -1;
+    }
+
+    let mut ev: usize = 0;
+    while ev < num_events {
+        let start = cand_offsets[ev];
+        let end = cand_offsets[ev + 1];
+        if start >= end {
+            return -1;
+        }
+        if ev == 0 {
+            let mut j = start;
+            while j < end {
+                dp_cost[j] = cand_local_costs[j];
+                dp_prev[j] = -1;
+                j += 1;
+            }
+        } else {
+            let p_start = cand_offsets[ev - 1];
+            let p_end = cand_offsets[ev];
+            let mut j = start;
+            while j < end {
+                let af = cand_avg_frets[j];
+                let local = cand_local_costs[j];
+                let mut best = f64::INFINITY;
+                let mut best_k: usize = 0;
+                let mut k = p_start;
+                while k < p_end {
+                    let c = dp_cost[k] + local + transition_cost(cand_avg_frets[k], af);
+                    if c < best {
+                        best = c;
+                        best_k = k - p_start;
+                    }
+                    k += 1;
+                }
+                dp_cost[j] = best;
+                dp_prev[j] = best_k as i32;
+                j += 1;
+            }
+        }
+        ev += 1;
+    }
+
+    let last = num_events - 1;
+    let l_start = cand_offsets[last];
+    let l_end = cand_offsets[last + 1];
+    let mut best_local: usize = 0;
+    let mut best_val = dp_cost[l_start];
+    let mut j = l_start + 1;
+    while j < l_end {
+        if dp_cost[j] < best_val {
+            best_val = dp_cost[j];
+            best_local = j - l_start;
+        }
+        j += 1;
+    }
+
+    let mut cur = best_local;
+    let mut i = num_events;
+    while i > 0 {
+        i -= 1;
+        out_chosen[i] = cur;
+        let prev = dp_prev[cand_offsets[i] + cur];
+        cur = if prev < 0 { 0 } else { prev as usize };
+    }
+    0
+}
