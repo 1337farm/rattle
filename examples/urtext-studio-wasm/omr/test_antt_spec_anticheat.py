@@ -570,5 +570,13 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
         self.assertIn("if !logit.is_finite()", t2a_rs)
         self.assertIn("num_cands > (i32::MAX as usize)", t2a_rs)
 
+    def test_15_wave11_linear_omega_and_wfst_guards(self) -> None:
+        """Verify Theorem 30 stays linear for omega and wfst.rs saturating/finite guards exist."""
+        omr_mem = (REPO_ROOT / "examples/specs/src/OmrMemory.antt").read_text(encoding="utf-8")
+        self.assertIn("row_base + w ≤ buf_len → row_base + x < buf_len", omr_mem)
+        wfst_rs = (APP_ROOT / "omr-wasm/src/wfst.rs").read_text(encoding="utf-8")
+        self.assertIn("if !new_score.is_finite()", wfst_rs)
+        self.assertIn("inner_core.saturating_mul(2)", wfst_rs)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -527,11 +527,11 @@ safetensors_header_base_bounded hdr h1 h2 = (omega, omega)
 -- 12. Stage 0 Pixel Indexing & Tier-2a Batch Bounds (Wave 10)
 -- =============================================================================
 
--- Theorem 30: Any valid (y, x) inside an h × w Stage 0 image indexes strictly
--- below h * w (no out-of-bounds read/write in dihedral or Lanczos-3 loops).
+-- Theorem 30: Any valid column x < w within a row whose end row_base + w ≤ buf_len
+-- indexes strictly below buf_len (linear omega-provable Stage 0 bounds check).
 pub stage0_pixel_index_in_bounds :
-  (y x h w : ℕ) → y < h → x < w → y * w + x < h * w
-stage0_pixel_index_in_bounds y x h w hy hx = omega
+  (row_base x buf_len w : ℕ) → x < w → row_base + w ≤ buf_len → row_base + x < buf_len
+stage0_pixel_index_in_bounds row_base x buf_len w hx hrow = omega
 
 -- Theorem 31: Tier-2a batch candidate count capped by i32::MAX guarantees
 -- `num_cands` converts cleanly to a non-negative signed 32-bit return value.

@@ -433,6 +433,9 @@ pub fn decode_measure_nostd(
                 };
                 let pen = voice_crossing_penalty(st, cand, cfg);
                 let new_score = (st.score_nats + cand.log_prob) - pen;
+                if !new_score.is_finite() {
+                    return -1;
+                }
                 let new_pitch = if cand.is_rest() {
                     st.last_pitch
                 } else {
@@ -542,10 +545,10 @@ pub fn find_zoom_windows(
     inner_core: u32,
     out_centers: &mut [u32],
 ) -> usize {
-    if !threshold.is_finite() {
+    if !threshold.is_finite() || out_centers.is_empty() {
         return 0;
     }
-    let span = (2 * inner_core).max(1) as usize;
+    let span = inner_core.saturating_mul(2).max(1) as usize;
     let core = inner_core as usize;
     let mut out_len = 0usize;
 

@@ -1563,4 +1563,29 @@ mod tests {
         assert_eq!(stage0::rdp_mark_iterative_f32(&xs, &ys, f32::NAN, &mut keep), 0);
         assert_eq!(stage0::rdp_mark_iterative_f32(&xs, &ys, -0.5, &mut keep), 0);
     }
+
+    #[test]
+    fn anticheat_wfst_score_overflow_and_zoom_saturate() {
+        // Huge finite log_prob summing to +inf must fail closed (-1) instead of corrupting beam sort
+        let cfg = WfstConfig::default_omr64m();
+        let ks = [0u8; 7];
+        let mut res = DecodeMeasureResult {
+            staff_index: 0, measure_index: 0, voice_index: 0,
+            total_ticks: 0, expected_ticks: 0, event_count: 0, flags: 0, _pad: 0, margin_nats: 0.0,
+        };
+        let mut idx = [0u32; 8];
+        let mut eff = [0u8; 8];
+        let mut crt = [0u8; 8];
+        let c = [
+            mk_cand(0, BaseDur::W2, 0, 0, 4, 0, false, 0, 0, f64::MAX),
+            mk_cand(10, BaseDur::W2, 0, 0, 4, 0, false, 0, 0, f64::MAX),
+        ];
+        assert_eq!(wfst::decode_measure_nostd(&[0, 1, 2], &c, 0, 1, 0, 4, 4, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), -1);
+
+        // find_zoom_windows with huge inner_core saturates cleanly without u32 overflow
+        let ents = [2.0f64; 10];
+        let mut centers = [0u32; 4];
+        assert_eq!(wfst::find_zoom_windows(&ents, 1.0, u32::MAX, &mut centers), 1);
+        assert_eq!(wfst::find_zoom_windows(&ents, 1.0, 12, &mut []), 0);
+    }
 }
