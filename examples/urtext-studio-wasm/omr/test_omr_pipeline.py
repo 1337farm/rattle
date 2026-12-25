@@ -875,7 +875,7 @@ def main() -> int:
         slurs=[{"staff_index": 0, "start_measure": 0, "start_note": 1, "end_measure": 0, "end_note": 2, "side": "above", "nesting_depth": 0, "confidence": 0.90}],
     )
     _v14_exp_ok = (
-        _op._OMR_VERSION == "v15"
+        _op._OMR_VERSION == "v16"
         and len(_v14_idx_map[0]) == 3
         and "r:4 @mf @< @tr ( C4:4!stac D4:2 @! )" in _v14_dsl
         and _op._PIXEL_LEAK_RE.search(_v14_dsl) is None
@@ -931,7 +931,7 @@ def main() -> int:
     _f15_img[22:25, 22:36] = 255  # single flag stroke across p1..p3 (sp=20 -> x=26,29,33)
     _f15_img[29:32, 32:34] = 255  # tiny curved tail creating 2nd run strictly at p3 (x=33)
     _f15_cnt = _op._count_stem_flags(_f15_img, 20, 20, 65, "up", 20.0, mode="engraved")
-    _v15_ok = (_op._OMR_VERSION == "v15" and _s15_ok and _s15_dir == "down" and len(_eq_arts) == 0 and _f15_cnt == 1)
+    _v15_ok = (_op._OMR_VERSION == "v16" and _s15_ok and _s15_dir == "down" and len(_eq_arts) == 0 and _f15_cnt == 1)
     if _v15_ok:
         passed += 1
         print(f"  [PASS] v15_small_staff_stem_flag_and_eq_guard: stem={(_s15_ok, _s15_dir)} eq_arts={len(_eq_arts)} flag={_f15_cnt}")
@@ -939,7 +939,58 @@ def main() -> int:
         failed += 1
         print(f"  [FAIL] v15_small_staff_stem_flag_and_eq_guard: ver={_op._OMR_VERSION} stem={(_s15_ok, _s15_dir)} eq_arts={_eq_arts} flag={_f15_cnt}")
 
-    print(f"=== OMR v15 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
+
+    # 19. OMR v16: courtesy-natural rule, 'Fx4' double-sharp guard & triage, metadata '12px' exemption, empty-image safety
+    _cn_notes = [
+        _op.DetectedNote(0, 0, 20.0, 70.0, "E4", "4", True, True, 0.95, 0, accidental="n", raw_diatonic_pitch="E4"),
+        _op.DetectedNote(0, 0, 50.0, 70.0, "E4", "4", True, True, 0.95, 0, accidental="#", raw_diatonic_pitch="E4"),
+        _op.DetectedNote(0, 0, 80.0, 70.0, "E4", "4", True, True, 0.95, 0, accidental="n", raw_diatonic_pitch="E4"),
+    ]
+    _op.resolve_measure_accidentals(_cn_notes, "C")
+    _cn_pitches = [n.pitch for n in _cn_notes]
+    _fx_kept = _op.apply_key_signature("Fx4", "D")
+    # Unsorted triage input with 'Fx4' double-sharp must still sort by x and flag rare_double_accidental
+    _tr16_notes = [
+        _op.DetectedNote(0, 0, 90.0, 70.0, "Fx4", "2", False, True, 0.95, 1),
+        _op.DetectedNote(0, 0, 20.0, 70.0, "C4", "2", False, True, 0.95, 0),
+    ]
+    _tr16 = _op.triage_uncertain_elements(_tr16_notes, [], [_v14_st], "4/4")
+    _tr16_n = _tr16.get("tier2_note_candidates", [])
+    # Header metadata containing '12px' must NOT trigger pixel-leak guard
+    _op._assert_no_pixel_coords_in_dsl("title: Test 12px\nmeter: 4/4\nC4:4 ||")
+    # Empty 1x1 white/black images must not crash preprocess/detect_staves
+    _e_w = _np.full((1, 1), 255, dtype=_np.uint8)
+    _e_b = _np.zeros((1, 1), dtype=_np.uint8)
+    _, _eb_w, _ = _op.preprocess(_e_w, "engraved")
+    _, _eb_b, _ = _op.preprocess(_e_b, "engraved")
+    _st_w, _ = _op.detect_staves(_eb_w, "engraved")
+    _st_b, _ = _op.detect_staves(_eb_b, "engraved")
+    # pytesseract=None fallback must emit clean warning and empty result without crashing
+    _orig_tess = _op.pytesseract
+    try:
+        _op.pytesseract = None
+        _dyn_none = _op.ocr_dynamics(_np.full((60, 120), 255, dtype=_np.uint8), _np.zeros((60, 120), dtype=_np.uint8), _np.zeros((60, 120), dtype=_np.uint8), [])
+    finally:
+        _op.pytesseract = _orig_tess
+    _v16_ok = (
+        _op._OMR_VERSION == "v16"
+        and _cn_pitches == ["E4", "E#4", "En4"]
+        and _fx_kept == "Fx4"
+        and len(_tr16_n) == 1
+        and _tr16_n[0]["note_index_in_measure"] == 1
+        and _tr16_n[0]["reason"] == "rare_double_accidental"
+        and _st_w == []
+        and _st_b == []
+        and _dyn_none == []
+    )
+    if _v16_ok:
+        passed += 1
+        print(f"  [PASS] v16_courtesy_natural_double_sharp_and_safety: cn={_cn_pitches} fx={_fx_kept!r} tr_idx={_tr16_n[0]['note_index_in_measure']}")
+    else:
+        failed += 1
+        print(f"  [FAIL] v16_courtesy_natural_double_sharp_and_safety: cn={_cn_pitches} fx={_fx_kept!r} tr={_tr16_n}")
+
+    print(f"=== OMR v16 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 
 

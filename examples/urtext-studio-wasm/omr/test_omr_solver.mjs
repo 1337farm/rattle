@@ -91,4 +91,11 @@ const digestA = crypto.createHash("sha256").update(canonicalJson({ violations, a
 const digestB = crypto.createHash("sha256").update(canonicalJson({ accOut, violations })).digest("hex");
 assert.equal(digestA, digestB);
 
-console.log(`OMR v19 SOLVER TEST: 4/4 passed (sha256=${digestA.slice(0, 12)})`);
+// 5. Triple-dot duration + full-bar rest r:1 exception in 3/4
+assert.equal(ratStr(eventDuration({ baseDur: 4, dots: 3 })), "15/32");
+const barRestViol = checkRhythmicMeasures([
+  { measureIdx: 0, voiceIdx: 0, meterNum: 3, meterDen: 4, events: [{ symId: 99, baseDur: 1, isRest: true }] },
+]);
+assert.equal(barRestViol.length, 0);
+
+console.log(`OMR v19 SOLVER TEST: 5/5 passed (sha256=${digestA.slice(0, 12)})`);

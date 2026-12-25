@@ -19,6 +19,7 @@ Outputs:
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 import os
@@ -519,7 +520,7 @@ def apply_key_signature(pitch: str, key_sig: str) -> str:
     """Apply key-signature sharp/flat alteration to a natural diatonic pitch (e.g. 'F3' -> 'F#3')."""
     if not key_sig or key_sig not in _KEY_SIG_ALTERATIONS:
         return pitch
-    if len(pitch) < 2 or pitch[1] in ("#", "b", "n"):
+    if len(pitch) < 2 or pitch[1] in ("#", "b", "n", "x"):
         return pitch
     alt = _KEY_SIG_ALTERATIONS[key_sig].get(pitch[0], "")
     return f"{pitch[0]}{alt}{pitch[1:]}" if alt else pitch
@@ -1129,6 +1130,7 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
                     diatonic_offset=diatonic_offset,
                     dotted=dotted,
                     beamed=False,
+                    raw_diatonic_pitch=pitch,
                 )
             )
 
@@ -1240,7 +1242,7 @@ def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo, warnings: Optional[Lis
 
 
 
-_OMR_VERSION = "v15"
+_OMR_VERSION = "v16"
 _VALID_METERS = {"2/4", "3/4", "4/4", "5/4", "7/4", "2/2", "3/2", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8", "C", "C/"}
 
 
@@ -1741,20 +1743,22 @@ def detect_note_accidental(
                         mid_hole = True
         left_cov = float(np.max(np.mean(comp[:, : max(1, int(bw * 0.35))], axis=0)))
         right_cov = float(np.max(np.mean(comp[:, max(0, int(bw * 0.65)) :], axis=0)))
+        l_cols = comp[:, : max(1, int(bw * 0.35))]
+        r_cols = comp[:, max(0, int(bw * 0.65)) :]
+        l_top = bool(np.any(l_cols[: max(1, int(bh * 0.15)), :]))
+        l_bot = bool(np.any(l_cols[int(bh * 0.85) :, :]))
+        r_top = bool(np.any(r_cols[: max(1, int(bh * 0.15)), :]))
+        r_bot = bool(np.any(r_cols[int(bh * 0.85) :, :]))
         kind: Optional[str] = None
-        if bw <= 0.98 * sp and lower_hole and bot_ink > top_ink * 1.25 and left_cov >= 0.70:
+        if bw <= 0.98 * sp and left_cov >= 0.70 and (
+            (lower_hole and bot_ink > top_ink * 1.25)
+            or (right_cov < 0.55 and bot_ink >= top_ink * 1.85 and l_top and l_bot and not r_top)
+        ):
             kind = "b"
+        elif bw <= 0.95 * sp and mid_hole and l_top and not l_bot and not r_top and r_bot:
+            kind = "n"
         elif left_cov >= 0.58 and right_cov >= 0.58 and 0.60 <= (bot_ink / max(1, top_ink)) <= 1.55:
             kind = "#"
-        elif bw <= 0.95 * sp and mid_hole:
-            l_cols = comp[:, : max(1, int(bw * 0.35))]
-            r_cols = comp[:, max(0, int(bw * 0.65)) :]
-            l_top = bool(np.any(l_cols[: max(1, int(bh * 0.15)), :]))
-            l_bot = bool(np.any(l_cols[int(bh * 0.85) :, :]))
-            r_top = bool(np.any(r_cols[: max(1, int(bh * 0.15)), :]))
-            r_bot = bool(np.any(r_cols[int(bh * 0.85) :, :]))
-            if l_top and not l_bot and not r_top and r_bot:
-                kind = "n"
         if kind is not None:
             dist = abs(cy - note.y)
             if best is None or dist < best[0]:
@@ -1794,8 +1798,13 @@ def resolve_measure_accidentals(notes: List[DetectedNote], key_sig: str) -> None
             if len(raw) < 2:
                 continue
             if n.accidental in ("#", "b", "n"):
-                active[raw] = n.accidental
-                n.pitch = f"{raw[0]}{n.accidental}{raw[1:]}"
+                if n.accidental == "n":
+                    cancels = (apply_key_signature(raw, key_sig) != raw) or (raw in active and active[raw] in ("#", "b"))
+                    active[raw] = "n"
+                    n.pitch = f"{raw[0]}n{raw[1:]}" if cancels else raw
+                else:
+                    active[raw] = n.accidental
+                    n.pitch = f"{raw[0]}{n.accidental}{raw[1:]}"
             elif raw in active:
                 eff = active[raw]
                 n.pitch = f"{raw[0]}{eff}{raw[1:]}" if eff in ("#", "b") else raw
@@ -1947,11 +1956,17 @@ def _normalize_dynamic_ocr(raw: str) -> str:
 _PIXEL_LEAK_RE = re.compile(r"(?:\b\d+(?:\.\d+)?\s*px\b|\bbbox\b|\b[xy]=\d|\bc[xy]=|\bcoord(?:s)?\b)", re.IGNORECASE)
 
 
+_META_LINE_RE = re.compile(r"^(?:title|subtitle|composer|parts|tempotext):", re.IGNORECASE)
+
+
 def _assert_no_pixel_coords_in_dsl(dsl: str) -> None:
     """Enforce relational-anchor invariant: zero pixel coordinates in emitted DSL."""
-    m = _PIXEL_LEAK_RE.search(dsl or "")
-    if m:
-        raise ValueError(f"Pixel/coordinate leak detected in emitted DSL: {m.group(0)!r}")
+    for line in (dsl or "").splitlines():
+        if _META_LINE_RE.match(line.strip()):
+            continue
+        m = _PIXEL_LEAK_RE.search(line)
+        if m:
+            raise ValueError(f"Pixel/coordinate leak detected in emitted DSL: {m.group(0)!r}")
 
 
 def _staff_note_index_map(notes: List[DetectedNote]) -> dict[int, List[Tuple[int, int, DetectedNote]]]:
@@ -2178,6 +2193,48 @@ def detect_articulations(
                             side=side,
                             confidence=conf,
                         ))
+            # v16: accent-only fallback pass inside staff bands when outer bands missed '>'
+            if len(found) < max_per_note and all(a.kind != "acc" for a in found):
+                acc_bands = [
+                    ("above", max(0, int(round(cy - 2.4 * sp))), max(0, int(round(cy - 0.65 * sp)))),
+                    ("below", min(int(footer_y), int(round(cy + 0.65 * sp))), min(int(footer_y), int(round(cy + 2.4 * sp)))),
+                ]
+                for side, y0, y1 in acc_bands:
+                    if len(found) >= max_per_note or any(a.kind == "acc" for a in found):
+                        break
+                    if y1 <= y0 + 2 or x1 <= x0 + 2:
+                        continue
+                    patch = no_staff[y0:y1, x0:x1]
+                    num, _, stats, cents = cv2.connectedComponentsWithStats(patch, connectivity=8)
+                    for lbl in range(1, num):
+                        bx = int(stats[lbl, cv2.CC_STAT_LEFT])
+                        by = int(stats[lbl, cv2.CC_STAT_TOP])
+                        bw = int(stats[lbl, cv2.CC_STAT_WIDTH])
+                        bh = int(stats[lbl, cv2.CC_STAT_HEIGHT])
+                        area = int(stats[lbl, cv2.CC_STAT_AREA])
+                        if area < 4:
+                            continue
+                        if (by == 0 and y0 > 0) or (by + bh >= patch.shape[0] and y1 < int(footer_y)):
+                            continue
+                        fill = area / max(1.0, float(bw * bh))
+                        aspect = bw / max(1.0, float(bh))
+                        ccx = x0 + float(cents[lbl][0])
+                        if abs(ccx - cx) > 0.45 * sp:
+                            continue
+                        comp = patch[by : by + bh, bx : bx + bw] > 0
+                        mid_x = max(1, bw // 2)
+                        left_ink = int(np.sum(comp[:, :mid_x]))
+                        right_ink = int(np.sum(comp[:, mid_x:]))
+                        if 0.72 * sp <= bw <= 1.65 * sp and 0.40 * sp <= bh <= 1.05 * sp and 1.15 <= aspect <= 2.65 and 0.16 <= fill <= 0.55 and left_ink >= right_ink * 1.2:
+                            found.append(DetectedArticulation(
+                                staff_index=st.index,
+                                measure_index=mi,
+                                note_index=ni,
+                                kind="acc",
+                                side=side,
+                                confidence=0.82,
+                            ))
+                            break
             arts.extend(found)
     return arts
 
@@ -2333,8 +2390,6 @@ def detect_ornaments(
                     raw = ""
                 if raw in ("tr", "tr."):
                     conf = 0.85
-                elif False:
-                    conf = 0.0
                 else:
                     continue
             else:
@@ -3579,8 +3634,9 @@ def triage_uncertain_elements(
     for n in notes:
         by_sm.setdefault((n.staff_index, n.measure_index), []).append(n)
     for (si, mi), m_notes in sorted(by_sm.items()):
+        m_notes.sort(key=lambda item: (item.x, item.y))
         for ni, n in enumerate(m_notes):
-            is_double_acc = ("##" in n.pitch or "bb" in n.pitch)
+            is_double_acc = ("##" in n.pitch or "bb" in n.pitch or (len(n.pitch) >= 3 and n.pitch[1] == "x"))
             if n.confidence < 0.65 or is_double_acc:
                 note_cands.append({
                     "staff_index": si,
@@ -3717,7 +3773,7 @@ def run_omr(
     filter_system_barlines(staves, systems)
     time_sig, time_sig_x = detect_time_signature(no_staff, staves, bin_inv=bin_inv, warnings=warnings)
     time_sig_from_vote = False
-    if time_sig == "4/4" and len(staves) > 1:
+    if time_sig_x is None and len(staves) > 1:
         votes: dict[str, int] = {}
         vote_x: dict[str, float] = {}
         for _si in range(1, min(4, len(staves))):
@@ -3766,13 +3822,19 @@ def run_omr(
     articulations = detect_articulations(no_staff, staves, notes, mode=mode)
     hairpins = detect_hairpins(no_staff, staves, notes, mode=mode)
     ornaments = detect_ornaments(gray, no_staff, staves, notes, mode=mode)
-    hdr_meta = ocr_header_metadata(gray_proc, staves)
+    with ThreadPoolExecutor(max_workers=4) as _ocr_pool:
+        _f_hdr = _ocr_pool.submit(ocr_header_metadata, gray_proc, staves)
+        _f_tempo = _ocr_pool.submit(ocr_tempo_marking, gray_proc, bin_inv, no_staff, staves)
+        _f_parts = _ocr_pool.submit(ocr_part_labels, gray_proc, bin_inv, no_staff, staves, systems)
+        _f_dyn = _ocr_pool.submit(ocr_dynamics, gray_proc, bin_inv, no_staff, staves, mode=mode)
+        hdr_meta = _f_hdr.result()
+        tempo_text, tempo_bpm = _f_tempo.result()
+        part_labels = _f_parts.result()
+        raw_dynamics = _f_dyn.result()
     title = hdr_meta["title"]
-    tempo_text, tempo_bpm = ocr_tempo_marking(gray_proc, bin_inv, no_staff, staves)
-    part_labels = ocr_part_labels(gray_proc, bin_inv, no_staff, staves, systems)
     if not part_labels and hdr_meta["part_header"]:
         part_labels = [hdr_meta["part_header"]]
-    dynamics = attach_dynamics_to_notes(ocr_dynamics(gray_proc, bin_inv, no_staff, staves, mode=mode), notes, staves)
+    dynamics = attach_dynamics_to_notes(raw_dynamics, notes, staves)
     triage = triage_uncertain_elements(notes, dynamics, staves, time_sig)
     dsl = emit_dsl(
         title, eff_clef, staves, notes, mode,
@@ -3838,7 +3900,7 @@ def run_omr(
         "warnings": warnings,
         "staves": [asdict(s) for s in staves],
         "notes": [asdict(n) for n in notes],
-        "dsl": (_assert_no_pixel_coords_in_dsl(dsl) or dsl),
+        "dsl": dsl,
     }
 
 

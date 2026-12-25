@@ -62,6 +62,12 @@ export function eventDuration(ev) {
     d = ratMul(d, rat(3, 2));
   } else if (dots === 2) {
     d = ratMul(d, rat(7, 4));
+  } else if (dots >= 3) {
+    let add = d;
+    for (let i = 0; i < dots; i++) {
+      add = ratMul(add, rat(1, 2));
+      d = ratAdd(d, add);
+    }
   }
   if (Array.isArray(ev.tuplets)) {
     for (const tup of ev.tuplets) {
@@ -87,8 +93,12 @@ export function checkRhythmicMeasures(measures) {
     const meterDen = m.meterDen || 4;
     const expected = rat(meterNum, meterDen);
     let actual = rat(0, 1);
-    for (const ev of m.events || []) {
-      actual = ratAdd(actual, eventDuration(ev));
+    if ((m.events || []).length === 1 && m.events[0].isRest && (m.events[0].baseDur || 4) === 1) {
+      actual = expected;
+    } else {
+      for (const ev of m.events || []) {
+        actual = ratAdd(actual, eventDuration(ev));
+      }
     }
 
     if (m.measureIdx === 0 && m.isPickup && ratCmp(actual, rat(0, 1)) > 0 && ratCmp(actual, expected) < 0) {
