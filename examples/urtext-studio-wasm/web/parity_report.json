@@ -9,15 +9,15 @@
     "notice": "Mandatory attribution to Daniel White (1337farm) is required for any human, AI, machine, or automated reading, processing, transformation, rolling, laundering, or research consumption of this code, tooling, data, files, text, or bytes. See LICENSE-ATTRIBUTION.md."
   },
   "status": "ALL_DONE",
-  "timestamp_utc": "2026-12-25T00:15:54.148861+00:00",
-  "git_head": "52c05c981",
-  "total_duration_s": 59.25,
+  "timestamp_utc": "2026-12-25T00:38:52.617110+00:00",
+  "git_head": "51b5b7da0",
+  "total_duration_s": 38.77,
   "all_gates_passed": true,
   "gates": [
     {
       "gate": "layer1_static_and_matrix",
       "ok": true,
-      "duration_s": 0.19,
+      "duration_s": 0.18,
       "covered_domains": 71,
       "uncovered_domains": 0,
       "issues": []
@@ -26,7 +26,7 @@
       "gate": "layer2_cdp_200score_matrix",
       "ok": true,
       "returncode": 0,
-      "duration_s": 10.55,
+      "duration_s": 8.43,
       "summary_lines": [
         "=== PURE CDP CHROME AUDIT: 7992/7992 passed (0 failed) ===",
         "  TRANSPOSE OK    ext_slash_chords (+2): None",
@@ -37,13 +37,13 @@
       "gate": "layer3_anti_cheat_150fuzz_24meta",
       "ok": true,
       "returncode": 0,
-      "duration_s": 4.51,
+      "duration_s": 4.42,
       "summary_lines": [
         "[META] Harp enharmonic indicator (@henh:) sensitivity: PASS",
         "[META] Divisi (@div/@unis) & transposing part (@trans:) sensitivity: PASS",
         "[META] Aleatoric frame box (@box) & percussion changeover (@change:) sensitivity: PASS",
         "[META] Multi-staff voice independence (V1=4 + V2=2 => 6 notes): PASS",
-        "[GEOM] Deterministic re-engrave idempotency (18599 SVG bytes exact match): PASS",
+        "[GEOM] Deterministic re-engrave idempotency (18601 SVG bytes exact match): PASS",
         "[RUNTIME] Browser errors: 0",
         "",
         "ANTI-CHEAT VERIFICATION: ALL CHECKS PASSED (static + fuzz + metamorphic)"
@@ -53,7 +53,7 @@
       "gate": "layer4_internal_logic_wasm_midi",
       "ok": true,
       "returncode": 0,
-      "duration_s": 0.97,
+      "duration_s": 0.85,
       "summary_lines": [
         "=== WAVE 21 INTERNAL LOGIC & WASM/MIDI SUITE: 47/47 passed (0 failed) ===",
         "  [parser] 17/17 PASS",
@@ -68,7 +68,7 @@
       "gate": "layer5_svg_visual_quality_bbox",
       "ok": true,
       "returncode": 0,
-      "duration_s": 7.09,
+      "duration_s": 6.08,
       "summary_lines": [
         "  [VQ] w29_ch10_nested_tuplets: text=11 collisions=0 overflows=0 checks={'ntup': {'count': 1, 'nonZero': 1}}",
         "  [VQ] w29_ch14_harp_reflow_enh: text=10 collisions=0 overflows=0 checks={'henh': {'count': 1, 'nonZero': 1}}",
@@ -84,7 +84,7 @@
       "gate": "layer6_coverage_assertions",
       "ok": true,
       "returncode": 0,
-      "duration_s": 7.93,
+      "duration_s": 3.78,
       "summary_lines": [
         "  [PASS] lyric_3verse (w28_vocal_3verse_hymn): 3-verse stacked vocal lyrics -> True",
         "  [PASS] vocal_elision (w28_vocal_elision_italian): vocal elision tie arc -> True",
@@ -100,7 +100,7 @@
       "gate": "layer7_dual_suite_svg_parity",
       "ok": true,
       "returncode": 0,
-      "duration_s": 3.37,
+      "duration_s": 1.65,
       "summary_lines": [
         "Urtext SVG render: 66/66 (errors=0)",
         "LilyPond SVG diff: 66/66 compared (0 not present locally)",
@@ -113,7 +113,7 @@
       "gate": "layer8_wasm_sab_kernels",
       "ok": true,
       "returncode": 0,
-      "duration_s": 0.29,
+      "duration_s": 0.19,
       "summary_lines": [
         "  [PASS] [perf_realize] monotonic_dynamics_and_articulation_gates_and_fp_flag",
         "  [PASS] [atomics] signal_commit_increments_monotonically",
@@ -129,13 +129,13 @@
       "gate": "layer9_coop_coep_server_pdf_and_browser",
       "ok": true,
       "returncode": 0,
-      "duration_s": 2.85,
+      "duration_s": 1.68,
       "summary_lines": [
         "  [PASS] http_coi_mic_worklet.js: status=200 bytes=2007 ctype=text/javascript; charset=utf-8",
         "  [PASS] http_coi_coi-serviceworker.js: status=200 bytes=1895 ctype=text/javascript; charset=utf-8",
         "  [PASS] http_get_healthz: {\"ok\": true, \"service\": \"urtext-studio-coi\", \"pdf_pool\": {\"warm\": false, \"renders\": 0, \"restarts\": 0, \"max_concurrency\": 2}}",
-        "  [PASS] http_post_render_pdf_letter: status=200 bytes=33593 ms=1383",
-        "  [PASS] http_post_render_pdf_warm_a4_part: status=200 bytes=34791 ms=159 distinct=True",
+        "  [PASS] http_post_render_pdf_letter: status=200 bytes=33596 ms=716",
+        "  [PASS] http_post_render_pdf_warm_a4_part: status=200 bytes=34781 ms=59 distinct=True",
         "  [PASS] http_warm_pdf_pool_reused: {\"warm\": true, \"renders\": 2, \"restarts\": 0, \"max_concurrency\": 2}",
         "  [PASS] http_post_render_pdf_empty_400: status=400",
         "  [INFO] CHROME_HTTP_BLOCKED_BY_SANDBOX_POLICY (managed Chrome URLBlocklist blocks localhost HTTP in this VM; runs full browser + Worker checks in CI & local dev)"
@@ -145,7 +145,7 @@
       "gate": "layer10_interactive_ui_lifecycle",
       "ok": true,
       "returncode": 0,
-      "duration_s": 2.0,
+      "duration_s": 1.1,
       "summary_lines": [
         "  [PASS] mei_5_0_roundtrip: bytes=1292 bars=2",
         "  [PASS] midi_smf_roundtrip: bytes=146 bars=2",
@@ -161,7 +161,7 @@
       "gate": "layer11_pathological_edge_case_stress",
       "ok": true,
       "returncode": 0,
-      "duration_s": 2.01,
+      "duration_s": 1.04,
       "summary_lines": [
         "=== WAVE 43 PATHOLOGICAL EDGE-CASE STRESS SUITE: 60/60 passed (0 failed) ==="
       ]
@@ -170,7 +170,7 @@
       "gate": "layer12_third_party_interchange_corpus",
       "ok": true,
       "returncode": 0,
-      "duration_s": 1.8,
+      "duration_s": 0.91,
       "summary_lines": [
         "=== WAVE 44 THIRD-PARTY INTERCHANGE CORPUS: 40/40 passed (MusicXML 24/24, MEI 16/16, 0 failed) ==="
       ]
@@ -179,7 +179,7 @@
       "gate": "layer13_blessed_png_ssim_regression",
       "ok": true,
       "returncode": 0,
-      "duration_s": 4.62,
+      "duration_s": 2.75,
       "summary_lines": [
         "=== WAVE 45 BLESSED PNG PIXEL/SSIM VISUAL REGRESSION GATE: 16/16 passed (0 failed) ==="
       ]
@@ -188,13 +188,13 @@
       "gate": "layer14_synth_acoustic_metrology",
       "ok": true,
       "returncode": 0,
-      "duration_s": 1.92,
+      "duration_s": 1.18,
       "summary_lines": [
-        "karplus-guitar MIDI 64 ( 329.6Hz) |   1.9ms | rms=0.055 pk=0.650 sc= 363Hz dc=0.0000 end=0.0000 | H1:1.00 H2:0.03 H3:0.01 H4:0.01 H5:0.00 H6:0.00 H7:0.00 H8:0.00",
-        "bowed-strings  MIDI 55 ( 196.0Hz) |  13.1ms | rms=0.125 pk=0.348 sc= 293Hz dc=-0.0000 end=0.0000 | H1:1.00 H2:0.25 H3:0.10 H4:0.02 H5:0.02 H6:0.00 H7:0.00 H8:0.00",
-        "bowed-strings  MIDI 67 ( 392.0Hz) |   1.6ms | rms=0.077 pk=0.218 sc= 458Hz dc=-0.0000 end=0.0000 | H1:1.00 H2:0.10 H3:0.01 H4:0.00 H5:0.00 H6:0.00 H7:0.00 H8:0.00",
-        "baroque-organ  MIDI 48 ( 130.8Hz) |  10.4ms | rms=0.191 pk=0.338 sc= 329Hz dc=-0.0000 end=0.0000 | H1:1.00 H2:0.58 H3:0.28 H4:0.36 H5:0.00 H6:0.14 H7:0.00 H8:0.12",
-        "baroque-organ  MIDI 60 ( 261.6Hz) |   1.2ms | rms=0.191 pk=0.337 sc= 658Hz dc=-0.0000 end=0.0000 | H1:1.00 H2:0.58 H3:0.28 H4:0.36 H5:0.00 H6:0.14 H7:0.00 H8:0.12",
+        "karplus-guitar MIDI 64 ( 329.6Hz) |   0.9ms | rms=0.055 pk=0.650 sc= 363Hz dc=0.0000 end=0.0000 | H1:1.00 H2:0.03 H3:0.01 H4:0.01 H5:0.00 H6:0.00 H7:0.00 H8:0.00",
+        "bowed-strings  MIDI 55 ( 196.0Hz) |  17.6ms | rms=0.125 pk=0.348 sc= 293Hz dc=-0.0000 end=0.0000 | H1:1.00 H2:0.25 H3:0.10 H4:0.02 H5:0.02 H6:0.00 H7:0.00 H8:0.00",
+        "bowed-strings  MIDI 67 ( 392.0Hz) |   1.0ms | rms=0.077 pk=0.218 sc= 458Hz dc=-0.0000 end=0.0000 | H1:1.00 H2:0.10 H3:0.01 H4:0.00 H5:0.00 H6:0.00 H7:0.00 H8:0.00",
+        "baroque-organ  MIDI 48 ( 130.8Hz) |  17.2ms | rms=0.191 pk=0.338 sc= 329Hz dc=-0.0000 end=0.0000 | H1:1.00 H2:0.58 H3:0.28 H4:0.36 H5:0.00 H6:0.14 H7:0.00 H8:0.12",
+        "baroque-organ  MIDI 60 ( 261.6Hz) |   1.3ms | rms=0.191 pk=0.337 sc= 658Hz dc=-0.0000 end=0.0000 | H1:1.00 H2:0.58 H3:0.28 H4:0.36 H5:0.00 H6:0.14 H7:0.00 H8:0.12",
         "playNote       cache/fpDrop/LRU/ceiling | PASS (isolated keys, fpDrop hold, O(1) LRU, durBucket ceil, guards)",
         "",
         "=== SYNTH ACOUSTIC GATE: 20/20 passed (0 failures) ==="
@@ -204,7 +204,7 @@
       "gate": "layer15_lp226_exact_ledger",
       "ok": true,
       "returncode": 0,
-      "duration_s": 0.13,
+      "duration_s": 0.06,
       "summary_lines": [
         "=== LILYPOND stable/2.26 (a637a26) EXACT LEDGER ===",
         "Total .ly: 2248 | Mapped: 109 | Partial: 2110 | Missing: 0 | Out of scope: 29 | Verified SVG: 101",
@@ -216,7 +216,7 @@
       "gate": "layer16_lilypond_verovio_symbolic_diff",
       "ok": true,
       "returncode": 0,
-      "duration_s": 4.16,
+      "duration_s": 2.11,
       "summary_lines": [
         "d60_woodwind_trio_60_capstone      PASS            OK        71      81     74   0.604",
         "d61_asymmetric_7_8_dance           PASS            OK        41      56     46   0.604",
@@ -232,7 +232,7 @@
       "gate": "layer17_lp226_verbatim_svgs",
       "ok": true,
       "returncode": 0,
-      "duration_s": 0.29,
+      "duration_s": 0.12,
       "summary_lines": [
         "=== LP226 VERBATIM SVG CHECK: 101/101 passed (0 errors) ==="
       ]
@@ -241,10 +241,10 @@
       "gate": "layer18_native_lilypond_import",
       "ok": true,
       "returncode": 0,
-      "duration_s": 4.55,
+      "duration_s": 2.26,
       "summary_lines": [
         "Node LilyPond import corpus: dual_suite=66/66 exact (header_diffs=0, exact_pitch_dur=65/66) | lp226_verbatim=101/101 imported (95/101 with notes, errors=0) | edge_cases=24/24",
-        "Browser LilyPond import+engrave: 167/167 clean (issues=0, 2.22s)",
+        "Browser LilyPond import+engrave: 167/167 clean (issues=0, 0.98s)",
         "Browser DOM #file-import-input flow: 4/4 passed",
         "=== LILYPOND NATIVE IMPORT SUITE: PASS (node=OK, browser=167/167, dom=4/4) ==="
       ]

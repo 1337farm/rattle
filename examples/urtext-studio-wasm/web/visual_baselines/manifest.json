@@ -2,98 +2,98 @@
   "count": 16,
   "entries": {
     "v01_grand_staff_c": {
-      "sha256": "84697fd034123261398c8888a81409c1d4e8b2a04e971f8446fe72de2a77bae6",
-      "bytes": 19347,
+      "sha256": "3194a7f90675fe2efc75c7f69e07212b440639008eb2a9857ca7f7ac1d8cf40a",
+      "bytes": 19804,
       "width": 958,
       "height": 554
     },
     "v02_4staff_quartet": {
-      "sha256": "770e380a9dd7b6db21513296d70160c4b26b448ce2d12dcaa66c9c7a68fa626f",
-      "bytes": 28144,
+      "sha256": "4192840796f991ba406b00739cf71e81842cdb67f628fd8f64709d01119082c0",
+      "bytes": 28160,
       "width": 958,
       "height": 554
     },
     "v03_satb_3verse_lyrics": {
-      "sha256": "475c764c3ad91cf9c9d3c36404b0446aec2331cec275109de74a270af76b41a9",
-      "bytes": 21867,
+      "sha256": "8a8969270292d61fe2f38ad088e1f11bdfba971c025c8337864ff42697b1549d",
+      "bytes": 22045,
       "width": 958,
       "height": 554
     },
     "v04_guitar_tab_both": {
-      "sha256": "f30c3da483cde360bc853dd28327ce224fcae77293b1ce21adeaff30b82b3a75",
-      "bytes": 19088,
+      "sha256": "e7271f6f871c387d6ed2d3667e957675f2754a4194591c57406d9cde018ddbc9",
+      "bytes": 19391,
       "width": 958,
       "height": 554
     },
     "v05_percussion_mallets": {
-      "sha256": "5a9f9682105e79de0905c8b0579af16b723c0f5a495a71a1c13ea087512760f1",
-      "bytes": 15485,
+      "sha256": "8fd8b422d84f9c0f3deb692e2705327b04cbea3cea064d65f648ff564422efa7",
+      "bytes": 15592,
       "width": 958,
       "height": 554
     },
     "v06_nested_tuplet": {
-      "sha256": "6faac73f55a4a0a200c6d270e6035399cfedbfcf172820d27ff651de5f470913",
-      "bytes": 16115,
+      "sha256": "b2485901adc145ff242afb9947691a4edf399ac425a0690b5446ce8594387ac0",
+      "bytes": 16263,
       "width": 958,
       "height": 554
     },
     "v07_harp_enharmonic": {
-      "sha256": "8321f94b75fe368657ed4a086070548708e83d6f78239533590239cdc296bd3f",
-      "bytes": 15791,
+      "sha256": "07f05c963a80acb917f7abf22c0e99c5f38e1bc8bf70332bfd29fae23028e65f",
+      "bytes": 16021,
       "width": 958,
       "height": 554
     },
     "v08_chord_clusters": {
-      "sha256": "34d2edbb0e9b9ddb64e32b7fef8d4fb10fbe0d93f2933b5a1347c8e15f48205a",
-      "bytes": 19143,
+      "sha256": "3af6e0f1ba5980f1a4a9aa724102a5d08164eb27f1fe900578fa70f1b8ce421e",
+      "bytes": 19325,
       "width": 958,
       "height": 554
     },
     "v09_mid_clef_key_time": {
-      "sha256": "bed41d9d24c41e01c8dd9ab7a648afd778b00c9e620d60d682d32bb5ee810105",
-      "bytes": 16777,
+      "sha256": "d1d92eb5e1d1b5359d6886e862b2e638f1eb641157a8f47fed9afe8592c332e0",
+      "bytes": 17050,
       "width": 958,
       "height": 554
     },
     "v10_repeats_voltas": {
-      "sha256": "f8317449c6111e6663326873c8cce18a6f6f0713838a3363387bab2e0adf7a32",
-      "bytes": 17073,
+      "sha256": "85faab851e193e39d31a598ea0220a67a566265d192a511a987e289a77e165ad",
+      "bytes": 17285,
       "width": 958,
       "height": 554
     },
     "v11_dynamics_hairpins": {
-      "sha256": "c6b15f2b7c6687a68e3e1dfa06430c25637c3cc6c773f70bd43bb0fa1983d082",
-      "bytes": 15520,
+      "sha256": "a77b93bb18954b8fa07888a562959bbf5c39e2d96868948f4f2009235998b432",
+      "bytes": 15714,
       "width": 958,
       "height": 554
     },
     "v12_aleatoric_tbr_vs": {
-      "sha256": "a8950fb2873dd13499d6822669cb9a16a67afee75100d3f9b3064452992cc637",
-      "bytes": 14466,
+      "sha256": "8a1518279602dd9ee6430b4d59d676c0301843f012fce481b2485ac707b19670",
+      "bytes": 14659,
       "width": 958,
       "height": 554
     },
     "v13_diamond_square_heads": {
-      "sha256": "b0358bd73d6dca3d9297824c2a03896802b88c66c4504ca917939e77e9b2c21e",
-      "bytes": 14346,
+      "sha256": "e944e6e06e631dd2ada493c7e4d18e580fe2293e225c301ce59e2882bd70f182",
+      "bytes": 14518,
       "width": 958,
       "height": 554
     },
     "v14_16th_beams_slurs": {
-      "sha256": "243bd12d9b738745dc34f19cc88953745ba6538872a16616755ec913ad8ba86e",
-      "bytes": 18618,
+      "sha256": "2069e0663223dcec879c7f85138e308866521e05bdaed52ea15ce740dd6df355",
+      "bytes": 18877,
       "width": 958,
       "height": 554
     },
     "v15_jazz_chords_swing": {
-      "sha256": "97490f48810d11bd819bda40a9afbb6c3664f1e6c3a0d001a4cd3d1215843d85",
-      "bytes": 16268,
+      "sha256": "8f05288f698b7706a162caae3e3187b38126d04887e6fd28aae04ba556d2ffa0",
+      "bytes": 16406,
       "width": 958,
       "height": 554
     },
     "v16_capstone_compound": {
-      "sha256": "9b74a1ab8e836d351eebde7b0f8a3de319300f37ef9c520a6b22f4cbaebefed5",
-      "bytes": 28213,
+      "sha256": "5a0f9dd541eb3485f09b79cf4ef6f3fad8e5f1132e9a8505bb54a9e9424ca42d",
+      "bytes": 28537,
       "width": 958,
       "height": 554
     }
