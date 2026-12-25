@@ -1,0 +1,78 @@
+#![dialect(Rust)]
+//! Wave 22C Rattle (`.rt`) migration of `examples/urtext-studio-wasm/omr/omr_solver.mjs`
+//! exact rational algebra (`gcd`, `Rat`, `rat_add`, `rat_sub`, `rat_mul`, `rat_cmp`).
+
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct Rat {
+    pub num: i64,
+    pub den: i64,
+}
+
+#[inline]
+pub fn abs_i64(x: i64) -> i64 {
+    if x < 0 { -x } else { x }
+}
+
+#[inline]
+pub fn gcd_i64(mut a: i64, mut b: i64) -> i64 {
+    a = abs_i64(a);
+    b = abs_i64(b);
+    while b != 0 {
+        let t: i64 = a % b;
+        a = b;
+        b = t;
+    }
+    if a == 0 { 1 } else { a }
+}
+
+#[inline]
+pub fn rat(num: i64, den: i64) -> Rat {
+    if den == 0 {
+        return Rat { num: 0, den: 1 };
+    }
+    let mut n: i64 = num;
+    let mut d: i64 = den;
+    if d < 0 {
+        n = -n;
+        d = -d;
+    }
+    if n == 0 {
+        return Rat { num: 0, den: 1 };
+    }
+    let g: i64 = gcd_i64(n, d);
+    Rat { num: n / g, den: d / g }
+}
+
+#[inline]
+pub fn rat_add(a: Rat, b: Rat) -> Rat {
+    let g: i64 = gcd_i64(a.den, b.den);
+    let lhs: i64 = a.num * (b.den / g);
+    let rhs: i64 = b.num * (a.den / g);
+    let den: i64 = (a.den / g) * b.den;
+    rat(lhs + rhs, den)
+}
+
+#[inline]
+pub fn rat_sub(a: Rat, b: Rat) -> Rat {
+    rat_add(a, Rat { num: -b.num, den: b.den })
+}
+
+#[inline]
+pub fn rat_mul(a: Rat, b: Rat) -> Rat {
+    let g1: i64 = gcd_i64(a.num, b.den);
+    let g2: i64 = gcd_i64(b.num, a.den);
+    rat((a.num / g1) * (b.num / g2), (a.den / g2) * (b.den / g1))
+}
+
+#[inline]
+pub fn rat_cmp(a: Rat, b: Rat) -> i32 {
+    let d: Rat = rat_sub(a, b);
+    if d.num < 0 {
+        -1
+    } else if d.num > 0 {
+        1
+    } else {
+        0
+    }
+}

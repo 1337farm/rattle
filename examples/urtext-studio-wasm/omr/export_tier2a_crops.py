@@ -218,6 +218,63 @@ def build_manifest_from_omr_result(
     }
 
 
+FORBIDDEN_ANCHOR_KEYS = frozenset({"x", "y", "cx", "cy", "px", "bbox", "coord", "coords", "rect"})
+
+
+def validate_manifest(manifest: Mapping[str, object]) -> List[str]:
+    """Verify `tier2a-manifest-v1` invariants strictly without human-tier labels.
+
+    Returns a list of violation strings (empty means valid).
+    """
+    errors: List[str] = []
+    if manifest.get("schema_version") != SCHEMA_VERSION:
+        errors.append(f"schema_version mismatch: {manifest.get('schema_version')!r}")
+    records = manifest.get("records")
+    if not isinstance(records, list):
+        return errors + ["records must be a list"]
+    if manifest.get("record_count") != len(records):
+        errors.append(f"record_count {manifest.get('record_count')!r} != len(records) {len(records)}")
+
+    seen_ids = set()
+    for idx, rec in enumerate(records):
+        if not isinstance(rec, Mapping):
+            errors.append(f"records[{idx}] is not a mapping")
+            continue
+        cid = rec.get("crop_id")
+        if cid in seen_ids:
+            errors.append(f"duplicate crop_id: {cid!r}")
+        seen_ids.add(cid)
+
+        # Zero human-in-the-loop tier: unlabeled_triage until joined with GT
+        label = rec.get("label")
+        label_status = label.get("status") if isinstance(label, Mapping) else rec.get("label_status")
+        if label_status != "unlabeled_triage":
+            errors.append(f"records[{idx}] invalid label_status: {label_status!r}")
+
+        # Strict relational-anchor isolation (zero pixel coords in anchor)
+        anchor = rec.get("anchor")
+        if not isinstance(anchor, Mapping):
+            errors.append(f"records[{idx}] missing anchor mapping")
+        else:
+            bad = FORBIDDEN_ANCHOR_KEYS.intersection(anchor.keys())
+            if bad:
+                errors.append(f"records[{idx}] forbidden pixel keys in anchor: {sorted(bad)}")
+
+        triage = rec.get("triage")
+        if not isinstance(triage, Mapping):
+            errors.append(f"records[{idx}] missing triage mapping")
+        else:
+            # Canonical accidental label check ("x" must be "##")
+            if triage.get("predicted_accidental") == "x":
+                errors.append(f"records[{idx}] non-canonical accidental 'x' (expected '##')")
+            # Deduplicated triage reasons
+            reasons = triage.get("reasons")
+            if isinstance(reasons, list) and len(reasons) != len(set(reasons)):
+                errors.append(f"records[{idx}] duplicate triage reasons: {reasons!r}")
+
+    return errors
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Export deduplicated Tier-2a OMR crop manifest.")
     ap.add_argument("image", help="Path to input score image (PNG/JPG).")

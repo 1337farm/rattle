@@ -346,3 +346,540 @@ pub fn checksum_i32(buf: &[i32]) -> i64 {
     }
     s
 }
+
+/// Saturating INT8 residual add (scalar reference).
+#[inline]
+pub fn residual_add_sat_i8_scalar(a: &[i8], b: &[i8], out: &mut [i8]) {
+    let n = a.len().min(b.len()).min(out.len());
+    for i in 0..n {
+        out[i] = a[i].saturating_add(b[i]);
+    }
+}
+
+/// Saturating INT8 residual add (WASM SIMD128 `i8x16_add_sat`).
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+#[inline]
+pub fn residual_add_sat_i8_simd128(a: &[i8], b: &[i8], out: &mut [i8]) {
+    use core::arch::wasm32::*;
+    let n = a.len().min(b.len()).min(out.len());
+    let mut i = 0usize;
+    while i + 16 <= n {
+        unsafe {
+            let va = v128_load(a.as_ptr().add(i) as *const v128);
+            let vb = v128_load(b.as_ptr().add(i) as *const v128);
+            let vr = i8x16_add_sat(va, vb);
+            v128_store(out.as_mut_ptr().add(i) as *mut v128, vr);
+        }
+        i += 16;
+    }
+    while i < n {
+        out[i] = a[i].saturating_add(b[i]);
+        i += 1;
+    }
+}
+
+#[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+#[inline]
+pub fn residual_add_sat_i8_simd128(a: &[i8], b: &[i8], out: &mut [i8]) {
+    residual_add_sat_i8_scalar(a, b, out);
+}
+
+/// Deterministic integer piecewise GELU approximation (i32 -> i8).
+/// Mirrors smooth GELU shape without floating point or libm:
+///   - `x <= -192` => `0`
+///   - `x >= 192`  => `(x >> shift)` saturated to `i8`
+///   - otherwise   => `((x * (x + 192)) / 384) >> shift` saturated to `i8`
+#[inline]
+pub fn gelu_scalar_i32_to_i8(x: i32, shift: u32) -> i8 {
+    let y = if x <= -192 {
+        0
+    } else if x >= 192 {
+        x
+    } else {
+        (x * (x + 192)) / 384
+    };
+    let s = y >> shift;
+    if s < -128 {
+        -128
+    } else if s > 127 {
+        127
+    } else {
+        s as i8
+    }
+}
+
+/// Zero-alloc per-token integer LayerNorm + GELU fusion (`c` channels per token).
+/// Exact bit-for-bit scalar & WASM SIMD128 parity.
+#[inline]
+pub fn layernorm_gelu_i8_scalar(
+    tokens: usize,
+    c: usize,
+    inp: &[i8],
+    out: &mut [i8],
+    shift: u32,
+) {
+    if c == 0 {
+        return;
+    }
+    let ci = c as i32;
+    for t in 0..tokens {
+        let row_in = &inp[t * c..(t + 1) * c];
+        let row_out = &mut out[t * c..(t + 1) * c];
+        let mut sum: i32 = 0;
+        for &v in row_in {
+            sum += v as i32;
+        }
+        let mean = sum / ci;
+        let mut var_sum: i64 = 0;
+        for &v in row_in {
+            let d = (v as i32 - mean) as i64;
+            var_sum += d * d;
+        }
+        let mut std_i = isqrt_u64((var_sum / ci as i64) as u64) as i32;
+        if std_i < 1 {
+            std_i = 1;
+        }
+        for i in 0..c {
+            let norm = ((row_in[i] as i32 - mean) * 64) / std_i;
+            row_out[i] = gelu_scalar_i32_to_i8(norm, shift);
+        }
+    }
+}
+
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+#[inline]
+pub fn layernorm_gelu_i8_simd128(
+    tokens: usize,
+    c: usize,
+    inp: &[i8],
+    out: &mut [i8],
+    shift: u32,
+) {
+    use core::arch::wasm32::*;
+    if c == 0 {
+        return;
+    }
+    let ci = c as i32;
+    for t in 0..tokens {
+        let row_in = &inp[t * c..(t + 1) * c];
+        let row_out = &mut out[t * c..(t + 1) * c];
+
+        // SIMD128 sum reduction across channels (exact i32)
+        let mut sum_v = i32x4_splat(0);
+        let mut i = 0usize;
+        while i + 16 <= c {
+            let v = unsafe { v128_load(row_in.as_ptr().add(i) as *const v128) };
+            let lo = i16x8_extend_low_i8x16(v);
+            let hi = i16x8_extend_high_i8x16(v);
+            sum_v = i32x4_add(sum_v, i32x4_extend_low_i16x8(lo));
+            sum_v = i32x4_add(sum_v, i32x4_extend_high_i16x8(lo));
+            sum_v = i32x4_add(sum_v, i32x4_extend_low_i16x8(hi));
+            sum_v = i32x4_add(sum_v, i32x4_extend_high_i16x8(hi));
+            i += 16;
+        }
+        let mut sum: i32 = i32x4_extract_lane::<0>(sum_v)
+            + i32x4_extract_lane::<1>(sum_v)
+            + i32x4_extract_lane::<2>(sum_v)
+            + i32x4_extract_lane::<3>(sum_v);
+        while i < c {
+            sum += row_in[i] as i32;
+            i += 1;
+        }
+        let mean = sum / ci;
+
+        let mut var_sum: i64 = 0;
+        let mean_v = i32x4_splat(mean);
+        let mut j = 0usize;
+        while j + 16 <= c {
+            let v = unsafe { v128_load(row_in.as_ptr().add(j) as *const v128) };
+            let lo = i16x8_extend_low_i8x16(v);
+            let hi = i16x8_extend_high_i8x16(v);
+            let d0 = i32x4_sub(i32x4_extend_low_i16x8(lo), mean_v);
+            let d1 = i32x4_sub(i32x4_extend_high_i16x8(lo), mean_v);
+            let d2 = i32x4_sub(i32x4_extend_low_i16x8(hi), mean_v);
+            let d3 = i32x4_sub(i32x4_extend_high_i16x8(hi), mean_v);
+            let s0 = i32x4_add(i32x4_mul(d0, d0), i32x4_mul(d1, d1));
+            let s1 = i32x4_add(i32x4_mul(d2, d2), i32x4_mul(d3, d3));
+            let st = i32x4_add(s0, s1);
+            var_sum += i32x4_extract_lane::<0>(st) as i64
+                + i32x4_extract_lane::<1>(st) as i64
+                + i32x4_extract_lane::<2>(st) as i64
+                + i32x4_extract_lane::<3>(st) as i64;
+            j += 16;
+        }
+        while j < c {
+            let d = (row_in[j] as i32 - mean) as i64;
+            var_sum += d * d;
+            j += 1;
+        }
+        let mut std_i = isqrt_u64((var_sum / ci as i64) as u64) as i32;
+        if std_i < 1 {
+            std_i = 1;
+        }
+        for k in 0..c {
+            let norm = ((row_in[k] as i32 - mean) * 64) / std_i;
+            row_out[k] = gelu_scalar_i32_to_i8(norm, shift);
+        }
+    }
+}
+
+#[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+#[inline]
+pub fn layernorm_gelu_i8_simd128(
+    tokens: usize,
+    c: usize,
+    inp: &[i8],
+    out: &mut [i8],
+    shift: u32,
+) {
+    layernorm_gelu_i8_scalar(tokens, c, inp, out, shift);
+}
+
+#[inline]
+fn isqrt_u64(n: u64) -> u64 {
+    if n < 2 {
+        return n;
+    }
+    let mut x = n;
+    let mut y = (x + 1) >> 1;
+    while y < x {
+        x = y;
+        y = (x + n / x) >> 1;
+    }
+    x
+}
+
+/// Checksum sink for INT8 outputs preventing dead-code elimination.
+#[inline]
+pub fn checksum_i8(buf: &[i8]) -> i64 {
+    let mut s: i64 = 0;
+    for &v in buf {
+        s = s.wrapping_add(v as i64);
+    }
+    s
+}
+
+/// Deterministic integer requantization (i32 -> i8) with shift-guard.
+#[inline]
+pub fn requant_i32_to_i8_shift(acc: i32, shift: u32) -> i8 {
+    let s = if shift >= 31 { acc >> 31 } else { acc >> shift };
+    if s < -128 {
+        -128
+    } else if s > 127 {
+        127
+    } else {
+        s as i8
+    }
+}
+
+/// Safe GELU wrapper that clamps i32 accumulators to [-40_000, 40_000]
+/// before `x * (x + 192)` to prevent i32 overflow, and guards `shift >= 31`.
+#[inline]
+pub fn gelu_safe_i32_to_i8(acc: i32, pre_shift: u32, post_shift: u32) -> i8 {
+    let x = if pre_shift >= 31 { acc >> 31 } else { acc >> pre_shift };
+    let clamped = if x < -40_000 {
+        -40_000
+    } else if x > 40_000 {
+        40_000
+    } else {
+        x
+    };
+    let sh = if post_shift >= 31 { 31 } else { post_shift };
+    gelu_scalar_i32_to_i8(clamped, sh)
+}
+
+/// Per-token integer LayerNorm without GELU (standard ConvNeXt order: DW -> LN -> PW1 -> GELU -> PW2).
+#[inline]
+pub fn layernorm_i8_scalar(tokens: usize, c: usize, inp: &[i8], out: &mut [i8], shift: u32) {
+    if c == 0 {
+        return;
+    }
+    let ci = c as i32;
+    let sh = if shift >= 31 { 31 } else { shift };
+    for t in 0..tokens {
+        let row_in = &inp[t * c..(t + 1) * c];
+        let row_out = &mut out[t * c..(t + 1) * c];
+        let mut sum: i32 = 0;
+        for &v in row_in {
+            sum += v as i32;
+        }
+        let mean = sum / ci;
+        let mut var_sum: i64 = 0;
+        for &v in row_in {
+            let d = (v as i32 - mean) as i64;
+            var_sum += d * d;
+        }
+        let mut std_i = isqrt_u64((var_sum / ci as i64) as u64) as i32;
+        if std_i < 1 {
+            std_i = 1;
+        }
+        for i in 0..c {
+            let norm = ((row_in[i] as i32 - mean) * 64) / std_i;
+            row_out[i] = requant_i32_to_i8_shift(norm, sh);
+        }
+    }
+}
+
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+#[inline]
+pub fn layernorm_i8_simd128(tokens: usize, c: usize, inp: &[i8], out: &mut [i8], shift: u32) {
+    use core::arch::wasm32::*;
+    if c == 0 {
+        return;
+    }
+    let ci = c as i32;
+    let sh = if shift >= 31 { 31 } else { shift };
+    for t in 0..tokens {
+        let row_in = &inp[t * c..(t + 1) * c];
+        let row_out = &mut out[t * c..(t + 1) * c];
+
+        let mut sum_v = i32x4_splat(0);
+        let mut i = 0usize;
+        while i + 16 <= c {
+            let v = unsafe { v128_load(row_in.as_ptr().add(i) as *const v128) };
+            let lo = i16x8_extend_low_i8x16(v);
+            let hi = i16x8_extend_high_i8x16(v);
+            sum_v = i32x4_add(sum_v, i32x4_extend_low_i16x8(lo));
+            sum_v = i32x4_add(sum_v, i32x4_extend_high_i16x8(lo));
+            sum_v = i32x4_add(sum_v, i32x4_extend_low_i16x8(hi));
+            sum_v = i32x4_add(sum_v, i32x4_extend_high_i16x8(hi));
+            i += 16;
+        }
+        let mut sum: i32 = i32x4_extract_lane::<0>(sum_v)
+            + i32x4_extract_lane::<1>(sum_v)
+            + i32x4_extract_lane::<2>(sum_v)
+            + i32x4_extract_lane::<3>(sum_v);
+        while i < c {
+            sum += row_in[i] as i32;
+            i += 1;
+        }
+        let mean = sum / ci;
+
+        let mut var_sum: i64 = 0;
+        let mean_v = i32x4_splat(mean);
+        let mut j = 0usize;
+        while j + 16 <= c {
+            let v = unsafe { v128_load(row_in.as_ptr().add(j) as *const v128) };
+            let lo = i16x8_extend_low_i8x16(v);
+            let hi = i16x8_extend_high_i8x16(v);
+            let d0 = i32x4_sub(i32x4_extend_low_i16x8(lo), mean_v);
+            let d1 = i32x4_sub(i32x4_extend_high_i16x8(lo), mean_v);
+            let d2 = i32x4_sub(i32x4_extend_low_i16x8(hi), mean_v);
+            let d3 = i32x4_sub(i32x4_extend_high_i16x8(hi), mean_v);
+            let s0 = i32x4_add(i32x4_mul(d0, d0), i32x4_mul(d1, d1));
+            let s1 = i32x4_add(i32x4_mul(d2, d2), i32x4_mul(d3, d3));
+            let st = i32x4_add(s0, s1);
+            var_sum += i32x4_extract_lane::<0>(st) as i64
+                + i32x4_extract_lane::<1>(st) as i64
+                + i32x4_extract_lane::<2>(st) as i64
+                + i32x4_extract_lane::<3>(st) as i64;
+            j += 16;
+        }
+        while j < c {
+            let d = (row_in[j] as i32 - mean) as i64;
+            var_sum += d * d;
+            j += 1;
+        }
+        let mut std_i = isqrt_u64((var_sum / ci as i64) as u64) as i32;
+        if std_i < 1 {
+            std_i = 1;
+        }
+        for k in 0..c {
+            let norm = ((row_in[k] as i32 - mean) * 64) / std_i;
+            row_out[k] = requant_i32_to_i8_shift(norm, sh);
+        }
+    }
+}
+
+#[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+#[inline]
+pub fn layernorm_i8_simd128(tokens: usize, c: usize, inp: &[i8], out: &mut [i8], shift: u32) {
+    layernorm_i8_scalar(tokens, c, inp, out, shift);
+}
+
+#[inline]
+const fn align_up_16(x: usize) -> usize {
+    (x + 15) & !15
+}
+
+/// Exact scratch arena bytes required for one tiled `ConvNeXtBlock`
+/// (`DWConv7x7 -> LayerNorm -> PW1 GEMM + GELU -> PW2 GEMM -> ResidualAdd`).
+/// Uses dual-purpose `pw1_buf` (`dw_i32` aliases `pw1_i8`, identical size `4*tokens*c`)
+/// and token-tiled `tile_i32` (`m_tile * 4 * c * 4` bytes) to stay <= 16 MB.
+#[inline]
+pub const fn convnext_block_arena_bytes(h: usize, strip_cols: usize, c: usize, m_tile: usize) -> usize {
+    let tokens = h * strip_cols;
+    let c4 = 4 * c;
+    let ping_b = align_up_16(tokens * c);
+    let pw1_buf = align_up_16(tokens * c4); // == tokens * c * 4 bytes (also holds dw_i32)
+    let tile_i32 = align_up_16(m_tile * c4 * 4);
+    ping_b + pw1_buf + tile_i32
+}
+
+#[inline]
+fn convnext_block_i8_impl(
+    use_simd: bool,
+    h: usize,
+    strip_cols: usize,
+    c: usize,
+    halo: usize,
+    m_tile: usize,
+    input: &[i8],
+    dw_w: &[i8],
+    pw1_w: &[i8],
+    pw2_w: &[i8],
+    out: &mut [i8],
+    arena: &mut [u8],
+    dw_shift: u32,
+    ln_shift: u32,
+    pw1_shift: u32,
+    pw2_shift: u32,
+) -> i32 {
+    if h == 0 || strip_cols == 0 || c == 0 || m_tile == 0 || (c % 16) != 0 {
+        return -1;
+    }
+    let eff_w = strip_cols + 2 * halo;
+    let tokens = h * strip_cols;
+    let c4 = 4 * c;
+    let req = convnext_block_arena_bytes(h, strip_cols, c, m_tile);
+    if arena.len() < req
+        || (arena.as_ptr() as usize) % 16 != 0
+        || input.len() < h * eff_w * c
+        || dw_w.len() < 49 * c
+        || pw1_w.len() < c4 * c
+        || pw2_w.len() < c * c4
+        || out.len() < tokens * c
+    {
+        return -2;
+    }
+
+    let ping_b_bytes = align_up_16(tokens * c);
+    let pw1_bytes = align_up_16(tokens * c4);
+    let (ping_b_raw, rest) = arena.split_at_mut(ping_b_bytes);
+    let (pw1_raw, tile_raw) = rest.split_at_mut(pw1_bytes);
+
+    let ping_b: &mut [i8] = unsafe { core::slice::from_raw_parts_mut(ping_b_raw.as_mut_ptr() as *mut i8, tokens * c) };
+    let tile_i32: &mut [i32] = unsafe { core::slice::from_raw_parts_mut(tile_raw.as_mut_ptr() as *mut i32, m_tile * c4) };
+
+    // Step 1: DWConv7x7 (i8 -> i32 into pw1_raw)
+    {
+        let dw_i32: &mut [i32] = unsafe { core::slice::from_raw_parts_mut(pw1_raw.as_mut_ptr() as *mut i32, tokens * c) };
+        if use_simd {
+            dwconv7x7_i8_simd128(h, strip_cols, c, halo, input, dw_w, dw_i32);
+        } else {
+            dwconv7x7_i8_scalar(h, strip_cols, c, halo, input, dw_w, dw_i32);
+        }
+        // Step 2a: Requantize dw_i32 -> ping_b (i8) before pw1_raw is reused
+        for i in 0..(tokens * c) {
+            ping_b[i] = requant_i32_to_i8_shift(dw_i32[i], dw_shift);
+        }
+    }
+
+    // Step 2b: Per-token LayerNorm (ping_b -> pw1_i8 front? No, copy-free via out as temp then ping_b)
+    if use_simd {
+        layernorm_i8_simd128(tokens, c, ping_b, out, ln_shift);
+    } else {
+        layernorm_i8_scalar(tokens, c, ping_b, out, ln_shift);
+    }
+    ping_b.copy_from_slice(&out[..tokens * c]);
+
+    // Step 3: Tiled PW1 GEMM ([tokens, c] * [c4, c]^T -> [tokens, c4]) + GELU into pw1_i8
+    let pw1_i8: &mut [i8] = unsafe { core::slice::from_raw_parts_mut(pw1_raw.as_mut_ptr() as *mut i8, tokens * c4) };
+    let mut t0 = 0usize;
+    while t0 < tokens {
+        let m_cur = (tokens - t0).min(m_tile);
+        let a_slice = &ping_b[t0 * c..(t0 + m_cur) * c];
+        let c_slice = &mut tile_i32[..m_cur * c4];
+        if use_simd {
+            gemm_i8_simd128(m_cur, c4, c, a_slice, pw1_w, c_slice);
+        } else {
+            gemm_i8_scalar(m_cur, c4, c, a_slice, pw1_w, c_slice);
+        }
+        let dst = &mut pw1_i8[t0 * c4..(t0 + m_cur) * c4];
+        for i in 0..(m_cur * c4) {
+            dst[i] = gelu_safe_i32_to_i8(c_slice[i], pw1_shift, 0);
+        }
+        t0 += m_cur;
+    }
+
+    // Step 4: Tiled PW2 GEMM ([tokens, c4] * [c, c4]^T -> [tokens, c]) + requant into ping_b
+    t0 = 0;
+    while t0 < tokens {
+        let m_cur = (tokens - t0).min(m_tile);
+        let a_slice = &pw1_i8[t0 * c4..(t0 + m_cur) * c4];
+        let c_slice = &mut tile_i32[..m_cur * c];
+        if use_simd {
+            gemm_i8_simd128(m_cur, c, c4, a_slice, pw2_w, c_slice);
+        } else {
+            gemm_i8_scalar(m_cur, c, c4, a_slice, pw2_w, c_slice);
+        }
+        let dst = &mut ping_b[t0 * c..(t0 + m_cur) * c];
+        for i in 0..(m_cur * c) {
+            dst[i] = requant_i32_to_i8_shift(c_slice[i], pw2_shift);
+        }
+        t0 += m_cur;
+    }
+
+    // Step 5: Row-sliced saturating ResidualAdd (skipping halo columns of input)
+    for y in 0..h {
+        let a_off = (y * eff_w + halo) * c;
+        let b_off = y * strip_cols * c;
+        let a_row = &input[a_off..a_off + strip_cols * c];
+        let b_row = &ping_b[b_off..b_off + strip_cols * c];
+        let o_row = &mut out[b_off..b_off + strip_cols * c];
+        if use_simd {
+            residual_add_sat_i8_simd128(a_row, b_row, o_row);
+        } else {
+            residual_add_sat_i8_scalar(a_row, b_row, o_row);
+        }
+    }
+    0
+}
+
+#[inline]
+pub fn convnext_block_i8_scalar(
+    h: usize,
+    strip_cols: usize,
+    c: usize,
+    halo: usize,
+    m_tile: usize,
+    input: &[i8],
+    dw_w: &[i8],
+    pw1_w: &[i8],
+    pw2_w: &[i8],
+    out: &mut [i8],
+    arena: &mut [u8],
+    dw_shift: u32,
+    ln_shift: u32,
+    pw1_shift: u32,
+    pw2_shift: u32,
+) -> i32 {
+    convnext_block_i8_impl(
+        false, h, strip_cols, c, halo, m_tile, input, dw_w, pw1_w, pw2_w, out, arena,
+        dw_shift, ln_shift, pw1_shift, pw2_shift,
+    )
+}
+
+#[inline]
+pub fn convnext_block_i8_simd128(
+    h: usize,
+    strip_cols: usize,
+    c: usize,
+    halo: usize,
+    m_tile: usize,
+    input: &[i8],
+    dw_w: &[i8],
+    pw1_w: &[i8],
+    pw2_w: &[i8],
+    out: &mut [i8],
+    arena: &mut [u8],
+    dw_shift: u32,
+    ln_shift: u32,
+    pw1_shift: u32,
+    pw2_shift: u32,
+) -> i32 {
+    convnext_block_i8_impl(
+        true, h, strip_cols, c, halo, m_tile, input, dw_w, pw1_w, pw2_w, out, arena,
+        dw_shift, ln_shift, pw1_shift, pw2_shift,
+    )
+}

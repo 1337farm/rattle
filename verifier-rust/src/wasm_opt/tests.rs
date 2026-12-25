@@ -5010,3 +5010,74 @@ for i in range(5):
     assert!(!rep.diagnostics.iter().any(|d| d.code == "PY_BLOCKING_IN_LOOP" && d.target.ends_with("daemon.py")));
     assert!(rep.diagnostics.iter().any(|d| d.code == "PY_BLOCKING_IN_LOOP" && d.target.ends_with("bad_sleep.py")));
 }
+
+#[test]
+fn test_build_op_ignores_impl_for_hrtb_and_nested_double_count() {
+    let dir = std::env::temp_dir().join(format!("rattle_impl_for_test_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+
+    std::fs::write(
+        dir.join("defaults.rs"),
+        r#"struct S { a: Vec<u8>, b: String }
+impl Default for S {
+    fn default() -> Self {
+        Self { a: Vec::new(), b: String::from("ok") }
+    }
+}
+fn hrtb<F: for<'a> Fn(&'a str)>(_f: F) {
+    let _x = String::from("not a loop");
+}
+"#,
+    )
+    .expect("write defaults.rs");
+
+    std::fs::write(
+        dir.join("nested.rs"),
+        r#"fn run(rows: &[&[u8]]) {
+    for row in rows {
+        for _b in *row {
+            let _v: Vec<u8> = Vec::new();
+        }
+    }
+}
+"#,
+    )
+    .expect("write nested.rs");
+
+    let rep = analyze_project_build_op(&dir).expect("analyze_project_build_op");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert!(!rep.diagnostics.iter().any(|d| d.code == "RUST_ALLOC_IN_LOOP" && d.target.ends_with("defaults.rs")));
+    assert_eq!(rep.summary.rust_alloc_in_loops, 1);
+}
+
+#[test]
+fn test_build_op_exempts_select_daemon_loop_from_await_in_loop() {
+    let daemon_src = r#"
+async fn run_daemon(mut rx: tokio::sync::watch::Receiver<bool>) {
+    loop {
+        if *rx.borrow() { break; }
+        tick().await;
+        tokio::select! {
+            _ = tokio::time::sleep(std::time::Duration::from_secs(1)) => {}
+            _ = rx.changed() => { break; }
+        }
+    }
+}
+"#;
+    let mut rep = BuildOpReport::default();
+    analyze_rust_build_op(daemon_src, "daemon.rs", &mut rep);
+    assert_eq!(rep.summary.rust_await_in_loops, 0, "select! daemon loop must not warn");
+
+    let serial_src = r#"
+async fn process_items(items: Vec<u32>) {
+    for x in items {
+        work(x).await;
+    }
+}
+"#;
+    let mut rep2 = BuildOpReport::default();
+    analyze_rust_build_op(serial_src, "serial.rs", &mut rep2);
+    assert_eq!(rep2.summary.rust_await_in_loops, 1, "for-loop .await must still warn");
+}
