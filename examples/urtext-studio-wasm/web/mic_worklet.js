@@ -20,8 +20,8 @@ class UrtextMicSabProcessor extends AudioWorkletProcessor {
     this.ctrl = null;
     if (opts.sab) {
       try {
-        this.pcm = new Float32Array(opts.sab, opts.pcmOffset || 0x1C000, opts.pcmLen || 1024);
-        this.ctrl = new Int32Array(opts.sab, opts.ctrlOffset || 0x0000, 16);
+        this.pcm = new Float32Array(opts.sab, opts.pcmOffset ?? 0x1C000, opts.pcmLen ?? 1024);
+        this.ctrl = new Int32Array(opts.sab, opts.ctrlOffset ?? 0x0000, 16);
       } catch (_e) {
         this.pcm = null;
         this.ctrl = null;
@@ -37,15 +37,19 @@ class UrtextMicSabProcessor extends AudioWorkletProcessor {
     const n = ch.length;
     const cap = this.pcm.length;
     if (n > 0) {
-      // Lock-free seqlock: odd during in-place slide/write, even once coherent
+      // Lock-free seqlock: odd during in-place slide/write, even once coherent.
+      // try/finally guarantees ctrl[4] can never remain permanently odd on throw.
       Atomics.add(this.ctrl, 4, 1);
-      if (n < cap) {
-        this.pcm.copyWithin(0, n, cap);
-        this.pcm.set(ch, cap - n);
-      } else {
-        this.pcm.set(ch.subarray(n - cap), 0);
+      try {
+        if (n < cap) {
+          this.pcm.copyWithin(0, n, cap);
+          this.pcm.set(ch, cap - n);
+        } else {
+          this.pcm.set(ch.subarray(n - cap), 0);
+        }
+      } finally {
+        Atomics.add(this.ctrl, 4, 1);
       }
-      Atomics.add(this.ctrl, 4, 1);
     }
     return true;
   }

@@ -355,6 +355,7 @@
 
     // 9. Curly Piano Grand-Staff Brace in `sp`
     pianoBrace(g, x, yTop, yBot, ink) {
+      if (!Number.isFinite(x) || !Number.isFinite(yTop) || !Number.isFinite(yBot)) return;
       const h = Math.max(4, yBot - yTop);
       const mid = (yTop + yBot) * 0.5;
       const w = clamp(h * 0.095, 1.05, 1.55);
@@ -368,6 +369,7 @@
 
     // 10. Tapered Crescent Cubic-Bézier Slur in `sp`
     taperedSlur(g, p0, p1, p2, p3, dir, ink, boost = 1.0) {
+      if (!p0 || !p1 || !p2 || !p3 || !Number.isFinite(p0.x) || !Number.isFinite(p0.y) || !Number.isFinite(p1.x) || !Number.isFinite(p1.y) || !Number.isFinite(p2.x) || !Number.isFinite(p2.y) || !Number.isFinite(p3.x) || !Number.isFinite(p3.y) || !Number.isFinite(dir) || !Number.isFinite(boost)) return;
       const belly = 0.24 * boost * dir;
       const tip = 0.05 * boost * dir;
       const d = `M ${f3(p0.x)} ${f3(p0.y)}

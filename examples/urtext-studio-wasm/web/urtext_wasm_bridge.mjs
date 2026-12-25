@@ -9,7 +9,7 @@
 // Zero-dependency ES module bridge for `urtext_engine.wasm` (Rattle wasm32 + SIMD128 + SAB + Atomics).
 // Wave 40: Adds dedicated Zero-rAF Web Worker (`urtext_worker.mjs`) + `Atomics.waitAsync`
 // consumer loop on `ctrl[8]` (`0x20` offSignalState) with mandatory pre-drain `Atomics.store(0)`.
-// Memory layout is 100% machine-checked in `plugins/wasm-backend/specs/src/UrtextMemory.antt`
+// Memory layout is 100% machine-checked in `examples/specs/src/UrtextMemory.antt`
 // and `SimdVector.antt`.
 
 const SENTINEL_UNUSED = 1e20;
@@ -57,6 +57,7 @@ const VIEW_CTORS = Object.freeze({
   u32: Uint32Array,
   f32: Float32Array,
   f64: Float64Array,
+  u64: typeof BigUint64Array !== 'undefined' ? BigUint64Array : null,
 });
 
 const RSAB_ELEM_NAME = Object.freeze(['u8', 'u16', 'i32', 'u32', 'f32', 'f64', 'u64']);
@@ -85,6 +86,9 @@ export function decodeSabDescriptor(moduleOrSectionBytes, slotKeys = URTEXT_SLOT
   const count = dv.getUint16(6, true);
   if (dv.byteLength !== 8 + count * 16) return null;
   const out = {};
+  const seenIds = new Set();
+  const nonAliasSpans = [];
+  const aliasSpans = [];
   for (let i = 0; i < count; i++) {
     const o = 8 + i * 16;
     const id = dv.getUint32(o, true);
@@ -92,10 +96,30 @@ export function decodeSabDescriptor(moduleOrSectionBytes, slotKeys = URTEXT_SLOT
     const len = dv.getUint32(o + 8, true);
     const type = RSAB_ELEM_NAME[dv.getUint8(o + 12)];
     const flags = dv.getUint8(o + 13);
+    const reserved = dv.getUint16(o + 14, true);
+    if (!type || flags > 3 || reserved !== 0 || len === 0 || seenIds.has(id)) return null;
+    seenIds.add(id);
+    const Ctor = VIEW_CTORS[type];
+    if (!Ctor) return null;
+    const elemSize = Ctor.BYTES_PER_ELEMENT;
+    if ((offset % elemSize) !== 0) return null;
+    const byteEnd = offset + len * elemSize;
+    if (byteEnd > 8 * 65536) return null;
+    if ((flags & 1) === 0) nonAliasSpans.push([offset, byteEnd]);
+    else aliasSpans.push([offset, byteEnd]);
     const key = slotKeys[id];
-    if (key && type) {
+    if (key) {
       out[key] = Object.freeze({ offset, len, type, flags });
     }
+  }
+  nonAliasSpans.sort((a, b) => a[0] - b[0]);
+  for (let i = 1; i < nonAliasSpans.length; i++) {
+    if (nonAliasSpans[i - 1][1] > nonAliasSpans[i][0]) return null;
+  }
+  // Every ALIAS slot (flags & 1) must be byte-contained within a backing non-alias slot.
+  for (const [aLo, aHi] of aliasSpans) {
+    const backed = nonAliasSpans.some(([bLo, bHi]) => bLo <= aLo && aHi <= bHi);
+    if (!backed) return null;
   }
   return Object.freeze(out);
 }
@@ -177,7 +201,15 @@ export class UrtextWasmEngine {
    */
   ensureDisplayListCapacity() {
     if (!this.memory) return null;
-    const needBytes = 0x68040;
+    let needBytes = 0x68040;
+    if (this._layout) {
+      needBytes = 0;
+      for (const slot of Object.values(this._layout)) {
+        const Ctor = VIEW_CTORS[slot.type];
+        const end = slot.offset + slot.len * (Ctor ? Ctor.BYTES_PER_ELEMENT : 4);
+        if (end > needBytes) needBytes = end;
+      }
+    }
     const curBytes = this.memory.buffer.byteLength;
     if (curBytes < needBytes) {
       const addPages = Math.ceil((needBytes - curBytes) / 65536);
@@ -388,7 +420,7 @@ export class UrtextWasmEngine {
       }
       const done = await this.dispatchWorkerJob('solve_knuth_plass', [n, contentWidth, preFirstW, preContW]);
       const prevBreak = new Int32Array(n + 1);
-      prevBreak.set(this.views.kpPrev.subarray(0, n + 1));
+      prevBreak.set(this.ensureViews().kpPrev.subarray(0, n + 1));
       this.stats.kpUs = done.us;
       return prevBreak;
     };
@@ -411,7 +443,7 @@ export class UrtextWasmEngine {
       srIn[i * 2] = cols[i] && Number.isFinite(cols[i].idealGap) ? cols[i].idealGap : 2;
       srIn[i * 2 + 1] = cols[i] && Number.isFinite(cols[i].minRod) ? cols[i].minRod : 1;
     }
-    const finalW = this.exports.solve_spring_rod(n, targetW, leftPad, rightPad);
+    const finalW = this.exports.solve_spring_rod(n, Number.isFinite(targetW) ? targetW : 0, Number.isFinite(leftPad) ? leftPad : 0, Number.isFinite(rightPad) ? rightPad : 0);
     const xs = new Float32Array(n);
     xs.set(this.views.srOut.subarray(0, n));
     this.stats.srUs = Math.round((performance.now() - t0) * 1000);
@@ -480,10 +512,12 @@ export class UrtextWasmEngine {
   _runYinOnSab(sampleRate, threshold) {
     const t0 = performance.now();
     const rawHz = this.exports.pitch_yin_f32(1024, sampleRate, threshold);
-    const conf = this.views.pitchTel[1];
-    const rms = this.views.pitchTel[2];
+    const rawConf = this.views.pitchTel[1];
+    const rawRms = this.views.pitchTel[2];
+    const conf = Number.isFinite(rawConf) ? rawConf : 0;
+    const rms = Number.isFinite(rawRms) ? rawRms : 0;
     this.stats.yinUs = Math.round((performance.now() - t0) * 1000);
-    return this._finalizeYin(rawHz, conf, rms);
+    return this._finalizeYin(Number.isFinite(rawHz) ? rawHz : 0, conf, rms);
   }
 
   /**
@@ -546,6 +580,9 @@ export class UrtextWasmEngine {
    */
   stepEkfTempo(obsBpm, conf, isRest, dt) {
     if (!this.ready) return obsBpm;
+    if (!Number.isFinite(dt) || dt <= 0 || !Number.isFinite(obsBpm) || !Number.isFinite(conf)) {
+      return this.ensureViews().ekfState[0];
+    }
     const t0 = performance.now();
     const bpm = this.exports.ekf_tempo_step(obsBpm, conf, isRest ? 1 : 0, dt);
     this.stats.ekfUs = Math.round((performance.now() - t0) * 1000);

@@ -208,3 +208,9 @@ v128_const_pool_saves get_len h = omega
 -- Zero `v128.const` replaced by `i32.const 0; i32x4.splat` shrinks 18 bytes -> 4 bytes
 pub v128_zero_splat_shrinks : 4 < 18
 v128_zero_splat_shrinks = omega
+
+-- Wave 2 Dueling-Agents Consensus: non-vacuous 4-lane loop + tail partition with strict lane bound.
+pub simd4_loop_tail_partition_strong :
+  (q r total iter : ℕ) → r < 4 → 4 * q + r ≡ total → iter < q →
+  (q * 4 + r ≡ total) × (iter * 4 + 4 ≤ total)
+simd4_loop_tail_partition_strong q r total iter hr h hiter = (omega, omega)

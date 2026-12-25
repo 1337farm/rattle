@@ -25,7 +25,8 @@ export function rat(num, den = 1) {
     den = -den;
   }
   const g = gcd(num, den);
-  return { num: num / g, den: den / g };
+  const rn = num / g;
+  return { num: rn === 0 ? 0 : rn, den: den / g };
 }
 
 export function ratAdd(a, b) {

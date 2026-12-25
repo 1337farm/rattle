@@ -46,11 +46,23 @@ def assert_simd128_aligned(shape: Sequence[int], *, dim_index: int = -1) -> None
         )
 
 
+def _assert_no_pixel_value(v: object) -> None:
+    if isinstance(v, str):
+        if PIXEL_LEAK_RE.search(v):
+            raise ValueError(f"forbidden pixel-coordinate value in relational event: {v!r}")
+    elif isinstance(v, Mapping):
+        assert_no_pixel_coords(v)
+    elif isinstance(v, (list, tuple)):
+        for item in v:
+            _assert_no_pixel_value(item)
+
+
 def assert_no_pixel_coords(record: Mapping[str, object]) -> None:
     """Ensure a relational .urtext event mapping carries zero pixel coordinates."""
-    for key in record:
+    for key, val in record.items():
         if PIXEL_LEAK_RE.search(str(key)):
             raise ValueError(f"forbidden pixel-coordinate key in relational event: {key!r}")
+        _assert_no_pixel_value(val)
 
 
 # ---------------------------------------------------------------------------

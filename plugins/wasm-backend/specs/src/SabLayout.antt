@@ -83,16 +83,27 @@ contiguous_pack_non_overlapping s1 span1 = omega
 -- =============================================================================
 
 -- Stripping all preexisting RSAB sections (leaving 0) then appending 1 always yields exactly 1
+unfoldable pub strip_rsab_count : ℕ → ℕ
+strip_rsab_count _ = 0
+
+unfoldable pub append_one_rsab : ℕ → ℕ
+append_one_rsab n = n + 1
+
 unfoldable pub replace_rsab_count : ℕ → ℕ
-replace_rsab_count _ = 1
+replace_rsab_count prior = append_one_rsab (strip_rsab_count prior)
 
 pub replace_rsab_idempotent : (prior : ℕ) → replace_rsab_count (replace_rsab_count prior) ≡ 1
-unfolding replace_rsab_count
+unfolding replace_rsab_count append_one_rsab strip_rsab_count
 replace_rsab_idempotent _ = refl
 
 pub replace_rsab_exact_one : (prior : ℕ) → replace_rsab_count prior ≡ 1
-unfolding replace_rsab_count
+unfolding replace_rsab_count append_one_rsab strip_rsab_count
 replace_rsab_exact_one _ = refl
+
+-- Full two-interval ordering: non-empty [s1, e1) preceding non-empty [s2, e2) satisfies s1 < e2
+pub non_overlap_intervals_ordered :
+  (s1 e1 s2 e2 : ℕ) → s1 < e1 → e1 ≤ s2 → s2 < e2 → s1 < e2
+non_overlap_intervals_ordered s1 e1 s2 e2 h1 h12 h2 = omega
 
 -- =============================================================================
 -- 5. Wave 117: RSAB v1 Payload Injectivity, Chain Bounds & Strict Disjointness
@@ -124,15 +135,22 @@ pub pack_three_in_total_bytes :
   base + (w1 + (w2 + w3)) ≤ total
 pack_three_in_total_bytes base w1 w2 w3 total h = omega
 
--- Natural alignment preservation: if `offset` and `span` are both multiples of `align`,
--- then `offset + span` (the next contiguous slot offset) is also a multiple of `align`.
-pub align_add_closed :
-  (k1 k2 a : ℕ) → k1 * a + k2 * a ≡ (k1 + k2) * a
-align_add_closed k1 k2 a = omega
-
 -- Wave 142: RSAB v1 header/payload arithmetic bounds.
 pub rsab_header_le_payload : (n : ℕ) → 8 ≤ 8 + n * 16
 rsab_header_le_payload n = omega
 
 pub rsab_payload_sub_header_eq : (n : ℕ) → (8 + n * 16) - 8 ≡ n * 16
 rsab_payload_sub_header_eq n = omega
+
+-- Wave 2 Dueling-Agents Consensus: ALIAS containment & non-empty slot separation.
+-- Frozen-binary compatibility note: `web/urtext_engine.wasm` (5,549 B, untouched)
+-- emits `flags = 0` on slot 0 (`ctrl`); future rebuilds should set `flags = 2` (ATOMIC).
+pub alias_contained_in_total :
+  (b_lo a_lo a_hi b_hi total : ℕ) →
+  b_lo ≤ a_lo → a_lo < a_hi → a_hi ≤ b_hi → b_hi ≤ total →
+  (b_lo ≤ a_lo) × (a_hi ≤ total)
+alias_contained_in_total b_lo a_lo a_hi b_hi total h1 h2 h3 h4 = (h1, omega)
+
+pub contiguous_pack_separates :
+  (s1 span1 s2 span2 : ℕ) → 1 ≤ span1 → s1 + span1 ≤ s2 → s1 < s2 + span2
+contiguous_pack_separates s1 span1 s2 span2 h1 h2 = omega

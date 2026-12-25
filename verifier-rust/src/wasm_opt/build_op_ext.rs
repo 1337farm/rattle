@@ -1345,7 +1345,7 @@ pub fn analyze_python_build_op(src: &str, label: &str, report: &mut BuildOpRepor
             dyn_eval += 1;
         }
         if trimmed.starts_with("while True:") || trimmed.starts_with("for ") || trimmed.starts_with("while ") {
-            let is_while_true = trimmed.starts_with("while True:");
+            let is_while_true = trimmed.starts_with("while True:") || trimmed.starts_with("while 1:") || trimmed.starts_with("while (True):");
             let allow_unbounded = lines[li].contains("rattle:allow-unbounded");
             let mut end = li + 1;
             let mut has_exit = false;

@@ -102,7 +102,7 @@ impl WfstConfig {
             zoom_crop_radius: 16,
             zoom_inner_core: 12,
             tau_nats: 2.4,
-            voice_swap_penalty: 0.65,
+            voice_swap_penalty: SWAP_PENALTY_DEFAULT,
             meter_mismatch_penalty: 6.0,
             zoom_entropy_threshold: 1.65,
         }
@@ -215,7 +215,7 @@ pub struct BeamState {
     pub ticks: u32,
     pub score_nats: f64,
     pub last_pitch: i16,
-    pub last_voice: i16,
+    pub last_voice: i32,
     pub len: u16,
     pub cand_indices: [u32; MAX_SLOTS_PER_MEASURE],
 }
@@ -259,7 +259,7 @@ fn is_full_bar_rest(cands: &[CandidateEvent], indices: &[u32]) -> bool {
         return false;
     }
     let c = &cands[idx];
-    c.is_rest() && c.base_dur == BaseDur::W1 as u8 && c.dot_count == 0 && c.tuplet_num == 0
+    c.is_rest() && c.base_dur == BaseDur::W1 as u8 && c.dot_count == 0 && c.tuplet_num == 0 && c.tuplet_den == 0
 }
 
 pub const SWAP_PENALTY_DEFAULT: f64 = 1.25;
@@ -269,11 +269,11 @@ pub const SWAP_PENALTY_LATCH: f64 = 0.10;
 
 /// Soft hysteresis penalty only when voices genuinely cross in pitch (v18 parity).
 #[inline]
-fn voice_crossing_penalty(prev: &BeamState, cand: &CandidateEvent, _cfg: &WfstConfig) -> f64 {
+fn voice_crossing_penalty(prev: &BeamState, cand: &CandidateEvent, cfg: &WfstConfig) -> f64 {
     if prev.last_voice < 0 || cand.is_rest() || prev.last_pitch < 0 {
         return 0.0;
     }
-    let cv = cand.voice_index as i16;
+    let cv = cand.voice_index as i32;
     if cv == prev.last_voice {
         return 0.0;
     }
@@ -285,6 +285,8 @@ fn voice_crossing_penalty(prev: &BeamState, cand: &CandidateEvent, _cfg: &WfstCo
     }
     if cand.in_slur() {
         SWAP_PENALTY_IN_SLUR
+    } else if cfg.voice_swap_penalty.is_finite() && cfg.voice_swap_penalty >= 0.0 {
+        cfg.voice_swap_penalty
     } else {
         SWAP_PENALTY_DEFAULT
     }
@@ -302,7 +304,13 @@ pub fn resolve_measure_accidentals(
     let mut active = [0u8; 7 * 12];
     let n = indices.len().min(out_eff_acc.len()).min(out_courtesy.len());
     for i in 0..n {
-        let c = &cands[indices[i] as usize];
+        let cidx = indices[i] as usize;
+        if cidx >= cands.len() {
+            out_eff_acc[i] = EFF_ACC_NONE;
+            out_courtesy[i] = 0;
+            continue;
+        }
+        let c = &cands[cidx];
         if c.is_rest() {
             out_eff_acc[i] = EFF_ACC_NONE;
             out_courtesy[i] = 0;
@@ -361,6 +369,15 @@ pub fn decode_measure_nostd(
     out_eff_acc: &mut [u8],
     out_courtesy: &mut [u8],
 ) -> i32 {
+    if !cfg.tau_nats.is_finite()
+        || cfg.tau_nats < 0.0
+        || !cfg.voice_swap_penalty.is_finite()
+        || cfg.voice_swap_penalty < 0.0
+        || !cfg.meter_mismatch_penalty.is_finite()
+        || cfg.meter_mismatch_penalty < 0.0
+    {
+        return -1;
+    }
     let exp_ticks = match measure_ticks(meter_num, meter_den, cfg.ticks_per_whole) {
         Some(v) => v,
         None => return -1,
@@ -403,6 +420,9 @@ pub fn decode_measure_nostd(
             let st = &beam[b];
             for ci in lo..hi {
                 let cand = &cands[ci];
+                if !cand.log_prob.is_finite() {
+                    return -1;
+                }
                 let dt = match cand.integer_ticks(cfg.ticks_per_whole) {
                     Some(v) => v,
                     None => return -1,
@@ -432,7 +452,7 @@ pub fn decode_measure_nostd(
                     ns.ticks = new_ticks;
                     ns.score_nats = new_score;
                     ns.last_pitch = new_pitch;
-                    ns.last_voice = cand.voice_index as i16;
+                    ns.last_voice = cand.voice_index as i32;
                     ns.cand_indices[ns.len as usize] = ci as u32;
                     ns.len += 1;
                     next_beam[pos] = ns;
@@ -522,6 +542,9 @@ pub fn find_zoom_windows(
     inner_core: u32,
     out_centers: &mut [u32],
 ) -> usize {
+    if !threshold.is_finite() {
+        return 0;
+    }
     let span = (2 * inner_core).max(1) as usize;
     let core = inner_core as usize;
     let mut out_len = 0usize;
@@ -580,3 +603,11 @@ pub fn find_zoom_windows(
 
     out_len
 }
+
+// Compile-time #[repr(C)] ABI layout invariants (cross-checked in OmrMemory.antt)
+const _: () = assert!(core::mem::size_of::<WfstConfig>() == 56);
+const _: () = assert!(core::mem::align_of::<WfstConfig>() == 8);
+const _: () = assert!(core::mem::size_of::<CandidateEvent>() == 32);
+const _: () = assert!(core::mem::align_of::<CandidateEvent>() == 8);
+const _: () = assert!(core::mem::size_of::<DecodeMeasureResult>() == 40);
+const _: () = assert!(core::mem::align_of::<DecodeMeasureResult>() == 8);

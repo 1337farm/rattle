@@ -41,7 +41,7 @@ class WfstConfig:
     beam: int = 8
     tau_nats: float = 2.4
     anacrusis_exempt: bool = True
-    voice_swap_penalty: float = 0.65
+    voice_swap_penalty: float = 1.25
     meter_mismatch_penalty: float = 6.0
     zoom_entropy_threshold: float = 1.65
     zoom_crop_radius: int = ZOOM_CROP_RADIUS
@@ -179,7 +179,7 @@ def _apply_voice_crossing_penalty(
         return SWAP_PENALTY_BARLINE
     if cand.in_slur:
         return SWAP_PENALTY_IN_SLUR
-    return SWAP_PENALTY_DEFAULT
+    return float(cfg.voice_swap_penalty) if cfg.voice_swap_penalty >= 0.0 else SWAP_PENALTY_DEFAULT
 
 
 def _decode_beam_slots(
@@ -315,12 +315,7 @@ def decode_measure(
     meter_closed = False
     margin = 0.0
 
-    is_full_bar_rest = (
-        len(unconstrained.events) == 1
-        and unconstrained.events[0].is_rest
-        and unconstrained.events[0].base_dur == "1"
-        and unconstrained.events[0].dot_count == 0
-    )
+    is_full_bar_rest = _is_full_bar_rest(unconstrained.events)
     if is_full_bar_rest:
         chosen = unconstrained
         meter_closed = True
@@ -421,8 +416,11 @@ def find_zoom_windows(
         if col <= cur_end + 1:
             cur_end = col
         else:
-            for c in range(cur_start + inner_core, cur_end + inner_core + 1, span):
-                centers.append(min(c, cur_end))
+            if cur_end - cur_start <= span:
+                centers.append((cur_start + cur_end) // 2)
+            else:
+                for c in range(cur_start + inner_core, cur_end + inner_core + 1, span):
+                    centers.append(min(c, cur_end))
             cur_start = col
             cur_end = col
     if cur_end - cur_start <= span:

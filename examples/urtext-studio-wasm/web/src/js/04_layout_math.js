@@ -92,7 +92,8 @@
           let best = Infinity, bestK = 0;
           const prev = allCands[i - 1];
           for (let k = 0; k < prev.length; k++) {
-            const cost = dpCost[i - 1][k] + local + Math.abs(af - avgFret(prev[k])) * 1.35;
+            const rawCost = dpCost[i - 1][k] + local + Math.abs(af - avgFret(prev[k])) * 1.35;
+            const cost = Number.isFinite(rawCost) ? rawCost : 1e9;
             if (cost < best) { best = cost; bestK = k; }
           }
           dpCost[i][j] = best;

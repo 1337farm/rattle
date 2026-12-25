@@ -186,6 +186,29 @@
     return typeof key === 'string' && key.endsWith('m') ? 'minor' : 'major';
   }
 
+  function scoreHasPickup(voices, timeNum, timeDen) {
+    const nominalBeats = (Number(timeNum) || 4) * (4 / (Number(timeDen) || 4));
+    if (!Number.isFinite(nominalBeats) || nominalBeats <= 0 || !Array.isArray(voices) || voices.length === 0) {
+      return false;
+    }
+    let maxBeats = 0;
+    for (const v of voices) {
+      const m0 = (v && v.voice && Array.isArray(v.voice.measures) && Array.isArray(v.voice.measures[0]))
+        ? v.voice.measures[0] : [];
+      if (m0.length === 1 && m0[0] && m0[0].isRest && (m0[0].baseDur === 1 || m0[0].baseDur === '1') && !m0[0].dotCount) {
+        return false; // whole-measure rest is never a pickup
+      }
+      let sum = 0;
+      for (const ev of m0) {
+        if (!ev) continue;
+        const b = Number.isFinite(ev.beats) && ev.beats > 0 ? ev.beats : 0;
+        sum += b;
+      }
+      if (sum > maxBeats) maxBeats = sum;
+    }
+    return maxBeats > 0 && maxBeats < nominalBeats - 1e-6;
+  }
+
   function exportMusicXML(score) {
     const meta = (score && score.meta) || {};
     const voices = getActiveVoices(score || {});
@@ -209,12 +232,15 @@
     });
     out.push('  </part-list>');
 
+    const hasPickup = scoreHasPickup(voices, timeNum, timeDen);
     voices.forEach((v, idx) => {
       out.push(`  <part id="P${idx + 1}">`);
       const clefSpec = resolveClefSpec(meta, v, idx);
       let prevTieOut = false;
       for (let m = 0; m < measureCount; m++) {
-        out.push(`    <measure number="${m + 1}">`);
+        const mNum = hasPickup ? m : (m + 1);
+        const impAttr = (hasPickup && m === 0) ? ' implicit="yes"' : '';
+        out.push(`    <measure number="${mNum}"${impAttr}>`);
         if (m === 0) {
           out.push('      <attributes>');
           out.push(`        <divisions>${divisions}</divisions>`);
@@ -305,16 +331,21 @@
     out.push('      </staffGrp>');
     out.push('    </scoreDef>');
     out.push('    <section>');
+    const hasPickup = scoreHasPickup(voices, timeNum, timeDen);
     const prevTieByVoice = voices.map(() => false);
     for (let m = 0; m < measureCount; m++) {
-      out.push(`      <measure n="${m + 1}">`);
+      const mNum = hasPickup ? m : (m + 1);
+      out.push(`      <measure n="${mNum}">`);
       const measureDynams = [];
       voices.forEach((v, idx) => {
         out.push(`        <staff n="${idx + 1}"><layer n="1">`);
         const evs = v.voice.measures[m] || [];
         let mBeatPos = 0;
         for (const ev of evs) {
-          if (ev.isSpacer) continue;
+          if (ev.isSpacer) {
+            mBeatPos += (Number.isFinite(ev.beats) && ev.beats > 0 ? ev.beats : 1);
+            continue;
+          }
           const dyn = normalizeDynamic(ev.dynamic);
           if (dyn) {
             const tstamp = quarterBeatToMeiTstamp(mBeatPos, timeDen);
@@ -396,8 +427,9 @@
     t0.push(0x00, 0xFF, 0x2F, 0x00);
     tracks.push(t0);
 
+    const GM_MELODIC_CHANNELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15];
     voices.forEach((v, chIdx) => {
-      const ch = chIdx % 16;
+      const ch = GM_MELODIC_CHANNELS[chIdx % GM_MELODIC_CHANNELS.length];
       const evList = [];
       const flat = [];
       for (const m of v.voice.measures) {
@@ -804,6 +836,13 @@
     const ppq = (rawDiv > 0 && !(rawDiv & 0x8000)) ? rawDiv : 480;
     let pos = 8 + (((data[4] << 24) | (data[5] << 16) | (data[6] << 8) | data[7]) >>> 0);
     let bpm = 90;
+    let timeNum = 4;
+    let timeDen = 4;
+    let sawTimeSig = false;
+    let keyName = 'C';
+    let sawKeySig = false;
+    const MAJ_KEYS = { '-7': 'Cb', '-6': 'Gb', '-5': 'Db', '-4': 'Ab', '-3': 'Eb', '-2': 'Bb', '-1': 'F', '0': 'C', '1': 'G', '2': 'D', '3': 'A', '4': 'E', '5': 'B', '6': 'F#', '7': 'C#' };
+    const MIN_KEYS = { '-7': 'Abm', '-6': 'Ebm', '-5': 'Bbm', '-4': 'Fm', '-3': 'Cm', '-2': 'Gm', '-1': 'Dm', '0': 'Am', '1': 'Em', '2': 'Bm', '3': 'F#m', '4': 'C#m', '5': 'G#m', '6': 'D#m', '7': 'A#m' };
     const voiceNotes = [];
 
     for (let t = 0; t < numTracks && pos + 8 <= data.length; t++) {
@@ -849,6 +888,15 @@
           if (metaType === 0x51 && mlen === 3 && pos + 3 <= end) {
             const us = (data[pos] << 16) | (data[pos + 1] << 8) | data[pos + 2];
             if (us > 0) bpm = Math.round(60000000 / us);
+          } else if (metaType === 0x58 && mlen >= 2 && pos + 2 <= end && !sawTimeSig) {
+            const nn = data[pos];
+            const dd = 1 << Math.min(data[pos + 1], 6);
+            if (nn > 0 && dd > 0) { timeNum = nn; timeDen = dd; sawTimeSig = true; }
+          } else if (metaType === 0x59 && mlen >= 2 && pos + 2 <= end && !sawKeySig) {
+            const sf = data[pos] > 127 ? data[pos] - 256 : data[pos];
+            const mi = data[pos + 1];
+            const k = (mi === 1 ? MIN_KEYS : MAJ_KEYS)[String(sf)];
+            if (k) { keyName = k; sawKeySig = true; }
           }
           pos += mlen;
         } else if (status === 0xF0 || status === 0xF7) {
@@ -869,18 +917,23 @@
           const d1 = data[pos++];
           const d2 = need === 1 ? 0 : data[pos++];
           if (hi === 0x90 && d2 > 0) {
-            active.set(d1, tick);
+            let q = active.get(d1);
+            if (!q) { q = []; active.set(d1, q); }
+            q.push(tick);
           } else if (hi === 0x80 || (hi === 0x90 && d2 === 0)) {
-            if (active.has(d1)) {
-              const st = active.get(d1);
-              active.delete(d1);
+            const q = active.get(d1);
+            if (q && q.length > 0) {
+              const st = q.shift();
+              if (q.length === 0) active.delete(d1);
               notes.push({ start: st / ppq, dur: Math.max(0.25, (tick - st) / ppq), midi: d1 });
             }
           }
         }
       }
-      for (const [d1, st] of active.entries()) {
-        notes.push({ start: st / ppq, dur: Math.max(0.25, (tick - st) / ppq), midi: d1 });
+      for (const [d1, q] of active.entries()) {
+        for (const st of q) {
+          notes.push({ start: st / ppq, dur: Math.max(0.25, (tick - st) / ppq), midi: d1 });
+        }
       }
       active.clear();
       pos = end;
@@ -890,7 +943,8 @@
       }
     }
 
-    const header = [`title: Imported MIDI`, `tempo: ${bpm}`, `time: 4/4`, `key: C`];
+    const barBeats = Math.max(0.25, timeNum * (4 / timeDen));
+    const header = [`title: Imported MIDI`, `tempo: ${bpm}`, `time: ${timeNum}/${timeDen}`, `key: ${keyName}`];
     const voiceNames = ['V1', 'V2', 'V3', 'V4'];
     const body = [];
     voiceNotes.slice(0, 4).forEach((notes, vIdx) => {
@@ -900,7 +954,7 @@
       for (const n of notes) {
         const dStr = beatsToUrtextDur(n.dur);
         const stepBeats = dStr === '1' ? 4 : (dStr === '2.' ? 3 : (dStr === '2' ? 2 : (dStr === '4.' ? 1.5 : (dStr === '4' ? 1 : (dStr === '8' ? 0.5 : 0.25)))));
-        if (mBeats + stepBeats > 4.01 && cur.length > 0) {
+        if (mBeats + stepBeats > barBeats + 0.01 && cur.length > 0) {
           measures.push(cur.join(' '));
           cur = [];
           mBeats = 0;
@@ -1447,6 +1501,7 @@
           continue;
         }
         if (body[i + 1] === '!') {
+          prependTagToLastEvent('@!');
           i += 2;
           continue;
         }
@@ -1471,8 +1526,9 @@
           let lineEnd = i;
           while (lineEnd < n && body[lineEnd] !== '\n' && body[lineEnd] !== '}') lineEnd++;
           const directive = body.slice(i, lineEnd);
-          if (cmd === 'override' && /NoteHead\s*\.\s*style\s*=\s*#'([a-zA-Z-]+)/.test(directive)) {
-            const st = RegExp.$1.toLowerCase();
+          const nhMatch = cmd === 'override' ? /NoteHead\s*\.\s*style\s*=\s*#'([a-zA-Z-]+)/.exec(directive) : null;
+          if (nhMatch) {
+            const st = nhMatch[1].toLowerCase();
             if (st === 'harmonic' || st === 'diamond' || st === 'harmonic-mixed') noteHeadStyle = 'diamond';
             else if (st === 'mensural' || st === 'neomensural' || st === 'square') noteHeadStyle = 'sq';
             else noteHeadStyle = null;
@@ -1526,7 +1582,7 @@
                 let expanded = '';
                 if (repKind === 'percent' && !inner.includes('|')) {
                   expanded = inner;
-                  for (let c = 1; c < repN; c++) expanded += ' | \\urtextMrep ';
+                  for (let c = 1; c < repN; c++) expanded += ' | \\__urtextInternalMrep__ ';
                 } else {
                   const copies = (repKind === 'percent' || repKind === 'unfold') ? repN : 1;
                   for (let c = 0; c < copies; c++) expanded += (c > 0 ? ' | ' : '') + inner;
@@ -1539,7 +1595,7 @@
               }
             }
           }
-        } else if (cmd === 'urtextMrep') {
+        } else if (cmd === '__urtextInternalMrep__' && repExpansions > 0) {
           bars[bars.length - 1].push('@mrep');
           bars[bars.length - 1].push('r:1');
         } else if (cmd === 'bar' || cmd === 'mark' || cmd === 'ottava' || cmd === 'tag' || cmd === 'version') {
@@ -1573,7 +1629,12 @@
             if (i < n) i++;
           }
         } else if (cmd === 'breve' || cmd === 'longa') {
-          // ignored standalone
+          const curBar = bars[bars.length - 1];
+          let idx = curBar.length - 1;
+          while (idx >= 0 && (curBar[idx] === ')' || curBar[idx] === '(' || curBar[idx].startsWith('@'))) idx--;
+          if (idx >= 0 && /:(\d+)(\.+)?/.test(curBar[idx])) {
+            curBar[idx] = curBar[idx].replace(/:(\d+)/, ':0');
+          }
         }
         continue;
       }

@@ -27,6 +27,38 @@ pub extern "C" fn omr_recommend_strip_cols(num_staves: u32) -> u32 {
     arena::recommend_strip_cols(num_staves as usize) as u32
 }
 
+#[inline]
+fn linear_mem_bytes() -> usize {
+    #[cfg(target_arch = "wasm32")]
+    {
+        core::arch::wasm32::memory_size(0).saturating_mul(65536)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        usize::MAX
+    }
+}
+
+#[inline]
+fn validate_slice_range<T>(ptr: *const T, count: usize) -> Option<(usize, usize)> {
+    let addr = ptr as usize;
+    let align = core::mem::align_of::<T>();
+    if addr == 0 || (addr & (align - 1)) != 0 {
+        return None;
+    }
+    let bytes = count.checked_mul(core::mem::size_of::<T>())?;
+    let end = addr.checked_add(bytes)?;
+    if end > linear_mem_bytes() {
+        return None;
+    }
+    Some((addr, end))
+}
+
+#[inline]
+fn ranges_overlap(a: (usize, usize), b: (usize, usize)) -> bool {
+    a.0 < b.1 && b.0 < a.1
+}
+
 #[no_mangle]
 pub extern "C" fn omr_convnext_strip_arena_bytes(
     num_staves: u32,
@@ -34,12 +66,15 @@ pub extern "C" fn omr_convnext_strip_arena_bytes(
     halo_cols: u32,
     pw1_dtype_bytes: u32,
 ) -> u32 {
-    arena::convnext_strip_arena_bytes(
+    match arena::convnext_strip_arena_bytes_checked(
         num_staves as usize,
         strip_cols as usize,
         halo_cols as usize,
         pw1_dtype_bytes as usize,
-    ) as u32
+    ) {
+        Some(v) if v <= u32::MAX as usize => v as u32,
+        _ => u32::MAX,
+    }
 }
 
 #[no_mangle]
@@ -71,12 +106,48 @@ pub unsafe extern "C" fn omr_wfst_decode_measure(
     {
         return -3;
     }
+    let Some(slot_offsets_len) = (num_slots as usize).checked_add(1) else {
+        return -1;
+    };
+    let Some(_r_slots) = validate_slice_range(slot_offsets_ptr, slot_offsets_len) else {
+        return -1;
+    };
+    let Some(_r_cands) = validate_slice_range(cands_ptr, num_cands as usize) else {
+        return -1;
+    };
+    let Some(_r_ks) = validate_slice_range(key_sig_ptr, 7) else {
+        return -1;
+    };
+    let Some(r_res) = validate_slice_range(out_res_ptr as *const wfst::DecodeMeasureResult, 1) else {
+        return -1;
+    };
+    let Some(r_idx) = validate_slice_range(out_indices_ptr as *const u32, out_cap as usize) else {
+        return -1;
+    };
+    let Some(r_acc) = validate_slice_range(out_eff_acc_ptr as *const u8, out_cap as usize) else {
+        return -1;
+    };
+    let Some(r_crt) = validate_slice_range(out_courtesy_ptr as *const u8, out_cap as usize) else {
+        return -1;
+    };
+    if ranges_overlap(r_res, r_idx)
+        || ranges_overlap(r_res, r_acc)
+        || ranges_overlap(r_res, r_crt)
+        || ranges_overlap(r_idx, r_acc)
+        || ranges_overlap(r_idx, r_crt)
+        || ranges_overlap(r_acc, r_crt)
+    {
+        return -2;
+    }
     let cfg = if cfg_ptr.is_null() {
         wfst::WfstConfig::default_omr64m()
     } else {
+        if validate_slice_range(cfg_ptr, 1).is_none() {
+            return -1;
+        }
         *cfg_ptr
     };
-    let slot_offsets = core::slice::from_raw_parts(slot_offsets_ptr, num_slots as usize + 1);
+    let slot_offsets = core::slice::from_raw_parts(slot_offsets_ptr, slot_offsets_len);
     let cands = core::slice::from_raw_parts(cands_ptr, num_cands as usize);
     let key_sig_slice = core::slice::from_raw_parts(key_sig_ptr, 7);
     let mut key_sig = [0u8; 7];
@@ -117,9 +188,27 @@ pub unsafe extern "C" fn omr_bench_gemm_i8(
         return -1;
     }
     let (ms, ns, ks) = (m as usize, n as usize, k as usize);
-    let a = core::slice::from_raw_parts(a_ptr, ms * ks);
-    let b = core::slice::from_raw_parts(b_ptr, ns * ks);
-    let c = core::slice::from_raw_parts_mut(c_ptr, ms * ns);
+    if ks > kernels::MAX_SAFE_I8_GEMM_K {
+        return -2;
+    }
+    let (Some(a_len), Some(b_len), Some(c_len)) =
+        (ms.checked_mul(ks), ns.checked_mul(ks), ms.checked_mul(ns))
+    else {
+        return -1;
+    };
+    let (Some(ra), Some(rb), Some(rc)) = (
+        validate_slice_range(a_ptr, a_len),
+        validate_slice_range(b_ptr, b_len),
+        validate_slice_range(c_ptr as *const i32, c_len),
+    ) else {
+        return -1;
+    };
+    if ranges_overlap(ra, rc) || ranges_overlap(rb, rc) {
+        return -1;
+    }
+    let a = core::slice::from_raw_parts(a_ptr, a_len);
+    let b = core::slice::from_raw_parts(b_ptr, b_len);
+    let c = core::slice::from_raw_parts_mut(c_ptr, c_len);
     for _ in 0..iters {
         kernels::gemm_i8_simd128(ms, ns, ks, a, b, c);
     }
@@ -141,10 +230,26 @@ pub unsafe extern "C" fn omr_bench_dwconv7x7_i8(
         return -1;
     }
     let (hs, ws, cs, hl) = (h as usize, strip_cols as usize, c as usize, halo as usize);
-    let eff_w = ws + 2 * hl;
-    let inp = core::slice::from_raw_parts(in_ptr, hs * eff_w * cs);
-    let w = core::slice::from_raw_parts(w_ptr, 49 * cs);
-    let out = core::slice::from_raw_parts_mut(out_ptr, hs * ws * cs);
+    let Some(two_hl) = hl.checked_mul(2) else { return -1 };
+    let Some(eff_w) = ws.checked_add(two_hl) else { return -1 };
+    let Some(in_hw) = hs.checked_mul(eff_w) else { return -1 };
+    let Some(in_len) = in_hw.checked_mul(cs) else { return -1 };
+    let Some(w_len) = cs.checked_mul(49) else { return -1 };
+    let Some(out_hw) = hs.checked_mul(ws) else { return -1 };
+    let Some(out_len) = out_hw.checked_mul(cs) else { return -1 };
+    let (Some(ri), Some(rw), Some(ro)) = (
+        validate_slice_range(in_ptr, in_len),
+        validate_slice_range(w_ptr, w_len),
+        validate_slice_range(out_ptr as *const i32, out_len),
+    ) else {
+        return -1;
+    };
+    if ranges_overlap(ri, ro) || ranges_overlap(rw, ro) {
+        return -1;
+    }
+    let inp = core::slice::from_raw_parts(in_ptr, in_len);
+    let w = core::slice::from_raw_parts(w_ptr, w_len);
+    let out = core::slice::from_raw_parts_mut(out_ptr, out_len);
     for _ in 0..iters {
         kernels::dwconv7x7_i8_simd128(hs, ws, cs, hl, inp, w, out);
     }
@@ -161,11 +266,28 @@ pub unsafe extern "C" fn omr_find_zoom_windows(
     out_cap: u32,
 ) -> i32 {
     if entropies_ptr.is_null() || out_centers_ptr.is_null() {
+        return -3;
+    }
+    if !threshold.is_finite() {
         return -1;
     }
-    let ents = core::slice::from_raw_parts(entropies_ptr, num_cols as usize);
-    let out = core::slice::from_raw_parts_mut(out_centers_ptr, out_cap as usize);
-    wfst::find_zoom_windows(ents, threshold, inner_core, out) as i32
+    let (Some(re), Some(ro)) = (
+        validate_slice_range(entropies_ptr, num_cols as usize),
+        validate_slice_range(out_centers_ptr as *const u32, out_cap as usize),
+    ) else {
+        return -1;
+    };
+    if ranges_overlap(re, ro) {
+        return -2;
+    }
+    let entropies = core::slice::from_raw_parts(entropies_ptr, num_cols as usize);
+    for &h in entropies {
+        if !h.is_finite() {
+            return -1;
+        }
+    }
+    let out_centers = core::slice::from_raw_parts_mut(out_centers_ptr, out_cap as usize);
+    wfst::find_zoom_windows(entropies, threshold, inner_core, out_centers) as i32
 }
 
 #[no_mangle]
@@ -678,6 +800,149 @@ mod tests {
         let c_cross = [v0_c4, v1_c5, v1_g3];
         assert_eq!(wfst::decode_measure_nostd(&[0, 1, 3], &c_cross, 0, 1, 0, 4, 4, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), 0);
         assert_eq!(idx[1], 2);
+    }
+
+    #[test]
+    fn anticheat_kernels_fuzz_and_edge_shapes() {
+        // Odd GEMM shapes + extreme signed i8 values
+        for &(m, n, k) in &[(1, 1, 16), (3, 5, 16), (7, 9, 48), (13, 11, 32)] {
+            let a: Vec<i8> = (0..m * k).map(|i| (((i * 37 + 11) % 255) as i32 - 127) as i8).collect();
+            let b: Vec<i8> = (0..n * k).map(|i| (((i * 23 + 7) % 255) as i32 - 127) as i8).collect();
+            let mut c_ref = vec![0i32; m * n];
+            let mut c_sim = vec![0i32; m * n];
+            kernels::gemm_i8_scalar(m, n, k, &a, &b, &mut c_ref);
+            kernels::gemm_i8_simd128(m, n, k, &a, &b, &mut c_sim);
+            assert_eq!(c_ref, c_sim, "GEMM mismatch for ({m},{n},{k})");
+        }
+
+        // Edge DWConv7x7 shapes: h=1, h<7, odd strip_cols, halo=0..4
+        for &(h, w, c, halo) in &[(1, 1, 16, 3), (4, 5, 32, 3), (5, 9, 32, 2), (8, 7, 16, 0), (6, 13, 48, 4)] {
+            let eff_w = w + 2 * halo;
+            let inp: Vec<i8> = (0..h * eff_w * c).map(|i| (((i * 19 + 5) % 255) as i32 - 127) as i8).collect();
+            let wt: Vec<i8> = (0..49 * c).map(|i| (((i * 29 + 3) % 255) as i32 - 127) as i8).collect();
+            let mut o_ref = vec![0i32; h * w * c];
+            let mut o_sim = vec![0i32; h * w * c];
+            kernels::dwconv7x7_i8_scalar(h, w, c, halo, &inp, &wt, &mut o_ref);
+            kernels::dwconv7x7_i8_simd128(h, w, c, halo, &inp, &wt, &mut o_sim);
+            assert_eq!(o_ref, o_sim, "DWCONV mismatch for ({h},{w},{c},{halo})");
+        }
+    }
+
+    #[test]
+    fn anticheat_wfst_abi_guards() {
+        let cfg = WfstConfig::default_omr64m();
+        let ks = [0u8; 7];
+        let mut res = DecodeMeasureResult {
+            staff_index: 0, measure_index: 0, voice_index: 0,
+            total_ticks: 0, expected_ticks: 0, event_count: 0, flags: 0, _pad: 0, margin_nats: 0.0,
+        };
+        let mut idx = [0u32; 8];
+        let mut eff = [0u8; 8];
+        let mut crt = [0u8; 8];
+
+        // Non-integer 9:8 tuplet rejected cleanly (-1)
+        let c_bad_tup = [mk_cand(0, BaseDur::W4, 0, 0, 4, 0, false, 9, 8, -0.1)];
+        assert_eq!(wfst::decode_measure_nostd(&[0, 1], &c_bad_tup, 0, 1, 0, 4, 4, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), -1);
+
+        // Zero meter denominator rejected cleanly (-1)
+        let c_ok = [mk_cand(0, BaseDur::W4, 0, 0, 4, 0, false, 0, 0, -0.1)];
+        assert_eq!(wfst::decode_measure_nostd(&[0, 1], &c_ok, 0, 1, 0, 4, 0, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), -1);
+
+        // Too-small output buffer rejected cleanly (-2)
+        assert_eq!(wfst::decode_measure_nostd(&[0, 1], &c_ok, 0, 1, 0, 4, 4, &ks, &cfg, &mut res, &mut idx[..0], &mut eff[..0], &mut crt[..0]), -2);
+
+        // Non-integer double-dotted 128th (367.5 ticks) rejected cleanly (-1)
+        let c_128dd = [mk_cand(0, BaseDur::W128, 2, 0, 4, 0, false, 0, 0, -0.1)];
+        assert_eq!(wfst::decode_measure_nostd(&[0, 1], &c_128dd, 0, 1, 0, 4, 4, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), -1);
+
+        // Empty measure returns 0 with event_count=0
+        assert_eq!(wfst::decode_measure_nostd(&[0], &[], 0, 1, 0, 4, 4, &ks, &cfg, &mut res, &mut idx, &mut eff, &mut crt), 0);
+        assert_eq!(res.event_count, 0);
+    }
+
+    #[test]
+    fn anticheat_i8_min_extremes_and_non16_fallbacks() {
+        // Extreme -128 * -128 = +16384 per MAC (tests signed i16/i32 widening) + non-16 K=17
+        for &(m, n, k) in &[(3, 5, 16), (4, 4, 17), (5, 3, 32)] {
+            let a: Vec<i8> = (0..m * k).map(|i| if i % 2 == 0 { i8::MIN } else { i8::MAX }).collect();
+            let b: Vec<i8> = (0..n * k).map(|i| if i % 3 == 0 { i8::MIN } else { i8::MAX }).collect();
+            let mut c_ref = vec![0i32; m * n];
+            let mut c_sim = vec![0i32; m * n];
+            kernels::gemm_i8_scalar(m, n, k, &a, &b, &mut c_ref);
+            kernels::gemm_i8_simd128(m, n, k, &a, &b, &mut c_sim);
+            assert_eq!(c_ref, c_sim, "extreme GEMM mismatch ({m},{n},{k})");
+        }
+        // Extreme DWConv7x7 (-128 * -128 * 49 = 802,816 > i16::MAX) + non-16 C=17
+        for &(h, w, c, halo) in &[(3, 5, 16, 3), (4, 3, 17, 3), (2, 4, 32, 0)] {
+            let eff_w = w + 2 * halo;
+            let inp = vec![i8::MIN; h * eff_w * c];
+            let wt = vec![i8::MIN; 49 * c];
+            let mut o_ref = vec![0i32; h * w * c];
+            let mut o_sim = vec![0i32; h * w * c];
+            kernels::dwconv7x7_i8_scalar(h, w, c, halo, &inp, &wt, &mut o_ref);
+            kernels::dwconv7x7_i8_simd128(h, w, c, halo, &inp, &wt, &mut o_sim);
+            assert_eq!(o_ref, o_sim, "extreme DWCONV mismatch ({h},{w},{c},{halo})");
+            assert!(o_sim.iter().all(|&v| v == 49 * 128 * 128));
+        }
+    }
+
+    #[test]
+    fn anticheat_wfst_config_voice_swap_penalty_is_live() {
+        let cfg_high = WfstConfig::default_omr64m();
+        assert!((cfg_high.voice_swap_penalty - wfst::SWAP_PENALTY_DEFAULT).abs() < 1e-12);
+        let mut cfg_low = cfg_high;
+        cfg_low.voice_swap_penalty = 0.01;
+        let ks = [0u8; 7];
+        let mut res = DecodeMeasureResult {
+            staff_index: 0, measure_index: 0, voice_index: 0,
+            total_ticks: 0, expected_ticks: 0, event_count: 0, flags: 0, _pad: 0, margin_nats: 0.0,
+        };
+        let mut idx = [0u32; 8];
+        let mut eff = [0u8; 8];
+        let mut crt = [0u8; 8];
+
+        let mut v0_c4 = mk_cand(0, BaseDur::W2, 0, 0, 4, 0, false, 0, 0, -0.1);
+        v0_c4.voice_index = 0;
+        let mut v1_c5 = mk_cand(10, BaseDur::W2, 0, 0, 5, 0, false, 0, 0, -0.1);
+        v1_c5.voice_index = 1;
+        let mut v1_g3 = mk_cand(10, BaseDur::W2, 0, 4, 3, 0, false, 0, 0, -0.2);
+        v1_g3.voice_index = 1;
+        let c = [v0_c4, v1_c5, v1_g3];
+
+        // With default penalty 1.25, uncrossed v1_g3 (idx 2) wins; with tiny penalty 0.01, crossed v1_c5 (idx 1) wins!
+        assert_eq!(wfst::decode_measure_nostd(&[0, 1, 3], &c, 0, 1, 0, 4, 4, &ks, &cfg_high, &mut res, &mut idx, &mut eff, &mut crt), 0);
+        assert_eq!(idx[1], 2);
+        assert_eq!(wfst::decode_measure_nostd(&[0, 1, 3], &c, 0, 1, 0, 4, 4, &ks, &cfg_low, &mut res, &mut idx, &mut eff, &mut crt), 0);
+        assert_eq!(idx[1], 1);
+    }
+
+    #[test]
+    fn anticheat_two_zone_arena_canary_and_isolation() {
+        let mut mem = [0u8; 4096];
+        let mut a = arena::TwoZoneArena::new(64, mem.len()).expect("valid arena");
+        let p0 = a.alloc_persistent(250, 16).expect("p0");
+        assert_eq!(p0, 64);
+        assert!(a.canary_base() >= p0 + 250 && a.canary_base() % 16 == 0);
+        assert_eq!(a.transient_base(), a.canary_base() + arena::CANARY_BYTES);
+
+        assert!(a.begin_frame(&mut mem));
+        assert!(a.verify_canary(&mem));
+        // Persistent allocation MUST be rejected while transient frame is active
+        assert!(a.alloc_persistent(32, 16).is_none());
+
+        let t0 = a.alloc_transient(512, 16).expect("t0");
+        assert!(t0 >= a.transient_base());
+        assert_eq!(t0 % 16, 0);
+        assert!(a.end_frame(&mem));
+        assert_eq!(a.transient_cursor(), a.transient_base());
+
+        // Canary tamper detection must fail closed on end_frame
+        assert!(a.begin_frame(&mut mem));
+        mem[a.canary_base() + 12] ^= 0xFF;
+        assert!(!a.end_frame(&mem), "tampered canary must fail end_frame");
+
+        assert!(a.reset_persistent());
+        assert_eq!(a.persistent_cursor(), 64);
     }
 
     #[test]
