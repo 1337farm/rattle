@@ -148,6 +148,23 @@ pub unsafe extern "C" fn omr_bench_dwconv7x7_i8(
     kernels::checksum_i32(out)
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn omr_find_zoom_windows(
+    entropies_ptr: *const f64,
+    num_cols: u32,
+    threshold: f64,
+    inner_core: u32,
+    out_centers_ptr: *mut u32,
+    out_cap: u32,
+) -> i32 {
+    if entropies_ptr.is_null() || out_centers_ptr.is_null() {
+        return -1;
+    }
+    let ents = core::slice::from_raw_parts(entropies_ptr, num_cols as usize);
+    let out = core::slice::from_raw_parts_mut(out_centers_ptr, out_cap as usize);
+    wfst::find_zoom_windows(ents, threshold, inner_core, out) as i32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
