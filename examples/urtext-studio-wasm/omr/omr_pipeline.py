@@ -1508,11 +1508,8 @@ def detect_time_signature(
     return "4/4", None
 
 
-def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], time_sig_x: Optional[float], warnings: Optional[List[str]] = None) -> str:
-    """Count sharp (#) symbols in Staff 0 preamble between clef and time signature."""
-    if not staves:
-        return "C"
-    st = staves[0]
+def _detect_key_signature_single_staff(no_staff: np.ndarray, st: StaffInfo, time_sig_x: Optional[float], warnings: Optional[List[str]] = None) -> str:
+    """Count sharp (#) or flat (b) symbols in one staff preamble between clef and time signature."""
     sp = st.staff_space
     h, w = no_staff.shape
     y0 = max(0, int(round(st.y_lines[0] - 0.9 * sp)))
@@ -1569,9 +1566,9 @@ def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], tim
         area = int(stats[lbl, cv2.CC_STAT_AREA])
         if ts_digit_xs and any(bx + 0.5 * bw >= tx - sp * 0.8 for tx in ts_digit_xs):
             continue
-        if sp * 0.48 <= bw <= sp * 1.45 and sp * 1.65 <= bh <= sp * 3.35:
+        if sp * 0.48 <= bw <= sp * 1.45 and sp * 1.65 <= bh <= sp * 3.45:
             fill = area / max(1.0, float(bw * bh))
-            max_fill = 0.72 if sp < 14.0 else 0.62
+            max_fill = 0.76
             if 0.18 <= fill <= max_fill:
                 comp = patch[by : by + bh, bx : bx + bw] > 0
                 mid_y = max(1, bh // 2)
@@ -1613,6 +1610,35 @@ def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], tim
     if sharps not in _SHARPS_TO_KEY and warnings is not None:
         warnings.append(f"Detected {sharps} sharps (out of 0..7 range); defaulted key to C.")
     return _SHARPS_TO_KEY.get(sharps, "C")
+
+
+def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], time_sig_x: Optional[float], warnings: Optional[List[str]] = None) -> str:
+    """Detect score key signature via cross-staff preamble consensus.
+
+    Each staff repeats the key signature after its clef; aggregating across all
+    detected staves avoids single-staff shadow/bleed dropouts on camera photos
+    while preserving exact single-staff behavior.
+    """
+    if not staves:
+        return "C"
+    if len(staves) == 1:
+        return _detect_key_signature_single_staff(no_staff, staves[0], time_sig_x, warnings=warnings)
+
+    st0_open = _find_staff_opening_x(no_staff, staves[0])
+    ts_dx = (time_sig_x - st0_open) if time_sig_x is not None else None
+    votes: dict[str, int] = {}
+    first_key = "C"
+    for idx, st in enumerate(staves):
+        st_open = _find_staff_opening_x(no_staff, st)
+        st_ts_x = (st_open + ts_dx) if (ts_dx is not None and idx < 4) else None
+        k = _detect_key_signature_single_staff(no_staff, st, st_ts_x, warnings=warnings if idx == 0 else None)
+        if idx == 0:
+            first_key = k
+        votes[k] = votes.get(k, 0) + 1
+
+    # Majority consensus across staves; ties prefer the first staff's reading
+    best_key = max(votes.items(), key=lambda kv: (kv[1], 1 if kv[0] == first_key else 0))[0]
+    return best_key
 
 
 def detect_quarter_rests(no_staff: np.ndarray, staves: List[StaffInfo], existing_notes: List[DetectedNote], mode: str, time_sig_x: Optional[float] = None, system0_indices: Optional[set] = None) -> List[DetectedNote]:
