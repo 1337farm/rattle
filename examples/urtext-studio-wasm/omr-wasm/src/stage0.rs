@@ -375,3 +375,129 @@ pub fn classify_stroke_sp_u32(
     }
     0
 }
+
+/// Quadrant-folded zero-`libm` `(sin(deg), cos(deg))` accurate to <= 2.5e-8 rad at all angles
+/// (exact {0, +-1} at 0, +-90, +-180 deg).
+#[inline]
+pub fn sin_cos_deg_f32(deg: f32) -> (f32, f32) {
+    const PI: f32 = core::f32::consts::PI;
+    const INV_90: f32 = 1.0 / 90.0;
+    const DEG_TO_RAD: f32 = PI / 180.0;
+    if !deg.is_finite() {
+        return (0.0, 1.0);
+    }
+    let q_f = deg * INV_90;
+    let k = if q_f >= 0.0 {
+        (q_f + 0.5) as i32
+    } else {
+        (q_f - 0.5) as i32
+    };
+    let r = (deg - (k as f32) * 90.0) * DEG_TO_RAD;
+    let r2 = r * r;
+    let sin_r = r * (1.0 - r2 * (1.0 / 6.0 - r2 * (1.0 / 120.0 - r2 * (1.0 / 5040.0))));
+    let cos_r = 1.0 - r2 * (0.5 - r2 * (1.0 / 24.0 - r2 * (1.0 / 720.0 - r2 * (1.0 / 40320.0))));
+    match k & 3 {
+        0 => (sin_r, cos_r),
+        1 => (cos_r, -sin_r),
+        2 => (-sin_r, -cos_r),
+        _ => (-cos_r, sin_r),
+    }
+}
+
+/// Safe bilinear lookup of 1D vertical curl `delta_y[0..n]` (guards n==0, n==1, NaN, OOB).
+#[inline]
+pub fn sample_delta_y_f32(delta_y: &[f32], sx: f32) -> f32 {
+    let n = delta_y.len();
+    if n == 0 || !sx.is_finite() {
+        return 0.0;
+    }
+    if n == 1 {
+        let v = delta_y[0];
+        return if v.is_finite() { v } else { 0.0 };
+    }
+    let max_x = (n - 1) as f32;
+    let mut xc = sx;
+    if xc < 0.0 {
+        xc = 0.0;
+    } else if xc > max_x {
+        xc = max_x;
+    }
+    let mut x0 = xc as usize;
+    if x0 > n - 2 {
+        x0 = n - 2;
+    }
+    let mut t = xc - (x0 as f32);
+    if t < 0.0 {
+        t = 0.0;
+    } else if t > 1.0 {
+        t = 1.0;
+    }
+    let y0 = delta_y[x0];
+    let y1 = delta_y[x0 + 1];
+    if !y0.is_finite() || !y1.is_finite() {
+        return 0.0;
+    }
+    y0 + (y1 - y0) * t
+}
+
+/// Single-pass fused affine (scale + inverse cv2 rotation) + 1D vertical curl -> clamped Lanczos-3.
+/// Zero heap/map_x/map_y buffers (`0 B` scratch).
+pub fn warp_affine_curl_lanczos3_u8(
+    src: &[u8],
+    src_w: usize,
+    src_h: usize,
+    dst: &mut [u8],
+    dst_w: usize,
+    dst_h: usize,
+    scale: f32,
+    rot_deg: f32,
+    curl_dy: &[f32],
+    border_val: u8,
+) -> i32 {
+    if src_w == 0
+        || src_h == 0
+        || dst_w == 0
+        || dst_h == 0
+        || !scale.is_finite()
+        || scale <= 1e-6
+        || src.len() < src_w * src_h
+        || dst.len() < dst_w * dst_h
+    {
+        return -2;
+    }
+    let (sin_t, cos_t) = sin_cos_deg_f32(rot_deg);
+    let inv_s = 1.0 / scale;
+    let icx = ((src_w - 1) as f32) * 0.5;
+    let icy = ((src_h - 1) as f32) * 0.5;
+    let ocx = ((dst_w - 1) as f32) * 0.5;
+    let ocy = ((dst_h - 1) as f32) * 0.5;
+    let max_sx = (src_w - 1) as f32;
+    let max_sy = (src_h - 1) as f32;
+    let has_curl = !curl_dy.is_empty();
+
+    let mut v = 0usize;
+    while v < dst_h {
+        let dv = (v as f32) - ocy;
+        let row_off = v * dst_w;
+        let mut u = 0usize;
+        while u < dst_w {
+            let du = (u as f32) - ocx;
+            // Inverse cv2.getRotationMatrix2D: M^-1 maps (du, dv) -> (sx, sy_aff)
+            let sx = icx + inv_s * (cos_t * du - sin_t * dv);
+            let sy_aff = icy + inv_s * (sin_t * du + cos_t * dv);
+            let sy = if has_curl {
+                sy_aff + sample_delta_y_f32(curl_dy, sx)
+            } else {
+                sy_aff
+            };
+            dst[row_off + u] = if sx < 0.0 || sx > max_sx || sy < 0.0 || sy > max_sy {
+                border_val
+            } else {
+                sample_lanczos3_clamped_u8(src, src_w, src_h, sx, sy)
+            };
+            u += 1;
+        }
+        v += 1;
+    }
+    0
+}

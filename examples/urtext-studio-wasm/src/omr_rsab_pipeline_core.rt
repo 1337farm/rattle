@@ -1,0 +1,119 @@
+#![dialect(Rust)]
+//! Wave 29 Rattle (`.rt`) core for End-to-End RSAB v1 OMR Tile Pipeline Orchestration.
+//! Pure `#![no_std]` zero-alloc decision logic (Dueling-Agent Consensus):
+//!   - Tier-2a 32-class strict lane partitioning (only classes 9..=15 enter rhythmic WFST)
+//!   - Hard-negative (`29=NONE_DUST_STAFF`, `30=TEXT_LYRIC`) & low-confidence (`< 0.25`) rejection
+//!   - Finite clamped `safe_log_prob` in `[-13.815511, 0.0]` (zero `NaN`/`-Inf` in Viterbi DP)
+//!   - Blank-tile early-exit gate & `m0` (anacrusis) vs `m1` (first full measure) numbering
+
+pub const PROB_MIN: f64 = 1e-6;
+pub const PROB_MAX: f64 = 1.0;
+pub const MIN_LOG_PROB: f64 = -13.815510557964274; // ln(1e-6)
+pub const DEFAULT_MIN_CONF: f64 = 0.25;
+
+pub const TIER2A_CLASS_HARD_NEG_DUST: u32 = 29;
+pub const TIER2A_CLASS_HARD_NEG_LYRIC: u32 = 30;
+pub const TIER2A_CLASS_OTHER: u32 = 31;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum SymbolLane {
+    Context = 0,      // clefs (0..=3), time-sig digits (19..=24) -> 0 beats
+    Modifier = 1,     // accidentals (4..=8), flags (16..=18) -> attaches to notehead
+    Rhythmic = 2,     // noteheads (9..=11), rests (12..=15) -> enters WFST beat-sum lattice
+    Annotation = 3,   // dynamics (25..=28) -> 0 beats
+    HardNegative = 4, // 29=NONE_DUST_STAFF, 30=TEXT_LYRIC -> dropped unconditionally
+    Other = 5,        // 31=OTHER_SYMBOL -> excluded from rhythmic beat-sum
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RhythmicClassSpec {
+    pub base_dur: u16, // 1=whole, 2=half, 4=quarter, 8=eighth, 16=sixteenth
+    pub is_rest: bool,
+}
+
+/// Strict 32-class lane partition preventing hard negatives or non-rhythmic marks from corrupting WFST.
+#[inline]
+pub const fn classify_tier2a_lane(class_id: u32) -> SymbolLane {
+    match class_id {
+        0..=3 | 19..=24 => SymbolLane::Context,
+        4..=8 | 16..=18 => SymbolLane::Modifier,
+        9..=15 => SymbolLane::Rhythmic,
+        25..=28 => SymbolLane::Annotation,
+        29 | 30 => SymbolLane::HardNegative,
+        _ => SymbolLane::Other,
+    }
+}
+
+/// Map a Tier-2a rhythmic class (`9..=15`) to `(base_dur, is_rest)`.
+#[inline]
+pub const fn map_rhythmic_class(class_id: u32) -> Option<RhythmicClassSpec> {
+    match class_id {
+        9 => Some(RhythmicClassSpec { base_dur: 4, is_rest: false }),  // nh_solid -> quarter default
+        10 => Some(RhythmicClassSpec { base_dur: 2, is_rest: false }), // nh_half
+        11 => Some(RhythmicClassSpec { base_dur: 1, is_rest: false }), // nh_whole
+        12 => Some(RhythmicClassSpec { base_dur: 2, is_rest: true }),  // rest_1_2
+        13 => Some(RhythmicClassSpec { base_dur: 4, is_rest: true }),  // rest_4
+        14 => Some(RhythmicClassSpec { base_dur: 8, is_rest: true }),  // rest_8
+        15 => Some(RhythmicClassSpec { base_dur: 16, is_rest: true }), // rest_16_plus
+        _ => None,
+    }
+}
+
+/// True iff candidate should be rejected before WFST lattice construction.
+#[inline]
+pub fn should_reject_candidate(class_id: u32, conf: f64, min_conf: f64) -> bool {
+    if !conf.is_finite() || conf < min_conf {
+        return true;
+    }
+    !matches!(classify_tier2a_lane(class_id), SymbolLane::Rhythmic)
+}
+
+/// True iff tile lacks sufficient 5-line comb response to run Tier-2a / WFST.
+#[inline]
+pub fn should_skip_blank_tile(comb_score: f64, min_comb: f64) -> bool {
+    !comb_score.is_finite() || comb_score < min_comb
+}
+
+/// Zero-`libm` natural log approximation accurate to `< 1e-6` on `[1e-6, 1.0]`, strictly finite.
+#[inline]
+pub fn safe_log_prob(conf: f64) -> f64 {
+    if !conf.is_finite() || conf <= PROB_MIN {
+        return MIN_LOG_PROB;
+    }
+    if conf >= PROB_MAX {
+        return 0.0;
+    }
+    // Range-reduce x = m * 2^e with m in [0.70710678, 1.41421356]
+    let bits = conf.to_bits();
+    let exp = (((bits >> 52) & 0x7ff) as i32) - 1023;
+    let mant_bits = (bits & 0x000f_ffff_ffff_ffff) | (1023u64 << 52);
+    let mut m = f64::from_bits(mant_bits);
+    let mut e = exp as f64;
+    if m > core::f64::consts::SQRT_2 {
+        m *= 0.5;
+        e += 1.0;
+    }
+    // atanh series: ln(m) = 2 * (u + u^3/3 + u^5/5 + u^7/7 + u^9/9), u = (m-1)/(m+1)
+    let u = (m - 1.0) / (m + 1.0);
+    let u2 = u * u;
+    let ln_m = 2.0 * u * (1.0 + u2 * (1.0 / 3.0 + u2 * (1.0 / 5.0 + u2 * (1.0 / 7.0 + u2 / 9.0))));
+    let res = ln_m + e * core::f64::consts::LN_2;
+    if res < MIN_LOG_PROB {
+        MIN_LOG_PROB
+    } else if res > 0.0 {
+        0.0
+    } else {
+        res
+    }
+}
+
+/// Pickup (anacrusis) measure numbering invariant: pickup = `0`, first full measure = `1`.
+#[inline]
+pub const fn resolve_measure_number(zero_based_idx: u32, is_pickup: bool) -> u32 {
+    if is_pickup {
+        zero_based_idx
+    } else {
+        zero_based_idx + 1
+    }
+}

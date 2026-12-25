@@ -468,6 +468,46 @@ pub extern "C" fn omr_stage0_classify_stroke(
     stage0::classify_stroke_sp_u32(width_sp, height_sp, area_sp2, sagitta_ratio, fill_ratio)
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_warp_affine_curl_u8(
+    src_ptr: *const u8,
+    src_w: u32,
+    src_h: u32,
+    dst_ptr: *mut u8,
+    dst_w: u32,
+    dst_h: u32,
+    scale: f32,
+    rot_deg: f32,
+    curl_dy_ptr: *const f32,
+    curl_len: u32,
+    border_val: u8,
+) -> i32 {
+    if src_ptr.is_null() || dst_ptr.is_null() {
+        return -1;
+    }
+    let sw = src_w as usize;
+    let sh = src_h as usize;
+    let dw = dst_w as usize;
+    let dh = dst_h as usize;
+    let src_bytes = sw.saturating_mul(sh);
+    let dst_bytes = dw.saturating_mul(dh);
+    let s_lo = src_ptr as usize;
+    let s_hi = s_lo.saturating_add(src_bytes);
+    let d_lo = dst_ptr as usize;
+    let d_hi = d_lo.saturating_add(dst_bytes);
+    if s_lo < d_hi && d_lo < s_hi {
+        return -3; // alias overlap guard
+    }
+    let src = core::slice::from_raw_parts(src_ptr, src_bytes);
+    let dst = core::slice::from_raw_parts_mut(dst_ptr, dst_bytes);
+    let curl = if curl_dy_ptr.is_null() || curl_len == 0 {
+        &[][..]
+    } else {
+        core::slice::from_raw_parts(curl_dy_ptr, curl_len as usize)
+    };
+    stage0::warp_affine_curl_lanczos3_u8(src, sw, sh, dst, dw, dh, scale, rot_deg, curl, border_val)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -863,5 +903,44 @@ mod tests {
         assert_eq!(stage0::classify_stroke_sp_u32(5.0, 1.4, 1.1, 0.20, 0.16), 4); // slur_or_tie
         assert_eq!(stage0::classify_stroke_sp_u32(1.1, 0.85, 0.72, 0.0, 0.77), 5); // notehead
         assert_eq!(stage0::classify_stroke_sp_u32(0.32, 0.32, 0.08, 0.0, 0.78), 6); // dot
+    }
+
+    #[test]
+    fn stage0_fused_warp_affine_curl_and_alias_guard() {
+        // 1. Quadrant-folded trig exact at 0, 90, -90, 180 deg
+        let (s90, c90) = stage0::sin_cos_deg_f32(90.0);
+        assert!((s90 - 1.0).abs() < 1e-6 && c90.abs() < 1e-6);
+        let (s0, c0) = stage0::sin_cos_deg_f32(0.0);
+        assert!(s0.abs() < 1e-6 && (c0 - 1.0).abs() < 1e-6);
+
+        // 2. Safe curl interpolation handles NaN and bounds cleanly
+        assert_eq!(stage0::sample_delta_y_f32(&[1.0, 3.0], f32::NAN), 0.0);
+        assert!((stage0::sample_delta_y_f32(&[1.0, 3.0], 0.5) - 2.0).abs() < 1e-6);
+        assert!((stage0::sample_delta_y_f32(&[1.0, 3.0], 99.0) - 3.0).abs() < 1e-6);
+
+        // 3. Fused warp preserves step-edge overshoot clamp [0, 200] & rejects overlapping src/dst
+        let (w, h) = (24usize, 16usize);
+        let mut src = vec![0u8; w * h];
+        for y in 0..h {
+            for x in 12..w {
+                src[y * w + x] = 200;
+            }
+        }
+        let mut dst = vec![0u8; w * h];
+        let curl = vec![0.5f32; w];
+        assert_eq!(
+            stage0::warp_affine_curl_lanczos3_u8(&src, w, h, &mut dst, w, h, 1.0, 4.0, &curl, 0),
+            0
+        );
+        assert!(dst.iter().all(|&v| v <= 200));
+        unsafe {
+            assert_eq!(
+                omr_stage0_warp_affine_curl_u8(
+                    dst.as_ptr(), w as u32, h as u32, dst.as_mut_ptr(), w as u32, h as u32,
+                    1.0, 0.0, core::ptr::null(), 0, 0
+                ),
+                -3
+            );
+        }
     }
 }

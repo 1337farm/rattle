@@ -105,6 +105,23 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
   const scratchBase = align16(opts.scratchBase ?? moduleHeapBase) >>> 0;
   let tier2aState = null;
 
+  // Disjoint transient scratch base: strictly past persistent tier2aState + 64-byte guard
+  // when Tier-2a is loaded so 256 KiB Stage 0 tiles can NEVER overwrite model weights.
+  function transientScratchBase() {
+    if (tier2aState === null) {
+      return align16(scratchBase);
+    }
+    return align16(tier2aState.logitsPtr + TIER2A_NUM_CLASSES * 4 + 64);
+  }
+
+  // Single upfront growth check (never inside a loop -> BuildOp mem_grow_loop=0).
+  function ensureWasmCapacity(totalNeeded) {
+    if (totalNeeded > memory.buffer.byteLength) {
+      const pages = Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536);
+      memory.grow(pages);
+    }
+  }
+
   const sab = opts.sab ?? new SharedArrayBuffer(OMR_RSAB_MIN_PAGES * 65536);
   const rsabBinder = createOmrSabViews(sab);
   const rsabViews = rsabBinder.getViews();
@@ -469,7 +486,7 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
       const dh = dstH >>> 0;
       const srcLen = sw * sh;
       const dstLen = dw * dh;
-      let ptr = align16(scratchBase);
+      let ptr = transientScratchBase();
       const srcPtr = ptr;
       ptr = align16(ptr + srcLen);
       const mxPtr = ptr;
@@ -503,7 +520,7 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
       const ww = w >>> 0;
       const hh = h >>> 0;
       const n = ww * hh;
-      let ptr = align16(scratchBase);
+      let ptr = transientScratchBase();
       const srcPtr = ptr;
       ptr = align16(ptr + n);
       const dstPtr = ptr;
@@ -529,7 +546,7 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
         throw new Error("omr_engine.wasm missing omr_stage0_bleed_lift_u8 export");
       }
       const n = inkU8.length >>> 0;
-      const ptr = align16(scratchBase);
+      const ptr = transientScratchBase();
       const totalNeeded = align16(ptr + n) + 4096;
       if (totalNeeded > memory.buffer.byteLength) {
         memory.grow(Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536));
@@ -549,7 +566,7 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
         throw new Error("omr_engine.wasm missing omr_stage0_score_5line_comb export");
       }
       const n = projF32.length >>> 0;
-      const ptr = align16(scratchBase);
+      const ptr = transientScratchBase();
       const totalNeeded = align16(ptr + n * 4) + 4096;
       if (totalNeeded > memory.buffer.byteLength) {
         memory.grow(Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536));
@@ -566,7 +583,7 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
         throw new Error("omr_engine.wasm missing omr_stage0_trace_polyline_rdp export");
       }
       const n = xsF32.length >>> 0;
-      let ptr = align16(scratchBase);
+      let ptr = transientScratchBase();
       const xPtr = ptr;
       ptr = align16(ptr + n * 4);
       const yPtr = ptr;
@@ -632,6 +649,254 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
       }
       const combScore = this.stage0Score5LineComb(proj, sp >>> 0);
       return { combScore, bytesProcessed: n };
+    },
+
+    /**
+     * Fused `#![no_std]` WASM single-pass affine (scale + inverse cv2 rotation) + 1D vertical
+     * curl -> clamped Lanczos-3 warp with zero `map_x`/`map_y` buffers.
+     */
+    stage0WarpAffineCurl({
+      srcU8,
+      srcW,
+      srcH,
+      dstW = srcW,
+      dstH = srcH,
+      scale = 1.0,
+      rotDeg = 0.0,
+      curlDyF32 = null,
+      borderVal = 0,
+    }) {
+      if (typeof exports.omr_stage0_warp_affine_curl_u8 !== "function") {
+        throw new Error("omr_engine.wasm missing omr_stage0_warp_affine_curl_u8 export");
+      }
+      const sw = srcW >>> 0;
+      const sh = srcH >>> 0;
+      const dw = dstW >>> 0;
+      const dh = dstH >>> 0;
+      const srcLen = sw * sh;
+      const dstLen = dw * dh;
+      const curlLen = curlDyF32 ? (curlDyF32.length >>> 0) : 0;
+
+      let ptr = transientScratchBase();
+      const srcPtr = ptr;
+      ptr = align16(ptr + srcLen);
+      const dstPtr = ptr;
+      ptr = align16(ptr + dstLen);
+      const curlPtr = curlLen > 0 ? ptr : 0;
+      const totalNeeded = align16(ptr + curlLen * 4) + 4096;
+
+      ensureWasmCapacity(totalNeeded);
+      new Uint8Array(memory.buffer, srcPtr, srcLen).set(srcU8);
+      if (curlLen > 0) {
+        new Float32Array(memory.buffer, curlPtr, curlLen).set(curlDyF32);
+      }
+      const rc = exports.omr_stage0_warp_affine_curl_u8(
+        srcPtr, sw, sh, dstPtr, dw, dh, scale, rotDeg, curlPtr, curlLen, borderVal & 0xff,
+      );
+      if (rc !== 0) {
+        throw new Error(`omr_stage0_warp_affine_curl_u8 failed with code ${rc}`);
+      }
+      const out = new Uint8Array(dstLen);
+      out.set(new Uint8Array(memory.buffer, dstPtr, dstLen));
+      return out;
+    },
+
+    /**
+     * End-to-End RSAB v1 Zero-rAF OMR Tile Pipeline (Wave 29 Consensus):
+     * Stage 0 (optional fused affine+curl warp + Hermite bleed lift + dihedral + 5-line comb)
+     * -> blank-tile early exit -> Tier-2a SIMD128 batch -> strict lane & hard-negative filter
+     * -> WFST exact 26,880-tick decode -> atomic RSAB v1 `symRing` + zero-px `.urtext` commit.
+     */
+    runOmrTilePipelineOnRsab({
+      imgW,
+      imgH,
+      sp,
+      staffY0,
+      centersXy,
+      rotDeg = 0.0,
+      scale = 1.0,
+      curlDyF32 = null,
+      dihedralMode = 0,
+      tauLo = 2.0,
+      tauHi = 45.0,
+      minComb = 20.0,
+      minConf = 0.25,
+      staffIdx = 0,
+      measureIdx = 0,
+      voiceIdx = 0,
+      isPickup = false,
+      meterNum = 4,
+      meterDen = 4,
+      keySig = new Uint8Array(7),
+      tileByteOffset = 0,
+    }) {
+      const w = imgW >>> 0;
+      const h = imgH >>> 0;
+      const n = w * h;
+      const off = tileByteOffset >>> 0;
+      if (off + n > rsabViews.imgTileIn.byteLength) {
+        throw new RangeError("RSAB imgTileIn tile slice out of bounds");
+      }
+
+      // 1. Optional fused WASM affine+curl warp in place on RSAB imgTileIn
+      if (Math.abs(rotDeg) >= 0.08 || Math.abs(scale - 1.0) >= 1e-4 || (curlDyF32 && curlDyF32.length > 0)) {
+        const warped = this.stage0WarpAffineCurl({
+          srcU8: rsabViews.imgTileIn.subarray(off, off + n),
+          srcW: w,
+          srcH: h,
+          dstW: w,
+          dstH: h,
+          scale,
+          rotDeg,
+          curlDyF32,
+          borderVal: 0,
+        });
+        rsabViews.imgTileIn.set(warped, off);
+      }
+
+      // 2. Hermite bleed lift + optional dihedral permutation + 5-line comb score
+      const { combScore } = this.stage0CanonicalizeRsabTile({
+        imgW: w,
+        imgH: h,
+        sp,
+        tauLo,
+        tauHi,
+        dihedralMode,
+        tileByteOffset: off,
+      });
+
+      const displayMeasureNumber = isPickup ? (measureIdx >>> 0) : ((measureIdx >>> 0) + 1);
+      const curGen = Atomics.load(rsabViews.ctrlU32, OMR_CTRL_GEN) >>> 0;
+
+      // 3. Blank-tile early exit (preserves RSAB canaries & advances GEN so consumer never deadlocks)
+      if (!Number.isFinite(combScore) || combScore < minComb) {
+        const nextGen = (curGen + 1) >>> 0;
+        publishOmrCommit(rsabViews, nextGen, new Uint8Array(0));
+        return {
+          status: "SKIPPED_LOW_COMB",
+          combScore,
+          emitted: 0,
+          droppedHardNeg: 0,
+          displayMeasureNumber,
+          urtext: "",
+          publishedGen: nextGen,
+        };
+      }
+
+      // 4. Tier-2a SIMD128 batch extraction & inference directly from canonicalized RSAB tile
+      const batch = this.extractAndInferTier2aBatch({
+        imgW: w,
+        imgH: h,
+        staffY0,
+        staffSpacePx: sp,
+        centersXy,
+        tileByteOffset: off,
+      });
+
+      // 5. Strict 32-class lane filter (only rhythmic classes 9..=15 enter WFST; 29/30 dropped)
+      const RHYTHMIC_MAP = {
+        9: { baseDur: 4, isRest: false },
+        10: { baseDur: 2, isRest: false },
+        11: { baseDur: 1, isRest: false },
+        12: { baseDur: 2, isRest: true },
+        13: { baseDur: 4, isRest: true },
+        14: { baseDur: 8, isRest: true },
+        15: { baseDur: 16, isRest: true },
+      };
+      const candidates = [];
+      let droppedHardNeg = 0;
+      let droppedNonRhythmic = 0;
+      const limit = Math.min(batch.length, 256);
+      for (let i = 0; i < limit; i += 1) {
+        const det = batch[i];
+        if (det.isHardNegative) {
+          droppedHardNeg += 1;
+          continue;
+        }
+        const conf = Number.isFinite(det.confidence)
+          ? det.confidence
+          : (Number.isFinite(det.maxLogit) ? (1.0 / (1.0 + Math.exp(-det.maxLogit / 64.0))) : 0.0);
+        if (!Number.isFinite(conf) || conf < minConf) {
+          continue;
+        }
+        const spec = RHYTHMIC_MAP[det.classIndex];
+        if (!spec) {
+          droppedNonRhythmic += 1;
+          continue;
+        }
+        const pClamped = Math.min(1.0, Math.max(1e-6, conf));
+        const logProb = Math.log(pClamped);
+        candidates.push({
+          staffIndex: staffIdx >>> 0,
+          voiceIndex: voiceIdx >>> 0,
+          col: i,
+          baseDur: spec.baseDur,
+          dotCount: 0,
+          pitchLetter: 2,
+          octave: 4,
+          accidental: 0,
+          notehead: 0,
+          isRest: spec.isRest,
+          inSlur: false,
+          tupletNum: 0,
+          tupletDen: 0,
+          logProb,
+        });
+      }
+
+      // 6. Empty rhythmic candidate guardrail
+      if (candidates.length === 0) {
+        const nextGen = (curGen + 1) >>> 0;
+        publishOmrCommit(rsabViews, nextGen, new Uint8Array(0));
+        return {
+          status: "EMPTY_MEASURE",
+          combScore,
+          emitted: 0,
+          droppedHardNeg,
+          droppedNonRhythmic,
+          displayMeasureNumber,
+          urtext: "",
+          publishedGen: nextGen,
+        };
+      }
+
+      // 7. Build zero-pixel-coordinate semantic .urtext payload & decode via WFST + RSAB commit
+      const tokens = [];
+      for (let i = 0; i < candidates.length; i += 1) {
+        const c = candidates[i];
+        tokens.push(c.isRest ? `r:${c.baseDur}` : `E4:${c.baseDur}`);
+      }
+      const urtext = `% m${displayMeasureNumber}
+V1: ${tokens.join(" ")}`;
+      const utf8Payload = new TextEncoder().encode(urtext);
+      const slotOffsets = new Uint32Array(candidates.length + 1);
+      for (let i = 0; i <= candidates.length; i += 1) slotOffsets[i] = i;
+
+      const dec = this.decodeMeasure({
+        slotOffsets,
+        candidates,
+        staffIdx,
+        measureIdx,
+        voiceIdx,
+        meterNum,
+        meterDen,
+        keySig,
+        publishToRsab: true,
+        utf8Payload,
+      });
+
+      return {
+        status: "COMMITTED",
+        combScore,
+        emitted: dec.eventCount,
+        droppedHardNeg,
+        droppedNonRhythmic,
+        displayMeasureNumber,
+        meterClosed: dec.meterClosed,
+        anacrusisUsed: dec.anacrusisUsed,
+        urtext,
+        publishedGen: dec.publishedGen,
+      };
     },
   };
 }
