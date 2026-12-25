@@ -429,10 +429,17 @@ _KEY_SIG_ALTERATIONS = {
     "G": {"F": "#"}, "Em": {"F": "#"},
     "D": {"F": "#", "C": "#"}, "Bm": {"F": "#", "C": "#"},
     "A": {"F": "#", "C": "#", "G": "#"}, "F#m": {"F": "#", "C": "#", "G": "#"},
-    "E": {"F": "#", "C": "#", "G": "#", "D": "#"},
+    "E": {"F": "#", "C": "#", "G": "#", "D": "#"}, "C#m": {"F": "#", "C": "#", "G": "#", "D": "#"},
+    "B": {"F": "#", "C": "#", "G": "#", "D": "#", "A": "#"}, "G#m": {"F": "#", "C": "#", "G": "#", "D": "#", "A": "#"},
+    "F#": {"F": "#", "C": "#", "G": "#", "D": "#", "A": "#", "E": "#"}, "D#m": {"F": "#", "C": "#", "G": "#", "D": "#", "A": "#", "E": "#"},
+    "C#": {"F": "#", "C": "#", "G": "#", "D": "#", "A": "#", "E": "#", "B": "#"}, "A#m": {"F": "#", "C": "#", "G": "#", "D": "#", "A": "#", "E": "#", "B": "#"},
     "F": {"B": "b"}, "Dm": {"B": "b"},
     "Bb": {"B": "b", "E": "b"}, "Gm": {"B": "b", "E": "b"},
     "Eb": {"B": "b", "E": "b", "A": "b"}, "Cm": {"B": "b", "E": "b", "A": "b"},
+    "Ab": {"B": "b", "E": "b", "A": "b", "D": "b"}, "Fm": {"B": "b", "E": "b", "A": "b", "D": "b"},
+    "Db": {"B": "b", "E": "b", "A": "b", "D": "b", "G": "b"}, "Bbm": {"B": "b", "E": "b", "A": "b", "D": "b", "G": "b"},
+    "Gb": {"B": "b", "E": "b", "A": "b", "D": "b", "G": "b", "C": "b"}, "Ebm": {"B": "b", "E": "b", "A": "b", "D": "b", "G": "b", "C": "b"},
+    "Cb": {"B": "b", "E": "b", "A": "b", "D": "b", "G": "b", "C": "b", "F": "b"}, "Abm": {"B": "b", "E": "b", "A": "b", "D": "b", "G": "b", "C": "b", "F": "b"},
 }
 
 
@@ -477,23 +484,28 @@ def _has_augmentation_dot(no_staff: np.ndarray, cx: float, cy: float, sp: float)
     return False
 
 
-def _detect_beam_boxes(no_staff: np.ndarray, st: StaffInfo) -> List[Tuple[int, int, int, int]]:
-    """Extract thick horizontal/slanted beam bar bounding boxes (x0, y0, x1, y1) near a staff."""
+def _detect_beam_boxes(
+    no_staff: np.ndarray,
+    st: StaffInfo,
+) -> Tuple[List[Tuple[int, int, int, int]], np.ndarray]:
+    """Extract thick horizontal/slanted beam bar bounding boxes and a full-size beam mask."""
     h, w = no_staff.shape
     sp = st.staff_space
+    full_mask = np.zeros((h, w), dtype=np.uint8)
     y_lo = max(0, int(round(st.y_lines[0] - 4.2 * sp)))
     y_hi = min(h, int(round(st.y_lines[-1] + 4.2 * sp)))
     x_lo = max(0, st.x_start)
     x_hi = min(w, st.x_end + 1)
     band = no_staff[y_lo:y_hi, x_lo:x_hi]
     if band.size == 0:
-        return []
+        return [], full_mask
     kw = max(5, int(round(sp * 0.85)))
     kh = max(2, int(round(sp * 0.16)))
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (kw, kh))
     beams_mask = cv2.morphologyEx(band, cv2.MORPH_OPEN, kernel)
-    num, _, stats, _ = cv2.connectedComponentsWithStats(beams_mask, connectivity=8)
+    num, labels, stats, _ = cv2.connectedComponentsWithStats(beams_mask, connectivity=8)
     boxes: List[Tuple[int, int, int, int]] = []
+    valid_mask = np.zeros_like(beams_mask)
     for lbl in range(1, num):
         bx = int(stats[lbl, cv2.CC_STAT_LEFT]) + x_lo
         by = int(stats[lbl, cv2.CC_STAT_TOP]) + y_lo
@@ -505,19 +517,30 @@ def _detect_beam_boxes(no_staff: np.ndarray, st: StaffInfo) -> List[Tuple[int, i
         if area < sp * sp * 0.30:
             continue
         boxes.append((bx, by, bx + bw, by + bh))
-    return boxes
+        valid_mask[labels == lbl] = 255
+    full_mask[y_lo:y_hi, x_lo:x_hi] = valid_mask
+    return boxes, full_mask
 
 
-def _scan_stem(no_staff: np.ndarray, cx: float, cy: float, sp: float, pad_ratio: float = 0.88) -> Tuple[bool, str]:
+def _scan_stem(
+    no_staff: np.ndarray,
+    cx: float,
+    cy: float,
+    sp: float,
+    pad_ratio: float = 0.88,
+    return_geom: bool = False,
+):
     """Detect vertical stem on left (down-stem) or right (up-stem) edge band.
-    Returns (has_stem, stem_dir) where stem_dir is 'up', 'down', or ''."""
+    Returns (has_stem, stem_dir) by default, or (has_stem, stem_dir, stem_x, stem_y0, stem_y1)
+    when return_geom=True."""
     h, w = no_staff.shape
     sx_l = max(0, int(round(cx - sp * pad_ratio)))
     sx_r = min(w, int(round(cx + sp * pad_ratio)))
     sy_t = max(0, int(round(cy - sp * 3.9)))
     sy_b = min(h, int(round(cy + sp * 3.9)))
+    cx_i, cy_i = int(round(cx)), int(round(cy))
     if sx_r <= sx_l or sy_b <= sy_t:
-        return False, ""
+        return (False, "", cx_i, cy_i, cy_i) if return_geom else (False, "")
     stem_strip = no_staff[sy_t:sy_b, sx_l:sx_r] > 0
     sw = stem_strip.shape[1]
     band_w = min(sw, max(4, int(sp * 0.42)))
@@ -525,7 +548,10 @@ def _scan_stem(no_staff: np.ndarray, cx: float, cy: float, sp: float, pad_ratio:
     right_cols = range(max(0, sw - band_w), sw)
     best_len = 0
     best_dir = ""
-    cy_rel = int(round(cy)) - sy_t
+    best_x = cx_i
+    best_y0 = cy_i
+    best_y1 = cy_i
+    cy_rel = cy_i - sy_t
     for side, cols in (("left", left_cols), ("right", right_cols)):
         for cc in cols:
             col = stem_strip[:, cc]
@@ -539,11 +565,14 @@ def _scan_stem(no_staff: np.ndarray, cx: float, cy: float, sp: float, pad_ratio:
                 length = int(e - s)
                 if length > best_len:
                     best_len = length
+                    best_x = sx_l + cc
+                    best_y0 = sy_t + int(s)
+                    best_y1 = sy_t + int(e)
                     mid = 0.5 * (s + e)
                     best_dir = "up" if mid < cy_rel else ("down" if mid > cy_rel else ("up" if side == "right" else "down"))
     if best_len >= int(sp * 1.55):
-        return True, best_dir
-    return False, ""
+        return (True, best_dir, best_x, best_y0, best_y1) if return_geom else (True, best_dir)
+    return (False, "", cx_i, cy_i, cy_i) if return_geom else (False, "")
 
 
 def _count_intersecting_beams(
@@ -552,8 +581,56 @@ def _count_intersecting_beams(
     cy: float,
     sp: float,
     stem_dir: str = "",
+    stem_x: Optional[int] = None,
+    stem_y0: Optional[int] = None,
+    stem_y1: Optional[int] = None,
+    beams_mask: Optional[np.ndarray] = None,
 ) -> int:
-    """Count distinct beam bars connected to a notehead's stem on its actual stem side."""
+    """Count distinct beam bars connected to a notehead's stem on its actual stem side.
+    Uses narrow pixel-connectivity against beams_mask when stem geometry is provided."""
+    if (
+        beams_mask is not None
+        and stem_x is not None
+        and stem_y0 is not None
+        and stem_y1 is not None
+        and beams_mask.size > 0
+    ):
+        mh, mw = beams_mask.shape
+        pad_y = max(2, int(round(sp * 0.35)))
+        y0 = max(0, stem_y0 - pad_y)
+        y1 = min(mh, stem_y1 + pad_y + 1)
+        if y1 > y0:
+            # Measure on tight 3px core first to avoid merging slanted 32nd beams; widen only if empty.
+            for pad_x in (1, max(1, int(round(sp * 0.22)))):
+                x0 = max(0, stem_x - pad_x)
+                x1 = min(mw, stem_x + pad_x + 1)
+                if x1 <= x0:
+                    continue
+                rows = np.any(beams_mask[y0:y1, x0:x1] > 0, axis=1)
+                if not np.any(rows):
+                    continue
+                padded = np.concatenate(([False], rows, [False]))
+                d = np.diff(padded.astype(np.int8))
+                starts = np.where(d == 1)[0]
+                ends = np.where(d == -1)[0]
+                hits = 0
+                for s, e in zip(starts, ends):
+                    ry0, ry1 = y0 + int(s), y0 + int(e)
+                    rcy = 0.5 * (ry0 + ry1)
+                    if stem_dir == "up" and rcy >= cy:
+                        continue
+                    if stem_dir == "down" and rcy <= cy:
+                        continue
+                    dy = abs(rcy - cy)
+                    if 1.0 * sp <= dy <= 4.5 * sp:
+                        if any(
+                            x0 <= bx1 and x1 >= bx0 and ry0 <= by1 and ry1 >= by0
+                            for bx0, by0, bx1, by1 in beam_boxes
+                        ):
+                            hits += 1
+                return min(3, hits)
+            return 0
+
     hits = 0
     for bx0, by0, bx1, by1 in beam_boxes:
         if cx < bx0 - 0.85 * sp or cx > bx1 + 0.85 * sp:
@@ -566,7 +643,7 @@ def _count_intersecting_beams(
         dy = abs(bcy - cy)
         if 1.15 * sp <= dy <= 4.3 * sp:
             hits += 1
-    return min(2, hits)
+    return min(3, hits)
 
 
 def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode: str, key_sig: str = "", per_staff_clefs: Optional[List[str]] = None, time_sig_x: Optional[float] = None) -> List[DetectedNote]:
@@ -588,7 +665,7 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
         x_lo = max(0, st.x_start)
         x_hi = min(w, st.x_end + 1)
         roi = no_staff[y_lo:y_hi, x_lo:x_hi]
-        beam_boxes = _detect_beam_boxes(no_staff, st)
+        beam_boxes, beams_mask = _detect_beam_boxes(no_staff, st)
         opening_x = _find_staff_opening_x(no_staff, st)
         min_note_x = max(
             opening_x + sp * (4.0 if st.index > 0 else 5.2),
@@ -628,7 +705,9 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
             if any(abs(cx - bx) <= sp * 0.45 for bx in st.barlines_x):
                 continue
 
-            has_stem, stem_dir = _scan_stem(no_staff, cx, cy, sp, pad_ratio=0.88)
+            has_stem, stem_dir, stem_x, stem_y0, stem_y1 = _scan_stem(
+                no_staff, cx, cy, sp, pad_ratio=0.88, return_geom=True
+            )
 
             # Classify filled vs hollow using original un-opened ROI
             lx = max(0, int(round(cx - x_lo - bw * 0.35)))
@@ -638,10 +717,24 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
             center_patch = roi[ty:by, lx:rx]
             center_density = float(np.mean(center_patch > 0)) if center_patch.size else 1.0
             filled = center_density >= 0.48
-            n_beams = _count_intersecting_beams(beam_boxes, cx, cy, sp, stem_dir=stem_dir) if (filled and has_stem) else 0
+            n_beams = (
+                _count_intersecting_beams(
+                    beam_boxes,
+                    cx,
+                    cy,
+                    sp,
+                    stem_dir=stem_dir,
+                    stem_x=stem_x,
+                    stem_y0=stem_y0,
+                    stem_y1=stem_y1,
+                    beams_mask=beams_mask,
+                )
+                if (filled and has_stem)
+                else 0
+            )
             beamed = n_beams > 0
             if filled:
-                duration = "16" if n_beams >= 2 else ("8" if n_beams == 1 else "4")
+                duration = "32" if n_beams >= 3 else ("16" if n_beams == 2 else ("8" if n_beams == 1 else "4"))
             else:
                 duration = "2" if has_stem else "1"
             dotted = _has_augmentation_dot(no_staff, cx, cy, sp)
@@ -1160,7 +1253,7 @@ def ocr_header_metadata(gray: np.ndarray, staves: List[StaffInfo]) -> dict:
     for i, txt in enumerate(data.get("text", [])):
         t = (txt or "").strip()
         try:
-            conf = int(data["conf"][i])
+            conf = int(float(data["conf"][i]))
         except Exception:
             conf = -1
         if not t or conf < 25:
@@ -1210,8 +1303,10 @@ def ocr_header_metadata(gray: np.ndarray, staves: List[StaffInfo]) -> dict:
             meta["title"] = title_seg[5][:80]
         if len(centered) >= 2 and len(centered[1][5]) >= 3:
             meta["subtitle"] = centered[1][5][:100]
-    elif parsed_segs:
-        meta["title"] = parsed_segs[0][5][:80]
+    else:
+        non_right = [s for s in parsed_segs if s[1] <= 0.70]
+        if non_right:
+            meta["title"] = non_right[0][5][:80]
 
     if right_aligned:
         comp = right_aligned[0][5]
@@ -1375,13 +1470,13 @@ def ocr_dynamics(
         return []
     h, w = gray.shape
     results: List[dict] = []
-    for st in staves:
+    for idx, st in enumerate(staves):
         sp = st.staff_space
         ox = _find_staff_opening_x(no_staff, st)
         dy0 = min(h - 1, int(round(st.y_lines[-1] + sp * 0.8)))
         dy1 = min(h, int(round(st.y_lines[-1] + sp * 3.8)))
-        if st.index + 1 < len(staves):
-            next_y0 = int(round(staves[st.index + 1].y_lines[0] - sp * 1.4))
+        if idx + 1 < len(staves):
+            next_y0 = int(round(staves[idx + 1].y_lines[0] - sp * 1.4))
             if next_y0 > dy0:
                 dy1 = min(dy1, next_y0)
         dx0 = max(0, ox)
@@ -1408,7 +1503,10 @@ def ocr_dynamics(
             bh = y_hi - y_lo
             if not (sp * 0.85 <= bh <= sp * 3.3):
                 continue
-            if int(np.sum(col_patch[y_lo:y_hi, :] > 0)) < max(12, int(sp * 1.4)):
+            ink = int(np.sum(col_patch[y_lo:y_hi, :] > 0))
+            if ink < max(12, int(sp * 1.4)):
+                continue
+            if ink / max(1.0, float(bw * bh)) < 0.12:
                 continue
             crop = gray[max(0, dy0 + y_lo - 2) : min(h, dy0 + y_hi + 2), max(0, dx0 + gx0 - 2) : min(w, dx0 + gx1 + 2)]
             if crop.size == 0:
@@ -1416,13 +1514,31 @@ def ocr_dynamics(
             up = cv2.resize(crop, (0, 0), fx=4, fy=4, interpolation=cv2.INTER_CUBIC)
             pad = cv2.copyMakeBorder(up, 24, 24, 24, 24, cv2.BORDER_CONSTANT, value=255)
             try:
-                mark = pytesseract.image_to_string(
+                data = pytesseract.image_to_data(
                     pad,
                     config="--psm 7 -c tessedit_char_whitelist=pmf",
-                ).strip().lower()
+                    output_type=pytesseract.Output.DICT,
+                )
             except Exception:
                 continue
-            if mark in _VALID_DYNAMICS:
+            tokens: List[str] = []
+            confs: List[int] = []
+            for j, raw_tok in enumerate(data.get("text", [])):
+                tok = (raw_tok or "").strip().lower()
+                if not tok:
+                    continue
+                try:
+                    c = int(float(data["conf"][j]))
+                except Exception:
+                    c = -1
+                if c >= 0:
+                    tokens.append(tok)
+                    confs.append(c)
+            if len(tokens) != 1 or not confs:
+                continue
+            mark = tokens[0]
+            min_conf = 25 if mark in ("p", "f") else 55
+            if confs[0] >= min_conf and mark in _VALID_DYNAMICS:
                 cx = dx0 + int(round(0.5 * (gx0 + gx1)))
                 m_idx = sum(1 for bx in st.barlines_x if bx < cx)
                 results.append({

@@ -23,12 +23,17 @@
     '0': 'C', '1': 'G', '2': 'D', '3': 'A', '4': 'E', '5': 'B', '6': 'F#', '7': 'C#'
   };
 
+  const FIFTHS_TO_MINOR = {
+    '-7': 'Abm', '-6': 'Ebm', '-5': 'Bbm', '-4': 'Fm', '-3': 'Cm', '-2': 'Gm', '-1': 'Dm',
+    '0': 'Am', '1': 'Em', '2': 'Bm', '3': 'F#m', '4': 'C#m', '5': 'G#m', '6': 'D#m', '7': 'A#m'
+  };
+
   const DUR_TO_XML_TYPE = {
-    1: 'whole', 2: 'half', 4: 'quarter', 8: 'eighth', 16: '16th', 32: '32nd', 64: '64th'
+    0: 'breve', 1: 'whole', 2: 'half', 4: 'quarter', 8: 'eighth', 16: '16th', 32: '32nd', 64: '64th'
   };
 
   const XML_TYPE_TO_DUR = {
-    whole: 1, half: 2, quarter: 4, eighth: 8, '16th': 16, '32nd': 32, '64th': 64
+    breve: 0, whole: 1, half: 2, quarter: 4, eighth: 8, '16th': 16, '32nd': 32, '64th': 64
   };
 
   const DIATONIC_STEPS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
@@ -129,6 +134,7 @@
       out.push(`  <part id="P${idx + 1}">`);
       const clefSign = v.defaultClef === 'bass' ? 'F' : 'G';
       const clefLine = v.defaultClef === 'bass' ? 4 : 2;
+      let prevTieOut = false;
       for (let m = 0; m < measureCount; m++) {
         out.push(`    <measure number="${m + 1}">`);
         if (m === 0) {
@@ -147,6 +153,7 @@
           const xmlType = DUR_TO_XML_TYPE[ev.baseDur] || 'quarter';
           const dots = ev.dotCount || 0;
           if (ev.isRest || !ev.pitches || ev.pitches.length === 0) {
+            prevTieOut = false;
             out.push('      <note>');
             out.push('        <rest/>');
             out.push(`        <duration>${durTicks}</duration>`);
@@ -154,6 +161,8 @@
             for (let d = 0; d < dots; d++) out.push('        <dot/>');
             out.push('      </note>');
           } else {
+            const isTieIn = prevTieOut;
+            const isTieOut = Boolean(ev.tieOut);
             ev.pitches.forEach((p, pi) => {
               const pp = pitchParts(p);
               out.push('      <note>');
@@ -166,9 +175,11 @@
               out.push(`        <duration>${durTicks}</duration>`);
               out.push(`        <type>${xmlType}</type>`);
               for (let d = 0; d < dots; d++) out.push('        <dot/>');
-              if (ev.tieOut) out.push('        <tie type="start"/>');
+              if (isTieIn) out.push('        <tie type="stop"/>');
+              if (isTieOut) out.push('        <tie type="start"/>');
               out.push('      </note>');
             });
+            prevTieOut = isTieOut;
           }
         }
         out.push('    </measure>');
@@ -205,6 +216,7 @@
     out.push('      </staffGrp>');
     out.push('    </scoreDef>');
     out.push('    <section>');
+    const prevTieByVoice = voices.map(() => false);
     for (let m = 0; m < measureCount; m++) {
       out.push(`      <measure n="${m + 1}">`);
       voices.forEach((v, idx) => {
@@ -212,22 +224,30 @@
         const evs = v.voice.measures[m] || [];
         for (const ev of evs) {
           if (ev.isSpacer) continue;
-          const dur = ev.baseDur || 4;
+          const dur = ev.baseDur === 0 ? 'breve' : (ev.baseDur != null ? ev.baseDur : 4);
           const dotsAttr = ev.dotCount ? ` dots="${ev.dotCount}"` : '';
           if (ev.isRest || !ev.pitches || ev.pitches.length === 0) {
+            prevTieByVoice[idx] = false;
             out.push(`          <rest dur="${dur}"${dotsAttr}/>`);
-          } else if (ev.pitches.length === 1) {
-            const pp = pitchParts(ev.pitches[0]);
-            const acc = pp.alter === 1 ? ' accid="s"' : (pp.alter === -1 ? ' accid="f"' : (pp.alter >= 2 ? ' accid="ss"' : (pp.alter <= -2 ? ' accid="ff"' : '')));
-            out.push(`          <note pname="${pp.step.toLowerCase()}" oct="${pp.octave}" dur="${dur}"${dotsAttr}${acc}/>`);
           } else {
-            out.push(`          <chord dur="${dur}"${dotsAttr}>`);
-            for (const p of ev.pitches) {
-              const pp = pitchParts(p);
+            const isTieIn = prevTieByVoice[idx];
+            const isTieOut = Boolean(ev.tieOut);
+            const tieVal = isTieIn && isTieOut ? 'm' : (isTieOut ? 'i' : (isTieIn ? 't' : ''));
+            const tieAttr = tieVal ? ` tie="${tieVal}"` : '';
+            if (ev.pitches.length === 1) {
+              const pp = pitchParts(ev.pitches[0]);
               const acc = pp.alter === 1 ? ' accid="s"' : (pp.alter === -1 ? ' accid="f"' : (pp.alter >= 2 ? ' accid="ss"' : (pp.alter <= -2 ? ' accid="ff"' : '')));
-              out.push(`            <note pname="${pp.step.toLowerCase()}" oct="${pp.octave}"${acc}/>`);
+              out.push(`          <note pname="${pp.step.toLowerCase()}" oct="${pp.octave}" dur="${dur}"${dotsAttr}${acc}${tieAttr}/>`);
+            } else {
+              out.push(`          <chord dur="${dur}"${dotsAttr}${tieAttr}>`);
+              for (const p of ev.pitches) {
+                const pp = pitchParts(p);
+                const acc = pp.alter === 1 ? ' accid="s"' : (pp.alter === -1 ? ' accid="f"' : (pp.alter >= 2 ? ' accid="ss"' : (pp.alter <= -2 ? ' accid="ff"' : '')));
+                out.push(`            <note pname="${pp.step.toLowerCase()}" oct="${pp.octave}"${acc}/>`);
+              }
+              out.push('          </chord>');
             }
-            out.push('          </chord>');
+            prevTieByVoice[idx] = isTieOut;
           }
         }
         out.push('        </layer></staff>');
@@ -351,7 +371,8 @@
     const title = (doc.querySelector('work-title') || doc.querySelector('movement-title'))?.textContent?.trim() || 'Imported MusicXML';
     const composer = doc.querySelector('creator[type="composer"]')?.textContent?.trim() || '';
     const fifths = doc.querySelector('attributes key fifths')?.textContent?.trim() || '0';
-    const key = FIFTHS_TO_MAJOR[fifths] || 'C';
+    const keyMode = (doc.querySelector('attributes key mode')?.textContent?.trim() || 'major').toLowerCase();
+    const key = keyMode === 'minor' ? (FIFTHS_TO_MINOR[fifths] || 'Am') : (FIFTHS_TO_MAJOR[fifths] || 'C');
     const beats = doc.querySelector('attributes time beats')?.textContent?.trim() || '4';
     const beatType = doc.querySelector('attributes time beat-type')?.textContent?.trim() || '4';
 
@@ -413,8 +434,9 @@
             const typeEl = n.querySelector('type');
             const durEl = n.querySelector('duration');
             let durStr;
-            if (typeEl && XML_TYPE_TO_DUR[typeEl.textContent.trim()]) {
-              const baseDur = XML_TYPE_TO_DUR[typeEl.textContent.trim()];
+            const xmlTypeKey = typeEl ? typeEl.textContent.trim() : '';
+            if (xmlTypeKey && XML_TYPE_TO_DUR[xmlTypeKey] != null) {
+              const baseDur = XML_TYPE_TO_DUR[xmlTypeKey];
               const dots = n.querySelectorAll('dot').length;
               durStr = `${baseDur}${dots === 2 ? '..' : (dots === 1 ? '.' : '')}`;
             } else if (durEl) {
@@ -436,6 +458,7 @@
             const pitchStr = `${step}${acc}${octave}`;
             if (isChord && chordBuf) {
               chordBuf.pitches.push(pitchStr);
+              if (tieStart && !chordBuf.dur.endsWith('~')) chordBuf.dur += '~';
             } else {
               flushChord();
               chordBuf = { pitches: [pitchStr], dur: durStr + (tieStart ? '~' : '') };
@@ -484,7 +507,8 @@
         continue;
       }
       if (tag === 'graceGrp') continue;
-      const dur = child.getAttribute('dur') || '4';
+      const rawDur = child.getAttribute('dur') || '4';
+      const dur = rawDur === 'breve' ? '0' : rawDur;
       const dots = parseInt(child.getAttribute('dots') || '0', 10);
       const durStr = `${dur}${dots === 2 ? '..' : (dots === 1 ? '.' : '')}`;
       if (tag === 'rest' || tag === 'mRest') {
@@ -519,10 +543,11 @@
     const beats = scoreDef?.getAttribute('meter.count') || '4';
     const beatType = scoreDef?.getAttribute('meter.unit') || '4';
     const keySig = scoreDef?.getAttribute('key.sig') || '0';
+    const keyMode = (scoreDef?.getAttribute('key.mode') || 'major').toLowerCase();
     let fifths = '0';
     if (/^\d+s$/i.test(keySig)) fifths = String(parseInt(keySig, 10));
     else if (/^\d+f$/i.test(keySig)) fifths = String(-parseInt(keySig, 10));
-    const key = FIFTHS_TO_MAJOR[fifths] || 'C';
+    const key = keyMode === 'minor' ? (FIFTHS_TO_MINOR[fifths] || 'Am') : (FIFTHS_TO_MAJOR[fifths] || 'C');
 
     const measures = Array.from(doc.getElementsByTagNameNS('*', 'measure'));
     const staffMap = new Map();
@@ -1007,7 +1032,10 @@
 
   function _lyNormClef(raw) {
     const c = (raw || '').replace(/['"]/g, '').toLowerCase();
-    if (c === 'bass' || c === 'f' || c === 'subbass' || c === 'bass_8' || c === 'bass^8') return 'bass';
+    if (c === 'bass_8') return 'bass8vb';
+    if (c === 'bass' || c === 'f' || c === 'subbass' || c === 'bass^8') return 'bass';
+    if (c === 'treble_8' || c === 'g_8') return 'treble8vb';
+    if (c === 'treble^8' || c === 'g^8') return 'treble8va';
     if (c === 'alto' || c === 'c') return 'alto';
     if (c === 'tenor') return 'tenor';
     if (c === 'mezzosoprano' || c === 'mezzo') return 'mezzo';
@@ -1121,6 +1149,21 @@
       bars[bars.length - 1].push(tok);
     };
 
+    const consumeLyArticulations = () => {
+      const arts = [];
+      while (i + 1 < n) {
+        let a = '';
+        if (body.startsWith('-.', i)) { a = '!stac'; i += 2; }
+        else if (body.startsWith('--', i)) { a = '!ten'; i += 2; }
+        else if (body.startsWith('->', i)) { a = '!acc'; i += 2; }
+        else if (body.startsWith('-^', i)) { a = '!marc'; i += 2; }
+        else if (body.startsWith('-_', i)) { a = '!port'; i += 2; }
+        else break;
+        if (a && !arts.includes(a)) arts.push(a);
+      }
+      if (noteHeadStyle && !arts.includes(`!${noteHeadStyle}`)) arts.push(`!${noteHeadStyle}`);
+      return arts.join('');
+    };
     const prependTagToLastEvent = (tag) => {
       const curBar = bars[bars.length - 1];
       let idx = curBar.length - 1;
@@ -1213,7 +1256,7 @@
         const cmd = cm[1];
         i += cm[0].length;
         if (cmd === 'clef') {
-          const am = /^\s+"?([a-zA-Z0-9_]+)"?/.exec(body.slice(i));
+          const am = /^\s+"?([a-zA-Z0-9_^]+)"?/.exec(body.slice(i));
           if (am) { clef = _lyNormClef(am[1]); i += am[0].length; }
         } else if (cmd === 'key') {
           const km = /^\s+([a-g][a-z]*)\s+\\(major|minor)/.exec(body.slice(i));
@@ -1351,8 +1394,9 @@
           const dm = /^(64|32|16|8|4|2|1)(\.{0,2})/.exec(body.slice(i));
           const dur = dm ? dm[1] + dm[2] : prevDur;
           if (dm) { prevDur = dur; i += dm[0].length; }
+          const art = consumeLyArticulations();
           if (pitches.length > 0) {
-            pushNoteToken(`[${pitches.join(',')}]:${dur}`);
+            pushNoteToken(`[${pitches.join(',')}]:${dur}${art}`);
             noteCount += pitches.length;
           }
           continue;
@@ -1381,20 +1425,7 @@
           const dur = nm[2] ? (nm[2] + (nm[3] || '')) : prevDur;
           if (nm[2]) prevDur = dur;
           i += nm[0].length;
-          // Check simple LilyPond articulation suffix immediately following
-          const arts = [];
-          while (i + 1 < n) {
-            let a = '';
-            if (body.startsWith('-.', i)) { a = '!stac'; i += 2; }
-            else if (body.startsWith('--', i)) { a = '!ten'; i += 2; }
-            else if (body.startsWith('->', i)) { a = '!acc'; i += 2; }
-            else if (body.startsWith('-^', i)) { a = '!marc'; i += 2; }
-            else if (body.startsWith('-_', i)) { a = '!port'; i += 2; }
-            else break;
-            if (a && !arts.includes(a)) arts.push(a);
-          }
-          if (noteHeadStyle && !arts.includes(`!${noteHeadStyle}`)) arts.push(`!${noteHeadStyle}`);
-          const art = arts.join('');
+          const art = consumeLyArticulations();
           pushNoteToken(`${pp.letter}${pp.acc}${oct}:${dur}${art}`);
           noteCount++;
           continue;

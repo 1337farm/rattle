@@ -791,14 +791,22 @@
       const deferredTupletTasks = [];
       const tripletStreakByVoice = new Map();
 
-      const sharpPosTreble = [8, 5, 9, 6, 3, 7, 4];
-      const flatPosTreble  = [4, 7, 3, 6, 2, 5, 1];
-      const sharpPosBass   = [6, 3, 7, 4, 1, 5, 2];
-      const flatPosBass    = [2, 5, 1, 4, 0, 3, -1];
-      const sharpPosTenor  = [2, 6, 3, 7, 4, 8, 5];
-      const sharpPosAlto   = [7, 4, 8, 5, 2, 6, 3];
-      const flatPosAlto    = [3, 6, 2, 5, 1, 4, 0];
-      const flatPosTenor   = [5, 8, 4, 7, 3, 6, 2];
+      const KEY_SIG_POS = {
+        treble:    { s: [8, 5, 9, 6, 3, 7, 4], f: [4, 7, 3, 6, 2, 5, 1] },
+        treble8va: { s: [8, 5, 9, 6, 3, 7, 4], f: [4, 7, 3, 6, 2, 5, 1] },
+        treble8vb: { s: [8, 5, 9, 6, 3, 7, 4], f: [4, 7, 3, 6, 2, 5, 1] },
+        bass:      { s: [6, 3, 7, 4, 1, 5, 2], f: [2, 5, 1, 4, 0, 3, -1] },
+        bass8vb:   { s: [6, 3, 7, 4, 1, 5, 2], f: [2, 5, 1, 4, 0, 3, -1] },
+        alto:      { s: [7, 4, 8, 5, 2, 6, 3], f: [3, 6, 2, 5, 1, 4, 0] },
+        tenor:     { s: [2, 6, 3, 7, 4, 8, 5], f: [5, 8, 4, 7, 3, 6, 2] },
+        soprano:   { s: [3, 7, 4, 8, 5, 2, 6], f: [6, 2, 5, 1, 4, 0, 3] },
+        mezzo:     { s: [5, 2, 6, 3, 7, 4, 1], f: [8, 4, 7, 3, 6, 2, 5] },
+        baritone:  { s: [4, 1, 5, 2, 6, 3, 7], f: [7, 3, 6, 2, 5, 1, 4] }
+      };
+      const keyPosForClef = (clef, type, idx) => {
+        const entry = KEY_SIG_POS[clef] || KEY_SIG_POS.treble;
+        return (type > 0 ? entry.s : entry.f)[idx];
+      };
 
       pages.forEach((pageSystems, pageIdx) => {
         const sheet = document.createElement('div');
@@ -1205,11 +1213,13 @@
               pageGuard.addRect(pre.clefX, sy, pre.clefX + 2.0, sy + 4.0, 'clef');
             } else if (clef === 'soprano') {
               GLYPHS.sopranoClef(sysG, pre.clefX, sy, ink);
+              pageGuard.addRect(pre.clefX, sy + 2.0, pre.clefX + 2.0, sy + 6.0, 'clef');
             } else if (clef === 'mezzo') {
               GLYPHS.mezzoClef(sysG, pre.clefX, sy, ink);
+              pageGuard.addRect(pre.clefX, sy + 1.0, pre.clefX + 2.0, sy + 5.0, 'clef');
             } else if (clef === 'baritone') {
               GLYPHS.baritoneClef(sysG, pre.clefX, sy, ink);
-              pageGuard.addRect(pre.clefX, sy + 0.8, pre.clefX + 2.0, sy + 4.8, 'clef');
+              pageGuard.addRect(pre.clefX, sy - 2.0, pre.clefX + 2.0, sy + 2.0, 'clef');
             } else if (clef === 'perc' || clef === 'perc1') {
               GLYPHS.percClef(sysG, pre.clefX, sy, ink);
               pageGuard.addRect(pre.clefX, sy + 0.9, pre.clefX + 1.5, sy + 3.1, 'clef');
@@ -1218,6 +1228,18 @@
               GLYPHS.trebleClef(sysG, pre.clefX, sy, ink, octShift);
               pageGuard.addRect(pre.clefX, sy - (octShift === 1 ? 2.5 : 1.6), pre.clefX + 2.05, sy + (octShift === -1 ? 6.4 : 5.4), 'clef');
             }
+          };
+          const drawInlineClef = (parent, clef, cx, sy, inkColor) => {
+            const cg = el('g', { transform: `translate(${f3(cx)},${f3(sy + 2.0)}) scale(0.72) translate(${f3(-cx)},${f3(-(sy + 2.0))})` }, parent);
+            if (clef === 'bass' || clef === 'bass8vb') GLYPHS.bassClef(cg, cx, sy, inkColor, clef === 'bass8vb');
+            else if (clef === 'tenor') GLYPHS.tenorClef(cg, cx, sy, inkColor);
+            else if (clef === 'alto') GLYPHS.altoClef(cg, cx, sy, inkColor);
+            else if (clef === 'soprano') GLYPHS.sopranoClef(cg, cx, sy, inkColor);
+            else if (clef === 'mezzo') GLYPHS.mezzoClef(cg, cx, sy, inkColor);
+            else if (clef === 'baritone') GLYPHS.baritoneClef(cg, cx, sy, inkColor);
+            else if (clef === 'perc' || clef === 'perc1') GLYPHS.percClef(cg, cx, sy, inkColor);
+            else GLYPHS.trebleClef(cg, cx, sy, inkColor, clef === 'treble8vb' ? -1 : (clef === 'treble8va' ? 1 : 0));
+            pageGuard.addRect(cx - 0.1, sy - 0.6, cx + 1.65, sy + 4.4, 'clef');
           };
 
           if (isOrch) {
@@ -1238,18 +1260,11 @@
           }
 
           if (showStd && keySig.acc > 0) {
-            const keyPosForClef = (cl, k) => cl === 'tenor'
-              ? (keySig.type > 0 ? sharpPosTenor[k] : flatPosTenor[k])
-              : cl === 'alto'
-              ? (keySig.type > 0 ? sharpPosAlto[k] : flatPosAlto[k])
-              : cl === 'bass'
-              ? (keySig.type > 0 ? sharpPosBass[k] : flatPosBass[k])
-              : (keySig.type > 0 ? sharpPosTreble[k] : flatPosTreble[k]);
             for (let k = 0; k < keySig.acc; k++) {
               const ax = pre.keyStartX + k * pre.accStep;
               for (let si = 0; si < numStaves; si++) {
                 if (staffClefs[si] === 'perc' || staffClefs[si] === 'perc1') continue;
-                const pk = keyPosForClef(staffClefs[si], k);
+                const pk = keyPosForClef(staffClefs[si], keySig.type, k);
                 const ay = yStaves[si] + (8 - pk) * 0.5;
                 GLYPHS.accidental(sysG, keySig.type, ax, ay, ink);
                 pageGuard.addRect(ax - 0.35, ay - 0.90, ax + 0.35, ay + 0.90, 'clef');
@@ -1277,9 +1292,11 @@
           /* PASS 5: Piecewise-Linear Skylines */
           const topSkyline = [];
           const botSkyline = [];
-          const pushSky = (arr, x0, x1, y) => {
-            if (Number.isFinite(x0) && Number.isFinite(x1) && Number.isFinite(y)) arr.push({ x0, x1, y });
-          };
+          const pushSky = overlays.skylines
+            ? (arr, x0, x1, y) => {
+                if (Number.isFinite(x0) && Number.isFinite(x1) && Number.isFinite(y)) arr.push({ x0, x1, y });
+              }
+            : () => {};
 
           // Hoisted outside sys.measures loop to keep JS loop nesting <= 3
           const renderSubBeamLevel = (grp, bl, dir, xOutFirst, y0, slope, bt, beamThick, beamGap2, ink, itemX, sysFillBatch, sysG) => {
@@ -1606,6 +1623,7 @@
                 }
               }
 
+              let nonSpacerCount = -1;
               for (const { col, ev } of evs) {
                 if (ev.isRest) {
                   if (showStd && !ev.isSpacer) {
@@ -1615,7 +1633,11 @@
                         stroke: staffColor, 'stroke-width': thinBarW, 'stroke-dasharray': '0.45,0.40'
                       }, sysG);
                     }
-                    const isWholeMeasureRest = ev.baseDur === 1 && evs.filter(x => !x.ev.isSpacer).length === 1 && !(m.hasPolyV1 && (layerKey === 'v1' || layerKey === 'v1b'));
+                    if (nonSpacerCount < 0) {
+                      nonSpacerCount = 0;
+                      for (let _i = 0; _i < evs.length; _i++) if (!evs[_i].ev.isSpacer) nonSpacerCount++;
+                    }
+                    const isWholeMeasureRest = ev.baseDur === 1 && nonSpacerCount === 1 && !(m.hasPolyV1 && (layerKey === 'v1' || layerKey === 'v1b'));
                     const restX = (ev.mmrCount >= 2 || ev.mrep || isWholeMeasureRest) ? ((mStartX + mEndX) * 0.5) : col.x;
                     if (ev.mrep === 2) {
                       const mg = el('g', { 'data-measure-repeat': '2' }, sysG);
@@ -1698,26 +1720,21 @@
                     }
                     if (ev.clefChange) {
                       const cx = mStartX + (ev.tsChange ? 1.85 : 0.45);
-                      const cg = el('g', { transform: `translate(${f3(cx)},${f3(sy + 2.0)}) scale(0.72) translate(${f3(-cx)},${f3(-(sy + 2.0))})` }, sysG);
-                      if (ev.clefChange === 'bass') GLYPHS.bassClef(cg, cx, sy, ink);
-                      else if (ev.clefChange === 'tenor') GLYPHS.tenorClef(cg, cx, sy, ink);
-                      else GLYPHS.trebleClef(cg, cx, sy, ink, false);
-                      pageGuard.addRect(cx - 0.1, sy - 0.6, cx + 1.65, sy + 4.4, 'clef');
+                      drawInlineClef(sysG, ev.clefChange, cx, sy, ink);
                     }
                     if (ev.keyChangeSig) {
                       const ks = ev.keyChangeSig;
                       const kx0 = mStartX + (ev.tsChange ? 1.85 : 0.45) + (ev.clefChange ? 1.95 : 0);
                       const activeC = ev.clefChange || staffClefs[staffIdx] || (staffIdx === 1 ? 'bass' : 'treble');
-                      const sharpPos = activeC === 'bass' ? [6, 3, 7, 4, 1, 5, 2] : activeC === 'alto' ? [7, 4, 8, 5, 2, 6, 3] : (activeC === 'tenor' ? [5, 2, 6, 3, 7, 4, 1] : [8, 5, 9, 6, 3, 7, 4]);
-                      const flatPos = activeC === 'bass' ? [2, 5, 1, 4, 0, 3, -1] : activeC === 'alto' ? [3, 6, 2, 5, 1, 4, 0] : (activeC === 'tenor' ? [1, 4, 0, 3, -1, 2, -2] : [4, 7, 3, 6, 2, 5, 1]);
-                      const posArr = ks.type > 0 ? sharpPos : flatPos;
-                      if (ks.acc === 0) {
-                        el('line', { x1: f3(kx0 + 0.4), y1: f3(sy + 0.5), x2: f3(kx0 + 0.4), y2: f3(sy + 3.5), stroke: ink, 'stroke-width': 0.12, 'stroke-dasharray': '0.35,0.3' }, sysG);
-                      } else {
-                        for (let ki = 0; ki < ks.acc; ki++) {
-                          GLYPHS.accidental(sysG, ks.type, kx0 + 0.35 + ki * 0.85, sy + (8 - posArr[ki]) * 0.5, ink);
+                      if (activeC !== 'perc' && activeC !== 'perc1') {
+                        if (ks.acc === 0) {
+                          el('line', { x1: f3(kx0 + 0.4), y1: f3(sy + 0.5), x2: f3(kx0 + 0.4), y2: f3(sy + 3.5), stroke: ink, 'stroke-width': 0.12, 'stroke-dasharray': '0.35,0.3' }, sysG);
+                        } else {
+                          for (let ki = 0; ki < ks.acc; ki++) {
+                            GLYPHS.accidental(sysG, ks.type, kx0 + 0.35 + ki * 0.85, sy + (8 - keyPosForClef(activeC, ks.type, ki)) * 0.5, ink);
+                          }
+                          pageGuard.addRect(kx0 - 0.1, sy - 0.3, kx0 + 0.45 + ks.acc * 0.85, sy + 4.3, 'clef');
                         }
-                        pageGuard.addRect(kx0 - 0.1, sy - 0.3, kx0 + 0.45 + ks.acc * 0.85, sy + 4.3, 'clef');
                       }
                     }
                     if (ev.exprText) {
@@ -1941,13 +1958,7 @@
                 if (showStd && ev.clefChange && ev.clefChangeOffset !== undefined) {
                   const baseColX = evX - (ev.voiceDx || 0);
                   const cx = baseColX + ev.clefChangeOffset;
-                  const cg = el('g', { transform: `translate(${f3(cx)},${f3(sy + 2.0)}) scale(0.72) translate(${f3(-cx)},${f3(-(sy + 2.0))})` }, sysG);
-                  if (ev.clefChange === 'bass') GLYPHS.bassClef(cg, cx, sy, ink);
-                  else if (ev.clefChange === 'tenor') GLYPHS.tenorClef(cg, cx, sy, ink);
-                  else if (ev.clefChange === 'alto') GLYPHS.altoClef(cg, cx, sy, ink);
-                  else if (ev.clefChange === 'perc' || ev.clefChange === 'perc1') GLYPHS.percClef(cg, cx, sy, ink);
-                  else GLYPHS.trebleClef(cg, cx, sy, ink, false);
-                  pageGuard.addRect(cx - 0.1, sy - 0.6, cx + 1.65, sy + 4.4, 'clef');
+                  drawInlineClef(sysG, ev.clefChange, cx, sy, ink);
                 }
                 if (showStd && ev.tsChange && ev.tsChangeOffset !== undefined) {
                   const baseColX = evX - (ev.voiceDx || 0);
@@ -1978,18 +1989,17 @@
                   const kx0 = baseColX + ev.keyChangeOffset;
                   const ks = ev.keyChangeSig;
                   const activeC = ev.clefChange || staffClefs[staffIdx] || (staffIdx === 1 ? 'bass' : 'treble');
-                  const sharpPos = activeC === 'bass' ? [6, 3, 7, 4, 1, 5, 2] : activeC === 'alto' ? [7, 4, 8, 5, 2, 6, 3] : (activeC === 'tenor' ? [5, 2, 6, 3, 7, 4, 1] : [8, 5, 9, 6, 3, 7, 4]);
-                  const flatPos = activeC === 'bass' ? [2, 5, 1, 4, 0, 3, -1] : activeC === 'alto' ? [3, 6, 2, 5, 1, 4, 0] : (activeC === 'tenor' ? [1, 4, 0, 3, -1, 2, -2] : [4, 7, 3, 6, 2, 5, 1]);
-                  const posArr = ks.type > 0 ? sharpPos : flatPos;
-                  if (ks.acc === 0) {
-                    el('line', { x1: f3(kx0 + 0.4), y1: f3(sy + 0.5), x2: f3(kx0 + 0.4), y2: f3(sy + 3.5), stroke: ink, 'stroke-width': 0.12, 'stroke-dasharray': '0.35,0.3' }, sysG);
-                  } else {
-                    for (let ki = 0; ki < ks.acc; ki++) {
-                      const kpx = kx0 + 0.35 + ki * 0.85;
-                      const kpy = sy + (8 - posArr[ki]) * 0.5;
-                      GLYPHS.accidental(sysG, ks.type, kpx, kpy, ink);
+                  if (activeC !== 'perc' && activeC !== 'perc1') {
+                    if (ks.acc === 0) {
+                      el('line', { x1: f3(kx0 + 0.4), y1: f3(sy + 0.5), x2: f3(kx0 + 0.4), y2: f3(sy + 3.5), stroke: ink, 'stroke-width': 0.12, 'stroke-dasharray': '0.35,0.3' }, sysG);
+                    } else {
+                      for (let ki = 0; ki < ks.acc; ki++) {
+                        const kpx = kx0 + 0.35 + ki * 0.85;
+                        const kpy = sy + (8 - keyPosForClef(activeC, ks.type, ki)) * 0.5;
+                        GLYPHS.accidental(sysG, ks.type, kpx, kpy, ink);
+                      }
+                      pageGuard.addRect(kx0 - 0.1, sy - 0.3, kx0 + 0.45 + ks.acc * 0.85, sy + 4.3, 'clef');
                     }
-                    pageGuard.addRect(kx0 - 0.1, sy - 0.3, kx0 + 0.45 + ks.acc * 0.85, sy + 4.3, 'clef');
                   }
                 }
                 if (showStd && ev.dashBarBefore) {
@@ -2638,7 +2648,7 @@
           GLYPHS.taperedSlur(pageSlurLayers[pIdx], p0, p1, p2, p3, dir, ink, boost);
           if (pageGuards[pIdx]) pageGuards[pIdx].addSlurRibbon(p0, p1, p2, p3, dir, boost);
         };
-        for (const stream of [score.v1, score.v1b, score.v2].filter(Boolean)) {
+        for (const stream of [score.v1, score.v1b, score.v2, score.v2b, score.v3, score.v4].filter(Boolean)) {
           const flatEvs = stream.measures.flat().filter(e => !e.isRest);
           for (let i = 0; i < flatEvs.length - 1; i++) {
             const evA = flatEvs[i], evB = flatEvs[i + 1];

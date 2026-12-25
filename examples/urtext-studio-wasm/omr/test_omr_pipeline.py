@@ -252,6 +252,80 @@ def main() -> int:
         failed += 1
         print(f"  [FAIL] deep_stem_beam_dot_wave_checks: up={(_has_u,_dir_u)} dn={(_has_d,_dir_d)} beam_up={_b_up} beam_dn={_b_dn} dot={_dot_ok} hollow_rej={_hollow_rej} wave={_wave_ok}")
 
+    # 10. Full 15-major + 15-minor key signature alterations
+    _ks_ok = (
+        len(_op._KEY_SIG_ALTERATIONS) == 30
+        and _op.apply_key_signature("E4", "B") == "E4"
+        and _op.apply_key_signature("A4", "B") == "A#4"
+        and _op.apply_key_signature("A4", "G#m") == "A#4"
+        and _op.apply_key_signature("E4", "F#") == "E#4"
+        and _op.apply_key_signature("B4", "C#") == "B#4"
+        and _op.apply_key_signature("D4", "Ab") == "Db4"
+        and _op.apply_key_signature("G4", "Bbm") == "Gb4"
+        and _op.apply_key_signature("C4", "Ebm") == "Cb4"
+        and _op.apply_key_signature("F4", "Cb") == "Fb4"
+        and _op.apply_key_signature("F4", "Abm") == "Fb4"
+        and _op.apply_key_signature("D4", "C#m") == "D#4"
+    )
+    if _ks_ok:
+        passed += 1
+        print(f"  [PASS] track_b_full_key_sig_alterations: count={len(_op._KEY_SIG_ALTERATIONS)}")
+    else:
+        failed += 1
+        print(f"  [FAIL] track_b_full_key_sig_alterations: count={len(_op._KEY_SIG_ALTERATIONS)}")
+
+    # 11. Pixel-connectivity beam counting (3 connected beams vs. unconnected floating beam)
+    _bm_img = _np.zeros((100, 120), dtype=_np.uint8)
+    _bm_img[18:22, 46:90] = 255  # beam 1
+    _bm_img[26:30, 46:90] = 255  # beam 2
+    _bm_img[34:38, 46:90] = 255  # beam 3
+    _bm_img[18:62, 56:58] = 255  # stem at x=56..57 touching all 3 beams
+    _bm_img[18:22, 96:118] = 255  # unconnected floating beam to the right
+    _bm_st = _op.StaffInfo(index=0, y_lines=[40, 50, 60, 70, 80], staff_space=10.0, x_start=0, x_end=119, barlines_x=[])
+    _bboxes, _bmask = _op._detect_beam_boxes(_bm_img, _bm_st)
+    _hs, _sd, _sx, _sy0, _sy1 = _op._scan_stem(_bm_img, 50.0, 60.0, 10.0, return_geom=True)
+    _nb_conn = _op._count_intersecting_beams(
+        _bboxes, 50.0, 60.0, 10.0, stem_dir=_sd, stem_x=_sx, stem_y0=_sy0, stem_y1=_sy1, beams_mask=_bmask
+    )
+    _nb_miss = _op._count_intersecting_beams(
+        _bboxes, 94.0, 60.0, 10.0, stem_dir="up", stem_x=94, stem_y0=20, stem_y1=60, beams_mask=_bmask
+    )
+    if _hs and _sd == "up" and _nb_conn == 3 and _nb_miss == 0:
+        passed += 1
+        print(f"  [PASS] track_b_beam_pixel_connectivity_3_beams: stem={(_hs,_sd,_sx)} connected={_nb_conn} unconnected={_nb_miss}")
+    else:
+        failed += 1
+        print(f"  [FAIL] track_b_beam_pixel_connectivity_3_beams: stem={(_hs,_sd,_sx)} connected={_nb_conn} unconnected={_nb_miss}")
+
+    # 12. ocr_header_metadata float conf strings + right-aligned composer not promoted to title
+    if _op.pytesseract is not None:
+        _orig_i2d = getattr(_op.pytesseract, "image_to_data", None)
+        try:
+            def _fake_i2d(img, config="", output_type=None):
+                return {
+                    "text": ["J.", "S.", "Bach"],
+                    "conf": ["91.5", "88.2", "95.9"],
+                    "block_num": [1, 1, 1],
+                    "par_num": [1, 1, 1],
+                    "line_num": [1, 1, 1],
+                    "left": [800, 825, 850],
+                    "top": [20, 20, 20],
+                    "width": [20, 20, 60],
+                    "height": [24, 24, 24],
+                }
+            _op.pytesseract.image_to_data = _fake_i2d
+            _hdr_img = _np.full((300, 1000), 255, dtype=_np.uint8)
+            _hdr_st = _op.StaffInfo(index=0, y_lines=[140, 150, 160, 170, 180], staff_space=10.0, x_start=50, x_end=950, barlines_x=[])
+            _hdr = _op.ocr_header_metadata(_hdr_img, [_hdr_st])
+            if _hdr["composer"] == "J. S. Bach" and _hdr["title"] == "Scanned Score (OMR Draft)":
+                passed += 1
+                print(f"  [PASS] track_b_header_float_conf_no_composer_promotion: hdr={_hdr}")
+            else:
+                failed += 1
+                print(f"  [FAIL] track_b_header_float_conf_no_composer_promotion: hdr={_hdr}")
+        finally:
+            _op.pytesseract.image_to_data = _orig_i2d
+
     print(f"=== OMR v8 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 
