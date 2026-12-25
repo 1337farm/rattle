@@ -108,12 +108,21 @@ export function createLinearArenaPacker(memory, rawArenaBase) {
       }
       const len = bytes;
       const ptr = alignUp(persistentCursor, align);
-      persistentCursor = ptr + len;
-      canaryBase = align16(persistentCursor);
-      transientBase = align16(canaryBase + ARENA_CANARY_BYTES);
-      transientCursor = transientBase;
-      if (transientHighWater < transientBase) {
-        transientHighWater = transientBase;
+      const nextP = ptr + len;
+      if (!Number.isSafeInteger(nextP)) {
+        throw new RangeError(`Persistent allocation overflow at ptr=${ptr}, bytes=${len}`);
+      }
+      const nextCanary = align16(nextP);
+      const nextTransient = align16(nextCanary + ARENA_CANARY_BYTES);
+      if (!Number.isSafeInteger(nextTransient)) {
+        throw new RangeError(`Persistent arena canary/transient overflow at bytes=${len}`);
+      }
+      persistentCursor = nextP;
+      canaryBase = nextCanary;
+      transientBase = nextTransient;
+      transientCursor = nextTransient;
+      if (transientHighWater < nextTransient) {
+        transientHighWater = nextTransient;
       }
       canaryArmed = false;
       persistentAllocs += 1;
@@ -164,9 +173,13 @@ export function createLinearArenaPacker(memory, rawArenaBase) {
           }
           const len = bytes;
           const ptr = alignUp(transientCursor, align);
-          transientCursor = ptr + len;
-          if (transientHighWater < transientCursor) {
-            transientHighWater = transientCursor;
+          const nextT = ptr + len;
+          if (!Number.isSafeInteger(nextT)) {
+            throw new RangeError(`Transient allocation overflow at ptr=${ptr}, bytes=${len}`);
+          }
+          transientCursor = nextT;
+          if (transientHighWater < nextT) {
+            transientHighWater = nextT;
           }
           return ptr;
         },

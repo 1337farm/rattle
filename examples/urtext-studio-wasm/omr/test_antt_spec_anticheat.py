@@ -578,5 +578,16 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
         self.assertIn("if !new_score.is_finite()", wfst_rs)
         self.assertIn("inner_core.saturating_mul(2)", wfst_rs)
 
+    def test_16_wave12_arena_atomic_and_utf8_clamp_specs(self) -> None:
+        """Verify Section 13 linear omega arena gap & UTF-8 clamp proofs and runtime guards."""
+        omr_mem = (REPO_ROOT / "examples/specs/src/OmrMemory.antt").read_text(encoding="utf-8")
+        for sym in ("arena_persistent_canary_gap", "omr_utf8_read_clamped_safe"):
+            self.assertIn(f"pub {sym} :", omr_mem)
+        ap = (REPO_ROOT / "plugins/wasm-backend/runtime/arena_packer.mjs").read_text(encoding="utf-8")
+        self.assertIn("if (!Number.isSafeInteger(nextP))", ap)
+        self.assertIn("if (!Number.isSafeInteger(nextT))", ap)
+        worker = (APP_ROOT / "omr/omr_worker_rsab.mjs").read_text(encoding="utf-8")
+        self.assertIn("Number.isSafeInteger(lenBytes)", worker)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

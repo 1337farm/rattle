@@ -76,7 +76,8 @@ export function createOmrSabViews(memoryOrSab) {
         return heapEpoch;
       },
       readUtf8(lenBytes) {
-        const n = Math.max(0, Math.min(lenBytes | 0, OMR_UTF8_MAX_BYTES));
+        const raw = Number.isSafeInteger(lenBytes) && lenBytes > 0 ? lenBytes : 0;
+        const n = Math.min(raw, OMR_UTF8_MAX_BYTES);
         localUtf8.set(views.utf8Scratch.subarray(0, n));
         return decoder.decode(localUtf8.subarray(0, n));
       },

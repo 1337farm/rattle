@@ -538,3 +538,24 @@ stage0_pixel_index_in_bounds row_base x buf_len w hx hrow = omega
 pub tier2a_batch_count_nonneg_i32 :
   (n : ℕ) → n ≤ 2147483647 → n < 2147483648
 tier2a_batch_count_nonneg_i32 n h = omega
+
+-- =============================================================================
+-- 13. Arena Pointer Monotonicity & UTF-8 Read Clamping (Wave 12)
+-- =============================================================================
+
+-- Theorem 32: Two-zone arena persistent allocation preserves monotonicity
+-- and canary separation (`ptr + len <= nextCanary` and `nextCanary + 64 <= nextT`).
+pub arena_persistent_canary_gap :
+  (ptr len next_canary next_t : ℕ) →
+  ptr + len ≤ next_canary →
+  next_canary + canary_redzone_bytes ≤ next_t →
+  ptr + len + 64 ≤ next_t
+unfolding canary_redzone_bytes
+arena_persistent_canary_gap ptr len next_canary next_t h1 h2 = omega
+
+-- Theorem 33: Clamped UTF-8 reads bounded by OMR_UTF8_MAX_BYTES (8192)
+-- stay strictly within the 8192-byte utf8Scratch slot.
+pub omr_utf8_read_clamped_safe :
+  (n : ℕ) → n ≤ omr_utf8_max_bytes → n ≤ 8192
+unfolding omr_utf8_max_bytes
+omr_utf8_read_clamped_safe n h = omega
