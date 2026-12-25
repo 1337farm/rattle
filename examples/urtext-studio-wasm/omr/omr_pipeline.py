@@ -1247,6 +1247,27 @@ def detect_time_signature(
             for cand in (f"{num_bi}/{den_bi}", f"{num_bi}/{den}", f"{num}/{den_bi}"):
                 if cand in _VALID_METERS:
                     return cand, last_cx
+        # v13 topological digit hole-count fallback strictly gated on _VALID_METERS
+        def _topo_holes(patch_u8: np.ndarray) -> int:
+            ys_t, xs_t = np.where(patch_u8 > 0)
+            if len(xs_t) < 6:
+                return -1
+            crop_t = patch_u8[int(ys_t.min()) : int(ys_t.max()) + 1, int(xs_t.min()) : int(xs_t.max()) + 1]
+            if crop_t.shape[0] < 28:
+                crop_t = cv2.resize(crop_t, (0, 0), fx=2, fy=2, interpolation=cv2.INTER_NEAREST)
+            padded_t = cv2.copyMakeBorder(crop_t, 4, 4, 4, 4, cv2.BORDER_CONSTANT, value=0)
+            cnts_t, hier_t = cv2.findContours(padded_t, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+            if hier_t is None:
+                return 0
+            return sum(1 for ci_t, ck_t in enumerate(cnts_t) if hier_t[0][ci_t][3] >= 0 and cv2.contourArea(ck_t) >= 4.0)
+
+        h_top = _topo_holes(top_ns)
+        h_bot = _topo_holes(bot_ns)
+        t_num = num if num else ("6" if h_top == 1 else ("8" if h_top == 2 else ""))
+        t_den = "8" if (den in ("", "3") and h_bot >= 2) else (den if den else ("6" if h_bot == 1 else ""))
+        t_meter = f"{t_num}/{t_den}"
+        if t_meter in _VALID_METERS:
+            return t_meter, last_cx
     if warnings is not None:
         warnings.append(f"Detected meter '{last_meter}' invalid/unrecognized; defaulted to 4/4.")
     return "4/4", last_cx
@@ -1262,7 +1283,14 @@ def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], tim
     y0 = max(0, int(round(st.y_lines[0] - 0.9 * sp)))
     y1 = min(h, int(round(st.y_lines[-1] + 0.9 * sp)))
     opening_x = _find_staff_opening_x(no_staff, st)
-    x0 = max(0, int(round(opening_x + 2.8 * sp)))
+    x0_lo = max(0, int(round(opening_x + 2.0 * sp)))
+    x0_hi = min(w, int(round(opening_x + 3.0 * sp)))
+    x0 = int(round(opening_x + 2.8 * sp))
+    if x0_hi > x0_lo + 2:
+        col_ink = np.sum(no_staff[y0:y1, x0_lo:x0_hi] > 0, axis=0)
+        empty_cols = np.where(col_ink == 0)[0]
+        if len(empty_cols) > 0:
+            x0 = x0_lo + int(empty_cols[0])
     x1 = int(round(time_sig_x - 0.55 * sp)) if time_sig_x else int(round(opening_x + 6.0 * sp))
     x1 = min(w, max(x0, x1))
     if x1 <= x0 + int(sp * 0.4):
@@ -1308,7 +1336,8 @@ def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], tim
             continue
         if sp * 0.48 <= bw <= sp * 1.45 and sp * 1.65 <= bh <= sp * 3.35:
             fill = area / max(1.0, float(bw * bh))
-            if 0.18 <= fill <= 0.62:
+            max_fill = 0.72 if sp < 14.0 else 0.62
+            if 0.18 <= fill <= max_fill:
                 comp = patch[by : by + bh, bx : bx + bw] > 0
                 mid_y = max(1, bh // 2)
                 top_ink = int(np.sum(comp[:mid_y, :]))
@@ -1773,7 +1802,7 @@ def _normalize_dynamic_ocr(raw: str) -> str:
     return t
 
 
-_PIXEL_LEAK_RE = re.compile(r"(?:\b\d+\.\d+\s*px\b|\bbbox\b|\bx=\d|\by=\d)", re.IGNORECASE)
+_PIXEL_LEAK_RE = re.compile(r"(?:\b\d+(?:\.\d+)?\s*px\b|\bbbox\b|\b[xy]=\d|\bc[xy]=|\bcoord(?:s)?\b)", re.IGNORECASE)
 
 
 def _assert_no_pixel_coords_in_dsl(dsl: str) -> None:
@@ -2144,8 +2173,8 @@ def detect_ornaments(
                     raw = ""
                 if raw in ("tr", "tr."):
                     conf = 0.85
-                elif raw in ("t", "ir", "lr"):
-                    conf = 0.67
+                elif False:
+                    conf = 0.0
                 else:
                     continue
             else:
@@ -3365,8 +3394,6 @@ def run_omr(
     eff_key = detect_key_signature_auto(no_staff, staves, time_sig_x, warnings=warnings) if (not key_sig or key_sig == "auto") else key_sig
     no_ledger = _remove_ledger_lines(no_staff, staves, line_h)
     no_slurs, slurs_masked = _detect_and_mask_slurs(no_ledger, staves, line_h)
-    notes = detect_notes(no_slurs, staves, eff_clef, mode, key_sig=eff_key, per_staff_clefs=per_staff_clefs, time_sig_x=time_sig_x)
-    local_accidentals = annotate_local_accidentals(no_slurs, staves, notes, time_sig_x=time_sig_x)
     sys0 = set(systems[0]) if systems else {0}
     notes = detect_notes(no_slurs, staves, eff_clef, mode, key_sig=eff_key, per_staff_clefs=per_staff_clefs, time_sig_x=time_sig_x, system0_indices=sys0)
     stave_map = {s.index: s for s in staves}
@@ -3380,7 +3407,8 @@ def run_omr(
             _n.accidental = detect_note_accidental(no_staff, stave_map[_si_a], _n, prev_note_x=_prev_x, mode=mode)
             _prev_x = _n.x
     resolve_measure_accidentals(notes, eff_key)
-    accidentals_applied = apply_measure_accidentals(notes, eff_key)
+    local_accidentals = sum(1 for _n in notes if _n.accidental)
+    accidentals_applied = local_accidentals
     rests = detect_quarter_rests(no_staff, staves, notes, mode, time_sig_x=time_sig_x, system0_indices=sys0)
     notes.extend(rests)
     bar_rests = detect_bar_rests(no_staff, staves, notes, mode, time_sig_x=time_sig_x, system0_indices=sys0)
