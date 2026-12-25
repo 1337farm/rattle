@@ -184,6 +184,50 @@ def preprocess(gray: np.ndarray, mode: str) -> Tuple[np.ndarray, np.ndarray, flo
     return gray_rot, bin_inv, skew
 
 
+@dataclass
+class DetectedSlur:
+    staff_index: int
+    start_measure: int
+    start_note: int
+    end_measure: int
+    end_note: int
+    side: str
+    nesting_depth: int
+    confidence: float
+
+
+@dataclass
+class DetectedArticulation:
+    staff_index: int
+    measure_index: int
+    note_index: int
+    kind: str
+    side: str
+    confidence: float
+
+
+@dataclass
+class DetectedHairpin:
+    staff_index: int
+    start_measure: int
+    start_note: int
+    end_measure: int
+    end_note: int
+    kind: str
+    confidence: float
+
+
+@dataclass
+class DetectedOrnament:
+    staff_index: int
+    measure_index: int
+    note_index: int
+    kind: str
+    end_measure: Optional[int] = None
+    end_note: Optional[int] = None
+    confidence: float = 0.0
+
+
 def estimate_staff_line_thickness(bin_inv: np.ndarray) -> int:
     """Estimate dominant vertical ink run-length corresponding to staff-line thickness."""
     h, w = bin_inv.shape
@@ -1688,6 +1732,461 @@ def detect_ties(
     return ties
 
 
+
+def _normalize_dynamic_ocr(raw: str) -> str:
+    """Normalize OCR-confused italic/serif dynamic & expression tokens."""
+    t = re.sub(r"\s+", "", (raw or "").strip().lower())
+    if re.fullmatch(r"[pρ]{3,}", t):
+        return "ppp"
+    if re.fullmatch(r"[pρ]{2}", t):
+        return "pp"
+    if re.fullmatch(r"[pρ]", t):
+        return "p"
+    if re.fullmatch(r"[mηrn][pρ]", t):
+        return "mp"
+    if re.fullmatch(r"[mηrn][fƒ∫t]", t):
+        return "mf"
+    if re.fullmatch(r"[fƒ∫]{3,}", t):
+        return "fff"
+    if re.fullmatch(r"[fƒ∫]{2}", t):
+        return "ff"
+    if re.fullmatch(r"[fƒ∫]", t):
+        return "f"
+    if re.fullmatch(r"(?:sfz|sƒz|5fz|sf2|sf)", t):
+        return "sfz"
+    if re.fullmatch(r"(?:fp|ƒp|fρ)", t):
+        return "fp"
+    if re.fullmatch(r"(?:rfz|rƒz)", t):
+        return "rfz"
+    if re.fullmatch(r"cresc(?:\.|endo)?", t):
+        return "@cresc"
+    if re.fullmatch(r"(?:dim|decresc)(?:\.|endo)?", t):
+        return "@dim"
+    if re.fullmatch(r"rit(?:\.|ard\.?)?", t):
+        return "@rit"
+    if re.fullmatch(r"rall(?:\.|ent\.?)?", t):
+        return "@rall"
+    if re.fullmatch(r"accel(?:\.|er\.?)?", t):
+        return "@accel"
+    if re.fullmatch(r"espress(?:\.|ivo)?", t):
+        return "@espress"
+    return t
+
+
+_PIXEL_LEAK_RE = re.compile(r"(?:\b\d+\.\d+\s*px\b|\bbbox\b|\bx=\d|\by=\d)", re.IGNORECASE)
+
+
+def _assert_no_pixel_coords_in_dsl(dsl: str) -> None:
+    """Enforce relational-anchor invariant: zero pixel coordinates in emitted DSL."""
+    m = _PIXEL_LEAK_RE.search(dsl or "")
+    if m:
+        raise ValueError(f"Pixel/coordinate leak detected in emitted DSL: {m.group(0)!r}")
+
+
+def _staff_note_index_map(notes: List[DetectedNote]) -> dict[int, List[Tuple[int, int, DetectedNote]]]:
+    """Return sorted (measure_index, note_idx_in_measure, note) per staff for non-rest notes."""
+    by_staff: dict[int, List[DetectedNote]] = {}
+    for n in notes:
+        if n.pitch != "r":
+            by_staff.setdefault(n.staff_index, []).append(n)
+    out: dict[int, List[Tuple[int, int, DetectedNote]]] = {}
+    for si, s_notes in by_staff.items():
+        s_notes.sort(key=lambda item: (item.measure_index, item.x, item.y))
+        m_counts: dict[int, int] = {}
+        mapped: List[Tuple[int, int, DetectedNote]] = []
+        for n in s_notes:
+            ni = m_counts.get(n.measure_index, 0)
+            m_counts[n.measure_index] = ni + 1
+            mapped.append((n.measure_index, ni, n))
+        out[si] = mapped
+    return out
+
+
+def detect_slurs(
+    no_staff: np.ndarray,
+    staves: List[StaffInfo],
+    notes: List[DetectedNote],
+    mode: str = "engraved",
+    existing_ties: Optional[List[dict]] = None,
+) -> List[DetectedSlur]:
+    """
+    Detect multi-pitch curved phrase slurs using quadratic contour fitting.
+    Excludes same-pitch adjacent pairs already matched by detect_ties.
+    Returns relational anchor records only (zero pixel coordinates).
+    """
+    h, w = no_staff.shape
+    note_map = _staff_note_index_map(notes)
+    tie_keys = set()
+    for t in (existing_ties or []):
+        tie_keys.add((t.get("staff_index"), t.get("measure_index"), t.get("target_measure_index"), t.get("pitch")))
+    slurs: List[DetectedSlur] = []
+    min_span_mul = 2.2 if mode == "engraved" else 2.0
+    max_resid_mul = 0.22 if mode == "engraved" else (0.32 if mode == "camera" else 0.42)
+    footer_y = (staves[-1].y_lines[-1] + 5.2 * staves[-1].staff_space) if staves else h
+
+    for st in staves:
+        indexed = note_map.get(st.index, [])
+        if len(indexed) < 2:
+            continue
+        sp = st.staff_space
+        y0 = max(0, int(round(st.y_lines[0] - 4.2 * sp)))
+        y1 = min(int(footer_y), int(round(st.y_lines[-1] + 4.2 * sp)))
+        x0 = max(0, st.x_start)
+        x1 = min(w, st.x_end + 1)
+        if y1 <= y0 + 4 or x1 <= x0 + 8:
+            continue
+        roi = no_staff[y0:y1, x0:x1].copy()
+        # Mask noteheads and vertical barlines so phrase arcs isolate cleanly
+        for _, _, n in indexed:
+            cv2.circle(roi, (int(round(n.x - x0)), int(round(n.y - y0))), max(3, int(round(0.55 * sp))), 0, -1)
+        for bx in st.barlines_x:
+            bxl = int(round(bx - x0 - 0.25 * sp))
+            bxr = int(round(bx - x0 + 0.25 * sp)) + 1
+            if bxr > 0 and bxl < roi.shape[1]:
+                roi[:, max(0, bxl) : min(roi.shape[1], bxr)] = 0
+
+        cnts, _ = cv2.findContours(roi, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        raw_slurs: List[DetectedSlur] = []
+        for c in cnts:
+            bx, by, bw, bh = cv2.boundingRect(c)
+            if bw < min_span_mul * sp or bw > 0.85 * (st.x_end - st.x_start):
+                continue
+            if bw / max(1.0, float(bh)) < 2.4:
+                continue
+            area = cv2.contourArea(c)
+            if area / max(1.0, float(bw * bh)) > 0.28:
+                continue
+            pts = c.reshape(-1, 2)
+            # Compute column-wise midline samples
+            xs_u = np.unique(pts[:, 0])
+            if len(xs_u) < 7:
+                continue
+            sample_idx = np.linspace(0, len(xs_u) - 1, min(15, len(xs_u))).astype(int)
+            sx = xs_u[sample_idx].astype(np.float64)
+            sy = np.array([float(np.mean(pts[pts[:, 0] == xv, 1])) for xv in sx], dtype=np.float64)
+            coeffs = np.polyfit(sx, sy, 2)
+            pred = np.polyval(coeffs, sx)
+            resid = float(np.mean(np.abs(sy - pred)))
+            if resid > max_resid_mul * sp:
+                continue
+            y_mid = float(np.polyval(coeffs, 0.5 * (sx[0] + sx[-1])))
+            sag = abs(y_mid - 0.5 * (float(np.polyval(coeffs, sx[0])) + float(np.polyval(coeffs, sx[-1]))))
+            if not (0.35 * sp <= sag <= 2.2 * sp):
+                continue
+            side = "above" if coeffs[0] > 0 else "below"
+            ax0 = float(x0 + bx)
+            ax1 = float(x0 + bx + bw)
+            s_cand = min(indexed, key=lambda it: abs(it[2].x - ax0))
+            e_cand = min(indexed, key=lambda it: abs(it[2].x - ax1))
+            if abs(s_cand[2].x - ax0) > 1.35 * sp or abs(e_cand[2].x - ax1) > 1.35 * sp:
+                continue
+            if (e_cand[0], e_cand[1]) <= (s_cand[0], s_cand[1]):
+                continue
+            # Exclude same-pitch adjacent tie pairs
+            if (st.index, s_cand[0], e_cand[0], s_cand[2].pitch) in tie_keys:
+                continue
+            if s_cand[2].pitch == e_cand[2].pitch and e_cand[0] == s_cand[0] and e_cand[1] == s_cand[1] + 1 and sag < 0.90 * sp:
+                continue
+            conf = max(0.55, min(0.96, 1.0 - resid / max(1e-3, sp)))
+            raw_slurs.append(DetectedSlur(
+                staff_index=st.index,
+                start_measure=s_cand[0],
+                start_note=s_cand[1],
+                end_measure=e_cand[0],
+                end_note=e_cand[1],
+                side=side,
+                nesting_depth=0,
+                confidence=round(conf, 2),
+            ))
+        # Assign nesting depth
+        for i_s, cur in enumerate(raw_slurs):
+            depth = 0
+            for j_s, oth in enumerate(raw_slurs):
+                if i_s == j_s:
+                    continue
+                if (oth.start_measure, oth.start_note) <= (cur.start_measure, cur.start_note) and (oth.end_measure, oth.end_note) >= (cur.end_measure, cur.end_note):
+                    if (oth.start_measure, oth.start_note) != (cur.start_measure, cur.start_note) or (oth.end_measure, oth.end_note) != (cur.end_measure, cur.end_note):
+                        depth += 1
+            cur.nesting_depth = depth
+        slurs.extend(raw_slurs)
+    return slurs
+
+
+def detect_articulations(
+    no_staff: np.ndarray,
+    staves: List[StaffInfo],
+    notes: List[DetectedNote],
+    mode: str = "engraved",
+) -> List[DetectedArticulation]:
+    """Detect staccato, tenuto, accent (>), marcato (^), and fermata marks anchored to notes."""
+    h, w = no_staff.shape
+    note_map = _staff_note_index_map(notes)
+    max_per_note = 1 if mode == "handwritten" else 2
+    footer_y = (staves[-1].y_lines[-1] + 5.2 * staves[-1].staff_space) if staves else h
+    arts: List[DetectedArticulation] = []
+
+    for st in staves:
+        sp = st.staff_space
+        for mi, ni, n in note_map.get(st.index, []):
+            cx, cy = n.x, n.y
+            found: List[DetectedArticulation] = []
+            bands = [
+                ("above", max(0, int(round(min(st.y_lines[0] - 3.2 * sp, cy - 3.4 * sp)))), max(0, int(round(min(st.y_lines[0] - 0.2 * sp, cy - 0.75 * sp))))),
+                ("below", min(int(footer_y), int(round(max(st.y_lines[-1] + 0.2 * sp, cy + 0.75 * sp)))), min(int(footer_y), int(round(max(st.y_lines[-1] + 3.2 * sp, cy + 3.4 * sp))))),
+            ]
+            x0 = max(0, int(round(cx - 1.25 * sp)))
+            x1 = min(w, int(round(cx + 1.25 * sp)))
+            for side, y0, y1 in bands:
+                if y1 <= y0 + 2 or x1 <= x0 + 2:
+                    continue
+                patch = no_staff[y0:y1, x0:x1]
+                num, _, stats, cents = cv2.connectedComponentsWithStats(patch, connectivity=8)
+                for lbl in range(1, num):
+                    bx = int(stats[lbl, cv2.CC_STAT_LEFT])
+                    by = int(stats[lbl, cv2.CC_STAT_TOP])
+                    bw = int(stats[lbl, cv2.CC_STAT_WIDTH])
+                    bh = int(stats[lbl, cv2.CC_STAT_HEIGHT])
+                    area = int(stats[lbl, cv2.CC_STAT_AREA])
+                    if area < 4:
+                        continue
+                    fill = area / max(1.0, float(bw * bh))
+                    aspect = bw / max(1.0, float(bh))
+                    ccx = x0 + float(cents[lbl][0])
+                    if abs(ccx - cx) > 0.65 * sp:
+                        continue
+                    comp = patch[by : by + bh, bx : bx + bw] > 0
+                    mid_x = max(1, bw // 2)
+                    mid_y = max(1, bh // 2)
+                    left_ink = int(np.sum(comp[:, :mid_x]))
+                    right_ink = int(np.sum(comp[:, mid_x:]))
+                    top_ink = int(np.sum(comp[:mid_y, :]))
+                    bot_ink = int(np.sum(comp[mid_y:, :]))
+                    kind: Optional[str] = None
+                    conf = 0.0
+                    # Staccato dot
+                    if 0.16 * sp <= bw <= 0.50 * sp and 0.16 * sp <= bh <= 0.50 * sp and 0.60 <= aspect <= 1.65 and fill >= 0.48 and abs(ccx - cx) <= 0.45 * sp:
+                        kind, conf = "stac", 0.86
+                    # Tenuto bar
+                    elif 0.68 * sp <= bw <= 1.45 * sp and 0.08 * sp <= bh <= 0.36 * sp and aspect >= 3.0 and fill >= 0.62:
+                        kind, conf = "ten", 0.84
+                    # Accent (>)
+                    elif 0.72 * sp <= bw <= 1.65 * sp and 0.40 * sp <= bh <= 1.05 * sp and 1.15 <= aspect <= 2.65 and 0.16 <= fill <= 0.55 and left_ink >= right_ink * 1.2:
+                        kind, conf = "acc", 0.82
+                    # Marcato (^)
+                    elif 0.48 * sp <= bw <= 1.18 * sp and 0.55 * sp <= bh <= 1.32 * sp and 0.58 <= aspect <= 1.38 and 0.16 <= fill <= 0.55 and bot_ink >= top_ink * 1.3:
+                        kind, conf = "marc", 0.82
+                    # Fermata (arch + tucked dot inside bbox)
+                    elif side == "above" and 1.10 * sp <= bw <= 2.45 * sp and 0.55 * sp <= bh <= 1.40 * sp and 1.40 <= aspect <= 2.75:
+                        sub_num, _, _, _ = cv2.connectedComponentsWithStats(comp.astype(np.uint8) * 255, connectivity=8)
+                        if sub_num - 1 >= 2 and top_ink >= bot_ink:
+                            kind, conf = "ferm", 0.80
+                    if kind and len(found) < max_per_note and all(a.kind != kind for a in found):
+                        found.append(DetectedArticulation(
+                            staff_index=st.index,
+                            measure_index=mi,
+                            note_index=ni,
+                            kind=kind,
+                            side=side,
+                            confidence=conf,
+                        ))
+            arts.extend(found)
+    return arts
+
+
+def detect_hairpins(
+    no_staff: np.ndarray,
+    staves: List[StaffInfo],
+    notes: List[DetectedNote],
+    mode: str = "engraved",
+) -> List[DetectedHairpin]:
+    """Detect crescendo (<) and diminuendo (>) wedges below staves using paired Hough segments."""
+    h, w = no_staff.shape
+    note_map = _staff_note_index_map(notes)
+    footer_y = (staves[-1].y_lines[-1] + 5.2 * staves[-1].staff_space) if staves else h
+    hairpins: List[DetectedHairpin] = []
+
+    for idx_st, st in enumerate(staves):
+        indexed = note_map.get(st.index, [])
+        if not indexed:
+            continue
+        sp = st.staff_space
+        y0 = max(0, int(round(st.y_lines[-1] + 0.9 * sp)))
+        y_cap = int(footer_y)
+        if idx_st + 1 < len(staves):
+            y_cap = min(y_cap, int(round(staves[idx_st + 1].y_lines[0] - 0.9 * sp)))
+        y1 = min(y_cap, int(round(st.y_lines[-1] + 5.0 * sp)))
+        x0 = max(0, st.x_start)
+        x1 = min(w, st.x_end + 1)
+        if y1 <= y0 + 6 or x1 <= x0 + int(3.2 * sp):
+            continue
+        roi = no_staff[y0:y1, x0:x1]
+        lines = cv2.HoughLinesP(
+            roi,
+            rho=1,
+            theta=np.pi / 180.0,
+            threshold=max(18, int(round(2.2 * sp))),
+            minLineLength=max(24, int(round(2.6 * sp))),
+            maxLineGap=max(4, int(round(0.45 * sp))),
+        )
+        if lines is None:
+            continue
+        pos_segs: List[Tuple[float, float, float, float, float]] = []
+        neg_segs: List[Tuple[float, float, float, float, float]] = []
+        for ln in lines[:, 0, :]:
+            lx0, ly0, lx1, ly1 = int(ln[0]), int(ln[1]), int(ln[2]), int(ln[3])
+            if lx1 < lx0:
+                lx0, ly0, lx1, ly1 = lx1, ly1, lx0, ly0
+            dx = float(lx1 - lx0)
+            dy = float(ly1 - ly0)
+            if dx < 2.2 * sp:
+                continue
+            ang = float(np.degrees(np.arctan2(dy, dx)))
+            if not (1.5 <= abs(ang) <= 20.0):
+                continue
+            seg = (float(lx0), float(ly0), float(lx1), float(ly1), float(np.hypot(dx, dy)))
+            if ang > 0:
+                pos_segs.append(seg)
+            else:
+                neg_segs.append(seg)
+        used_neg = set()
+        for p in pos_segs:
+            best = None
+            for ni_s, n_s in enumerate(neg_segs):
+                if ni_s in used_neg:
+                    continue
+                ov_l = max(p[0], n_s[0])
+                ov_r = min(p[2], n_s[2])
+                ov = ov_r - ov_l
+                max_len = max(p[4], n_s[4])
+                if ov < 0.72 * max_len or ov < 3.2 * sp:
+                    continue
+                p_yl = p[1] + (p[3] - p[1]) * ((ov_l - p[0]) / max(1.0, p[2] - p[0]))
+                p_yr = p[1] + (p[3] - p[1]) * ((ov_r - p[0]) / max(1.0, p[2] - p[0]))
+                n_yl = n_s[1] + (n_s[3] - n_s[1]) * ((ov_l - n_s[0]) / max(1.0, n_s[2] - n_s[0]))
+                n_yr = n_s[1] + (n_s[3] - n_s[1]) * ((ov_r - n_s[0]) / max(1.0, n_s[2] - n_s[0]))
+                gap_l = abs(p_yl - n_yl)
+                gap_r = abs(p_yr - n_yr)
+                y_cl = 0.5 * (p_yl + n_yl)
+                y_cr = 0.5 * (p_yr + n_yr)
+                if abs(y_cl - y_cr) > 0.45 * sp:
+                    continue
+                if gap_l <= 0.35 * sp and 0.55 * sp <= gap_r <= 1.85 * sp:
+                    kind = "cresc"
+                elif gap_r <= 0.35 * sp and 0.55 * sp <= gap_l <= 1.85 * sp:
+                    kind = "dim"
+                else:
+                    continue
+                best = (ni_s, ov_l + x0, ov_r + x0, kind)
+                break
+            if best is None:
+                continue
+            ni_s, ax0, ax1, kind = best
+            used_neg.add(ni_s)
+            s_cand = min(indexed, key=lambda it: abs(it[2].x - ax0))
+            e_cand = min(indexed, key=lambda it: abs(it[2].x - ax1))
+            if (e_cand[0], e_cand[1]) < (s_cand[0], s_cand[1]):
+                s_cand, e_cand = e_cand, s_cand
+            hairpins.append(DetectedHairpin(
+                staff_index=st.index,
+                start_measure=s_cand[0],
+                start_note=s_cand[1],
+                end_measure=e_cand[0],
+                end_note=e_cand[1],
+                kind=kind,
+                confidence=0.80,
+            ))
+    return hairpins
+
+
+def detect_ornaments(
+    gray: np.ndarray,
+    no_staff: np.ndarray,
+    staves: List[StaffInfo],
+    notes: List[DetectedNote],
+    mode: str = "engraved",
+) -> List[DetectedOrnament]:
+    """Detect trill ('tr') glyphs and optional wavy trill spans above staves."""
+    h, w = no_staff.shape
+    note_map = _staff_note_index_map(notes)
+    ornaments: List[DetectedOrnament] = []
+    for st in staves:
+        indexed = note_map.get(st.index, [])
+        if not indexed:
+            continue
+        sp = st.staff_space
+        y0 = max(0, int(round(st.y_lines[0] - 4.2 * sp)))
+        y1 = max(0, int(round(st.y_lines[0] - 0.35 * sp)))
+        x0 = max(0, st.x_start)
+        x1 = min(w, st.x_end + 1)
+        if y1 <= y0 + 4 or x1 <= x0 + 8:
+            continue
+        band = no_staff[y0:y1, x0:x1]
+        dil = cv2.dilate(band, np.ones((2, max(2, int(round(0.35 * sp)))), dtype=np.uint8), iterations=1)
+        num, _, stats, _ = cv2.connectedComponentsWithStats(dil, connectivity=8)
+        for lbl in range(1, num):
+            bx = int(stats[lbl, cv2.CC_STAT_LEFT])
+            by = int(stats[lbl, cv2.CC_STAT_TOP])
+            bw = int(stats[lbl, cv2.CC_STAT_WIDTH])
+            bh = int(stats[lbl, cv2.CC_STAT_HEIGHT])
+            area = int(stats[lbl, cv2.CC_STAT_AREA])
+            if not (0.95 * sp <= bw <= 2.35 * sp and 0.85 * sp <= bh <= 1.95 * sp):
+                continue
+            aspect = bw / max(1.0, float(bh))
+            fill = area / max(1.0, float(bw * bh))
+            if not (0.75 <= aspect <= 2.10 and 0.22 <= fill <= 0.62):
+                continue
+            conf = 0.0
+            if pytesseract is not None:
+                crop = gray[max(0, y0 + by - 3) : min(h, y0 + by + bh + 3), max(0, x0 + bx - 3) : min(w, x0 + bx + bw + 3)]
+                try:
+                    raw = pytesseract.image_to_string(crop, config="--psm 8 -c tessedit_char_whitelist=tr").strip().lower()
+                except Exception:
+                    raw = ""
+                if raw in ("tr", "tr."):
+                    conf = 0.85
+                elif raw in ("t", "ir", "lr"):
+                    conf = 0.67
+                else:
+                    continue
+            else:
+                continue
+            cx_tr = x0 + bx + 0.5 * bw
+            s_cand = min(indexed, key=lambda it: abs(it[2].x - cx_tr))
+            if abs(s_cand[2].x - cx_tr) > 1.2 * sp:
+                continue
+            # Check for wavy trill line immediately right of 'tr'
+            wy0 = max(0, y0 + by)
+            wy1 = min(h, y0 + by + bh)
+            wx0 = min(w, x0 + bx + bw + max(2, int(round(0.2 * sp))))
+            wx1 = min(w, x0 + bx + bw + int(round(14.0 * sp)))
+            end_m: Optional[int] = None
+            end_n: Optional[int] = None
+            kind = "tr"
+            if wx1 > wx0 + int(round(2.2 * sp)) and wy1 > wy0 + 2:
+                wpatch = no_staff[wy0:wy1, wx0:wx1]
+                cols_on = np.where(np.sum(wpatch > 0, axis=0) > 0)[0]
+                if len(cols_on) >= int(round(2.2 * sp)):
+                    ys_w = [float(np.mean(np.where(wpatch[:, c_i] > 0)[0])) for c_i in cols_on]
+                    mid_w = float(np.median(ys_w))
+                    zc = sum(1 for k in range(1, len(ys_w)) if (ys_w[k - 1] - mid_w) * (ys_w[k] - mid_w) < 0)
+                    if zc >= 4:
+                        kind = "tr_span"
+                        end_x = wx0 + int(cols_on[-1])
+                        e_cand = min(indexed, key=lambda it: abs(it[2].x - end_x))
+                        if (e_cand[0], e_cand[1]) >= (s_cand[0], s_cand[1]):
+                            end_m, end_n = e_cand[0], e_cand[1]
+            ornaments.append(DetectedOrnament(
+                staff_index=st.index,
+                measure_index=s_cand[0],
+                note_index=s_cand[1],
+                kind=kind,
+                end_measure=end_m,
+                end_note=end_n,
+                confidence=conf,
+            ))
+    return ornaments
+
+
 def group_systems(no_staff: np.ndarray, staves: List[StaffInfo]) -> List[List[int]]:
     """
     Group adjacent staves into multi-staff systems by checking whether a continuous
@@ -2808,6 +3307,10 @@ def run_omr(
     notes.extend(bar_rests)
     notes.sort(key=lambda n: (n.staff_index, n.x, n.y))
     ties = detect_ties(no_staff, staves, notes, mode=mode)
+    slurs = detect_slurs(no_staff, staves, notes, mode=mode, existing_ties=ties)
+    articulations = detect_articulations(no_staff, staves, notes, mode=mode)
+    hairpins = detect_hairpins(no_staff, staves, notes, mode=mode)
+    ornaments = detect_ornaments(gray, no_staff, staves, notes, mode=mode)
     hdr_meta = ocr_header_metadata(gray_proc, staves)
     title = hdr_meta["title"]
     tempo_text, tempo_bpm = ocr_tempo_marking(gray_proc, bin_inv, no_staff, staves)
@@ -2862,6 +3365,10 @@ def run_omr(
         "accidentals_applied": accidentals_applied,
         "triage": triage,
         "ties": ties,
+        "slurs": [asdict(s) for s in slurs],
+        "articulations": [asdict(a) for a in articulations],
+        "hairpins": [asdict(hp) for hp in hairpins],
+        "ornaments": [asdict(o) for o in ornaments],
         "image_size": [int(gray.shape[1]), int(gray.shape[0])],
         "skew_angle_deg": skew_deg,
         "staff_line_thickness_px": line_h,
@@ -2872,7 +3379,7 @@ def run_omr(
         "warnings": warnings,
         "staves": [asdict(s) for s in staves],
         "notes": [asdict(n) for n in notes],
-        "dsl": dsl,
+        "dsl": (_assert_no_pixel_coords_in_dsl(dsl) or dsl),
     }
 
 

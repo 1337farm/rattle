@@ -58,7 +58,7 @@ python3 test_omr_pipeline.py
 ## Bundled PDF Fixtures & Examples
 
 - `fixtures/`: 5 engraved proof PDFs (*The Holly and the Ivy* full scores and parts) used directly by `test_omr_pipeline.py` without external paths.
-- `examples/`: 18 vector-engraved PDF examples generated from `../web/dual_suite/*.urtext` via `../web/render_pdf.py` covering clefs, key/time signatures, dynamics, dotted rhythms, cross-barline ties, chromatic accidentals, mixed rests, multi-beam runs, and 4-staff scores. See `examples/README.md` for the full index and baseline OMR v11 smoke counts.
+- `examples/`: 18 vector-engraved PDF examples generated from `../web/dual_suite/*.urtext` via `../web/render_pdf.py` covering clefs, key/time signatures, dynamics, dotted rhythms, cross-barline ties, chromatic accidentals, mixed rests, multi-beam runs, and 4-staff scores. See `examples/README.md` for the full index and baseline OMR v12 smoke counts.
 
 ### v11
 - Adaptive short-width staff detection fallback (`0.13 * w` engraved / `0.12 * w` handwritten) fixing compact landscape 4-staff renders (`18/18` staves on `examples/`).
@@ -67,3 +67,9 @@ python3 test_omr_pipeline.py
 - Floating out-of-staff phantom notehead rejection (requires stem or ledger line `>= 1.55 * sp`).
 - Placeholder, footer, URL, watermark, and copyright text scrubbing (`_is_placeholder_text`, `_is_footer_or_junk_text`, `_normalize_style_text`); `emit_dsl` omits unknown metadata instead of emitting synthetic boilerplate.
 - Added reusable ground-truth scorer `examples/score_examples.py`.
+
+### v12
+- Upgraded `web/src/js/03_parser.js` with LIFO `slurStack` (`slurId` + `slurIds`), `@!` hairpin terminator, `@tr`/`@mord`/`@turn`/`@ferm` ornament routing, and fixed standalone `!art` attachment.
+- Added relational-anchor CV detectors: `detect_slurs` (multi-pitch contour arcs separated from `detect_ties`), `detect_articulations` (`stac`, `ten`, `acc`, `marc`, `ferm`), `detect_hairpins` (`cresc`/`dim`), and `detect_ornaments` (`tr` + wavy `tr_span`).
+- Added `_normalize_dynamic_ocr`, bottom-margin footer exclusion (`y > bottom_staff + 5.2 * sp`), and `_assert_no_pixel_coords_in_dsl`.
+- Added `V12_SPEC.md` and `ROADMAP_V13_V20.md`.

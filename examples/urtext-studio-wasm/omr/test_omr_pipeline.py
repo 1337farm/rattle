@@ -736,7 +736,87 @@ def main() -> int:
         failed += 1
         print(f"  [FAIL] v11_phantom_out_of_staff_rejection: notes={[(n.x, n.y, n.pitch) for n in _ph_notes]}")
 
-    print(f"=== OMR v11 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
+    # 29. v12: dynamic/expression OCR normalization + zero pixel-leak guard
+    _norm_ok = (
+        _op._normalize_dynamic_ocr("mƒ") == "mf"
+        and _op._normalize_dynamic_ocr("fƒ") == "ff"
+        and _op._normalize_dynamic_ocr("cresc.") == "@cresc"
+        and _op._normalize_dynamic_ocr("decresc.") == "@dim"
+        and _op._normalize_dynamic_ocr("rit.") == "@rit"
+    )
+    _leak_caught = False
+    try:
+        _op._assert_no_pixel_coords_in_dsl("title: Bad\nV1:\nC4:4 x=120")
+    except ValueError:
+        _leak_caught = True
+    if _norm_ok and _leak_caught:
+        passed += 1
+        print("  [PASS] v12_ocr_norm_and_pixel_leak_guard")
+    else:
+        failed += 1
+        print(f"  [FAIL] v12_ocr_norm_and_pixel_leak_guard: norm_ok={_norm_ok} leak_caught={_leak_caught}")
+
+    # 30. v12: detect_slurs multi-pitch arc separated from same-pitch tie
+    _sl_img = _np.zeros((160, 420), dtype=_np.uint8)
+    _sl_st = _op.StaffInfo(index=0, y_lines=[60, 72, 84, 96, 108], staff_space=12.0, x_start=10, x_end=410, barlines_x=[20, 400])
+    # Multi-pitch slur spanning x=100..280 above staff
+    for _px in range(100, 281):
+        _t = (_px - 190) / 90.0
+        _py = int(round(36 + 14 * (_t * _t)))
+        _sl_img[_py : _py + 2, _px] = 255
+    _sl_notes = [
+        _op.DetectedNote(0, 0, 100, 96, "D4", "4", True, True, 0.9, 0),
+        _op.DetectedNote(0, 0, 190, 84, "E4", "4", True, True, 0.9, 0),
+        _op.DetectedNote(0, 0, 280, 72, "F4", "4", True, True, 0.9, 0),
+    ]
+    _found_slurs = _op.detect_slurs(_sl_img, [_sl_st], _sl_notes, "engraved")
+    if len(_found_slurs) == 1 and _found_slurs[0].start_note == 0 and _found_slurs[0].end_note == 2 and _found_slurs[0].side == "above":
+        passed += 1
+        print(f"  [PASS] v12_detect_slurs_multi_pitch: count={len(_found_slurs)} side={_found_slurs[0].side}")
+    else:
+        failed += 1
+        print(f"  [FAIL] v12_detect_slurs_multi_pitch: got={_found_slurs}")
+
+    # 31. v12: detect_articulations staccato & tenuto
+    _art_img = _np.zeros((160, 300), dtype=_np.uint8)
+    _art_st = _op.StaffInfo(index=0, y_lines=[60, 72, 84, 96, 108], staff_space=12.0, x_start=10, x_end=290, barlines_x=[20, 280])
+    # Staccato dot above note 0 (x=100)
+    _cv2_a = __import__("cv2")
+    _cv2_a.circle(_art_img, (100, 46), 2, 255, -1)
+    # Tenuto dash above note 1 (x=180)
+    _art_img[45:47, 173:187] = 255
+    _art_notes = [
+        _op.DetectedNote(0, 0, 100, 84, "B4", "4", True, True, 0.9, 0),
+        _op.DetectedNote(0, 0, 180, 84, "B4", "4", True, True, 0.9, 0),
+    ]
+    _found_arts = _op.detect_articulations(_art_img, [_art_st], _art_notes, "engraved")
+    _art_kinds = sorted((a.note_index, a.kind) for a in _found_arts)
+    if (0, "stac") in _art_kinds and (1, "ten") in _art_kinds:
+        passed += 1
+        print(f"  [PASS] v12_detect_articulations_stac_ten: {_art_kinds}")
+    else:
+        failed += 1
+        print(f"  [FAIL] v12_detect_articulations_stac_ten: {_art_kinds}")
+
+    # 32. v12: detect_hairpins crescendo (<) below staff
+    _hp_img = _np.zeros((220, 400), dtype=_np.uint8)
+    _hp_st = _op.StaffInfo(index=0, y_lines=[60, 72, 84, 96, 108], staff_space=12.0, x_start=10, x_end=390, barlines_x=[20, 380])
+    _cv2_a.line(_hp_img, (90, 140), (260, 132), 255, 2)
+    _cv2_a.line(_hp_img, (90, 140), (260, 148), 255, 2)
+    _hp_notes = [
+        _op.DetectedNote(0, 0, 90, 84, "B4", "4", True, True, 0.9, 0),
+        _op.DetectedNote(0, 0, 175, 84, "B4", "4", True, True, 0.9, 0),
+        _op.DetectedNote(0, 0, 260, 84, "B4", "4", True, True, 0.9, 0),
+    ]
+    _found_hps = _op.detect_hairpins(_hp_img, [_hp_st], _hp_notes, "engraved")
+    if len(_found_hps) == 1 and _found_hps[0].kind == "cresc" and _found_hps[0].start_note == 0 and _found_hps[0].end_note == 2:
+        passed += 1
+        print(f"  [PASS] v12_detect_hairpins_cresc: {_found_hps[0].kind} {(_found_hps[0].start_note, _found_hps[0].end_note)}")
+    else:
+        failed += 1
+        print(f"  [FAIL] v12_detect_hairpins_cresc: got={_found_hps}")
+
+    print(f"=== OMR v12 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 
 
