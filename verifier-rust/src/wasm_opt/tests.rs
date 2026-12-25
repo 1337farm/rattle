@@ -4920,3 +4920,54 @@ fn test_build_op_skips_only_top_level_inner_cfg_test_files() {
     assert_eq!(rep.summary.rust_panic_calls, 3);
     assert!(!rep.diagnostics.iter().any(|d| d.target.ends_with("pure_tests.rs")));
 }
+
+#[test]
+fn test_build_op_rust_recursion_excludes_nested_fn_and_free_fn_delegation() {
+    let dir = std::env::temp_dir().join(format!("rattle_rec_fp_test_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+
+    // 1. impl method delegating to same-named free function -> NOT recursive.
+    std::fs::write(
+        dir.join("delegate.rs"),
+        "struct S { v: u32 }
+impl S { pub fn status_prefix(&self) -> u32 { status_prefix(self.v) } }
+pub fn status_prefix(x: u32) -> u32 { x + 1 }
+",
+    )
+    .expect("write delegate.rs");
+
+    // 2. Constructor defining nested callback fn -> NOT recursive.
+    std::fs::write(
+        dir.join("waker.rs"),
+        "pub fn dummy_raw_waker() -> u32 { fn clone() -> u32 { dummy_raw_waker() } 0 }
+",
+    )
+    .expect("write waker.rs");
+
+    // 3. Genuine direct recursion -> STILL flagged.
+    std::fs::write(
+        dir.join("real_rec.rs"),
+        "pub fn fact(n: u32) -> u32 { if n == 0 { 1 } else { n * fact(n - 1) } }
+",
+    )
+    .expect("write real_rec.rs");
+
+    // 4. Genuine impl self.recur() -> STILL flagged.
+    std::fs::write(
+        dir.join("impl_rec.rs"),
+        "struct R;
+impl R { pub fn recur(&self, n: u32) -> u32 { if n == 0 { 0 } else { self.recur(n - 1) } } }
+",
+    )
+    .expect("write impl_rec.rs");
+
+    let rep = analyze_project_build_op(&dir).expect("analyze_project_build_op");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(rep.summary.rust_direct_recursion, 2);
+    assert!(rep.diagnostics.iter().any(|d| d.target.ends_with("real_rec.rs::fact")));
+    assert!(rep.diagnostics.iter().any(|d| d.target.ends_with("impl_rec.rs::recur")));
+    assert!(!rep.diagnostics.iter().any(|d| d.target.ends_with("delegate.rs::status_prefix")));
+    assert!(!rep.diagnostics.iter().any(|d| d.target.ends_with("waker.rs::dummy_raw_waker")));
+}

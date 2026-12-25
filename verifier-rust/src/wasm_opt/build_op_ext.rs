@@ -512,6 +512,65 @@ fn is_call_site(src: &str, name: &str) -> bool {
     false
 }
 
+/// Zero-alloc call-site check for Rust function bodies that skips nested `fn` item
+/// definitions (e.g. vtable callbacks inside a constructor) and optionally requires
+/// an explicit `self.` / `Self::` receiver (so an `impl` method delegating to a
+/// same-named free function is not misclassified as direct self-recursion).
+fn is_call_site_rust(src: &str, name: &str, require_self_prefix: bool) -> bool {
+    let sb = src.as_bytes();
+    let nb = name.as_bytes();
+    if nb.is_empty() || nb.len() > sb.len() {
+        return false;
+    }
+    let mut i = 0usize;
+    while i < sb.len() {
+        // Skip nested `fn <ident>(...) { ... }` item bodies.
+        if i + 3 < sb.len()
+            && &sb[i..i + 2] == b"fn"
+            && (i == 0 || !is_ident(sb[i - 1]))
+            && sb[i + 2].is_ascii_whitespace()
+        {
+            let mut k = i + 2;
+            while k < sb.len() && sb[k] != b'{' && sb[k] != b';' {
+                k += 1;
+            }
+            if k < sb.len() && sb[k] == b'{' {
+                if let Some(close) = find_matching_brace(sb, k) {
+                    i = close + 1;
+                    continue;
+                }
+            }
+        }
+        if i + nb.len() <= sb.len() && &sb[i..i + nb.len()] == nb {
+            let is_self_dot =
+                i >= 5 && &sb[i - 5..i] == b"self." && (i == 5 || !is_ident(sb[i - 6]));
+            let is_self_colon =
+                i >= 6 && &sb[i - 6..i] == b"Self::" && (i == 6 || !is_ident(sb[i - 7]));
+            let before_ok = if i == 0 {
+                !require_self_prefix
+            } else if is_ident(sb[i - 1]) {
+                false
+            } else if sb[i - 1] == b'.' {
+                is_self_dot
+            } else if i >= 2 && sb[i - 2] == b':' && sb[i - 1] == b':' {
+                is_self_colon
+            } else {
+                !require_self_prefix
+            };
+            let after = i + nb.len();
+            if before_ok {
+                let is_call = (after < sb.len() && sb[after] == b'(')
+                    || (after + 1 < sb.len() && sb[after] == b':' && sb[after + 1] == b':');
+                if is_call {
+                    return true;
+                }
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
 fn contains_bare_py_call(line: &str, name: &str) -> bool {
     let trimmed = line.trim_start();
     if trimmed.starts_with("def ") || trimmed.starts_with("async def ") {
@@ -876,6 +935,36 @@ fn analyze_brace_lang(
         report.summary.rust_funcs += funcs.len() as u64;
     }
 
+    // Collect top-level `impl ... { ... }` brace ranges so `impl` methods delegating
+    // to same-named free functions are not misclassified as direct self-recursion.
+    let mut impl_ranges: Vec<(usize, usize)> = Vec::new();
+    if !is_rattle {
+        let mut ip = 0usize;
+        while ip + 4 < n {
+            if &b[ip..ip + 4] == b"impl"
+                && (ip == 0 || !is_ident(b[ip - 1]))
+                && (b[ip + 4].is_ascii_whitespace() || b[ip + 4] == b'<')
+            {
+                let mut k = ip + 4;
+                while k < n && b[k] != b'{' && b[k] != b';' {
+                    k += 1;
+                }
+                if k < n && b[k] == b'{' {
+                    if let Some(close) = find_matching_brace(b, k) {
+                        impl_ranges.push((k, close));
+                        ip = close + 1;
+                        continue;
+                    }
+                }
+            }
+            ip += 1;
+        }
+    }
+    let fn_in_impl: Vec<bool> = funcs
+        .iter()
+        .map(|(_, s, e)| !is_rattle && impl_ranges.iter().any(|&(rs, re)| *s > rs && *e <= re))
+        .collect();
+
     // Build call graph across discovered functions.
     let mut name_to_idx: BTreeMap<&str, usize> = BTreeMap::new();
     for (idx, (name, _, _)) in funcs.iter().enumerate() {
@@ -886,7 +975,12 @@ fn analyze_brace_lang(
         let body = &masked[*start..*end];
         let mut callees = BTreeSet::new();
         for (callee_name, &callee_idx) in &name_to_idx {
-            if is_call_site(body, callee_name) {
+            let hit = if is_rattle {
+                is_call_site(body, callee_name)
+            } else {
+                is_call_site_rust(body, callee_name, fn_in_impl[idx] && idx == callee_idx)
+            };
+            if hit {
                 callees.insert(callee_idx);
             }
         }
