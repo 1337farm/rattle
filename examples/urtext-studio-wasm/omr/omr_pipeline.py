@@ -222,28 +222,31 @@ def detect_staves(bin_inv: np.ndarray, mode: str) -> Tuple[List[StaffInfo], int]
     elif mode == "camera":
         proj = cv2.GaussianBlur(proj.reshape(-1, 1), (1, 5), 1.0).ravel()
 
+    def _find_peaks(min_ratio_val: float, peak_frac: float) -> List[float]:
+        thresh_val = max(float(w) * min_ratio_val, float(np.max(proj)) * peak_frac)
+        if thresh_val <= 0:
+            return []
+        above_v = proj >= thresh_val
+        padded_v = np.concatenate(([False], above_v, [False]))
+        diffs_v = np.diff(padded_v.astype(np.int8))
+        starts_v = np.where(diffs_v == 1)[0]
+        ends_v = np.where(diffs_v == -1)[0]
+        out_peaks: List[float] = []
+        max_b = max(12, line_h * (6 if mode == "handwritten" else 4))
+        for s, e in zip(starts_v, ends_v):
+            if e - s > max_b:
+                continue
+            weights = proj[s:e]
+            ys = np.arange(s, e, dtype=np.float32)
+            out_peaks.append(float(np.sum(ys * weights) / max(1e-6, np.sum(weights))))
+        return out_peaks
+
     min_ratio = 0.16 if mode == "handwritten" else (0.22 if mode == "camera" else 0.24)
-    thresh = max(float(w) * min_ratio, float(np.max(proj)) * (0.24 if mode == "handwritten" else 0.30))
-    if thresh <= 0:
-        return [], line_h
-
-    # Find contiguous horizontal bands above threshold
-    above = proj >= thresh
-    padded = np.concatenate(([False], above, [False]))
-    diffs = np.diff(padded.astype(np.int8))
-    starts = np.where(diffs == 1)[0]
-    ends = np.where(diffs == -1)[0]
-
-    peaks: List[float] = []
-    max_band = max(12, line_h * (6 if mode == "handwritten" else 4))
-    for s, e in zip(starts, ends):
-        if e - s > max_band:
-            continue
-        weights = proj[s:e]
-        ys = np.arange(s, e, dtype=np.float32)
-        cy = float(np.sum(ys * weights) / max(1e-6, np.sum(weights)))
-        peaks.append(cy)
-
+    peak_frac = 0.24 if mode == "handwritten" else 0.30
+    peaks = _find_peaks(min_ratio, peak_frac)
+    if len(peaks) < 5:
+        # Fallback for short/compact systems on wide landscape pages (e.g., 1-system quartet)
+        peaks = _find_peaks(0.12 if mode == "handwritten" else 0.13, 0.20)
     if len(peaks) < 5:
         return [], line_h
 
@@ -369,7 +372,9 @@ def detect_barlines(no_staff: np.ndarray, staves: List[StaffInfo]) -> None:
         staff_h = max(1, y_bot - y_top)
         strip = no_staff[y_top : y_bot + 1, st.x_start : st.x_end + 1] > 0
         col_fill = np.sum(strip, axis=0) / float(staff_h)
-        cand_x = np.where(col_fill >= 0.82)[0]
+        top_ok = np.any(strip[: max(2, int(round(sp * 0.25))), :], axis=0)
+        bot_ok = np.any(strip[-max(2, int(round(sp * 0.25))) :, :], axis=0)
+        cand_x = np.where((col_fill >= 0.88) & top_ok & bot_ok)[0]
         if len(cand_x) == 0:
             st.barlines_x = []
             st.barline_types = []
@@ -808,6 +813,20 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
             if any(abs(cx - bx) <= sp * 0.45 for bx in st.barlines_x):
                 continue
 
+            # v11: reject floating out-of-staff blobs (>1.5 sp beyond staff) without stem/ledger support
+            out_above = cy < st.y_lines[0] - 1.5 * sp
+            out_below = cy > st.y_lines[-1] + 1.5 * sp
+            if out_above or out_below:
+                has_st_check, _, _, _, _ = _scan_stem(no_staff, cx, cy, sp, pad_ratio=0.88, return_geom=True)
+                lx0 = max(0, int(round(cx - 1.2 * sp)))
+                lx1 = min(w, int(round(cx + 1.2 * sp)))
+                ly0 = max(0, int(round(cy - 0.35 * sp)))
+                ly1 = min(h, int(round(cy + 0.35 * sp)))
+                row_sums = np.sum(no_staff[ly0:ly1, lx0:lx1] > 0, axis=1)
+                has_ledger = row_sums.size > 0 and float(np.max(row_sums)) >= sp * 1.55
+                if not has_st_check and not has_ledger:
+                    continue
+
             has_stem, stem_dir, stem_x, stem_y0, stem_y1 = _scan_stem(
                 no_staff, cx, cy, sp, pad_ratio=0.88, return_geom=True
             )
@@ -1212,12 +1231,37 @@ def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], tim
     sharps = 0
     flats = 0
     thin_legs: List[Tuple[int, int, int]] = []
+    # v11: detect vertically stacked digit pairs (time signatures like 4/4, 6/8, 7/8)
+    # so they are never miscounted as key-signature sharps/flats when time_sig_x is None.
+    ts_digit_xs: List[float] = []
+    if time_sig_x is None:
+        mid_line_rel = int(round(st.y_lines[2] - y0))
+        top_boxes: List[Tuple[float, int]] = []
+        bot_boxes: List[Tuple[float, int]] = []
+        for lbl_k in range(1, num):
+            bx_k = int(stats[lbl_k, cv2.CC_STAT_LEFT])
+            by_k = int(stats[lbl_k, cv2.CC_STAT_TOP])
+            bw_k = int(stats[lbl_k, cv2.CC_STAT_WIDTH])
+            bh_k = int(stats[lbl_k, cv2.CC_STAT_HEIGHT])
+            if sp * 0.55 <= bw_k <= sp * 1.95 and sp * 1.1 <= bh_k <= sp * 2.35:
+                cx_k = bx_k + 0.5 * bw_k
+                cy_k = by_k + 0.5 * bh_k
+                if cy_k < mid_line_rel:
+                    top_boxes.append((cx_k, bw_k))
+                else:
+                    bot_boxes.append((cx_k, bw_k))
+        for tcx, tbw in top_boxes:
+            for bcx, bbw in bot_boxes:
+                if abs(tcx - bcx) <= sp * 0.65:
+                    ts_digit_xs.append(0.5 * (tcx + bcx))
     for lbl in range(1, num):
         bx = int(stats[lbl, cv2.CC_STAT_LEFT])
         by = int(stats[lbl, cv2.CC_STAT_TOP])
         bw = int(stats[lbl, cv2.CC_STAT_WIDTH])
         bh = int(stats[lbl, cv2.CC_STAT_HEIGHT])
         area = int(stats[lbl, cv2.CC_STAT_AREA])
+        if ts_digit_xs and any(bx + 0.5 * bw >= tx - sp * 0.8 for tx in ts_digit_xs):
+            continue
         if sp * 0.48 <= bw <= sp * 1.45 and sp * 1.65 <= bh <= sp * 3.35:
             fill = area / max(1.0, float(bw * bh))
             if 0.18 <= fill <= 0.62:
@@ -1739,10 +1783,71 @@ def filter_system_barlines(staves: List[StaffInfo], systems: List[List[int]]) ->
 _VALID_DYNAMICS = {"ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"}
 
 
+_PLACEHOLDER_PATTERNS = re.compile(
+    r"^(?:"
+    r"scanned\s+score(?:\s*\(omr\s+draft\))?"
+    r"|unknown(?:\s*\(scanned\))?"
+    r"|omr\s+v\d+\s+draft.*"
+    r"|untitled(?:\s+score)?"
+    r"|insert\s+(?:title|composer|subtitle|text)"
+    r"|lorem\s+ipsum.*"
+    r"|tbd|n/?a|none|placeholder"
+    r")$",
+    re.IGNORECASE,
+)
+
+_FOOTER_JUNK_PATTERNS = re.compile(
+    r"(?:"
+    r"^page\s+\d+(?:\s*(?:of|/)\s*\d+)?$"
+    r"|^p\.?\s*\d+$"
+    r"|^[-–—•·]*\s*\d+\s*[-–—•·]*$"
+    r"|^\d+\s*/\s*\d+$"
+    r"|https?://\S+|www\.\S+|\b\S+\.(?:com|org|net|edu|io|pdf)\b"
+    r"|©|copyright|all\s+rights\s+reserved|public\s+domain"
+    r"|generated\s+by|printed\s+from|typeset\s+by|engraved\s+by|exported\s+from"
+    r"|musescore|lilypond|finale|sibelius|dorico|imslp"
+    r"|\b(?:watermark|do\s+not\s+copy|sample\s+only|draft\s+only)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def _is_placeholder_text(txt: str) -> bool:
+    t = (txt or "").strip()
+    if not t:
+        return True
+    return bool(_PLACEHOLDER_PATTERNS.match(t))
+
+
+def _is_footer_or_junk_text(txt: str) -> bool:
+    t = (txt or "").strip()
+    if not t:
+        return True
+    if _FOOTER_JUNK_PATTERNS.search(t):
+        return True
+    alpha_count = sum(1 for ch in t if ch.isalpha())
+    if alpha_count < 2:
+        return True
+    non_space = [ch for ch in t if not ch.isspace()]
+    if non_space:
+        punct_ratio = sum(1 for ch in non_space if not ch.isalnum() and ch not in "'-.,():&") / len(non_space)
+        if punct_ratio > 0.35:
+            return True
+    return False
+
+
 def _clean_ocr_text(raw: str, max_len: int = 100) -> str:
     txt = re.sub(r"\s+", " ", (raw or "").strip())
     txt = txt.strip(" |[]{}_~")
     return txt[:max_len]
+
+
+def _normalize_style_text(txt: str) -> str:
+    """Normalize common typographic/style variants in extracted header strings."""
+    t = _clean_ocr_text(txt)
+    t = re.sub(r"^arr\.?\s+", "Arranged by ", t, flags=re.IGNORECASE)
+    t = re.sub(r"^trad\.?\s+", "Traditional ", t, flags=re.IGNORECASE)
+    return t
 
 
 def ocr_header_metadata(gray: np.ndarray, staves: List[StaffInfo]) -> dict:
@@ -1752,9 +1857,10 @@ def ocr_header_metadata(gray: np.ndarray, staves: List[StaffInfo]) -> dict:
       - subtitle (second centered line)
       - composer (right-aligned line)
       - part_header (left-aligned label on single-part exports)
+    Omits placeholder, footer, URL, watermark, and copyright junk text.
     """
     meta = {
-        "title": "Scanned Score (OMR Draft)",
+        "title": "",
         "subtitle": "",
         "composer": "",
         "part_header": "",
@@ -1807,8 +1913,8 @@ def ocr_header_metadata(gray: np.ndarray, staves: List[StaffInfo]) -> dict:
         y0 = min(s[1] for s in seg)
         x1 = max(s[2] for s in seg)
         y1 = max(s[3] for s in seg)
-        text = _clean_ocr_text(" ".join(s[4] for s in seg))
-        if len(text) < 2 or not any(ch.isalpha() for ch in text):
+        text = _normalize_style_text(" ".join(s[4] for s in seg))
+        if _is_footer_or_junk_text(text) or _is_placeholder_text(text):
             continue
         cx = 0.5 * (x0 + x1) / max(1.0, float(w))
         cy = 0.5 * (y0 + y1)
@@ -2146,11 +2252,16 @@ def emit_dsl(
     by_staff: dict[int, dict[int, List[DetectedNote]]] = {}
     for n in notes:
         by_staff.setdefault(n.staff_index, {}).setdefault(n.measure_index, []).append(n)
-    lines = [
-        f"title: {title}",
-        f"subtitle: {subtitle if subtitle else f'OMR {_OMR_VERSION} Draft ({mode} mode — verify pitches, accidentals, beams & rhythms)'}",
-        f"composer: {composer if composer else 'Unknown (Scanned)'}",
-    ]
+    lines: List[str] = []
+    clean_title = _clean_ocr_text(title)
+    if clean_title and not _is_placeholder_text(clean_title) and not _is_footer_or_junk_text(clean_title):
+        lines.append(f"title: {clean_title}")
+    clean_sub = _clean_ocr_text(subtitle)
+    if clean_sub and not _is_placeholder_text(clean_sub) and not _is_footer_or_junk_text(clean_sub):
+        lines.append(f"subtitle: {clean_sub}")
+    clean_comp = _clean_ocr_text(composer)
+    if clean_comp and not _is_placeholder_text(clean_comp) and not _is_footer_or_junk_text(clean_comp):
+        lines.append(f"composer: {clean_comp}")
     if n_voices > 1:
         v_clefs = []
         for vi in range(n_voices):

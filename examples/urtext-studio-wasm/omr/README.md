@@ -58,4 +58,12 @@ python3 test_omr_pipeline.py
 ## Bundled PDF Fixtures & Examples
 
 - `fixtures/`: 5 engraved proof PDFs (*The Holly and the Ivy* full scores and parts) used directly by `test_omr_pipeline.py` without external paths.
-- `examples/`: 18 vector-engraved PDF examples generated from `../web/dual_suite/*.urtext` via `../web/render_pdf.py` covering clefs, key/time signatures, dynamics, dotted rhythms, cross-barline ties, chromatic accidentals, mixed rests, multi-beam runs, and 4-staff scores. See `examples/README.md` for the full index and baseline OMR v10 smoke counts.
+- `examples/`: 18 vector-engraved PDF examples generated from `../web/dual_suite/*.urtext` via `../web/render_pdf.py` covering clefs, key/time signatures, dynamics, dotted rhythms, cross-barline ties, chromatic accidentals, mixed rests, multi-beam runs, and 4-staff scores. See `examples/README.md` for the full index and baseline OMR v11 smoke counts.
+
+### v11
+- Adaptive short-width staff detection fallback (`0.13 * w` engraved / `0.12 * w` handwritten) fixing compact landscape 4-staff renders (`18/18` staves on `examples/`).
+- Stem-vs-barline discrimination (`col_fill >= 0.88` + top/bottom staff-band contact).
+- Stacked time-signature digit exclusion guard in `detect_key_signature_auto` (`key` recall jumped from `7/18` to `16/18`).
+- Floating out-of-staff phantom notehead rejection (requires stem or ledger line `>= 1.55 * sp`).
+- Placeholder, footer, URL, watermark, and copyright text scrubbing (`_is_placeholder_text`, `_is_footer_or_junk_text`, `_normalize_style_text`); `emit_dsl` omits unknown metadata instead of emitting synthetic boilerplate.
+- Added reusable ground-truth scorer `examples/score_examples.py`.
