@@ -1365,7 +1365,6 @@ fn extract_py_def_name(trimmed: &str) -> Option<&str> {
     Some(rest.get(..end)?.trim())
 }
 
-#[allow(clippy::too_many_arguments)]
 fn push_py_edit(
     edits: &mut Vec<FixEdit>,
     file_label: &str,

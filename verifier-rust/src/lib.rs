@@ -99,7 +99,6 @@ pub fn section(id: u8, payload: &[u8], out: &mut Vec<u8>) {
 pub struct Code {
     pub b: Vec<u8>,
 }
-#[allow(dead_code)]
 impl Code {
     pub fn op(&mut self, o: u8) { self.b.push(o); }
     pub fn memarg(&mut self, align: u32, off: u64) { uleb32(align, &mut self.b); uleb64(off, &mut self.b); }
