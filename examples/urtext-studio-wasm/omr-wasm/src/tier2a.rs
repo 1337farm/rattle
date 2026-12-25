@@ -160,8 +160,10 @@ fn run_downsample(
         return -20;
     }
     pack_downsample_2x2(h_in, w_in, c_in, &feat[..h_in * w_in * c_in], &mut padded[..patch_bytes]);
-    let tmp_i32: &mut [i32] =
-        unsafe { core::slice::from_raw_parts_mut(work.as_mut_ptr() as *mut i32, tokens * c_out) };
+    let tmp_i32: &mut [i32] = match crate::slice_cast::bytes_as_i32_mut(work, tokens * c_out) {
+        Some(s) => s,
+        None => return -20,
+    };
     if use_simd {
         gemm_i8_simd128(tokens, c_out, k, &padded[..patch_bytes], ds_w, tmp_i32);
     } else {
@@ -197,10 +199,14 @@ fn tier2a_infer_crop_impl(
 
     let (feat_raw, rest) = arena.split_at_mut(FEAT_BYTES);
     let (padded_raw, work_raw) = rest.split_at_mut(PADDED_BYTES);
-    let feat: &mut [i8] =
-        unsafe { core::slice::from_raw_parts_mut(feat_raw.as_mut_ptr() as *mut i8, FEAT_BYTES) };
-    let padded: &mut [i8] =
-        unsafe { core::slice::from_raw_parts_mut(padded_raw.as_mut_ptr() as *mut i8, PADDED_BYTES) };
+    let feat: &mut [i8] = match crate::slice_cast::bytes_as_i8_mut(feat_raw, FEAT_BYTES) {
+        Some(s) => s,
+        None => return -1,
+    };
+    let padded: &mut [i8] = match crate::slice_cast::bytes_as_i8_mut(padded_raw, PADDED_BYTES) {
+        Some(s) => s,
+        None => return -1,
+    };
 
     // 1. Stem: 4x4/s4 patchify (64x48x2 -> [192, 32]) + GEMM [192, 32] * [64, 32]^T -> [192, 64]
     let stem_w = match lookup_tensor(st_buf, "stem.w").and_then(|v| v.as_i8()) {
@@ -228,8 +234,10 @@ fn tier2a_infer_crop_impl(
         }
     }
     {
-        let tmp_i32: &mut [i32] =
-            unsafe { core::slice::from_raw_parts_mut(work_raw.as_mut_ptr() as *mut i32, 192 * 64) };
+        let tmp_i32: &mut [i32] = match crate::slice_cast::bytes_as_i32_mut(work_raw, 192 * 64) {
+            Some(s) => s,
+            None => return -1,
+        };
         if use_simd {
             gemm_i8_simd128(192, 64, 32, &padded[..192 * 32], stem_w, tmp_i32);
         } else {

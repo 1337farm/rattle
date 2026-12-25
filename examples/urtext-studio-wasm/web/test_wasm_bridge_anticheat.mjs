@@ -7,7 +7,7 @@
 // Zero-rAF architectural invariant, and `holly_and_ivy` Staff 4 Viola/Alto default.
 
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,15 +18,15 @@ const WASM_PATH = path.join(HERE, "urtext_engine.wasm");
 const JS_DIR = path.join(HERE, "src", "js");
 
 let passed = 0;
-function test(name, fn) {
-  fn();
+async function test(name, fn) {
+  await fn();
   passed++;
   console.log(`PASS: ${name}`);
 }
 
-const wasmBytes = fs.readFileSync(WASM_PATH);
+const wasmBytes = await fsp.readFile(WASM_PATH);
 
-test("1. urtext_engine.wasm exact size (5,549 B), valid WASM, and RSAB v1 matches SAB_LAYOUT slot-for-slot", () => {
+await test("1. urtext_engine.wasm exact size (5,549 B), valid WASM, and RSAB v1 matches SAB_LAYOUT slot-for-slot", () => {
   assert.equal(wasmBytes.byteLength, 5549, `urtext_engine.wasm size drifted: ${wasmBytes.byteLength} !== 5549`);
   assert.equal(WebAssembly.validate(wasmBytes), true, "urtext_engine.wasm failed WebAssembly.validate");
 
@@ -48,7 +48,7 @@ test("1. urtext_engine.wasm exact size (5,549 B), valid WASM, and RSAB v1 matche
   }
 });
 
-test("2. decodeSabDescriptor fails closed on corrupted magic, version, or truncated/oversized payloads", () => {
+await test("2. decodeSabDescriptor fails closed on corrupted magic, version, or truncated/oversized payloads", () => {
   const mod = new WebAssembly.Module(wasmBytes);
   const valid = new Uint8Array(WebAssembly.Module.customSections(mod, "rattle_sab_layout")[0]);
 
@@ -68,26 +68,26 @@ test("2. decodeSabDescriptor fails closed on corrupted magic, version, or trunca
   assert.equal(decodeSabDescriptor(oversized), null, "Accepted oversized RSAB payload");
 });
 
-test("3. Zero-rAF invariant across web/*.mjs and web/src/js/*.js", () => {
+await test("3. Zero-rAF invariant across web/*.mjs and web/src/js/*.js", async () => {
   const files = [
     path.join(HERE, "urtext_wasm_bridge.mjs"),
     path.join(HERE, "urtext_worker.mjs"),
-    ...fs.readdirSync(JS_DIR).filter((f) => f.endsWith(".js")).map((f) => path.join(JS_DIR, f)),
+    ...(await fsp.readdir(JS_DIR)).filter((f) => f.endsWith(".js")).map((f) => path.join(JS_DIR, f)),
   ];
   assert.ok(files.length >= 10, `Expected >= 10 web JS/MJS files, found ${files.length}`);
 
   const rafRe = new RegExp("\\b(" + "request" + "AnimationFrame|" + "redraw" + "Raf)\\b");
   for (const filePath of files) {
-    const raw = fs.readFileSync(filePath, "utf8");
+    const raw = await fsp.readFile(filePath, "utf8");
     const code = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
     const m = code.match(rafRe);
     assert.equal(m, null, `Zero-rAF violation (${m ? m[0] : ""}) in ${path.basename(filePath)}`);
   }
 });
 
-test("4. Custom SVG vector glyphs in 05_glyphs.js (zero raw Unicode Musical Symbols)", () => {
+await test("4. Custom SVG vector glyphs in 05_glyphs.js (zero raw Unicode Musical Symbols)", async () => {
   const glyphsPath = path.join(JS_DIR, "05_glyphs.js");
-  const raw = fs.readFileSync(glyphsPath, "utf8");
+  const raw = await fsp.readFile(glyphsPath, "utf8");
   const code = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
   assert.ok(code.includes("<path") || code.includes("path"), "05_glyphs.js must emit SVG vector paths");
@@ -96,8 +96,8 @@ test("4. Custom SVG vector glyphs in 05_glyphs.js (zero raw Unicode Musical Symb
   assert.equal(m, null, `Raw Unicode music symbol leaked in 05_glyphs.js: ${m ? m[0] : ""}`);
 });
 
-test("5. holly_and_ivy Staff 4 defaults to Viola / Alto clef (with Bassoon + Bass clef switchable)", () => {
-  const presetsSrc = fs.readFileSync(path.join(JS_DIR, "02_presets.js"), "utf8");
+await test("5. holly_and_ivy Staff 4 defaults to Viola / Alto clef (with Bassoon + Bass clef switchable)", async () => {
+  const presetsSrc = await fsp.readFile(path.join(JS_DIR, "02_presets.js"), "utf8");
   const idx = presetsSrc.indexOf("holly_and_ivy:");
   assert.ok(idx !== -1, "holly_and_ivy preset missing from 02_presets.js");
   const slice = presetsSrc.slice(idx, idx + 4500);

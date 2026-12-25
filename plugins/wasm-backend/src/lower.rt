@@ -221,232 +221,301 @@ fn emit_unwind_sp(bytes: u64, sp_global: u32, target: WasmTarget, code: &mut Cod
     }
 }
 
+enum EmitAction<'a> {
+    Stmt(Statement<'a>),
+    EndWithStorage(u64),
+    CondElse(Body<'a>),
+    PopAndEnd,
+    EmitBr(u32),
+    BrPopEnd(u32),
+    DenseArmStart {
+        arm_body: Body<'a>,
+        done_depth: u32,
+    },
+    DenseDefaultStart(Body<'a>),
+    SwitchCascadeArm {
+        discr: Operand,
+        key: u128,
+        discr_is_64: bool,
+        arm_body: Body<'a>,
+    },
+}
+
+fn push_body<'a>(stack: &mut Vec<EmitAction<'a>>, body: &Body<'a>) {
+    let mut tmp = Vec::new();
+    for stmt in body.iter() {
+        tmp.push(stmt);
+    }
+    while let Some(stmt) = tmp.pop() {
+        stack.push(EmitAction::Stmt(stmt));
+    }
+}
+
 fn emit_body<'a, 'm, R: FieldOffsetResolver>(
     body: &Body<'a>,
     ctx: &mut LowerCtx<'a, 'm, R>,
     code: &mut CodeBuf,
 ) -> Result<(), String> {
     let target = ctx.config.target;
-    for stmt in body.iter() {
-        match stmt {
-            Statement::Assign(dst, rvalue) => {
-                emit_rvalue(&rvalue, ctx, code)?;
-                if let Some(slot) = ctx.slot_of(dst)? {
-                    code.local_set(slot);
-                }
-            }
-            Statement::Store(place, val) => {
-                emit_place_addr(&place, ctx, code)?;
-                emit_operand(val, ctx, code)?;
-                emit_store_ty(place.ty, target, code)?;
-            }
-            Statement::Bulk(_dst, op, args) => {
-                for arg in args.iter() {
-                    emit_operand(arg, ctx, code)?;
-                }
-                match op {
-                    BulkOp::CopyBytes | BulkOp::CopyNonoverlapping => code.memory_copy(),
-                    BulkOp::FillBytes => code.memory_fill(),
-                    BulkOp::CompareBytes => {
-                        return Err(String::from("BulkOp::CompareBytes requires helper call"));
-                    }
-                }
-            }
-            Statement::Call(dst, callee, args) => {
-                let mut arg_vts = Vec::new();
-                for arg in args.iter() {
-                    let aty = ctx.operand_ty(arg)?;
-                    if let Some(vt) = ty_to_wasm(aty, target) {
-                        arg_vts.push(vt);
-                    }
-                    emit_operand(arg, ctx, code)?;
-                }
-                match callee {
-                    FunctionRef::Function(item_id, _) => {
-                        let mut found = None;
-                        for (idx, f) in ctx.unit_funcs.iter().enumerate() {
-                            if f.id == item_id {
-                                found = Some(ctx.func_index_base + idx as u32);
-                                break;
-                            }
-                        }
-                        let fidx = found.ok_or_else(|| String::from("unresolved MIR callee"))?;
-                        code.call(fidx);
-                    }
-                    FunctionRef::Indirect(fn_ptr) => {
-                        // Emit table slot index (i32) and invoke `call_indirect` on table 0.
-                        let ptr_ty = ctx.operand_ty(fn_ptr)?;
-                        emit_operand(fn_ptr, ctx, code)?;
-                        if matches!(ty_to_wasm(ptr_ty, target), Some(ValType::I64)) {
-                            code.op(0xA7); // i32.wrap_i64 for table index
-                        }
-                        let dst_ty = ctx.ty_of_local(dst)?;
-                        let mut res_vts = Vec::new();
-                        if let Some(vt) = ty_to_wasm(dst_ty, target) {
-                            res_vts.push(vt);
-                        }
-                        let type_idx = ctx.module.intern_type(FuncType {
-                            params: arg_vts,
-                            results: res_vts,
-                        });
-                        code.call_indirect(type_idx, 0);
-                    }
-                    _ => return Err(String::from("method/C indirect calls require vtable lowering")),
-                }
-                if let Some(slot) = ctx.slot_of(dst)? {
-                    code.local_set(slot);
-                }
-            }
-            Statement::WithStorage(ptr_local, ty, inner) => {
-                let raw = ty_byte_size(ty, target) as u64;
-                let frame = ((raw + 15) & !15).max(16);
+    let mut stack: Vec<EmitAction<'a>> = Vec::new();
+    push_body(&mut stack, body);
 
-                code.global_get(ctx.sp_global);
-                code.ptr_const(target, frame);
-                code.ptr_sub(target);
-                if let Some(slot) = ctx.slot_of(ptr_local)? {
-                    code.local_tee(slot);
-                }
-                code.global_set(ctx.sp_global);
-
-                ctx.frames.push(ControlFrame::StorageScope(frame));
-                emit_body(&inner, ctx, code)?;
+    while let Some(action) = stack.pop() {
+        match action {
+            EmitAction::EndWithStorage(frame) => {
                 ctx.frames.pop();
-
                 emit_unwind_sp(frame, ctx.sp_global, target, code);
             }
-            Statement::Cond(cond, then_body, else_body) => {
-                emit_operand(cond, ctx, code)?;
+            EmitAction::CondElse(else_body) => {
+                code.else_();
+                push_body(&mut stack, &else_body);
+            }
+            EmitAction::PopAndEnd => {
+                ctx.frames.pop();
+                code.end();
+            }
+            EmitAction::EmitBr(depth) => {
+                code.br(depth);
+            }
+            EmitAction::BrPopEnd(depth) => {
+                code.br(depth);
+                ctx.frames.pop();
+                code.end();
+            }
+            EmitAction::DenseArmStart { arm_body, done_depth } => {
+                code.end();
+                ctx.frames.pop();
+                stack.push(EmitAction::EmitBr(done_depth));
+                push_body(&mut stack, &arm_body);
+            }
+            EmitAction::DenseDefaultStart(default_body) => {
+                code.end();
+                ctx.frames.pop();
+                push_body(&mut stack, &default_body);
+            }
+            EmitAction::SwitchCascadeArm { discr, key, discr_is_64, arm_body } => {
+                emit_operand(discr, ctx, code)?;
+                if discr_is_64 {
+                    code.i64_const(key as i64);
+                    code.op(0x51); // i64.eq
+                } else {
+                    code.i32_const(key as i32);
+                    code.op(0x46); // i32.eq
+                }
                 code.if_void();
                 ctx.frames.push(ControlFrame::SyntheticWasmLabel);
-                emit_body(&then_body, ctx, code)?;
-                if !else_body.is_empty() {
-                    code.else_();
-                    emit_body(&else_body, ctx, code)?;
+                stack.push(EmitAction::BrPopEnd(1));
+                push_body(&mut stack, &arm_body);
+            }
+            EmitAction::Stmt(stmt) => match stmt {
+                Statement::Assign(dst, rvalue) => {
+                    emit_rvalue(&rvalue, ctx, code)?;
+                    if let Some(slot) = ctx.slot_of(dst)? {
+                        code.local_set(slot);
+                    }
                 }
-                ctx.frames.pop();
-                code.end();
-            }
-            Statement::Block(inner) => {
-                code.block_void();
-                ctx.frames.push(ControlFrame::MirLabel);
-                emit_body(&inner, ctx, code)?;
-                ctx.frames.pop();
-                code.end();
-            }
-            Statement::Loop(inner) => {
-                code.loop_void();
-                ctx.frames.push(ControlFrame::MirLabel);
-                emit_body(&inner, ctx, code)?;
-                ctx.frames.pop();
-                code.end();
-            }
-            Statement::Exit(mir_depth) => {
-                let (wasm_depth, unwind_bytes) = ctx.resolve_exit(mir_depth)?;
-                emit_unwind_sp(unwind_bytes, ctx.sp_global, target, code);
-                code.br(wasm_depth);
-            }
-            Statement::Return(val) => {
-                emit_operand(val, ctx, code)?;
-                let unwind_bytes = ctx.total_active_storage();
-                emit_unwind_sp(unwind_bytes, ctx.sp_global, target, code);
-                code.return_();
-            }
-            Statement::Abort(_) | Statement::Unreachable => {
-                code.unreachable();
-            }
-            Statement::Switch(discr, arms, default_body) => {
-                let discr_ty = ctx.operand_ty(discr)?;
-                let discr_is_64 = matches!(ty_to_wasm(discr_ty, target), Some(ValType::I64));
-
-                // Check if arms form a dense 0..N-1 table for O(1) `br_table` lowering.
-                let mut is_dense_i32 = !discr_is_64 && arms.len() >= 2;
-                if is_dense_i32 {
-                    for (idx, arm) in arms.iter().enumerate() {
-                        if arm.keys.len() != 1 {
-                            is_dense_i32 = false;
-                            break;
+                Statement::Store(place, val) => {
+                    emit_place_addr(&place, ctx, code)?;
+                    emit_operand(val, ctx, code)?;
+                    emit_store_ty(place.ty, target, code)?;
+                }
+                Statement::Bulk(_dst, op, args) => {
+                    for arg in args.iter() {
+                        emit_operand(arg, ctx, code)?;
+                    }
+                    match op {
+                        BulkOp::CopyBytes | BulkOp::CopyNonoverlapping => code.memory_copy(),
+                        BulkOp::FillBytes => code.memory_fill(),
+                        BulkOp::CompareBytes => {
+                            return Err(String::from("BulkOp::CompareBytes requires helper call"));
                         }
-                        if let Some(k) = arm.keys.iter().next() {
-                            if k != idx as u128 {
+                    }
+                }
+                Statement::Call(dst, callee, args) => {
+                    let mut arg_vts = Vec::new();
+                    for arg in args.iter() {
+                        let aty = ctx.operand_ty(arg)?;
+                        if let Some(vt) = ty_to_wasm(aty, target) {
+                            arg_vts.push(vt);
+                        }
+                        emit_operand(arg, ctx, code)?;
+                    }
+                    match callee {
+                        FunctionRef::Function(item_id, _) => {
+                            let mut found = None;
+                            for (idx, f) in ctx.unit_funcs.iter().enumerate() {
+                                if f.id == item_id {
+                                    found = Some(ctx.func_index_base + idx as u32);
+                                    break;
+                                }
+                            }
+                            let fidx = found.ok_or_else(|| String::from("unresolved MIR callee"))?;
+                            code.call(fidx);
+                        }
+                        FunctionRef::Indirect(fn_ptr) => {
+                            // Emit table slot index (i32) and invoke `call_indirect` on table 0.
+                            let ptr_ty = ctx.operand_ty(fn_ptr)?;
+                            emit_operand(fn_ptr, ctx, code)?;
+                            if matches!(ty_to_wasm(ptr_ty, target), Some(ValType::I64)) {
+                                code.op(0xA7); // i32.wrap_i64 for table index
+                            }
+                            let dst_ty = ctx.ty_of_local(dst)?;
+                            let mut res_vts = Vec::new();
+                            if let Some(vt) = ty_to_wasm(dst_ty, target) {
+                                res_vts.push(vt);
+                            }
+                            let type_idx = ctx.module.intern_type(FuncType {
+                                params: arg_vts,
+                                results: res_vts,
+                            });
+                            code.call_indirect(type_idx, 0);
+                        }
+                        _ => return Err(String::from("method/C indirect calls require vtable lowering")),
+                    }
+                    if let Some(slot) = ctx.slot_of(dst)? {
+                        code.local_set(slot);
+                    }
+                }
+                Statement::WithStorage(ptr_local, ty, inner) => {
+                    let raw = ty_byte_size(ty, target) as u64;
+                    let frame = ((raw + 15) & !15).max(16);
+
+                    code.global_get(ctx.sp_global);
+                    code.ptr_const(target, frame);
+                    code.ptr_sub(target);
+                    if let Some(slot) = ctx.slot_of(ptr_local)? {
+                        code.local_tee(slot);
+                    }
+                    code.global_set(ctx.sp_global);
+
+                    ctx.frames.push(ControlFrame::StorageScope(frame));
+                    stack.push(EmitAction::EndWithStorage(frame));
+                    push_body(&mut stack, &inner);
+                }
+                Statement::Cond(cond, then_body, else_body) => {
+                    emit_operand(cond, ctx, code)?;
+                    code.if_void();
+                    ctx.frames.push(ControlFrame::SyntheticWasmLabel);
+                    stack.push(EmitAction::PopAndEnd);
+                    if !else_body.is_empty() {
+                        stack.push(EmitAction::CondElse(else_body));
+                    }
+                    push_body(&mut stack, &then_body);
+                }
+                Statement::Block(inner) => {
+                    code.block_void();
+                    ctx.frames.push(ControlFrame::MirLabel);
+                    stack.push(EmitAction::PopAndEnd);
+                    push_body(&mut stack, &inner);
+                }
+                Statement::Loop(inner) => {
+                    code.loop_void();
+                    ctx.frames.push(ControlFrame::MirLabel);
+                    stack.push(EmitAction::PopAndEnd);
+                    push_body(&mut stack, &inner);
+                }
+                Statement::Exit(mir_depth) => {
+                    let (wasm_depth, unwind_bytes) = ctx.resolve_exit(mir_depth)?;
+                    emit_unwind_sp(unwind_bytes, ctx.sp_global, target, code);
+                    code.br(wasm_depth);
+                }
+                Statement::Return(val) => {
+                    emit_operand(val, ctx, code)?;
+                    let unwind_bytes = ctx.total_active_storage();
+                    emit_unwind_sp(unwind_bytes, ctx.sp_global, target, code);
+                    code.return_();
+                }
+                Statement::Abort(_) | Statement::Unreachable => {
+                    code.unreachable();
+                }
+                Statement::Switch(discr, arms, default_body) => {
+                    let discr_ty = ctx.operand_ty(discr)?;
+                    let discr_is_64 = matches!(ty_to_wasm(discr_ty, target), Some(ValType::I64));
+
+                    // Check if arms form a dense 0..N-1 table for O(1) `br_table` lowering.
+                    let mut is_dense_i32 = !discr_is_64 && arms.len() >= 2;
+                    if is_dense_i32 {
+                        for (idx, arm) in arms.iter().enumerate() {
+                            if arm.keys.len() != 1 {
                                 is_dense_i32 = false;
                                 break;
                             }
+                            if let Some(k) = arm.keys.iter().next() {
+                                if k != idx as u128 {
+                                    is_dense_i32 = false;
+                                    break;
+                                }
+                            }
                         }
                     }
-                }
 
-                if is_dense_i32 {
-                    // O(1) br_table ladder:
-                    //   block $done
-                    //     block $default
-                    //       block $arm_{N-1} ... block $arm_0
-                    //         <discr>; br_table 0 1 ... (N-1) N
-                    //       end ;; arm_0 -> body; br $done
-                    //       ...
-                    //     end ;; default -> body
-                    //   end ;; done
-                    let n = arms.len();
-                    code.block_void(); // $done
-                    ctx.frames.push(ControlFrame::SyntheticWasmLabel);
-                    code.block_void(); // $default
-                    ctx.frames.push(ControlFrame::SyntheticWasmLabel);
-                    for _ in 0..n {
+                    if is_dense_i32 {
+                        // O(1) br_table ladder:
+                        //   block $done
+                        //     block $default
+                        //       block $arm_{N-1} ... block $arm_0
+                        //         <discr>; br_table 0 1 ... (N-1) N
+                        //       end ;; arm_0 -> body; br $done
+                        //       ...
+                        //     end ;; default -> body
+                        //   end ;; done
+                        let n = arms.len();
+                        code.block_void(); // $done
+                        ctx.frames.push(ControlFrame::SyntheticWasmLabel);
+                        code.block_void(); // $default
+                        ctx.frames.push(ControlFrame::SyntheticWasmLabel);
+                        for _ in 0..n {
+                            code.block_void();
+                            ctx.frames.push(ControlFrame::SyntheticWasmLabel);
+                        }
+                        emit_operand(discr, ctx, code)?;
+                        let mut targets = Vec::new();
+                        for i in 0..n {
+                            targets.push(i as u32);
+                        }
+                        code.br_table(&targets, n as u32);
+
+                        stack.push(EmitAction::PopAndEnd);
+                        stack.push(EmitAction::DenseDefaultStart(default_body));
+                        let mut arm_actions = Vec::new();
+                        for (i, arm) in arms.iter().enumerate() {
+                            arm_actions.push(EmitAction::DenseArmStart {
+                                arm_body: arm.body,
+                                done_depth: (n - i) as u32,
+                            });
+                        }
+                        while let Some(act) = arm_actions.pop() {
+                            stack.push(act);
+                        }
+                    } else {
+                        // General typed cascade (supports both i32 and i64 discriminants).
                         code.block_void();
                         ctx.frames.push(ControlFrame::SyntheticWasmLabel);
-                    }
-                    emit_operand(discr, ctx, code)?;
-                    let mut targets = Vec::new();
-                    for i in 0..n {
-                        targets.push(i as u32);
-                    }
-                    code.br_table(&targets, n as u32);
-
-                    for (i, arm) in arms.iter().enumerate() {
-                        code.end();
-                        ctx.frames.pop();
-                        emit_body(&arm.body, ctx, code)?;
-                        let done_depth = (n - i) as u32;
-                        code.br(done_depth);
-                    }
-                    code.end(); // $default
-                    ctx.frames.pop();
-                    emit_body(&default_body, ctx, code)?;
-                    code.end(); // $done
-                    ctx.frames.pop();
-                } else {
-                    // General typed cascade (supports both i32 and i64 discriminants).
-                    code.block_void();
-                    ctx.frames.push(ControlFrame::SyntheticWasmLabel);
-                    for arm in arms.iter() {
-                        for key in arm.keys.iter() {
-                            emit_operand(discr, ctx, code)?;
-                            if discr_is_64 {
-                                code.i64_const(key as i64);
-                                code.op(0x51); // i64.eq
-                            } else {
-                                code.i32_const(key as i32);
-                                code.op(0x46); // i32.eq
+                        stack.push(EmitAction::PopAndEnd);
+                        push_body(&mut stack, &default_body);
+                        let mut cascade_actions = Vec::new();
+                        for arm in arms.iter() {
+                            for key in arm.keys.iter() {
+                                cascade_actions.push(EmitAction::SwitchCascadeArm {
+                                    discr,
+                                    key,
+                                    discr_is_64,
+                                    arm_body: arm.body,
+                                });
                             }
-                            code.if_void();
-                            ctx.frames.push(ControlFrame::SyntheticWasmLabel);
-                            emit_body(&arm.body, ctx, code)?;
-                            code.br(1);
-                            ctx.frames.pop();
-                            code.end();
+                        }
+                        while let Some(act) = cascade_actions.pop() {
+                            stack.push(act);
                         }
                     }
-                    emit_body(&default_body, ctx, code)?;
-                    ctx.frames.pop();
-                    code.end();
                 }
-            }
-            Statement::Vector(_, _)
-            | Statement::ReadConstant(_, _, _, _)
-            | Statement::WithWitness(_, _, _, _, _)
-            | Statement::Label(_) => {
-                code.nop();
-            }
+                Statement::Vector(_, _)
+                | Statement::ReadConstant(_, _, _, _)
+                | Statement::WithWitness(_, _, _, _, _)
+                | Statement::Label(_) => {
+                    code.nop();
+                }
+            },
         }
     }
     Ok(())

@@ -6,7 +6,7 @@
 // for compiled `web/urtext_engine.wasm` (5,549 B, 10 exports) & `web/urtext_wasm_bridge.mjs`.
 
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -19,7 +19,7 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WASM_PATH = path.join(HERE, "urtext_engine.wasm");
-const wasmBytes = fs.readFileSync(WASM_PATH);
+const wasmBytes = await fsp.readFile(WASM_PATH);
 
 function mulberry32(seed) {
   let a = seed >>> 0;

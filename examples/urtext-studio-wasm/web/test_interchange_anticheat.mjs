@@ -10,14 +10,14 @@
 //   5. WYSIWYG edit targets `selectedNote.voiceId` when distinct from `V1`.
 
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const INTERCHANGE_PATH = path.join(HERE, "src", "js", "11_interchange.js");
-const src = fs.readFileSync(INTERCHANGE_PATH, "utf8");
+const src = await fsp.readFile(INTERCHANGE_PATH, "utf8");
 
 let passed = 0;
 function test(name, fn) {

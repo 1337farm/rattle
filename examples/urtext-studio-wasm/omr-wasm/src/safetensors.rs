@@ -50,8 +50,7 @@ impl<'a> TensorView<'a> {
         if self.dtype != DType::I8 {
             return Err(SafetensorsError::UnsupportedDType);
         }
-        // SAFETY: i8 has alignment 1 and every bit pattern is valid.
-        Ok(unsafe { core::slice::from_raw_parts(self.bytes.as_ptr() as *const i8, self.bytes.len()) })
+        Ok(crate::slice_cast::bytes_as_i8(self.bytes))
     }
 
     #[inline]

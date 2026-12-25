@@ -171,14 +171,16 @@ def cmd_update_issue(args):
     print(f"Updated issue #{iss['number']}: {iss['url']}")
 
 
+def _encode_file_addition(rel_path):
+    norm = rel_path.lstrip("./")
+    with open(norm, "rb") as f:
+        b64 = base64.b64encode(f.read()).decode("ascii")
+    return {"path": norm, "contents": b64}
+
+
 def cmd_commit(args):
     head_oid = args.expected_oid or get_branch_oid(args.branch)
-    additions = []
-    for rel_path in args.files:
-        norm = rel_path.lstrip("./")
-        with open(norm, "rb") as f:
-            b64 = base64.b64encode(f.read()).decode("ascii")
-        additions.append({"path": norm, "contents": b64})
+    additions = list(map(_encode_file_addition, args.files))
     data = gql(
         """
         mutation($input: CreateCommitOnBranchInput!) {

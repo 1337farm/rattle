@@ -16,7 +16,7 @@
  */
 
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -59,15 +59,49 @@ function writeCand(view, off, { staff = 0, voice = 0, col = 0, dur = 3, dot = 0,
   view.setFloat64(off + 24, lp, true);
 }
 
+function verifyGemmRef(ga, gb, gc, gm, gn, gk) {
+  for (let r = 0; r < gm; r++) {
+    for (let c = 0; c < gn; c++) {
+      let acc = 0;
+      for (let k = 0; k < gk; k++) acc += ga[r * gk + k] * gb[c * gk + k];
+      assert.equal(gc[r * gn + c], acc, `GEMM element mismatch (${gm},${gn},${gk}) at (${r},${c})`);
+    }
+  }
+}
+
+function refDwconv7x7Cell(dIn, dW, dh, dEffW, dc, dhalo, y, x, ch) {
+  let acc = 0;
+  for (let ky = 0; ky < 7; ky++) {
+    const sy = Math.min(Math.max(0, y + ky - dhalo), dh - 1);
+    for (let kx = 0; kx < 7; kx++) {
+      const sx = Math.min(x + kx, dEffW - 1);
+      acc += dIn[(sy * dEffW + sx) * dc + ch] * dW[(ky * 7 + kx) * dc + ch];
+    }
+  }
+  return acc;
+}
+
+function verifyDwconvRef(dIn, dW, dOut, dh, dw, dc, dhalo) {
+  const dEffW = dw + 2 * dhalo;
+  for (let y = 0; y < dh; y++) {
+    for (let x = 0; x < dw; x++) {
+      for (let ch = 0; ch < dc; ch++) {
+        const acc = refDwconv7x7Cell(dIn, dW, dh, dEffW, dc, dhalo, y, x, ch);
+        assert.equal(dOut[(y * dw + x) * dc + ch], acc, `DWCONV element mismatch (${dh},${dw},${dc},h=${dhalo}) at (${y},${x},${ch})`);
+      }
+    }
+  }
+}
+
 async function main() {
   // 1. Static immutability & Zero-rAF check
-  const engStat = fs.statSync(path.join(rootDir, "web/urtext_engine.wasm"));
+  const engStat = await fsp.stat(path.join(rootDir, "web/urtext_engine.wasm"));
   assert.equal(engStat.size, 5549, "web/urtext_engine.wasm must remain untouched at 5,549 B");
   for (const sub of ["omr", "omr-wasm"]) {
     const dir = path.join(rootDir, sub);
-    for (const f of fs.readdirSync(dir)) {
+    for (const f of await fsp.readdir(dir)) {
       if (f.endsWith(".mjs") && !f.endsWith("_anticheat.mjs")) {
-        const txt = fs.readFileSync(path.join(dir, f), "utf-8");
+        const txt = await fsp.readFile(path.join(dir, f), "utf-8");
         const stripped = txt.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
         assert.ok(!/\b(requestAnimationFrame|redrawRaf)\b/.test(stripped), `rAF leak in ${sub}/${f}`);
       }
@@ -75,7 +109,7 @@ async function main() {
   }
 
   // 2. Pure compute module check (zero imports)
-  const wasmBytes = fs.readFileSync(wasmPath);
+  const wasmBytes = await fsp.readFile(wasmPath);
   const mod = await WebAssembly.compile(wasmBytes);
   assert.equal(WebAssembly.Module.imports(mod).length, 0, "omr_engine.wasm must have zero host imports");
   const instance = await WebAssembly.instantiate(mod, {});
@@ -245,13 +279,7 @@ async function main() {
     checkGuard(gPost, `GEMM(${gm},${gn},${gk}) post`);
 
     const gc = new Int32Array(mem.buffer, gcPtr, gm * gn);
-    for (let r = 0; r < gm; r++) {
-      for (let c = 0; c < gn; c++) {
-        let acc = 0;
-        for (let k = 0; k < gk; k++) acc += ga[r * gk + k] * gb[c * gk + k];
-        assert.equal(gc[r * gn + c], acc, `GEMM element mismatch (${gm},${gn},${gk}) at (${r},${c})`);
-      }
-    }
+    verifyGemmRef(ga, gb, gc, gm, gn, gk);
   }
 
   // 8b. DWCONV7x7_I8 element-wise check across extreme (-128/127), halo=0..4, H<7, and non-16 C=17
@@ -282,21 +310,7 @@ async function main() {
     checkGuard(dPost, `DWCONV(${dh},${dw},${dc},h=${dhalo}) post`);
 
     const dOut = new Int32Array(mem.buffer, dOutPtr, dh * dw * dc);
-    for (let y = 0; y < dh; y++) {
-      for (let x = 0; x < dw; x++) {
-        for (let ch = 0; ch < dc; ch++) {
-          let acc = 0;
-          for (let ky = 0; ky < 7; ky++) {
-            const sy = Math.min(Math.max(0, y + ky - dhalo), dh - 1);
-            for (let kx = 0; kx < 7; kx++) {
-              const sx = Math.min(x + kx, dEffW - 1);
-              acc += dIn[(sy * dEffW + sx) * dc + ch] * dW[(ky * 7 + kx) * dc + ch];
-            }
-          }
-          assert.equal(dOut[(y * dw + x) * dc + ch], acc, `DWCONV element mismatch (${dh},${dw},${dc},h=${dhalo}) at (${y},${x},${ch})`);
-        }
-      }
-    }
+    verifyDwconvRef(dIn, dW, dOut, dh, dw, dc, dhalo);
   }
 
   // Wave 2 ABI overflow, alignment, overlap, NaN & zoom parity anti-cheat

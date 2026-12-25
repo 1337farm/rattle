@@ -4,7 +4,7 @@
  * mic_worklet.js seqlock try/finally, and NaN guards in glyphs/synth.
  */
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
@@ -16,13 +16,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // ---------------------------------------------------------------------------
 {
   const srcDir = path.join(__dirname, 'src');
-  const manifestLines = fs.readFileSync(path.join(srcDir, 'manifest.txt'), 'utf8').split(/\r?\n/);
+  const manifestLines = (await fsp.readFile(path.join(srcDir, 'manifest.txt'), 'utf8')).split(/\r?\n/);
   const parts = [];
   for (const raw of manifestLines) {
     const line = raw.trim();
     if (!line || line.startsWith('#')) continue;
     if (line.startsWith('file ')) {
-      parts.push(fs.readFileSync(path.join(srcDir, line.slice(5).trim()), 'utf8'));
+      parts.push(await fsp.readFile(path.join(srcDir, line.slice(5).trim()), 'utf8'));
     } else if (line.startsWith('literal ')) {
       parts.push(line.slice(8).replace(/\\n/g, '\n'));
     } else {
@@ -30,22 +30,22 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
     }
   }
   const expected = parts.join('');
-  const actual = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  const actual = await fsp.readFile(path.join(__dirname, 'index.html'), 'utf8');
   assert.equal(actual.length, expected.length, `index.html length drift (${actual.length} vs ${expected.length})`);
   assert.equal(actual, expected, 'web/index.html is out of sync with web/src/manifest.txt');
   console.log('  [PASS] 1. web/index.html matches web/src/manifest.txt byte-for-byte');
 }
 
 // Load urtext_io.js in isolated vm context
-function loadUrtextIO() {
+async function loadUrtextIO() {
   const ctx = { console, Math, Number, Array, Object, Map, Set, RegExp, String, Uint8Array, Int32Array, DataView, Date, Error };
   ctx.window = ctx;
   ctx.globalThis = ctx;
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, 'urtext_io.js'), 'utf8'), ctx, { filename: 'urtext_io.js' });
+  vm.runInContext(await fsp.readFile(path.join(__dirname, 'urtext_io.js'), 'utf8'), ctx, { filename: 'urtext_io.js' });
   return ctx.UrtextIO;
 }
-const UrtextIO = loadUrtextIO();
+const UrtextIO = await loadUrtextIO();
 
 // ---------------------------------------------------------------------------
 // 2. Pickup measure 0 (anacrusis) in MusicXML & MEI + full-bar / whole-rest guard
@@ -148,7 +148,7 @@ const UrtextIO = loadUrtextIO();
     registerProcessor: (_name, ctor) => { RegisteredCtor = ctor; },
   };
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, 'mic_worklet.js'), 'utf8'), ctx, { filename: 'mic_worklet.js' });
+  vm.runInContext(await fsp.readFile(path.join(__dirname, 'mic_worklet.js'), 'utf8'), ctx, { filename: 'mic_worklet.js' });
   assert.ok(RegisteredCtor, 'mic_worklet.js must register UrtextMicSabProcessor');
 
   const sab = new SharedArrayBuffer(0x20000);
@@ -165,9 +165,9 @@ const UrtextIO = loadUrtextIO();
 // 6. NaN guards in urtext_synth_plugin.js (midiToFreq) & 05_glyphs.js (pianoBrace/taperedSlur)
 // ---------------------------------------------------------------------------
 {
-  const synthSrc = fs.readFileSync(path.join(__dirname, 'urtext_synth_plugin.js'), 'utf8');
+  const synthSrc = await fsp.readFile(path.join(__dirname, 'urtext_synth_plugin.js'), 'utf8');
   assert.ok(synthSrc.includes('Number.isFinite(midi)'), 'urtext_synth_plugin.js midiToFreq must guard Number.isFinite(midi)');
-  const glyphsSrc = fs.readFileSync(path.join(__dirname, 'src/js/05_glyphs.js'), 'utf8');
+  const glyphsSrc = await fsp.readFile(path.join(__dirname, 'src/js/05_glyphs.js'), 'utf8');
   assert.ok(glyphsSrc.includes('if (!Number.isFinite(x) || !Number.isFinite(yTop) || !Number.isFinite(yBot)) return;'),
     'pianoBrace must guard non-finite coordinates');
   assert.ok(glyphsSrc.includes('!Number.isFinite(p0.x)'), 'taperedSlur must guard non-finite coordinates');

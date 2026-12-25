@@ -21,6 +21,7 @@
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
@@ -572,8 +573,8 @@ function metricsToMap(list = []) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const entryPath = path.resolve(opts.dir, opts.entry);
-  assert(fs.existsSync(opts.dir) && fs.statSync(opts.dir).isDirectory(), `Web root directory not found: ${opts.dir}`);
-  assert(fs.existsSync(entryPath) && fs.statSync(entryPath).isFile(), `Entry HTML not found: ${entryPath}`);
+  assert(fs.existsSync(opts.dir) && (await fsp.stat(opts.dir)).isDirectory(), `Web root directory not found: ${opts.dir}`);
+  assert(fs.existsSync(entryPath) && (await fsp.stat(entryPath)).isFile(), `Entry HTML not found: ${entryPath}`);
 
   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rattle-cdp-'));
   let httpServer = null;
