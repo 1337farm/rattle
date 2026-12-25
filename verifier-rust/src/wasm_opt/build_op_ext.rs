@@ -1054,6 +1054,7 @@ fn analyze_brace_lang(
         }
     }
 
+    let mut alloc_scan_end = 0usize;
     let mut p = 0usize;
     while p < n {
         if !in_test(p) {
@@ -1102,19 +1103,40 @@ fn analyze_brace_lang(
                         {
                             unbounded_loops += 1;
                         }
-                        alloc_in_loops += count_hot_rust_allocs(lbody);
-                        if lbody.contains(".await") {
-                            await_in_loops += 1;
+                        if p >= alloc_scan_end {
+                            alloc_in_loops += count_hot_rust_allocs(lbody);
+                            if lbody.contains(".await") {
+                                await_in_loops += 1;
+                            }
+                            alloc_scan_end = close;
                         }
                     }
                 }
             }
             // Also scan `for` / `while` bodies for loop allocations and `.await`.
-            let is_for = b[p] == b'f'
+            let is_for_tok = b[p] == b'f'
                 && p + 3 <= n
                 && &b[p..p + 3] == b"for"
                 && (p == 0 || !is_ident(b[p - 1]))
                 && (p + 3 == n || !is_ident(b[p + 3]));
+            let is_for = if is_for_tok {
+                // Skip HRTB `for<'a>` and `impl ... for ... {` trait-impl headers.
+                let mut ak = p + 3;
+                while ak < n && b[ak].is_ascii_whitespace() {
+                    ak += 1;
+                }
+                if ak < n && b[ak] == b'<' {
+                    false
+                } else {
+                    let mut bs = p;
+                    while bs > 0 && b[bs - 1] != b';' && b[bs - 1] != b'{' && b[bs - 1] != b'}' {
+                        bs -= 1;
+                    }
+                    !contains_tok(&masked[bs..p], "impl")
+                }
+            } else {
+                false
+            };
             let is_while = b[p] == b'w'
                 && p + 5 <= n
                 && &b[p..p + 5] == b"while"
@@ -1127,10 +1149,13 @@ fn analyze_brace_lang(
                 }
                 if k < n && b[k] == b'{' {
                     if let Some(close) = find_matching_brace(b, k) {
-                        let lbody = &masked[k + 1..close];
-                        alloc_in_loops += count_hot_rust_allocs(lbody);
-                        if lbody.contains(".await") {
-                            await_in_loops += 1;
+                        if p >= alloc_scan_end {
+                            let lbody = &masked[k + 1..close];
+                            alloc_in_loops += count_hot_rust_allocs(lbody);
+                            if lbody.contains(".await") {
+                                await_in_loops += 1;
+                            }
+                            alloc_scan_end = close;
                         }
                     }
                 }
