@@ -1136,7 +1136,7 @@ def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo, warnings: Optional[Lis
 
 
 
-_OMR_VERSION = "v12"
+_OMR_VERSION = "v13"
 _VALID_METERS = {"2/4", "3/4", "4/4", "5/4", "7/4", "2/2", "3/2", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8", "C", "C/"}
 
 
@@ -2985,7 +2985,7 @@ def _detect_local_accidental(no_staff: np.ndarray, cx: float, cy: float, sp: flo
     directly to the left of a notehead at (cx, cy). Returns '' if absent or ambiguous.
     """
     h, w = no_staff.shape
-    x0 = max(0, int(round(cx - sp * 1.60)))
+    x0 = max(0, int(round(cx - sp * 2.35)))
     x1 = min(w, int(round(cx - sp * 0.56)))
     y0 = max(0, int(round(cy - sp * 1.40)))
     y1 = min(h, int(round(cy + sp * 1.40)))
@@ -3006,10 +3006,86 @@ def _detect_local_accidental(no_staff: np.ndarray, cx: float, cy: float, sp: flo
             best_lbl = lbl
     if best_lbl <= 0:
         return ""
+    def _is_flat_comp(lbl_id: int) -> bool:
+        fbx = int(stats[lbl_id, cv2.CC_STAT_LEFT])
+        fby = int(stats[lbl_id, cv2.CC_STAT_TOP])
+        fbw = int(stats[lbl_id, cv2.CC_STAT_WIDTH])
+        fbh = int(stats[lbl_id, cv2.CC_STAT_HEIGHT])
+        if fbh < sp * 1.15 or fbh > sp * 2.90 or fbw < sp * 0.30 or fbw > sp * 1.05:
+            return False
+        fc = ((labels[fby : fby + fbh, fbx : fbx + fbw] == lbl_id).astype(np.uint8)) * 255
+        fpad = cv2.copyMakeBorder(fc, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=0)
+        fcnt, fhier = cv2.findContours(fpad, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+        fholes = []
+        if fhier is not None:
+            for ci, hi in enumerate(fhier[0]):
+                if hi[3] != -1 and cv2.contourArea(fcnt[ci]) >= max(2.0, sp * sp * 0.015):
+                    M = cv2.moments(fcnt[ci])
+                    hy = (M["m01"] / M["m00"] - 2.0) if M["m00"] > 0 else fbh * 0.5
+                    fholes.append(hy / float(max(1, fbh)))
+        fcf = np.sum(fc > 0, axis=0) / float(max(1, fbh))
+        ur = float(np.mean(fc[: max(1, fbh // 3), max(0, (2 * fbw) // 3) :] > 0))
+        return float(np.max(fcf[: max(1, fbw // 3)])) >= 0.62 and ur < 0.20 and len(fholes) == 1 and fholes[0] >= 0.56
+
+    # v13: Double flat ('bb') = two adjacent side-by-side flat glyphs in the widened left ROI
+    flat_cands = []
+    for lbl in range(1, num):
+        if _is_flat_comp(lbl):
+            flat_cands.append((int(stats[lbl, cv2.CC_STAT_LEFT]), lbl))
+    if len(flat_cands) >= 2:
+        flat_cands.sort(key=lambda t: t[0])
+        for i in range(len(flat_cands) - 1):
+            x_a, la = flat_cands[i]
+            x_b, lb = flat_cands[i + 1]
+            wa = int(stats[la, cv2.CC_STAT_WIDTH])
+            gap = x_b - (x_a + wa)
+            if -2 <= gap <= sp * 0.65:
+                return "bb"
+
+    # Re-restrict primary single-accidental candidate to the immediate left window
     bx = int(stats[best_lbl, cv2.CC_STAT_LEFT])
     by = int(stats[best_lbl, cv2.CC_STAT_TOP])
     bw = int(stats[best_lbl, cv2.CC_STAT_WIDTH])
     bh = int(stats[best_lbl, cv2.CC_STAT_HEIGHT])
+    # v13: Double sharp ('##', classical 'x' saltire cross): compact ~0.75-1.35 sp square, strong diagonals, weak vertical stems, 0 holes
+    if sp * 0.65 <= bw <= sp * 1.45 and sp * 0.65 <= bh <= sp * 1.45 and abs(bw - bh) <= sp * 0.45:
+        xc = ((labels[by : by + bh, bx : bx + bw] == best_lbl).astype(np.uint8)) * 255
+        xpad = cv2.copyMakeBorder(xc, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=0)
+        _, xhier = cv2.findContours(xpad, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+        x_holes = sum(1 for hi in xhier[0] if hi[3] != -1) if xhier is not None else 0
+        # Check 4 corners and center all have ink while cardinal edge midpoints are mostly empty
+        ch_q = max(2, bh // 3)
+        cw_q = max(2, bw // 3)
+        corners_ink = (
+            np.any(xc[:ch_q, :cw_q] > 0)
+            and np.any(xc[:ch_q, bw - cw_q :] > 0)
+            and np.any(xc[bh - ch_q :, :cw_q] > 0)
+            and np.any(xc[bh - ch_q :, bw - cw_q :] > 0)
+        )
+        center_ink = np.any(xc[ch_q : bh - ch_q, cw_q : bw - cw_q] > 0)
+        top_mid_empty = float(np.mean(xc[: max(1, bh // 4), cw_q : bw - cw_q] > 0)) < 0.25
+        bot_mid_empty = float(np.mean(xc[bh - max(1, bh // 4) :, cw_q : bw - cw_q] > 0)) < 0.25
+        x_fill = float(np.mean(xc > 0))
+        if x_holes == 0 and corners_ink and center_ink and top_mid_empty and bot_mid_empty and 0.22 <= x_fill <= 0.68:
+            return "##"
+    # v13: Merged double flat ('bb'): single touching component (1.1..2.0 sp wide) with 2 lower-half holes
+    if sp * 1.15 <= bh <= sp * 2.90 and sp * 0.95 <= bw <= sp * 2.05:
+        mc = ((labels[by : by + bh, bx : bx + bw] == best_lbl).astype(np.uint8)) * 255
+        mpad = cv2.copyMakeBorder(mc, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=0)
+        mcnt, mhier = cv2.findContours(mpad, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+        mholes = []
+        if mhier is not None:
+            for ci, hi in enumerate(mhier[0]):
+                if hi[3] != -1 and cv2.contourArea(mcnt[ci]) >= max(2.0, sp * sp * 0.015):
+                    M = cv2.moments(mcnt[ci])
+                    hy = (M["m01"] / M["m00"] - 2.0) if M["m00"] > 0 else bh * 0.5
+                    mholes.append(hy / float(max(1, bh)))
+        mcf = np.sum(mc > 0, axis=0) / float(max(1, bh))
+        left_tall = float(np.max(mcf[: max(1, bw // 3)])) >= 0.62
+        mid_tall = float(np.max(mcf[bw // 3 : (2 * bw) // 3])) >= 0.62
+        lower_mholes = [hy for hy in mholes if hy >= 0.56]
+        if left_tall and mid_tall and len(lower_mholes) == 2 and len(mholes) == 2:
+            return "bb"
     if bh < sp * 1.15 or bh > sp * 2.90 or bw < sp * 0.32 or bw > sp * 1.25:
         return ""
     comp = ((labels[by : by + bh, bx : bx + bw] == best_lbl).astype(np.uint8)) * 255
@@ -3121,7 +3197,10 @@ def apply_measure_accidentals(notes: List[DetectedNote], key_sig: str) -> int:
                 n.pitch = f"{letter}{octave}"
                 active[slot] = ""
                 updated += 1
-            elif acc in ("#", "b"):
+            elif acc in ("#", "b", "##", "x", "bb"):
+                if acc == "x":
+                    acc = "##"
+                    n.pitch = f"{letter}##{octave}"
                 if slot in active:
                     # Keep explicit accidental as active state
                     active[slot] = acc
@@ -3186,7 +3265,8 @@ def triage_uncertain_elements(
         by_sm.setdefault((n.staff_index, n.measure_index), []).append(n)
     for (si, mi), m_notes in sorted(by_sm.items()):
         for ni, n in enumerate(m_notes):
-            if n.confidence < 0.65:
+            is_double_acc = ("##" in n.pitch or "bb" in n.pitch)
+            if n.confidence < 0.65 or is_double_acc:
                 note_cands.append({
                     "staff_index": si,
                     "measure_index": mi,
@@ -3194,7 +3274,7 @@ def triage_uncertain_elements(
                     "pitch": n.pitch,
                     "duration": n.duration,
                     "confidence": round(float(n.confidence), 3),
-                    "reason": "low_note_conf",
+                    "reason": "rare_double_accidental" if is_double_acc else "low_note_conf",
                     "suggested_tier": "tier2a_glyph",
                 })
 

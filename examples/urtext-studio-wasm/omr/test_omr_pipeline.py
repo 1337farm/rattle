@@ -664,7 +664,6 @@ def main() -> int:
         failed += 1
         print(f"  [FAIL] v12_local_accidental_detector: sharp={_det_sharp!r} flat={_det_flat!r} nat={_det_nat!r} empty={_acc_empty!r}")
 
-    print(f"=== OMR v12 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     # 24. Bundled PDF fixtures & engraved examples integrity
     _fix_dir = os.path.join(HERE, "fixtures")
     _ex_dir = os.path.join(HERE, "examples")
@@ -815,7 +814,50 @@ def main() -> int:
         failed += 1
         print(f"  [FAIL] v12_detect_hairpins_cresc: got={_found_hps}")
 
-    print(f"=== OMR v12 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
+    # 13. OMR v13 check: double flat ('bb'), double sharp ('##'), in-measure propagation + auto Tier-2a escalation
+    _acc_bb = _np.zeros((100, 140), dtype=_np.uint8)
+    # Two adjacent flats in [cx - 2.35*sp, cx - 0.56*sp] for cx=80, cy=50, sp=16
+    _cv2.rectangle(_acc_bb, (45, 34), (47, 64), 255, -1)
+    _cv2.rectangle(_acc_bb, (45, 50), (54, 63), 255, 2)
+    _cv2.rectangle(_acc_bb, (57, 34), (59, 64), 255, -1)
+    _cv2.rectangle(_acc_bb, (57, 50), (66, 63), 255, 2)
+    _det_bb = _op._detect_local_accidental(_acc_bb, 80.0, 50.0, 16.0)
+
+    _acc_x = _np.zeros((100, 140), dtype=_np.uint8)
+    # Compact saltire 'x' double sharp (~16x16 centered at y=50, left of cx=80)
+    _cv2.line(_acc_x, (49, 42), (65, 58), 255, 3)
+    _cv2.line(_acc_x, (49, 58), (65, 42), 255, 3)
+    _cv2.rectangle(_acc_x, (48, 41), (52, 45), 255, -1)
+    _cv2.rectangle(_acc_x, (62, 41), (66, 45), 255, -1)
+    _cv2.rectangle(_acc_x, (48, 55), (52, 59), 255, -1)
+    _cv2.rectangle(_acc_x, (62, 55), (66, 59), 255, -1)
+    _det_x = _op._detect_local_accidental(_acc_x, 80.0, 50.0, 16.0)
+
+    _dacc_notes = [
+        _op.DetectedNote(0, 0, 20.0, 60.0, "Fx4", "4", True, True, 0.92, 0),
+        _op.DetectedNote(0, 0, 40.0, 60.0, "F4", "4", True, True, 0.92, 0),
+        _op.DetectedNote(0, 0, 60.0, 60.0, "Bbb4", "4", True, True, 0.92, 0),
+        _op.DetectedNote(0, 1, 100.0, 60.0, "F4", "4", True, True, 0.92, 0),
+    ]
+    _dacc_upd = _op.apply_measure_accidentals(_dacc_notes, "C")
+    _dacc_st = _op.StaffInfo(index=0, y_lines=[50, 60, 70, 80, 90], staff_space=10.0, x_start=10, x_end=130, barlines_x=[80])
+    _dacc_tr = _op.triage_uncertain_elements(_dacc_notes, [], [_dacc_st], "4/4")
+    _rare_cands = [c for c in _dacc_tr["tier2_note_candidates"] if c["reason"] == "rare_double_accidental"]
+    _v13_ok = (
+        _det_bb == "bb"
+        and _det_x == "##"
+        and [n.pitch for n in _dacc_notes] == ["F##4", "F##4", "Bbb4", "F4"]
+        and _dacc_upd == 1
+        and len(_rare_cands) == 3
+    )
+    if _v13_ok:
+        passed += 1
+        print(f"  [PASS] v13_double_accidentals_detect_and_propagate: bb={_det_bb!r} x={_det_x!r} rare_escalated={len(_rare_cands)}")
+    else:
+        failed += 1
+        print(f"  [FAIL] v13_double_accidentals_detect_and_propagate: bb={_det_bb!r} x={_det_x!r} pitches={[n.pitch for n in _dacc_notes]} upd={_dacc_upd} rare={len(_rare_cands)}")
+
+    print(f"=== OMR v13 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 
 
