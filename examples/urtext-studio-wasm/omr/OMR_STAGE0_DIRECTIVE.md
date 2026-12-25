@@ -139,3 +139,13 @@ Every build must pass an automated synthetic + real-photo Stage 0 torture suite:
 | **G4 — Aged & Photocopy Scans** | Yellowed paper + foxing stains + black book-gutter border + toner dust + verso bleed | Gutter rejected `100%`; augmentation dot recall `100%`; false speckle notes `0` |
 | **G5 — Short Snippets & Chirality** | 1-measure and 2-beat snippets under `90°`, `180°`, `270°`, `flip_h`, `flip_v` | Mirror detected `100%` when `>= 2` stemmed notes exist; bare symmetric snippet flags `orientation_ambiguous_180 = true` |
 | **G6 — Regression Lock** | Existing `score_examples.py` (`18/18`, `140/140`), `test_omr_pipeline.py` (`44/44`), Holly & Ivy photo | Zero regressions on engraved PDFs or smartphone photos |
+
+---
+
+## 5. Mandatory WASM Linear Memory Packing & Zero-Collision Arena Invariant
+
+- **MUST NOT** place Stage 0 tile buffers, WFST decode scratch buffers, or zoom-window arrays at raw `scratchBase` or fixed magic offsets (such as `scratchBase + 65536`) relative to persistent Tier-2a/OMR-64M weights.
+- **MUST** allocate all WASM linear memory past `__heap_base` through the two-zone dynamic arena packer (`examples/urtext-studio-wasm/src/wasm_arena_packer_core.rt` / `createLinearArenaPacker` in `omr_wasm_bridge.mjs`):
+  - **Persistent Zone** (`[arenaBase .. persistentCursor)`, 16-byte SIMD128 aligned) for model weights and reusable inference arenas.
+  - **64-Byte `0xDEADBEEF` Canary Redzone** (`canaryBase = align16(persistentCursor)`) verified fail-closed after every transient frame and persistent inference call.
+  - **Transient Frame Zone** (`[align16(canaryBase + 64) .. transientCursor)`) scoped strictly to `beginFrame()` -> `alloc(..., 16)` -> single upfront `commitCapacity()` (zero `memory.grow()` in loops, all `TypedArray` views materialized strictly after growth) -> `finally { frame.end(); }`.

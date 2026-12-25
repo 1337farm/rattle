@@ -1,10 +1,16 @@
 /**
- * omr_wasm_bridge.mjs — Wave 19 bridge wiring `#![no_std]` `omr_engine.wasm`
- * directly into the RSAB v1 Zero-rAF worker (`omr_worker_rsab.mjs`).
+ * SPDX-FileCopyrightText: 2026 Daniel White (1337farm)
+ * SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+ * https://github.com/1337farm/licensing
+ *
+ * omr_wasm_bridge.mjs — Bridge wiring `#![no_std]` `omr_engine.wasm`
+ * directly into the RSAB v1 Zero-rAF worker (`omr_worker_rsab.mjs`) over a
+ * dynamic, collision-free two-zone linear memory arena packer
+ * (`PersistentZone` + 64-byte `0xDEADBEEF` canary redzone + `TransientFrameZone`).
  *
  * Strictly pure typed-array ABI (zero per-frame heap allocations on hot paths,
- * zero rAF, zero pixel coords emitted into `.urtext`, isolated from
- * `web/urtext_engine.wasm`).
+ * zero hardcoded offset gaps, zero rAF, zero pixel coords emitted into `.urtext`,
+ * isolated from `web/urtext_engine.wasm`).
  */
 
 import {
@@ -52,7 +58,210 @@ export const TIER2A_CLASSES = Object.freeze([
 ]);
 export const TIER2A_HARD_NEG_START = 29; // 29=NONE_DUST_STAFF, 30=TEXT_LYRIC
 
-const align16 = (x) => (x + 15) & ~15;
+export const ARENA_SIMD_ALIGN = 16;
+export const ARENA_CANARY_WORDS = 16;
+export const ARENA_CANARY_BYTES = ARENA_CANARY_WORDS * 4; // 64 bytes
+export const ARENA_CANARY_SENTINEL = 0xdeadbeef >>> 0;
+export const ARENA_GROW_TAIL_PAD = 4096;
+
+const alignUp = (offset, align = ARENA_SIMD_ALIGN) => {
+  const a = align < ARENA_SIMD_ALIGN ? ARENA_SIMD_ALIGN : align;
+  if ((a & (a - 1)) !== 0) {
+    throw new RangeError(`Arena alignment must be a power of two, got ${a}`);
+  }
+  const rem = offset % a;
+  return rem === 0 ? offset : offset + (a - rem);
+};
+
+const align16 = (x) => alignUp(x, ARENA_SIMD_ALIGN);
+
+/**
+ * Dynamic Zero-Collision Two-Zone Linear Memory Arena Packer
+ * (mirrors `examples/urtext-studio-wasm/src/wasm_arena_packer_core.rt`):
+ *
+ *   [arenaBase .. persistentCursor)   -> Persistent Zone (model weights, static slabs)
+ *   [canaryBase .. canaryBase + 64)   -> 64-byte `0xDEADBEEF` sentinel redzone
+ *   [transientBase .. transientCursor)-> Per-call Transient Scratch Frame (reset in `finally`)
+ *
+ * Guarantees:
+ *   1. Zero hardcoded offset gaps: `transientBase = align16(align16(persistentCursor) + 64)`.
+ *   2. Single upfront `memory.grow()` outside all loops (BuildOp `mem_grow_loop = 0`).
+ *   3. All TypedArray/DataView views are materialized strictly AFTER `commitCapacity()`.
+ *   4. Fail-closed canary verification on every frame completion & persistent inference.
+ */
+export function createLinearArenaPacker(memory, rawArenaBase) {
+  const arenaBase = align16(rawArenaBase >>> 0);
+  let persistentCursor = arenaBase;
+  let canaryBase = arenaBase;
+  let transientBase = align16(canaryBase + ARENA_CANARY_BYTES);
+  let transientCursor = transientBase;
+  let transientHighWater = transientBase;
+  let frameActive = false;
+  let canaryArmed = false;
+  let persistentAllocs = 0;
+  let transientFrames = 0;
+
+  // Single upfront growth check (never inside a loop -> BuildOp mem_grow_loop=0).
+  function ensureCapacity(totalNeeded) {
+    if (totalNeeded > memory.buffer.byteLength) {
+      const pages = Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536);
+      memory.grow(pages);
+    }
+  }
+
+  function stampCanary() {
+    ensureCapacity(align16(transientBase) + ARENA_GROW_TAIL_PAD);
+    const view = new Uint32Array(memory.buffer, canaryBase, ARENA_CANARY_WORDS);
+    view.fill(ARENA_CANARY_SENTINEL);
+    canaryArmed = true;
+  }
+
+  function verifyCanary() {
+    if (!canaryArmed) return true;
+    if (canaryBase + ARENA_CANARY_BYTES > memory.buffer.byteLength) {
+      throw new Error(`WASM arena canary range [${canaryBase}, ${canaryBase + ARENA_CANARY_BYTES}) out of bounds`);
+    }
+    const view = new Uint32Array(memory.buffer, canaryBase, ARENA_CANARY_WORDS);
+    for (let i = 0; i < ARENA_CANARY_WORDS; i += 1) {
+      if (view[i] !== ARENA_CANARY_SENTINEL) {
+        throw new Error(
+          `WASM linear-memory arena canary corrupted at word ${i} ` +
+          `(offset=${canaryBase + i * 4}, got=0x${(view[i] >>> 0).toString(16)}, expected=0xdeadbeef)`,
+        );
+      }
+    }
+    return true;
+  }
+
+  return {
+    allocPersistent(bytes, align = ARENA_SIMD_ALIGN) {
+      if (frameActive) {
+        throw new Error("Cannot allocate persistent memory while a transient frame is active");
+      }
+      const len = bytes >>> 0;
+      const ptr = alignUp(persistentCursor, align);
+      persistentCursor = ptr + len;
+      canaryBase = align16(persistentCursor);
+      transientBase = align16(canaryBase + ARENA_CANARY_BYTES);
+      transientCursor = transientBase;
+      if (transientHighWater < transientBase) {
+        transientHighWater = transientBase;
+      }
+      canaryArmed = false;
+      persistentAllocs += 1;
+      return ptr;
+    },
+
+    commitPersistent() {
+      if (frameActive) {
+        throw new Error("Cannot commit persistent zone while a transient frame is active");
+      }
+      stampCanary();
+      return memory.buffer;
+    },
+
+    resetPersistent() {
+      if (frameActive) {
+        throw new Error("Cannot reset persistent zone while a transient frame is active");
+      }
+      persistentCursor = arenaBase;
+      canaryBase = arenaBase;
+      transientBase = align16(canaryBase + ARENA_CANARY_BYTES);
+      transientCursor = transientBase;
+      persistentAllocs = 0;
+      canaryArmed = false;
+      if (memory.buffer.byteLength >= transientBase) {
+        stampCanary();
+      }
+    },
+
+    beginFrame() {
+      if (frameActive) {
+        throw new Error("Reentrant transient frame detected; close prior frame before beginFrame()");
+      }
+      frameActive = true;
+      transientCursor = transientBase;
+      let committed = false;
+
+      return {
+        alloc(bytes, align = ARENA_SIMD_ALIGN) {
+          if (!frameActive) {
+            throw new Error("Cannot allocate from a closed transient frame");
+          }
+          if (committed) {
+            throw new Error("Cannot allocate after commitCapacity(); declare all frame buffers before committing");
+          }
+          const len = bytes >>> 0;
+          const ptr = alignUp(transientCursor, align);
+          transientCursor = ptr + len;
+          if (transientHighWater < transientCursor) {
+            transientHighWater = transientCursor;
+          }
+          return ptr;
+        },
+
+        commitCapacity() {
+          if (!frameActive) {
+            throw new Error("Cannot commitCapacity() on a closed transient frame");
+          }
+          const needed = align16(Math.max(transientCursor, transientBase)) + ARENA_GROW_TAIL_PAD;
+          ensureCapacity(needed);
+          if (!canaryArmed) {
+            stampCanary();
+          } else {
+            verifyCanary();
+          }
+          committed = true;
+          return memory.buffer;
+        },
+
+        end() {
+          if (!frameActive) return;
+          let canaryErr = null;
+          try {
+            if (committed) {
+              verifyCanary();
+            }
+          } catch (err) {
+            canaryErr = err;
+          } finally {
+            transientCursor = transientBase;
+            frameActive = false;
+            transientFrames += 1;
+          }
+          if (canaryErr !== null) {
+            throw canaryErr;
+          }
+        },
+      };
+    },
+
+    verifyCanary,
+
+    getStats() {
+      return {
+        arenaBase,
+        persistentCursor,
+        persistentBytes: persistentCursor - arenaBase,
+        canaryBase,
+        canaryBytes: ARENA_CANARY_BYTES,
+        canaryArmed,
+        transientBase,
+        transientCursor,
+        transientHighWater,
+        frameActive,
+        persistentAllocs,
+        transientFrames,
+        memoryBytes: memory.buffer.byteLength,
+        disjoint:
+          arenaBase <= persistentCursor &&
+          persistentCursor <= canaryBase &&
+          canaryBase + ARENA_CANARY_BYTES <= transientBase &&
+          transientBase <= transientCursor,
+      };
+    },
+  };
+}
 
 const PITCH_TO_SEMITONE = Object.freeze([0, 2, 4, 5, 7, 9, 11]);
 const ACC_TO_SEMITONE = Object.freeze([0, 1, -1, 0, 2, -2, 2]);
@@ -92,8 +301,8 @@ export function writeCandidateEvent(dv, byteOffset, c) {
 }
 
 /**
- * Instantiate `omr_engine.wasm` with a scratch offset placed strictly past the
- * static module base (default 64 KB) and bind an isolated 6-page RSAB v1 arena.
+ * Instantiate `omr_engine.wasm` with a dynamic two-zone collision-free arena
+ * placed strictly past `__heap_base` and bind an isolated 6-page RSAB v1 arena.
  */
 export async function createOmrWasmSession(wasmBytes, opts = {}) {
   const { instance } = await WebAssembly.instantiate(wasmBytes, {});
@@ -103,24 +312,8 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
     exports.__heap_base ? (exports.__heap_base.value >>> 0) : memory.buffer.byteLength,
   );
   const scratchBase = align16(opts.scratchBase ?? moduleHeapBase) >>> 0;
+  const arena = createLinearArenaPacker(memory, scratchBase);
   let tier2aState = null;
-
-  // Disjoint transient scratch base: strictly past persistent tier2aState + 64-byte guard
-  // when Tier-2a is loaded so 256 KiB Stage 0 tiles can NEVER overwrite model weights.
-  function transientScratchBase() {
-    if (tier2aState === null) {
-      return align16(scratchBase);
-    }
-    return align16(tier2aState.logitsPtr + TIER2A_NUM_CLASSES * 4 + 64);
-  }
-
-  // Single upfront growth check (never inside a loop -> BuildOp mem_grow_loop=0).
-  function ensureWasmCapacity(totalNeeded) {
-    if (totalNeeded > memory.buffer.byteLength) {
-      const pages = Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536);
-      memory.grow(pages);
-    }
-  }
 
   const sab = opts.sab ?? new SharedArrayBuffer(OMR_RSAB_MIN_PAGES * 65536);
   const rsabBinder = createOmrSabViews(sab);
@@ -131,15 +324,19 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
     exports,
     memory,
     scratchBase,
+    arena,
     sab,
     rsabBinder,
     rsabViews,
 
+    getArenaStats() {
+      return arena.getStats();
+    },
 
     /**
-     * Load a 16-byte-aligned Tier-2a INT8 `.safetensors` buffer into a persistent
-     * WASM linear memory slab placed strictly past `scratchBase + 64 KiB` so
-     * `decodeMeasure` and `findZoomWindows` never overlap it.
+     * Load a 16-byte-aligned Tier-2a INT8 `.safetensors` buffer into the
+     * dynamically packed Persistent Zone (zero hardcoded offset gaps; transient
+     * calls are automatically placed strictly past the 64-byte canary redzone).
      */
     loadTier2aModel(modelBytes) {
       if (typeof exports.omr_tier2a_infer_crop !== "function") {
@@ -147,18 +344,15 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
       }
       const bytes = modelBytes instanceof Uint8Array ? modelBytes : new Uint8Array(modelBytes);
       const arenaBytes = exports.omr_tier2a_infer_arena_bytes() >>> 0;
-      const slabBase = align16(scratchBase + 65536);
-      const cropPtr = slabBase;
-      const stPtr = align16(cropPtr + TIER2A_IN_BYTES);
-      const arenaPtr = align16(stPtr + bytes.byteLength);
-      const logitsPtr = align16(arenaPtr + arenaBytes);
-      const totalNeeded = logitsPtr + TIER2A_NUM_CLASSES * 4 + 4096;
 
-      if (totalNeeded > memory.buffer.byteLength) {
-        const pages = Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536);
-        memory.grow(pages);
-      }
-      new Uint8Array(memory.buffer, stPtr, bytes.byteLength).set(bytes);
+      arena.resetPersistent();
+      const cropPtr = arena.allocPersistent(TIER2A_IN_BYTES, 16);
+      const stPtr = arena.allocPersistent(bytes.byteLength, 16);
+      const arenaPtr = arena.allocPersistent(arenaBytes, 16);
+      const logitsPtr = arena.allocPersistent(TIER2A_NUM_CLASSES * 4, 16);
+      const buf = arena.commitPersistent();
+
+      new Uint8Array(buf, stPtr, bytes.byteLength).set(bytes);
       tier2aState = {
         cropPtr,
         stPtr,
@@ -190,6 +384,7 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
         arenaBytes,
         logitsPtr,
       );
+      arena.verifyCanary();
       if (cls < 0 || cls >= TIER2A_NUM_CLASSES) {
         throw new Error(`omr_tier2a_infer_crop failed with code ${cls}`);
       }
@@ -221,7 +416,6 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
       return this.inferTier2aCrop(view);
     },
 
-
     /**
      * Extract and classify a batch of `(cx, cy)` candidate crops from a grayscale
      * `u8` tile stored in RSAB v1 `imgTileIn` in a single WASM SIMD128 call.
@@ -248,63 +442,58 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
         throw new RangeError("RSAB imgTileIn image slice out of bounds");
       }
       const n = (centersXy.length >>> 1) >>> 0;
-      const { cropPtr, stPtr, stLen, arenaPtr, arenaBytes, logitsPtr } = tier2aState;
+      const { cropPtr, stPtr, stLen, arenaPtr, arenaBytes } = tier2aState;
 
-      // Place batch scratch buffers strictly past logitsPtr
-      let ptr = align16(logitsPtr + TIER2A_NUM_CLASSES * 4);
-      const imgPtr = ptr;
-      ptr = align16(ptr + imgBytes);
-      const centersPtr = ptr;
-      ptr = align16(ptr + n * 8);
-      const outClsPtr = ptr;
-      ptr = align16(ptr + n);
-      const outConfPtr = ptr;
-      const totalNeeded = align16(outConfPtr + n * 4) + 4096;
+      const frame = arena.beginFrame();
+      try {
+        const imgPtr = frame.alloc(imgBytes, 16);
+        const centersPtr = frame.alloc(n * 8, 16);
+        const outClsPtr = frame.alloc(n, 16);
+        const outConfPtr = frame.alloc(n * 4, 16);
+        const buf = frame.commitCapacity();
 
-      if (totalNeeded > memory.buffer.byteLength) {
-        const pages = Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536);
-        memory.grow(pages);
+        new Uint8Array(buf, imgPtr, imgBytes).set(
+          rsabViews.imgTileIn.subarray(off, off + imgBytes),
+        );
+        const cView = new Float32Array(buf, centersPtr, n * 2);
+        for (let i = 0; i < n * 2; i += 1) cView[i] = centersXy[i];
+
+        const rc = exports.omr_tier2a_extract_and_infer_batch(
+          imgPtr,
+          w,
+          h,
+          staffY0,
+          staffSpacePx,
+          centersPtr,
+          n,
+          stPtr,
+          stLen,
+          cropPtr,
+          arenaPtr,
+          arenaBytes,
+          outClsPtr,
+          outConfPtr,
+        );
+        if (rc !== n) {
+          throw new Error(`omr_tier2a_extract_and_infer_batch failed with code ${rc}`);
+        }
+
+        const clsArr = new Uint8Array(memory.buffer, outClsPtr, n);
+        const confArr = new Float32Array(memory.buffer, outConfPtr, n);
+        const results = [];
+        for (let i = 0; i < n; i += 1) {
+          const ci = clsArr[i];
+          results.push({
+            classIndex: ci,
+            className: TIER2A_CLASSES[ci],
+            maxLogit: confArr[i],
+            isHardNegative: ci === 29 || ci === 30,
+          });
+        }
+        return results;
+      } finally {
+        frame.end();
       }
-
-      new Uint8Array(memory.buffer, imgPtr, imgBytes).set(
-        rsabViews.imgTileIn.subarray(off, off + imgBytes),
-      );
-      const cView = new Float32Array(memory.buffer, centersPtr, n * 2);
-      for (let i = 0; i < n * 2; i += 1) cView[i] = centersXy[i];
-
-      const rc = exports.omr_tier2a_extract_and_infer_batch(
-        imgPtr,
-        w,
-        h,
-        staffY0,
-        staffSpacePx,
-        centersPtr,
-        n,
-        stPtr,
-        stLen,
-        cropPtr,
-        arenaPtr,
-        arenaBytes,
-        outClsPtr,
-        outConfPtr,
-      );
-      if (rc !== n) {
-        throw new Error(`omr_tier2a_extract_and_infer_batch failed with code ${rc}`);
-      }
-
-      const clsArr = new Uint8Array(memory.buffer, outClsPtr, n);
-      const confArr = new Float32Array(memory.buffer, outConfPtr, n);
-      const results = [];
-      for (let i = 0; i < n; i += 1) {
-        const ci = clsArr[i];
-        results.push({
-          classIndex: ci,
-          className: TIER2A_CLASSES[ci],
-          maxLogit: confArr[i],
-          isHardNegative: ci === 29 || ci === 30,
-        });
-      }
-      return results;
     },
 
     ticksPerWhole() {
@@ -325,26 +514,28 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
     },
 
     /**
-     * Zero-alloc wrapper around `omr_find_zoom_windows`.
+     * Zero-collision wrapper around `omr_find_zoom_windows`.
      */
     findZoomWindows(entropies, threshold = 1.65, innerCore = 12, maxOut = 32) {
-      const n = entropies.length;
+      const n = entropies.length >>> 0;
       const cap = maxOut >>> 0;
-      const entPtr = scratchBase;
-      const outPtr = (entPtr + n * 8 + 7) & ~7;
-      const needed = outPtr + cap * 4;
-      if (needed > memory.buffer.byteLength) {
-        const pages = Math.ceil((needed - memory.buffer.byteLength) / 65536);
-        memory.grow(pages);
+      const frame = arena.beginFrame();
+      try {
+        const entPtr = frame.alloc(n * 8, 16);
+        const outPtr = frame.alloc(cap * 4, 16);
+        const buf = frame.commitCapacity();
+
+        const f64 = new Float64Array(buf, entPtr, n);
+        for (let i = 0; i < n; i += 1) f64[i] = entropies[i];
+        const count = exports.omr_find_zoom_windows(entPtr, n, threshold, innerCore, outPtr, cap);
+        if (count < 0) {
+          throw new Error(`omr_find_zoom_windows failed with code ${count}`);
+        }
+        const out = new Uint32Array(memory.buffer, outPtr, count);
+        return Array.from(out);
+      } finally {
+        frame.end();
       }
-      const f64 = new Float64Array(memory.buffer, entPtr, n);
-      for (let i = 0; i < n; i += 1) f64[i] = entropies[i];
-      const count = exports.omr_find_zoom_windows(entPtr, n, threshold, innerCore, outPtr, cap);
-      if (count < 0) {
-        throw new Error(`omr_find_zoom_windows failed with code ${count}`);
-      }
-      const out = new Uint32Array(memory.buffer, outPtr, count);
-      return Array.from(out);
     },
 
     /**
@@ -367,79 +558,77 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
       const numCands = candidates.length;
       const outCap = Math.max(8, numSlots);
 
-      let ptr = scratchBase;
-      const slotPtr = ptr;
-      ptr = (ptr + (numSlots + 1) * 4 + 7) & ~7;
-      const candsPtr = ptr;
-      ptr = (ptr + numCands * OMR_CAND_STRIDE_BYTES + 7) & ~7;
-      const ksPtr = ptr;
-      ptr = (ptr + 7 + 7) & ~7;
-      const resPtr = ptr;
-      ptr = (ptr + OMR_RESULT_STRIDE_BYTES + 7) & ~7;
-      const idxPtr = ptr;
-      ptr = (ptr + outCap * 4 + 7) & ~7;
-      const effPtr = ptr;
-      ptr = (ptr + outCap + 7) & ~7;
-      const crtPtr = ptr;
-      ptr = (ptr + outCap + 7) & ~7;
+      let result;
+      let chosenIndices;
+      let effAcc;
+      let courtesy;
 
-      if (ptr > memory.buffer.byteLength) {
-        const pages = Math.ceil((ptr - memory.buffer.byteLength) / 65536);
-        memory.grow(pages);
+      const frame = arena.beginFrame();
+      try {
+        const slotPtr = frame.alloc((numSlots + 1) * 4, 16);
+        const candsPtr = frame.alloc(numCands * OMR_CAND_STRIDE_BYTES, 16);
+        const ksPtr = frame.alloc(7, 16);
+        const resPtr = frame.alloc(OMR_RESULT_STRIDE_BYTES, 16);
+        const idxPtr = frame.alloc(outCap * 4, 16);
+        const effPtr = frame.alloc(outCap, 16);
+        const crtPtr = frame.alloc(outCap, 16);
+        const buf = frame.commitCapacity();
+
+        const slotView = new Uint32Array(buf, slotPtr, numSlots + 1);
+        for (let i = 0; i <= numSlots; i += 1) slotView[i] = slotOffsets[i] >>> 0;
+
+        const dv = new DataView(buf);
+        for (let i = 0; i < numCands; i += 1) {
+          writeCandidateEvent(dv, candsPtr + i * OMR_CAND_STRIDE_BYTES, candidates[i]);
+        }
+
+        const ksView = new Uint8Array(buf, ksPtr, 7);
+        for (let i = 0; i < 7; i += 1) ksView[i] = keySig[i] & 0xff;
+
+        const rc = exports.omr_wfst_decode_measure(
+          slotPtr,
+          numSlots,
+          candsPtr,
+          numCands,
+          staffIdx >>> 0,
+          measureIdx >>> 0,
+          voiceIdx >>> 0,
+          meterNum >>> 0,
+          meterDen >>> 0,
+          ksPtr,
+          0, // NULL => WfstConfig::default_omr64m()
+          resPtr,
+          idxPtr,
+          effPtr,
+          crtPtr,
+          outCap >>> 0,
+        );
+        if (rc !== 0) {
+          throw new Error(`omr_wfst_decode_measure failed with code ${rc}`);
+        }
+
+        const rd = new DataView(memory.buffer);
+        const flags = rd.getUint32(resPtr + 24, true);
+        result = {
+          staffIndex: rd.getUint32(resPtr + 0, true),
+          measureIndex: rd.getUint32(resPtr + 4, true),
+          voiceIndex: rd.getUint32(resPtr + 8, true),
+          totalTicks: rd.getUint32(resPtr + 12, true),
+          expectedTicks: rd.getUint32(resPtr + 16, true),
+          eventCount: rd.getUint32(resPtr + 20, true),
+          flags,
+          marginNats: rd.getFloat64(resPtr + 32, true),
+          meterClosed: (flags & OMR_RES_FLAG_METER_CLOSED) !== 0,
+          cadenzaFallback: (flags & OMR_RES_FLAG_CADENZA_FALLBACK) !== 0,
+          anacrusisUsed: (flags & OMR_RES_FLAG_ANACRUSIS_USED) !== 0,
+        };
+
+        chosenIndices = Array.from(new Uint32Array(memory.buffer, idxPtr, result.eventCount));
+        effAcc = Array.from(new Uint8Array(memory.buffer, effPtr, result.eventCount));
+        courtesy = Array.from(new Uint8Array(memory.buffer, crtPtr, result.eventCount));
+      } finally {
+        frame.end();
       }
-
-      const buf = memory.buffer;
-      const slotView = new Uint32Array(buf, slotPtr, numSlots + 1);
-      for (let i = 0; i <= numSlots; i += 1) slotView[i] = slotOffsets[i] >>> 0;
-
-      const dv = new DataView(buf);
-      for (let i = 0; i < numCands; i += 1) {
-        writeCandidateEvent(dv, candsPtr + i * OMR_CAND_STRIDE_BYTES, candidates[i]);
-      }
-
-      const ksView = new Uint8Array(buf, ksPtr, 7);
-      for (let i = 0; i < 7; i += 1) ksView[i] = keySig[i] & 0xff;
-
-      const rc = exports.omr_wfst_decode_measure(
-        slotPtr,
-        numSlots,
-        candsPtr,
-        numCands,
-        staffIdx >>> 0,
-        measureIdx >>> 0,
-        voiceIdx >>> 0,
-        meterNum >>> 0,
-        meterDen >>> 0,
-        ksPtr,
-        0, // NULL => WfstConfig::default_omr64m()
-        resPtr,
-        idxPtr,
-        effPtr,
-        crtPtr,
-        outCap >>> 0,
-      );
-      if (rc !== 0) {
-        throw new Error(`omr_wfst_decode_measure failed with code ${rc}`);
-      }
-
-      const rd = new DataView(memory.buffer);
-      const result = {
-        staffIndex: rd.getUint32(resPtr + 0, true),
-        measureIndex: rd.getUint32(resPtr + 4, true),
-        voiceIndex: rd.getUint32(resPtr + 8, true),
-        totalTicks: rd.getUint32(resPtr + 12, true),
-        expectedTicks: rd.getUint32(resPtr + 16, true),
-        eventCount: rd.getUint32(resPtr + 20, true),
-        flags: rd.getUint32(resPtr + 24, true),
-        marginNats: rd.getFloat64(resPtr + 32, true),
-        meterClosed: (rd.getUint32(resPtr + 24, true) & OMR_RES_FLAG_METER_CLOSED) !== 0,
-        cadenzaFallback: (rd.getUint32(resPtr + 24, true) & OMR_RES_FLAG_CADENZA_FALLBACK) !== 0,
-        anacrusisUsed: (rd.getUint32(resPtr + 24, true) & OMR_RES_FLAG_ANACRUSIS_USED) !== 0,
-      };
-
-      const chosenIndices = Array.from(new Uint32Array(memory.buffer, idxPtr, result.eventCount));
-      const effAcc = Array.from(new Uint8Array(memory.buffer, effPtr, result.eventCount));
-      const courtesy = Array.from(new Uint8Array(memory.buffer, crtPtr, result.eventCount));
 
       let publishedGen = null;
       if (publishToRsab) {
@@ -486,28 +675,28 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
       const dh = dstH >>> 0;
       const srcLen = sw * sh;
       const dstLen = dw * dh;
-      let ptr = transientScratchBase();
-      const srcPtr = ptr;
-      ptr = align16(ptr + srcLen);
-      const mxPtr = ptr;
-      ptr = align16(ptr + dstLen * 4);
-      const myPtr = ptr;
-      ptr = align16(ptr + dstLen * 4);
-      const dstPtr = ptr;
-      const totalNeeded = align16(dstPtr + dstLen) + 4096;
-      if (totalNeeded > memory.buffer.byteLength) {
-        memory.grow(Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536));
+
+      const frame = arena.beginFrame();
+      try {
+        const srcPtr = frame.alloc(srcLen, 16);
+        const mxPtr = frame.alloc(dstLen * 4, 16);
+        const myPtr = frame.alloc(dstLen * 4, 16);
+        const dstPtr = frame.alloc(dstLen, 16);
+        const buf = frame.commitCapacity();
+
+        new Uint8Array(buf, srcPtr, srcLen).set(srcU8);
+        new Float32Array(buf, mxPtr, dstLen).set(mapX);
+        new Float32Array(buf, myPtr, dstLen).set(mapY);
+        const rc = exports.omr_stage0_resample_lanczos3_u8(srcPtr, sw, sh, mxPtr, myPtr, dstPtr, dw, dh);
+        if (rc !== 0) {
+          throw new Error(`omr_stage0_resample_lanczos3_u8 failed with code ${rc}`);
+        }
+        const out = new Uint8Array(dstLen);
+        out.set(new Uint8Array(memory.buffer, dstPtr, dstLen));
+        return out;
+      } finally {
+        frame.end();
       }
-      new Uint8Array(memory.buffer, srcPtr, srcLen).set(srcU8);
-      new Float32Array(memory.buffer, mxPtr, dstLen).set(mapX);
-      new Float32Array(memory.buffer, myPtr, dstLen).set(mapY);
-      const rc = exports.omr_stage0_resample_lanczos3_u8(srcPtr, sw, sh, mxPtr, myPtr, dstPtr, dw, dh);
-      if (rc !== 0) {
-        throw new Error(`omr_stage0_resample_lanczos3_u8 failed with code ${rc}`);
-      }
-      const out = new Uint8Array(dstLen);
-      out.set(new Uint8Array(memory.buffer, dstPtr, dstLen));
-      return out;
     },
 
     /**
@@ -520,22 +709,24 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
       const ww = w >>> 0;
       const hh = h >>> 0;
       const n = ww * hh;
-      let ptr = transientScratchBase();
-      const srcPtr = ptr;
-      ptr = align16(ptr + n);
-      const dstPtr = ptr;
-      const totalNeeded = align16(dstPtr + n) + 4096;
-      if (totalNeeded > memory.buffer.byteLength) {
-        memory.grow(Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536));
+
+      const frame = arena.beginFrame();
+      try {
+        const srcPtr = frame.alloc(n, 16);
+        const dstPtr = frame.alloc(n, 16);
+        const buf = frame.commitCapacity();
+
+        new Uint8Array(buf, srcPtr, n).set(srcU8);
+        const rc = exports.omr_stage0_permute_dihedral_u8(srcPtr, dstPtr, ww, hh, mode >>> 0);
+        if (rc !== 0) {
+          throw new Error(`omr_stage0_permute_dihedral_u8 failed with code ${rc}`);
+        }
+        const out = new Uint8Array(n);
+        out.set(new Uint8Array(memory.buffer, dstPtr, n));
+        return out;
+      } finally {
+        frame.end();
       }
-      new Uint8Array(memory.buffer, srcPtr, n).set(srcU8);
-      const rc = exports.omr_stage0_permute_dihedral_u8(srcPtr, dstPtr, ww, hh, mode >>> 0);
-      if (rc !== 0) {
-        throw new Error(`omr_stage0_permute_dihedral_u8 failed with code ${rc}`);
-      }
-      const out = new Uint8Array(n);
-      out.set(new Uint8Array(memory.buffer, dstPtr, n));
-      return out;
     },
 
     /**
@@ -546,16 +737,20 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
         throw new Error("omr_engine.wasm missing omr_stage0_bleed_lift_u8 export");
       }
       const n = inkU8.length >>> 0;
-      const ptr = transientScratchBase();
-      const totalNeeded = align16(ptr + n) + 4096;
-      if (totalNeeded > memory.buffer.byteLength) {
-        memory.grow(Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536));
+
+      const frame = arena.beginFrame();
+      try {
+        const ptr = frame.alloc(n, 16);
+        const buf = frame.commitCapacity();
+
+        new Uint8Array(buf, ptr, n).set(inkU8);
+        exports.omr_stage0_bleed_lift_u8(ptr, n, tauLo, tauHi);
+        const out = new Uint8Array(n);
+        out.set(new Uint8Array(memory.buffer, ptr, n));
+        return out;
+      } finally {
+        frame.end();
       }
-      new Uint8Array(memory.buffer, ptr, n).set(inkU8);
-      exports.omr_stage0_bleed_lift_u8(ptr, n, tauLo, tauHi);
-      const out = new Uint8Array(n);
-      out.set(new Uint8Array(memory.buffer, ptr, n));
-      return out;
     },
 
     /**
@@ -566,13 +761,17 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
         throw new Error("omr_engine.wasm missing omr_stage0_score_5line_comb export");
       }
       const n = projF32.length >>> 0;
-      const ptr = transientScratchBase();
-      const totalNeeded = align16(ptr + n * 4) + 4096;
-      if (totalNeeded > memory.buffer.byteLength) {
-        memory.grow(Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536));
+
+      const frame = arena.beginFrame();
+      try {
+        const ptr = frame.alloc(n * 4, 16);
+        const buf = frame.commitCapacity();
+
+        new Float32Array(buf, ptr, n).set(projF32);
+        return exports.omr_stage0_score_5line_comb(ptr, n, sp >>> 0);
+      } finally {
+        frame.end();
       }
-      new Float32Array(memory.buffer, ptr, n).set(projF32);
-      return exports.omr_stage0_score_5line_comb(ptr, n, sp >>> 0);
     },
 
     /**
@@ -583,22 +782,23 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
         throw new Error("omr_engine.wasm missing omr_stage0_trace_polyline_rdp export");
       }
       const n = xsF32.length >>> 0;
-      let ptr = transientScratchBase();
-      const xPtr = ptr;
-      ptr = align16(ptr + n * 4);
-      const yPtr = ptr;
-      ptr = align16(ptr + n * 4);
-      const kPtr = ptr;
-      const totalNeeded = align16(kPtr + n) + 4096;
-      if (totalNeeded > memory.buffer.byteLength) {
-        memory.grow(Math.ceil((totalNeeded - memory.buffer.byteLength) / 65536));
+
+      const frame = arena.beginFrame();
+      try {
+        const xPtr = frame.alloc(n * 4, 16);
+        const yPtr = frame.alloc(n * 4, 16);
+        const kPtr = frame.alloc(n, 16);
+        const buf = frame.commitCapacity();
+
+        new Float32Array(buf, xPtr, n).set(xsF32);
+        new Float32Array(buf, yPtr, n).set(ysF32);
+        const kept = exports.omr_stage0_trace_polyline_rdp(xPtr, yPtr, n, epsSp, kPtr) >>> 0;
+        const keepMask = new Uint8Array(n);
+        keepMask.set(new Uint8Array(memory.buffer, kPtr, n));
+        return { kept, keepMask };
+      } finally {
+        frame.end();
       }
-      new Float32Array(memory.buffer, xPtr, n).set(xsF32);
-      new Float32Array(memory.buffer, yPtr, n).set(ysF32);
-      const kept = exports.omr_stage0_trace_polyline_rdp(xPtr, yPtr, n, epsSp, kPtr) >>> 0;
-      const keepMask = new Uint8Array(n);
-      keepMask.set(new Uint8Array(memory.buffer, kPtr, n));
-      return { kept, keepMask };
     },
 
     /**
@@ -677,28 +877,29 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
       const dstLen = dw * dh;
       const curlLen = curlDyF32 ? (curlDyF32.length >>> 0) : 0;
 
-      let ptr = transientScratchBase();
-      const srcPtr = ptr;
-      ptr = align16(ptr + srcLen);
-      const dstPtr = ptr;
-      ptr = align16(ptr + dstLen);
-      const curlPtr = curlLen > 0 ? ptr : 0;
-      const totalNeeded = align16(ptr + curlLen * 4) + 4096;
+      const frame = arena.beginFrame();
+      try {
+        const srcPtr = frame.alloc(srcLen, 16);
+        const dstPtr = frame.alloc(dstLen, 16);
+        const curlPtr = curlLen > 0 ? frame.alloc(curlLen * 4, 16) : 0;
+        const buf = frame.commitCapacity();
 
-      ensureWasmCapacity(totalNeeded);
-      new Uint8Array(memory.buffer, srcPtr, srcLen).set(srcU8);
-      if (curlLen > 0) {
-        new Float32Array(memory.buffer, curlPtr, curlLen).set(curlDyF32);
+        new Uint8Array(buf, srcPtr, srcLen).set(srcU8);
+        if (curlLen > 0) {
+          new Float32Array(buf, curlPtr, curlLen).set(curlDyF32);
+        }
+        const rc = exports.omr_stage0_warp_affine_curl_u8(
+          srcPtr, sw, sh, dstPtr, dw, dh, scale, rotDeg, curlPtr, curlLen, borderVal & 0xff,
+        );
+        if (rc !== 0) {
+          throw new Error(`omr_stage0_warp_affine_curl_u8 failed with code ${rc}`);
+        }
+        const out = new Uint8Array(dstLen);
+        out.set(new Uint8Array(memory.buffer, dstPtr, dstLen));
+        return out;
+      } finally {
+        frame.end();
       }
-      const rc = exports.omr_stage0_warp_affine_curl_u8(
-        srcPtr, sw, sh, dstPtr, dw, dh, scale, rotDeg, curlPtr, curlLen, borderVal & 0xff,
-      );
-      if (rc !== 0) {
-        throw new Error(`omr_stage0_warp_affine_curl_u8 failed with code ${rc}`);
-      }
-      const out = new Uint8Array(dstLen);
-      out.set(new Uint8Array(memory.buffer, dstPtr, dstLen));
-      return out;
     },
 
     /**
@@ -866,8 +1067,7 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
         const c = candidates[i];
         tokens.push(c.isRest ? `r:${c.baseDur}` : `E4:${c.baseDur}`);
       }
-      const urtext = `% m${displayMeasureNumber}
-V1: ${tokens.join(" ")}`;
+      const urtext = `% m${displayMeasureNumber}\nV1: ${tokens.join(" ")}`;
       const utf8Payload = new TextEncoder().encode(urtext);
       const slotOffsets = new Uint32Array(candidates.length + 1);
       for (let i = 0; i <= candidates.length; i += 1) slotOffsets[i] = i;
