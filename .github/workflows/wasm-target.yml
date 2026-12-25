@@ -199,6 +199,14 @@ jobs:
           cp examples/urtext-studio-wasm/web/mic_worklet.js _site/urtext/mic_worklet.js
           cp examples/urtext-studio-wasm/web/coi-serviceworker.js _site/urtext/coi-serviceworker.js
           cp examples/urtext-studio-wasm/src/urtext.rt _site/urtext/urtext.rt
+          cp examples/urtext-studio-wasm/omr/omr_worker_rsab.mjs _site/urtext/omr_worker_rsab.mjs
+          cp plugins/wasm-backend/runtime/arena_packer.mjs _site/urtext/arena_packer.mjs
+          sed 's|\.\./\.\./\.\./plugins/wasm-backend/runtime/arena_packer\.mjs|./arena_packer.mjs|g'             examples/urtext-studio-wasm/omr/omr_wasm_bridge.mjs > _site/urtext/omr_wasm_bridge.mjs
+          if [ -f /tmp/omr_engine.wasm ]; then
+            cp /tmp/omr_engine.wasm _site/urtext/omr_engine.wasm
+          elif command -v rustc >/dev/null 2>&1; then
+            OUT_DIR=_site/urtext sh examples/urtext-studio-wasm/omr-wasm/build.sh
+          fi
           ls -lh _site/ _site/urtext/
 
       - name: Configure GitHub Pages

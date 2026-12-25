@@ -1143,3 +1143,19 @@
     page-break-after: avoid !important;
   }
 }
+
+/* OMR Image & PDF Import Panel (Zero-rAF, theme-matched, bounded scrolling) */
+.omr-overlay,.omr-overlay *{box-sizing:border-box;}
+.omr-overlay{position:fixed;inset:0;width:100%;height:100%;max-width:100vw;max-height:100dvh;z-index:9999;background:rgba(10,14,22,0.82);display:flex;align-items:center;justify-content:center;padding:12px;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;}
+.omr-card{background:#121722;color:#e6edf3;border:1px solid #2b3547;border-radius:10px;width:100%;max-width:960px;max-height:100%;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.6);}
+.omr-head{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:#1a2232;border-bottom:1px solid #2b3547;}
+.omr-meta{margin-left:8px;font-size:11px;color:#94a3b8;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;}
+.omr-actions{display:flex;align-items:center;gap:6px;}
+.omr-body{flex:1 1 0%;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 14px;display:flex;flex-direction:column;gap:10px;}
+.omr-badge{font-size:12px;font-weight:600;color:#8be9fd;background:rgba(139,233,253,0.1);border:1px solid rgba(139,233,253,0.3);border-radius:6px;padding:6px 10px;}
+.omr-note{font-size:12px;line-height:1.45;color:#cbd5e1;}
+.omr-previews{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;}
+.omr-pane{background:#0b0f17;border:1px solid #2b3547;border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0;}
+.omr-pane-title{font-size:11px;color:#94a3b8;font-weight:600;}
+.omr-pane canvas{width:100%;height:auto;max-height:360px;object-fit:contain;background:#fff;border-radius:3px;display:block;}
+.omr-diag{margin:0;background:#0b0f17;border:1px solid #2b3547;border-radius:6px;padding:10px;font-size:11.5px;line-height:1.45;color:#e2e8f0;white-space:pre-wrap;overflow-x:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;}

@@ -195,6 +195,14 @@
   async function handleImportedFile(file) {
     if (!file) return;
     const name = file.name.toLowerCase();
+    if (/\.(png|jpe?g|webp|pdf)$/.test(name)) {
+      if (typeof window.__urtextOmrImport === 'function') {
+        await window.__urtextOmrImport(file);
+      } else {
+        showToast('OMR importer not initialized yet.');
+      }
+      return;
+    }
     try {
       let importedDsl = '';
       if (name.endsWith('.mid') || name.endsWith('.midi')) {

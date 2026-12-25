@@ -155,8 +155,8 @@
         <option value="midi">MIDI</option>
       </select>
       <button id="btn-export-go" class="qs-btn" title="Download Selected Format">Export</button>
-      <button id="btn-import-file" class="qs-btn" title="Import MusicXML, MEI, MIDI, LilyPond (.ly/.ily), or Urtext DSL">Import</button>
-      <input id="file-import-input" type="file" accept=".musicxml,.xml,.mei,.mid,.midi,.ly,.ily,.urtext,.txt" style="display:none;">
+      <button id="btn-import-file" class="qs-btn" title="Import MusicXML, MEI, MIDI, LilyPond (.ly/.ily), Urtext DSL, Image (.png/.jpg/.webp), or PDF">Import</button>
+      <input id="file-import-input" type="file" accept=".musicxml,.xml,.mei,.mid,.midi,.ly,.ily,.urtext,.txt,.png,.jpg,.jpeg,.webp,.pdf" style="display:none;">
       <button id="btn-undo" class="qs-btn" title="Undo Edit (Ctrl/Cmd+Z)">↶</button>
       <button id="btn-redo" class="qs-btn" title="Redo Edit (Ctrl/Cmd+Shift+Z)">↷</button>
     </div>
@@ -357,3 +357,34 @@
 <div id="toast"></div>
 <pre id="audit-json-output" style="display:none"></pre>
 
+
+  <div id="omr-import-panel" class="omr-overlay" style="display:none;" role="dialog" aria-modal="true" aria-label="OMR Image & PDF Import">
+    <div class="omr-card">
+      <div class="omr-head">
+        <div>
+          <strong>OMR Image / PDF Import</strong>
+          <span id="omr-file-meta" class="omr-meta"></span>
+        </div>
+        <div class="omr-actions">
+          <button id="omr-btn-weights" type="button" class="qs-btn" title="Attach optional local .safetensors or Tier-2a weights">Load Weights</button>
+          <input id="omr-weights-input" type="file" accept=".safetensors,.bin,.omrw" style="display:none;">
+          <button id="omr-btn-close" type="button" class="qs-btn">Close</button>
+        </div>
+      </div>
+      <div class="omr-body">
+        <div id="omr-status-badge" class="omr-badge">Idle</div>
+        <div id="omr-honest-note" class="omr-note"></div>
+        <div class="omr-previews">
+          <div class="omr-pane">
+            <div class="omr-pane-title">Source Tile</div>
+            <canvas id="omr-canvas-src"></canvas>
+          </div>
+          <div class="omr-pane">
+            <div class="omr-pane-title">Stage 0 (Bleed-Lift / Gray)</div>
+            <canvas id="omr-canvas-stage0"></canvas>
+          </div>
+        </div>
+        <pre id="omr-diagnostics" class="omr-diag"></pre>
+      </div>
+    </div>
+  </div>
