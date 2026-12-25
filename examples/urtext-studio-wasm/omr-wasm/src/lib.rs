@@ -11,10 +11,10 @@ pub mod stage0;
 pub mod tier2a;
 pub mod wfst;
 
-#[cfg(not(test))]
+#[cfg(all(not(test), target_arch = "wasm32"))]
 #[panic_handler]
 fn panic(_info: &core::panic::PanicInfo) -> ! {
-    loop {}
+    core::arch::wasm32::unreachable()
 }
 
 #[no_mangle]
