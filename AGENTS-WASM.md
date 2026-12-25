@@ -56,6 +56,14 @@ When appending new optimizer wave theorems, prefer a dedicated module (e.g. `plu
    ```
 4. For `examples/urtext-studio-wasm/web/*.{html,js,mjs}`, keep **zero** `requestAnimationFrame` / `redrawRaf` occurrences (even in comments).
 
+## Mandatory Dynamic Collision-Free Linear Memory Packing (All WASM Bridges)
+
+- **Zero hardcoded offset gaps:** Never place persistent slabs (model weights, static tables) and transient call scratch buffers using fixed magic gaps (e.g., `scratchBase + 65536`) or raw `scratchBase` reuse.
+- **Two-Zone Arena Packer:** All WASM host bridges MUST pack linear memory dynamically via a two-zone bump packer (reference: `examples/urtext-studio-wasm/src/wasm_arena_packer_core.rt` and `createLinearArenaPacker` in `examples/urtext-studio-wasm/omr/omr_wasm_bridge.mjs`):
+  1. **Persistent Zone** (`[arenaBase .. persistentCursor)`, 16-byte SIMD128 aligned) — allocated when no transient frame is active, cleanly reclaimable via `resetPersistent()`.
+  2. **64-Byte Canary Redzone** (`16 × 0xDEADBEEF` at `canaryBase = align16(persistentCursor)`) — verified fail-closed on every frame completion and persistent inference.
+  3. **Transient Frame Zone** (`[transientBase .. transientCursor)` where `transientBase = align16(canaryBase + 64)`) — acquired via `beginFrame()` -> `alloc(bytes, align=16)` -> single upfront `commitCapacity()` (`memory.grow()` outside all loops, BuildOp `mem_grow_loop = 0`, all `TypedArray`/`DataView` handles materialized strictly **after** `commitCapacity()`) -> `finally { frame.end(); }` resetting `transientCursor = transientBase` and asserting canary integrity.
+
 ## Known `BytecodeOpt.antt` & Soundness Rules (Do Not Regress)
 
 - **`◌-◌` is not imported** from `Prim.Native.Nat` in `BytecodeOpt.antt`: write `f32_pow2_recip_exp_safe` and `f64_pow2_recip_exp_safe` in additive form (`e + r ≡ 254` / `e + r ≡ 2046`).

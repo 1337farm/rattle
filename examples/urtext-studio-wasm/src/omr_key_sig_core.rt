@@ -1,0 +1,92 @@
+#![dialect(Rust)]
+//! Wave 24B Rattle (`.rt`) migration of `examples/urtext-studio-wasm/omr/omr_pipeline.py`
+//! circle-of-fifths key-signature mapping and cross-staff majority consensus.
+
+/// Diatonic letter indices: C=0, D=1, E=2, F=3, G=4, A=5, B=6.
+pub const SHARP_ORDER: [usize; 7] = [3, 0, 4, 1, 5, 2, 6]; // F, C, G, D, A, E, B
+pub const FLAT_ORDER: [usize; 7] = [6, 2, 5, 1, 4, 0, 3]; // B, E, A, D, G, C, F
+
+pub const ACC_NONE: u8 = 0;
+pub const ACC_SHARP: u8 = 1;
+pub const ACC_FLAT: u8 = 2;
+
+/// Key signature encoded as signed fifths in `-7..=7` (`0` = C, `+2` = D, `-2` = Bb).
+/// Writes per-letter accidentals `[C, D, E, F, G, A, B]` into `out_key_sig`.
+#[inline]
+pub fn key_fifths_to_accidentals(fifths: i8) -> [u8; 7] {
+    let mut acc = [ACC_NONE; 7];
+    if fifths > 0 {
+        let n = if fifths > 7 { 7usize } else { fifths as usize };
+        let mut i = 0usize;
+        while i < n {
+            acc[SHARP_ORDER[i]] = ACC_SHARP;
+            i += 1;
+        }
+    } else if fifths < 0 {
+        let abs_f = -(fifths as i32);
+        let n = if abs_f > 7 { 7usize } else { abs_f as usize };
+        let mut i = 0usize;
+        while i < n {
+            acc[FLAT_ORDER[i]] = ACC_FLAT;
+            i += 1;
+        }
+    }
+    acc
+}
+
+/// Cross-staff key signature majority vote matching `omr_pipeline.py::detect_key_signature_auto`.
+/// Each staff supplies a signed fifths reading in `-7..=7`.
+/// Ties prefer the first staff's reading (`staff_fifths[0]`). Returns `0` (C) if empty.
+#[inline]
+pub fn consensus_key_fifths(staff_fifths: &[i8]) -> i8 {
+    if staff_fifths.is_empty() {
+        return 0;
+    }
+    let first = clamp_fifths(staff_fifths[0]);
+    // 15 buckets for fifths -7..=+7 (index = fifths + 7)
+    let mut counts = [0u32; 15];
+    let mut i = 0usize;
+    while i < staff_fifths.len() {
+        let f = clamp_fifths(staff_fifths[i]);
+        counts[(f + 7) as usize] += 1;
+        i += 1;
+    }
+
+    let mut best_fifths: i8 = first;
+    let mut best_count: u32 = counts[(first + 7) as usize];
+    let mut idx = 0usize;
+    while idx < 15 {
+        let c = counts[idx];
+        let cand = (idx as i8) - 7;
+        if c > best_count {
+            best_count = c;
+            best_fifths = cand;
+        }
+        idx += 1;
+    }
+    best_fifths
+}
+
+#[inline]
+const fn clamp_fifths(f: i8) -> i8 {
+    if f < -7 {
+        -7
+    } else if f > 7 {
+        7
+    } else {
+        f
+    }
+}
+
+/// Single-staff preamble bounding-box filter matching `_detect_key_signature_single_staff`
+/// (`0.48 <= bw/sp <= 1.45`, `1.65 <= bh/sp <= 3.45`, `0.18 <= fill <= 0.76`).
+#[inline]
+pub fn is_valid_keysig_glyph_box(bw: f64, bh: f64, area: f64, sp: f64) -> bool {
+    if sp <= 0.0 || bw <= 0.0 || bh <= 0.0 {
+        return false;
+    }
+    let w_sp = bw / sp;
+    let h_sp = bh / sp;
+    let fill = area / (bw * bh);
+    w_sp >= 0.48 && w_sp <= 1.45 && h_sp >= 1.65 && h_sp <= 3.45 && fill >= 0.18 && fill <= 0.76
+}

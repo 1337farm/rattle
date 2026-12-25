@@ -188,90 +188,116 @@ impl<'a> Cursor<'a> {
         Ok(val)
     }
 
-    fn skip_value(&mut self, depth: usize) -> Result<(), SafetensorsError> {
-        if depth > MAX_JSON_DEPTH {
-            return Err(SafetensorsError::MalformedJson);
-        }
-        self.skip_ws();
-        match self.peek() {
-            Some(b'"') => {
-                let _ = self.parse_string()?;
-                Ok(())
-            }
-            Some(b'{') => {
-                self.pos += 1;
-                self.skip_ws();
-                if self.peek() == Some(b'}') {
-                    self.pos += 1;
-                    return Ok(());
-                }
-                loop {
-                    let _ = self.parse_string()?;
-                    self.expect_byte(b':')?;
-                    self.skip_value(depth + 1)?;
-                    self.skip_ws();
-                    match self.peek() {
-                        Some(b',') => self.pos += 1,
-                        Some(b'}') => {
-                            self.pos += 1;
-                            return Ok(());
-                        }
-                        _ => return Err(SafetensorsError::MalformedJson),
+    fn skip_value(&mut self, _depth: usize) -> Result<(), SafetensorsError> {
+        // Explicit fixed-capacity stack (zero recursion -> BuildOp RUST_DIRECT_RECURSION = 0):
+        //   0 = expect any JSON value
+        //   1 = after object value (expect ',' + key + ':' + value OR '}')
+        //   2 = after array value (expect ',' + value OR ']')
+        let mut stack = [0u8; MAX_JSON_DEPTH + 1];
+        let mut sp = 1usize;
+        stack[0] = 0;
+
+        while sp > 0 {
+            sp -= 1;
+            let state = stack[sp];
+            self.skip_ws();
+            match state {
+                0 => match self.peek() {
+                    Some(b'"') => {
+                        let _ = self.parse_string()?;
                     }
-                }
-            }
-            Some(b'[') => {
-                self.pos += 1;
-                self.skip_ws();
-                if self.peek() == Some(b']') {
-                    self.pos += 1;
-                    return Ok(());
-                }
-                loop {
-                    self.skip_value(depth + 1)?;
-                    self.skip_ws();
-                    match self.peek() {
-                        Some(b',') => self.pos += 1,
-                        Some(b']') => {
-                            self.pos += 1;
-                            return Ok(());
-                        }
-                        _ => return Err(SafetensorsError::MalformedJson),
-                    }
-                }
-            }
-            Some(b't') if self.b[self.pos..].starts_with(b"true") => {
-                self.pos += 4;
-                Ok(())
-            }
-            Some(b'f') if self.b[self.pos..].starts_with(b"false") => {
-                self.pos += 5;
-                Ok(())
-            }
-            Some(b'n') if self.b[self.pos..].starts_with(b"null") => {
-                self.pos += 4;
-                Ok(())
-            }
-            Some(ch) if ch == b'-' || ch.is_ascii_digit() => {
-                if ch == b'-' {
-                    self.pos += 1;
-                }
-                let start = self.pos;
-                while self.pos < self.b.len() {
-                    let c = self.b[self.pos];
-                    if c.is_ascii_digit() || c == b'.' || c == b'e' || c == b'E' || c == b'+' || c == b'-' {
+                    Some(b'{') => {
                         self.pos += 1;
-                    } else {
-                        break;
+                        self.skip_ws();
+                        if self.peek() == Some(b'}') {
+                            self.pos += 1;
+                        } else {
+                            if sp + 2 > stack.len() {
+                                return Err(SafetensorsError::MalformedJson);
+                            }
+                            let _ = self.parse_string()?;
+                            self.expect_byte(b':')?;
+                            stack[sp] = 1;
+                            stack[sp + 1] = 0;
+                            sp += 2;
+                        }
                     }
-                }
-                if self.pos == start {
-                    return Err(SafetensorsError::MalformedJson);
-                }
-                Ok(())
+                    Some(b'[') => {
+                        self.pos += 1;
+                        self.skip_ws();
+                        if self.peek() == Some(b']') {
+                            self.pos += 1;
+                        } else {
+                            if sp + 2 > stack.len() {
+                                return Err(SafetensorsError::MalformedJson);
+                            }
+                            stack[sp] = 2;
+                            stack[sp + 1] = 0;
+                            sp += 2;
+                        }
+                    }
+                    Some(b't') if self.b[self.pos..].starts_with(b"true") => {
+                        self.pos += 4;
+                    }
+                    Some(b'f') if self.b[self.pos..].starts_with(b"false") => {
+                        self.pos += 5;
+                    }
+                    Some(b'n') if self.b[self.pos..].starts_with(b"null") => {
+                        self.pos += 4;
+                    }
+                    Some(ch) if ch == b'-' || ch.is_ascii_digit() => {
+                        if ch == b'-' {
+                            self.pos += 1;
+                        }
+                        let start = self.pos;
+                        while self.pos < self.b.len() {
+                            match self.b[self.pos] {
+                                b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-' => self.pos += 1,
+                                _ => break,
+                            }
+                        }
+                        if self.pos == start {
+                            return Err(SafetensorsError::MalformedJson);
+                        }
+                    }
+                    _ => return Err(SafetensorsError::MalformedJson),
+                },
+                1 => match self.peek() {
+                    Some(b',') => {
+                        self.pos += 1;
+                        if sp + 2 > stack.len() {
+                            return Err(SafetensorsError::MalformedJson);
+                        }
+                        let _ = self.parse_string()?;
+                        self.expect_byte(b':')?;
+                        stack[sp] = 1;
+                        stack[sp + 1] = 0;
+                        sp += 2;
+                    }
+                    Some(b'}') => {
+                        self.pos += 1;
+                    }
+                    _ => return Err(SafetensorsError::MalformedJson),
+                },
+                2 => match self.peek() {
+                    Some(b',') => {
+                        self.pos += 1;
+                        if sp + 2 > stack.len() {
+                            return Err(SafetensorsError::MalformedJson);
+                        }
+                        stack[sp] = 2;
+                        stack[sp + 1] = 0;
+                        sp += 2;
+                    }
+                    Some(b']') => {
+                        self.pos += 1;
+                    }
+                    _ => return Err(SafetensorsError::MalformedJson),
+                },
+                _ => return Err(SafetensorsError::MalformedJson),
             }
-            _ => Err(SafetensorsError::MalformedJson),
         }
+        Ok(())
     }
 
     fn parse_tensor_entry(&mut self) -> Result<(DType, u8, [usize; MAX_RANK], usize, usize), SafetensorsError> {

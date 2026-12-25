@@ -37,6 +37,11 @@ try:
 except ImportError:
     pytesseract = None
 
+try:
+    from omr_stage0 import canonicalize_stage0 as _canonicalize_stage0
+except ImportError:
+    _canonicalize_stage0 = None
+
 
 # Diatonic step tables (C0 = 0 .. B8 = 62)
 _STEP_NAMES = ["C", "D", "E", "F", "G", "A", "B"]
@@ -3878,10 +3883,32 @@ def run_omr(
     clef: str = "auto",
     key_sig: str = "",
     overlay_path: Optional[str] = None,
+    use_stage0: bool = True,
 ) -> dict:
-    gray = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
-    if gray is None:
-        raise FileNotFoundError(f"Could not read image: {image_path}")
+    stage0_report: Optional[dict] = None
+    if use_stage0 and _canonicalize_stage0 is not None:
+        raw_bgr = cv2.imread(image_path, cv2.IMREAD_COLOR)
+        if raw_bgr is None:
+            raise FileNotFoundError(f"Could not read image: {image_path}")
+        canon_ink_u8, s0_rep = _canonicalize_stage0(
+            raw_bgr,
+            handwritten=(mode == "handwritten"),
+            apply_chirality=True,
+        )
+        stage0_report = s0_rep.to_dict()
+        if (
+            s0_rep.color_mode == "clean_gray_fastpath"
+            and s0_rep.warp_bypassed
+            and not s0_rep.flip_h
+            and not s0_rep.rot_180
+        ):
+            gray = cv2.cvtColor(raw_bgr, cv2.COLOR_BGR2GRAY)
+        else:
+            gray = (255 - canon_ink_u8).astype(np.uint8)
+    else:
+        gray = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
+        if gray is None:
+            raise FileNotFoundError(f"Could not read image: {image_path}")
 
     warnings: List[str] = []
     if pytesseract is None:
@@ -4012,6 +4039,7 @@ def run_omr(
         "hairpins": [asdict(hp) for hp in hairpins],
         "ornaments": [asdict(o) for o in ornaments],
         "image_size": [int(gray.shape[1]), int(gray.shape[0])],
+        "stage0": stage0_report,
         "skew_angle_deg": skew_deg,
         "staff_line_thickness_px": line_h,
         "stave_count": len(staves),
@@ -4034,9 +4062,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--out", help="Write generated Urtext DSL to this file")
     ap.add_argument("--json", dest="json_out", help="Write full JSON analysis report to this file")
     ap.add_argument("--debug-overlay", help="Write visual QA overlay PNG to this path")
+    ap.add_argument("--no-stage0", action="store_true", help="Disable Stage 0 canonicalization pre-pass")
     args = ap.parse_args(argv)
 
-    result = run_omr(args.image, mode=args.mode, clef=args.clef, key_sig=args.key, overlay_path=args.debug_overlay)
+    result = run_omr(
+        args.image,
+        mode=args.mode,
+        clef=args.clef,
+        key_sig=args.key,
+        overlay_path=args.debug_overlay,
+        use_stage0=(not args.no_stage0),
+    )
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(result["dsl"])

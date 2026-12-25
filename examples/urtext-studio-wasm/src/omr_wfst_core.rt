@@ -1,0 +1,156 @@
+#![dialect(Rust)]
+//! Wave 23B Rattle (`.rt`) migration of `examples/urtext-studio-wasm/omr/omr64m_wfst.py`
+//! core deterministic WFST rules: voice-crossing soft hysteresis, `r:1` full-bar rest
+//! closure, opening anacrusis & closing partial complement, `tau = 2.4 nats` cadenza
+//! guard, and canonical accidental / courtesy-natural resolution.
+
+pub const TICKS_PER_WHOLE: u32 = 26_880;
+pub const TAU_NATS: f64 = 2.4;
+pub const METER_MISMATCH_PENALTY: f64 = 6.0;
+pub const ZOOM_ENTROPY_THRESHOLD: f64 = 1.65;
+
+pub const SWAP_PENALTY_DEFAULT: f64 = 1.25;
+pub const SWAP_PENALTY_IN_SLUR: f64 = 0.35;
+pub const SWAP_PENALTY_BARLINE: f64 = 0.15;
+pub const SWAP_PENALTY_LATCH: f64 = 0.10;
+
+pub const ACC_NONE: u8 = 0;
+pub const ACC_SHARP: u8 = 1;
+pub const ACC_FLAT: u8 = 2;
+pub const ACC_NATURAL: u8 = 3;
+pub const ACC_DOUBLE_SHARP: u8 = 4;
+pub const ACC_DOUBLE_FLAT: u8 = 5;
+pub const ACC_X_ALIAS: u8 = 6;
+
+/// Canonicalize `"x"` alias into `"##"` (`ACC_DOUBLE_SHARP`).
+#[inline]
+pub fn canonicalize_accidental(acc: u8) -> u8 {
+    if acc == ACC_X_ALIAS {
+        ACC_DOUBLE_SHARP
+    } else {
+        acc
+    }
+}
+
+/// Soft hysteresis voice-crossing penalty matching `omr64m_wfst.py::_apply_voice_crossing_penalty`.
+/// Lower `voice_index` canonically sits at `>=` pitch than higher `voice_index`.
+#[inline]
+pub fn voice_crossing_penalty(
+    prev_voice: i32,
+    prev_pitch: i32,
+    cur_voice: i32,
+    cur_pitch: i32,
+    is_rest: bool,
+    in_slur: bool,
+    across_barline: bool,
+    hold_count: u32,
+) -> f64 {
+    if prev_voice < 0 || prev_pitch < 0 || cur_pitch < 0 || is_rest || cur_voice == prev_voice {
+        return 0.0;
+    }
+    let crossed: bool = (cur_voice < prev_voice && cur_pitch < prev_pitch)
+        || (cur_voice > prev_voice && cur_pitch > prev_pitch);
+    if !crossed {
+        return 0.0;
+    }
+    if in_slur && hold_count >= 2 {
+        return SWAP_PENALTY_LATCH;
+    }
+    if across_barline {
+        return SWAP_PENALTY_BARLINE;
+    }
+    if in_slur {
+        return SWAP_PENALTY_IN_SLUR;
+    }
+    SWAP_PENALTY_DEFAULT
+}
+
+/// True when a measure contains a sole whole rest (`r:1`, `base_dur == 1`, `dots == 0`, no tuplet).
+#[inline]
+pub fn is_full_bar_rest(
+    event_count: usize,
+    first_is_rest: bool,
+    first_base_dur: u32,
+    first_dot_count: u32,
+    first_has_tuplet: bool,
+) -> bool {
+    event_count == 1 && first_is_rest && first_base_dur == 1 && first_dot_count == 0 && !first_has_tuplet
+}
+
+/// True when an opening pickup and closing partial measure sum to one full bar.
+#[inline]
+pub fn check_closing_partial_complement(
+    pickup_ticks: u32,
+    closing_ticks: u32,
+    expected_ticks: u32,
+) -> bool {
+    pickup_ticks > 0
+        && pickup_ticks < expected_ticks
+        && closing_ticks > 0
+        && closing_ticks < expected_ticks
+        && (pickup_ticks.saturating_add(closing_ticks) == expected_ticks)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MeasureClosureDecision {
+    FullBarRestClosed,
+    AnacrusisClosed,
+    ExactMeterClosed,
+    CadenzaFallback,
+}
+
+/// Deterministic meter-closure and anti-reward-hacking `tau = 2.4 nats` cadenza decision.
+#[inline]
+pub fn decide_measure_closure(
+    measure_index: u32,
+    anacrusis_exempt: bool,
+    unconstrained_is_full_bar_rest: bool,
+    unconstrained_ticks: u32,
+    expected_ticks: u32,
+    has_exact_candidate: bool,
+    unconstrained_score_nats: f64,
+    best_exact_score_nats: f64,
+    tau_nats: f64,
+) -> MeasureClosureDecision {
+    if unconstrained_is_full_bar_rest {
+        return MeasureClosureDecision::FullBarRestClosed;
+    }
+    if measure_index == 0
+        && anacrusis_exempt
+        && unconstrained_ticks > 0
+        && unconstrained_ticks < expected_ticks
+    {
+        return MeasureClosureDecision::AnacrusisClosed;
+    }
+    if has_exact_candidate {
+        let margin: f64 = unconstrained_score_nats - best_exact_score_nats;
+        if margin <= tau_nats {
+            return MeasureClosureDecision::ExactMeterClosed;
+        }
+    }
+    MeasureClosureDecision::CadenzaFallback
+}
+
+/// Resolve one note's effective accidental and whether a written natural is a courtesy cancel.
+#[inline]
+pub fn resolve_accidental_step(
+    written_acc: u8,
+    prev_effective_acc: u8,
+) -> (u8, bool) {
+    let canon: u8 = canonicalize_accidental(written_acc);
+    if canon == ACC_NATURAL {
+        let cancels: bool = prev_effective_acc == ACC_SHARP
+            || prev_effective_acc == ACC_FLAT
+            || prev_effective_acc == ACC_DOUBLE_SHARP
+            || prev_effective_acc == ACC_DOUBLE_FLAT;
+        return (ACC_NONE, cancels);
+    }
+    if canon == ACC_SHARP
+        || canon == ACC_FLAT
+        || canon == ACC_DOUBLE_SHARP
+        || canon == ACC_DOUBLE_FLAT
+    {
+        return (canon, false);
+    }
+    (prev_effective_acc, false)
+}

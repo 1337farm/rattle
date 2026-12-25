@@ -7,12 +7,14 @@
 pub mod arena;
 pub mod kernels;
 pub mod safetensors;
+pub mod stage0;
+pub mod tier2a;
 pub mod wfst;
 
-#[cfg(not(test))]
+#[cfg(all(not(test), target_arch = "wasm32"))]
 #[panic_handler]
 fn panic(_info: &core::panic::PanicInfo) -> ! {
-    loop {}
+    core::arch::wasm32::unreachable()
 }
 
 #[no_mangle]
@@ -478,6 +480,210 @@ pub unsafe extern "C" fn omr_convnext_block_i8_simd128(
     kernels::checksum_i8(out)
 }
 
+
+#[no_mangle]
+pub extern "C" fn omr_tier2a_infer_arena_bytes() -> u32 {
+    tier2a::tier2a_infer_arena_bytes() as u32
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_tier2a_infer_crop(
+    crop_ptr: *const i8,
+    st_ptr: *const u8,
+    st_len: u32,
+    arena_ptr: *mut u8,
+    arena_cap: u32,
+    out_logits_ptr: *mut f32,
+) -> i32 {
+    if crop_ptr.is_null() || st_ptr.is_null() || arena_ptr.is_null() || out_logits_ptr.is_null() {
+        return -1;
+    }
+    let crop = core::slice::from_raw_parts(crop_ptr, tier2a::TIER2A_IN_BYTES);
+    let st_buf = core::slice::from_raw_parts(st_ptr, st_len as usize);
+    let arena = core::slice::from_raw_parts_mut(arena_ptr, arena_cap as usize);
+    let out_logits = core::slice::from_raw_parts_mut(out_logits_ptr, tier2a::TIER2A_NUM_CLASSES);
+    tier2a::tier2a_infer_crop_simd128(crop, st_buf, arena, out_logits)
+}
+
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_tier2a_extract_and_infer_batch(
+    img_ptr: *const u8,
+    img_w: u32,
+    img_h: u32,
+    staff_y0: f32,
+    staff_space_px: f32,
+    centers_xy_ptr: *const f32,
+    num_cands: u32,
+    st_ptr: *const u8,
+    st_len: u32,
+    crop_scratch_ptr: *mut i8,
+    arena_ptr: *mut u8,
+    arena_cap: u32,
+    out_classes_ptr: *mut u8,
+    out_max_logits_ptr: *mut f32,
+) -> i32 {
+    if img_ptr.is_null()
+        || centers_xy_ptr.is_null()
+        || st_ptr.is_null()
+        || crop_scratch_ptr.is_null()
+        || arena_ptr.is_null()
+        || out_classes_ptr.is_null()
+        || out_max_logits_ptr.is_null()
+    {
+        return -1;
+    }
+    let (w, h, n) = (img_w as usize, img_h as usize, num_cands as usize);
+    let img_u8 = core::slice::from_raw_parts(img_ptr, w * h);
+    let centers_xy = core::slice::from_raw_parts(centers_xy_ptr, n * 2);
+    let st_buf = core::slice::from_raw_parts(st_ptr, st_len as usize);
+    let crop_scratch = core::slice::from_raw_parts_mut(crop_scratch_ptr, tier2a::TIER2A_IN_BYTES);
+    let arena = core::slice::from_raw_parts_mut(arena_ptr, arena_cap as usize);
+    let out_classes = core::slice::from_raw_parts_mut(out_classes_ptr, n);
+    let out_max_logits = core::slice::from_raw_parts_mut(out_max_logits_ptr, n);
+    tier2a::tier2a_extract_and_infer_batch_simd128(
+        img_u8, w, h, staff_y0, staff_space_px, centers_xy, n,
+        st_buf, crop_scratch, arena, out_classes, out_max_logits,
+    )
+}
+
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_resample_lanczos3_u8(
+    src_ptr: *const u8,
+    src_w: u32,
+    src_h: u32,
+    map_x_ptr: *const f32,
+    map_y_ptr: *const f32,
+    dst_ptr: *mut u8,
+    dst_w: u32,
+    dst_h: u32,
+) -> i32 {
+    if src_ptr.is_null() || map_x_ptr.is_null() || map_y_ptr.is_null() || dst_ptr.is_null() {
+        return -1;
+    }
+    let (sw, sh, dw, dh) = (src_w as usize, src_h as usize, dst_w as usize, dst_h as usize);
+    let src = core::slice::from_raw_parts(src_ptr, sw * sh);
+    let map_x = core::slice::from_raw_parts(map_x_ptr, dw * dh);
+    let map_y = core::slice::from_raw_parts(map_y_ptr, dw * dh);
+    let dst = core::slice::from_raw_parts_mut(dst_ptr, dw * dh);
+    stage0::resample_lanczos3_clamped_u8(src, sw, sh, map_x, map_y, dst, dw, dh)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_permute_dihedral_u8(
+    src_ptr: *const u8,
+    dst_ptr: *mut u8,
+    w: u32,
+    h: u32,
+    mode: u32,
+) -> i32 {
+    if src_ptr.is_null() || dst_ptr.is_null() {
+        return -1;
+    }
+    let n = (w as usize) * (h as usize);
+    let src = core::slice::from_raw_parts(src_ptr, n);
+    let dst = core::slice::from_raw_parts_mut(dst_ptr, n);
+    stage0::permute_dihedral_u8(src, dst, w as usize, h as usize, mode)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_bleed_lift_u8(
+    ink_ptr: *mut u8,
+    len: u32,
+    tau_lo: f32,
+    tau_hi: f32,
+) -> i32 {
+    if ink_ptr.is_null() {
+        return -1;
+    }
+    let ink = core::slice::from_raw_parts_mut(ink_ptr, len as usize);
+    stage0::bleed_lift_hermite_u8(ink, tau_lo, tau_hi);
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_score_5line_comb(
+    proj_ptr: *const f32,
+    len: u32,
+    sp: u32,
+) -> f32 {
+    if proj_ptr.is_null() {
+        return 0.0;
+    }
+    let proj = core::slice::from_raw_parts(proj_ptr, len as usize);
+    stage0::score_5line_comb_f32(proj, sp as usize)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_trace_polyline_rdp(
+    xs_ptr: *const f32,
+    ys_ptr: *const f32,
+    len: u32,
+    eps_sp: f32,
+    keep_out_ptr: *mut u8,
+) -> u32 {
+    if xs_ptr.is_null() || ys_ptr.is_null() || keep_out_ptr.is_null() || len == 0 {
+        return 0;
+    }
+    let n = len as usize;
+    let xs = core::slice::from_raw_parts(xs_ptr, n);
+    let ys = core::slice::from_raw_parts(ys_ptr, n);
+    let keep = core::slice::from_raw_parts_mut(keep_out_ptr, n);
+    stage0::rdp_mark_iterative_f32(xs, ys, eps_sp, keep) as u32
+}
+
+#[no_mangle]
+pub extern "C" fn omr_stage0_classify_stroke(
+    width_sp: f32,
+    height_sp: f32,
+    area_sp2: f32,
+    sagitta_ratio: f32,
+    fill_ratio: f32,
+) -> u32 {
+    stage0::classify_stroke_sp_u32(width_sp, height_sp, area_sp2, sagitta_ratio, fill_ratio)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_warp_affine_curl_u8(
+    src_ptr: *const u8,
+    src_w: u32,
+    src_h: u32,
+    dst_ptr: *mut u8,
+    dst_w: u32,
+    dst_h: u32,
+    scale: f32,
+    rot_deg: f32,
+    curl_dy_ptr: *const f32,
+    curl_len: u32,
+    border_val: u8,
+) -> i32 {
+    if src_ptr.is_null() || dst_ptr.is_null() {
+        return -1;
+    }
+    let sw = src_w as usize;
+    let sh = src_h as usize;
+    let dw = dst_w as usize;
+    let dh = dst_h as usize;
+    let src_bytes = sw.saturating_mul(sh);
+    let dst_bytes = dw.saturating_mul(dh);
+    let s_lo = src_ptr as usize;
+    let s_hi = s_lo.saturating_add(src_bytes);
+    let d_lo = dst_ptr as usize;
+    let d_hi = d_lo.saturating_add(dst_bytes);
+    if s_lo < d_hi && d_lo < s_hi {
+        return -3; // alias overlap guard
+    }
+    let src = core::slice::from_raw_parts(src_ptr, src_bytes);
+    let dst = core::slice::from_raw_parts_mut(dst_ptr, dst_bytes);
+    let curl = if curl_dy_ptr.is_null() || curl_len == 0 {
+        &[][..]
+    } else {
+        core::slice::from_raw_parts(curl_dy_ptr, curl_len as usize)
+    };
+    stage0::warp_affine_curl_lanczos3_u8(src, sw, sh, dst, dw, dh, scale, rot_deg, curl, border_val)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -887,5 +1093,173 @@ mod tests {
             ),
             -2
         );
+    }
+
+    #[test]
+    fn tier2a_end_to_end_scalar_vs_simd128_and_arena_size() {
+        assert_eq!(tier2a::tier2a_infer_arena_bytes(), 104_448);
+        // If /tmp/tier2a_convnext_i8.safetensors exists, run real end-to-end parity test
+        if let Ok(st_buf) = std::fs::read("/tmp/tier2a_convnext_i8.safetensors") {
+            let crop: Vec<i8> = (0..tier2a::TIER2A_IN_BYTES)
+                .map(|i| (((i * 13 + 7) % 200) as i16 - 100) as i8)
+                .collect();
+            let req = tier2a::tier2a_infer_arena_bytes();
+            let mut raw_a = vec![0u8; req + 16];
+            let off_a = (16 - (raw_a.as_ptr() as usize % 16)) % 16;
+            let mut raw_b = vec![0u8; req + 16];
+            let off_b = (16 - (raw_b.as_ptr() as usize % 16)) % 16;
+            let mut logits_ref = [0.0f32; tier2a::TIER2A_NUM_CLASSES];
+            let mut logits_sim = [0.0f32; tier2a::TIER2A_NUM_CLASSES];
+            let cls_ref = tier2a::tier2a_infer_crop_scalar(
+                &crop, &st_buf, &mut raw_a[off_a..off_a + req], &mut logits_ref,
+            );
+            let cls_sim = tier2a::tier2a_infer_crop_simd128(
+                &crop, &st_buf, &mut raw_b[off_b..off_b + req], &mut logits_sim,
+            );
+            assert!((0..32).contains(&cls_ref), "expected valid class, got {cls_ref}");
+            assert_eq!(cls_ref, cls_sim);
+            assert_eq!(logits_ref, logits_sim);
+            assert!(logits_sim.iter().all(|v| v.is_finite()));
+        }
+    }
+
+    #[test]
+    fn tier2a_crop_extractor_geometry_and_batch_inference() {
+        let (w, h) = (128usize, 96usize);
+        let mut img = vec![0u8; w * h];
+        // Draw bright dot at (64, 48)
+        for dy in 45..51 {
+            for dx in 61..67 {
+                img[dy * w + dx] = 240;
+            }
+        }
+        let mut crop = [0i8; tier2a::TIER2A_IN_BYTES];
+        // staff_space_px = 12.0, staff_y0 = 24.0 => 3rd staff line at y = 24 + 2*12 = 48.0 == cy!
+        assert_eq!(
+            tier2a::extract_crop_64x48x2_u8_to_i8(&img, w, h, 24.0, 12.0, 64.0, 48.0, &mut crop),
+            0
+        );
+        // Center pixel (oy=32, ox=24) must have bright ink ch0 >= 100 and peak staff-line ch1 == 127
+        let mid = (32 * tier2a::TIER2A_IN_W + 24) * 2;
+        assert!(crop[mid] >= 100, "expected bright center ink, got {}", crop[mid]);
+        assert_eq!(crop[mid + 1], 127, "expected peak staff-line response at middle line");
+
+        if let Ok(st_buf) = std::fs::read("/tmp/tier2a_convnext_i8.safetensors") {
+            let req = tier2a::tier2a_infer_arena_bytes();
+            let mut raw = vec![0u8; req + 16];
+            let off = (16 - (raw.as_ptr() as usize % 16)) % 16;
+            let centers = [64.0f32, 48.0f32, 40.0f32, 48.0f32];
+            let mut out_cls = [0u8; 2];
+            let mut out_conf = [0.0f32; 2];
+            let rc = tier2a::tier2a_extract_and_infer_batch_simd128(
+                &img, w, h, 24.0, 12.0, &centers, 2,
+                &st_buf, &mut crop, &mut raw[off..off + req], &mut out_cls, &mut out_conf,
+            );
+            assert_eq!(rc, 2);
+            assert!(out_cls[0] < 32 && out_cls[1] < 32);
+            assert!(out_conf[0].is_finite() && out_conf[1].is_finite());
+        }
+    }
+
+    #[test]
+    fn stage0_clamped_lanczos3_dihedral_bleed_and_comb() {
+        // 1. Step edge Lanczos-3 overshoot clamp (zero Gibbs ringing outside [0, 200])
+        let (w, h) = (16usize, 8usize);
+        let mut src = vec![0u8; w * h];
+        for y in 0..h {
+            for x in 8..w {
+                src[y * w + x] = 200;
+            }
+        }
+        let mut mx = Vec::with_capacity(w * h);
+        let mut my = Vec::with_capacity(w * h);
+        for y in 0..h {
+            for x in 0..w {
+                mx.push((x as f32) * 0.5 + 4.25);
+                my.push(y as f32);
+            }
+        }
+        let mut dst = vec![0u8; w * h];
+        assert_eq!(stage0::resample_lanczos3_clamped_u8(&src, w, h, &mx, &my, &mut dst, w, h), 0);
+        assert!(dst.iter().all(|&v| v <= 200), "Lanczos-3 overshoot clamp violated");
+
+        // 2. Lossless dihedral permutation round-trip (rot180 twice == identity)
+        let mut tmp = vec![0u8; w * h];
+        let mut back = vec![0u8; w * h];
+        assert_eq!(stage0::permute_dihedral_u8(&src, &mut tmp, w, h, 1), 0);
+        assert_eq!(stage0::permute_dihedral_u8(&tmp, &mut back, w, h, 1), 0);
+        assert_eq!(back, src);
+
+        // 3. Soft-knee Hermite verso bleed lift suppresses faint ghost (18) while keeping ink (220)
+        let mut ink = [0u8, 10, 18, 80, 220];
+        stage0::bleed_lift_hermite_u8(&mut ink, 2.0, 45.0);
+        assert!(ink[1] <= 2 && ink[2] <= 7 && ink[3] == 80, "faint verso ghost should be lifted: {:?}", ink);
+        assert_eq!(ink[4], 220, "real ink must remain untouched");
+
+        // 4. 5-line periodic comb peaks strongly at true sp=10
+        let mut proj = [0.0f32; 80];
+        for k in 0..5 {
+            proj[15 + k * 10] = 100.0;
+        }
+        let sc_true = stage0::score_5line_comb_f32(&proj, 10);
+        let sc_wrong = stage0::score_5line_comb_f32(&proj, 7);
+        assert!(sc_true > 90.0 && sc_true > sc_wrong * 3.0);
+    }
+
+    #[test]
+    fn stage0_rdp_and_stroke_classification_parity() {
+        // Collinear line simplifies to 2 endpoints; L-corner keeps 3 vertices
+        let xs = [0.0f32, 1.0, 2.0, 2.0, 2.0];
+        let ys = [0.0f32, 0.0, 0.0, 1.0, 2.0];
+        let mut keep = [0u8; 5];
+        let kept = stage0::rdp_mark_iterative_f32(&xs, &ys, 0.08, &mut keep);
+        assert_eq!(kept, 3);
+        assert_eq!(keep, [1, 0, 1, 0, 1]);
+
+        assert_eq!(stage0::classify_stroke_sp_u32(12.0, 0.15, 1.8, 0.0, 0.9), 1); // staff_line
+        assert_eq!(stage0::classify_stroke_sp_u32(0.18, 3.0, 0.54, 0.0, 0.9), 2); // stem_or_barline
+        assert_eq!(stage0::classify_stroke_sp_u32(4.5, 0.6, 2.0, 0.01, 0.74), 3); // beam
+        assert_eq!(stage0::classify_stroke_sp_u32(5.0, 1.4, 1.1, 0.20, 0.16), 4); // slur_or_tie
+        assert_eq!(stage0::classify_stroke_sp_u32(1.1, 0.85, 0.72, 0.0, 0.77), 5); // notehead
+        assert_eq!(stage0::classify_stroke_sp_u32(0.32, 0.32, 0.08, 0.0, 0.78), 6); // dot
+    }
+
+    #[test]
+    fn stage0_fused_warp_affine_curl_and_alias_guard() {
+        // 1. Quadrant-folded trig exact at 0, 90, -90, 180 deg
+        let (s90, c90) = stage0::sin_cos_deg_f32(90.0);
+        assert!((s90 - 1.0).abs() < 1e-6 && c90.abs() < 1e-6);
+        let (s0, c0) = stage0::sin_cos_deg_f32(0.0);
+        assert!(s0.abs() < 1e-6 && (c0 - 1.0).abs() < 1e-6);
+
+        // 2. Safe curl interpolation handles NaN and bounds cleanly
+        assert_eq!(stage0::sample_delta_y_f32(&[1.0, 3.0], f32::NAN), 0.0);
+        assert!((stage0::sample_delta_y_f32(&[1.0, 3.0], 0.5) - 2.0).abs() < 1e-6);
+        assert!((stage0::sample_delta_y_f32(&[1.0, 3.0], 99.0) - 3.0).abs() < 1e-6);
+
+        // 3. Fused warp preserves step-edge overshoot clamp [0, 200] & rejects overlapping src/dst
+        let (w, h) = (24usize, 16usize);
+        let mut src = vec![0u8; w * h];
+        for y in 0..h {
+            for x in 12..w {
+                src[y * w + x] = 200;
+            }
+        }
+        let mut dst = vec![0u8; w * h];
+        let curl = vec![0.5f32; w];
+        assert_eq!(
+            stage0::warp_affine_curl_lanczos3_u8(&src, w, h, &mut dst, w, h, 1.0, 4.0, &curl, 0),
+            0
+        );
+        assert!(dst.iter().all(|&v| v <= 200));
+        unsafe {
+            assert_eq!(
+                omr_stage0_warp_affine_curl_u8(
+                    dst.as_ptr(), w as u32, h as u32, dst.as_mut_ptr(), w as u32, h as u32,
+                    1.0, 0.0, core::ptr::null(), 0, 0
+                ),
+                -3
+            );
+        }
     }
 }

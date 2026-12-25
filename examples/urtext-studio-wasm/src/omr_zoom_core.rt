@@ -1,0 +1,108 @@
+#![dialect(Rust)]
+//! Wave 25B Rattle (`.rt`) migration of `examples/urtext-studio-wasm/omr/omr64m_spec.py`
+//! and `omr64m_wfst.py` Tier-2b high-res zoom window selection and inner-core event splicing.
+
+pub const ZOOM_CROP_RADIUS: u32 = 16;
+pub const ZOOM_INNER_CORE: u32 = 12;
+pub const ZOOM_ENTROPY_THRESHOLD: f64 = 1.65;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ZoomEventRef {
+    pub col: u32,
+    pub note_index_in_measure: u32,
+    pub payload_id: u32,
+}
+
+/// Deterministic non-overlapping zoom-window center selection over column entropies.
+/// Matches `omr64m_wfst.py::find_zoom_windows` and `omr-wasm/src/wfst.rs::find_zoom_windows`.
+pub fn find_zoom_windows(
+    entropies: &[f64],
+    threshold: f64,
+    inner_core: u32,
+    out_centers: &mut [u32],
+) -> usize {
+    let n = entropies.len();
+    let mut count = 0usize;
+    let mut col = 0usize;
+    while col < n && count < out_centers.len() {
+        if entropies[col] > threshold {
+            let mut peak_col = col;
+            let mut peak_val = entropies[col];
+            let mut j = col + 1;
+            let span_end = (col + (inner_core as usize) * 2).min(n);
+            while j < span_end && entropies[j] > threshold {
+                if entropies[j] > peak_val {
+                    peak_val = entropies[j];
+                    peak_col = j;
+                }
+                j += 1;
+            }
+            out_centers[count] = peak_col as u32;
+            count += 1;
+            let next_col = peak_col + (inner_core as usize) + 1;
+            col = if next_col > j { next_col } else { j };
+        } else {
+            col += 1;
+        }
+    }
+    count
+}
+
+/// Splice high-resolution inner-core `[lo, hi]` zoom events into base events,
+/// dropping base events inside `[lo, hi]`, sorting by `(col, payload_id)`, and
+/// recomputing contiguous `note_index_in_measure = 0..out_len`.
+pub fn splice_zoom_events(
+    base: &[ZoomEventRef],
+    zoom: &[ZoomEventRef],
+    center_col: u32,
+    inner_core: u32,
+    out: &mut [ZoomEventRef],
+) -> usize {
+    let lo = center_col.saturating_sub(inner_core);
+    let hi = center_col.saturating_add(inner_core);
+    let mut len = 0usize;
+
+    let mut i = 0usize;
+    while i < base.len() && len < out.len() {
+        let ev = base[i];
+        if ev.col < lo || ev.col > hi {
+            out[len] = ev;
+            len += 1;
+        }
+        i += 1;
+    }
+
+    let mut j = 0usize;
+    while j < zoom.len() && len < out.len() {
+        let ev = zoom[j];
+        if ev.col >= lo && ev.col <= hi {
+            out[len] = ev;
+            len += 1;
+        }
+        j += 1;
+    }
+
+    // Deterministic insertion sort by (col, payload_id) — O(N^2) tiny per-measure N
+    let mut a = 1usize;
+    while a < len {
+        let key = out[a];
+        let mut b = a;
+        while b > 0
+            && (out[b - 1].col > key.col
+                || (out[b - 1].col == key.col && out[b - 1].payload_id > key.payload_id))
+        {
+            out[b] = out[b - 1];
+            b -= 1;
+        }
+        out[b] = key;
+        a += 1;
+    }
+
+    // Recompute contiguous note_index_in_measure
+    let mut k = 0usize;
+    while k < len {
+        out[k].note_index_in_measure = k as u32;
+        k += 1;
+    }
+    len
+}

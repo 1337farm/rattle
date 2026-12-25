@@ -70,3 +70,10 @@ Run `rattle_wasm_opt --buildop <dir> --json` to consume structured findings dire
 - `rust_files`, `rust_funcs`, `rust_direct_recursion`, `rust_mutual_recursion_sccs`, `rust_unbounded_loops`, `rust_unsafe_blocks`, `rust_panic_calls`, `rust_alloc_in_loops`, `rust_await_in_loops`
 - `rattle_files`, `rattle_funcs`, `rattle_direct_recursion`, `rattle_mutual_recursion_sccs`, `rattle_unbounded_loops`, `rattle_unsafe_blocks`, `rattle_contracts`
 - `python_files`, `python_funcs`, `python_direct_recursion`, `python_mutual_recursion_sccs`, `python_unbounded_loops`, `python_dynamic_eval`
+
+## 4. WASM Host Linear-Memory Arena Packing Invariants
+
+All WASM host bridges scanned by `--buildop` MUST enforce collision-free dynamic linear-memory packing (reference core: `examples/urtext-studio-wasm/src/wasm_arena_packer_core.rt`):
+- **Zero hardcoded offset gaps:** Never separate persistent slabs (model weights, static LUTs) from transient call buffers with fixed constants (e.g., `scratchBase + 65536`).
+- **Mathematically disjoint zones + redzone:** Partition linear memory past `__heap_base` into `PersistentZone` (`[arenaBase .. persistentCursor)`, 16-byte SIMD128 aligned) + **64-byte `0xDEADBEEF` canary redzone** + `TransientFrameZone` (`[align16(canaryBase + 64) .. transientCursor)`).
+- **Single upfront `memory.grow()` (`mem_grow_loop = 0`):** Declare all transient buffers inside `beginFrame()`, perform at most one upfront `commitCapacity()` growth check outside all loops, materialize all `TypedArray`/`DataView` handles strictly **after** `commitCapacity()` (eliminating detached-buffer hazards), and reset `transientCursor = transientBase` + verify the 64-byte canary in `finally { frame.end(); }`.

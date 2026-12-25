@@ -11,6 +11,7 @@ Scoped agent guidelines for `examples/urtext-studio-wasm/`.
 ## Mandatory Invariants
 - **Licensing header:** Every new or modified file under `examples/urtext-studio-wasm/` must carry `LicenseRef-DanielWhite-Mandatory-Attribution-1.0` referencing `https://github.com/1337farm/licensing`.
 - **Zero `requestAnimationFrame`:** Never introduce `requestAnimationFrame` or `redrawRaf` anywhere in `examples/urtext-studio-wasm/web/*.{html,js,mjs}` (including comments). Use `setTimeout(0)` chunking for UI progress yields.
+- **Dynamic Collision-Free Linear Memory Arena Packing:** Never use hardcoded offset gaps (e.g., `scratchBase + 65536`) or raw `scratchBase` reuse in WASM host bridges. Always pack linear memory dynamically via a two-zone bump arena (`PersistentZone` + 64-byte `0xDEADBEEF` canary redzone + `TransientFrameZone`, 16-byte SIMD128 alignment, single upfront `commitCapacity()` outside loops, `TypedArray` views materialized strictly after growth, and `finally { frame.end(); }` cursor reset + canary verification; see `src/wasm_arena_packer_core.rt` and `omr/omr_wasm_bridge.mjs`).
 - **No secrets:** Never echo, log, commit, or write GitHub PATs or credentials to disk or `.git/config`.
 
 ## Headless Chrome / CDP Testing Workarounds

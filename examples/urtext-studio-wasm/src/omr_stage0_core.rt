@@ -1,0 +1,329 @@
+#![dialect(Rust)]
+//! Wave 26 Rattle (`.rt`) core for OMR Stage 0 Canonicalization (`OMR_STAGE0_DIRECTIVE.md`).
+//! Pure zero-alloc decision logic and kernel math:
+//!   - Adaptive chroma weight `w_c in [0.35, 1.0]` with dual-coverage foxing/pencil guard
+//!   - Clean engraved PDF fast-path bypass predicate & canonical `sp_work = 16.0 px/sp` scale
+//!   - Lanczos-3 separable weights with `[min_nb, max_nb]` overshoot clamp helper
+//!   - Zero-mean 5-line periodic comb scorer (`0°/180°` vs `90°/270°`)
+//!   - Strip-count curl-fit tiering & 2D wave coherence check (`λ >= 12 sp`, `sp*|y''| <= 0.15`)
+//!   - Short-snippet chirality (`d/p` vs `b/q`, `/` vs `\`) & `0°/180°` ambiguity guardrail
+//!   - Augmentation/staccato dot-safe despeckle predicate & blank-crop noise floor guard
+
+pub const SP_WORK_CANONICAL: f64 = 16.0;
+pub const SP_BYPASS_MIN: f64 = 10.0;
+pub const SP_UPSCALE_MIN: f64 = 12.0;
+pub const SP_DOWNSAMPLE_MAX: f64 = 24.0;
+pub const MAX_UPSCALE_FACTOR: f64 = 4.0;
+
+pub const SKEW_BYPASS_DEG: f64 = 0.08;
+pub const QUAD_BYPASS_DEG: f64 = 1.5;
+pub const CURL_BYPASS_SP: f64 = 0.15;
+pub const MAX_DIM_CURVATURE: f64 = 0.15; // sp * |y''| <= 0.15 flattens λ>=12sp, rejects λ<=3sp trills
+pub const MAX_LOCKSTEP_SIGMA_SP: f64 = 0.10;
+pub const MAX_INTER_STAFF_DIFF_SP: f64 = 0.50;
+
+pub const CHROMA_WEIGHT_MIN: f64 = 0.35;
+pub const CHROMA_WEIGHT_MAX: f64 = 1.0;
+pub const BLANK_INK_P99_FLOOR: f64 = 12.0;
+pub const INK_SPAN_MIN_FLOOR: f64 = 28.0;
+
+pub const TAU_MIRROR_LLR: f64 = 2.0;
+pub const TAU_180_SCORE: f64 = 1.5;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CurlFitTier {
+    Flat,      // < 4 valid strips
+    Linear,    // 4..7 valid strips
+    Quadratic, // 8..13 valid strips (Huber IRLS)
+    Cubic,     // >= 14 valid strips (Huber -> Tukey IRLS)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OrientationDecision {
+    pub flip_h: bool,
+    pub rot_180: bool,
+    pub ambiguous_180: bool,
+}
+
+#[inline]
+pub fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
+    if edge1 <= edge0 {
+        return if x >= edge1 { 1.0 } else { 0.0 };
+    }
+    let mut t = (x - edge0) / (edge1 - edge0);
+    if t < 0.0 {
+        t = 0.0;
+    } else if t > 1.0 {
+        t = 1.0;
+    }
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Dual-coverage adaptive chroma weight `w_c in [0.35, 1.0]`.
+/// Keeps `w_c = 0.35` on aged yellowed/sepia scans (even with sparse red teacher pencil),
+/// ramping to `1.0` on chromatic themes (red lines / green notes / rainbow ink).
+#[inline]
+pub fn compute_chroma_weight(
+    dc_p85: f64,
+    dc_p98: f64,
+    dl_p98: f64,
+    dl_med_top2_chroma: f64,
+) -> f64 {
+    let ratio = dc_p98 / if dl_p98 > 1e-3 { dl_p98 } else { 1e-3 };
+    let global_chromatic = dc_p85 > 8.0;
+    let isoluminant_chromatic = dc_p98 > 18.0 && dl_med_top2_chroma < 25.0;
+    if !global_chromatic && !isoluminant_chromatic && ratio <= 0.30 {
+        return CHROMA_WEIGHT_MIN;
+    }
+    if !global_chromatic && !isoluminant_chromatic && dc_p98 <= 18.0 {
+        return CHROMA_WEIGHT_MIN;
+    }
+    let s = smoothstep(10.0, 28.0, dc_p98);
+    CHROMA_WEIGHT_MIN + (CHROMA_WEIGHT_MAX - CHROMA_WEIGHT_MIN) * s
+}
+
+/// Blank-crop sensor noise guard: returns `(is_blank, effective_span)`.
+#[inline]
+pub fn ink_blank_guard(ink_p10: f64, ink_p99: f64) -> (bool, f64) {
+    let is_blank = ink_p99 < BLANK_INK_P99_FLOOR;
+    let raw_span = ink_p99 - ink_p10;
+    let eff_span = if raw_span > INK_SPAN_MIN_FLOOR {
+        raw_span
+    } else {
+        INK_SPAN_MIN_FLOOR
+    };
+    (is_blank, eff_span)
+}
+
+/// Fast-path geometric warp bypass for crisp engraved PDFs (zero resampling blur).
+#[inline]
+pub fn should_bypass_stage0_warp(
+    is_clean_engraved: bool,
+    abs_theta_deg: f64,
+    max_quad_dev_deg: f64,
+    curl_max_sp: f64,
+    sp_src: f64,
+    axis_is_vertical: bool,
+) -> bool {
+    if axis_is_vertical {
+        return false;
+    }
+    let sp_min = if is_clean_engraved {
+        SP_BYPASS_MIN
+    } else {
+        SP_UPSCALE_MIN
+    };
+    abs_theta_deg < SKEW_BYPASS_DEG
+        && max_quad_dev_deg <= QUAD_BYPASS_DEG
+        && curl_max_sp < CURL_BYPASS_SP
+        && sp_src >= sp_min
+        && sp_src <= SP_DOWNSAMPLE_MAX
+}
+
+/// Canonical scale factor normalizing low-DPI inputs up to `16.0 px/sp` (capped at `4.0x`)
+/// and high-DPI inputs down to `16.0 px/sp`, preserving `1.0` inside `[12, 24] px/sp`.
+#[inline]
+pub fn compute_canonical_scale(sp_src: f64, is_clean_engraved: bool) -> f64 {
+    if !(sp_src > 0.0) {
+        return 1.0;
+    }
+    let low_cut = if is_clean_engraved {
+        SP_BYPASS_MIN
+    } else {
+        SP_UPSCALE_MIN
+    };
+    if sp_src < low_cut {
+        let s = SP_WORK_CANONICAL / sp_src;
+        if s > MAX_UPSCALE_FACTOR {
+            MAX_UPSCALE_FACTOR
+        } else {
+            s
+        }
+    } else if sp_src > SP_DOWNSAMPLE_MAX {
+        SP_WORK_CANONICAL / sp_src
+    } else {
+        1.0
+    }
+}
+
+/// Strip-count guard preventing spline overfitting on tiny 1-measure / 2-beat snippets.
+#[inline]
+pub const fn curl_fit_tier(valid_strips: usize) -> CurlFitTier {
+    if valid_strips < 4 {
+        CurlFitTier::Flat
+    } else if valid_strips < 8 {
+        CurlFitTier::Linear
+    } else if valid_strips < 14 {
+        CurlFitTier::Quadratic
+    } else {
+        CurlFitTier::Cubic
+    }
+}
+
+/// Separate physical paper waves (FLATTEN) from deliberate musical waves / trills (PRESERVE).
+#[inline]
+pub fn is_physical_paper_wave(
+    sp_src: f64,
+    max_abs_second_deriv: f64,
+    lockstep_sigma_sp: f64,
+    max_inter_staff_diff_sp: f64,
+) -> bool {
+    let dim_curv = sp_src * max_abs_second_deriv;
+    dim_curv <= MAX_DIM_CURVATURE
+        && lockstep_sigma_sp <= MAX_LOCKSTEP_SIGMA_SP
+        && max_inter_staff_diff_sp <= MAX_INTER_STAFF_DIFF_SP
+}
+
+/// Deterministic `sin(pi*x)/(pi*x)` approximation for Lanczos-3 (`|x| < 3.0`, zero `libm`).
+#[inline]
+fn fast_sin(mut x: f64) -> f64 {
+    const PI: f64 = core::f64::consts::PI;
+    const TWO_PI: f64 = 2.0 * PI;
+    while x > PI {
+        x -= TWO_PI;
+    }
+    while x < -PI {
+        x += TWO_PI;
+    }
+    // Bhaskara / minimax 9th-order Taylor on [-pi, pi] after range fold to [-pi/2, pi/2]
+    if x > 0.5 * PI {
+        x = PI - x;
+    } else if x < -0.5 * PI {
+        x = -PI - x;
+    }
+    let x2 = x * x;
+    x * (1.0 - x2 * (1.0 / 6.0 - x2 * (1.0 / 120.0 - x2 * (1.0 / 5040.0 - x2 / 362880.0))))
+}
+
+#[inline]
+pub fn lanczos3_kernel(t: f64) -> f64 {
+    let at = if t < 0.0 { -t } else { t };
+    if at < 1e-9 {
+        return 1.0;
+    }
+    if at >= 3.0 {
+        return 0.0;
+    }
+    let px = core::f64::consts::PI * at;
+    let px3 = px / 3.0;
+    (fast_sin(px) / px) * (fast_sin(px3) / px3)
+}
+
+/// Normalized 6-tap Lanczos-3 weights for fractional offset `frac in [0, 1)`.
+#[inline]
+pub fn lanczos3_weights(frac: f64) -> [f64; 6] {
+    let mut w = [0.0f64; 6];
+    let mut sum = 0.0f64;
+    let mut i = 0usize;
+    while i < 6 {
+        let tap = (i as f64) - 2.0 - frac;
+        let v = lanczos3_kernel(tap);
+        w[i] = v;
+        sum += v;
+        i += 1;
+    }
+    if sum.abs() > 1e-12 {
+        let mut j = 0usize;
+        while j < 6 {
+            w[j] /= sum;
+            j += 1;
+        }
+    }
+    w
+}
+
+/// Zero-mean 5-line periodic comb score over a 1D projection profile `proj` at spacing `sp`.
+/// Enforces a minimum-of-5 peak floor (`min_5 > 0.25 * median_5`) so single tall stems cannot spoof it.
+pub fn score_5line_comb(proj: &[f64], sp: usize) -> f64 {
+    if sp < 3 || proj.len() < 5 * sp + 2 {
+        return 0.0;
+    }
+    let half = sp / 2;
+    let mut best = 0.0f64;
+    let limit = proj.len() - 4 * sp - 1;
+    let mut y0 = half;
+    while y0 < limit {
+        let l0 = proj[y0];
+        let l1 = proj[y0 + sp];
+        let l2 = proj[y0 + 2 * sp];
+        let l3 = proj[y0 + 3 * sp];
+        let l4 = proj[y0 + 4 * sp];
+        let mut arr = [l0, l1, l2, l3, l4];
+        // Sort 5 elements to get exact min and median
+        let mut a = 0usize;
+        while a < 5 {
+            let mut b = a + 1;
+            while b < 5 {
+                if arr[b] < arr[a] {
+                    let tmp = arr[a];
+                    arr[a] = arr[b];
+                    arr[b] = tmp;
+                }
+                b += 1;
+            }
+            a += 1;
+        }
+        let min5 = arr[0];
+        let med5 = arr[2];
+        if med5 > 1e-6 && min5 > 0.25 * med5 {
+            let g0 = proj[y0 + half];
+            let g1 = proj[y0 + sp + half];
+            let g2 = proj[y0 + 2 * sp + half];
+            let g3 = proj[y0 + 3 * sp + half];
+            let line_avg = (l0 + l1 + l2 + l3 + l4) * 0.2;
+            let gap_avg = (g0 + g1 + g2 + g3) * 0.25;
+            let score = line_avg - gap_avg;
+            if score > best {
+                best = score;
+            }
+        }
+        y0 += 1;
+    }
+    best
+}
+
+/// Short-snippet chirality & 180° decision with explicit ambiguity guardrail.
+#[inline]
+pub fn decide_mirror_and_180(
+    llr_mirror: f64,
+    agreeing_notes: u32,
+    has_mirrored_clef: bool,
+    score_180: f64,
+    asymmetric_cue_count: u32,
+) -> OrientationDecision {
+    let flip_h = (llr_mirror < -TAU_MIRROR_LLR && agreeing_notes >= 2) || has_mirrored_clef;
+    if asymmetric_cue_count == 0 || score_180.abs() < TAU_180_SCORE {
+        return OrientationDecision {
+            flip_h,
+            rot_180: false,
+            ambiguous_180: true,
+        };
+    }
+    OrientationDecision {
+        flip_h,
+        rot_180: score_180 < -TAU_180_SCORE,
+        ambiguous_180: false,
+    }
+}
+
+/// Protect real augmentation dots (`.`) and staccato dots from photocopy despeckling.
+#[inline]
+pub fn is_protected_augmentation_dot(
+    dx_sp: f64,
+    dy_sp: f64,
+    area_sp2: f64,
+    circularity: f64,
+) -> bool {
+    let abs_dy = if dy_sp < 0.0 { -dy_sp } else { dy_sp };
+    let abs_dx = if dx_sp < 0.0 { -dx_sp } else { dx_sp };
+    // Augmentation dot immediately right of notehead
+    if dx_sp >= 0.5 && dx_sp <= 1.8 && abs_dy <= 0.6 {
+        return true;
+    }
+    // Staccato / tenuto dot vertically aligned with notehead
+    if abs_dx <= 0.5 && abs_dy >= 0.6 && abs_dy <= 2.2 {
+        return true;
+    }
+    // High-circularity ink dot above minimum physical size
+    circularity >= 0.62 && area_sp2 >= 0.015
+}

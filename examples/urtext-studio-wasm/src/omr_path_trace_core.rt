@@ -1,0 +1,151 @@
+#![dialect(Rust)]
+//! Wave 28 Rattle (`.rt`) core for Stage 0 Sub-Pixel Vector Path Tracing (`OMR_STAGE0_DIRECTIVE.md` Directive 5).
+//! Pure `#![no_std]` zero-alloc geometry kernels:
+//!   - Point-to-segment perpendicular distance for Ramer-Douglas-Peucker (`ε = 0.08 sp`)
+//!   - Iterative stack-bounded RDP polyline simplification (no recursion, BuildOp-safe)
+//!   - Discrete chord/arc curvature & sagitta ratio for slur vs beam vs stem classification
+//!   - Canonical staff-relative (`sp`) stroke primitive classification (zero raw pixel coordinates)
+
+pub const RDP_EPSILON_SP: f64 = 0.08;
+pub const MIN_STEM_LEN_SP: f64 = 1.8;
+pub const MAX_STEM_WIDTH_SP: f64 = 0.35;
+pub const MIN_BEAM_LEN_SP: f64 = 1.4;
+pub const SLUR_MIN_SAGITTA_RATIO: f64 = 0.08;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum StrokeKind {
+    Unknown = 0,
+    StaffLine = 1,
+    StemOrBarline = 2,
+    Beam = 3,
+    SlurOrTie = 4,
+    Notehead = 5,
+    Dot = 6,
+}
+
+/// Squared perpendicular distance from point `(px, py)` to segment `(ax, ay)-(bx, by)`.
+#[inline]
+pub fn point_segment_dist_sq(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
+    let dx = bx - ax;
+    let dy = by - ay;
+    let len_sq = dx * dx + dy * dy;
+    if len_sq <= 1e-12 {
+        let ex = px - ax;
+        let ey = py - ay;
+        return ex * ex + ey * ey;
+    }
+    let mut t = ((px - ax) * dx + (py - ay) * dy) / len_sq;
+    if t < 0.0 {
+        t = 0.0;
+    } else if t > 1.0 {
+        t = 1.0;
+    }
+    let proj_x = ax + t * dx;
+    let proj_y = ay + t * dy;
+    let ex = px - proj_x;
+    let ey = py - proj_y;
+    ex * ex + ey * ey
+}
+
+/// Iterative (non-recursive) RDP simplification marking kept vertices in `keep[0..n]`.
+/// Returns number of kept vertices. Uses a fixed 64-entry stack (zero heap allocation).
+pub fn rdp_mark_iterative(xs: &[f64], ys: &[f64], eps: f64, keep: &mut [u8]) -> usize {
+    let n = xs.len();
+    if n == 0 || ys.len() < n || keep.len() < n {
+        return 0;
+    }
+    let mut i = 0usize;
+    while i < n {
+        keep[i] = 0;
+        i += 1;
+    }
+    keep[0] = 1;
+    if n == 1 {
+        return 1;
+    }
+    keep[n - 1] = 1;
+    if n == 2 {
+        return 2;
+    }
+
+    let eps_sq = eps * eps;
+    let mut stack = [(0usize, 0usize); 64];
+    let mut sp = 0usize;
+    stack[sp] = (0, n - 1);
+    sp += 1;
+
+    while sp > 0 {
+        sp -= 1;
+        let (a, b) = stack[sp];
+        if b <= a + 1 {
+            continue;
+        }
+        let mut max_d2 = -1.0f64;
+        let mut max_idx = a;
+        let mut k = a + 1;
+        while k < b {
+            let d2 = point_segment_dist_sq(xs[k], ys[k], xs[a], ys[a], xs[b], ys[b]);
+            if d2 > max_d2 {
+                max_d2 = d2;
+                max_idx = k;
+            }
+            k += 1;
+        }
+        if max_d2 > eps_sq && max_idx > a && max_idx < b {
+            keep[max_idx] = 1;
+            if sp + 2 <= 64 {
+                stack[sp] = (a, max_idx);
+                sp += 1;
+                stack[sp] = (max_idx, b);
+                sp += 1;
+            }
+        }
+    }
+
+    let mut kept = 0usize;
+    let mut j = 0usize;
+    while j < n {
+        if keep[j] != 0 {
+            kept += 1;
+        }
+        j += 1;
+    }
+    kept
+}
+
+/// Classify a traced contour strictly from staff-relative (`sp`) geometric invariants:
+/// `(width_sp, height_sp, area_sp2, sagitta_ratio, fill_ratio)`.
+#[inline]
+pub fn classify_stroke_sp(
+    width_sp: f64,
+    height_sp: f64,
+    area_sp2: f64,
+    sagitta_ratio: f64,
+    fill_ratio: f64,
+) -> StrokeKind {
+    if width_sp <= 0.45 && height_sp <= 0.45 && area_sp2 >= 0.015 && area_sp2 <= 0.28 {
+        return StrokeKind::Dot;
+    }
+    if width_sp >= 6.0 && height_sp <= 0.40 {
+        return StrokeKind::StaffLine;
+    }
+    if height_sp >= MIN_STEM_LEN_SP && width_sp <= MAX_STEM_WIDTH_SP {
+        return StrokeKind::StemOrBarline;
+    }
+    if width_sp >= 0.55
+        && width_sp <= 1.85
+        && height_sp >= 0.45
+        && height_sp <= 1.45
+        && fill_ratio >= 0.45
+    {
+        return StrokeKind::Notehead;
+    }
+    if width_sp >= MIN_BEAM_LEN_SP && sagitta_ratio >= SLUR_MIN_SAGITTA_RATIO && fill_ratio < 0.45 {
+        return StrokeKind::SlurOrTie;
+    }
+    if width_sp >= MIN_BEAM_LEN_SP && height_sp <= 1.6 && sagitta_ratio < SLUR_MIN_SAGITTA_RATIO {
+        return StrokeKind::Beam;
+    }
+    StrokeKind::Unknown
+}

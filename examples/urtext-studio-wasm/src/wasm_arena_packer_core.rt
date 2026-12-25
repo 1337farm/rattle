@@ -1,0 +1,232 @@
+#![dialect(Rust)]
+// SPDX-FileCopyrightText: 2026 Daniel White (1337farm)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// https://github.com/1337farm/licensing
+//
+// Wave 30 — 13th `.rt` Core: Dynamic Zero-Collision Two-Zone WASM Linear Memory
+// Arena Packer (`PersistentZone` + 64-byte `0xDEADBEEF` Canary Redzone +
+// `TransientFrameZone`, 16-byte SIMD128 alignment, single upfront growth).
+
+#![no_std]
+
+pub const ARENA_SIMD_ALIGN: usize = 16;
+pub const ARENA_CANARY_WORDS: usize = 16;
+pub const ARENA_CANARY_BYTES: usize = ARENA_CANARY_WORDS * 4;
+pub const ARENA_CANARY_SENTINEL: u32 = 0xDEAD_BEEF;
+pub const WASM_PAGE_BYTES: usize = 65_536;
+pub const ARENA_GROW_TAIL_PAD: usize = 4_096;
+
+/// Overflow-safe power-of-two alignment helper.
+pub const fn align_up(offset: usize, align: usize) -> Option<usize> {
+    if align == 0 || (align & (align - 1)) != 0 {
+        return None;
+    }
+    let mask = align - 1;
+    match offset.checked_add(mask) {
+        Some(v) => Some(v & !mask),
+        None => None,
+    }
+}
+
+/// Align an offset up to the 16-byte SIMD128 boundary.
+pub const fn align16(offset: usize) -> Option<usize> {
+    align_up(offset, ARENA_SIMD_ALIGN)
+}
+
+/// Compute the exact number of 64 KiB WASM pages required in a single upfront
+/// `memory.grow()` call (zero loops -> BuildOp `mem_grow_loop = 0`).
+pub const fn pages_to_grow(current_bytes: usize, needed_bytes: usize) -> usize {
+    if needed_bytes <= current_bytes {
+        return 0;
+    }
+    let deficit = needed_bytes - current_bytes;
+    let rem = deficit % WASM_PAGE_BYTES;
+    let whole = deficit / WASM_PAGE_BYTES;
+    if rem == 0 { whole } else { whole + 1 }
+}
+
+/// Exact half-open byte-range overlap check `[a_start, a_start + a_len)` vs
+/// `[b_start, b_start + b_len)`.
+pub const fn ranges_overlap(a_start: usize, a_len: usize, b_start: usize, b_len: usize) -> bool {
+    if a_len == 0 || b_len == 0 {
+        return false;
+    }
+    let a_end = match a_start.checked_add(a_len) {
+        Some(v) => v,
+        None => return true,
+    };
+    let b_end = match b_start.checked_add(b_len) {
+        Some(v) => v,
+        None => return true,
+    };
+    a_start < b_end && b_start < a_end
+}
+
+/// Verify that all 16 canary words (`64 B`) hold `0xDEADBEEF` intact.
+pub fn verify_canary_words(words: &[u32]) -> bool {
+    if words.len() < ARENA_CANARY_WORDS {
+        return false;
+    }
+    let mut i = 0usize;
+    while i < ARENA_CANARY_WORDS {
+        if words[i] != ARENA_CANARY_SENTINEL {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Dynamic two-zone linear memory packer guaranteeing mathematical disjointness
+/// between persistent slabs and per-call transient scratch frames.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LinearArenaPacker {
+    pub arena_base: usize,
+    pub persistent_cursor: usize,
+    pub canary_base: usize,
+    pub transient_base: usize,
+    pub transient_cursor: usize,
+    pub transient_high_water: usize,
+    pub frame_active: bool,
+    pub persistent_allocs: usize,
+    pub transient_frames: usize,
+}
+
+impl LinearArenaPacker {
+    /// Initialize a packer starting at `align16(raw_base)`.
+    pub const fn new(raw_base: usize) -> Option<Self> {
+        let base = match align16(raw_base) {
+            Some(v) => v,
+            None => return None,
+        };
+        let t_base = match base.checked_add(ARENA_CANARY_BYTES) {
+            Some(v) => match align16(v) {
+                Some(a) => a,
+                None => return None,
+            },
+            None => return None,
+        };
+        Some(Self {
+            arena_base: base,
+            persistent_cursor: base,
+            canary_base: base,
+            transient_base: t_base,
+            transient_cursor: t_base,
+            transient_high_water: t_base,
+            frame_active: false,
+            persistent_allocs: 0,
+            transient_frames: 0,
+        })
+    }
+
+    /// Bump-allocate a persistent slab (e.g., model weights or static LUTs).
+    /// Fails closed if a transient frame is currently active.
+    pub fn alloc_persistent(&mut self, bytes: usize, align: usize) -> Option<usize> {
+        if self.frame_active {
+            return None;
+        }
+        let eff_align = if align < ARENA_SIMD_ALIGN { ARENA_SIMD_ALIGN } else { align };
+        let ptr = align_up(self.persistent_cursor, eff_align)?;
+        let next_p = ptr.checked_add(bytes)?;
+        let next_canary = align16(next_p)?;
+        let next_t = align16(next_canary.checked_add(ARENA_CANARY_BYTES)?)?;
+
+        self.persistent_cursor = next_p;
+        self.canary_base = next_canary;
+        self.transient_base = next_t;
+        self.transient_cursor = next_t;
+        if self.transient_high_water < next_t {
+            self.transient_high_water = next_t;
+        }
+        self.persistent_allocs += 1;
+        Some(ptr)
+    }
+
+    /// Reclaim the persistent zone (e.g., when reloading a new model) when idle.
+    pub fn reset_persistent(&mut self) -> bool {
+        if self.frame_active {
+            return false;
+        }
+        let next_t = match self.arena_base.checked_add(ARENA_CANARY_BYTES) {
+            Some(v) => match align16(v) {
+                Some(a) => a,
+                None => return false,
+            },
+            None => return false,
+        };
+        self.persistent_cursor = self.arena_base;
+        self.canary_base = self.arena_base;
+        self.transient_base = next_t;
+        self.transient_cursor = next_t;
+        self.persistent_allocs = 0;
+        true
+    }
+
+    /// Begin an exclusive transient scratch frame starting at `transient_base`.
+    pub fn begin_frame(&mut self) -> bool {
+        if self.frame_active {
+            return false;
+        }
+        self.frame_active = true;
+        self.transient_cursor = self.transient_base;
+        true
+    }
+
+    /// Bump-allocate a transient buffer strictly within `[transient_base, ...)`.
+    pub fn alloc_transient(&mut self, bytes: usize, align: usize) -> Option<usize> {
+        if !self.frame_active {
+            return None;
+        }
+        let eff_align = if align < ARENA_SIMD_ALIGN { ARENA_SIMD_ALIGN } else { align };
+        let ptr = align_up(self.transient_cursor, eff_align)?;
+        let next_t = ptr.checked_add(bytes)?;
+        self.transient_cursor = next_t;
+        if self.transient_high_water < next_t {
+            self.transient_high_water = next_t;
+        }
+        Some(ptr)
+    }
+
+    /// Total linear memory byte capacity needed to cover persistent + canary +
+    /// active transient frame + tail guard.
+    pub const fn required_bytes_for_commit(&self) -> Option<usize> {
+        let top = if self.transient_cursor > self.transient_base {
+            self.transient_cursor
+        } else {
+            self.transient_base
+        };
+        let aligned = match align16(top) {
+            Some(v) => v,
+            None => return None,
+        };
+        aligned.checked_add(ARENA_GROW_TAIL_PAD)
+    }
+
+    /// End the active transient frame and reset `transient_cursor = transient_base`.
+    pub fn end_frame(&mut self) -> bool {
+        if !self.frame_active {
+            return false;
+        }
+        self.transient_cursor = self.transient_base;
+        self.frame_active = false;
+        self.transient_frames += 1;
+        true
+    }
+
+    /// Mathematical disjointness invariant:
+    /// `arena_base <= persistent_cursor <= canary_base` AND
+    /// `canary_base + 64 <= transient_base <= transient_cursor`.
+    pub const fn is_disjoint(&self) -> bool {
+        if self.arena_base > self.persistent_cursor {
+            return false;
+        }
+        if self.persistent_cursor > self.canary_base {
+            return false;
+        }
+        let canary_end = match self.canary_base.checked_add(ARENA_CANARY_BYTES) {
+            Some(v) => v,
+            None => return false,
+        };
+        canary_end <= self.transient_base && self.transient_base <= self.transient_cursor
+    }
+}
