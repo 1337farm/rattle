@@ -62,6 +62,17 @@
 
 ---
 
+
+9. **Content-First Frame (Compound / Nested Photocopy Rotation)**
+   - **MUST NOT** treat outer paper edges or scanner-lid borders as the authoritative horizontal reference. A score photocopied crooked (`+3°`) and then scanned/photographed crooked (`-4°`) has conflicting outer-border vs. inner-content angles.
+   - **MUST** use outer quad detection *only* for projective keystone estimation when clearly distinct from the content frame, and **MUST always solve final rotation `θ` (across full `[-15°, +15°]` post-axis range) and curl directly from the interior 5-line staff combs**.
+
+10. **Physical Paper Waves vs. Deliberate Musical Wavy Lines (2D Coherence Separation)**
+    - **MUST** separate physical distortion (book-spine curl, humidity ripples, wavy scans, lens bow) from deliberate musical waves (trill `~~~~`, glissando/vibrato waves, arpeggio squiggles, or intentionally curved contemporary staves) using **2D spatial-frequency & parallel-staff coherence**:
+      - **Physical paper wave (FLATTEN):** low-frequency (`wavelength λ >= 12 sp`), bounded curvature (`|y''(x)| <= κ_max`), **all 5 lines of a staff move in lockstep**, and adjacent staves share a smoothly varying 2D deformation field `δy(x, y)`.
+      - **Deliberate musical wave (PRESERVE):** high-frequency (`λ <= 3 sp`, e.g., trill/vibrato/glissando) OR isolated to a single line/symbol while the 5 staff lines (or neighboring staves) do not move in parallel.
+    - **MUST** reject any non-coherent or high-frequency oscillation from the dewarp field `δy(x, y)` so trill lines, vibrato waves, and artistic wavy notation are **never** flattened out. If an entire staff exhibits deliberate high-curvature artistic bending (`|y''(x)| > κ_max`, incoherent with neighboring staves), Stage 0 **MUST** flag `deliberate_staff_curve_detected = true` and track pitches in the local tangent frame instead of forcing a destructive warp.
+
 ## 2. Exact Ordered Stage 0 Pipeline Flow
 
 ```
@@ -121,7 +132,8 @@ Every build must pass an automated synthetic + real-photo Stage 0 torture suite:
 
 | Gate | Test Case | Required Metric |
 | :--- | :--- | :--- |
-| **G1 — Straightness** | Skewed (`±7°`), sideways (`90°/270°`), and curved book-spine (`6 px` arch) scores | Residual staff-line straightness error `< 0.15 sp` across 100% of staves |
+| **G1a — Straightness & Compound Skew** | Skewed (`±12°`), compound nested photocopy+camera rotation, sideways (`90°/270°`), and curved/wavy paper (`6 px` arch, `λ >= 12 sp`) | Residual staff-line straightness error `< 0.15 sp` across 100% of staves; outer crooked border ignored |
+| **G1b — Deliberate Wave Preservation** | Trill `~~~~`, vibrato/glissando waves (`λ <= 3 sp`), and single wavy graphic line above straight staves | Dewarp field rejects high-frequency/non-coherent waves (`0%` flattening of musical waves) |
 | **G2 — Zero Resampling Artifacts** | Low-DPI (`sp = 5 px`) upscaled to `16 px/sp` + rotated `4.3°` | Single-pass resample verified; zero double-edge ringing; stem width variance `< 15%` |
 | **G3 — Color & Gradient Invariance** | White-on-black, red-lines/green-notes, diagonal rainbow background, rainbow-fill lines | Staff + notehead recall `>= 98%` vs. clean black-on-white baseline |
 | **G4 — Aged & Photocopy Scans** | Yellowed paper + foxing stains + black book-gutter border + toner dust + verso bleed | Gutter rejected `100%`; augmentation dot recall `100%`; false speckle notes `0` |
