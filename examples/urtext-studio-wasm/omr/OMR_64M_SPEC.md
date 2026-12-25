@@ -56,6 +56,6 @@
   - `[126..143]` Spanning anchors (tie, slur, hairpin, ottava, pedal, trill-span, volta)
 - **Score-text CTC (`192` vocab):** includes CTC blank at `0`, ASCII/Latin/punctuation, dynamic ligatures `<ppp>..<rfz>`, and tempo/expression tokens. Note: `omr_pipeline.py` should expand beyond `{ppp..fff}` to match `03_parser.js` dynamic acceptance (`sf`, `sfz`, `fp`, `rfz`, etc.).
 - **Exact WFST Tick Resolution (`LCM(256, 3, 5, 7) = 26,880` ticks/whole, `u32` accumulators):**
-  - *Audit fix (Agent A):* `6,720` (`LCM(64, 3, 5, 7)`) is **not** integer-exact for `32..` (`367.5`), `64.` (`157.5`), `64..` (`183.75`), `128*`, or `9:8` tuplets, and `u16` (`65,535`) overflows on 3 double-dotted breves (`70,560`).
+  - *Audit fix (Agent A):* `6,720` (`LCM(64, 3, 5, 7)`) is **not** integer-exact for `32..` (`367.5`), `64.` (`157.5`), `64..` (`183.75`), `128*`, or `9:8` tuplets, and `u16` (`65,535`) overflows on even **1** double-dotted breve (`94,080` at `26,880`; `282,240` for 3 double-dotted breves — `70,560` was the legacy `6,720`-tick figure).
   - Default **`TICKS_PER_WHOLE = 26,880`** (`u32` accumulators) keeps all durations down to `128th`, `32..`, `64.`, `64..`, and `3:2`/`5:4`/`6:4`/`7:4` tuplets **100% integer-exact**, with `Fraction` fallback for rare `9:8`/`11:8` tuplets.
 - **WFST decoding (`omr/omr64m_wfst.py`):** constrained Viterbi (`beam = 8`, `tau = 2.4 nats`, `anacrusis_exempt = True`), voice-crossing hysteresis penalty across barlines/slurs, in-measure accidental state reset at barlines, and unmetered cadenza fallback.

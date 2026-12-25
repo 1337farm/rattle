@@ -1,0 +1,131 @@
+{
+  "version": "v18",
+  "ticks_per_whole": 26880,
+  "max_ticks_u32": 4294967295,
+  "exact_durations": [
+    {
+      "base_dur": 1,
+      "dots": 0,
+      "tuplet": null,
+      "ticks": 26880
+    },
+    {
+      "base_dur": 4,
+      "dots": 1,
+      "tuplet": null,
+      "ticks": 10080
+    },
+    {
+      "base_dur": 32,
+      "dots": 2,
+      "tuplet": null,
+      "ticks": 1470
+    },
+    {
+      "base_dur": 64,
+      "dots": 1,
+      "tuplet": null,
+      "ticks": 630
+    },
+    {
+      "base_dur": 64,
+      "dots": 2,
+      "tuplet": null,
+      "ticks": 735
+    },
+    {
+      "base_dur": 128,
+      "dots": 0,
+      "tuplet": null,
+      "ticks": 210
+    },
+    {
+      "base_dur": 8,
+      "dots": 0,
+      "tuplet": {
+        "actual": 3,
+        "normal": 2
+      },
+      "ticks": 2240
+    },
+    {
+      "base_dur": 16,
+      "dots": 0,
+      "tuplet": {
+        "actual": 5,
+        "normal": 4
+      },
+      "ticks": 1344
+    },
+    {
+      "base_dur": 16,
+      "dots": 0,
+      "tuplet": {
+        "actual": 7,
+        "normal": 4
+      },
+      "ticks": 960
+    }
+  ],
+  "voice_crossing_penalties": {
+    "default": 1.25,
+    "in_slur": 0.35,
+    "barline": 0.15,
+    "latch": 0.1
+  },
+  "zoom_boundary_dedup": {
+    "center_col": 50,
+    "half_core": 12,
+    "base_events": [
+      {
+        "staff_index": 0,
+        "measure_index": 0,
+        "col": 10,
+        "voice_index": 0,
+        "pitch": "C4"
+      },
+      {
+        "staff_index": 0,
+        "measure_index": 0,
+        "col": 45,
+        "voice_index": 0,
+        "pitch": "E4"
+      },
+      {
+        "staff_index": 0,
+        "measure_index": 0,
+        "col": 63,
+        "voice_index": 0,
+        "pitch": "G4"
+      }
+    ],
+    "zoom_events": [
+      {
+        "staff_index": 0,
+        "measure_index": 0,
+        "col": 35,
+        "voice_index": 0,
+        "pitch": "A3"
+      },
+      {
+        "staff_index": 0,
+        "measure_index": 0,
+        "col": 50,
+        "voice_index": 0,
+        "pitch": "F4"
+      },
+      {
+        "staff_index": 0,
+        "measure_index": 0,
+        "col": 62,
+        "voice_index": 0,
+        "pitch": "G4"
+      }
+    ],
+    "expected_pitches": [
+      "C4",
+      "F4",
+      "G4"
+    ]
+  }
+}

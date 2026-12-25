@@ -146,15 +146,40 @@ class DecodeMeasureResult:
     courtesy_naturals: List[bool] = field(default_factory=list)
 
 
+SWAP_PENALTY_DEFAULT = 1.25
+SWAP_PENALTY_IN_SLUR = 0.35
+SWAP_PENALTY_BARLINE = 0.15
+SWAP_PENALTY_LATCH = 0.10
+
+
 def _apply_voice_crossing_penalty(
-    prev_state: BeamState, cand: CandidateEvent, cfg: WfstConfig
+    prev_state: BeamState,
+    cand: CandidateEvent,
+    cfg: WfstConfig,
+    *,
+    across_barline: bool = False,
+    hold_count: int = 0,
 ) -> float:
-    """Apply soft hysteresis penalty when voices momentarily cross."""
+    """Apply soft hysteresis penalty only when voices genuinely cross in pitch (matches omr_solver.mjs)."""
     if prev_state.last_voice is None or cand.is_rest or prev_state.last_pitch is None:
         return 0.0
-    if cand.voice_index != prev_state.last_voice:
-        return cfg.voice_swap_penalty * (0.5 if cand.in_slur else 1.0)
-    return 0.0
+    cur_pitch = cand.pitch_midi_approx()
+    if cur_pitch is None or cand.voice_index == prev_state.last_voice:
+        return 0.0
+    # Canonical ordering: lower voice_index sits at >= pitch than higher voice_index
+    crossed = (
+        (cand.voice_index < prev_state.last_voice and cur_pitch < prev_state.last_pitch)
+        or (cand.voice_index > prev_state.last_voice and cur_pitch > prev_state.last_pitch)
+    )
+    if not crossed:
+        return 0.0
+    if cand.in_slur and hold_count >= 2:
+        return SWAP_PENALTY_LATCH
+    if across_barline:
+        return SWAP_PENALTY_BARLINE
+    if cand.in_slur:
+        return SWAP_PENALTY_IN_SLUR
+    return SWAP_PENALTY_DEFAULT
 
 
 def _decode_beam_slots(
@@ -290,7 +315,16 @@ def decode_measure(
     meter_closed = False
     margin = 0.0
 
-    if measure_index == 0 and cfg.anacrusis_exempt and 0 < unconstrained.ticks < exp_ticks:
+    is_full_bar_rest = (
+        len(unconstrained.events) == 1
+        and unconstrained.events[0].is_rest
+        and unconstrained.events[0].base_dur == "1"
+        and unconstrained.events[0].dot_count == 0
+    )
+    if is_full_bar_rest:
+        chosen = unconstrained
+        meter_closed = True
+    elif measure_index == 0 and cfg.anacrusis_exempt and 0 < unconstrained.ticks < exp_ticks:
         chosen = unconstrained
         anacrusis_used = True
         meter_closed = True

@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import fs from "node:fs/promises";
 import {
   TICKS_PER_WHOLE,
   canonicalJson,
@@ -113,15 +114,17 @@ const dottedRestViol = checkRhythmicMeasures([
 ]);
 assert.equal(dottedRestViol.length, 1);
 
-// 6. OMR-64M §3.4: LCM(64,3,5,7)=6,720 ticks/whole + exactness/u16 overflow guards
-assert.equal(TICKS_PER_WHOLE, 6720);
-assert.equal(durationToTicks(rat(1, 1)), 6720);
-assert.equal(durationToTicks(eventDuration({ baseDur: 8, tuplet: { actual: 3, normal: 2 } })), 560);
-assert.equal(durationToTicks(eventDuration({ baseDur: 16, tuplet: { actual: 5, normal: 4 } })), 336);
-assert.equal(durationToTicks(eventDuration({ baseDur: 16, tuplet: { actual: 7, normal: 4 } })), 240);
-assert.equal(durationToTicks(rat(3, 128)), null); // 64. non-exact -> rat fallback
+// 6. OMR-64M §4: LCM(256,3,5,7)=26,880 ticks/whole (u32) + shared v18 parity fixture
+const fx = JSON.parse(await fs.readFile(new URL("./fixtures/wfst_parity_v18.json", import.meta.url), "utf8"));
+assert.equal(TICKS_PER_WHOLE, fx.ticks_per_whole);
+assert.equal(durationToTicks(rat(1, 1)), 26880);
+for (const row of fx.exact_durations) {
+  const ev = { baseDur: row.base_dur, dots: row.dots, ...(row.tuplet ? { tuplet: row.tuplet } : {}) };
+  assert.equal(durationToTicks(eventDuration(ev)), row.ticks);
+}
+assert.equal(durationToTicks(rat(7, 2)), 94080); // 1 double-dotted breve fits u32 (overflows u16!)
 assert.equal(durationToTicks(rat(1, 18)), null);  // nested 3:2x3:2 non-exact -> rat fallback
-assert.equal(durationToTicks(rat(10, 1)), null);  // > u16 max (67,200 > 65,535) -> rat fallback
+assert.equal(durationToTicks(rat(200000, 1)), null); // > u32 max -> rat fallback
 
 // 7. OMR-64M §3.3 & §3.5: Zoom inner-core [t-12..t+12] splice + dedup & voice-crossing hysteresis
 const spliced = spliceZoomEvents(
@@ -144,4 +147,4 @@ assert.equal(voiceCrossingPenalty({ crossed: true, inSlur: true, holdCount: 2 })
 assert.equal(voiceCrossingPenalty({ crossed: true, acrossBarline: true }), 0.15);
 assert.equal(voiceCrossingPenalty({ crossed: true }), 1.25);
 
-console.log(`OMR v17/v19 SOLVER TEST: 7/7 passed (sha256=${digestA.slice(0, 12)})`);
+console.log(`OMR v18/v19 SOLVER TEST: 7/7 passed (sha256=${digestA.slice(0, 12)})`);

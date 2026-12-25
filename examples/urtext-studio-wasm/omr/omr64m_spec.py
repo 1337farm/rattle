@@ -467,21 +467,41 @@ def splice_zoom_events(
     lo = center_col - inner_core
     hi = center_col + inner_core
 
-    kept: List[Dict[str, object]] = []
-    for ev in base_events:
-        col = int(ev[col_key])  # type: ignore[arg-type]
-        if lo <= col <= hi:
-            continue
-        kept.append(dict(ev))
-
     accepted_zoom: List[Dict[str, object]] = []
     for ev in zoom_events:
         col = int(ev[col_key])  # type: ignore[arg-type]
         if lo <= col <= hi:
             accepted_zoom.append(dict(ev))
 
+    kept: List[Dict[str, object]] = []
+    for ev in base_events:
+        col = int(ev[col_key])  # type: ignore[arg-type]
+        if lo <= col <= hi:
+            continue
+        # v18 parity: +-1 column boundary dedup guard matching omr_solver.mjs
+        if abs(col - lo) <= 1 or abs(col - hi) <= 1:
+            is_dup = any(
+                int(z.get("staff_index", 0)) == int(ev.get("staff_index", 0))  # type: ignore[arg-type]
+                and int(z.get("voice_index", 0)) == int(ev.get("voice_index", 0))  # type: ignore[arg-type]
+                and z.get("pitch") == ev.get("pitch")
+                and ev.get("pitch") is not None
+                and abs(int(z[col_key]) - col) <= 1  # type: ignore[arg-type]
+                for z in accepted_zoom
+            )
+            if is_dup:
+                continue
+        kept.append(dict(ev))
+
     merged = kept + accepted_zoom
-    merged.sort(key=lambda e: (int(e[col_key]), int(e.get("voice_index", 0))))  # type: ignore[arg-type]
+    merged.sort(
+        key=lambda e: (
+            int(e.get("staff_index", 0)),  # type: ignore[arg-type]
+            int(e.get("measure_index", 0)),  # type: ignore[arg-type]
+            int(e[col_key]),  # type: ignore[arg-type]
+            int(e.get("voice_index", 0)),  # type: ignore[arg-type]
+            str(e.get("pitch", "")),
+        )
+    )
     return merged
 
 

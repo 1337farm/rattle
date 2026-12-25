@@ -274,5 +274,32 @@ class TestOmr64mBridgeAndGolden(unittest.TestCase):
             self.assertEqual(wfst.decode_system_to_dsl_measure(res), exp["dsl_measure"], mc["id"])
 
 
+    def test_v18_shared_parity_fixture_and_boundary_dup(self) -> None:
+        import json
+        from pathlib import Path
+        fx = json.loads((Path(__file__).resolve().parent / "fixtures" / "wfst_parity_v18.json").read_text(encoding="utf-8"))
+        self.assertEqual(fx["ticks_per_whole"], spec.TICKS_PER_WHOLE)
+        for row in fx["exact_durations"]:
+            tup = (row["tuplet"]["actual"], row["tuplet"]["normal"]) if row["tuplet"] else None
+            self.assertEqual(spec.duration_to_ticks(str(row["base_dur"]), row["dots"], tup), row["ticks"])
+        zd = fx["zoom_boundary_dedup"]
+        merged = spec.splice_zoom_events(
+            zd["base_events"],
+            zd["zoom_events"],
+            zd["center_col"],
+            inner_core=zd["half_core"],
+        )
+        self.assertEqual([e["pitch"] for e in merged], zd["expected_pitches"])
+        # Verify voice-crossing penalty only fires on true pitch crossing
+        self.assertEqual(wfst.SWAP_PENALTY_DEFAULT, fx["voice_crossing_penalties"]["default"])
+        self.assertEqual(wfst.SWAP_PENALTY_IN_SLUR, fx["voice_crossing_penalties"]["in_slur"])
+        self.assertEqual(wfst.SWAP_PENALTY_BARLINE, fx["voice_crossing_penalties"]["barline"])
+        self.assertEqual(wfst.SWAP_PENALTY_LATCH, fx["voice_crossing_penalties"]["latch"])
+        # Full-bar rest r:1 in 3/4 closes meter without cadenza fallback
+        r1 = [wfst.MeasureColumn(0, [wfst.CandidateEvent(0, 0, 10, "1", is_rest=True, log_prob=0.0)])]
+        res = wfst.decode_measure(r1, meter=(3, 4))
+        self.assertTrue(res.meter_closed)
+        self.assertFalse(res.cadenza_fallback)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

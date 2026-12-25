@@ -48,8 +48,10 @@ export function ratMul(a, b) {
   return rat((a.num / g1) * (b.num / g2), (a.den / g2) * (b.den / g1));
 }
 
-// OMR-64M §3.4: LCM(64, 3, 5, 7) = 6,720 ticks per whole note (fits u16 <= 65,535)
-export const TICKS_PER_WHOLE = 6720;
+// OMR-64M §4: LCM(256, 3, 5, 7) = 26,880 ticks per whole note (u32 accumulator; 1 double-dotted breve = 94,080 overflows u16!)
+export const TICKS_PER_WHOLE = 26880;
+export const LEGACY_TICKS_PER_WHOLE = 6720;
+export const MAX_TICKS_U32 = 0xffffffff;
 
 export function durationToTicks(r, tpq = TICKS_PER_WHOLE) {
   if (!r || !Number.isInteger(r.num) || !Number.isInteger(r.den) || r.den <= 0) return null;
@@ -57,7 +59,7 @@ export function durationToTicks(r, tpq = TICKS_PER_WHOLE) {
   const rem = r.den / g;
   if (r.num % rem !== 0) return null; // non-exact -> caller retains rational fallback
   const ticks = (r.num / rem) * (tpq / g);
-  if (ticks < 0 || ticks > 65535) return null; // u16 bounds guard
+  if (ticks < 0 || ticks > MAX_TICKS_U32) return null; // u32 bounds guard
   return ticks;
 }
 
