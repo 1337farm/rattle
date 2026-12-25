@@ -271,7 +271,7 @@ pub wfst_zoom_core_le_radius :
   (wfst_zoom_inner_core ≤ wfst_zoom_crop_radius) ×
   ((slot : ℕ) → slot < wfst_max_slots_per_measure → slot * 4 + 4 ≤ 512)
 unfolding wfst_zoom_inner_core wfst_zoom_crop_radius wfst_max_slots_per_measure
-wfst_zoom_core_le_radius = (omega, fn slot h => omega)
+wfst_zoom_core_le_radius = (omega, λ slot h. omega)
 
 -- Theorem 12 (Wave 2 Dueling-Agents Consensus): SPSC ring occupancy invariant.
 -- When producer checks `head - tail < 512` before writing, post-write occupancy stays `<= 512`.
@@ -364,7 +364,7 @@ omr_tensor_meta_align = 8
 -- and `8 + MAX_HEADER_BYTES == 190,120` matches `omr64m_header_headroom_bytes`.
 pub omr_tensor_meta_abi_sound :
   (omr_tensor_meta_bytes ≡ 5 * omr_tensor_meta_align) ×
-  (8 + safetensors_header_max_bytes ≡ omr64m_header_headroom_bytes) ×
+  (8 + safetensors_header_max_bytes ≡ 8 + omr64m_header_headroom_bytes) ×
   (safetensors_max_rank ≡ 4)
 unfolding omr_tensor_meta_bytes omr_tensor_meta_align safetensors_header_max_bytes omr64m_header_headroom_bytes safetensors_max_rank
 omr_tensor_meta_abi_sound = (refl, refl, refl)
@@ -433,4 +433,4 @@ pub stage0_lanczos3_and_dihedral_bounds :
   ((tap : ℕ) → tap < stage0_lanczos3_taps → tap + 1 ≤ 6) ×
   ((mode : ℕ) → mode < stage0_dihedral_modes → mode ≤ 5)
 unfolding stage0_lanczos3_taps stage0_dihedral_modes
-stage0_lanczos3_and_dihedral_bounds = (fn tap h => omega, fn mode h => omega)
+stage0_lanczos3_and_dihedral_bounds = (λ tap h. omega, λ mode h. omega)

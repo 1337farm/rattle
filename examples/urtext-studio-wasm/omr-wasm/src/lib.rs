@@ -79,6 +79,8 @@ pub extern "C" fn omr_convnext_strip_arena_bytes(
 }
 
 #[no_mangle]
+/// # Safety
+/// Caller must supply valid, non-overlapping linear-memory pointers with required alignment and byte lengths verified by the ABI guards below.
 pub unsafe extern "C" fn omr_wfst_decode_measure(
     slot_offsets_ptr: *const u32,
     num_slots: u32,
@@ -176,6 +178,8 @@ pub unsafe extern "C" fn omr_wfst_decode_measure(
 }
 
 #[no_mangle]
+/// # Safety
+/// Caller must supply valid, non-overlapping linear-memory pointers with required alignment and byte lengths verified by the ABI guards below.
 pub unsafe extern "C" fn omr_bench_gemm_i8(
     m: u32,
     n: u32,
@@ -217,6 +221,8 @@ pub unsafe extern "C" fn omr_bench_gemm_i8(
 }
 
 #[no_mangle]
+/// # Safety
+/// Caller must supply valid, non-overlapping linear-memory pointers with required alignment and byte lengths verified by the ABI guards below.
 pub unsafe extern "C" fn omr_bench_dwconv7x7_i8(
     h: u32,
     strip_cols: u32,
@@ -258,6 +264,8 @@ pub unsafe extern "C" fn omr_bench_dwconv7x7_i8(
 }
 
 #[no_mangle]
+/// # Safety
+/// Caller must supply valid, non-overlapping linear-memory pointers with required alignment and byte lengths verified by the ABI guards below.
 pub unsafe extern "C" fn omr_find_zoom_windows(
     entropies_ptr: *const f64,
     num_cols: u32,
@@ -292,6 +300,8 @@ pub unsafe extern "C" fn omr_find_zoom_windows(
 }
 
 #[no_mangle]
+/// # Safety
+/// Caller must supply valid, non-overlapping linear-memory pointers with required alignment and byte lengths verified by the ABI guards below.
 pub unsafe extern "C" fn omr_bench_residual_add_i8(
     len: u32,
     a_ptr: *const i8,
@@ -319,6 +329,8 @@ pub unsafe extern "C" fn omr_bench_residual_add_i8(
 }
 
 #[no_mangle]
+/// # Safety
+/// Caller must supply valid, non-overlapping linear-memory pointers with required alignment and byte lengths verified by the ABI guards below.
 pub unsafe extern "C" fn omr_bench_layernorm_gelu_i8(
     tokens: u32,
     c: u32,
@@ -347,6 +359,8 @@ pub unsafe extern "C" fn omr_bench_layernorm_gelu_i8(
 }
 
 #[no_mangle]
+/// # Safety
+/// Caller must supply valid, non-overlapping linear-memory pointers with required alignment and byte lengths verified by the ABI guards below.
 pub unsafe extern "C" fn omr_safetensors_lookup(
     buf_ptr: *const u8,
     buf_len: u32,
@@ -408,6 +422,8 @@ pub extern "C" fn omr_convnext_block_arena_bytes(
 }
 
 #[no_mangle]
+/// # Safety
+/// Caller must supply valid, non-overlapping linear-memory pointers with required alignment and byte lengths verified by the ABI guards below.
 pub unsafe extern "C" fn omr_convnext_block_i8_simd128(
     h: u32,
     strip_cols: u32,
@@ -488,6 +504,8 @@ pub extern "C" fn omr_tier2a_infer_arena_bytes() -> u32 {
 }
 
 #[no_mangle]
+/// # Safety
+/// Caller must supply valid, non-overlapping linear-memory pointers with required alignment and byte lengths verified by the ABI guards below.
 pub unsafe extern "C" fn omr_tier2a_infer_crop(
     crop_ptr: *const i8,
     st_ptr: *const u8,
@@ -527,6 +545,8 @@ pub unsafe extern "C" fn omr_tier2a_infer_crop(
 
 
 #[no_mangle]
+/// # Safety
+/// Caller must supply valid, non-overlapping linear-memory pointers with required alignment and byte lengths verified by the ABI guards below.
 pub unsafe extern "C" fn omr_tier2a_extract_and_infer_batch(
     img_ptr: *const u8,
     img_w: u32,
@@ -604,6 +624,8 @@ pub unsafe extern "C" fn omr_tier2a_extract_and_infer_batch(
 
 
 #[no_mangle]
+/// # Safety
+/// Caller must supply valid, non-overlapping linear-memory pointers with required alignment and byte lengths verified by the ABI guards below.
 pub unsafe extern "C" fn omr_stage0_resample_lanczos3_u8(
     src_ptr: *const u8,
     src_w: u32,
@@ -644,6 +666,8 @@ pub unsafe extern "C" fn omr_stage0_resample_lanczos3_u8(
 }
 
 #[no_mangle]
+/// # Safety
+/// Caller must supply valid, non-overlapping linear-memory pointers with required alignment and byte lengths verified by the ABI guards below.
 pub unsafe extern "C" fn omr_stage0_permute_dihedral_u8(
     src_ptr: *const u8,
     dst_ptr: *mut u8,
@@ -670,6 +694,8 @@ pub unsafe extern "C" fn omr_stage0_permute_dihedral_u8(
 }
 
 #[no_mangle]
+/// # Safety
+/// Caller must supply valid, non-overlapping linear-memory pointers with required alignment and byte lengths verified by the ABI guards below.
 pub unsafe extern "C" fn omr_stage0_bleed_lift_u8(
     ink_ptr: *mut u8,
     len: u32,
@@ -688,6 +714,8 @@ pub unsafe extern "C" fn omr_stage0_bleed_lift_u8(
 }
 
 #[no_mangle]
+/// # Safety
+/// Caller must supply valid, non-overlapping linear-memory pointers with required alignment and byte lengths verified by the ABI guards below.
 pub unsafe extern "C" fn omr_stage0_score_5line_comb(
     proj_ptr: *const f32,
     len: u32,
@@ -704,6 +732,8 @@ pub unsafe extern "C" fn omr_stage0_score_5line_comb(
 }
 
 #[no_mangle]
+/// # Safety
+/// Caller must supply valid, non-overlapping linear-memory pointers with required alignment and byte lengths verified by the ABI guards below.
 pub unsafe extern "C" fn omr_stage0_trace_polyline_rdp(
     xs_ptr: *const f32,
     ys_ptr: *const f32,
@@ -748,6 +778,8 @@ pub extern "C" fn omr_stage0_classify_stroke(
 }
 
 #[no_mangle]
+/// # Safety
+/// Caller must supply valid, non-overlapping linear-memory pointers with required alignment and byte lengths verified by the ABI guards below.
 pub unsafe extern "C" fn omr_stage0_warp_affine_curl_u8(
     src_ptr: *const u8,
     src_w: u32,

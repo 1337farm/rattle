@@ -114,6 +114,7 @@ pub fn gemm_i8_simd128(m: usize, n: usize, k: usize, a: &[i8], b: &[i8], c: &mut
 
             let mut p = 0usize;
             while p < k {
+                // SAFETY: loop bounds guarantee valid 16-byte SIMD128 lane access within validated input/weight/output slices.
                 unsafe {
                     let av0 = v128_load(a0_base.add(p) as *const v128);
                     let av1 = v128_load(a1_base.add(p) as *const v128);
@@ -157,6 +158,7 @@ pub fn gemm_i8_simd128(m: usize, n: usize, k: usize, a: &[i8], b: &[i8], c: &mut
                 let mut acc = i32x4_splat(0);
                 let mut p = 0usize;
                 while p < k {
+                    // SAFETY: loop bounds guarantee valid 16-byte SIMD128 lane access within validated input/weight/output slices.
                     unsafe {
                         let av = v128_load(a_ptr.add(p) as *const v128);
                         let bv = v128_load(b_ptr.add(p) as *const v128);
@@ -178,6 +180,7 @@ pub fn gemm_i8_simd128(m: usize, n: usize, k: usize, a: &[i8], b: &[i8], c: &mut
             let mut acc = i32x4_splat(0);
             let mut p = 0usize;
             while p < k {
+                // SAFETY: loop bounds guarantee valid 16-byte SIMD128 lane access within validated input/weight/output slices.
                 unsafe {
                     let av = v128_load(a_ptr.add(p) as *const v128);
                     let bv = v128_load(b_ptr.add(p) as *const v128);
@@ -229,8 +232,10 @@ pub fn dwconv7x7_i8_simd128(
         let mut sy_rows = [in_ptr; 7];
         for ky in 0..7 {
             let sy = (y + ky).saturating_sub(halo).min(h - 1);
+            // SAFETY: indices clamped within validated DWCONV7x7 input/weight/output slice dimensions.
             sy_rows[ky] = unsafe { in_ptr.add(sy * row_stride) };
         }
+        // SAFETY: indices clamped within validated DWCONV7x7 input/weight/output slice dimensions.
         let out_row = unsafe { out_ptr.add(y * out_row_stride) };
 
         let mut ch = 0usize;
@@ -242,7 +247,9 @@ pub fn dwconv7x7_i8_simd128(
                 let mut acc3 = i32x4_splat(0);
 
                 for ky in 0..7 {
+                    // SAFETY: indices clamped within validated DWCONV7x7 input/weight/output slice dimensions.
                     let row_p = unsafe { sy_rows[ky].add(ch) };
+                    // SAFETY: indices clamped within validated DWCONV7x7 input/weight/output slice dimensions.
                     let w_row_p = unsafe { w_ptr.add(ky * 7 * c + ch) };
 
                     // 3 adjacent kx pairs: (0,1), (2,3), (4,5) -> i32x4_dot_i16x8 (pmaddwd)
@@ -253,6 +260,7 @@ pub fn dwconv7x7_i8_simd128(
                         } else {
                             ((x + kx).min(eff_w - 1), (x + kx + 1).min(eff_w - 1))
                         };
+                        // SAFETY: loop bounds guarantee valid 16-byte SIMD128 lane access within validated input/weight/output slices.
                         unsafe {
                             let iv0 = v128_load(row_p.add(sx0 * c) as *const v128);
                             let iv1 = v128_load(row_p.add(sx1 * c) as *const v128);
@@ -298,6 +306,7 @@ pub fn dwconv7x7_i8_simd128(
                     } else {
                         (x + 6).min(eff_w - 1)
                     };
+                    // SAFETY: loop bounds guarantee valid 16-byte SIMD128 lane access within validated input/weight/output slices.
                     unsafe {
                         let iv = v128_load(row_p.add(sx6 * c) as *const v128);
                         let wv = v128_load(w_row_p.add(6 * c) as *const v128);
@@ -310,6 +319,7 @@ pub fn dwconv7x7_i8_simd128(
                     }
                 }
 
+                // SAFETY: loop bounds guarantee valid 16-byte SIMD128 lane access within validated input/weight/output slices.
                 unsafe {
                     let op = out_row.add(x * c + ch);
                     v128_store(op as *mut v128, acc0);
@@ -364,6 +374,7 @@ pub fn residual_add_sat_i8_simd128(a: &[i8], b: &[i8], out: &mut [i8]) {
     let n = a.len().min(b.len()).min(out.len());
     let mut i = 0usize;
     while i + 16 <= n {
+        // SAFETY: loop bounds guarantee valid 16-byte SIMD128 lane access within validated input/weight/output slices.
         unsafe {
             let va = v128_load(a.as_ptr().add(i) as *const v128);
             let vb = v128_load(b.as_ptr().add(i) as *const v128);
@@ -468,6 +479,7 @@ pub fn layernorm_gelu_i8_simd128(
         let mut sum_v = i32x4_splat(0);
         let mut i = 0usize;
         while i + 16 <= c {
+            // SAFETY: loop guard guarantees 16 readable bytes remain in `row_in` for unaligned SIMD128 `v128_load`.
             let v = unsafe { v128_load(row_in.as_ptr().add(i) as *const v128) };
             let lo = i16x8_extend_low_i8x16(v);
             let hi = i16x8_extend_high_i8x16(v);
@@ -491,6 +503,7 @@ pub fn layernorm_gelu_i8_simd128(
         let mean_v = i32x4_splat(mean);
         let mut j = 0usize;
         while j + 16 <= c {
+            // SAFETY: loop guard guarantees 16 readable bytes remain in `row_in` for unaligned SIMD128 `v128_load`.
             let v = unsafe { v128_load(row_in.as_ptr().add(j) as *const v128) };
             let lo = i16x8_extend_low_i8x16(v);
             let hi = i16x8_extend_high_i8x16(v);
@@ -636,6 +649,7 @@ pub fn layernorm_i8_simd128(tokens: usize, c: usize, inp: &[i8], out: &mut [i8],
         let mut sum_v = i32x4_splat(0);
         let mut i = 0usize;
         while i + 16 <= c {
+            // SAFETY: loop guard guarantees 16 readable bytes remain in `row_in` for unaligned SIMD128 `v128_load`.
             let v = unsafe { v128_load(row_in.as_ptr().add(i) as *const v128) };
             let lo = i16x8_extend_low_i8x16(v);
             let hi = i16x8_extend_high_i8x16(v);
@@ -659,6 +673,7 @@ pub fn layernorm_i8_simd128(tokens: usize, c: usize, inp: &[i8], out: &mut [i8],
         let mean_v = i32x4_splat(mean);
         let mut j = 0usize;
         while j + 16 <= c {
+            // SAFETY: loop guard guarantees 16 readable bytes remain in `row_in` for unaligned SIMD128 `v128_load`.
             let v = unsafe { v128_load(row_in.as_ptr().add(j) as *const v128) };
             let lo = i16x8_extend_low_i8x16(v);
             let hi = i16x8_extend_high_i8x16(v);
