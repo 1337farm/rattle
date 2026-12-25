@@ -389,11 +389,18 @@ pub fn extract_crop_64x48x2_u8_to_i8(
     cy: f32,
     out_crop: &mut [i8],
 ) -> i32 {
+    let Some(img_len) = img_w.checked_mul(img_h) else {
+        return -1;
+    };
     if img_w == 0
         || img_h == 0
-        || img_u8.len() < img_w * img_h
+        || img_u8.len() < img_len
         || out_crop.len() < TIER2A_IN_BYTES
+        || !staff_y0.is_finite()
+        || !staff_space_px.is_finite()
         || !(staff_space_px > 0.0)
+        || !cx.is_finite()
+        || !cy.is_finite()
     {
         return -1;
     }
@@ -473,7 +480,10 @@ pub fn tier2a_extract_and_infer_batch_simd128(
     out_classes: &mut [u8],
     out_max_logits: &mut [f32],
 ) -> i32 {
-    if centers_xy.len() < num_cands * 2
+    let Some(xy_len) = num_cands.checked_mul(2) else {
+        return -1;
+    };
+    if centers_xy.len() < xy_len
         || out_classes.len() < num_cands
         || out_max_logits.len() < num_cands
         || crop_scratch.len() < TIER2A_IN_BYTES

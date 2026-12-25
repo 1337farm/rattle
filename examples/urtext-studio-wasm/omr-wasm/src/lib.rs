@@ -1458,4 +1458,26 @@ mod tests {
         assert_eq!(tier2a::TIER2A_IN_BYTES % 16, 0);
         assert_eq!(tier2a::TIER2A_NUM_CLASSES, 32);
     }
+
+    #[test]
+    fn anticheat_slice_cast_and_tier2a_nan_guards() {
+        // slice_cast bounds, alignment, and checked_mul overflow
+        let mut buf = [0u8; 16];
+        assert!(slice_cast::bytes_as_i8_mut(&mut buf, 16).is_some());
+        assert!(slice_cast::bytes_as_i8_mut(&mut buf, 17).is_none());
+        assert!(slice_cast::bytes_as_i32_mut(&mut buf, 4).is_some());
+        assert!(slice_cast::bytes_as_i32_mut(&mut buf, 5).is_none());
+        assert!(slice_cast::bytes_as_i32_mut(&mut buf, usize::MAX).is_none());
+        assert!(slice_cast::bytes_as_i32_mut(&mut buf[1..], 1).is_none(), "misaligned i32 cast must fail closed");
+
+        // tier2a extract_crop rejects NaN / Inf coordinates & staff params
+        let img = [128u8; 16 * 16];
+        let mut crop = [0i8; tier2a::TIER2A_IN_BYTES];
+        assert_eq!(tier2a::extract_crop_64x48x2_u8_to_i8(&img, 16, 16, f32::NAN, 8.0, 8.0, 8.0, &mut crop), -1);
+        assert_eq!(tier2a::extract_crop_64x48x2_u8_to_i8(&img, 16, 16, 2.0, f32::INFINITY, 8.0, 8.0, &mut crop), -1);
+        assert_eq!(tier2a::extract_crop_64x48x2_u8_to_i8(&img, 16, 16, 2.0, 8.0, f32::NAN, 8.0, &mut crop), -1);
+        assert_eq!(tier2a::extract_crop_64x48x2_u8_to_i8(&img, 16, 16, 2.0, 8.0, 8.0, f32::NEG_INFINITY, &mut crop), -1);
+        assert_eq!(tier2a::extract_crop_64x48x2_u8_to_i8(&img, usize::MAX, 2, 2.0, 8.0, 8.0, 8.0, &mut crop), -1);
+        assert_eq!(tier2a::extract_crop_64x48x2_u8_to_i8(&img, 16, 16, 2.0, 8.0, 8.0, 8.0, &mut crop), 0);
+    }
 }
