@@ -665,7 +665,6 @@ def main() -> int:
         print(f"  [FAIL] v12_local_accidental_detector: sharp={_det_sharp!r} flat={_det_flat!r} nat={_det_nat!r} empty={_acc_empty!r}")
 
     print(f"=== OMR v12 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
-    print(f"=== OMR v11 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     # 24. Bundled PDF fixtures & engraved examples integrity
     _fix_dir = os.path.join(HERE, "fixtures")
     _ex_dir = os.path.join(HERE, "examples")
