@@ -875,7 +875,7 @@ def main() -> int:
         slurs=[{"staff_index": 0, "start_measure": 0, "start_note": 1, "end_measure": 0, "end_note": 2, "side": "above", "nesting_depth": 0, "confidence": 0.90}],
     )
     _v14_exp_ok = (
-        _op._OMR_VERSION == "v14"
+        _op._OMR_VERSION == "v15"
         and len(_v14_idx_map[0]) == 3
         and "r:4 @mf @< @tr ( C4:4!stac D4:2 @! )" in _v14_dsl
         and _op._PIXEL_LEAK_RE.search(_v14_dsl) is None
@@ -913,7 +913,33 @@ def main() -> int:
         failed += 1
         print(f"  [FAIL] v14_exact_rational_triage_fraction: triage={_t14}")
 
-    print(f"=== OMR v14 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
+    # 18. OMR v15: small-staff (sp=11.5) down-stem inside former [-0.68,-0.36]*sp dead zone + '='-bar twin rejection
+    _s15_img = _np.zeros((100, 100), dtype=_np.uint8)
+    # Stem at dx = -0.56*11.5 = -6.4 px (~x=43..44) extending 36 px down from cy=30
+    _s15_img[30:68, 43:45] = 255
+    _s15_ok, _s15_dir = _op._scan_stem(_s15_img, 50.0, 30.0, 11.5, pad_ratio=0.92)
+    # '=' twin bars above note should NOT trigger 'ten'
+    _eq_img = _np.zeros((120, 160), dtype=_np.uint8)
+    _eq_st = _op.StaffInfo(index=0, y_lines=[50, 62, 74, 86, 98], staff_space=12.0, x_start=0, x_end=159, barlines_x=[])
+    _eq_notes = [_op.DetectedNote(0, 0, 80.0, 74.0, "B4", "4", True, True, 0.95, 4)]
+    _eq_img[34:36, 74:86] = 255
+    _eq_img[39:41, 74:86] = 255  # 5 px (~0.42*sp) apart -> '=' sign
+    _eq_arts = _op.detect_articulations(_eq_img, [_eq_st], _eq_notes)
+    # 3-column engraved flag majority vote: [1, 1, 2] -> 1
+    _f15_img = _np.zeros((100, 80), dtype=_np.uint8)
+    _f15_img[20:65, 20:22] = 255  # stem at x=20
+    _f15_img[22:25, 22:36] = 255  # single flag stroke across p1..p3 (sp=20 -> x=26,29,33)
+    _f15_img[29:32, 32:34] = 255  # tiny curved tail creating 2nd run strictly at p3 (x=33)
+    _f15_cnt = _op._count_stem_flags(_f15_img, 20, 20, 65, "up", 20.0, mode="engraved")
+    _v15_ok = (_op._OMR_VERSION == "v15" and _s15_ok and _s15_dir == "down" and len(_eq_arts) == 0 and _f15_cnt == 1)
+    if _v15_ok:
+        passed += 1
+        print(f"  [PASS] v15_small_staff_stem_flag_and_eq_guard: stem={(_s15_ok, _s15_dir)} eq_arts={len(_eq_arts)} flag={_f15_cnt}")
+    else:
+        failed += 1
+        print(f"  [FAIL] v15_small_staff_stem_flag_and_eq_guard: ver={_op._OMR_VERSION} stem={(_s15_ok, _s15_dir)} eq_arts={_eq_arts} flag={_f15_cnt}")
+
+    print(f"=== OMR v15 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 
 

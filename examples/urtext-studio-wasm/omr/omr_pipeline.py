@@ -624,7 +624,7 @@ def _scan_stem(
         return (False, "", cx_i, cy_i, cy_i) if return_geom else (False, "")
     stem_strip = no_staff[sy_t:sy_b, sx_l:sx_r] > 0
     sw = stem_strip.shape[1]
-    band_w = min(sw, max(4, int(sp * 0.42)))
+    band_w = min(sw, max(4, int(round(sp * 0.56))))
     left_cols = range(0, band_w)
     right_cols = range(max(0, sw - band_w), sw)
     best_len = 0
@@ -785,12 +785,17 @@ def _count_stem_flags(
             runs += 1
         return min(runs, 2)
 
-    pa = int(round(0.45 * sp)) - (x0 - stem_x)
-    pb = int(round(0.65 * sp)) - (x0 - stem_x)
-    ca = _count_runs(pa)
-    cb = _count_runs(pb)
+    p1 = int(round(0.30 * sp)) - (x0 - stem_x)
+    p2 = int(round(0.45 * sp)) - (x0 - stem_x)
+    p3 = int(round(0.65 * sp)) - (x0 - stem_x)
+    c1, c2, c3 = _count_runs(p1), _count_runs(p2), _count_runs(p3)
     if mode == "engraved":
-        return ca if (ca == cb and ca in (1, 2)) else 0
+        if min(c1, c2, c3) < 1:
+            return 0
+        if sum(1 for c in (c1, c2, c3) if c == 2) >= 2:
+            return 2
+        return 1
+    ca, cb = c2, c3
     if ca == cb and ca in (1, 2):
         return ca
     if ca in (1, 2) and cb == 0 and int(np.sum(patch > 0)) >= max(6, int(round(sp * sp * 0.06))):
@@ -862,7 +867,7 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
             out_above = cy < st.y_lines[0] - 1.5 * sp
             out_below = cy > st.y_lines[-1] + 1.5 * sp
             if out_above or out_below:
-                has_st_check, _, _, _, _ = _scan_stem(no_staff, cx, cy, sp, pad_ratio=0.88, return_geom=True)
+                has_st_check, st_dir_check, _, _, _ = _scan_stem(no_staff, cx, cy, sp, pad_ratio=0.88, return_geom=True)
                 lx0 = max(0, int(round(cx - 1.2 * sp)))
                 lx1 = min(w, int(round(cx + 1.2 * sp)))
                 ly0 = max(0, int(round(cy - 0.35 * sp)))
@@ -870,6 +875,9 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
                 row_sums = np.sum(no_staff[ly0:ly1, lx0:lx1] > 0, axis=1)
                 has_ledger = row_sums.size > 0 and float(np.max(row_sums)) >= sp * 1.55
                 if not has_st_check and not has_ledger:
+                    continue
+                # v15: reject tempo-marking quarter-note icon ('♩') floating above staff with upward stem & no ledger
+                if out_above and st.index == 0 and has_st_check and st_dir_check == "up" and not has_ledger:
                     continue
 
             has_stem, stem_dir, stem_x, stem_y0, stem_y1 = _scan_stem(
@@ -1083,9 +1091,9 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
             has_stem, _ = _scan_stem(no_staff, cx, cy, sp, pad_ratio=0.92)
             if not has_stem and _looks_like_accidental_hole(cx, cy, hole_area):
                 continue
-            # Reject stemless pseudo-whole-note boxes enclosed by a neighbor note's stem/flag + staff lines
-            if not has_stem and any(
-                estem and abs(ex - cx) <= sp * 1.05 and (sp * 1.0 <= abs(ey - cy) <= sp * 3.5)
+            # Reject pseudo-hollow boxes enclosed by a filled neighbor note's stem/flag + staff lines
+            if any(
+                estem and abs(ex - cx) <= sp * 0.92 and (sp * 1.2 <= abs(ey - cy) <= sp * 3.5)
                 for ex, ey, estem in existing_filled
             ):
                 continue
@@ -1232,7 +1240,7 @@ def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo, warnings: Optional[Lis
 
 
 
-_OMR_VERSION = "v14"
+_OMR_VERSION = "v15"
 _VALID_METERS = {"2/4", "3/4", "4/4", "5/4", "7/4", "2/2", "3/2", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8", "C", "C/"}
 
 
@@ -2093,8 +2101,8 @@ def detect_articulations(
             cx, cy = n.x, n.y
             found: List[DetectedArticulation] = []
             bands = [
-                ("above", max(0, int(round(min(st.y_lines[0] - 3.2 * sp, cy - 3.4 * sp)))), max(0, int(round(min(st.y_lines[0] - 0.2 * sp, cy - 0.75 * sp))))),
-                ("below", min(int(footer_y), int(round(max(st.y_lines[-1] + 0.2 * sp, cy + 0.75 * sp)))), min(int(footer_y), int(round(max(st.y_lines[-1] + 3.2 * sp, cy + 3.4 * sp))))),
+                ("above", max(0, int(round(min(st.y_lines[0] - 2.0 * sp, cy - 2.4 * sp)))), max(0, int(round(min(st.y_lines[0] - 0.2 * sp, cy - 0.75 * sp))))),
+                ("below", min(int(footer_y), int(round(max(st.y_lines[-1] + 0.2 * sp, cy + 0.75 * sp)))), min(int(footer_y), int(round(max(st.y_lines[-1] + 2.0 * sp, cy + 2.4 * sp))))),
             ]
             x0 = max(0, int(round(cx - 1.25 * sp)))
             x1 = min(w, int(round(cx + 1.25 * sp)))
@@ -2110,6 +2118,9 @@ def detect_articulations(
                     bh = int(stats[lbl, cv2.CC_STAT_HEIGHT])
                     area = int(stats[lbl, cv2.CC_STAT_AREA])
                     if area < 4:
+                        continue
+                    # v15: reject patch-border-clipped fragments (tempo/dynamic text edges)
+                    if (by == 0 and y0 > 0) or (by + bh >= patch.shape[0] and y1 < int(footer_y)):
                         continue
                     fill = area / max(1.0, float(bw * bh))
                     aspect = bw / max(1.0, float(bh))
@@ -2128,9 +2139,25 @@ def detect_articulations(
                     # Staccato dot
                     if 0.16 * sp <= bw <= 0.50 * sp and 0.16 * sp <= bh <= 0.50 * sp and 0.60 <= aspect <= 1.65 and fill >= 0.48 and abs(ccx - cx) <= 0.45 * sp:
                         kind, conf = "stac", 0.86
-                    # Tenuto bar
+                    # Tenuto bar (reject stacked '=' bar twins from tempo markings)
                     elif 0.68 * sp <= bw <= 1.45 * sp and 0.08 * sp <= bh <= 0.36 * sp and aspect >= 3.0 and fill >= 0.62:
-                        kind, conf = "ten", 0.84
+                        cy_cc = float(cents[lbl][1])
+                        is_eq_twin = False
+                        for olbl in range(1, num):
+                            if olbl == lbl:
+                                continue
+                            obw = int(stats[olbl, cv2.CC_STAT_WIDTH])
+                            obh = int(stats[olbl, cv2.CC_STAT_HEIGHT])
+                            ocy = float(cents[olbl][1])
+                            if (
+                                abs(obw - bw) <= 0.25 * max(bw, obw)
+                                and abs(obh - bh) <= max(1.5, 0.15 * sp)
+                                and (0.15 * sp <= abs(ocy - cy_cc) <= 0.55 * sp)
+                            ):
+                                is_eq_twin = True
+                                break
+                        if not is_eq_twin:
+                            kind, conf = "ten", 0.84
                     # Accent (>)
                     elif 0.72 * sp <= bw <= 1.65 * sp and 0.40 * sp <= bh <= 1.05 * sp and 1.15 <= aspect <= 2.65 and 0.16 <= fill <= 0.55 and left_ink >= right_ink * 1.2:
                         kind, conf = "acc", 0.82

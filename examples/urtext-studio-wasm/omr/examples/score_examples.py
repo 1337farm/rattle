@@ -51,6 +51,24 @@ def _parse_gt(path: str) -> dict:
     voices = re.findall(r"^V(\d+):", txt, re.M)
     note_toks = re.findall(r"\b([A-G][#bn]?\d:\d+\.?~?|r:\d+\.?)\b", txt)
     dyns = re.findall(r"@(ppp|pp|p|mp|mf|f|ff|fff|sfz|fp)\b", txt)
+    gt_arts: dict[str, int] = {}
+    for ak in re.findall(r"!(stac|ten|acc|marc|ferm)\b", txt):
+        gt_arts[ak] = gt_arts.get(ak, 0) + 1
+
+    # Voice-aligned event sequence: (staff_idx, pitch, dur)
+    seq: list[tuple[int, str, str]] = []
+    cur_v = -1
+    for line in txt.splitlines():
+        s = line.strip()
+        vm = re.match(r"^V(\d+):$", s)
+        if vm:
+            cur_v = int(vm.group(1)) - 1
+            continue
+        if cur_v < 0 or not s:
+            continue
+        for m in re.finditer(r"\b([A-G][#bn]?\d|r):(\d+\.?)", s):
+            seq.append((cur_v, m.group(1), m.group(2)))
+
     return {
         "clef": g("clef"),
         "key": g("key"),
@@ -59,12 +77,19 @@ def _parse_gt(path: str) -> dict:
         "notes": len(note_toks),
         "dyns": len(dyns),
         "ties": txt.count("~"),
+        "seq": seq,
+        "arts": gt_arts,
     }
 
 
 def main() -> int:
     staff_ok = clef_ok = key_ok = time_ok = note_exact = 0
+    pitch_exact = dur_exact = seq_exact = 0
+    tok_p = tok_d = tok_s = tok_total = 0
+    t1_total = t2_total = 0
+    art_fp_files = 0
     total = len(EXAMPLES)
+
     def _score_one(item: tuple[str, str], tmp: str) -> tuple[str, dict, dict]:
         stem_i, src_i = item
         pdf_i = os.path.join(HERE, f"{stem_i}.pdf")
@@ -86,15 +111,73 @@ def main() -> int:
             key_ok += int(k_ok)
             time_ok += int(t_ok)
             note_exact += int(n_ok)
-            flags = f"S{'+' if s_ok else '-'} C{'+' if c_ok else '-'} K{'+' if k_ok else '-'} T{'+' if t_ok else '-'} N{'+' if n_ok else '-'}"
+
+            det_seq = [(int(n["staff_index"]), str(n["pitch"]), str(n["duration"])) for n in res["notes"]]
+            gt_seq = gt["seq"]
+            # Group by voice index for clean position-wise scoring
+            det_by_v: dict[int, list[tuple[str, str]]] = {}
+            gt_by_v: dict[int, list[tuple[str, str]]] = {}
+            for vi, p, d in det_seq:
+                det_by_v.setdefault(vi, []).append((p, d))
+            for vi, p, d in gt_seq:
+                gt_by_v.setdefault(vi, []).append((p, d))
+            f_p = f_d = f_s = 0
+            f_tot = len(gt_seq)
+            for vi, gv in gt_by_v.items():
+                dv = det_by_v.get(vi, [])
+                for idx_e, (gp, gd) in enumerate(gv):
+                    if idx_e < len(dv):
+                        dp, dd = dv[idx_e]
+                        p_hit = dp == gp
+                        d_hit = dd == gd
+                        f_p += int(p_hit)
+                        f_d += int(d_hit)
+                        f_s += int(p_hit and d_hit)
+            tok_p += f_p
+            tok_d += f_d
+            tok_s += f_s
+            tok_total += f_tot
+            if f_p == f_tot and n_ok:
+                pitch_exact += 1
+            if f_d == f_tot and n_ok:
+                dur_exact += 1
+            if f_s == f_tot and n_ok:
+                seq_exact += 1
+
+            t1 = int(res.get("triage", {}).get("tier1_accepted_measures", 0))
+            t2m = len(res.get("triage", {}).get("tier2_measure_candidates", []))
+            t1_total += t1
+            t2_total += t2m
+
+            det_arts: dict[str, int] = {}
+            for a in res.get("articulations", []):
+                ak = str(a.get("kind", ""))
+                det_arts[ak] = det_arts.get(ak, 0) + 1
+            art_fp = sum(max(0, cnt - gt["arts"].get(k, 0)) for k, cnt in det_arts.items())
+            if art_fp > 0:
+                art_fp_files += 1
+
+            flags = (
+                f"S{'+' if s_ok else '-'} C{'+' if c_ok else '-'} K{'+' if k_ok else '-'} "
+                f"T{'+' if t_ok else '-'} N{'+' if n_ok else '-'} "
+                f"R{'+' if t2m == 0 else '-'}"
+            )
             print(
                 f"{stem:32s} [{flags}] "
                 f"st={len(res['staves'])}/{gt['staves']} "
-                f"key={res.get('key_sig','?')}/{gt['key']} "
-                f"time={res.get('time_sig','?')}/{gt['time']} "
-                f"n={len(res['notes'])}/{gt['notes']}"
+                f"k={res.get('key_sig','?')}/{gt['key']} "
+                f"t={res.get('time_sig','?')}/{gt['time']} "
+                f"n={len(res['notes'])}/{gt['notes']} "
+                f"P={f_p}/{f_tot} D={f_d}/{f_tot} Seq={f_s}/{f_tot} "
+                f"t1={t1} t2m={t2m} artFP={art_fp}"
             )
-    print(f"=== SCORE ({total} examples): staves={staff_ok}/{total} clef={clef_ok}/{total} key={key_ok}/{total} time={time_ok}/{total} notes_exact={note_exact}/{total} ===")
+    print(
+        f"=== SCORE ({total} examples): staves={staff_ok}/{total} clef={clef_ok}/{total} "
+        f"key={key_ok}/{total} time={time_ok}/{total} notes_exact={note_exact}/{total} | "
+        f"pitch_exact={pitch_exact}/{total} dur_exact={dur_exact}/{total} seq_exact={seq_exact}/{total} "
+        f"tok_P={tok_p}/{tok_total} tok_D={tok_d}/{tok_total} tok_Seq={tok_s}/{tok_total} | "
+        f"tier1_m={t1_total}/{t1_total + t2_total} art_fp_files={art_fp_files}/{total} ==="
+    )
     return 0
 
 
