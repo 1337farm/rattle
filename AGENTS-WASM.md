@@ -73,6 +73,11 @@ When appending new optimizer wave theorems, prefer a dedicated module (e.g. `plu
 - **Use AnTT syntax only** (`≡`, `refl`, `wasm_select`, `wasm_eqz`), never Lean 4 syntax (`Bool`, `rfl`).
 - **`OptConfig::default().memarg_fold_nowrap` is `false`** (soundness fix for wrapping `i32.add` vs unbounded `memarg.offset`); keep `examples/wasm-apps/src/lib.rs` asserting `rep_u.memarg_folds == 0` under default config.
 
+## Zero-Silence & Canonical SAB Signal Vocabulary (Cross-Repo Parity)
+
+- **Zero-Silence / Hard-Fail Discipline:** Eliminate compiler, linter, and BuildOp errors, warnings, and `info` diagnostics (`diags(err=0 warn=0 info=0)`) rather than suppressing them. Every `unsafe` block or `pub unsafe extern "C"` export MUST carry an explicit `// SAFETY:` or `/// # Safety` invariant within 5 lines (verified by `rattle_wasm_opt --buildop`).
+- **Canonical SAB Signal Vocabulary (Zero-rAF):** Never use `requestAnimationFrame`, `redrawRaf`, or polling loops for worker-to-UI dispatch. Drive UI commits strictly via `Atomics.waitAsync` with mandatory pre-drain `Atomics.store(ctrlI32, dBell, 0)` re-arm before reading state/drain slots.
+
 ## Security & CI Notes
 
 - Never commit, echo, log, or store any GitHub PAT or secret in files or `.git/config`.

@@ -5081,3 +5081,42 @@ async fn process_items(items: Vec<u32>) {
     analyze_rust_build_op(serial_src, "serial.rs", &mut rep2);
     assert_eq!(rep2.summary.rust_await_in_loops, 1, "for-loop .await must still warn");
 }
+
+#[test]
+fn test_build_op_rust_unsafe_safety_invariant_gate() {
+    let documented_src = r#"
+/// # Safety
+/// Caller guarantees non-overlapping aligned slice pointers within linear memory bounds.
+pub unsafe extern "C" fn export_fn(ptr: *const u8) -> u8 {
+    // SAFETY: caller verified `ptr` points to at least 1 readable byte.
+    unsafe { *ptr }
+}
+"#;
+    let mut rep_doc = BuildOpReport::default();
+    analyze_rust_build_op(documented_src, "doc_ffi.rs", &mut rep_doc);
+    assert_eq!(rep_doc.summary.rust_unsafe_blocks, 2, "must still count all unsafe sites");
+    assert_eq!(
+        rep_doc.diagnostics.iter().filter(|d| d.code == "RUST_UNSAFE").count(),
+        0,
+        "documented unsafe sites with // SAFETY: / /// # Safety must not emit RUST_UNSAFE info"
+    );
+
+    let undocumented_src = r#"
+pub fn bad_fn(ptr: *const u8) -> u8 {
+    unsafe { *ptr }
+}
+"#;
+    let mut rep_undoc = BuildOpReport::default();
+    analyze_rust_build_op(undocumented_src, "undoc_ffi.rs", &mut rep_undoc);
+    assert_eq!(rep_undoc.summary.rust_unsafe_blocks, 1);
+    let diag = rep_undoc
+        .diagnostics
+        .iter()
+        .find(|d| d.code == "RUST_UNSAFE")
+        .expect("undocumented unsafe must emit RUST_UNSAFE info");
+    assert!(
+        diag.measured.contains("undocumented_unsafe=1/1"),
+        "expected undocumented_unsafe=1/1, got {}",
+        diag.measured
+    );
+}

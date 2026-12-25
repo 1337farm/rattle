@@ -22,9 +22,9 @@ pub fn gemm_i8_scalar(m: usize, n: usize, k: usize, a: &[i8], b: &[i8], c: &mut 
         }
         return;
     }
-    let mk = m.checked_mul(k).expect("gemm_i8 m*k overflow");
-    let nk = n.checked_mul(k).expect("gemm_i8 n*k overflow");
-    let mn = m.checked_mul(n).expect("gemm_i8 m*n overflow");
+    let (Some(mk), Some(nk), Some(mn)) = (m.checked_mul(k), n.checked_mul(k), m.checked_mul(n)) else {
+        return;
+    };
     assert!(a.len() >= mk && b.len() >= nk && c.len() >= mn);
     for row in 0..m {
         let a_row = &a[row * k..(row + 1) * k];
@@ -90,9 +90,9 @@ pub fn gemm_i8_simd128(m: usize, n: usize, k: usize, a: &[i8], b: &[i8], c: &mut
         }
         return;
     }
-    let mk = m.checked_mul(k).expect("gemm_i8 m*k overflow");
-    let nk = n.checked_mul(k).expect("gemm_i8 n*k overflow");
-    let mn = m.checked_mul(n).expect("gemm_i8 m*n overflow");
+    let (Some(mk), Some(nk), Some(mn)) = (m.checked_mul(k), n.checked_mul(k), m.checked_mul(n)) else {
+        return;
+    };
     assert!(a.len() >= mk && b.len() >= nk && c.len() >= mn);
     if k % 16 != 0 {
         gemm_i8_scalar(m, n, k, a, b, c);
@@ -224,10 +224,16 @@ pub fn dwconv7x7_i8_simd128(
         dwconv7x7_i8_scalar(h, strip_cols, c, halo, input, weights, output);
         return;
     }
-    let eff_w = halo.checked_mul(2).and_then(|v| strip_cols.checked_add(v)).expect("dwconv7x7 eff_w overflow");
-    let in_need = h.checked_mul(eff_w).and_then(|v| v.checked_mul(c)).expect("dwconv7x7 input overflow");
-    let w_need = c.checked_mul(49).expect("dwconv7x7 weight overflow");
-    let out_need = h.checked_mul(strip_cols).and_then(|v| v.checked_mul(c)).expect("dwconv7x7 output overflow");
+    let (Some(eff_w), Some(w_need), Some(out_need)) = (
+        halo.checked_mul(2).and_then(|v| strip_cols.checked_add(v)),
+        c.checked_mul(49),
+        h.checked_mul(strip_cols).and_then(|v| v.checked_mul(c)),
+    ) else {
+        return;
+    };
+    let Some(in_need) = h.checked_mul(eff_w).and_then(|v| v.checked_mul(c)) else {
+        return;
+    };
     assert!(input.len() >= in_need && weights.len() >= w_need && output.len() >= out_need);
     let in_ptr = input.as_ptr();
     let w_ptr = weights.as_ptr();
