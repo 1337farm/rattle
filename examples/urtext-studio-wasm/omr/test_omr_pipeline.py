@@ -165,6 +165,34 @@ def main() -> int:
                     f"staves={r_full['stave_count']} notes={r_full['note_count']} key={r_full['key_sig']} time={r_full['time_sig']} systems={r_full['systems']}",
                 )
 
+    # 7. Audit regression checks: multi-voice empty measure alignment, odd/multi-digit meters, 7-accidental keys
+    import omr_pipeline as _op
+    _s0 = _op.StaffInfo(index=0, y_lines=[10, 20, 30, 40, 50], staff_space=10.0, x_start=0, x_end=300, barlines_x=[100, 200])
+    _s1 = _op.StaffInfo(index=1, y_lines=[80, 90, 100, 110, 120], staff_space=10.0, x_start=0, x_end=300, barlines_x=[100, 200])
+    _notes = [
+        _op.DetectedNote(0, 0, 50, 30, "C4", "1", False, False, 0.9, 0),
+        _op.DetectedNote(0, 1, 150, 30, "D4", "1", False, False, 0.9, 1),
+        _op.DetectedNote(1, 1, 150, 100, "G2", "1", False, False, 0.9, 0),
+    ]
+    _dsl = _op.emit_dsl("AlignTest", "treble", [_s0, _s1], _notes, "engraved", systems=[[0, 1]], per_staff_clefs=["treble", "bass"])
+    _v2_part = _dsl.split("V2:\n", 1)[1].splitlines()
+    _audit_ok = (
+        len(_v2_part) >= 2
+        and _v2_part[0].strip() == "r:1 |"
+        and _v2_part[1].strip() == "G2:1"
+        and {"5/4", "7/8", "12/8"}.issubset(_op._VALID_METERS)
+        and _op._SHARPS_TO_KEY.get(6) == "F#"
+        and _op._SHARPS_TO_KEY.get(7) == "C#"
+        and _op._FLATS_TO_KEY.get(5) == "Db"
+        and _op._FLATS_TO_KEY.get(7) == "Cb"
+    )
+    if _audit_ok:
+        passed += 1
+        print(f"  [PASS] audit_dsl_alignment_meters_keys: v2={_v2_part[:2]}")
+    else:
+        failed += 1
+        print(f"  [FAIL] audit_dsl_alignment_meters_keys: v2={_v2_part[:2]}")
+
     print(f"=== OMR v6 PIPELINE TEST: {passed}/{passed + failed} passed ({failed} failed) ===")
     return 0 if failed == 0 else 1
 

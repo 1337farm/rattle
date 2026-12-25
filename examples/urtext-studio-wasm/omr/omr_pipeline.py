@@ -433,7 +433,7 @@ def _count_intersecting_beams(beam_boxes: List[Tuple[int, int, int, int]], cx: f
     return min(2, hits)
 
 
-def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode: str, key_sig: str = "", per_staff_clefs: Optional[List[str]] = None) -> List[DetectedNote]:
+def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode: str, key_sig: str = "", per_staff_clefs: Optional[List[str]] = None, time_sig_x: Optional[float] = None) -> List[DetectedNote]:
     """
     Detect noteheads & durations on each staff using connected components +
     morphological opening (to isolate elliptical noteheads from stems).
@@ -453,6 +453,11 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
         x_hi = min(w, st.x_end + 1)
         roi = no_staff[y_lo:y_hi, x_lo:x_hi]
         beam_boxes = _detect_beam_boxes(no_staff, st)
+        opening_x = _find_staff_opening_x(no_staff, st)
+        min_note_x = max(
+            opening_x + sp * (4.0 if st.index > 0 else 5.2),
+            (time_sig_x + sp * 0.65) if (st.index == 0 and time_sig_x is not None) else 0.0,
+        )
 
         # Open with elliptical kernel to detach stems from filled noteheads
         kw = max(3, int(round(sp * 0.52)))
@@ -480,7 +485,7 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
             cy = float(y_lo + centroids[lbl][1])
 
             # Check whether this is inside the staff's clef/key/time-sig preamble (skip first ~5.5 sp)
-            if cx < st.x_start + sp * (5.2 if st.index > 0 else 7.6):
+            if cx < min_note_x:
                 continue
 
             # Exclude barline-merged blobs
@@ -592,7 +597,7 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
                     continue
                 cx = float(x_lo + M["m10"] / M["m00"])
                 cy = float(y_lo + M["m01"] / M["m00"])
-                if cx < st.x_start + sp * (5.2 if st.index > 0 else 7.6):
+                if cx < min_note_x:
                     continue
                 if any(abs(cx - bx2) <= sp * 0.45 for bx2 in st.barlines_x):
                     continue
@@ -655,9 +660,9 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
 
 
 
-_SHARPS_TO_KEY = {0: "C", 1: "G", 2: "D", 3: "A", 4: "E", 5: "B"}
+_SHARPS_TO_KEY = {0: "C", 1: "G", 2: "D", 3: "A", 4: "E", 5: "B", 6: "F#", 7: "C#"}
 
-_FLATS_TO_KEY = {0: "C", 1: "F", 2: "Bb", 3: "Eb", 4: "Ab"}
+_FLATS_TO_KEY = {0: "C", 1: "F", 2: "Bb", 3: "Eb", 4: "Ab", 5: "Db", 6: "Gb", 7: "Cb"}
 
 
 def _find_staff_opening_x(no_staff: np.ndarray, st: StaffInfo) -> int:
@@ -745,7 +750,8 @@ def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo) -> str:
 
 
 
-_VALID_METERS = {"2/4", "3/4", "4/4", "2/2", "3/2", "3/8", "6/8", "9/8", "12/8"}
+_OMR_VERSION = "v6"
+_VALID_METERS = {"2/4", "3/4", "4/4", "5/4", "7/4", "2/2", "3/2", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8"}
 
 
 def _ocr_single_digit(patch_bin_inv: np.ndarray) -> str:
@@ -764,9 +770,10 @@ def _ocr_single_digit(patch_bin_inv: np.ndarray) -> str:
         try:
             raw = pytesseract.image_to_string(
                 padded,
-                config="--psm 10 -c tessedit_char_whitelist=1234689",
+                config="--psm 10 -c tessedit_char_whitelist=0123456789",
             ).strip()
-            return raw[0] if raw and raw[0].isdigit() else ""
+            digits = "".join(ch for ch in raw if ch.isdigit())
+            return digits[:2] if digits else ""
         except Exception:
             return ""
 
@@ -874,7 +881,7 @@ def detect_key_signature_auto(no_staff: np.ndarray, staves: List[StaffInfo], tim
     return _SHARPS_TO_KEY.get(sharps, "C")
 
 
-def detect_quarter_rests(no_staff: np.ndarray, staves: List[StaffInfo], existing_notes: List[DetectedNote], mode: str) -> List[DetectedNote]:
+def detect_quarter_rests(no_staff: np.ndarray, staves: List[StaffInfo], existing_notes: List[DetectedNote], mode: str, time_sig_x: Optional[float] = None) -> List[DetectedNote]:
     """Detect engraved quarter rests (zigzag vertical silhouette spanning ~2.2-3.4 sp)."""
     h, w = no_staff.shape
     rests: List[DetectedNote] = []
@@ -900,7 +907,12 @@ def detect_quarter_rests(no_staff: np.ndarray, staves: List[StaffInfo], existing
                 continue
             cx = float(x0 + centroids[lbl][0])
             cy = float(y0 + centroids[lbl][1])
-            if cx < st.x_start + sp * (5.2 if st.index > 0 else 7.6):
+            opening_x = _find_staff_opening_x(no_staff, st)
+            min_rest_x = max(
+                opening_x + sp * (4.0 if st.index > 0 else 5.2),
+                (time_sig_x + sp * 0.65) if (st.index == 0 and time_sig_x is not None) else 0.0,
+            )
+            if cx < min_rest_x:
                 continue
             if any(abs(cx - bx) <= sp * 0.45 for bx in st.barlines_x):
                 continue
@@ -1003,7 +1015,7 @@ def emit_dsl(
 
     lines = [
         f"title: {title}",
-        f"subtitle: OMR v6 Draft ({mode} mode — verify pitches, accidentals, beams & rhythms)",
+        f"subtitle: OMR {_OMR_VERSION} Draft ({mode} mode — verify pitches, accidentals, beams & rhythms)",
         "composer: Unknown (Scanned)",
     ]
     if n_voices > 1:
@@ -1032,6 +1044,7 @@ def emit_dsl(
             for m in range(max_m):
                 m_notes = s_meas.get(m, [])
                 if not m_notes:
+                    bar_strs.append("r:1")
                     continue
                 tokens = [f"{n.pitch}:{n.duration}" for n in m_notes]
                 bar_strs.append(" ".join(tokens))
@@ -1091,8 +1104,8 @@ def run_omr(
     per_staff_clefs = [detect_clef_auto(no_staff, s) if (not clef or clef == "auto") else eff_clef for s in staves]
     systems = group_systems(no_staff, staves)
     eff_key = detect_key_signature_auto(no_staff, staves, time_sig_x) if (not key_sig or key_sig == "auto") else key_sig
-    notes = detect_notes(no_staff, staves, eff_clef, mode, key_sig=eff_key, per_staff_clefs=per_staff_clefs)
-    rests = detect_quarter_rests(no_staff, staves, notes, mode)
+    notes = detect_notes(no_staff, staves, eff_clef, mode, key_sig=eff_key, per_staff_clefs=per_staff_clefs, time_sig_x=time_sig_x)
+    rests = detect_quarter_rests(no_staff, staves, notes, mode, time_sig_x=time_sig_x)
     notes.extend(rests)
     notes.sort(key=lambda n: (n.staff_index, n.x, n.y))
     title = ocr_title_header(gray_proc, staves)

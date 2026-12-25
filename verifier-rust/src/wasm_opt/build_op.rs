@@ -1892,8 +1892,15 @@ fn is_build_op_test_file(root: &Path, path: &Path) -> bool {
                 || name.ends_with(".spec.jsx")
                 || name.ends_with(".spec.ts")
                 || name.ends_with(".spec.tsx")
-                || (name.starts_with("test_") && name.ends_with(".py"))
-                || name.ends_with("_test.py")
+                || (name.ends_with(".py")
+                    && (name.starts_with("test_")
+                        || name.starts_with("bench_")
+                        || name.starts_with("check_")
+                        || name.starts_with("compare_")
+                        || name.starts_with("generate_")
+                        || name.starts_with("verify_")
+                        || name.ends_with("_test.py")
+                        || name == "render_pdf.py"))
         }
         None => false,
     }
