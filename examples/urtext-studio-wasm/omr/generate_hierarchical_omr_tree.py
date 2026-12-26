@@ -520,7 +520,9 @@ def extract_l2_leaf_crops(
     for b in boxes:
         cx_px, cy_px = b.cx * sx, b.cy * sy
         cname: Optional[str] = None
-        if b.smufl_code and b.smufl_code in SMUFL_CODE_TO_TIER2A:
+        if b.meta and isinstance(b.meta, Mapping) and "urtext_cls" in b.meta:
+            cname = str(b.meta["urtext_cls"])
+        elif b.smufl_code and b.smufl_code in SMUFL_CODE_TO_TIER2A:
             cname = SMUFL_CODE_TO_TIER2A[b.smufl_code]
         elif b.cls in ("syl", "tempo"):
             cname = "TEXT_LYRIC"
@@ -928,6 +930,8 @@ def generate_stress_dataset(
     imslp_textures_dir: Optional[str] = None,
     urtext_crops_npz: Optional[str] = None,
     val_fraction: float = 0.15,
+    lilypond_pages_per_bucket: int = 0,
+    verovio_resource_path: Optional[str] = None,
 ) -> Dict[str, object]:
     """Render procedural long-tail stress + optional organic CC0 scores via Verovio.
 
@@ -941,6 +945,8 @@ def generate_stress_dataset(
     os.makedirs(out_dir, exist_ok=True)
     manifest_path = os.path.join(out_dir, "hierarchical_tree_manifests.jsonl")
     tk = verovio.toolkit()
+    if verovio_resource_path and os.path.isdir(verovio_resource_path):
+        tk.setResourcePath(verovio_resource_path)
     records: List[Dict[str, object]] = []
     all_x: List[np.ndarray] = []
     all_y: List[np.ndarray] = []
@@ -1037,6 +1043,60 @@ def generate_stress_dataset(
                 _process_rendered_page(1, pid, font_name, meta, rng, 0, mf)
                 idx += 1
 
+        # 1b. Optional procedural LilyPond (Emmentaler/Feta) SVG generation (zero Stage-0 noise)
+        lilypond_pages = 0
+        if lilypond_pages_per_bucket > 0:
+            from generate_lilypond_omr_tree import (
+                build_procedural_lilypond_source,
+                compile_lilypond_to_svgs,
+                extract_lilypond_svg_boxes,
+                lilypond_available,
+            )
+            if lilypond_available():
+                for b_i, bucket in enumerate(STRESS_BUCKETS):
+                    for p_i in range(lilypond_pages_per_bucket):
+                        cur_seed = seed + 90000 + b_i * 1000 + p_i
+                        rng = random.Random(cur_seed)
+                        ly_src, meta = build_procedural_lilypond_source(bucket, cur_seed)
+                        svgs = compile_lilypond_to_svgs(ly_src)
+                        for p_num, svg_xml in enumerate(svgs, start=1):
+                            page_size, boxes, staff_lines_svg = extract_lilypond_svg_boxes(svg_xml)
+                            deg_tag = "clean"
+                            if emit_npz:
+                                gray_clean = rasterize_verovio_svg(svg_xml)
+                                gray_deg, deg_tag = composite_paper_and_degrade(gray_clean, rng, paper_bank=paper_bank or None)
+                                page_idx_now = len(l0_pages)
+                                l0_pages.append(cv2.resize(gray_deg, (L0_W, L0_H), interpolation=cv2.INTER_AREA))
+                                l0_masks.append(build_l0_grid_mask(page_size, boxes))
+                                l1_t, l1_r, l1_ct, l1_cl = extract_l1_supervised_tiles(gray_deg, page_size, boxes, rng)
+                                if len(l1_t) > 0:
+                                    all_l1_tiles.append(l1_t)
+                                    all_l1_route_y.append(l1_r)
+                                    all_l1_ctc_targets.append(l1_ct)
+                                    all_l1_ctc_lengths.append(l1_cl)
+                                    all_l1_page_idx.append(np.full((len(l1_t),), page_idx_now, dtype=np.int32))
+                                cx, cy = extract_l2_leaf_crops(gray_deg, page_size, boxes, staff_lines_svg, rng)
+                                if len(cx) > 0:
+                                    all_x.append(cx)
+                                    all_y.append(cy)
+                                    all_origin.append(np.full((len(cx),), 3, dtype=np.uint8))
+                                    all_leaf_page_idx.append(np.full((len(cx),), page_idx_now, dtype=np.int32))
+                            deg_counts[deg_tag] = deg_counts.get(deg_tag, 0) + 1
+                            if "c_clef_line" in meta:
+                                c_clef_lines_seen.add(int(meta["c_clef_line"]))
+                            pid = hashlib.sha256(f"lilypond:{bucket}:{cur_seed}:p{p_num}".encode("utf-8")).hexdigest()[:16]
+                            rec = build_tree_manifest_for_page(
+                                page_id=pid,
+                                font_name="Emmentaler",
+                                source_meta={**meta, "engraver": "lilypond"},
+                                page_size=page_size,
+                                boxes=boxes,
+                                degradation_tag=deg_tag,
+                            )
+                            mf.write(json.dumps(rec, separators=(",", ":")) + "\n")
+                            records.append(rec)
+                            lilypond_pages += 1
+
         # 2. Optional organic CC0 MusicXML / MEI / MXL score ingestion
         if organic_dir and os.path.isdir(organic_dir):
             score_paths: List[str] = []
@@ -1113,6 +1173,7 @@ def generate_stress_dataset(
         "license_hygiene": "PD+CC0+SIL_OFL_1.1+URTEXT_ZERO_STAGE0",
         "manifest_path": manifest_path,
         "pages_generated": len(records),
+        "lilypond_pages_generated": lilypond_pages,
         "organic_pages_ingested": organic_pages,
         "paper_bank_patches": len(paper_bank),
         "urtext_crops_mixed": urtext_crops_mixed,
@@ -1188,6 +1249,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--urtext-crops-npz", default=None, help="Optional native Urtext 05_glyphs.js 64x48x2 NPZ to mix in")
     ap.add_argument("--val-fraction", type=float, default=0.15, help="Stratified validation split fraction")
     ap.add_argument("--emit-npz", action="store_true", help="Rasterize pages, apply paper degradation, and export 64x48x2 L2 + 256x352 L0 NPZ")
+    ap.add_argument("--lilypond-pages-per-bucket", type=int, default=0, help="Procedural LilyPond (Emmentaler) pages per stress bucket (requires lilypond on PATH)")
+    ap.add_argument("--verovio-resource-path", default=None, help="Optional Verovio resourcePath directory with extra SIL OFL SMuFL fonts (Petaluma, Leland, Gootville, Sebastian)")
+    ap.add_argument("--fonts", nargs="*", default=None, help="Optional list of Verovio SMuFL font names (default: Bravura Leipzig)")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args(argv)
     summary = generate_stress_dataset(
@@ -1199,7 +1263,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         max_pages_per_organic=args.max_pages_per_organic,
         imslp_textures_dir=args.imslp_textures_dir,
         urtext_crops_npz=args.urtext_crops_npz,
+        fonts=tuple(args.fonts) if args.fonts else BUNDLED_OFL_FONTS,
         val_fraction=args.val_fraction,
+        lilypond_pages_per_bucket=args.lilypond_pages_per_bucket,
+        verovio_resource_path=args.verovio_resource_path,
     )
     print(json.dumps(summary, indent=2))
     return 0

@@ -15,6 +15,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK_DIR="${WORK_DIR:-/tmp/omr_v2_generated_run}"
 OUT_WEIGHTS_DIR="${OUT_WEIGHTS_DIR:-${SCRIPT_DIR}/weights}"
 PAGES_PER_BUCKET="${PAGES_PER_BUCKET:-200}"
+LILYPOND_PAGES_PER_BUCKET="${LILYPOND_PAGES_PER_BUCKET:-100}"
+SMUFL_FONTS_DIR="${SMUFL_FONTS_DIR:-}"
+VEROVIO_FONTS="${VEROVIO_FONTS:-Bravura Leipzig}"
 URTEXT_SAMPLES_PER_CLASS="${URTEXT_SAMPLES_PER_CLASS:-400}"
 EPOCHS_TREE="${EPOCHS_TREE:-40}"
 EPOCHS_T2A="${EPOCHS_T2A:-20}"
@@ -29,11 +32,23 @@ python3 "${SCRIPT_DIR}/generate_urtext_glyph_crops.py" \
   --per-class "${URTEXT_SAMPLES_PER_CLASS}" \
   --seed "${SEED}"
 
-echo "[2/5] Generating zero-noise Verovio MEI 5.1 multi-head dataset (${PAGES_PER_BUCKET} pages/bucket, Bravura + Leipzig, all 5 C-clef lines)..."
+LY_ARGS=()
+if command -v lilypond >/dev/null 2>&1; then
+  echo "[2/5] Generating zero-noise Verovio + LilyPond (Emmentaler) multi-head dataset (${PAGES_PER_BUCKET} Verovio + ${LILYPOND_PAGES_PER_BUCKET} LilyPond pages/bucket)..."
+  LY_ARGS+=(--lilypond-pages-per-bucket "${LILYPOND_PAGES_PER_BUCKET}")
+else
+  echo "[2/5] Generating zero-noise Verovio multi-head dataset (${PAGES_PER_BUCKET} pages/bucket; install lilypond via 'apt-get install -y lilypond' to also include Emmentaler)..."
+fi
+FONT_ARGS=(--fonts ${VEROVIO_FONTS})
+if [[ -n "${SMUFL_FONTS_DIR}" && -d "${SMUFL_FONTS_DIR}" ]]; then
+  FONT_ARGS+=(--verovio-resource-path "${SMUFL_FONTS_DIR}")
+fi
 python3 "${SCRIPT_DIR}/generate_hierarchical_omr_tree.py" \
   --out-dir "${WORK_DIR}/dataset" \
   --pages-per-bucket "${PAGES_PER_BUCKET}" \
   --urtext-crops-npz "${WORK_DIR}/urtext_glyphs.npz" \
+  "${LY_ARGS[@]}" \
+  "${FONT_ARGS[@]}" \
   --emit-npz \
   --seed "${SEED}"
 
