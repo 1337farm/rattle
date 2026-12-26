@@ -301,5 +301,30 @@ class TestOmr64mBridgeAndGolden(unittest.TestCase):
         self.assertTrue(res.meter_closed)
         self.assertFalse(res.cadenza_fallback)
 
+
+    def test_triple_dot_irrational_tuplet_and_cut_vocab(self) -> None:
+        from fractions import Fraction
+        self.assertIn("<cut>", spec.SCORE_TEXT_VOCAB_192)
+        self.assertEqual(len(spec.SCORE_TEXT_VOCAB_192), 192)
+        # Triple-dotted half note = 1/2 * 15/8 = 15/16 whole = 25,200 ticks
+        self.assertEqual(spec.duration_to_ticks("2", dot_count=3), 25_200)
+        self.assertIn("2...", spec.DUR_TO_TICKS)
+        # Nested triplet 9:8 & irrational 11:8 return exact Fraction without crashing
+        f9 = spec.duration_exact_ticks("8", 0, (9, 8))
+        self.assertIsInstance(f9, Fraction)
+        self.assertEqual(f9 * 9, spec.TICKS_PER_WHOLE)
+        # WFST beam decoder closes a 9:8 nested-triplet measure cleanly
+        cols = [
+            wfst.MeasureColumn(
+                col=i,
+                candidates=(wfst.CandidateEvent(0, 0, i, "8", 0, (9, 8), "C", 4, "", "normal", False, False, -0.1),),
+            )
+            for i in range(9)
+        ]
+        res = wfst.decode_measure(cols, meter=(4, 4), staff_index=0, measure_index=1, voice_index=0)
+        self.assertTrue(res.meter_closed)
+        self.assertFalse(res.cadenza_fallback)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

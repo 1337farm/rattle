@@ -123,7 +123,7 @@ class MeasureColumn:
 
 @dataclass
 class BeamState:
-    ticks: int
+    ticks: int | Fraction
     score_nats: float
     events: Tuple[CandidateEvent, ...] = ()
     last_pitch: Optional[int] = None
@@ -192,7 +192,8 @@ def _decode_beam_slots(
         nxt: List[BeamState] = []
         for st in beam:
             for cand in slot.candidates:
-                dt = cand.integer_ticks(cfg.ticks_per_whole)
+                ex = cand.exact_ticks(cfg.ticks_per_whole)
+                dt = int(ex.numerator) if ex.denominator == 1 else ex
                 pen = _apply_voice_crossing_penalty(st, cand, cfg)
                 pitch = cand.pitch_midi_approx() if not cand.is_rest else st.last_pitch
                 nxt.append(
@@ -353,7 +354,7 @@ def decode_measure(
             "base_dur": ev.base_dur,
             "dot_count": ev.dot_count,
             "tuplet_ratio": list(ev.tuplet_ratio) if ev.tuplet_ratio else None,
-            "ticks": ev.integer_ticks(cfg.ticks_per_whole),
+            "ticks": (int(_ex.numerator) if (_ex := ev.exact_ticks(cfg.ticks_per_whole)).denominator == 1 else str(_ex)),
             "is_rest": ev.is_rest,
             "pitch_letter": None if ev.is_rest else ev.pitch_letter.upper(),
             "octave": None if ev.is_rest else ev.octave,
@@ -374,7 +375,7 @@ def decode_measure(
         measure_index=measure_index,
         voice_index=voice_index,
         events=rel_events,
-        total_ticks=chosen.ticks,
+        total_ticks=int(chosen.ticks.numerator) if isinstance(chosen.ticks, Fraction) and chosen.ticks.denominator == 1 else chosen.ticks,
         expected_ticks=exp_ticks,
         meter_closed=meter_closed,
         cadenza_fallback=cadenza_fallback,

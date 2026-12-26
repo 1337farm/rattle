@@ -218,7 +218,7 @@ def _render_crop(
         # Bass clef dots
         cv2.circle(canvas, (int(round(cx + 0.95 * sx)), int(round(cy - 0.5 * sy))), max(1, int(round(0.22 * sp))), ink, -1, cv2.LINE_AA)
         cv2.circle(canvas, (int(round(cx + 0.95 * sx)), int(round(cy + 0.5 * sy))), max(1, int(round(0.22 * sp))), ink, -1, cv2.LINE_AA)
-    elif class_name == "clef_alto":
+    elif class_name == "clef_c":
         # Urtext C-clef geometry: thick left bar + thin inner bar + twin curves
         x0 = cx - 0.85 * sx
         cv2.rectangle(canvas, (int(x0), int(cy - 2.0 * sy)), (int(x0 + 0.36 * sx), int(cy + 2.0 * sy)), ink, -1)
@@ -302,7 +302,7 @@ def main() -> None:
     head_solid = raw["HEAD_SOLID"]
 
     target_classes = [
-        "clef_treble", "clef_bass", "clef_alto",
+        "clef_treble", "clef_bass", "clef_c",
         "acc_#", "acc_b", "acc_n", "acc_##", "acc_bb",
         "nh_solid", "nh_half", "nh_whole",
         "rest_1_2", "rest_4", "rest_16_plus",

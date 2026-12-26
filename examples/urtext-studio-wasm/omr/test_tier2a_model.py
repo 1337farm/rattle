@@ -40,5 +40,41 @@ class TestTier2aModel(unittest.TestCase):
             self.assertGreater(v["i8_tensors"], 20)
 
 
+
+    def test_unified_clef_c_and_48_class_phase4_taxonomy(self) -> None:
+        self.assertEqual(tm.TIER2A_CLASSES[2], "clef_c")
+        self.assertEqual(tm.TIER2A_CLASSES[3], "BAD_CROP_BEAM_SLUR")
+        self.assertEqual(len(tm.TIER2A_CLASSES_48), 48)
+        self.assertIn("augmentation_dot", tm.TIER2A_CLASSES_48)
+        self.assertIn("nh_breve", tm.TIER2A_CLASSES_48)
+        self.assertIn("time_cut", tm.TIER2A_CLASSES_48)
+
+        # Verify all 5 movable C-clef positions (Soprano L1 -> Baritone L5)
+        staff_lines = [100.0, 108.0, 116.0, 124.0, 132.0]  # top=L5, bottom=L1, sp=8.0
+        for expected_name, expected_line, y_notch in [
+            ("soprano", 1, 132.0),
+            ("mezzo", 2, 124.0),
+            ("alto", 3, 116.0),
+            ("tenor", 4, 108.0),
+            ("baritone", 5, 100.0),
+        ]:
+            name, line_idx, res_sp, ambig = tm.resolve_c_clef_line(y_notch, staff_lines)
+            self.assertEqual((name, line_idx, ambig), (expected_name, expected_line, False))
+            self.assertAlmostEqual(res_sp, 0.0, places=4)
+
+        # Half-space offset (>0.35 sp) must flag ambiguity for Descend-2 re-query
+        _, _, _, ambig_mid = tm.resolve_c_clef_line(112.0, staff_lines)
+        self.assertTrue(ambig_mid)
+
+    def test_hierarchical_svg_tree_smoke(self) -> None:
+        import generate_hierarchical_omr_tree as ght
+        with tempfile.TemporaryDirectory() as td:
+            summary = ght.generate_stress_dataset(td, num_pages_per_bucket=1, seed=7)
+            self.assertEqual(summary["pages_generated"], 6)
+            self.assertGreater(summary["total_l2_leaves"], 25)
+            self.assertGreaterEqual(summary["total_l1_text_tiles"], 4)
+            self.assertGreater(summary["avg_blank_pruned_ratio"], 0.5)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

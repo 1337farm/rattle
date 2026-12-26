@@ -88,7 +88,7 @@ def render_distinct_glyph_crop(class_idx: int, tag: str, rng: np.random.Generato
         cv2.ellipse(canvas, (cx - 2, cy - 3), (7, 9), 0, -180, 75, ink, 2)
         cv2.circle(canvas, (cx + 8, cy - 7), 2, ink, -1)
         cv2.circle(canvas, (cx + 8, cy + 1), 2, ink, -1)
-    elif cname == "clef_alto":
+    elif cname in ("clef_c", "clef_alto"):
         cv2.line(canvas, (cx - 7, cy - 16), (cx - 7, cy + 16), ink, 3)
         cv2.line(canvas, (cx - 2, cy - 16), (cx - 2, cy + 16), ink, 1)
         cv2.ellipse(canvas, (cx + 4, cy - 8), (6, 6), 0, -90, 90, ink, 2)

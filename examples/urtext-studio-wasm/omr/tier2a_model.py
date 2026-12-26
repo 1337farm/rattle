@@ -29,8 +29,8 @@ CROP_PADDING_SP = {"left": 2.35, "right": 0.80, "top": 1.65, "bottom": 1.65}
 
 # 32-class taxonomy (% 16 == 0); canonical "##" instead of "x"; explicit NONE/TEXT hard negatives
 TIER2A_CLASSES: Tuple[str, ...] = (
-    # Clefs (0..3)
-    "clef_treble", "clef_bass", "clef_alto", "clef_tenor",
+    # Clefs (0..2) + Explicit bad-crop rejection (3)
+    "clef_treble", "clef_bass", "clef_c", "BAD_CROP_BEAM_SLUR",
     # Accidentals (4..8)
     "acc_#", "acc_b", "acc_n", "acc_##", "acc_bb",
     # Noteheads (9..11)
@@ -47,6 +47,56 @@ TIER2A_CLASSES: Tuple[str, ...] = (
     "NONE_DUST_STAFF", "TEXT_LYRIC", "OTHER_SYMBOL",
 )
 assert len(TIER2A_CLASSES) == 32 and len(TIER2A_CLASSES) % SIMD_ALIGN == 0
+
+# Backward-compatible aliases for legacy manifests/scripts
+TIER2A_CLASS_ALIASES: Dict[str, str] = {
+    "clef_alto": "clef_c",
+    "clef_tenor": "clef_c",
+    "clef_soprano": "clef_c",
+    "clef_mezzo": "clef_c",
+    "clef_baritone": "clef_c",
+}
+
+# Phase 4 expanded 48-class SIMD128-aligned L2 leaf taxonomy (48 % 16 == 0)
+TIER2A_CLASSES_48: Tuple[str, ...] = TIER2A_CLASSES + (
+    "augmentation_dot", "nh_breve", "clef_perc", "time_cut",
+    "nh_diamond", "nh_xhead", "nh_slash", "nh_tri", "nh_sq",
+    "orn_trill", "orn_mordent", "orn_turn", "fermata",
+    "tremolo", "barline_repeat", "acc_cautionary",
+)
+assert len(TIER2A_CLASSES_48) == 48 and len(TIER2A_CLASSES_48) % SIMD_ALIGN == 0
+
+C_CLEF_LINE_NAMES: Dict[int, str] = {
+    1: "soprano",
+    2: "mezzo",
+    3: "alto",
+    4: "tenor",
+    5: "baritone",
+}
+
+
+def resolve_c_clef_line(
+    y_notch: float,
+    staff_y_lines: Sequence[float],
+    *,
+    ambiguity_threshold_sp: float = 0.35,
+) -> Tuple[str, int, float, bool]:
+    """Resolve a detected ``clef_c`` notch Y coordinate to its 1..5 C4 staff line.
+
+    ``staff_y_lines`` may be ordered top-to-bottom (image Y increasing downward, as in
+    ``StaffInfo.y_lines`` where index 0 is line 5 and index 4 is line 1) or bottom-to-top.
+    Returns ``(clef_name, line_index_1_to_5, residual_sp, is_ambiguous)``.
+    """
+    if len(staff_y_lines) != 5:
+        raise ValueError(f"expected 5 staff lines, got {len(staff_y_lines)}")
+    lines_sorted_top_to_bot = sorted(float(y) for y in staff_y_lines)
+    y_line5 = lines_sorted_top_to_bot[0]
+    y_line1 = lines_sorted_top_to_bot[-1]
+    sp = max(1e-6, (y_line1 - y_line5) / 4.0)
+    raw_line = 1.0 + (y_line1 - float(y_notch)) / sp
+    line_idx = int(max(1, min(5, round(raw_line))))
+    residual_sp = abs(raw_line - float(line_idx))
+    return C_CLEF_LINE_NAMES[line_idx], line_idx, round(residual_sp, 4), (residual_sp > ambiguity_threshold_sp)
 
 STAGE_SPECS: Tuple[Tuple[int, int, int], ...] = (
     # (num_blocks, channels, expansion)

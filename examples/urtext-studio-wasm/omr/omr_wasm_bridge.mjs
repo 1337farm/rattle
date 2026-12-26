@@ -47,7 +47,7 @@ export const OMR_RESULT_STRIDE_BYTES = 40;
 export const TIER2A_IN_BYTES = 64 * 48 * 2; // 6,144 B (64x48x2 INT8, 1 sp = 8 px)
 export const TIER2A_NUM_CLASSES = 32;
 export const TIER2A_CLASSES = Object.freeze([
-  "clef_treble", "clef_bass", "clef_alto", "clef_tenor",
+  "clef_treble", "clef_bass", "clef_c", "BAD_CROP_BEAM_SLUR",
   "acc_#", "acc_b", "acc_n", "acc_##", "acc_bb",
   "nh_solid", "nh_half", "nh_whole",
   "rest_1_2", "rest_4", "rest_8", "rest_16_plus",

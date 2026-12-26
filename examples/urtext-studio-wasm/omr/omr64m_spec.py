@@ -353,7 +353,7 @@ def build_score_text_vocab() -> Tuple[str, ...]:
         "<grazia>", "<vivace>", "<allegro>", "<andante>", "<adagio>", "<largo>",
         "<presto>", "<moderato>", "<lento>", "<rubato>", "<tutti>", "<solo>",
         "<divisi>", "<unis>", "<pizz>", "<arco>", "<arco_sim>", "<muta>",
-        "<sord>", "<senza>", "<ord>", "<sul>", "<pont>", "<tasto>", "<loco>",
+        "<sord>", "<senza>", "<ord>", "<sul>", "<pont>", "<tasto>", "<loco>", "<cut>",
     ):
         if len(vocab) < SCORE_TEXT_VOCAB_SIZE:
             vocab.append(tok)
@@ -394,19 +394,33 @@ def duration_fraction(
     """Return exact fraction of a whole note for any duration/dots/tuplet."""
     if base_dur not in BASE_DURATION_FRACTIONS:
         raise ValueError(f"unsupported base duration: {base_dur!r}")
-    if dot_count not in (0, 1, 2):
-        raise ValueError(f"dot_count must be 0, 1, or 2; got {dot_count}")
+    if dot_count not in (0, 1, 2, 3):
+        raise ValueError(f"dot_count must be 0, 1, 2, or 3; got {dot_count}")
     frac = BASE_DURATION_FRACTIONS[base_dur]
     if dot_count == 1:
         frac *= Fraction(3, 2)
     elif dot_count == 2:
         frac *= Fraction(7, 4)
+    elif dot_count == 3:
+        frac *= Fraction(15, 8)
     if tuplet_ratio is not None:
         num, den = tuplet_ratio
         if num <= 0 or den <= 0:
             raise ValueError(f"invalid tuplet ratio: {tuplet_ratio}")
         frac *= Fraction(den, num)
     return frac
+
+
+def duration_exact_ticks(
+    base_dur: str,
+    dot_count: int = 0,
+    tuplet_ratio: Tuple[int, int] | None = None,
+    *,
+    ticks_per_whole: int = TICKS_PER_WHOLE,
+) -> int | Fraction:
+    """Return exact integer ticks when divisible, else exact Fraction (for 9:8, 11:8, 13:8 tuplets)."""
+    ticks = duration_fraction(base_dur, dot_count, tuplet_ratio) * ticks_per_whole
+    return int(ticks.numerator) if ticks.denominator == 1 else ticks
 
 
 def duration_to_ticks(
@@ -444,7 +458,7 @@ def build_dur_to_ticks_table(
     """Build exact integer lookup table mirroring Urtext DUR_MAP keys."""
     table: Dict[str, int] = {}
     for base in BASE_DURATION_FRACTIONS:
-        for dots, suffix in ((0, ""), (1, "."), (2, "..")):
+        for dots, suffix in ((0, ""), (1, "."), (2, ".."), (3, "...")):
             val = duration_fraction(base, dots) * ticks_per_whole
             if val.denominator == 1:
                 table[f"{base}{suffix}"] = int(val.numerator)
