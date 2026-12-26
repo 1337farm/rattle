@@ -390,17 +390,28 @@ def rasterize_verovio_svg(svg_xml: str, *, page_w_px: int = 1050, page_h_px: int
     import pypdfium2
     import weasyprint
 
+    # WeasyPrint renders 1px = 0.75pt -> scale CSS px so PDFium scale=1.0 lands on exact page_w_px x page_h_px
+    css_w = round(page_w_px * 4.0 / 3.0, 2)
+    css_h = round(page_h_px * 4.0 / 3.0, 2)
     m_inner = re.search(r'<svg\s+class="definition-scale"[^>]*viewBox="([^"]+)"[^>]*>', svg_xml)
     if m_inner:
-        # Verovio nested definition-scale SVG: flatten inner <svg> into <g> and promote its viewBox
+        # Verovio nested definition-scale SVG: replace outer <svg> with promoted viewBox + explicit CSS dimensions
         inner_vb = m_inner.group(1)
-        flat = re.sub(r'(<svg\b[^>]*viewBox=")[^"]+(")', rf'\g<1>{inner_vb}\2', svg_xml, count=1)
+        flat = re.sub(
+            r'<svg\b[^>]*>',
+            f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="{inner_vb}" width="{css_w}" height="{css_h}">',
+            svg_xml,
+            count=1,
+        )
         flat = re.sub(
             r'<svg\s+class="definition-scale"[^>]*>',
             '<g class="definition-scale" fill="#000000" stroke="#000000" color="#000000">',
             flat,
             count=1,
         )
+        # Drop placeholder milestone dots & Verovio <style> rules that break WeasyPrint SVG painting
+        flat = re.sub(r'<g[^>]*class="[^"]*placeholder[^"]*"[^>]*>.*?</g>', '', flat, flags=re.S)
+        flat = re.sub(r'<style[^>]*>.*?</style>', '', flat, flags=re.S)
         idx = flat.rfind("</svg>")
         idx2 = flat.rfind("</svg>", 0, idx)
         if idx2 != -1:
@@ -416,9 +427,7 @@ def rasterize_verovio_svg(svg_xml: str, *, page_w_px: int = 1050, page_h_px: int
             flat = re.sub(r'<svg\b', f'<svg viewBox="0 0 {vw} {vh}"', flat, count=1)
     flat = flat.replace("currentColor", "#000000")
 
-    # WeasyPrint renders 1px = 0.75pt -> scale CSS px so PDFium scale=1.0 lands on exact page_w_px x page_h_px
-    css_w = round(page_w_px * 4.0 / 3.0, 2)
-    css_h = round(page_h_px * 4.0 / 3.0, 2)
+
     html = (
         f'<!doctype html><html><head><style>'
         f'@page{{size:{css_w}px {css_h}px;margin:0;}}'
