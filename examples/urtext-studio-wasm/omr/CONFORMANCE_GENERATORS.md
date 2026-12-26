@@ -17,7 +17,7 @@ All generated outputs carry strict license tag **`URTEXT-GENERATED-CC0`** (zero 
 | `musicxml_musescore` | MusicXML 4.0 / MuseScore Pipeline | `engraver` | 705 | `.musicxml, .svg (when MuseScore present)` | transposition, key_sig, clef, meter, divisions, dynamics |
 | `abc` | ABC 2.1 Folk / Lead-Sheet / Modal Engraver | `engraver` | 442 | `.abc, .svg (when abc2svg/abcm2ps present)` | key_mode, meter, unit_len, chords, lyrics, gracings |
 | `vexflow` | VexFlow Browser/Node Engraving Spec | `engraver` | 442 | `.vexflow.json` | clef, key_sig, meter, stave_width, beaming, accidentals |
-| `smufl_glyph_atlas` | SMuFL 1.4/1.5 Glyph & Codepoint Atlas | `glyph_spec` | 322 | `.smufl.json` | smufl_font, point_size, rotation_jitter, stroke_weight |
+| `smufl_glyph_atlas` | SMuFL 1.4/1.5 Glyph & Codepoint Atlas | `glyph_spec` | 322 | `.smufl.json, _glyph.png` | smufl_font, point_size, rotation_jitter, stroke_weight |
 | `degradation_augmenter` | Capture-Physics & Media Degradation Augmenter | `cv_physics` | 49 | `_clean.png, _degraded.png` | severity(mild/medium/severe), rotation_deg, spine_curvature, blur_sigma, pencil_color, bleed_alpha |
 | `collision_synthesizer` | 15-Geometry Touching-Ink Collision Synthesizer | `cv_collision` | 15 | `_clean.png, _collision.png` | collision_geometry(QA-001..QA-015), overlap_px, severity, speckle_density, scale_ratio |
 | `world_chart_svg` | Non-Western & Specialized Chart Vector Renderer | `world_chart` | 22 | `.svg, .png` | script_layout(horizontal/vertical/grid), tala_cycle, scale_system, density |

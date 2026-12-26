@@ -239,5 +239,60 @@ class TestGenerateConformanceDatasetsV2(unittest.TestCase):
         self.assertIn("./conformance.html", expected_html)
 
 
+    def test_all_13_tools_emit_pairwise_distinct_variants(self):
+        """Every single one of the 13 tools must produce pairwise-distinct outputs across v0, v1, v2."""
+        # Pick representative items that exercise all 13 tools
+        items_for_13_tools = [
+            "KEY-018",   # verovio_mei, lilypond, musicxml_musescore, vexflow, abc, playback_fixture_gen
+            "CLF-004",   # smufl_glyph_atlas (U+E05C Alto C-clef)
+            "IMG-013",   # degradation_augmenter
+            "QA-005",    # collision_synthesizer
+            "WLD-002",   # world_chart_svg
+            "PAG-010",   # pdf_engineering_gen
+            "EVAL-001",  # ml_eval_fixture_gen
+            "OPS-001",   # interop_ops_fixture_gen (.mxl)
+        ]
+        with tempfile.TemporaryDirectory(prefix="omr_13tools_var_") as tmp:
+            out_dir = Path(tmp)
+            manifest = gcd.generate_conformance_datasets(
+                gcd.DEFAULT_CONFORMANCE_JSON,
+                out_dir,
+                only_missing=True,
+                item_ids=items_for_13_tools,
+                variations=3,
+                all_supporting_tools=True,
+                seed=314,
+            )
+            seen_tools = set()
+            # Group records by (item_id, tool) -> list of bytes/pixel digests across v0, v1, v2
+            by_item_tool = {}
+            for rec in manifest["records"]:
+                iid = rec["id"]
+                rel = out_dir / rec["rel_dir"]
+                for tool, tout in rec["outputs"].items():
+                    seen_tools.add(tool)
+                    # Build deterministic content fingerprint for all files emitted by this tool for this variation
+                    digests = []
+                    for fn in tout["files"]:
+                        fp = rel / fn
+                        self.assertTrue(fp.exists(), f"Missing {tool} output {fp}")
+                        self.assertGreater(fp.stat().st_size, 0, f"Empty {tool} output {fp}")
+                        if fp.suffix == ".png":
+                            arr = np.array(Image.open(fp))
+                            digests.append((fp.suffix, arr.tobytes()))
+                        else:
+                            digests.append((fp.suffix, fp.read_bytes()))
+                    by_item_tool.setdefault((iid, tool), []).append(tuple(digests))
+
+            self.assertEqual(seen_tools, set(gcd.TOOL_REGISTRY.keys()), "Did not exercise all 13 tools")
+            # For every tool, verify at least one exercised item produced 3 pairwise-distinct variations
+            tool_has_3_distinct = {t: False for t in gcd.TOOL_REGISTRY}
+            for (iid, tool), var_list in by_item_tool.items():
+                self.assertEqual(len(var_list), 3, f"{iid}/{tool} did not produce 3 variations")
+                if len(set(var_list)) == 3:
+                    tool_has_3_distinct[tool] = True
+            missing_distinct = [t for t, ok in tool_has_3_distinct.items() if not ok]
+            self.assertEqual(missing_distinct, [], f"Tools produced duplicate variants across v0/v1/v2: {missing_distinct}")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

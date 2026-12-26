@@ -141,7 +141,7 @@ TOOL_REGISTRY: Dict[str, Dict[str, Any]] = {
         "title": "SMuFL 1.4/1.5 Glyph & Codepoint Atlas",
         "kind": "glyph_spec",
         "runtime": "Pure Python SMuFL metadata + multi-font glyph spec",
-        "outputs": [".smufl.json"],
+        "outputs": [".smufl.json", "_glyph.png"],
         "license": LICENSE_TAG,
         "variation_axes": ["smufl_font", "point_size", "rotation_jitter", "stroke_weight"],
         "description": "Records exact SMuFL codepoint/range provenance, target fonts, and crop-synthesis parameters for every glyph-bearing conformance item.",
@@ -673,21 +673,83 @@ def emit_verovio_mei(item: Dict[str, Any], vp: VariationProfile, out_dir: Path) 
 
 
 def emit_lilypond(item: Dict[str, Any], vp: VariationProfile, out_dir: Path) -> Dict[str, Any]:
-    key_map = {"0": "c \\major", "5s": "b \\major", "6s": "fis \\major", "7s": "cis \\major", "5f": "des \\major", "6f": "ges \\major", "7f": "ces \\major"}
-    ly_key = key_map.get(vp.key_sig, "g \\major")
-    ly_clef = {"G": "treble", "F": "bass", "C": "alto", "perc": "percussion", "TAB": "tab"}.get(vp.clef_shape, "treble")
-    ly_notes = " ".join(f"{pn}'{dur}" for pn, _, dur, _ in vp.notes)
+    key_map = {
+        "0": "c \\major",
+        "1s": "g \\major", "2s": "d \\major", "3s": "a \\major", "4s": "e \\major",
+        "5s": "b \\major", "6s": "fis \\major", "7s": "cis \\major",
+        "1f": "f \\major", "2f": "bes \\major", "3f": "ees \\major", "4f": "aes \\major",
+        "5f": "des \\major", "6f": "ges \\major", "7f": "ces \\major",
+    }
+    acc_map = {"": "", "s": "is", "f": "es", "x": "isis", "ff": "eses", "n": "!"}
+    artic_map = {"stacc": "-.", "ten": "--", "acc": "->", "marc": "-^"}
+    ly_key = key_map.get(vp.key_sig, "c \\major")
+    clef_base = {"G": "treble", "F": "bass", "C": "alto", "perc": "percussion", "TAB": "tab"}.get(vp.clef_shape, "treble")
+    if vp.clef_dis == "8" and vp.clef_dis_place == "above":
+        clef_base = f"{clef_base}^8"
+    elif vp.clef_dis == "8" and vp.clef_dis_place == "below":
+        clef_base = f"{clef_base}_8"
+    elif vp.clef_dis == "15" and vp.clef_dis_place == "above":
+        clef_base = f"{clef_base}^15"
+    staff_size = (18, 20, 22)[vp.variation_index % 3]
+
+    note_tokens = []
+    for idx, (pn, octv, dur, acc) in enumerate(vp.notes):
+        oct_mark = "'" if int(octv) >= 4 else ""
+        tok = f"{pn}{acc_map.get(acc, '')}{oct_mark}{dur}"
+        if idx == 0 and vp.artic and vp.artic in artic_map:
+            tok += artic_map[vp.artic]
+        if idx == 0 and vp.dynam:
+            tok += f"\\{vp.dynam}"
+        if idx == 0 and vp.ornament:
+            tok += "\\trill"
+        if idx == 0 and vp.hairpin:
+            tok += "\\<"
+        if idx == len(vp.notes) - 1 and vp.hairpin:
+            tok += "\\!"
+        if idx == 0 and vp.slur and len(vp.notes) >= 3:
+            tok += "("
+        if idx == 2 and vp.slur and len(vp.notes) >= 3:
+            tok += ")"
+        if idx == 0 and vp.tie and len(vp.notes) >= 2:
+            tok += "~"
+        note_tokens.append(tok)
+
+    if vp.tuplet and len(note_tokens) >= 3:
+        ly_notes = f"\\tuplet 3/2 {{ {' '.join(note_tokens[:3])} }} {' '.join(note_tokens[3:])}".strip()
+    else:
+        ly_notes = " ".join(note_tokens)
+    if vp.repeat:
+        ly_notes = f"\\repeat volta 2 {{ {ly_notes} }}"
+    if vp.voices >= 2:
+        v2_notes = " ".join(f"{pn}{dur}" for pn, _, dur, _ in vp.notes)
+        ly_notes = f"<< {{ {ly_notes} }} \\\\ {{ {v2_notes} }} >>"
+
     partial = "\\partial 4 g'4 | " if vp.anacrusis else ""
+    lyric_blk = f'  \\addlyrics {{ {" ".join(f"{vp.lyric}{i}" for i in range(1, len(vp.notes) + 1))} }}\n' if vp.lyric else ""
+    chord_blk = f'  \\new ChordNames \\chordmode {{ c1 }}\n' if vp.chord_harm else ""
+    if vp.staves >= 2:
+        staff_blk = (
+            f'  \\new PianoStaff <<\n'
+            f'    \\new Staff {{ \\clef "{clef_base}" \\key {ly_key} \\time {vp.meter_count}/{vp.meter_unit} {partial}{ly_notes} \\bar "|." }}\n'
+            f'    \\new Staff {{ \\clef "bass" \\key {ly_key} \\time {vp.meter_count}/{vp.meter_unit} c2 g2 \\bar "|." }}\n'
+            f'  >>\n'
+        )
+    else:
+        staff_blk = (
+            f'  \\new Staff {{\n'
+            f'    \\clef "{clef_base}"\n'
+            f'    \\key {ly_key}\n'
+            f'    \\time {vp.meter_count}/{vp.meter_unit}\n'
+            f'    {partial}{ly_notes} \\bar "|."\n'
+            f'  }}\n'
+        )
+
     ly = (
         f'\\version "2.24.0"\n'
+        f'#(set-global-staff-size {staff_size})\n'
         f'\\header {{ tagline = ##f }}\n'
         f'\\score {{\n'
-        f'  \\new Staff {{\n'
-        f'    \\clef "{ly_clef}"\n'
-        f'    \\key {ly_key}\n'
-        f'    \\time {vp.meter_count}/{vp.meter_unit}\n'
-        f'    {partial}{ly_notes} \\bar "|."\n'
-        f'  }}\n'
+        f'  <<\n{chord_blk}{staff_blk}{lyric_blk}  >>\n'
         f'  \\layout {{ }}\n'
         f'}}\n'
     )
@@ -708,17 +770,67 @@ def emit_lilypond(item: Dict[str, Any], vp: VariationProfile, out_dir: Path) -> 
             _save_clean_png(png, png_p)
             files.append(png_p.name)
             rasterized = True
-    return {"files": files, "compiled_svg": compiled, "rasterized_from_svg": rasterized}
+    return {"files": files, "staff_size": staff_size, "compiled_svg": compiled, "rasterized_from_svg": rasterized}
 
 
 def emit_musicxml_musescore(item: Dict[str, Any], vp: VariationProfile, out_dir: Path) -> Dict[str, Any]:
-    fifths_map = {"0": 0, "1s": 1, "2s": 2, "3s": 3, "4s": 4, "5s": 5, "6s": 6, "7s": 7, "1f": -1, "2f": -2, "3f": -3, "4f": -4, "5f": -5, "6f": -6, "7f": -7}
+    fifths_map = {
+        "0": 0, "1s": 1, "2s": 2, "3s": 3, "4s": 4, "5s": 5, "6s": 6, "7s": 7,
+        "1f": -1, "2f": -2, "3f": -3, "4f": -4, "5f": -5, "6f": -6, "7f": -7,
+    }
+    type_map = {"1": "whole", "2": "half", "4": "quarter", "8": "eighth", "16": "16th"}
+    alter_map = {"s": (1, "sharp"), "f": (-1, "flat"), "x": (2, "double-sharp"), "ff": (-2, "flat-flat"), "n": (0, "natural")}
+    artic_xml_map = {"stacc": "<staccato/>", "ten": "<tenuto/>", "acc": "<accent/>", "marc": "<strong-accent/>"}
     fifths = fifths_map.get(vp.key_sig, 0)
     transpose_xml = f"<transpose><chromatic>{vp.transposition_semitones}</chromatic></transpose>" if vp.transposition_semitones else ""
-    notes_xml = "".join(
-        f"<note><pitch><step>{pn.upper()}</step><octave>{octv}</octave></pitch><duration>1</duration><type>quarter</type></note>"
-        for pn, octv, _, _ in vp.notes
-    )
+    staves_xml = f"<staves>{vp.staves}</staves>" if vp.staves >= 2 else ""
+
+    note_elems = []
+    for idx, (pn, octv, dur, acc) in enumerate(vp.notes):
+        ntype = type_map.get(dur, "quarter")
+        alter_xml = ""
+        acc_xml = ""
+        if acc in alter_map:
+            alt_v, acc_name = alter_map[acc]
+            if alt_v != 0:
+                alter_xml = f"<alter>{alt_v}</alter>"
+            acc_xml = f"<accidental>{acc_name}</accidental>"
+        notations = []
+        if idx == 0 and vp.artic in artic_xml_map:
+            notations.append(f"<articulations>{artic_xml_map[vp.artic]}</articulations>")
+        if idx == 0 and vp.ornament:
+            notations.append("<ornaments><trill-mark/></ornaments>")
+        if idx == 0 and vp.slur and len(vp.notes) >= 3:
+            notations.append('<slur type="start" number="1"/>')
+        if idx == 2 and vp.slur and len(vp.notes) >= 3:
+            notations.append('<slur type="stop" number="1"/>')
+        if idx == 0 and vp.tie and len(vp.notes) >= 2:
+            notations.append('<tied type="start"/>')
+        if idx == 1 and vp.tie and len(vp.notes) >= 2:
+            notations.append('<tied type="stop"/>')
+        not_xml = f"<notations>{''.join(notations)}</notations>" if notations else ""
+        lyr_xml = f'<lyric number="1"><text>{vp.lyric}{idx + 1}</text></lyric>' if vp.lyric else ""
+        note_elems.append(
+            f"<note><pitch><step>{pn.upper()}</step>{alter_xml}<octave>{octv}</octave></pitch>"
+            f"<duration>1</duration><voice>1</voice><type>{ntype}</type>{acc_xml}{not_xml}{lyr_xml}</note>"
+        )
+
+    if vp.voices >= 2:
+        note_elems.append(f"<backup><duration>{len(vp.notes)}</duration></backup>")
+        for pn, octv, dur, _ in vp.notes:
+            ntype = type_map.get(dur, "quarter")
+            o2 = max(2, int(octv) - 1)
+            note_elems.append(
+                f"<note><pitch><step>{pn.upper()}</step><octave>{o2}</octave></pitch>"
+                f"<duration>1</duration><voice>2</voice><type>{ntype}</type></note>"
+            )
+
+    dir_xml = f"<direction><direction-type><dynamics><{vp.dynam}/></dynamics></direction-type></direction>" if vp.dynam else ""
+    if vp.hairpin:
+        dir_xml += '<direction><direction-type><wedge type="crescendo"/></direction-type></direction>'
+    harm_xml = '<harmony><root><root-step>C</root-step></root><kind>major-seventh</kind></harmony>' if vp.chord_harm else ""
+    rep_l = '<barline location="left"><repeat direction="forward"/></barline>' if vp.repeat else ""
+    rep_r = '<barline location="right"><repeat direction="backward"/></barline>' if vp.repeat else ""
     m0 = '<measure number="0" implicit="yes"><note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note></measure>' if vp.anacrusis else ""
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <score-partwise version="4.0">
@@ -726,37 +838,109 @@ def emit_musicxml_musescore(item: Dict[str, Any], vp: VariationProfile, out_dir:
   <part id="P1">
     {m0}
     <measure number="1">
+      {rep_l}
       <attributes>
         <divisions>1</divisions>
         <key><fifths>{fifths}</fifths></key>
         <time><beats>{vp.meter_count}</beats><beat-type>{vp.meter_unit}</beat-type></time>
+        {staves_xml}
         <clef><sign>{vp.clef_shape if vp.clef_shape in ('G','F','C') else 'G'}</sign><line>{vp.clef_line}</line></clef>
         {transpose_xml}
       </attributes>
-      {notes_xml}
+      {harm_xml}{dir_xml}{"".join(note_elems)}
+      {rep_r}
     </measure>
   </part>
 </score-partwise>
 """
-    p = out_dir / f"{item['id']}_v{vp.variation_index}.musicxml"
+    stem = f"{item['id']}_v{vp.variation_index}"
+    p = out_dir / f"{stem}.musicxml"
     p.write_text(xml, encoding="utf-8")
-    return {"files": [p.name], "transposition_semitones": vp.transposition_semitones}
+    files = [p.name]
+    compiled = False
+    mscore_bin = shutil.which("mscore4") or shutil.which("mscore3") or shutil.which("mscore")
+    if mscore_bin:
+        svg_out = out_dir / f"{stem}_ms.svg"
+        res = subprocess.run([mscore_bin, "-o", str(svg_out), str(p)], capture_output=True)
+        cand = sorted(out_dir.glob(f"{stem}_ms*.svg"))
+        if res.returncode == 0 and cand:
+            files.append(cand[0].name)
+            png = _rasterize_svg_to_pil(cand[0].read_text(encoding="utf-8"), width=512, height=256)
+            png_p = out_dir / f"{stem}_ms.png"
+            _save_clean_png(png, png_p)
+            files.append(png_p.name)
+            compiled = True
+    return {"files": files, "transposition_semitones": vp.transposition_semitones, "compiled_svg": compiled}
 
 
 def emit_abc(item: Dict[str, Any], vp: VariationProfile, out_dir: Path) -> Dict[str, Any]:
-    abc_key = {"0": "C", "5s": "B", "6s": "F#", "7s": "C#", "5f": "Db", "6f": "Gb", "7f": "Cb"}.get(vp.key_sig, "G")
-    body = " ".join(pn.upper() for pn, _, _, _ in vp.notes)
+    abc_key_map = {
+        "0": "C", "1s": "G", "2s": "D", "3s": "A", "4s": "E", "5s": "B", "6s": "F#", "7s": "C#",
+        "1f": "F", "2f": "Bb", "3f": "Eb", "4f": "Ab", "5f": "Db", "6f": "Gb", "7f": "Cb",
+    }
+    abc_acc_map = {"": "", "s": "^", "f": "_", "x": "^^", "ff": "__", "n": "="}
+    abc_artic_map = {"stacc": ".", "ten": "!tenuto!", "acc": "!accent!", "marc": "!marcato!"}
+    abc_key = abc_key_map.get(vp.key_sig, "C")
+    abc_clef = {"G": "treble", "F": "bass", "C": "alto", "perc": "perc"}.get(vp.clef_shape, "treble")
+
+    toks = []
+    for idx, (pn, _, _, acc) in enumerate(vp.notes):
+        t = f"{abc_acc_map.get(acc, '')}{pn.upper()}"
+        if idx == 0 and vp.chord_harm:
+            t = f'"{vp.chord_harm}"{t}'
+        if idx == 0 and vp.artic in abc_artic_map:
+            t = f"{abc_artic_map[vp.artic]}{t}"
+        if idx == 0 and vp.dynam:
+            t = f"!{vp.dynam}!{t}"
+        if idx == 0 and vp.ornament:
+            t = f"T{t}"
+        if idx == 0 and vp.tie and len(vp.notes) >= 2:
+            t = f"{t}-"
+        toks.append(t)
+    if vp.tuplet and len(toks) >= 3:
+        body = f"(3{''.join(toks[:3])} {' '.join(toks[3:])}".strip()
+    elif vp.slur and len(toks) >= 3:
+        body = f"({' '.join(toks[:3])}) {' '.join(toks[3:])}".strip()
+    else:
+        body = " ".join(toks)
+    left_bar = "|: " if vp.repeat else ""
+    right_bar = " :|" if vp.repeat else " |]"
+    lyric_line = f"w: {' '.join(f'{vp.lyric}{i}' for i in range(1, len(vp.notes) + 1))}\n" if vp.lyric else ""
+    v1_hdr = "V:1\n" if vp.voices >= 2 else ""
+    v2_line = f"V:2\n{' '.join(pn.lower() for pn, _, _, _ in vp.notes)} |]\n" if vp.voices >= 2 else ""
+
     abc = (
         f"X:1\n"
-        f"M:{vp.meter_count}/{vp.meter_unit}\nL:1/{vp.meter_unit}\nK:{abc_key}\n"
-        f"{'G | ' if vp.anacrusis else ''}{body} |]\n"
+        f"M:{vp.meter_count}/{vp.meter_unit}\n"
+        f"L:1/{vp.meter_unit}\n"
+        f"Q:1/4={vp.tempo_bpm}\n"
+        f"K:{abc_key} clef={abc_clef}\n"
+        f"{v1_hdr}"
+        f"{left_bar}{'G | ' if vp.anacrusis else ''}{body}{right_bar}\n"
+        f"{lyric_line}{v2_line}"
     )
-    p = out_dir / f"{item['id']}_v{vp.variation_index}.abc"
+    stem = f"{item['id']}_v{vp.variation_index}"
+    p = out_dir / f"{stem}.abc"
     p.write_text(abc, encoding="utf-8")
-    return {"files": [p.name]}
+    files = [p.name]
+    compiled = False
+    abc_bin = shutil.which("abc2svg") or shutil.which("abcm2ps")
+    if abc_bin:
+        svg_p = out_dir / f"{stem}_abc.svg"
+        res = subprocess.run([abc_bin, str(p)], capture_output=True, text=True)
+        if res.returncode == 0 and "<svg" in res.stdout:
+            svg_p.write_text(res.stdout, encoding="utf-8")
+            files.append(svg_p.name)
+            png = _rasterize_svg_to_pil(res.stdout, width=512, height=256)
+            png_p = out_dir / f"{stem}_abc.png"
+            _save_clean_png(png, png_p)
+            files.append(png_p.name)
+            compiled = True
+    return {"files": files, "compiled_svg": compiled}
 
 
 def emit_vexflow(item: Dict[str, Any], vp: VariationProfile, out_dir: Path) -> Dict[str, Any]:
+    cls_for_dur = {"1": "nh_whole", "2": "nh_half", "4": "nh_solid", "8": "nh_solid", "16": "nh_solid"}
     spec = {
         "id": item["id"],
         "variation": vp.variation_index,
@@ -765,7 +949,30 @@ def emit_vexflow(item: Dict[str, Any], vp: VariationProfile, out_dir: Path) -> D
         "key_sig": vp.key_sig,
         "meter": f"{vp.meter_count}/{vp.meter_unit}",
         "stave_width": vp.page_width // 2,
-        "notes": [{"key": f"{pn}/{octv}", "duration": dur, "acc": acc, "data_urtext_cls": "nh_solid"} for pn, octv, dur, acc in vp.notes],
+        "staves": vp.staves,
+        "voices": vp.voices,
+        "anacrusis": vp.anacrusis,
+        "artic": vp.artic,
+        "dynam": vp.dynam,
+        "ornament": vp.ornament,
+        "hairpin": vp.hairpin,
+        "slur": vp.slur,
+        "tie": vp.tie,
+        "tuplet": vp.tuplet,
+        "repeat": vp.repeat,
+        "lyric": vp.lyric,
+        "chord_harm": vp.chord_harm,
+        "notes": [
+            {
+                "key": f"{pn}/{octv}",
+                "duration": dur,
+                "acc": acc,
+                "tab_string": (idx % 6) + 1 if vp.is_tab else None,
+                "tab_fret": (idx * 2 + vp.variation_index) % 12 if vp.is_tab else None,
+                "data_urtext_cls": "tab_fret" if vp.is_tab else cls_for_dur.get(dur, "nh_solid"),
+            }
+            for idx, (pn, octv, dur, acc) in enumerate(vp.notes)
+        ],
     }
     p = out_dir / f"{item['id']}_v{vp.variation_index}.vexflow.json"
     p.write_text(json.dumps(spec, indent=2), encoding="utf-8")
@@ -773,17 +980,34 @@ def emit_vexflow(item: Dict[str, Any], vp: VariationProfile, out_dir: Path) -> D
 
 
 def emit_smufl_atlas(item: Dict[str, Any], vp: VariationProfile, out_dir: Path) -> Dict[str, Any]:
+    point_size = (24, 32, 40)[vp.variation_index % 3]
+    rot_jitter = (-2.0, 0.0, 2.0)[vp.variation_index % 3]
+    stroke_weight = (0.9, 1.0, 1.15)[vp.variation_index % 3]
     spec = {
         "id": item["id"],
         "name": item["name"],
         "smufl_ref": item.get("smufl", ""),
         "font": vp.smufl_font,
         "scale": vp.verovio_scale,
+        "point_size": point_size,
+        "rotation_jitter_deg": rot_jitter,
+        "stroke_weight": stroke_weight,
         "license": LICENSE_TAG,
     }
-    p = out_dir / f"{item['id']}_v{vp.variation_index}.smufl.json"
+    stem = f"{item['id']}_v{vp.variation_index}"
+    p = out_dir / f"{stem}.smufl.json"
     p.write_text(json.dumps(spec, indent=2), encoding="utf-8")
-    return {"files": [p.name]}
+
+    # Emit real rasterized SMuFL glyph crop PNG via Verovio (zero placeholder fallback, zero metadata)
+    mei_png = out_dir / f"{stem}.png"
+    if not mei_png.exists():
+        emit_verovio_mei(item, vp, out_dir)
+    base_im = Image.open(mei_png).convert("L")
+    crop_w, crop_h = min(192, base_im.width), min(128, base_im.height)
+    crop = base_im.crop((0, 0, crop_w, crop_h)).rotate(rot_jitter, fillcolor=255).resize((96, 96))
+    glyph_p = out_dir / f"{stem}_glyph.png"
+    _save_clean_png(crop, glyph_p)
+    return {"files": [p.name, glyph_p.name], "point_size": point_size, "rotation_jitter_deg": rot_jitter}
 
 
 def emit_degradation(item: Dict[str, Any], vp: VariationProfile, out_dir: Path, rng: random.Random) -> Dict[str, Any]:
@@ -846,7 +1070,7 @@ def emit_degradation(item: Dict[str, Any], vp: VariationProfile, out_dir: Path, 
 
 
 def emit_collision_15(item: Dict[str, Any], vp: VariationProfile, out_dir: Path, rng: random.Random) -> Dict[str, Any]:
-    """Bespoke renderer for ALL 15 touching-ink collision geometries (QA-001..QA-015)."""
+    """Bespoke renderer for ALL 15 touching-ink collision geometries (QA-001..QA-015) with parametric variation."""
     w, h = 256, 160
     clean = Image.new("L", (w, h), 255)
     col = Image.new("L", (w, h), 255)
@@ -859,6 +1083,7 @@ def emit_collision_15(item: Dict[str, Any], vp: VariationProfile, out_dir: Path,
 
     iid = item["id"]
     ov = vp.overlap_px
+    v_shift = (vp.variation_index % 3) * 2
     bboxes: List[Dict[str, Any]] = []
 
     if iid == "QA-001":  # Stem fused to accidental
@@ -874,19 +1099,19 @@ def emit_collision_15(item: Dict[str, Any], vp: VariationProfile, out_dir: Path,
             d.line([(103, top_y + 24), (103, top_y - 12)], fill=10, width=2)
             d.ellipse([(156, top_y + 18), (172, top_y + 30)], fill=10)
             d.line([(171, top_y + 24), (171, top_y - 12)], fill=10, width=2)
-            arc_y = top_y - 8 if cross else top_y - 26
+            arc_y = (top_y - 8 + v_shift) if cross else top_y - 26
             d.arc([(86, arc_y), (174, arc_y + 36)], start=180, end=360, fill=10, width=2)
-        bboxes = [{"type": "slur", "bbox": [86, top_y - 8, 88, 18]}, {"type": "barline", "bbox": [127, top_y, 3, 48]}]
+        bboxes = [{"type": "slur", "bbox": [86, top_y - 8 + v_shift, 88, 18]}, {"type": "barline", "bbox": [127, top_y, 3, 48]}]
     elif iid == "QA-003":  # Beam cutting diagonally through ledger lines/accidentals
         for d, cut in ((dc, False), (dk, True)):
             d.line([(92, top_y - 12), (118, top_y - 12)], fill=20, width=2)
             d.line([(148, top_y - 12), (174, top_y - 12)], fill=20, width=2)
             d.ellipse([(98, top_y - 18), (112, top_y - 6)], fill=10)
             d.ellipse([(154, top_y - 6), (168, top_y + 6)], fill=10)
-            y_b1 = top_y - 12 if cut else top_y + 30
-            y_b2 = top_y + 2 if cut else top_y + 38
+            y_b1 = (top_y - 12 + v_shift) if cut else top_y + 30
+            y_b2 = (top_y + 2 + v_shift) if cut else top_y + 38
             d.line([(99, y_b1), (155, y_b2)], fill=10, width=5)
-        bboxes = [{"type": "beam", "bbox": [99, top_y - 12, 56, 18]}, {"type": "ledger", "bbox": [92, top_y - 12, 26, 2]}]
+        bboxes = [{"type": "beam", "bbox": [99, top_y - 12 + v_shift, 56, 18]}, {"type": "ledger", "bbox": [92, top_y - 12, 26, 2]}]
     elif iid == "QA-004":  # Lyric descenders colliding with low ledger lines
         for d, ly_y in ((dc, top_y + 82), (dk, top_y + 56 - ov)):
             d.line([(106, top_y + 60), (138, top_y + 60)], fill=15, width=2)
@@ -894,13 +1119,13 @@ def emit_collision_15(item: Dict[str, Any], vp: VariationProfile, out_dir: Path,
             d.text((92, ly_y), "gypsy joy", fill=10)
         bboxes = [{"type": "lyric", "bbox": [92, top_y + 56 - ov, 64, 14]}, {"type": "ledger", "bbox": [106, top_y + 60, 32, 2]}]
     elif iid == "QA-005":  # Dynamic colliding with hairpin
-        for d, dx in ((dc, 22), (dk, 0)):
+        for d, dx in ((dc, 22), (dk, v_shift)):
             d.text((70, top_y + 60), "sfz", fill=10)
             d.line([(96 - dx, top_y + 66), (170, top_y + 58)], fill=10, width=2)
             d.line([(96 - dx, top_y + 66), (170, top_y + 74)], fill=10, width=2)
-        bboxes = [{"type": "dynamic", "bbox": [70, top_y + 60, 24, 14]}, {"type": "hairpin", "bbox": [96, top_y + 58, 74, 16]}]
+        bboxes = [{"type": "dynamic", "bbox": [70, top_y + 60, 24, 14]}, {"type": "hairpin", "bbox": [96 - v_shift, top_y + 58, 74, 16]}]
     elif iid == "QA-006":  # Key sig colliding with time sig
-        for d, gap in ((dc, 24), (dk, 2)):
+        for d, gap in ((dc, 24), (dk, 2 - (v_shift // 2))):
             for k in range(5):
                 d.text((42 + k * 9, top_y + (k % 3) * 8), "#", fill=10)
             d.text((42 + 45 + gap, top_y + 4), "4", fill=10)
@@ -917,9 +1142,10 @@ def emit_collision_15(item: Dict[str, Any], vp: VariationProfile, out_dir: Path,
             d.ellipse([(116, top_y + 18), (132, top_y + 30)], fill=10)
             d.line([(131, top_y + 24), (131, top_y - 16)], fill=10, width=2)
             if ghost:
-                d.ellipse([(122, top_y + 19), (138, top_y + 31)], fill=165)
-                d.line([(137, top_y + 25), (137, top_y - 15)], fill=165, width=2)
-        bboxes = [{"type": "notehead_primary", "bbox": [116, top_y + 18, 16, 12]}, {"type": "ghost_echo", "bbox": [122, top_y + 19, 16, 12]}]
+                gx = 6 + v_shift
+                d.ellipse([(116 + gx, top_y + 19), (132 + gx, top_y + 31)], fill=165)
+                d.line([(131 + gx, top_y + 25), (131 + gx, top_y - 15)], fill=165, width=2)
+        bboxes = [{"type": "notehead_primary", "bbox": [116, top_y + 18, 16, 12]}, {"type": "ghost_echo", "bbox": [122 + v_shift, top_y + 19, 16, 12]}]
     elif iid == "QA-009":  # Broken 2px gap in 8th beam
         for d, gap in ((dc, False), (dk, True)):
             d.ellipse([(88, top_y + 18), (104, top_y + 30)], fill=10)
@@ -939,7 +1165,7 @@ def emit_collision_15(item: Dict[str, Any], vp: VariationProfile, out_dir: Path,
     elif iid == "QA-011":  # Augmentation dot vs paper dust speckle
         for d, dust in ((dc, False), (dk, True)):
             d.ellipse([(116, top_y + 18), (132, top_y + 30)], fill=10)
-            d.ellipse([(136, top_y + 21), (141, top_y + 26)], fill=10)  # real dot
+            d.ellipse([(136, top_y + 21), (141, top_y + 26)], fill=10)
             if dust:
                 for _ in range(8 + vp.variation_index * 4):
                     sx, sy = rng.randint(24, w - 24), rng.randint(24, h - 24)
@@ -948,30 +1174,31 @@ def emit_collision_15(item: Dict[str, Any], vp: VariationProfile, out_dir: Path,
     elif iid == "QA-012":  # Grace-note vs cue-note vs main-note scale collision
         for d, compact in ((dc, False), (dk, True)):
             r_g = 4 if compact else 3
-            d.ellipse([(92, top_y + 20), (92 + 2 * r_g, top_y + 20 + 2 * r_g)], fill=10)
-            d.line([(92 + 2 * r_g, top_y + 22), (92 + 2 * r_g, top_y + 4)], fill=10, width=1)
+            gx = 92 + (v_shift if compact else 0)
+            d.ellipse([(gx, top_y + 20), (gx + 2 * r_g, top_y + 20 + 2 * r_g)], fill=10)
+            d.line([(gx + 2 * r_g, top_y + 22), (gx + 2 * r_g, top_y + 4)], fill=10, width=1)
             d.ellipse([(114 if compact else 124, top_y + 18), (130 if compact else 140, top_y + 30)], fill=10)
-        bboxes = [{"type": "grace_note", "bbox": [92, top_y + 20, 8, 8]}, {"type": "main_note", "bbox": [114, top_y + 18, 16, 12]}]
+        bboxes = [{"type": "grace_note", "bbox": [92 + v_shift, top_y + 20, 8, 8]}, {"type": "main_note", "bbox": [114, top_y + 18, 16, 12]}]
     elif iid == "QA-013":  # Tight polyphony accidental association ambiguity
         for d, tight in ((dc, False), (dk, True)):
             d.ellipse([(116, top_y + 12), (132, top_y + 24)], fill=10)
-            d.ellipse([(122 if tight else 144, top_y + 24), (138 if tight else 160, top_y + 36)], fill=10)
+            d.ellipse([(122 - (v_shift if tight else 0) if tight else 144, top_y + 24), (138 - (v_shift if tight else 0) if tight else 160, top_y + 36)], fill=10)
             d.text((104, top_y + 16), "#", fill=10)
-        bboxes = [{"type": "accidental", "bbox": [104, top_y + 16, 10, 14]}, {"type": "voice1", "bbox": [116, top_y + 12, 16, 12]}, {"type": "voice2", "bbox": [122, top_y + 24, 16, 12]}]
+        bboxes = [{"type": "accidental", "bbox": [104, top_y + 16, 10, 14]}, {"type": "voice1", "bbox": [116, top_y + 12, 16, 12]}, {"type": "voice2", "bbox": [122 - v_shift, top_y + 24, 16, 12]}]
     elif iid == "QA-014":  # Barline vs thick stem disambiguation
-        for d, thick in ((dc, 2), (dk, 4)):
-            d.line([(100, top_y), (100, top_y + 48)], fill=10, width=3)  # barline
+        for d, thick in ((dc, 2), (dk, 4 + (v_shift // 2))):
+            d.line([(100, top_y), (100, top_y + 48)], fill=10, width=3)
             d.ellipse([(136, top_y + 18), (152, top_y + 30)], fill=10)
             d.line([(151, top_y + 24), (151, top_y - 12)], fill=10, width=thick)
-        bboxes = [{"type": "barline", "bbox": [99, top_y, 3, 48]}, {"type": "thick_stem", "bbox": [149, top_y - 12, 4, 36]}]
+        bboxes = [{"type": "barline", "bbox": [99, top_y, 3, 48]}, {"type": "thick_stem", "bbox": [149, top_y - 12, 4 + (v_shift // 2), 36]}]
     else:  # QA-015 Tuplet bracket/digit colliding with beam/ledger
         for d, collide in ((dc, False), (dk, True)):
             d.line([(86, top_y - 14), (170, top_y - 14)], fill=10, width=4)
-            ty = top_y - 18 if collide else top_y - 32
+            ty = (top_y - 18 + v_shift) if collide else top_y - 32
             d.text((124, ty), "3", fill=10)
             d.line([(86, ty + 6), (118, ty + 6)], fill=10, width=1)
             d.line([(136, ty + 6), (170, ty + 6)], fill=10, width=1)
-        bboxes = [{"type": "tuplet_digit", "bbox": [124, top_y - 18, 10, 12]}, {"type": "beam", "bbox": [86, top_y - 14, 84, 4]}]
+        bboxes = [{"type": "tuplet_digit", "bbox": [124, top_y - 18 + v_shift, 10, 12]}, {"type": "beam", "bbox": [86, top_y - 14, 84, 4]}]
 
     clean_p = out_dir / f"{iid}_v{vp.variation_index}_clean.png"
     col_p = out_dir / f"{iid}_v{vp.variation_index}_collision.png"
@@ -986,18 +1213,19 @@ def emit_world_chart(item: Dict[str, Any], vp: VariationProfile, out_dir: Path) 
     name = item["name"]
     vertical = any(k in name.lower() for k in ("gongche", "guqin", "koto", "shakuhachi", "jeongganbo", "shamisen"))
     rot = vp.variation_index % 3
+    fs = (19, 22, 25)[rot]
     if vertical:
         cols = [
-            ('<text x="410" y="72" font-family="serif" font-size="20">一 二 三 四 五</text><text x="340" y="72" font-family="serif" font-size="20">上 尺 工 凡 六</text>'),
-            ('<text x="410" y="72" font-family="serif" font-size="20">合 四 一 上 尺</text><text x="340" y="72" font-family="serif" font-size="20">工 凡 六 五 乙</text>'),
-            ('<text x="410" y="72" font-family="serif" font-size="20">斗 為 巾 一 二</text><text x="340" y="72" font-family="serif" font-size="20">三 四 五 六 七</text>'),
+            f'<text x="410" y="72" font-family="serif" font-size="{fs}">一 二 三 四 五</text><text x="330" y="72" font-family="serif" font-size="{fs}">上 尺 工 凡 六</text>',
+            f'<text x="410" y="72" font-family="serif" font-size="{fs}">合 四 一 上 尺</text><text x="330" y="72" font-family="serif" font-size="{fs}">工 凡 六 五 乙</text>',
+            f'<text x="410" y="72" font-family="serif" font-size="{fs}">斗 為 巾 一 二</text><text x="330" y="72" font-family="serif" font-size="{fs}">三 四 五 六 七</text>',
         ][rot]
         body = cols
     else:
         pats = [
-            '<text x="28" y="96" font-family="monospace" font-size="22">| 1  2  3  5 | 6  5  3  2 | 1 - - - |</text><text x="28" y="144" font-family="monospace" font-size="16">[X . 2 . 0 . 3 .]</text>',
-            '<text x="28" y="96" font-family="monospace" font-size="22">| 5  6  1  2 | 3  2  1  6 | 5 - - - |</text><text x="28" y="144" font-family="monospace" font-size="16">[X . . 2 . . 0 .]</text>',
-            '<text x="28" y="96" font-family="monospace" font-size="22">| 3  5  6  5 | 3  2  1  2 | 3 - - - |</text><text x="28" y="144" font-family="monospace" font-size="16">[X . 2 . 3 . 0 .]</text>',
+            f'<text x="28" y="96" font-family="monospace" font-size="{fs}">| 1  2  3  5 | 6  5  3  2 | 1 - - - |</text><text x="28" y="148" font-family="monospace" font-size="16">[X . 2 . 0 . 3 .]</text>',
+            f'<text x="28" y="96" font-family="monospace" font-size="{fs}">| 5  6  1  2 | 3  2  1  6 | 5 - - - |</text><text x="28" y="148" font-family="monospace" font-size="16">[X . . 2 . . 0 .]</text>',
+            f'<text x="28" y="96" font-family="monospace" font-size="{fs}">| 3  5  6  5 | 3  2  1  2 | 3 - - - |</text><text x="28" y="148" font-family="monospace" font-size="16">[X . 2 . 3 . 0 .]</text>',
         ][rot]
         body = pats
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="512" height="220" viewBox="0 0 512 220"><rect width="512" height="220" fill="#ffffff"/><rect x="16" y="24" width="480" height="172" fill="none" stroke="#222" stroke-width="1.5"/>{body}</svg>'
@@ -1006,7 +1234,7 @@ def emit_world_chart(item: Dict[str, Any], vp: VariationProfile, out_dir: Path) 
     png = _rasterize_svg_to_pil(svg, width=512, height=220)
     png_p = out_dir / f"{iid}_v{vp.variation_index}.png"
     _save_clean_png(png, png_p)
-    return {"files": [svg_p.name, png_p.name], "layout": "vertical" if vertical else "horizontal"}
+    return {"files": [svg_p.name, png_p.name], "layout": "vertical" if vertical else "horizontal", "font_size": fs}
 
 
 def emit_pdf_engineering(item: Dict[str, Any], vp: VariationProfile, out_dir: Path) -> Dict[str, Any]:
@@ -1014,7 +1242,12 @@ def emit_pdf_engineering(item: Dict[str, Any], vp: VariationProfile, out_dir: Pa
     name_l = item["name"].lower()
     pdf_p = out_dir / f"{iid}_v{vp.variation_index}.pdf"
     if "corrupt" in name_l or "truncated" in name_l:
-        pdf_p.write_bytes(b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\n% TRUNCATED_FIXTURE\n")
+        corrupt_modes = [
+            b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\n% TRUNCATED_XREF\n",
+            b"%PDF-1.4\n% BROKEN_OBJECT_STREAM\n0 0 obj\n<< >>",
+            b"%PDF-2.0\n1 0 obj\n<< /Pages 2 0 R >>\nendobj\n",
+        ]
+        pdf_p.write_bytes(corrupt_modes[vp.variation_index % len(corrupt_modes)])
         return {"files": [pdf_p.name], "expected_error": "corrupt_or_truncated_pdf"}
     if rl_canvas is not None:
         buf = io.BytesIO()
@@ -1024,13 +1257,17 @@ def emit_pdf_engineering(item: Dict[str, Any], vp: VariationProfile, out_dir: Pa
         c.setAuthor("")
         c.setSubject("")
         c.setCreator("")
-        n_pages = 2 + (vp.variation_index % 2) if any(k in name_l for k in ("multi-page", "cross-page", "front-matter", "movement")) else 1
+        n_pages = (2 + (vp.variation_index % 3)) if any(k in name_l for k in ("multi-page", "cross-page", "front-matter", "movement")) else (1 + (vp.variation_index % 2))
+        n_systems = 2 + (vp.variation_index % 3)
+        margin_x = 48 + (vp.variation_index % 3) * 12
         for pg in range(1, n_pages + 1):
             # Anti-cheat: draw clean musical staves only (zero item ID or fixture label in page pixels)
             if not ("blank" in name_l and pg == 1):
-                for s in range(5):
-                    y = psize[1] - 120 - s * 8
-                    c.line(54, y, psize[0] - 54, y)
+                for sys_i in range(n_systems):
+                    base_y = psize[1] - 110 - sys_i * 92
+                    for s in range(5):
+                        y = base_y - s * 8
+                        c.line(margin_x, y, psize[0] - margin_x, y)
             c.showPage()
         c.save()
         raw = buf.getvalue()
@@ -1038,20 +1275,21 @@ def emit_pdf_engineering(item: Dict[str, Any], vp: VariationProfile, out_dir: Pa
             reader = PdfReader(io.BytesIO(raw))
             writer = PdfWriter()
             rot = (90, 180, 270)[vp.variation_index % 3]
+            crop_inset = 24 + (vp.variation_index % 3) * 12
             for page in reader.pages:
                 if "rotate" in name_l:
                     page.rotate(rot)
                 if "cropbox" in name_l:
-                    page.cropbox.lower_left = (36, 36)
-                    page.cropbox.upper_right = (psize[0] - 36, psize[1] - 36)
+                    page.cropbox.lower_left = (crop_inset, crop_inset)
+                    page.cropbox.upper_right = (psize[0] - crop_inset, psize[1] - crop_inset)
                 writer.add_page(page)
             if "password" in name_l:
-                writer.encrypt("urtext-test")
+                writer.encrypt(f"urtext-test-{vp.variation_index}")
             with pdf_p.open("wb") as f:
                 writer.write(f)
         else:
             pdf_p.write_bytes(raw)
-        return {"files": [pdf_p.name], "pages": n_pages, "orientation": "landscape" if psize[0] > psize[1] else "portrait"}
+        return {"files": [pdf_p.name], "pages": n_pages, "systems_per_page": n_systems, "orientation": "landscape" if psize[0] > psize[1] else "portrait"}
     p = out_dir / f"{iid}_v{vp.variation_index}_pdf_spec.json"
     p.write_text(json.dumps({"id": iid, "variation": vp.variation_index}, indent=2), encoding="utf-8")
     return {"files": [p.name]}
@@ -1061,6 +1299,9 @@ def emit_playback_fixture(item: Dict[str, Any], vp: VariationProfile, out_dir: P
     iid = item["id"]
     name_l = item["name"].lower()
     swing_ratios = (0.58, 0.6667, 0.75)
+    tempo = (72, 104, 138)[vp.variation_index % 3]
+    cc64_profiles = ([127, 64, 0], [127, 96, 32, 0], [127, 0])
+    cc11_profiles = ([48, 84, 120], [36, 72, 108, 127], [60, 95, 115])
     fixture = {
         "id": iid,
         "variation": vp.variation_index,
@@ -1068,24 +1309,28 @@ def emit_playback_fixture(item: Dict[str, Any], vp: VariationProfile, out_dir: P
         "license": LICENSE_TAG,
         "input_ast": {
             "meter": [int(vp.meter_count), int(vp.meter_unit)],
-            "tempo_bpm": vp.tempo_bpm,
+            "tempo_bpm": tempo,
             "transposition_semitones": vp.transposition_semitones,
             "anacrusis_measure": 0 if vp.anacrusis else None,
             "measures": [{"n": 1, "events": [{"pitch": f"{pn.upper()}{octv}", "dur": int(dur)} for pn, octv, dur, _ in vp.notes]}],
         },
         "expected_realization": {
             "swing_ratio": swing_ratios[vp.variation_index % 3] if "swing" in name_l else 0.5,
-            "ornament_era": ("Baroque", "Romantic")[vp.variation_index % 2],
-            "cc64_sustain": [127, 64, 0] if ("sustain" in name_l or "cc64" in name_l or "pedal" in name_l) else [],
-            "cc11_expression": [50, 88, 120] if ("hairpin" in name_l or "cc11" in name_l) else [],
-            "repeat_cycle_guard_max_passes": 8 if ("repeat" in name_l or "loop" in name_l) else None,
+            "ornament_era": ("Baroque", "Classical", "Romantic")[vp.variation_index % 3],
+            "cc64_sustain": cc64_profiles[vp.variation_index % 3] if ("sustain" in name_l or "cc64" in name_l or "pedal" in name_l) else [],
+            "cc66_sostenuto": [127, 0] if "sostenuto" in name_l else [],
+            "cc67_una_corda": [127, 0] if "una corda" in name_l else [],
+            "cc11_expression": cc11_profiles[vp.variation_index % 3] if ("hairpin" in name_l or "cc11" in name_l) else [],
+            "articulation_gate_pct": (50, 85, 100)[vp.variation_index % 3],
+            "repeat_cycle_guard_max_passes": (4, 8, 12)[vp.variation_index % 3] if ("repeat" in name_l or "loop" in name_l) else None,
             "microtonal_cents_offset": (25.0, 50.0, 75.0)[vp.variation_index % 3] if "microtonal" in name_l else 0.0,
+            "expected_measure_ms": round(int(vp.meter_count) * (60000.0 / tempo), 2),
             "jitter_budget_ms": 2.0,
         },
     }
     p = out_dir / f"{iid}_v{vp.variation_index}_playback.json"
     p.write_text(json.dumps(fixture, indent=2), encoding="utf-8")
-    return {"files": [p.name], "tempo_bpm": vp.tempo_bpm}
+    return {"files": [p.name], "tempo_bpm": tempo}
 
 
 def emit_ml_eval_fixture(item: Dict[str, Any], vp: VariationProfile, out_dir: Path) -> Dict[str, Any]:
@@ -1097,13 +1342,16 @@ def emit_ml_eval_fixture(item: Dict[str, Any], vp: VariationProfile, out_dir: Pa
         "license": LICENSE_TAG,
         "target_smufl_font": vp.smufl_font,
         "quant_tier": ("FP32", "INT8", "INT4")[vp.variation_index % 3],
+        "calibration_bins": (10, 15, 20)[vp.variation_index % 3],
+        "split_seed": 1000 + vp.variation_index * 97,
+        "domain_shift_slice": ("clean_engraved", "mobile_camera", "vintage_plate")[vp.variation_index % 3],
         "metrics_schema": ["SER", "CER", "Pitch-ER", "Rhythm-ER", "TEDn", "MV2H", "OMR-NED", "ECE", "Brier"],
         "split_isolation_key": "work_edition_sha256",
         "quantization_budget": {"int8_max_ser_delta": 0.005, "int4_max_ser_delta": 0.020},
     }
     p = out_dir / f"{iid}_v{vp.variation_index}_eval.json"
     p.write_text(json.dumps(fixture, indent=2), encoding="utf-8")
-    return {"files": [p.name], "quant_tier": fixture["quant_tier"]}
+    return {"files": [p.name], "quant_tier": fixture["quant_tier"], "calibration_bins": fixture["calibration_bins"]}
 
 
 def emit_interop_ops_fixture(item: Dict[str, Any], vp: VariationProfile, out_dir: Path) -> Dict[str, Any]:
@@ -1111,25 +1359,33 @@ def emit_interop_ops_fixture(item: Dict[str, Any], vp: VariationProfile, out_dir
     name_l = item["name"].lower()
     if ".mxl" in name_l:
         mxl_p = out_dir / f"{iid}_v{vp.variation_index}.mxl"
+        p_step = vp.notes[0][0].upper() if vp.notes else "C"
+        p_oct = vp.notes[0][1] if vp.notes else "4"
         with zipfile.ZipFile(mxl_p, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             zf.writestr("META-INF/container.xml", '<?xml version="1.0" encoding="UTF-8"?><container><rootfiles><rootfile full-path="score.musicxml"/></rootfiles></container>')
-            zf.writestr("score.musicxml", '<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1"><measure number="1"><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note></measure></part></score-partwise>')
+            zf.writestr(
+                "score.musicxml",
+                f'<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name/></score-part></part-list><part id="P1"><measure number="1"><attributes><time><beats>{vp.meter_count}</beats><beat-type>{vp.meter_unit}</beat-type></time></attributes><note><pitch><step>{p_step}</step><octave>{p_oct}</octave></pitch><duration>4</duration><type>whole</type></note></measure></part></score-partwise>',
+            )
         return {"files": [mxl_p.name], "format": "mxl-zip"}
     if "guido" in name_l or ".gmn" in name_l:
         gmn_p = out_dir / f"{iid}_v{vp.variation_index}.gmn"
-        gmn_p.write_text(f'[ \\meter<"{vp.meter_count}/{vp.meter_unit}"> c/4 d e f ]', encoding="utf-8")
+        notes_gmn = " ".join(f"{pn}/{dur}" for pn, _, dur, _ in vp.notes)
+        gmn_p.write_text(f'[ \\meter<"{vp.meter_count}/{vp.meter_unit}"> {notes_gmn} ]', encoding="utf-8")
         return {"files": [gmn_p.name], "format": "guido-gmn"}
     if "mnx" in name_l:
         mnx_p = out_dir / f"{iid}_v{vp.variation_index}.mnx.json"
-        mnx_p.write_text(json.dumps({"mnx": {"version": 1}, "parts": [{"measures": [{"index": 1}]}]}, indent=2), encoding="utf-8")
+        mnx_p.write_text(json.dumps({"mnx": {"version": 1}, "parts": [{"measures": [{"index": 1, "meter": f"{vp.meter_count}/{vp.meter_unit}", "events": [pn for pn, _, _, _ in vp.notes]}]}]}, indent=2), encoding="utf-8")
         return {"files": [mnx_p.name], "format": "w3c-mnx-json"}
     if "iiif" in name_l:
         iiif_p = out_dir / f"{iid}_v{vp.variation_index}_iiif.json"
-        iiif_p.write_text(json.dumps({"@context": "http://iiif.io/api/presentation/3/context.json", "id": f"https://urtext.local/iiif/{iid}", "type": "Manifest", "label": {"en": [item["name"]]}, "items": []}, indent=2), encoding="utf-8")
+        iiif_p.write_text(json.dumps({"@context": "http://iiif.io/api/presentation/3/context.json", "id": f"https://urtext.local/iiif/v{vp.variation_index}", "type": "Manifest", "width": vp.page_width, "items": []}, indent=2), encoding="utf-8")
         return {"files": [iiif_p.name], "format": "iiif-3"}
     if "aria" in name_l or "svg" in name_l:
         svg_p = out_dir / f"{iid}_v{vp.variation_index}_aria.svg"
-        svg_p.write_text('<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Measure 1 note C4"><g data-measure="1" data-mei-id="m1_s1_n1" tabindex="0"><circle cx="50" cy="50" r="6" fill="#000"/></g></svg>', encoding="utf-8")
+        cx = 50 + vp.variation_index * 16
+        p_lbl = f"{vp.notes[0][0].upper()}{vp.notes[0][1]}" if vp.notes else "C4"
+        svg_p.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Measure 1 note {p_lbl}"><g data-measure="1" data-mei-id="m1_s1_n1" tabindex="0"><circle cx="{cx}" cy="50" r="6" fill="#000"/></g></svg>', encoding="utf-8")
         return {"files": [svg_p.name], "format": "semantic-aria-svg"}
     p = out_dir / f"{iid}_v{vp.variation_index}_ops.json"
     p.write_text(json.dumps({"id": iid, "variation": vp.variation_index, "requirement": item["name"], "backend_tier": ("WebGPU", "WebNN", "WASM-SIMD128", "scalar-WASM")[vp.variation_index % 4], "license": LICENSE_TAG}, indent=2), encoding="utf-8")
@@ -1259,6 +1515,8 @@ def build_tooling_report_html(
             "tools": {t: c_counts[t] for t in tool_names if c_counts[t] > 0},
         })
 
+    tg_impl = sum(1 for cat in data["categories"] for it in cat["items"] if it.get("training_gen") == "implemented")
+    tg_pct = round(tg_impl / max(1, total_items) * 100.0, 1)
     weighted_pct = round(
         (status_counts["implemented"] + 0.5 * status_counts["partial"]) / max(1, total_items) * 100.0,
         1,
@@ -1424,7 +1682,8 @@ def build_tooling_report_html(
     <div class="kpi"><div class="label">Conformance Items</div><div class="val">{total_items}</div><div class="sub">{len(data["categories"])} categories &middot; 100% routed</div></div>
     <div class="kpi"><div class="label">Active Generator Tools</div><div class="val">{len(TOOL_REGISTRY)}</div><div class="sub">Engravers, CV, PDF, Playback, ML, Ops</div></div>
     <div class="kpi"><div class="label">Item-to-Tool Links</div><div class="val">{total_tool_links:,}</div><div class="sub">{avg_tools}&times; avg tools per item</div></div>
-    <div class="kpi"><div class="label">OMR Conformance</div><div class="val">{weighted_pct}%</div><div class="sub"><span class="st-impl">{status_counts["implemented"]} impl</span> &middot; <span class="st-part">{status_counts["partial"]} partial</span> &middot; <span class="st-gap">{status_counts["gap"]} gap</span></div></div>
+    <div class="kpi"><div class="label">Training Gen Coverage</div><div class="val" style="color:var(--green);">{tg_pct}%</div><div class="sub">{tg_impl} / {total_items} items &middot; 13-tool variants</div></div>
+    <div class="kpi"><div class="label">Runtime OMR Recognition</div><div class="val" style="color:var(--amber);">{weighted_pct}%</div><div class="sub"><span class="st-impl">{status_counts["implemented"]} impl</span> &middot; <span class="st-part">{status_counts["partial"]} partial</span> &middot; <span class="st-gap">{status_counts["gap"]} gap</span> (model/runner backlog)</div></div>
     <div class="kpi"><div class="label">Anti-Cheat Hygiene</div><div class="val" style="color:var(--green);">Enforced</div><div class="sub">Real SVG&rarr;PNG &middot; 0 PNG metadata chunks</div></div>
   </section>
   {run_banner}
