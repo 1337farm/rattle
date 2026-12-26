@@ -69,11 +69,20 @@ class TestTier2aModel(unittest.TestCase):
     def test_hierarchical_svg_tree_smoke(self) -> None:
         import generate_hierarchical_omr_tree as ght
         with tempfile.TemporaryDirectory() as td:
-            summary = ght.generate_stress_dataset(td, num_pages_per_bucket=1, seed=7)
+            summary = ght.generate_stress_dataset(td, num_pages_per_bucket=1, seed=7, emit_npz=True)
             self.assertEqual(summary["pages_generated"], 6)
             self.assertGreater(summary["total_l2_leaves"], 25)
             self.assertGreaterEqual(summary["total_l1_text_tiles"], 4)
             self.assertGreater(summary["avg_blank_pruned_ratio"], 0.5)
+            self.assertEqual(summary["npz_l0_pages"], 6)
+            self.assertGreater(summary["npz_l2_crops"], 30)
+            import numpy as np
+            d = np.load(summary["npz_path"])
+            self.assertEqual(d["X"].shape[1:], (64, 48, 2))
+            self.assertEqual(d["L0"].shape, (6, 352, 256))
+            # Verify ink channel (ch0) and staff-line channel (ch1) both carry non-zero signal
+            self.assertGreater(int(d["X"][:, :, :, 0].max()), 100)
+            self.assertGreater(int(d["X"][:, :, :, 1].max()), 200)
 
 
 if __name__ == "__main__":
