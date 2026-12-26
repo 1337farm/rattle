@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { C_CLEF_LINE_NAMES, SCORE_TEXT_VOCAB_192, createOmrV2Bridge, resolveCClefLine } from "./omr_wasm_bridge.mjs";
+import { C_CLEF_LINE_NAMES, SCORE_TEXT_VOCAB_192, createOmrV2Bridge, createOmrWasmSession, resolveCClefLine } from "./omr_wasm_bridge.mjs";
+import { consumeOmrSignal, validateOmrCanaries } from "./omr_worker_rsab.mjs";
 
 const WASM_PATH = "/tmp/omr_engine.wasm";
 
@@ -201,4 +202,65 @@ test("WASM OMR v2 L0 8x8 blank pruning + L1 64x64 tile extraction over two-zone 
   assert.equal(stats.disjoint, true);
   assert.equal(stats.transientFrames, 3);
   assert.equal(stats.frameActive, false);
+});
+
+test("RSAB v1 Zero-rAF session.runOmrV2PageTreeOnRsab end-to-end (L0 prune + L1 tiles + C-clef + CTC + Cycle-2 FiLM + canary)", async () => {
+  const session = await createOmrWasmSession(fs.readFileSync(WASM_PATH));
+  const w = 256;
+  const h = 352;
+  const page = new Uint8Array(w * h).fill(255);
+  // Draw 1 staff band at y = 80..112 (sp = 8)
+  for (let k = 0; k < 5; k += 1) {
+    const y = 80 + k * 8;
+    for (let x = 24; x < w - 24; x += 1) page[y * w + x] = 12;
+  }
+  session.rsabViews.imgTileIn.set(page, 0);
+
+  // Build CTC logits spelling "Adagio"
+  const vocab = SCORE_TEXT_VOCAB_192;
+  const seq = ["<blank>", "A", "d", "a", "g", "i", "o", "<blank>"];
+  const ctcLogits = new Float32Array(seq.length * vocab.length);
+  for (let t = 0; t < seq.length; t += 1) ctcLogits[t * vocab.length + vocab.indexOf(seq[t])] = 7.0;
+
+  // Build Cycle-2 query: 3 leaves x 32 classes (leaf 1 uncertain) + 16-dim features
+  const leafLogits = new Float32Array(3 * 32);
+  leafLogits[0] = 9.0;
+  leafLogits[32] = 2.0; leafLogits[33] = 1.98;
+  leafLogits[64] = 8.5;
+  const feat = new Float32Array(3 * 16).fill(2.0);
+  const gamma = new Float32Array(16).fill(1.5);
+  const beta = new Float32Array(16).fill(0.25);
+
+  const res = session.runOmrV2PageTreeOnRsab({
+    imgW: w,
+    imgH: h,
+    isPickup: true,
+    cClefQuery: { yNotch: 96.0, staffYLines: [80, 88, 96, 104, 112] }, // Alto L3
+    l1TextCtc: { logitsFlatF32: ctcLogits, timesteps: seq.length },
+    cycle2Query: { logitsFlatF32: leafLogits, nLeaves: 3, numClasses: 32, tauMargin: 0.3, maxK: 4, featF32: feat, gammaF32: gamma, betaF32: beta, dim: 16 },
+  });
+
+  assert.equal(res.status, "COMMITTED");
+  assert.equal(res.displayMeasureNumber, 0);
+  assert.ok(res.l0.prunedRatio > 0.85, `expected >85% blank pruning, got ${res.l0.prunedRatio}`);
+  assert.ok(res.l1TileCount >= 3 && res.l1TileCount <= 8);
+  assert.equal(res.cClef.clefName, "alto");
+  assert.equal(res.l1Text, "Adagio");
+  assert.deepEqual(Array.from(res.cycle2Selected), [1]);
+  assert.equal(res.cycle2Modulated.length, 16);
+  assert.ok(res.cycle2Modulated.every((v) => Math.abs(v - 3.25) < 1e-6));
+  assert.ok(res.urtext.includes("clef: alto") && res.urtext.includes("% text: Adagio"));
+  assert.ok(validateOmrCanaries(session.rsabViews));
+
+  const consumed = consumeOmrSignal(session.rsabBinder, () => {});
+  assert.equal(consumed.ok, true);
+  assert.equal(consumed.text, res.urtext);
+
+  // Blank page early-exit test
+  session.rsabViews.imgTileIn.fill(255, 0, w * h);
+  const blankRes = session.runOmrV2PageTreeOnRsab({ imgW: w, imgH: h, measureIdx: 0, isPickup: false });
+  assert.equal(blankRes.status, "SKIPPED_BLANK_PAGE");
+  assert.equal(blankRes.displayMeasureNumber, 1);
+  assert.equal(blankRes.l1TileCount, 0);
+  assert.ok(validateOmrCanaries(session.rsabViews));
 });

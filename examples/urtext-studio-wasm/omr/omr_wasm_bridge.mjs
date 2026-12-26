@@ -982,6 +982,140 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
         publishedGen: dec.publishedGen,
       };
     },
+ 
+    omrV2: createOmrV2Bridge(instance, arena),
+
+    /**
+     * End-to-End OMR v2 Tree-Routed RSAB v1 Pipeline:
+     * Reads grayscale page from `rsabViews.imgTileIn`, runs WASM L0 8x8 blank pruning,
+     * extracts active L1 64x64 tiles, resolves optional 5-line C-clef geometry, L1 CTC text,
+     * and Cycle-2 selective FiLM modulation over the collision-free two-zone bump arena,
+     * then atomically publishes zero-px semantic `.urtext` via RSAB v1 `publishOmrCommit`.
+     */
+    runOmrV2PageTreeOnRsab({
+      imgW,
+      imgH,
+      tileByteOffset = 0,
+      inkThreshU8 = 200,
+      minInkPixels = 2,
+      tileSize = 64,
+      maxL1Tiles = 32,
+      padVal = 255,
+      measureIdx = 0,
+      isPickup = false,
+      cClefQuery = null,
+      l1TextCtc = null,
+      cycle2Query = null,
+    }) {
+      const w = imgW >>> 0;
+      const h = imgH >>> 0;
+      const pageBytes = w * h;
+      if (tileByteOffset + pageBytes > rsabViews.imgTileIn.length) {
+        throw new RangeError(`OMR v2 page exceeds imgTileIn (${tileByteOffset + pageBytes} > ${rsabViews.imgTileIn.length})`);
+      }
+      const curGen = Atomics.load(rsabViews.ctrlU32, OMR_CTRL_GEN) >>> 0;
+      const displayMeasureNumber = isPickup ? 0 : (measureIdx + 1);
+      const pageU8 = new Uint8Array(pageBytes);
+      pageU8.set(rsabViews.imgTileIn.subarray(tileByteOffset, tileByteOffset + pageBytes));
+
+      const v2 = this.omrV2;
+      const l0 = v2.l0BlankPruneWasm(pageU8, h, w, inkThreshU8, minInkPixels);
+      if (l0.activeCells === 0) {
+        const nextGen = (curGen + 1) >>> 0;
+        publishOmrCommit(rsabViews, nextGen, new Uint8Array(0));
+        return {
+          status: "SKIPPED_BLANK_PAGE",
+          l0,
+          l1TileCount: 0,
+          l1Tiles: new Uint8Array(0),
+          cClef: null,
+          l1Text: "",
+          cycle2Selected: new Uint32Array(0),
+          cycle2Modulated: null,
+          displayMeasureNumber,
+          urtext: "",
+          publishedGen: nextGen,
+        };
+      }
+
+      // Group active 8x8 L0 cells into coarse non-overlapping `tileSize x tileSize` L1 tile origins
+      const stepCells = Math.max(1, (tileSize / 8) | 0);
+      const origins = [];
+      for (let gy = 0; gy < l0.gridH && origins.length < maxL1Tiles * 2; gy += stepCells) {
+        for (let gx = 0; gx < l0.gridW && origins.length < maxL1Tiles * 2; gx += stepCells) {
+          let hasInk = false;
+          const gyEnd = Math.min(l0.gridH, gy + stepCells);
+          const gxEnd = Math.min(l0.gridW, gx + stepCells);
+          for (let yy = gy; yy < gyEnd && !hasInk; yy += 1) {
+            const row = yy * l0.gridW;
+            for (let xx = gx; xx < gxEnd; xx += 1) {
+              if (l0.mask[row + xx] !== 0) {
+                hasInk = true;
+                break;
+              }
+            }
+          }
+          if (hasInk) {
+            origins.push(gx * 8, gy * 8);
+          }
+        }
+      }
+      const originsI32 = new Int32Array(origins);
+      const l1TileCount = (originsI32.length / 2) | 0;
+      const l1Tiles = v2.l1TileExtractWasm(pageU8, h, w, originsI32, tileSize, padVal);
+
+      const cClef = cClefQuery
+        ? v2.resolveCClefWasm(cClefQuery.yNotch, cClefQuery.staffYLines, cClefQuery.ambiguityThresholdSp ?? 0.35)
+        : null;
+      const l1CtcRes = l1TextCtc
+        ? v2.decodeL1TextCtcWasm(l1TextCtc.logitsFlatF32, l1TextCtc.timesteps, l1TextCtc.vocabSize ?? SCORE_TEXT_VOCAB_192.length)
+        : null;
+      const l1Text = l1CtcRes ? l1CtcRes.text : "";
+
+      let cycle2Selected = new Uint32Array(0);
+      let cycle2Modulated = null;
+      if (cycle2Query) {
+        cycle2Selected = v2.selectRequeryLeavesWasm(
+          cycle2Query.logitsFlatF32,
+          cycle2Query.nLeaves,
+          cycle2Query.numClasses,
+          cycle2Query.tauMargin ?? 0.25,
+          cycle2Query.maxK ?? 32,
+        );
+        if (cycle2Selected.length > 0 && cycle2Query.featF32 && cycle2Query.gammaF32 && cycle2Query.betaF32) {
+          const dim = cycle2Query.dim >>> 0;
+          const selFeat = new Float32Array(cycle2Selected.length * dim);
+          for (let i = 0; i < cycle2Selected.length; i += 1) {
+            const srcOff = cycle2Selected[i] * dim;
+            selFeat.set(cycle2Query.featF32.subarray(srcOff, srcOff + dim), i * dim);
+          }
+          cycle2Modulated = v2.filmModulateWasm(selFeat, cycle2Query.gammaF32, cycle2Query.betaF32, cycle2Selected.length, dim);
+        }
+      }
+
+      const headerLines = [`% m${displayMeasureNumber}`];
+      if (cClef && cClef.clefName) headerLines.push(`clef: ${cClef.clefName}`);
+      if (l1Text) headerLines.push(`% text: ${l1Text}`);
+      const urtext = headerLines.join("\n");
+      const utf8Payload = new TextEncoder().encode(urtext);
+      const nextGen = (curGen + 1) >>> 0;
+      publishOmrCommit(rsabViews, nextGen, utf8Payload);
+
+      return {
+        status: "COMMITTED",
+        l0,
+        l1TileCount,
+        l1TileOrigins: originsI32,
+        l1Tiles,
+        cClef,
+        l1Text,
+        cycle2Selected,
+        cycle2Modulated,
+        displayMeasureNumber,
+        urtext,
+        publishedGen: nextGen,
+      };
+    },
   };
 }
 
