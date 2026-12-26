@@ -6,6 +6,15 @@
 # Turnkey GPU training pipeline for Urtext Studio OMR v2 — STRICTLY GENERATED SCORES ONLY.
 # Zero real score downloads, zero Stage-0 heuristic labels, zero CC BY-SA / CC BY-NC data.
 #
+# Engravers auto-enabled when present on PATH:
+#   - Verovio (always on; cycles across 2 bundled + 8 fetched SIL OFL 1.1 SMuFL fonts = 10 fonts)
+#   - LilyPond (Emmentaler/Feta)          [apt-get install -y lilypond]
+#   - ABC (abc2svg / abcm2ps)             [apt-get install -y abcm2ps  OR  npm i -g abc2svg]
+#   - VexFlow (MIT headless Node SVG)     [npm i vexflow jsdom]
+#   - MuseScore 4 CLI (mscore/mscore4)    [apt-get install -y musescore3 / AppImage]
+#   - Native Urtext 05_glyphs.js crops    (always on)
+#   - Procedural handwritten_ink & vintage_plate degradations (always on)
+#
 # Usage:
 #   PAGES_PER_BUCKET=200 EPOCHS_TREE=40 EPOCHS_T2A=20 ./run_generated_omr_v2_gpu.sh
 #
@@ -16,7 +25,11 @@ WORK_DIR="${WORK_DIR:-/tmp/omr_v2_generated_run}"
 OUT_WEIGHTS_DIR="${OUT_WEIGHTS_DIR:-${SCRIPT_DIR}/weights}"
 PAGES_PER_BUCKET="${PAGES_PER_BUCKET:-200}"
 LILYPOND_PAGES_PER_BUCKET="${LILYPOND_PAGES_PER_BUCKET:-100}"
-SMUFL_FONTS_DIR="${SMUFL_FONTS_DIR:-}"
+ABC_PAGES_PER_BUCKET="${ABC_PAGES_PER_BUCKET:-60}"
+VEXFLOW_PAGES_PER_BUCKET="${VEXFLOW_PAGES_PER_BUCKET:-60}"
+MUSESCORE_PAGES_PER_BUCKET="${MUSESCORE_PAGES_PER_BUCKET:-60}"
+FETCH_SMUFL_FONTS="${FETCH_SMUFL_FONTS:-1}"
+SMUFL_FONTS_DIR="${SMUFL_FONTS_DIR:-${WORK_DIR}/smufl_fonts}"
 VEROVIO_FONTS="${VEROVIO_FONTS:-Bravura Leipzig}"
 URTEXT_SAMPLES_PER_CLASS="${URTEXT_SAMPLES_PER_CLASS:-400}"
 EPOCHS_TREE="${EPOCHS_TREE:-40}"
@@ -26,28 +39,50 @@ SEED="${SEED:-1337}"
 
 mkdir -p "${WORK_DIR}/dataset" "${OUT_WEIGHTS_DIR}"
 
+if [[ "${FETCH_SMUFL_FONTS}" == "1" ]]; then
+  echo "[0/5] Fetching 8 SIL OFL 1.1 SMuFL fonts (Leland, Gootville, Petaluma, MuseJazz, FinaleMaestro, FinaleBroadway, Sebastian, GoldenAge)..."
+  python3 "${SCRIPT_DIR}/fetch_smufl_ofl_fonts.py" \
+    --out-dir "${SMUFL_FONTS_DIR}" \
+    --fonts all || echo "  (Warning: SMuFL font fetch skipped/partial; continuing with available fonts)"
+fi
+
 echo "[1/5] Generating native Urtext 05_glyphs.js crops (${URTEXT_SAMPLES_PER_CLASS}/class)..."
 python3 "${SCRIPT_DIR}/generate_urtext_glyph_crops.py" \
   --out "${WORK_DIR}/urtext_glyphs.npz" \
   --per-class "${URTEXT_SAMPLES_PER_CLASS}" \
   --seed "${SEED}"
 
-LY_ARGS=()
+ENGRAVER_ARGS=()
+ENABLED_ENGRAVERS="Verovio"
+
 if command -v lilypond >/dev/null 2>&1; then
-  echo "[2/5] Generating zero-noise Verovio + LilyPond (Emmentaler) multi-head dataset (${PAGES_PER_BUCKET} Verovio + ${LILYPOND_PAGES_PER_BUCKET} LilyPond pages/bucket)..."
-  LY_ARGS+=(--lilypond-pages-per-bucket "${LILYPOND_PAGES_PER_BUCKET}")
-else
-  echo "[2/5] Generating zero-noise Verovio multi-head dataset (${PAGES_PER_BUCKET} pages/bucket; install lilypond via 'apt-get install -y lilypond' to also include Emmentaler)..."
+  ENGRAVER_ARGS+=(--lilypond-pages-per-bucket "${LILYPOND_PAGES_PER_BUCKET}")
+  ENABLED_ENGRAVERS+="+LilyPond(${LILYPOND_PAGES_PER_BUCKET}/bkt)"
 fi
+if command -v abc2svg >/dev/null 2>&1 || command -v abcm2ps >/dev/null 2>&1; then
+  ENGRAVER_ARGS+=(--abc-pages-per-bucket "${ABC_PAGES_PER_BUCKET}")
+  ENABLED_ENGRAVERS+="+ABC(${ABC_PAGES_PER_BUCKET}/bkt)"
+fi
+if command -v node >/dev/null 2>&1 && node "${SCRIPT_DIR}/generate_vexflow_omr_tree.mjs" --check >/dev/null 2>&1; then
+  ENGRAVER_ARGS+=(--vexflow-pages-per-bucket "${VEXFLOW_PAGES_PER_BUCKET}")
+  ENABLED_ENGRAVERS+="+VexFlow(${VEXFLOW_PAGES_PER_BUCKET}/bkt)"
+fi
+if command -v mscore4 >/dev/null 2>&1 || command -v mscore >/dev/null 2>&1 || command -v musescore4 >/dev/null 2>&1 || command -v musescore >/dev/null 2>&1; then
+  ENGRAVER_ARGS+=(--musescore-pages-per-bucket "${MUSESCORE_PAGES_PER_BUCKET}")
+  ENABLED_ENGRAVERS+="+MuseScore(${MUSESCORE_PAGES_PER_BUCKET}/bkt)"
+fi
+
 FONT_ARGS=(--fonts ${VEROVIO_FONTS})
 if [[ -n "${SMUFL_FONTS_DIR}" && -d "${SMUFL_FONTS_DIR}" ]]; then
-  FONT_ARGS+=(--verovio-resource-path "${SMUFL_FONTS_DIR}")
+  FONT_ARGS+=(--smufl-fonts-dir "${SMUFL_FONTS_DIR}")
 fi
+
+echo "[2/5] Generating zero-noise multi-engraver dataset [${ENABLED_ENGRAVERS}] (${PAGES_PER_BUCKET} Verovio pages/bucket)..."
 python3 "${SCRIPT_DIR}/generate_hierarchical_omr_tree.py" \
   --out-dir "${WORK_DIR}/dataset" \
   --pages-per-bucket "${PAGES_PER_BUCKET}" \
   --urtext-crops-npz "${WORK_DIR}/urtext_glyphs.npz" \
-  "${LY_ARGS[@]}" \
+  "${ENGRAVER_ARGS[@]}" \
   "${FONT_ARGS[@]}" \
   --emit-npz \
   --seed "${SEED}"

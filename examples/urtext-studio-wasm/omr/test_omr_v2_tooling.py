@@ -262,5 +262,114 @@ class TestOmrV2Tooling(unittest.TestCase):
         self.assertGreaterEqual(len(X), 3)
 
 
+    def test_smufl_ofl_font_catalog_and_license_guard(self):
+        from fetch_smufl_ofl_fonts import (
+            SMUFL_OFL_FONT_CATALOG,
+            SmuflFontSpec,
+            fetch_smufl_ofl_fonts,
+            validate_font_license,
+        )
+
+        self.assertGreaterEqual(len(SMUFL_OFL_FONT_CATALOG), 8)
+        dry = fetch_smufl_ofl_fonts("/tmp/unused_smufl_dry", dry_run=True)
+        self.assertTrue(dry["dry_run"])
+        names = {f["name"] for f in dry["fonts"]}
+        for expected in ("Leland", "Gootville", "Petaluma", "MuseJazz", "FinaleMaestro", "FinaleBroadway", "Sebastian", "GoldenAge"):
+            self.assertIn(expected, names)
+        for f in dry["fonts"]:
+            self.assertEqual(f["license"], "SIL-OFL-1.1")
+
+        bad_spec = SmuflFontSpec(
+            name="BadFont", style="test", license="CC-BY-SA-4.0",
+            font_filename="Bad.otf", font_url="https://example.com/Bad.otf",
+            metadata_filename="Bad.json", metadata_url="https://example.com/Bad.json",
+            license_url="https://example.com/LIC",
+        )
+        with self.assertRaises(ValueError):
+            validate_font_license(bad_spec)
+
+    def test_abc_procedural_source_and_svg_box_extraction(self):
+        from generate_abc_omr_tree import build_procedural_abc_source, extract_abc_svg_boxes
+        from generate_hierarchical_omr_tree import STRESS_BUCKETS
+
+        seen_lines = set()
+        for b in STRESS_BUCKETS:
+            for s in range(1, 12):
+                abc, meta = build_procedural_abc_source(b, s)
+                self.assertIn("X:1", abc)
+                self.assertIn("K:", abc)
+                seen_lines.add(meta["c_clef_line"])
+        self.assertEqual(seen_lines, {1, 2, 3, 4, 5})
+
+        synth_svg = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 800 1000">
+          <path d="M 40 100 h 700 M 40 108 h 700 M 40 116 h 700 M 40 124 h 700 M 40 132 h 700"/>
+          <g transform="translate(0,0)">
+            <use xlink:href="#cclef" x="65" y="116"/>
+            <use xlink:href="#sh0" x="105" y="108"/>
+            <use xlink:href="#hd" x="140" y="116"/>
+            <use xlink:href="#r4" x="190" y="116"/>
+            <text x="140" y="158">mf</text>
+          </g>
+        </svg>"""
+        page_size, boxes, staff_lines = extract_abc_svg_boxes(synth_svg)
+        self.assertEqual(page_size, (800.0, 1000.0))
+        self.assertEqual(len(staff_lines), 1)
+        classes = {b.cls for b in boxes}
+        self.assertTrue({"clef", "accid", "note", "rest", "dynam", "staff"}.issubset(classes))
+
+    def test_vexflow_and_musescore_svg_box_extraction(self):
+        from generate_vexflow_omr_tree import extract_vexflow_svg_boxes
+        from generate_musescore_omr_tree import build_procedural_musicxml_source, extract_musescore_svg_boxes
+        from generate_hierarchical_omr_tree import STRESS_BUCKETS
+
+        vf_svg = """<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1400">
+          <path d="M 40 100 L 940 100"/><path d="M 40 110 L 940 110"/><path d="M 40 120 L 940 120"/>
+          <path d="M 40 130 L 940 130"/><path d="M 40 140 L 940 140"/>
+          <g class="vf-clef"><path d="M 60 95 L 80 145"/></g>
+          <g class="vf-stavenote"><path d="M 130 115 L 145 125"/></g>
+          <g class="vf-accidental"><path d="M 115 112 L 125 128"/></g>
+        </svg>"""
+        ps, bxs, sls = extract_vexflow_svg_boxes(vf_svg)
+        self.assertEqual(ps, (1000.0, 1400.0))
+        self.assertEqual(len(sls), 1)
+        self.assertTrue({"clef", "note", "accid", "staff"}.issubset({b.cls for b in bxs}))
+
+        for b in STRESS_BUCKETS:
+            xml, meta = build_procedural_musicxml_source(b, 42)
+            self.assertIn("<score-partwise", xml)
+            self.assertIn(meta["c_clef_line"], (1, 2, 3, 4, 5))
+
+        ms_svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1400">
+          <polyline class="StaffLines" points="50,100 950,100"/>
+          <polyline class="StaffLines" points="50,110 950,110"/>
+          <polyline class="StaffLines" points="50,120 950,120"/>
+          <polyline class="StaffLines" points="50,130 950,130"/>
+          <polyline class="StaffLines" points="50,140 950,140"/>
+          <path class="Clef" d="M 60 95 L 82 145"/>
+          <path class="Note" d="M 140 115 L 154 125"/>
+          <path class="Accidental" d="M 122 110 L 134 130"/>
+        </svg>"""
+        ps2, bxs2, sls2 = extract_musescore_svg_boxes(ms_svg)
+        self.assertEqual(ps2, (1000.0, 1400.0))
+        self.assertEqual(len(sls2), 1)
+        self.assertTrue({"clef", "note", "accid", "staff"}.issubset({b.cls for b in bxs2}))
+
+    def test_handwritten_and_vintage_plate_degradations(self):
+        import random
+        import numpy as np
+        from generate_hierarchical_omr_tree import composite_paper_and_degrade
+
+        page = np.full((256, 256), 255, dtype=np.uint8)
+        page[100:102, 20:236] = 15
+        page[110:112, 20:236] = 15
+        seen_tags = set()
+        for s in range(60):
+            img, tag = composite_paper_and_degrade(page, random.Random(s))
+            self.assertEqual(img.shape, (256, 256))
+            self.assertEqual(img.dtype, np.uint8)
+            seen_tags.add(tag)
+        self.assertIn("handwritten_ink", seen_tags)
+        self.assertIn("vintage_plate", seen_tags)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

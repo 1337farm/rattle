@@ -440,7 +440,15 @@ def composite_paper_and_degrade(
         grain = np_rng.normal(246.0, 4.5, size=(h, w)).clip(215, 255).astype(np.float32)
         out = out * (grain / 255.0)
 
-    tag = rng.choice(["clean", "blurry", "ink_spread_fade", "lighting_bleed", "low_res_jpeg"])
+    tag = rng.choice([
+        "clean",
+        "blurry",
+        "ink_spread_fade",
+        "lighting_bleed",
+        "low_res_jpeg",
+        "handwritten_ink",
+        "vintage_plate",
+    ])
     img_u8 = np.clip(out, 0, 255).astype(np.uint8)
 
     if tag == "blurry":
@@ -456,6 +464,40 @@ def composite_paper_and_degrade(
         Image.fromarray(img_u8).save(buf, format="JPEG", quality=rng.randint(35, 65))
         buf.seek(0)
         img_u8 = np.asarray(Image.open(buf).convert("L"), dtype=np.uint8)
+    elif tag == "handwritten_ink":
+        # Organic hand-drawn stroke wobble + anisotropic fountain-pen nib variance
+        np_rng = np.random.default_rng(rng.randint(0, 2**31 - 1))
+        grid_h, grid_w = max(8, h // 48), max(8, w // 48)
+        dx_low = np_rng.uniform(-1.35, 1.35, size=(grid_h, grid_w)).astype(np.float32)
+        dy_low = np_rng.uniform(-1.15, 1.15, size=(grid_h, grid_w)).astype(np.float32)
+        dx = cv2.resize(dx_low, (w, h), interpolation=cv2.INTER_CUBIC)
+        dy = cv2.resize(dy_low, (w, h), interpolation=cv2.INTER_CUBIC)
+        mx, my = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+        img_u8 = cv2.remap(img_u8, mx + dx, my + dy, interpolation=cv2.INTER_LINEAR, borderValue=248)
+        # Diagonal nib stroke weight (simulating chisel/fountain pen)
+        nib = np.array([[0, 1, 1], [1, 1, 0], [1, 0, 0]], dtype=np.uint8)
+        if rng.random() < 0.65:
+            img_u8 = cv2.erode(img_u8, nib, iterations=1)
+        img_u8 = cv2.GaussianBlur(img_u8, (3, 3), sigmaX=rng.uniform(0.35, 0.7))
+    elif tag == "vintage_plate":
+        # 19th-century engraved plate: spine shadow gradient, foxing speckles, slight ink bleed
+        np_rng = np.random.default_rng(rng.randint(0, 2**31 - 1))
+        # Subtle book-spine vertical shading on left or right edge
+        x_norm = np.linspace(0.0, 1.0, w, dtype=np.float32)
+        if rng.random() < 0.5:
+            spine = 0.78 + 0.22 * np.clip(x_norm / 0.25, 0.0, 1.0)
+        else:
+            spine = 0.78 + 0.22 * np.clip((1.0 - x_norm) / 0.25, 0.0, 1.0)
+        aged = img_u8.astype(np.float32) * spine[None, :] * rng.uniform(0.90, 0.97)
+        # Foxing speckles (sparse brownish/gray dots on aged paper)
+        n_specks = max(20, (h * w) // 12000)
+        sy_idx = np_rng.integers(0, h, size=n_specks)
+        sx_idx = np_rng.integers(0, w, size=n_specks)
+        aged[sy_idx, sx_idx] = np.minimum(aged[sy_idx, sx_idx], np_rng.uniform(110.0, 185.0, size=n_specks))
+        img_u8 = np.clip(aged, 0, 255).astype(np.uint8)
+        k = np.ones((2, 2), dtype=np.uint8)
+        img_u8 = cv2.erode(img_u8, k, iterations=1)
+        img_u8 = cv2.GaussianBlur(img_u8, (3, 3), sigmaX=rng.uniform(0.4, 0.85))
 
     return img_u8, tag
 
@@ -931,7 +973,11 @@ def generate_stress_dataset(
     urtext_crops_npz: Optional[str] = None,
     val_fraction: float = 0.15,
     lilypond_pages_per_bucket: int = 0,
+    abc_pages_per_bucket: int = 0,
+    vexflow_pages_per_bucket: int = 0,
+    musescore_pages_per_bucket: int = 0,
     verovio_resource_path: Optional[str] = None,
+    smufl_fonts_dir: Optional[str] = None,
 ) -> Dict[str, object]:
     """Render procedural long-tail stress + optional organic CC0 scores via Verovio.
 
@@ -947,6 +993,22 @@ def generate_stress_dataset(
     tk = verovio.toolkit()
     if verovio_resource_path and os.path.isdir(verovio_resource_path):
         tk.setResourcePath(verovio_resource_path)
+
+    # Register any downloaded SIL OFL 1.1 SMuFL fonts at runtime via registerMusicFontFile
+    registered_smufl_fonts: List[str] = []
+    active_fonts: List[str] = list(fonts) if fonts else list(BUNDLED_OFL_FONTS)
+    if smufl_fonts_dir and os.path.isdir(smufl_fonts_dir):
+        from fetch_smufl_ofl_fonts import discover_smufl_fonts
+        for fname, (fpath, mpath) in sorted(discover_smufl_fonts(smufl_fonts_dir).items()):
+            try:
+                canon = tk.registerMusicFontFile(fpath, mpath, fname)
+                reg_name = canon or fname
+                registered_smufl_fonts.append(reg_name)
+                if reg_name not in active_fonts:
+                    active_fonts.append(reg_name)
+            except Exception:
+                continue
+    fonts = tuple(active_fonts)
     records: List[Dict[str, object]] = []
     all_x: List[np.ndarray] = []
     all_y: List[np.ndarray] = []
@@ -1043,7 +1105,55 @@ def generate_stress_dataset(
                 _process_rendered_page(1, pid, font_name, meta, rng, 0, mf)
                 idx += 1
 
-        # 1b. Optional procedural LilyPond (Emmentaler/Feta) SVG generation (zero Stage-0 noise)
+        def _ingest_external_svg_page(
+            svg_xml: str,
+            page_size: Tuple[float, float],
+            boxes: Sequence[SvgBox],
+            staff_lines_svg: Sequence[Sequence[float]],
+            *,
+            pid: str,
+            engraver_name: str,
+            font_name: str,
+            meta: Mapping[str, object],
+            rng: random.Random,
+            origin_code: int,
+        ) -> None:
+            deg_tag = "clean"
+            if emit_npz:
+                gray_clean = rasterize_verovio_svg(svg_xml)
+                gray_deg, deg_tag = composite_paper_and_degrade(gray_clean, rng, paper_bank=paper_bank or None)
+                page_idx_now = len(l0_pages)
+                l0_pages.append(cv2.resize(gray_deg, (L0_W, L0_H), interpolation=cv2.INTER_AREA))
+                l0_masks.append(build_l0_grid_mask(page_size, boxes))
+                l1_t, l1_r, l1_ct, l1_cl = extract_l1_supervised_tiles(gray_deg, page_size, boxes, rng)
+                if len(l1_t) > 0:
+                    all_l1_tiles.append(l1_t)
+                    all_l1_route_y.append(l1_r)
+                    all_l1_ctc_targets.append(l1_ct)
+                    all_l1_ctc_lengths.append(l1_cl)
+                    all_l1_page_idx.append(np.full((len(l1_t),), page_idx_now, dtype=np.int32))
+                cx, cy = extract_l2_leaf_crops(gray_deg, page_size, boxes, staff_lines_svg, rng)
+                if len(cx) > 0:
+                    all_x.append(cx)
+                    all_y.append(cy)
+                    all_origin.append(np.full((len(cx),), origin_code, dtype=np.uint8))
+                    all_leaf_page_idx.append(np.full((len(cx),), page_idx_now, dtype=np.int32))
+            deg_counts[deg_tag] = deg_counts.get(deg_tag, 0) + 1
+            if "c_clef_line" in meta:
+                c_clef_lines_seen.add(int(meta["c_clef_line"]))
+            rec = build_tree_manifest_for_page(
+                page_id=pid,
+                font_name=font_name,
+                source_meta={**meta, "engraver": engraver_name},
+                page_size=page_size,
+                boxes=boxes,
+                degradation_tag=deg_tag,
+            )
+            rec["engine"] = engraver_name
+            mf.write(json.dumps(rec, separators=(",", ":")) + "\n")
+            records.append(rec)
+
+        # 1b. Optional procedural LilyPond (Emmentaler/Feta) SVG generation (origin=3)
         lilypond_pages = 0
         if lilypond_pages_per_bucket > 0:
             from generate_lilypond_omr_tree import (
@@ -1058,44 +1168,90 @@ def generate_stress_dataset(
                         cur_seed = seed + 90000 + b_i * 1000 + p_i
                         rng = random.Random(cur_seed)
                         ly_src, meta = build_procedural_lilypond_source(bucket, cur_seed)
-                        svgs = compile_lilypond_to_svgs(ly_src)
-                        for p_num, svg_xml in enumerate(svgs, start=1):
-                            page_size, boxes, staff_lines_svg = extract_lilypond_svg_boxes(svg_xml)
-                            deg_tag = "clean"
-                            if emit_npz:
-                                gray_clean = rasterize_verovio_svg(svg_xml)
-                                gray_deg, deg_tag = composite_paper_and_degrade(gray_clean, rng, paper_bank=paper_bank or None)
-                                page_idx_now = len(l0_pages)
-                                l0_pages.append(cv2.resize(gray_deg, (L0_W, L0_H), interpolation=cv2.INTER_AREA))
-                                l0_masks.append(build_l0_grid_mask(page_size, boxes))
-                                l1_t, l1_r, l1_ct, l1_cl = extract_l1_supervised_tiles(gray_deg, page_size, boxes, rng)
-                                if len(l1_t) > 0:
-                                    all_l1_tiles.append(l1_t)
-                                    all_l1_route_y.append(l1_r)
-                                    all_l1_ctc_targets.append(l1_ct)
-                                    all_l1_ctc_lengths.append(l1_cl)
-                                    all_l1_page_idx.append(np.full((len(l1_t),), page_idx_now, dtype=np.int32))
-                                cx, cy = extract_l2_leaf_crops(gray_deg, page_size, boxes, staff_lines_svg, rng)
-                                if len(cx) > 0:
-                                    all_x.append(cx)
-                                    all_y.append(cy)
-                                    all_origin.append(np.full((len(cx),), 3, dtype=np.uint8))
-                                    all_leaf_page_idx.append(np.full((len(cx),), page_idx_now, dtype=np.int32))
-                            deg_counts[deg_tag] = deg_counts.get(deg_tag, 0) + 1
-                            if "c_clef_line" in meta:
-                                c_clef_lines_seen.add(int(meta["c_clef_line"]))
+                        for p_num, svg_xml in enumerate(compile_lilypond_to_svgs(ly_src), start=1):
+                            ps, bxs, sls = extract_lilypond_svg_boxes(svg_xml)
                             pid = hashlib.sha256(f"lilypond:{bucket}:{cur_seed}:p{p_num}".encode("utf-8")).hexdigest()[:16]
-                            rec = build_tree_manifest_for_page(
-                                page_id=pid,
-                                font_name="Emmentaler",
-                                source_meta={**meta, "engraver": "lilypond"},
-                                page_size=page_size,
-                                boxes=boxes,
-                                degradation_tag=deg_tag,
+                            _ingest_external_svg_page(
+                                svg_xml, ps, bxs, sls,
+                                pid=pid, engraver_name="lilypond", font_name="Emmentaler",
+                                meta=meta, rng=rng, origin_code=3,
                             )
-                            mf.write(json.dumps(rec, separators=(",", ":")) + "\n")
-                            records.append(rec)
                             lilypond_pages += 1
+
+        # 1c. Optional procedural ABC (abc2svg / abcm2ps) SVG generation (origin=4)
+        abc_pages = 0
+        if abc_pages_per_bucket > 0:
+            from generate_abc_omr_tree import (
+                abc_engraver_available,
+                build_procedural_abc_source,
+                compile_abc_to_svgs,
+                extract_abc_svg_boxes,
+            )
+            if abc_engraver_available():
+                for b_i, bucket in enumerate(STRESS_BUCKETS):
+                    for p_i in range(abc_pages_per_bucket):
+                        cur_seed = seed + 120000 + b_i * 1000 + p_i
+                        rng = random.Random(cur_seed)
+                        abc_src, meta = build_procedural_abc_source(bucket, cur_seed)
+                        for p_num, svg_xml in enumerate(compile_abc_to_svgs(abc_src), start=1):
+                            ps, bxs, sls = extract_abc_svg_boxes(svg_xml)
+                            pid = hashlib.sha256(f"abc:{bucket}:{cur_seed}:p{p_num}".encode("utf-8")).hexdigest()[:16]
+                            _ingest_external_svg_page(
+                                svg_xml, ps, bxs, sls,
+                                pid=pid, engraver_name="abc", font_name="ABC-Vector",
+                                meta=meta, rng=rng, origin_code=4,
+                            )
+                            abc_pages += 1
+
+        # 1d. Optional headless Node.js VexFlow SVG generation (origin=5)
+        vexflow_pages = 0
+        if vexflow_pages_per_bucket > 0:
+            from generate_vexflow_omr_tree import (
+                compile_vexflow_to_svg,
+                extract_vexflow_svg_boxes,
+                vexflow_available,
+            )
+            if vexflow_available():
+                for b_i, bucket in enumerate(STRESS_BUCKETS):
+                    for p_i in range(vexflow_pages_per_bucket):
+                        cur_seed = seed + 150000 + b_i * 1000 + p_i
+                        rng = random.Random(cur_seed)
+                        svg_xml = compile_vexflow_to_svg(bucket, cur_seed)
+                        if not svg_xml:
+                            continue
+                        ps, bxs, sls = extract_vexflow_svg_boxes(svg_xml)
+                        pid = hashlib.sha256(f"vexflow:{bucket}:{cur_seed}".encode("utf-8")).hexdigest()[:16]
+                        _ingest_external_svg_page(
+                            svg_xml, ps, bxs, sls,
+                            pid=pid, engraver_name="vexflow", font_name="VexFlow-Bravura",
+                            meta={"bucket": bucket, "seed": cur_seed}, rng=rng, origin_code=5,
+                        )
+                        vexflow_pages += 1
+
+        # 1e. Optional headless MuseScore 4 CLI SVG generation (origin=6)
+        musescore_pages = 0
+        if musescore_pages_per_bucket > 0:
+            from generate_musescore_omr_tree import (
+                build_procedural_musicxml_source,
+                compile_musescore_to_svgs,
+                extract_musescore_svg_boxes,
+                musescore_available,
+            )
+            if musescore_available():
+                for b_i, bucket in enumerate(STRESS_BUCKETS):
+                    for p_i in range(musescore_pages_per_bucket):
+                        cur_seed = seed + 180000 + b_i * 1000 + p_i
+                        rng = random.Random(cur_seed)
+                        mxml_src, meta = build_procedural_musicxml_source(bucket, cur_seed)
+                        for p_num, svg_xml in enumerate(compile_musescore_to_svgs(mxml_src), start=1):
+                            ps, bxs, sls = extract_musescore_svg_boxes(svg_xml)
+                            pid = hashlib.sha256(f"musescore:{bucket}:{cur_seed}:p{p_num}".encode("utf-8")).hexdigest()[:16]
+                            _ingest_external_svg_page(
+                                svg_xml, ps, bxs, sls,
+                                pid=pid, engraver_name="musescore", font_name="Leland-MuseScore",
+                                meta=meta, rng=rng, origin_code=6,
+                            )
+                            musescore_pages += 1
 
         # 2. Optional organic CC0 MusicXML / MEI / MXL score ingestion
         if organic_dir and os.path.isdir(organic_dir):
@@ -1173,7 +1329,12 @@ def generate_stress_dataset(
         "license_hygiene": "PD+CC0+SIL_OFL_1.1+URTEXT_ZERO_STAGE0",
         "manifest_path": manifest_path,
         "pages_generated": len(records),
+        "active_verovio_fonts": list(fonts),
+        "registered_smufl_fonts": registered_smufl_fonts,
         "lilypond_pages_generated": lilypond_pages,
+        "abc_pages_generated": abc_pages,
+        "vexflow_pages_generated": vexflow_pages,
+        "musescore_pages_generated": musescore_pages,
         "organic_pages_ingested": organic_pages,
         "paper_bank_patches": len(paper_bank),
         "urtext_crops_mixed": urtext_crops_mixed,
@@ -1250,8 +1411,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--val-fraction", type=float, default=0.15, help="Stratified validation split fraction")
     ap.add_argument("--emit-npz", action="store_true", help="Rasterize pages, apply paper degradation, and export 64x48x2 L2 + 256x352 L0 NPZ")
     ap.add_argument("--lilypond-pages-per-bucket", type=int, default=0, help="Procedural LilyPond (Emmentaler) pages per stress bucket (requires lilypond on PATH)")
-    ap.add_argument("--verovio-resource-path", default=None, help="Optional Verovio resourcePath directory with extra SIL OFL SMuFL fonts (Petaluma, Leland, Gootville, Sebastian)")
-    ap.add_argument("--fonts", nargs="*", default=None, help="Optional list of Verovio SMuFL font names (default: Bravura Leipzig)")
+    ap.add_argument("--abc-pages-per-bucket", type=int, default=0, help="Procedural ABC (abc2svg/abcm2ps) pages per stress bucket (requires abc2svg or abcm2ps on PATH)")
+    ap.add_argument("--vexflow-pages-per-bucket", type=int, default=0, help="Procedural VexFlow SVG pages per stress bucket (requires node + vexflow + jsdom)")
+    ap.add_argument("--musescore-pages-per-bucket", type=int, default=0, help="Procedural MuseScore 4 CLI pages per stress bucket (requires mscore on PATH)")
+    ap.add_argument("--smufl-fonts-dir", default=None, help="Directory of fetched SIL OFL 1.1 SMuFL fonts (.otf + metadata .json) registered at runtime via registerMusicFontFile")
+    ap.add_argument("--verovio-resource-path", default=None, help="Optional Verovio resourcePath override")
+    ap.add_argument("--fonts", nargs="*", default=None, help="Optional list of Verovio SMuFL font names (default: Bravura Leipzig + all discovered --smufl-fonts-dir fonts)")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args(argv)
     summary = generate_stress_dataset(
@@ -1266,7 +1431,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         fonts=tuple(args.fonts) if args.fonts else BUNDLED_OFL_FONTS,
         val_fraction=args.val_fraction,
         lilypond_pages_per_bucket=args.lilypond_pages_per_bucket,
+        abc_pages_per_bucket=args.abc_pages_per_bucket,
+        vexflow_pages_per_bucket=args.vexflow_pages_per_bucket,
+        musescore_pages_per_bucket=args.musescore_pages_per_bucket,
         verovio_resource_path=args.verovio_resource_path,
+        smufl_fonts_dir=args.smufl_fonts_dir,
     )
     print(json.dumps(summary, indent=2))
     return 0
