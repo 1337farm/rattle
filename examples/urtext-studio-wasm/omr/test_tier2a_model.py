@@ -87,7 +87,7 @@ class TestTier2aModel(unittest.TestCase):
 
     def test_stage0_all_5_movable_c_clefs_live_verovio(self) -> None:
         import verovio
-        import omr_pipeline as op
+        import omr_v2_preprocess as op
         from generate_hierarchical_omr_tree import C_CLEF_LINES, rasterize_verovio_svg
 
         tk = verovio.toolkit()
@@ -115,7 +115,7 @@ class TestTier2aModel(unittest.TestCase):
 
     def test_stage0_pass2_rejects_16th_double_beam_cavities(self) -> None:
         import verovio
-        import omr_pipeline as op
+        import omr_v2_preprocess as op
         from generate_hierarchical_omr_tree import rasterize_verovio_svg
 
         mei = """<?xml version="1.0" encoding="UTF-8"?>

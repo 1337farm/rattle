@@ -12,7 +12,7 @@ Designed for Google Colab (free T4) or any desktop/server with `lilypond`,
   3. Enforces a deterministic composer-level train/val/test split (zero leakage).
   4. Compiles `.ly` -> PDF -> 180 DPI grayscale PNG (plus optional `--extra-pdf-dir`
      for OpenScore CC0 renders or verified PD scans).
-  5. Extracts aspect-preserving 64x48 (`1 sp = 8 px`) real crops via `omr_pipeline.py`.
+  5. Extracts aspect-preserving 64x48 (`1 sp = 8 px`) real crops via `omr_v2_preprocess.py`.
   6. Trains `ConvNeXt-Tiny-T2a` end-to-end with all 9 `OMR_TRAINING_DIRECTIVE.md`
      degradation tags + stroke-weight/contrast & shift jitter.
   7. Exports & verifies the 16-byte SIMD128-aligned ~1.71 MB INT8 `.safetensors`.
@@ -47,7 +47,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import omr_pipeline as op  # noqa: E402
+import omr_v2_preprocess as op  # noqa: E402
 import tier2a_model as tm  # noqa: E402
 import train_tier2a as tbase  # noqa: E402
 

@@ -5,7 +5,7 @@
 """Urtext Studio OMR v2 — End-to-End Full-Page Orchestrator.
 
 Connects every layer of the OMR v2 stack in a single deterministic pass:
-  1. Hardened Stage-0 (`omr_pipeline.py`):
+  1. Hardened Stage-0 (`omr_v2_preprocess.py`):
      - Preprocess, staff detection, staff removal
      - All 5 movable C-clef positions (`soprano`, `mezzo`, `alto`, `tenor`, `baritone`)
      - Pass-2 beam-gap & top/bottom arc hollow-notehead hardening
@@ -29,7 +29,7 @@ from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 import cv2
 import numpy as np
 
-import omr_pipeline as op
+import omr_v2_preprocess as op
 from omr64m_spec import duration_exact_ticks
 from omr64m_wfst import CandidateEvent, MeasureColumn, WfstConfig, decode_measure
 from omr_tree_v2_model import (

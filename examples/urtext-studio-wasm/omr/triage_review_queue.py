@@ -5,7 +5,7 @@
 """Small-batch active-learning triage queue generator (zero scraping).
 
 Takes 1 to a few local PDF scores (e.g., curated PD IMSLP or Mutopia PDFs),
-runs classical CV (`omr_pipeline.py`), scores uncertain crops, and emits a
+runs classical CV (`omr_v2_preprocess.py`), scores uncertain crops, and emits a
 single self-contained offline HTML review page where a human confirms or
 corrects labels with keyboard hotkeys and exports verified `labels.json`.
 
@@ -35,7 +35,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import omr_pipeline as op  # noqa: E402
+import omr_v2_preprocess as op  # noqa: E402
 import tier2a_model as tm  # noqa: E402
 
 

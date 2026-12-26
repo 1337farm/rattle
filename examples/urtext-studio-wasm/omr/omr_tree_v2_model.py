@@ -60,6 +60,30 @@ L1_CTX_DIM = 64
 L1_TEXT_VOCAB_SIZE = len(SCORE_TEXT_VOCAB_192)  # 192 (exact SIMD128 multiple: 192 % 16 == 0)
 assert L1_TEXT_VOCAB_SIZE == 192 and L1_TEXT_VOCAB_SIZE % SIMD_ALIGN == 0
 
+MODEL_VERSION = "urtext-omr-tree-v2.1"
+
+
+def get_active_conformance_provenance() -> Dict[str, str]:
+    """Read active OMR_CONFORMANCE.json schema_version + sha256 so all training & weights pin to current version."""
+    import hashlib
+    import os
+    conf_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "OMR_CONFORMANCE.json")
+    if not os.path.isfile(conf_path):
+        return {"model_version": MODEL_VERSION, "conformance_schema_version": "unknown", "conformance_sha256": "none"}
+    with open(conf_path, "rb") as _fh:
+        raw = _fh.read()
+    sha = hashlib.sha256(raw).hexdigest()
+    try:
+        sv = str(json.loads(raw.decode("utf-8")).get("schema_version", "unknown"))
+    except Exception:
+        sv = "unknown"
+    return {
+        "model_version": MODEL_VERSION,
+        "conformance_schema_version": sv,
+        "conformance_sha256": sha,
+    }
+
+
 L2_LEAF_H = INPUT_H  # 64
 L2_LEAF_W = INPUT_W  # 48
 L2_LEAF_C = INPUT_C  # 2 (ch0=inverted ink, ch1=staff_pos)
@@ -325,12 +349,16 @@ def export_tree_v2_safetensors_i8(
             entries.append((name, "F32", tuple(arr.shape), arr.tobytes()))
 
     # Pack data payload with 16-byte SIMD128 alignment per tensor
+    prov = get_active_conformance_provenance()
     header_meta: Dict[str, object] = {
         "__metadata__": {
             "arch": "urtext-omr-tree-v2",
+            "model_version": prov["model_version"],
+            "conformance_schema_version": prov["conformance_schema_version"],
+            "conformance_sha256": prov["conformance_sha256"],
             "num_leaf_classes": str(num_leaf_classes),
             "simd_align_bytes": str(SIMD_ALIGN),
-            "license_hygiene": "PD+CC0+SIL_OFL_1.1+URTEXT_ZERO_STAGE0",
+            "license_hygiene": "PD+CC0+SIL_OFL_1.1+URTEXT_GENERATED_CC0",
             **({k: str(v) for k, v in metadata.items()} if metadata else {}),
         }
     }
@@ -402,6 +430,7 @@ def verify_tree_v2_safetensors_alignment(
         "data_base": data_base,
         "i8_tensors": i8_cnt,
         "f32_tensors": f32_cnt,
+        "metadata": hdr.get("__metadata__", {}),
     }
 
 

@@ -247,7 +247,7 @@ class TestOmr64mAntiCheatFuzz(unittest.TestCase):
         self.assertIn(f"{tot['header_headroom_bytes']:,}", md, "OMR_64M_SPEC.md drifted from live headroom_bytes")
 
     def test_zero_math_random_in_omr_js_runtime(self) -> None:
-        for fname in ("omr_solver.mjs", "omr_worker_rsab.mjs"):
+        for fname in ("omr_worker_rsab.mjs",):
             with open(os.path.join(HERE, fname), "r", encoding="utf-8") as f:
                 txt = f.read()
             stripped = re.sub(r"/\*.*?\*/|//[^\n]*", "", txt, flags=re.S)

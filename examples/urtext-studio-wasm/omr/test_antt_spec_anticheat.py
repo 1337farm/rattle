@@ -8,7 +8,7 @@ Prevents formal-spec drift and proof cheating by verifying:
   1. Zero holes (`?`, `sorry`, `admit`, `postulate`, `axiom`, `TODO`, `FIXME`) in all `.antt` specs.
   2. Every `.antt` module in `examples/specs/src/` and `plugins/wasm-backend/specs/src/` is registered in `Lib.antt`.
   3. `OmrMemory.antt` regions, alignment, capacities, `ticks_per_whole`, ConvNeXt arena caps, and
-     64 MB weight budget rollup match `omr_worker_rsab.mjs`, `omr_solver.mjs`, `omr64m_spec.py`,
+     64 MB weight budget rollup match `omr_worker_rsab.mjs`, `omr64m_wfst.py`, `omr64m_spec.py`,
      `omr-wasm/src/arena.rs`, and `omr-wasm/src/wfst.rs` bit-for-bit.
   4. `UrtextMemory.antt` all 29 regions match EVERY SINGLE ONE of the 28 RSAB v1 slots in compiled
      `web/urtext_engine.wasm` (`5,549` B) and `web/urtext_wasm_bridge.mjs` (`SAB_LAYOUT`).
@@ -37,7 +37,7 @@ EXAMPLES_SPECS_DIR = REPO_ROOT / "examples" / "specs" / "src"
 PLUGIN_SPECS_DIR = REPO_ROOT / "plugins" / "wasm-backend" / "specs" / "src"
 
 OMR_RSAB_JS = HERE / "omr_worker_rsab.mjs"
-OMR_SOLVER_JS = HERE / "omr_solver.mjs"
+OMR_WFST_PY = HERE / "omr64m_wfst.py"
 OMR_WASM_ARENA_RS = APP_ROOT / "omr-wasm" / "src" / "arena.rs"
 OMR_WASM_KERNELS_RS = APP_ROOT / "omr-wasm" / "src" / "kernels.rs"
 OMR_WASM_WFST_RS = APP_ROOT / "omr-wasm" / "src" / "wfst.rs"
@@ -185,9 +185,9 @@ class TestAnttSpecAntiCheat(unittest.TestCase):
         self.assertEqual(nats["omr_sab_bytes"], 6 * 65536)
         self.assertLessEqual(nats["omr_rsab_min_bytes"], nats["omr_sab_bytes"])
 
-        # Cross-check TICKS_PER_WHOLE across omr_solver.mjs and omr-wasm/src/wfst.rs
-        solver_src = OMR_SOLVER_JS.read_text(encoding="utf-8")
-        m_ticks = re.search(r"TICKS_PER_WHOLE\s*=\s*(\d+)", solver_src)
+        # Cross-check TICKS_PER_WHOLE across omr64m_wfst.py and omr-wasm/src/wfst.rs
+        wfst_py_src = OMR_WFST_PY.read_text(encoding="utf-8")
+        m_ticks = re.search(r"TICKS_PER_WHOLE\s*(?::\s*int)?\s*=\s*(\d+)", wfst_py_src)
         self.assertIsNotNone(m_ticks)
         self.assertEqual(int(m_ticks.group(1)), nats["ticks_per_whole"])
 

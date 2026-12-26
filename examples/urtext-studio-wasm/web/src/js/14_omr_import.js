@@ -244,23 +244,10 @@
       lines.push(`ticksPerWhole: ${ctx.omrStats.ticksPerWhole} | recommendStripCols(2): ${ctx.omrStats.stripCols}`);
       lines.push(`Arena: Persistent=${ctx.omrStats.persistentBytes} B, Canary=0xDEADBEEF (${ctx.omrStats.canaryOk ? 'OK' : 'FAIL'}), Transient=${ctx.omrStats.transientBytes} B`);
     }
-    if (ctx.classical) {
-      const c = ctx.classical;
-      lines.push(`Classical scan (${c.width}x${c.height} px, zero weights):`);
-      lines.push(`  Line thickness: ${c.lineThickness} px | Staves found: ${c.staves.length} | Barlines: ${c.totalBarlines} | Notes: ${c.notes.length}`);
-      if (c.staves.length > 0) {
-        const sps = c.staves.map((s) => s.staffSpace).join(', ');
-        lines.push(`  Staff spacing (px): [${sps}]`);
-      }
-      if (c.notes.length > 0) {
-        const sample = c.notes.slice(0, 12).map((n) => `${n.pitch}:${n.duration}`).join(' ');
-        lines.push(`  First notes: ${sample}${c.notes.length > 12 ? ' ...' : ''}`);
-      }
-    }
     lines.push(
       _omrWeightsInfo
-        ? `Weights loaded: ${_omrWeightsInfo.name} (${_omrWeightsInfo.bytes} B)`
-        : 'Neural OMR-64M/OCR Weights: NONE LOADED (classical CV extractor ran without neural weights; no lyrics/OCR text fabricated).'
+        ? `Neural OMR v2 Weights loaded: ${_omrWeightsInfo.name} (${_omrWeightsInfo.bytes} B)`
+        : 'Neural OMR v2 Weights: NONE LOADED (load a trained .safetensors checkpoint to run neural OMR v2 decode).'
     );
     return lines.join('\n');
   }
@@ -342,41 +329,10 @@
       omrSetText('omr-honest-note', `Could not initialize omr_engine.wasm: ${err && err.message ? err.message : err}`);
     }
 
-    // Run zero-weight classical CV pipeline (Sauvola -> staves -> barlines -> notes -> Urtext DSL)
+    // Neural OMR v2 only (legacy classical OMR v1 removed)
     _omrLastDsl = '';
     const loadBtn = omrEl('omr-btn-load-dsl');
     if (loadBtn) loadBtn.disabled = true;
-    const scanImg = hiResDecoded || decoded;
-    if (typeof window !== 'undefined' && window.UrtextOmrClassical && typeof window.UrtextOmrClassical.runClassicalOmr === 'function') {
-      try {
-        const titleBase = String(meta.fileName || 'Classical OMR Scan').replace(/\.[^.]+$/, '');
-        const cl = window.UrtextOmrClassical.runClassicalOmr(scanImg.gray, scanImg.w, scanImg.h, {
-          title: titleBase,
-          clef: 'treble',
-          mode: 'camera',
-        });
-        ctx.classical = cl;
-        if (cl.staves.length > 0 && cl.notes.length > 0) {
-          _omrLastDsl = cl.dsl;
-          if (loadBtn) loadBtn.disabled = false;
-          omrSetText(
-            'omr-status-badge',
-            `Classical Scan Ready · ${cl.staves.length} staves · ${cl.totalBarlines} barlines · ${cl.notes.length} notes (0 weights)`
-          );
-          omrSetText(
-            'omr-honest-note',
-            'Zero-weight classical CV extracted notation from this image. Click "Load into Editor" to review/edit it in Urtext Studio (verify pitches, clefs, accidentals & durations — no lyrics/OCR text were fabricated).'
-          );
-        } else if (cl.staves.length > 0) {
-          omrSetText(
-            'omr-status-badge',
-            `Classical Scan · ${cl.staves.length} staves, 0 notes detected (0 weights)`
-          );
-        }
-      } catch (clErr) {
-        ctx.classicalError = String(clErr && clErr.message ? clErr.message : clErr);
-      }
-    }
 
     _omrLastContext = ctx;
     omrSetText('omr-diagnostics', buildStatusSummaryText(ctx));
@@ -499,14 +455,14 @@
             state.selectedNote = null;
           }
           if (typeof applyDslWithUndo === 'function') {
-            applyDslWithUndo(_omrLastDsl, 'Classical OMR Import');
+            applyDslWithUndo(_omrLastDsl, 'Neural OMR v2 Import');
           }
           if (typeof syncPartDropdown === 'function') {
             syncPartDropdown(_omrLastDsl);
           }
           omrClosePanel();
           if (typeof showToast === 'function') {
-            showToast('Loaded classical OMR scan into editor.');
+            showToast('Loaded Neural OMR v2 scan into editor.');
           }
         } catch (err) {
           omrSetText('omr-honest-note', `Failed to load into editor: ${err && err.message ? err.message : err}`);

@@ -287,9 +287,9 @@ def main() -> int:
     here = os.path.dirname(os.path.abspath(__file__))
     if here not in sys.path:
         sys.path.insert(0, here)
-    import omr_pipeline as op  # requires cv2 + numpy
+    import omr_v2_preprocess as op  # requires cv2 + numpy
 
-    res = op.run_omr(args.image, mode=args.mode)
+    res = op.preprocess(args.image)
     manifest = build_manifest_from_omr_result(
         res,
         source_image=args.image,

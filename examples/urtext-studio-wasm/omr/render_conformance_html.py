@@ -73,7 +73,7 @@ def validate_conformance_data(data: Dict[str, Any]) -> List[str]:
                 errors.append(f"Item {iid} invalid status={it.get('status')!r} (expected {VALID_STATUSES})")
             if it.get("tier") not in VALID_TIERS:
                 errors.append(f"Item {iid} invalid tier={it.get('tier')!r} (expected {VALID_TIERS})")
-            for subk in ("stage0_cv", "v2_runner", "training_gen"):
+            for subk in ("v2_runner", "training_gen"):
                 if it.get(subk) not in VALID_SUBSTATUSES:
                     errors.append(f"Item {iid} invalid {subk}={it.get(subk)!r}")
     return errors
@@ -203,7 +203,6 @@ def render_html(data: Dict[str, Any]) -> str:
               <td class="col-name"><strong>{esc(it['name'])}</strong><div class="item-notes">{notes}</div></td>
               <td class="col-tier">{_tier_badge(it['tier'])}</td>
               <td class="col-status">{_badge(it['status'])}</td>
-              <td class="col-sub">{_badge(it['stage0_cv'])}</td>
               <td class="col-sub">{_badge(it['v2_runner'])}</td>
               <td class="col-sub">{_badge(it['training_gen'])}</td>
               <td class="col-smufl"><code>{smufl}</code></td>
@@ -222,8 +221,7 @@ def render_html(data: Dict[str, Any]) -> str:
                   <th>Feature / Notation Requirement &amp; Repo Audit Notes</th>
                   <th>Tier</th>
                   <th>Overall</th>
-                  <th>Stage-0 CV</th>
-                  <th>v2 Runner</th>
+                      <th>v2 Runner</th>
                   <th>Synth Gen</th>
                   <th>SMuFL / Ref</th>
                 </tr>
@@ -607,7 +605,6 @@ def update_item(
     data: Dict[str, Any],
     item_id: str,
     status: Optional[str] = None,
-    stage0_cv: Optional[str] = None,
     v2_runner: Optional[str] = None,
     training_gen: Optional[str] = None,
     tier: Optional[str] = None,
@@ -618,8 +615,6 @@ def update_item(
             if it["id"] == item_id:
                 if status is not None:
                     it["status"] = status
-                if stage0_cv is not None:
-                    it["stage0_cv"] = stage0_cv
                 if v2_runner is not None:
                     it["v2_runner"] = v2_runner
                 if training_gen is not None:
@@ -640,7 +635,6 @@ def main() -> int:
     ap.add_argument("--check", action="store_true", help="Validate JSON and verify HTML matches rendered output")
     ap.add_argument("--set", dest="set_id", default=None, help="Update an item by ID (e.g. KEY-002)")
     ap.add_argument("--status", choices=VALID_STATUSES, default=None)
-    ap.add_argument("--stage0-cv", choices=VALID_SUBSTATUSES, default=None)
     ap.add_argument("--v2-runner", choices=VALID_SUBSTATUSES, default=None)
     ap.add_argument("--training-gen", choices=VALID_SUBSTATUSES, default=None)
     ap.add_argument("--tier", choices=VALID_TIERS, default=None)
@@ -655,7 +649,6 @@ def main() -> int:
             data,
             args.set_id,
             status=args.status,
-            stage0_cv=args.stage0_cv,
             v2_runner=args.v2_runner,
             training_gen=args.training_gen,
             tier=args.tier,

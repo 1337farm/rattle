@@ -26,6 +26,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html as _html
 import io
 import json
@@ -1601,7 +1602,9 @@ def build_tooling_report_html(
             f'</div></section>'
         )
 
-    schema_v = _html.escape(str(data.get("schema_version", "4.0.0")))
+    schema_v = _html.escape(str(data.get("schema_version", "4.1.0")))
+    bmp = data.get("baseline_model_provenance") or {}
+    baseline_schema = _html.escape(str(bmp.get("evaluated_against_schema", "pre-v4.0")))
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -1670,7 +1673,7 @@ def build_tooling_report_html(
   <div class="wrap" style="padding:0;">
     <nav class="nav">
       <a href="../index.html">Urtext Studio App</a>
-      <a href="./conformance.html">OMR Conformance Matrix (825 Items)</a>
+      <a href="./conformance.html">OMR Conformance Matrix ({total_items} Items)</a>
       <a href="./tooling.html" class="active">OMR Tooling &amp; Generators Status</a>
     </nav>
     <h1>Urtext Studio OMR — Tooling &amp; Conformance Generator Status</h1>
@@ -1683,7 +1686,7 @@ def build_tooling_report_html(
     <div class="kpi"><div class="label">Active Generator Tools</div><div class="val">{len(TOOL_REGISTRY)}</div><div class="sub">Engravers, CV, PDF, Playback, ML, Ops</div></div>
     <div class="kpi"><div class="label">Item-to-Tool Links</div><div class="val">{total_tool_links:,}</div><div class="sub">{avg_tools}&times; avg tools per item</div></div>
     <div class="kpi"><div class="label">Training Gen Coverage</div><div class="val" style="color:var(--green);">{tg_pct}%</div><div class="sub">{tg_impl} / {total_items} items &middot; 13-tool variants</div></div>
-    <div class="kpi"><div class="label">Runtime OMR Recognition</div><div class="val" style="color:var(--amber);">{weighted_pct}%</div><div class="sub"><span class="st-impl">{status_counts["implemented"]} impl</span> &middot; <span class="st-part">{status_counts["partial"]} partial</span> &middot; <span class="st-gap">{status_counts["gap"]} gap</span> (model/runner backlog)</div></div>
+    <div class="kpi"><div class="label">Outdated Baseline Model ({baseline_schema})</div><div class="val" style="color:var(--amber);">{weighted_pct}%</div><div class="sub"><span class="st-impl">{status_counts["implemented"]} impl</span> &middot; <span class="st-part">{status_counts["partial"]} partial</span> &middot; <span class="st-gap">{status_counts["gap"]} gap</span> &middot; <strong>OUTDATED</strong> vs target <code>v{schema_v}</code></div></div>
     <div class="kpi"><div class="label">Anti-Cheat Hygiene</div><div class="val" style="color:var(--green);">Enforced</div><div class="sub">Real SVG&rarr;PNG &middot; 0 PNG metadata chunks</div></div>
   </section>
   {run_banner}
@@ -1900,8 +1903,12 @@ def generate_conformance_datasets(
                 "license": LICENSE_TAG,
             })
 
+    conf_sha256 = hashlib.sha256(conformance_json.read_bytes()).hexdigest()
+    target_model_ver = (data.get("baseline_model_provenance") or {}).get("target_training_model_version", "urtext-omr-tree-v2.1")
     manifest = {
         "schema_version": data.get("schema_version"),
+        "conformance_sha256": conf_sha256,
+        "target_model_version": target_model_ver,
         "license": LICENSE_TAG,
         "seed": seed,
         "variations": variations,
@@ -1919,7 +1926,7 @@ def generate_conformance_datasets(
 
     if emit_npz and npz_images:
         npz_path = out_dir / "conformance_visual_crops.npz"
-        np.savez_compressed(npz_path, images=np.stack(npz_images, axis=0), item_ids=np.array(npz_item_ids), license=np.array([LICENSE_TAG]))
+        np.savez_compressed(npz_path, images=np.stack(npz_images, axis=0), item_ids=np.array(npz_item_ids), license=np.array([LICENSE_TAG]), conformance_schema_version=np.array([str(data.get("schema_version", ""))]), conformance_sha256=np.array([conf_sha256]), target_model_version=np.array([target_model_ver]))
         manifest["npz_path"] = str(npz_path)
 
     return manifest

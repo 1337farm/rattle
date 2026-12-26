@@ -38,6 +38,8 @@ from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 from omr_tree_v2_model import (
+    MODEL_VERSION,
+    get_active_conformance_provenance,
     L0_GRID_H,
     L0_GRID_W,
     L0_INPUT_H,
@@ -462,8 +464,20 @@ def _train_torch_multihead(
             nn.init.zeros_(self.film_beta.bias)
 
     model = OmrTreeV2Module(num_leaf_classes).to(device)
+    prov = get_active_conformance_provenance()
     if resume_pt and os.path.isfile(resume_pt):
         ckpt = torch.load(resume_pt, map_location=device)
+        ckpt_schema = ckpt.get("conformance_schema_version")
+        ckpt_mver = ckpt.get("model_version")
+        if ckpt_schema and ckpt_schema != prov["conformance_schema_version"]:
+            raise ValueError(
+                f"Refusing to resume outdated checkpoint trained on schema {ckpt_schema} "
+                f"(active schema is {prov['conformance_schema_version']}). Train fresh on current schema."
+            )
+        if ckpt_mver and ckpt_mver != prov["model_version"]:
+            raise ValueError(
+                f"Refusing to resume mismatched model_version {ckpt_mver} (active is {prov['model_version']})."
+            )
         if "model" in ckpt:
             model.load_state_dict(ckpt["model"], strict=False)
 
@@ -616,6 +630,9 @@ def _train_torch_multihead(
                 "epochs": epochs,
                 "best_val_acc": best_val_acc,
                 "num_leaf_classes": num_leaf_classes,
+                "model_version": prov["model_version"],
+                "conformance_schema_version": prov["conformance_schema_version"],
+                "conformance_sha256": prov["conformance_sha256"],
             },
             save_pt,
         )
@@ -798,6 +815,9 @@ def train_and_export_omr_v2(
 
     report: Dict[str, object] = {
         "schema_version": "omr-tree-v2-train-report-v2",
+        "model_version": get_active_conformance_provenance()["model_version"],
+        "conformance_schema_version": get_active_conformance_provenance()["conformance_schema_version"],
+        "conformance_sha256": get_active_conformance_provenance()["conformance_sha256"],
         "training_corpus_policy": "generated_only_zero_real_scores",
         "backend": resolved_backend,
         "dataset_npz": dataset_npz,

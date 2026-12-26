@@ -39,7 +39,7 @@ class TestGenerateConformanceDatasetsV2(unittest.TestCase):
             all_supporting_tools=True,
             plan_only=True,
         )
-        self.assertEqual(plan_all["total_targeted_items"], 825)
+        self.assertEqual(plan_all["total_targeted_items"], 894)
         self.assertEqual(len(plan_all["by_category"]), 25)
         self.assertEqual(plan_all["license"], "URTEXT-GENERATED-CC0")
         self.assertEqual(len(gcd.TOOL_REGISTRY), 13)
@@ -237,6 +237,8 @@ class TestGenerateConformanceDatasetsV2(unittest.TestCase):
             self.assertIn(f"QA-{i:03d}", expected_html)
         self.assertIn("URTEXT-GENERATED-CC0", expected_html)
         self.assertIn("./conformance.html", expected_html)
+        self.assertIn("Outdated Baseline Model", expected_html)
+        self.assertIn("v4.1.0", expected_html)
 
 
     def test_all_13_tools_emit_pairwise_distinct_variants(self):

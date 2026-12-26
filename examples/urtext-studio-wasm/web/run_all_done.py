@@ -198,8 +198,8 @@ def main() -> int:
     gates.append(run_step("layer18_native_lilypond_import", ly_imp_cmd, WEB_DIR.parent.parent.parent))
 
     # Layer 19: Optical Music Recognition (OMR v6) Pipeline Suite
-    omr_cmd = [sys.executable, str(WEB_DIR.parent / "omr" / "test_omr_pipeline.py")]
-    gates.append(run_step("layer19_omr_pipeline", omr_cmd, WEB_DIR.parent.parent.parent))
+    omr_cmd = [sys.executable, str(WEB_DIR.parent / "omr" / "test_omr_v2_tooling.py")]
+    gates.append(run_step("layer19_omr_v2_tooling", omr_cmd, WEB_DIR.parent.parent.parent))
 
     # Git HEAD metadata
     git_sha = "unknown"
