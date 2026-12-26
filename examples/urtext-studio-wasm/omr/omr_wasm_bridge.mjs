@@ -58,6 +58,62 @@ export const TIER2A_CLASSES = Object.freeze([
 ]);
 export const TIER2A_HARD_NEG_START = 29; // 29=NONE_DUST_STAFF, 30=TEXT_LYRIC
 
+export const TIER2A_CLASSES_48 = Object.freeze([
+  ...TIER2A_CLASSES,
+  "augmentation_dot", "nh_breve", "clef_perc", "time_cut",
+  "nh_diamond", "nh_xhead", "nh_slash", "nh_tri", "nh_sq",
+  "orn_trill", "orn_mordent", "orn_turn", "fermata",
+  "tremolo", "barline_repeat", "acc_cautionary",
+]);
+
+export const C_CLEF_LINE_NAMES = Object.freeze({
+  1: "soprano",
+  2: "mezzo",
+  3: "alto",
+  4: "tenor",
+  5: "baritone",
+});
+
+export const TREE_V2_ARENA_BUDGET = Object.freeze({
+  L0_H: 352,
+  L0_W: 256,
+  L1_TILE_SIZE: 64,
+  L1_TEXT_VOCAB_SIZE: 192,
+  L2_H: 64,
+  L2_W: 48,
+  L2_C: 2,
+  CANARY_BYTES: 64,
+  CANARY_SENTINEL: 0xDEADBEEF,
+  TRANSIENT_CEILING_BYTES: 6 * 1024 * 1024,
+});
+
+/**
+ * Exact JS parity with Python `tier2a_model.resolve_c_clef_line()`.
+ * Resolves a detected `clef_c` notch Y coordinate to its 1..5 C4 staff line.
+ * Accepts `staffYLines` ordered either top-to-bottom or bottom-to-top.
+ */
+export function resolveCClefLine(yNotch, staffYLines, ambiguityThresholdSp = 0.35) {
+  if (!Array.isArray(staffYLines) && !ArrayBuffer.isView(staffYLines)) {
+    throw new TypeError("staffYLines must be an array or typed array of 5 numbers");
+  }
+  if (staffYLines.length !== 5) {
+    throw new RangeError(`expected 5 staff lines, got ${staffYLines.length}`);
+  }
+  const sorted = Array.from(staffYLines, Number).sort((a, b) => a - b);
+  const yLine5 = sorted[0];
+  const yLine1 = sorted[4];
+  const sp = Math.max(1e-6, (yLine1 - yLine5) / 4.0);
+  const rawLine = 1.0 + (yLine1 - Number(yNotch)) / sp;
+  const lineIdx = Math.max(1, Math.min(5, Math.round(rawLine)));
+  const residualSp = Math.round(Math.abs(rawLine - lineIdx) * 10000) / 10000;
+  return {
+    clefName: C_CLEF_LINE_NAMES[lineIdx],
+    lineIndex: lineIdx,
+    residualSp,
+    isAmbiguous: residualSp > ambiguityThresholdSp,
+  };
+}
+
 import {
   ARENA_SIMD_ALIGN,
   ARENA_CANARY_WORDS,
