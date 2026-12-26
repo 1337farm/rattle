@@ -984,3 +984,122 @@ export async function createOmrWasmSession(wasmBytes, opts = {}) {
     },
   };
 }
+
+/**
+ * Exact 192-token L1 Text/Lyric CTC vocabulary (verbatim mirror of Python
+ * `omr64m_spec.SCORE_TEXT_VOCAB_192`, including `<blank>` at 0 and `<cut>`).
+ */
+export const SCORE_TEXT_VOCAB_192 = Object.freeze(["<blank>", "<unk>", " ", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", ",", ":", ";", "!", "?", "'", "-", "(", ")", "/", "[", "]", "+", "=", "#", "&", "\"", "<ppp>", "<pp>", "<p>", "<mp>", "<mf>", "<f>", "<ff>", "<fff>", "<sf>", "<sfz>", "<sfp>", "<fp>", "<rf>", "<rfz>", "<fz>", "<sffz>", "<cresc>", "<decresc>", "<dim>", "<rit>", "<accel>", "<a_tempo>", "<legato>", "<espr>", "<dolce>", "<cantabile>", "<marcato>", "<ped>", "<ped*>", "<uc>", "<tc>", "<sost>", "<8va>", "<8vb>", "<15ma>", "<15mb>", "<8end>", "<D.C.>", "<D.S.>", "<Fine>", "<Coda>", "<Segno>", "<sim>", "<subito>", "<molto>", "<poco>", "<piu>", "<meno>", "<non>", "<troppo>", "<ma>", "<con>", "<moto>", "<brio>", "<fuoco>", "<grazia>", "<vivace>", "<allegro>", "<andante>", "<adagio>", "<largo>", "<presto>", "<moderato>", "<lento>", "<rubato>", "<tutti>", "<solo>", "<divisi>", "<unis>", "<pizz>", "<arco>", "<arco_sim>", "<muta>", "<sord>", "<senza>", "<ord>", "<sul>", "<pont>", "<tasto>", "<loco>", "<cut>", "<res_164>", "<res_165>", "<res_166>", "<res_167>", "<res_168>", "<res_169>", "<res_170>", "<res_171>", "<res_172>", "<res_173>", "<res_174>", "<res_175>", "<res_176>", "<res_177>", "<res_178>", "<res_179>", "<res_180>", "<res_181>", "<res_182>", "<res_183>", "<res_184>", "<res_185>", "<res_186>", "<res_187>", "<res_188>", "<res_189>", "<res_190>", "<res_191>"]);
+
+/**
+ * Create a collision-free OMR v2 WASM bridge operating over a two-zone dynamic
+ * bump arena (`PersistentZone` + 64-byte `0xDEADBEEF` canary + `TransientFrameZone`).
+ * Every transient frame automatically verifies the canary redzone before and after execution.
+ */
+export function createOmrV2Bridge(wasmInstance, arena = null) {
+  const exp = wasmInstance?.exports;
+  if (!exp || !exp.memory) {
+    throw new TypeError("wasmInstance must expose .exports.memory");
+  }
+  const packer = arena || createLinearArenaPacker(exp.memory, 65536);
+
+  return {
+    arena: packer,
+
+    resolveCClefWasm(yNotch, staffYLines, ambiguityThresholdSp = 0.35) {
+      if (typeof exp.omr_resolve_c_clef_line_f32 !== "function") {
+        throw new Error("WASM module missing omr_resolve_c_clef_line_f32");
+      }
+      if (staffYLines.length !== 5) {
+        throw new RangeError(`expected 5 staff lines, got ${staffYLines.length}`);
+      }
+      const frame = packer.beginFrame();
+      try {
+        const linesPtr = frame.alloc(5 * 4, ARENA_SIMD_ALIGN);
+        const buf = frame.commitCapacity();
+        new Float32Array(buf, linesPtr, 5).set(staffYLines);
+        const packed = exp.omr_resolve_c_clef_line_f32(yNotch, linesPtr, ambiguityThresholdSp) >>> 0;
+        if (packed === 0) return null;
+        const lineIndex = packed & 0xff;
+        return {
+          clefName: C_CLEF_LINE_NAMES[lineIndex],
+          lineIndex,
+          residualSp: (packed >>> 16) / 10000.0,
+          isAmbiguous: ((packed >>> 8) & 0xff) !== 0,
+        };
+      } finally {
+        frame.end();
+      }
+    },
+
+    selectRequeryLeavesWasm(logitsFlatF32, nLeaves, numClasses, tauMargin = 0.25, maxK = 32) {
+      if (typeof exp.omr_select_requery_leaves_f32 !== "function") {
+        throw new Error("WASM module missing omr_select_requery_leaves_f32");
+      }
+      const frame = packer.beginFrame();
+      try {
+        const logitsPtr = frame.alloc(nLeaves * numClasses * 4, ARENA_SIMD_ALIGN);
+        const outPtr = frame.alloc(Math.max(1, maxK) * 4, ARENA_SIMD_ALIGN);
+        const buf = frame.commitCapacity();
+        new Float32Array(buf, logitsPtr, nLeaves * numClasses).set(logitsFlatF32);
+        const k = exp.omr_select_requery_leaves_f32(nLeaves, numClasses, logitsPtr, tauMargin, maxK, outPtr);
+        if (k < 0) {
+          throw new Error(`omr_select_requery_leaves_f32 failed with code ${k}`);
+        }
+        return new Uint32Array(exp.memory.buffer, outPtr, k).slice();
+      } finally {
+        frame.end();
+      }
+    },
+
+    filmModulateWasm(featF32, gammaF32, betaF32, batch, dim) {
+      if (typeof exp.omr_film_modulate_f32 !== "function") {
+        throw new Error("WASM module missing omr_film_modulate_f32");
+      }
+      const total = batch * dim;
+      const frame = packer.beginFrame();
+      try {
+        const featPtr = frame.alloc(total * 4, ARENA_SIMD_ALIGN);
+        const gammaPtr = frame.alloc(dim * 4, ARENA_SIMD_ALIGN);
+        const betaPtr = frame.alloc(dim * 4, ARENA_SIMD_ALIGN);
+        const outPtr = frame.alloc(total * 4, ARENA_SIMD_ALIGN);
+        const buf = frame.commitCapacity();
+        new Float32Array(buf, featPtr, total).set(featF32);
+        new Float32Array(buf, gammaPtr, dim).set(gammaF32);
+        new Float32Array(buf, betaPtr, dim).set(betaF32);
+        const rc = exp.omr_film_modulate_f32(batch, dim, featPtr, gammaPtr, betaPtr, outPtr);
+        if (rc !== 0) {
+          throw new Error(`omr_film_modulate_f32 failed with code ${rc}`);
+        }
+        return new Float32Array(exp.memory.buffer, outPtr, total).slice();
+      } finally {
+        frame.end();
+      }
+    },
+
+    decodeL1TextCtcWasm(logitsFlatF32, timesteps, vocabSize = SCORE_TEXT_VOCAB_192.length) {
+      if (typeof exp.omr_l1_ctc_greedy_decode_f32 !== "function") {
+        throw new Error("WASM module missing omr_l1_ctc_greedy_decode_f32");
+      }
+      const frame = packer.beginFrame();
+      try {
+        const logitsPtr = frame.alloc(timesteps * vocabSize * 4, ARENA_SIMD_ALIGN);
+        const outPtr = frame.alloc(Math.max(1, timesteps) * 2, ARENA_SIMD_ALIGN);
+        const buf = frame.commitCapacity();
+        new Float32Array(buf, logitsPtr, timesteps * vocabSize).set(logitsFlatF32);
+        const n = exp.omr_l1_ctc_greedy_decode_f32(timesteps, vocabSize, logitsPtr, outPtr, timesteps);
+        if (n < 0) {
+          throw new Error(`omr_l1_ctc_greedy_decode_f32 failed with code ${n}`);
+        }
+        const tokenIds = new Uint16Array(exp.memory.buffer, outPtr, n).slice();
+        let text = "";
+        for (let i = 0; i < tokenIds.length; i += 1) {
+          text += SCORE_TEXT_VOCAB_192[tokenIds[i]] ?? "";
+        }
+        return { tokenIds, text };
+      } finally {
+        frame.end();
+      }
+    },
+  };
+}

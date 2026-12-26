@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { C_CLEF_LINE_NAMES, resolveCClefLine } from "./omr_wasm_bridge.mjs";
+import { C_CLEF_LINE_NAMES, SCORE_TEXT_VOCAB_192, createOmrV2Bridge, resolveCClefLine } from "./omr_wasm_bridge.mjs";
 
 const WASM_PATH = "/tmp/omr_engine.wasm";
 
@@ -89,4 +89,64 @@ test("live omr_engine.wasm (+simd128): 5-line C-clef, SIMD128 FiLM, and Cycle-2 
     const selected = Array.from(new Uint32Array(mem.buffer, idxOutPtr, kSel));
     assert.deepEqual(selected, [7, 2]);
   }
+});
+
+
+test("createOmrV2Bridge end-to-end over two-zone bump arena + L1 CTC text/cut-time decode", async () => {
+  const bytes = fs.readFileSync(WASM_PATH);
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  const bridge = createOmrV2Bridge(instance);
+
+  // Verify exact 192-token vocab includes <blank> at 0 and <cut>
+  assert.equal(SCORE_TEXT_VOCAB_192.length, 192);
+  assert.equal(SCORE_TEXT_VOCAB_192[0], "<blank>");
+  const cutIdx = SCORE_TEXT_VOCAB_192.indexOf("<cut>");
+  assert.ok(cutIdx > 0, "SCORE_TEXT_VOCAB_192 must include <cut>");
+
+  // 1. C-clef through two-zone arena bridge (Tenor L4)
+  const clef = bridge.resolveCClefWasm(116.0, [100.0, 116.0, 132.0, 148.0, 164.0]);
+  assert.deepEqual(clef, { clefName: "tenor", lineIndex: 4, residualSp: 0, isAmbiguous: false });
+
+  // 2. L1 CTC greedy text decode of "Allegro" with repeated frames & blanks + "<cut>"
+  const tokOf = (ch) => {
+    const idx = SCORE_TEXT_VOCAB_192.indexOf(ch);
+    assert.ok(idx > 0, `missing token ${ch}`);
+    return idx;
+  };
+  const seq = [
+    0, tokOf("A"), tokOf("A"), tokOf("l"), 0, tokOf("l"),
+    tokOf("e"), tokOf("g"), tokOf("r"), tokOf("o"), 0, cutIdx, cutIdx, 0,
+  ];
+  const V = SCORE_TEXT_VOCAB_192.length;
+  const logits = new Float32Array(seq.length * V);
+  for (let t = 0; t < seq.length; t += 1) {
+    logits[t * V + seq[t]] = 7.0;
+  }
+  const decoded = bridge.decodeL1TextCtcWasm(logits, seq.length, V);
+  assert.equal(decoded.text, "Allegro<cut>");
+  assert.equal(decoded.tokenIds.length, 8);
+
+  // 3. Cycle-2 selectRequeryLeavesWasm + filmModulateWasm through two-zone arena
+  const leafLogits = new Float32Array(4 * 32);
+  leafLogits[0 * 32] = 9.0;
+  leafLogits[1 * 32] = 2.0; leafLogits[1 * 32 + 1] = 2.0; // exact tie -> selected
+  leafLogits[2 * 32] = 9.0;
+  leafLogits[3 * 32] = 9.0;
+  const sel = bridge.selectRequeryLeavesWasm(leafLogits, 4, 32, 0.25, 2);
+  assert.deepEqual(Array.from(sel), [1]);
+
+  const feat = new Float32Array(128).fill(2.0);
+  const gamma = new Float32Array(128).fill(1.5);
+  const beta = new Float32Array(128).fill(-0.5);
+  const mod = bridge.filmModulateWasm(feat, gamma, beta, 1, 128);
+  assert.equal(mod.length, 128);
+  assert.ok(mod.every((v) => Math.abs(v - 2.5) < 1e-6));
+
+  // Verify two-zone arena canary & disjointness after 4 transient frames
+  const stats = bridge.arena.getStats();
+  assert.equal(stats.canaryArmed, true);
+  assert.equal(stats.canaryBytes, 64);
+  assert.equal(stats.disjoint, true);
+  assert.equal(stats.transientFrames, 4);
+  assert.equal(stats.frameActive, false);
 });

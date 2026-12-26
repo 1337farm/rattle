@@ -1308,3 +1308,50 @@ pub fn select_requery_leaves_f32(
     }
     sel_count as i32
 }
+
+/// Zero-alloc `#![no_std]` L1 CTC greedy text/lyric decoder (`SCORE_TEXT_VOCAB_192`, blank = 0).
+/// For each timestep `t in 0..timesteps`, takes `argmax` over `0..vocab_size`, collapses
+/// consecutive identical tokens, drops blank (`0`), and writes emitted `u16` token IDs
+/// into `out_tokens`. Returns the emitted count (`>= 0`) or `-1` on invalid arguments.
+pub fn ctc_greedy_decode_f32(
+    timesteps: usize,
+    vocab_size: usize,
+    logits: &[f32],
+    out_tokens: &mut [u16],
+) -> i32 {
+    if vocab_size < 2 || vocab_size > 1024 {
+        return -1;
+    }
+    let Some(total) = timesteps.checked_mul(vocab_size) else {
+        return -1;
+    };
+    if logits.len() < total {
+        return -1;
+    }
+    let mut emitted: usize = 0;
+    let mut prev_tok: u32 = 0; // blank
+    let mut t = 0usize;
+    while t < timesteps {
+        let base = t * vocab_size;
+        let mut best_idx: u32 = 0;
+        let mut best_val = f32::NEG_INFINITY;
+        let mut v = 0usize;
+        while v < vocab_size {
+            let val = logits[base + v];
+            if val > best_val {
+                best_val = val;
+                best_idx = v as u32;
+            }
+            v += 1;
+        }
+        if best_idx != prev_tok {
+            if best_idx != 0 && emitted < out_tokens.len() {
+                out_tokens[emitted] = best_idx as u16;
+                emitted += 1;
+            }
+            prev_tok = best_idx;
+        }
+        t += 1;
+    }
+    emitted as i32
+}

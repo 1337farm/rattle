@@ -973,6 +973,45 @@ pub unsafe extern "C" fn omr_select_requery_leaves_f32(
     kernels::select_requery_leaves_f32(n, c, logits, tau_margin, k, out_idx)
 }
 
+#[no_mangle]
+/// # Safety
+/// Caller must supply valid, aligned, non-overlapping linear-memory pointers
+/// (`logits_ptr` for `timesteps * vocab_size` `f32`s, `out_tokens_ptr` for `out_cap` `u16`s).
+pub unsafe extern "C" fn omr_l1_ctc_greedy_decode_f32(
+    timesteps: u32,
+    vocab_size: u32,
+    logits_ptr: *const f32,
+    out_tokens_ptr: *mut u16,
+    out_cap: u32,
+) -> i32 {
+    let t = timesteps as usize;
+    let v = vocab_size as usize;
+    let cap = out_cap as usize;
+    if t == 0 || cap == 0 {
+        return 0;
+    }
+    if logits_ptr.is_null()
+        || out_tokens_ptr.is_null()
+        || (logits_ptr as usize) % core::mem::align_of::<f32>() != 0
+        || (out_tokens_ptr as usize) % core::mem::align_of::<u16>() != 0
+    {
+        return -1;
+    }
+    let Some(total) = t.checked_mul(v) else { return -1; };
+    let (Some(rl), Some(ro)) = (
+        validate_slice_range(logits_ptr, total),
+        validate_slice_range(out_tokens_ptr as *const u16, cap),
+    ) else {
+        return -1;
+    };
+    if ranges_overlap(rl, ro) {
+        return -3;
+    }
+    let logits = core::slice::from_raw_parts(logits_ptr, total);
+    let out_toks = core::slice::from_raw_parts_mut(out_tokens_ptr, cap);
+    kernels::ctc_greedy_decode_f32(t, v, logits, out_toks)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1859,5 +1898,22 @@ mod tests {
         let k = kernels::select_requery_leaves_f32(5, 32, &logits, 0.50, 2, &mut out_idx);
         assert_eq!(k, 2);
         assert_eq!(out_idx, [1, 3]);
+    }
+
+    #[test]
+    fn v2_l1_ctc_greedy_decode_collapse_and_blank_removal() {
+        // Sequence: [0, 5, 5, 0, 5, 12, 12, 0] -> collapses to [5, 5, 12]
+        let seq = [0usize, 5, 5, 0, 5, 12, 12, 0];
+        let v = 192usize;
+        let mut logits = [0.0f32; 8 * 192];
+        for (t, &tok) in seq.iter().enumerate() {
+            logits[t * v + tok] = 6.0;
+        }
+        let mut out = [0u16; 8];
+        let n = kernels::ctc_greedy_decode_f32(8, v, &logits, &mut out);
+        assert_eq!(n, 3);
+        assert_eq!(&out[..3], &[5u16, 5, 12]);
+        // Invalid vocab rejected cleanly
+        assert_eq!(kernels::ctc_greedy_decode_f32(8, 1, &logits, &mut out), -1);
     }
 }
