@@ -420,8 +420,7 @@ class TestOmrV2Tooling(unittest.TestCase):
             sf = f.read()
         self.assertIn("net = true", sf)
         self.assertNotIn("network =", sf)
-        self.assertNotIn("
-name =", sf)
+        self.assertNotIn("\nname =", sf)
         with open(os.path.join(omr_dir, "run_omr_v2_auto.sh"), "r", encoding="utf-8") as f:
             sh = f.read()
         self.assertIn("--mem ", sh)
