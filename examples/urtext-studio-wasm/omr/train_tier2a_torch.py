@@ -280,8 +280,22 @@ def load_real_pools(
         raise RuntimeError(f"No dataset npz found in sources: {sources}")
     for fp in files:
         d = np.load(fp)
-        Xtr, ytr = d["X_tr"], d["y_tr"]
-        Xva, yva = d["X_va"], d["y_va"]
+        if "X_tr" in d.files and "y_tr" in d.files:
+            Xtr, ytr = d["X_tr"], d["y_tr"]
+            Xva, yva = d["X_va"], d["y_va"]
+        elif "X" in d.files and "y" in d.files:
+            X_all = d["X"]
+            if X_all.ndim == 4 and X_all.shape[-1] == 2:
+                X_all = X_all[..., 0]  # Extract ch0 inverted ink (N, 64, 48)
+            elif X_all.ndim == 4 and X_all.shape[1] == 2:
+                X_all = X_all[:, 0, :, :]
+            y_all = d["y"].astype(np.int64)
+            tr_idx = d["train_idx"] if "train_idx" in d.files else np.arange(len(y_all))
+            va_idx = d["val_idx"] if "val_idx" in d.files else np.zeros((0,), dtype=np.int64)
+            Xtr, ytr = X_all[tr_idx], y_all[tr_idx]
+            Xva, yva = X_all[va_idx], y_all[va_idx]
+        else:
+            raise KeyError(f"Unsupported NPZ schema in {fp}: keys={d.files}")
         for cid, cnt in zip(*np.unique(ytr, return_counts=True)):
             name = tm.TIER2A_CLASSES[int(cid)]
             raw_tr_counts[name] = raw_tr_counts.get(name, 0) + int(cnt)

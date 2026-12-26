@@ -384,5 +384,50 @@ class TestOmrV2Tooling(unittest.TestCase):
         self.assertIn("Data-Gen Strategy", proc.stdout)
         self.assertIn("Training Strategy", proc.stdout)
 
+    def test_audit_regression_non_verovio_svg_rasterize_and_11_degradations(self):
+        import random
+        import numpy as np
+        from generate_hierarchical_omr_tree import composite_paper_and_degrade, rasterize_verovio_svg
+
+        # Non-Verovio SVG (e.g. LilyPond/ABC/VexFlow) must preserve its real viewBox (not overwrite with 14000x18000)
+        non_verovio_svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500">
+          <rect x="40" y="100" width="320" height="30" fill="#000000"/>
+          <rect x="40" y="250" width="320" height="30" fill="#000000"/>
+        </svg>"""
+        img = rasterize_verovio_svg(non_verovio_svg, page_w_px=200, page_h_px=250)
+        self.assertEqual(img.shape, (250, 200))
+        dark_ratio = float(np.mean(img < 80))
+        # Two 320x30 bars inside 400x500 = 9.6% ink area; if viewBox were overwritten to 14000x18000 it would be < 0.05%!
+        self.assertGreater(dark_ratio, 0.05, f"Non-Verovio SVG viewBox was corrupted! dark_ratio={dark_ratio:.4f}")
+
+        # Verify all 11 optical/scan/handwritten/camera degradation modes trigger cleanly
+        seen_tags = set()
+        for s in range(180):
+            out, tag = composite_paper_and_degrade(img, random.Random(s))
+            self.assertEqual(out.shape, img.shape)
+            self.assertEqual(out.dtype, np.uint8)
+            seen_tags.add(tag)
+        expected_11 = {
+            "clean", "blurry", "ink_spread_fade", "lighting_bleed", "low_res_jpeg",
+            "handwritten_ink", "vintage_plate", "reverse_bleed_through",
+            "uneven_lamp_vignette", "photocopy_high_contrast", "compound_aged_phone",
+        }
+        self.assertEqual(expected_11, seen_tags)
+
+    def test_audit_regression_smolfile_and_launcher_integrity(self):
+        omr_dir = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(omr_dir, "Smolfile"), "r", encoding="utf-8") as f:
+            sf = f.read()
+        self.assertIn("net = true", sf)
+        self.assertNotIn("network =", sf)
+        self.assertNotIn("
+name =", sf)
+        with open(os.path.join(omr_dir, "run_omr_v2_auto.sh"), "r", encoding="utf-8") as f:
+            sh = f.read()
+        self.assertIn("--mem ", sh)
+        self.assertNotIn("--memory ", sh)
+        self.assertIn("weasyprint", sh)
+        self.assertIn("opencv-python-headless", sh)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -51,7 +51,7 @@ MUSESCORE_CLASS_MAP: Dict[str, Tuple[str, str]] = {
 
 
 def find_musescore_binary() -> Optional[str]:
-    for cand in ("mscore4", "mscore", "musescore4", "musescore"):
+    for cand in ("mscore4", "mscore3", "mscore", "musescore4", "musescore3", "musescore"):
         p = shutil.which(cand)
         if p:
             return p

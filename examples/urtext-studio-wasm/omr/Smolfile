@@ -2,28 +2,15 @@
 # Source: https://github.com/1337farm/licensing
 # Copyright (c) 2026 Daniel White
 #
-# Declarative smolvm microVM for Urtext Studio OMR v2 multi-engraver data generation.
-# Runs natively on macOS Apple Silicon (arm64) and Linux (x86_64/arm64) via smolvm.
-# Keeps all messy engraving toolchains (LilyPond, MuseScore/Qt5, abcm2ps, Node/VexFlow,
-# Verovio, OpenCV, 8 SIL OFL SMuFL fonts) completely isolated from the host OS.
+# Declarative Smolfile for Urtext Studio OMR v2 multi-engraver data generation.
+# Uses strictly valid smolvm Smolfile keys (image, net, cpus, memory).
+# Runs natively on macOS Apple Silicon (arm64) and Linux (x86_64/arm64).
 #
-# Usage (recommended via auto-detecting wrapper):
+# Recommended usage via hardware-aware auto-launcher:
 #   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh
-#
-# Tear down completely:
 #   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --clean
 
-name = "omr-v2-gen"
 image = "ubuntu:24.04"
-network = true
+net = true
 cpus = 8
 memory = 12288
-
-# Host repo and scratch volume are mounted at runtime via `smolvm machine run` / `create -v`.
-# Guest packages installed on first boot by run_omr_v2_auto.sh:
-#   - lilypond (Emmentaler/Feta)
-#   - abcm2ps (ABC SVG engraver)
-#   - musescore3 (MuseScore CLI SVG engraver, QT_QPA_PLATFORM=offscreen)
-#   - nodejs + npm (vexflow + jsdom headless SVG engraver in /opt/omr-node)
-#   - python3 + verovio + numpy + opencv-python-headless + pillow + pypdfium2
-#   - 8 SIL OFL 1.1 SMuFL fonts fetched into /work/smufl_fonts

@@ -4,28 +4,42 @@
 // Copyright (c) 2026 Daniel White
 //
 // Headless Node.js VexFlow SVG Generator for Urtext Studio OMR v2.
-// Renders procedural CWMN stress buckets via VexFlow (MIT) + JSDOM/svgdom when
-// installed, emitting semantic vf-* SVG classes for exact zero-Stage-0 bboxes.
+// Renders procedural CWMN stress buckets via VexFlow (MIT) + JSDOM when
+// installed (including via NODE_PATH or /opt/omr-node/node_modules), emitting
+// semantic vf-* SVG classes for exact zero-Stage-0 bounding boxes.
 
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
+import path from 'node:path';
 
 const require = createRequire(import.meta.url);
 
+function resolveModule(name) {
+  const searchPaths = [
+    process.cwd(),
+    path.dirname(new URL(import.meta.url).pathname),
+    '/opt/omr-node/node_modules',
+  ];
+  if (process.env.NODE_PATH) {
+    for (const p of process.env.NODE_PATH.split(path.delimiter)) {
+      if (p) searchPaths.push(p);
+    }
+  }
+  try {
+    const resolved = require.resolve(name, { paths: searchPaths });
+    return require(resolved);
+  } catch {
+    return null;
+  }
+}
+
 function loadDeps() {
-  let Vex = null;
-  let JSDOM = null;
-  try {
-    Vex = require('vexflow');
-  } catch {
+  const Vex = resolveModule('vexflow');
+  const jsdomPkg = resolveModule('jsdom');
+  if (!Vex || !jsdomPkg || !jsdomPkg.JSDOM) {
     return null;
   }
-  try {
-    ({ JSDOM } = require('jsdom'));
-  } catch {
-    return null;
-  }
-  return { Vex, JSDOM };
+  return { Vex, JSDOM: jsdomPkg.JSDOM };
 }
 
 function mulberry32(seed) {
@@ -56,29 +70,40 @@ function renderVexFlowSvg(bucket, seed) {
   globalThis.DOMParser = dom.window.DOMParser;
 
   const div = dom.window.document.getElementById('vf-root');
-  const pageW = 1000;
-  const pageH = 1400;
+  const rng = mulberry32(seed);
+  // Vary page dimensions & staff density per page for layout variance
+  const pageW = Math.round(900 + rng() * 320);
+  const pageH = Math.round(1250 + rng() * 350);
   const renderer = new VF.Renderer(div, VF.Renderer.Backends.SVG);
   renderer.resize(pageW, pageH);
   const ctx = renderer.getContext();
-  const rng = mulberry32(seed);
 
   const clefs = ['treble', 'bass', 'alto', 'tenor', 'soprano', 'mezzo-soprano', 'baritone-c'];
-  const keys = ['c/4', 'd/4', 'e/4', 'f/4', 'g/4', 'a/4', 'b/4', 'c/5', 'd/5', 'e/5'];
+  const keys = ['c/4', 'd/4', 'e/4', 'f/4', 'g/4', 'a/4', 'b/4', 'c/5', 'd/5', 'e/5', 'g/3', 'a/3', 'b/3'];
   const accs = [null, '#', 'b', 'n', '##', 'bb'];
-  const durs = ['q', '8', '16', 'h', 'qr', '8r'];
-  const timeSigs = ['4/4', '3/4', '6/8', '2/4', '5/4', '7/8'];
+  const durs = ['w', 'h', 'q', '8', '16', 'qr', '8r', '16r'];
+  const timeSigs = ['4/4', '3/4', '6/8', '2/4', '5/4', '7/8', 'C', 'C|'];
+  const keySigs = ['C', 'G', 'D', 'A', 'F', 'Bb', 'Eb', 'Ab'];
 
   const clefChoice = bucket === 'clefs_keys_accidentals' ? pick(rng, clefs) : pick(rng, ['treble', 'bass', 'alto', 'tenor']);
   const tsChoice = pick(rng, timeSigs);
+  const ksChoice = pick(rng, keySigs);
+  const cols = rng() < 0.5 ? 2 : 3;
+  const rows = 5;
+  const marginX = 36;
+  const staveW = Math.floor((pageW - marginX * 2) / cols);
+  const rowStep = Math.floor((pageH - 120) / rows);
 
-  for (let row = 0; row < 5; row++) {
-    const y = 60 + row * 240;
-    for (let col = 0; col < 2; col++) {
-      const x = 40 + col * 460;
-      const stave = new VF.Stave(x, y, 450);
+  for (let row = 0; row < rows; row++) {
+    const y = 50 + row * rowStep;
+    for (let col = 0; col < cols; col++) {
+      const x = marginX + col * staveW;
+      const stave = new VF.Stave(x, y, staveW - 6);
       if (col === 0) {
         stave.addClef(clefChoice);
+        if (row === 0 || bucket === 'clefs_keys_accidentals') {
+          try { stave.addKeySignature(ksChoice); } catch {}
+        }
         if (row === 0 || bucket === 'extreme_meter_changes') {
           stave.addTimeSignature(bucket === 'extreme_meter_changes' ? pick(rng, timeSigs) : tsChoice);
         }
@@ -86,7 +111,8 @@ function renderVexFlowSvg(bucket, seed) {
       stave.setContext(ctx).draw();
 
       const notes = [];
-      for (let i = 0; i < 4; i++) {
+      const nNotes = 4;
+      for (let i = 0; i < nNotes; i++) {
         const dur = pick(rng, durs);
         const sn = new VF.StaveNote({
           clef: clefChoice === 'baritone-c' ? 'bass' : clefChoice,
@@ -95,13 +121,13 @@ function renderVexFlowSvg(bucket, seed) {
         });
         const acc = pick(rng, accs);
         if (acc && !dur.endsWith('r') && typeof sn.addModifier === 'function') {
-          sn.addModifier(new VF.Accidental(acc));
+          try { sn.addModifier(new VF.Accidental(acc)); } catch {}
         }
         notes.push(sn);
       }
       const voice = new VF.Voice({ num_beats: 4, beat_value: 4 }).setStrict(false);
       voice.addTickables(notes);
-      new VF.Formatter().joinVoices([voice]).format([voice], 340);
+      new VF.Formatter().joinVoices([voice]).format([voice], Math.max(120, staveW - 110));
       voice.draw(ctx, stave);
     }
   }

@@ -156,7 +156,7 @@ if [[ "${MODE}" == "clean" ]]; then
   echo "Cleaning up Urtext Studio OMR v2 VM and scratch data..."
   if [[ ${HAS_SMOLVM} -eq 1 ]]; then
     smolvm machine stop "${VM_NAME}" >/dev/null 2>&1 || true
-    smolvm machine delete "${VM_NAME}" >/dev/null 2>&1 || true
+    smolvm machine delete --force "${VM_NAME}" >/dev/null 2>&1 || smolvm machine delete "${VM_NAME}" >/dev/null 2>&1 || true
     echo "  Deleted smolvm machine: ${VM_NAME}"
   fi
   if [[ -d "${WORK_DIR}" ]]; then
@@ -195,37 +195,50 @@ run_data_generation() {
   if [[ "${GEN_STRATEGY}" == "smolvm" ]]; then
     echo ""
     echo "[GEN/smolvm] Launching isolated Ubuntu 24.04 microVM '${VM_NAME}' (${VM_CPUS} vCPU, ${VM_MEM_MB} MiB)..."
-    # Create & start persistent-for-run VM if not already present
+    # Create persistent-for-run VM if not already present (note: smolvm uses --mem, not --memory)
     if ! smolvm machine list 2>/dev/null | grep -q "${VM_NAME}"; then
       smolvm machine create \
         --name "${VM_NAME}" \
         --image ubuntu:24.04 \
         --net \
         --cpus "${VM_CPUS}" \
-        --memory "${VM_MEM_MB}" \
+        --mem "${VM_MEM_MB}" \
         -v "${REPO_ROOT}:/repo" \
         -v "${WORK_DIR}:/work"
     fi
     smolvm machine start "${VM_NAME}" >/dev/null 2>&1 || true
 
-    # Provision all 6 engravers + Python/Node deps cleanly inside the microVM
+    # Provision core engravers + WeasyPrint system deps + optional MuseScore cleanly inside the microVM
     smolvm machine exec --name "${VM_NAME}" -- /bin/bash -lc '
       set -euo pipefail
-      if [[ ! -f /opt/.omr_provisioned ]]; then
+      if [[ ! -f /opt/.omr_provisioned_v2 ]]; then
         export DEBIAN_FRONTEND=noninteractive
         apt-get update -qq
+        # Core Python, WeasyPrint (Pango/Cairo/GDK-Pixbuf), OpenCV, LilyPond, abcm2ps, Node.js
         apt-get install -y -qq --no-install-recommends \
           python3 python3-pip python3-venv curl ca-certificates \
-          lilypond abcm2ps musescore3 nodejs npm fonts-liberation libgl1 libglib2.0-0
+          libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libgdk-pixbuf-2.0-0 libcairo2 libffi8 \
+          libgl1 libglib2.0-0 fonts-liberation fonts-dejavu-core \
+          lilypond abcm2ps nodejs npm
+        # Optional MuseScore CLI (best-effort; package name varies across Ubuntu releases/arches)
+        apt-get install -y -qq --no-install-recommends musescore3 2>/dev/null \
+          || apt-get install -y -qq --no-install-recommends musescore 2>/dev/null \
+          || echo "  (Note: musescore apt package unavailable on this arch; continuing with 5 other engravers)"
         python3 -m pip install --break-system-packages --quiet \
-          verovio numpy opencv-python-headless pillow pypdfium2
+          verovio weasyprint numpy opencv-python-headless pillow pypdfium2
         mkdir -p /opt/omr-node
         npm --prefix /opt/omr-node install --no-audit --no-fund --silent vexflow jsdom
-        touch /opt/.omr_provisioned
+        touch /opt/.omr_provisioned_v2
       fi
+      echo "=== Active Engravers Inside smolvm ==="
+      echo "  verovio   : $(python3 -c "import verovio; print(verovio.toolkit().getVersion())")"
+      echo "  lilypond  : $(lilypond --version 2>/dev/null | head -n 1 || echo missing)"
+      echo "  abcm2ps   : $(abcm2ps -V 2>&1 | head -n 1 || echo missing)"
+      echo "  vexflow   : $(NODE_PATH=/opt/omr-node/node_modules node /repo/examples/urtext-studio-wasm/omr/generate_vexflow_omr_tree.mjs --check && echo ready || echo missing)"
+      echo "  musescore : $(command -v mscore4 || command -v mscore || command -v musescore3 || command -v musescore || echo unavailable)"
     '
 
-    # Run Stage 0-2 inside the VM (all 6 engravers + 10 SIL OFL SMuFL fonts -> /work/dataset)
+    # Run Stage 0-2 inside the VM (all installed engravers + 10 SIL OFL SMuFL fonts -> /work/dataset)
     smolvm machine exec --name "${VM_NAME}" -- /bin/bash -lc "
       set -euo pipefail
       export NODE_PATH=/opt/omr-node/node_modules
@@ -254,33 +267,24 @@ run_data_generation() {
   else
     echo ""
     echo "[GEN/local] smolvm not detected (or --local-gen set); using local engravers..."
-    WORK_DIR="${WORK_DIR}" \
-    OUT_WEIGHTS_DIR="${OUT_WEIGHTS_DIR}" \
-    PAGES_PER_BUCKET="${PAGES_PER_BUCKET}" \
-    LILYPOND_PAGES_PER_BUCKET="${LILYPOND_PAGES_PER_BUCKET}" \
-    ABC_PAGES_PER_BUCKET="${ABC_PAGES_PER_BUCKET}" \
-    VEXFLOW_PAGES_PER_BUCKET="${VEXFLOW_PAGES_PER_BUCKET}" \
-    MUSESCORE_PAGES_PER_BUCKET="${MUSESCORE_PAGES_PER_BUCKET}" \
-    URTEXT_SAMPLES_PER_CLASS="${URTEXT_SAMPLES_PER_CLASS}" \
-    FETCH_SMUFL_FONTS="${FETCH_SMUFL_FONTS}" \
-    SEED="${SEED}" \
-      /bin/bash -c "
-        set -euo pipefail
-        if [[ '${FETCH_SMUFL_FONTS}' == '1' ]]; then
-          python3 '${SCRIPT_DIR}/fetch_smufl_ofl_fonts.py' --out-dir '${WORK_DIR}/smufl_fonts' --fonts all || true
-        fi
-        python3 '${SCRIPT_DIR}/generate_urtext_glyph_crops.py' --out '${WORK_DIR}/urtext_glyphs.npz' --per-class '${URTEXT_SAMPLES_PER_CLASS}' --seed '${SEED}'
-        python3 '${SCRIPT_DIR}/generate_hierarchical_omr_tree.py' \
-          --out-dir '${WORK_DIR}/dataset' \
-          --pages-per-bucket '${PAGES_PER_BUCKET}' \
-          --lilypond-pages-per-bucket '${LILYPOND_PAGES_PER_BUCKET}' \
-          --abc-pages-per-bucket '${ABC_PAGES_PER_BUCKET}' \
-          --vexflow-pages-per-bucket '${VEXFLOW_PAGES_PER_BUCKET}' \
-          --musescore-pages-per-bucket '${MUSESCORE_PAGES_PER_BUCKET}' \
-          --smufl-fonts-dir '${WORK_DIR}/smufl_fonts' \
-          --urtext-crops-npz '${WORK_DIR}/urtext_glyphs.npz' \
-          --emit-npz --seed '${SEED}'
-      "
+    if [[ "${FETCH_SMUFL_FONTS}" == "1" ]]; then
+      python3 "${SCRIPT_DIR}/fetch_smufl_ofl_fonts.py" --out-dir "${WORK_DIR}/smufl_fonts" --fonts all || true
+    fi
+    python3 "${SCRIPT_DIR}/generate_urtext_glyph_crops.py" \
+      --out "${WORK_DIR}/urtext_glyphs.npz" \
+      --per-class "${URTEXT_SAMPLES_PER_CLASS}" \
+      --seed "${SEED}"
+    python3 "${SCRIPT_DIR}/generate_hierarchical_omr_tree.py" \
+      --out-dir "${WORK_DIR}/dataset" \
+      --pages-per-bucket "${PAGES_PER_BUCKET}" \
+      --lilypond-pages-per-bucket "${LILYPOND_PAGES_PER_BUCKET}" \
+      --abc-pages-per-bucket "${ABC_PAGES_PER_BUCKET}" \
+      --vexflow-pages-per-bucket "${VEXFLOW_PAGES_PER_BUCKET}" \
+      --musescore-pages-per-bucket "${MUSESCORE_PAGES_PER_BUCKET}" \
+      --smufl-fonts-dir "${WORK_DIR}/smufl_fonts" \
+      --urtext-crops-npz "${WORK_DIR}/urtext_glyphs.npz" \
+      --emit-npz \
+      --seed "${SEED}"
   fi
 }
 
@@ -300,7 +304,7 @@ run_training() {
     echo "[TRAIN] Creating disposable training venv at ${VENV_DIR}..."
     python3 -m venv "${VENV_DIR}"
     "${VENV_DIR}/bin/pip" install --upgrade --quiet pip
-    "${VENV_DIR}/bin/pip" install --quiet torch numpy pillow
+    "${VENV_DIR}/bin/pip" install --quiet torch numpy pillow opencv-python-headless
   fi
 
   local PY="${VENV_DIR}/bin/python3"

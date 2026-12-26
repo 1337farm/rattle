@@ -384,18 +384,29 @@ def rasterize_verovio_svg(svg_xml: str, *, page_w_px: int = 1050, page_h_px: int
     import weasyprint
 
     m_inner = re.search(r'<svg\s+class="definition-scale"[^>]*viewBox="([^"]+)"[^>]*>', svg_xml)
-    inner_vb = m_inner.group(1) if m_inner else "0 0 14000 18000"
-    flat = re.sub(r'(<svg\b[^>]*viewBox=")[^"]+(")', rf'\g<1>{inner_vb}\2', svg_xml, count=1)
-    flat = re.sub(
-        r'<svg\s+class="definition-scale"[^>]*>',
-        '<g class="definition-scale" fill="#000000" stroke="#000000" color="#000000">',
-        flat,
-        count=1,
-    )
-    idx = flat.rfind("</svg>")
-    idx2 = flat.rfind("</svg>", 0, idx)
-    if idx2 != -1:
-        flat = flat[:idx2] + "</g>" + flat[idx2 + 6:]
+    if m_inner:
+        # Verovio nested definition-scale SVG: flatten inner <svg> into <g> and promote its viewBox
+        inner_vb = m_inner.group(1)
+        flat = re.sub(r'(<svg\b[^>]*viewBox=")[^"]+(")', rf'\g<1>{inner_vb}\2', svg_xml, count=1)
+        flat = re.sub(
+            r'<svg\s+class="definition-scale"[^>]*>',
+            '<g class="definition-scale" fill="#000000" stroke="#000000" color="#000000">',
+            flat,
+            count=1,
+        )
+        idx = flat.rfind("</svg>")
+        idx2 = flat.rfind("</svg>", 0, idx)
+        if idx2 != -1:
+            flat = flat[:idx2] + "</g>" + flat[idx2 + 6:]
+    else:
+        # Non-Verovio SVG (LilyPond, ABC, VexFlow, MuseScore): preserve real native viewBox!
+        flat = svg_xml
+        if not re.search(r'<svg\b[^>]*viewBox=', flat):
+            wm = re.search(r'<svg\b[^>]*width="([0-9.]+)', flat)
+            hm = re.search(r'<svg\b[^>]*height="([0-9.]+)', flat)
+            vw = wm.group(1) if wm else "1000"
+            vh = hm.group(1) if hm else "1400"
+            flat = re.sub(r'<svg\b', f'<svg viewBox="0 0 {vw} {vh}"', flat, count=1)
     flat = flat.replace("currentColor", "#000000")
 
     # WeasyPrint renders 1px = 0.75pt -> scale CSS px so PDFium scale=1.0 lands on exact page_w_px x page_h_px
@@ -448,6 +459,10 @@ def composite_paper_and_degrade(
         "low_res_jpeg",
         "handwritten_ink",
         "vintage_plate",
+        "reverse_bleed_through",
+        "uneven_lamp_vignette",
+        "photocopy_high_contrast",
+        "compound_aged_phone",
     ])
     img_u8 = np.clip(out, 0, 255).astype(np.uint8)
 
@@ -498,6 +513,46 @@ def composite_paper_and_degrade(
         k = np.ones((2, 2), dtype=np.uint8)
         img_u8 = cv2.erode(img_u8, k, iterations=1)
         img_u8 = cv2.GaussianBlur(img_u8, (3, 3), sigmaX=rng.uniform(0.4, 0.85))
+    elif tag == "reverse_bleed_through":
+        # Faint horizontally-flipped ghosting from ink on the reverse side of thin paper
+        ghost = cv2.flip(img_u8, 1)
+        shift_x = rng.randint(-12, 12)
+        shift_y = rng.randint(-10, 10)
+        M = np.float32([[1, 0, shift_x], [0, 1, shift_y]])
+        ghost = cv2.warpAffine(ghost, M, (w, h), borderValue=255)
+        alpha = rng.uniform(0.06, 0.14)
+        blended = img_u8.astype(np.float32) * (1.0 - alpha) + ghost.astype(np.float32) * alpha
+        img_u8 = np.clip(blended, 0, 255).astype(np.uint8)
+    elif tag == "uneven_lamp_vignette":
+        # Radial phone-camera lighting falloff + directional lamp glare/shadow
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        cx_l = rng.uniform(0.2, 0.8) * w
+        cy_l = rng.uniform(0.2, 0.8) * h
+        dist2 = ((xx - cx_l) / max(1.0, w)) ** 2 + ((yy - cy_l) / max(1.0, h)) ** 2
+        illum = np.clip(1.04 - rng.uniform(0.28, 0.52) * dist2, 0.55, 1.04)
+        img_u8 = np.clip(img_u8.astype(np.float32) * illum, 0, 255).astype(np.uint8)
+    elif tag == "photocopy_high_contrast":
+        # Crushed xerox photocopy: broken thin staff lines + sparse salt-and-pepper toner dust
+        np_rng = np.random.default_rng(rng.randint(0, 2**31 - 1))
+        thr = rng.randint(155, 205)
+        img_u8 = np.where(img_u8 < thr, rng.randint(8, 32), rng.randint(238, 255)).astype(np.uint8)
+        n_dust = max(40, (h * w) // 8000)
+        dy_i = np_rng.integers(0, h, size=n_dust)
+        dx_i = np_rng.integers(0, w, size=n_dust)
+        img_u8[dy_i, dx_i] = np_rng.integers(10, 80, size=n_dust, dtype=np.uint8)
+    elif tag == "compound_aged_phone":
+        # Stacked real-world phone capture of an old score: bleed + vignette + blur + JPEG
+        ghost = cv2.flip(img_u8, 1)
+        blended = img_u8.astype(np.float32) * 0.92 + ghost.astype(np.float32) * 0.08
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        dist2 = ((xx - 0.5 * w) / max(1.0, w)) ** 2 + ((yy - 0.45 * h) / max(1.0, h)) ** 2
+        illum = np.clip(1.02 - 0.35 * dist2, 0.65, 1.02)
+        tmp_u8 = np.clip(blended * illum, 0, 255).astype(np.uint8)
+        tmp_u8 = cv2.GaussianBlur(tmp_u8, (3, 3), sigmaX=rng.uniform(0.4, 0.9))
+        buf = io.BytesIO()
+        Image.fromarray(tmp_u8).save(buf, format="JPEG", quality=rng.randint(42, 72))
+        buf.seek(0)
+        img_u8 = np.asarray(Image.open(buf).convert("L"), dtype=np.uint8)
 
     return img_u8, tag
 
@@ -554,6 +609,12 @@ def extract_l2_leaf_crops(
                 ch1[ry, :] = 255
                 if ry + 1 < L2_H:
                     ch1[ry + 1, :] = 128
+        if rng.random() < 0.40:
+            angle = rng.uniform(-3.5, 3.5)
+            scale = rng.uniform(0.90, 1.10)
+            M = cv2.getRotationMatrix2D((L2_W * 0.5, L2_H * 0.5), angle, scale)
+            ch0 = cv2.warpAffine(ch0, M, (L2_W, L2_H), flags=cv2.INTER_LINEAR, borderValue=0)
+            ch1 = cv2.warpAffine(ch1, M, (L2_W, L2_H), flags=cv2.INTER_LINEAR, borderValue=0)
         return np.stack([ch0, ch1], axis=-1)
 
     crops: List[np.ndarray] = []
@@ -1095,9 +1156,13 @@ def generate_stress_dataset(
                     "svgBoundingBoxes": True,
                     "svgViewBox": True,
                     "font": font_name,
-                    "scale": 40,
-                    "pageWidth": 1400,
-                    "pageHeight": 1800,
+                    "scale": rng.randint(30, 52),
+                    "pageWidth": rng.randint(1200, 1750),
+                    "pageHeight": rng.randint(1550, 2150),
+                    "spacingStaff": rng.randint(7, 15),
+                    "spacingSystem": rng.randint(4, 11),
+                    "spacingLinear": round(rng.uniform(0.20, 0.34), 2),
+                    "spacingNonLinear": round(rng.uniform(0.50, 0.72), 2),
                     "breaks": "auto",
                 })
                 tk.loadData(mei_xml)
