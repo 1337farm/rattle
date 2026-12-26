@@ -29,6 +29,7 @@ import random
 import re
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 import xml.etree.ElementTree as ET
+import zipfile
 
 import numpy as np
 
@@ -139,7 +140,7 @@ class SvgBox:
 def build_procedural_stress_mei(bucket: str, seed: int) -> Tuple[str, Dict[str, object]]:
     """Build a valid MEI 5.1 procedural stress-test score targeting one CWMN long-tail bucket."""
     rng = random.Random(seed)
-    c_line, c_name = rng.choice(C_CLEF_LINES)
+    c_line, c_name = C_CLEF_LINES[seed % len(C_CLEF_LINES)]
 
     if bucket == "rhythm_dots_tuplets":
         clef_shape, clef_line = "G", 2
@@ -273,7 +274,7 @@ def build_procedural_stress_mei(bucket: str, seed: int) -> Tuple[str, Dict[str, 
         meta = {"bucket": bucket, "tempo": tempo, "syllables": syls, "c_clef_line": c_line}
 
     mei = f'''<?xml version="1.0" encoding="UTF-8"?>
-<mei xmlns="http://www.music-encoding.org/ns/mei">
+<mei xmlns="http://www.music-encoding.org/ns/mei" meiversion="5.1">
   <meiHead><fileDesc><titleStmt><title>Stress {bucket} #{seed}</title></titleStmt></fileDesc></meiHead>
   <music><body><mdiv><score>
     <scoreDef meter.count="{meter_count}" meter.unit="{meter_unit}" key.sig="{key_sig}">
@@ -615,6 +616,131 @@ def build_tree_manifest_for_page(
     }
 
 
+def harvest_paper_texture_bank(
+    textures_dir: str,
+    *,
+    max_patches: int = 24,
+    patch_hw: Tuple[int, int] = (512, 512),
+    seed: int = 42,
+) -> List[np.ndarray]:
+    """Harvest genuine uninked/margin/bleed-through paper texture patches from PDF/image scans.
+
+    Filters out inked notation regions (dark pixel ratio > 0.5% or mean luminance < 215)
+    so only real paper grain, foxing, and faint bleed-through enter the texture bank.
+    """
+    from PIL import Image
+    import pypdfium2
+
+    if not textures_dir or not os.path.isdir(textures_dir):
+        return []
+
+    rng = random.Random(seed)
+    candidates: List[str] = []
+    for root_dir, _, files in os.walk(textures_dir):
+        for fn in sorted(files):
+            ext = os.path.splitext(fn)[1].lower()
+            if ext in (".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff"):
+                candidates.append(os.path.join(root_dir, fn))
+    rng.shuffle(candidates)
+
+    ph, pw = patch_hw
+    bank: List[np.ndarray] = []
+
+    def _extract_from_gray(gray: np.ndarray) -> None:
+        h, w = gray.shape
+        if h < 128 or w < 128:
+            return
+        th, tw = min(ph, h), min(pw, w)
+        # Probe margins and interior grid tiles for clean paper / faint bleed patches
+        coords = [
+            (0, 0),
+            (0, max(0, w - tw)),
+            (max(0, h - th), 0),
+            (max(0, h - th), max(0, w - tw)),
+            (h // 2 - th // 2, 0),
+            (h // 2 - th // 2, max(0, w - tw)),
+        ]
+        for y0, x0 in coords:
+            if len(bank) >= max_patches:
+                return
+            y0c = max(0, min(h - th, y0))
+            x0c = max(0, min(w - tw, x0))
+            tile = gray[y0c : y0c + th, x0c : x0c + tw]
+            dark_ratio = float(np.mean(tile < 120))
+            mean_lum = float(np.mean(tile))
+            if dark_ratio <= 0.005 and mean_lum >= 215.0:
+                bank.append(tile.copy())
+
+    for path in candidates:
+        if len(bank) >= max_patches:
+            break
+        ext = os.path.splitext(path)[1].lower()
+        try:
+            if ext == ".pdf":
+                pdf = pypdfium2.PdfDocument(path)
+                for p_i in range(min(2, len(pdf))):
+                    if len(bank) >= max_patches:
+                        break
+                    pil = pdf[p_i].render(scale=1.5).to_pil().convert("L")
+                    _extract_from_gray(np.asarray(pil, dtype=np.uint8))
+            else:
+                pil = Image.open(path).convert("L")
+                _extract_from_gray(np.asarray(pil, dtype=np.uint8))
+        except Exception:
+            continue
+    return bank
+
+
+def _load_score_data(path: str) -> Optional[str]:
+    """Read an MEI, MusicXML (.xml/.musicxml), or compressed .mxl score into UTF-8 XML text."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".mxl":
+        try:
+            with zipfile.ZipFile(path, "r") as zf:
+                xml_names = [
+                    n for n in zf.namelist()
+                    if n.lower().endswith((".xml", ".musicxml", ".mei"))
+                    and not n.upper().startswith("META-INF/")
+                ]
+                if not xml_names:
+                    return None
+                return zf.read(xml_names[0]).decode("utf-8", errors="replace")
+        except Exception:
+            return None
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except Exception:
+        return None
+
+
+def _stratified_train_val_split(
+    y: np.ndarray,
+    val_fraction: float,
+    seed: int,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Deterministic stratified split preserving rare long-tail classes in both train and val."""
+    rng = random.Random(seed)
+    train_idx: List[int] = []
+    val_idx: List[int] = []
+    by_cls: Dict[int, List[int]] = {}
+    for i, lbl in enumerate(y.tolist()):
+        by_cls.setdefault(int(lbl), []).append(i)
+    for cls_id in sorted(by_cls.keys()):
+        idxs = by_cls[cls_id]
+        rng.shuffle(idxs)
+        if len(idxs) <= 1 or val_fraction <= 0.0:
+            train_idx.extend(idxs)
+        else:
+            n_val = max(1, int(round(len(idxs) * val_fraction)))
+            n_val = min(n_val, len(idxs) - 1)
+            val_idx.extend(idxs[:n_val])
+            train_idx.extend(idxs[n_val:])
+    train_idx.sort()
+    val_idx.sort()
+    return np.asarray(train_idx, dtype=np.int64), np.asarray(val_idx, dtype=np.int64)
+
+
 def generate_stress_dataset(
     out_dir: str,
     *,
@@ -622,8 +748,18 @@ def generate_stress_dataset(
     fonts: Sequence[str] = BUNDLED_OFL_FONTS,
     seed: int = 42,
     emit_npz: bool = False,
+    organic_dir: Optional[str] = None,
+    max_pages_per_organic: int = 4,
+    imslp_textures_dir: Optional[str] = None,
+    urtext_crops_npz: Optional[str] = None,
+    val_fraction: float = 0.15,
 ) -> Dict[str, object]:
-    """Render procedural long-tail stress pages via Verovio and write manifests (+ optional L2/L0 NPZ)."""
+    """Render procedural long-tail stress + optional organic CC0 scores via Verovio.
+
+    Outputs JSONL hierarchical manifests, optional 64x48x2 L2 + 256x352 L0 NPZ
+    (with real paper texture compositing and native Urtext 05_glyphs.js mixing),
+    and a zero-noise ``dataset_audit.json`` report.
+    """
     import cv2
     import verovio
 
@@ -633,10 +769,62 @@ def generate_stress_dataset(
     records: List[Dict[str, object]] = []
     all_x: List[np.ndarray] = []
     all_y: List[np.ndarray] = []
+    all_origin: List[np.ndarray] = []  # 0=stress_verovio, 1=organic_verovio, 2=urtext_05_glyphs
     l0_pages: List[np.ndarray] = []
+    deg_counts: Dict[str, int] = {}
+    c_clef_lines_seen: set = set()
     idx = 0
 
+    paper_bank = (
+        harvest_paper_texture_bank(imslp_textures_dir, max_patches=24, seed=seed)
+        if (emit_npz and imslp_textures_dir)
+        else []
+    )
+
+    def _process_rendered_page(
+        page_num: int,
+        pid: str,
+        font_name: str,
+        meta: Mapping[str, object],
+        rng: random.Random,
+        origin_code: int,
+        mf_handle,
+    ) -> None:
+        tk.setOptions({"svgBoundingBoxes": True, "svgViewBox": True})
+        svg_bbox = tk.renderToSVG(page_num)
+        page_size, boxes, staff_lines_svg = extract_svg_boxes(svg_bbox)
+
+        deg_tag = "clean"
+        if emit_npz:
+            tk.setOptions({"svgBoundingBoxes": False, "svgViewBox": True})
+            svg_clean = tk.renderToSVG(page_num)
+            gray_clean = rasterize_verovio_svg(svg_clean)
+            gray_deg, deg_tag = composite_paper_and_degrade(gray_clean, rng, paper_bank=paper_bank or None)
+            l0_pages.append(cv2.resize(gray_deg, (L0_W, L0_H), interpolation=cv2.INTER_AREA))
+            cx, cy = extract_l2_leaf_crops(gray_deg, page_size, boxes, staff_lines_svg, rng)
+            if len(cx) > 0:
+                all_x.append(cx)
+                all_y.append(cy)
+                all_origin.append(np.full((len(cx),), origin_code, dtype=np.uint8))
+
+        deg_counts[deg_tag] = deg_counts.get(deg_tag, 0) + 1
+        if "c_clef_line" in meta:
+            c_clef_lines_seen.add(int(meta["c_clef_line"]))
+
+        rec = build_tree_manifest_for_page(
+            page_id=pid,
+            font_name=font_name,
+            source_meta=meta,
+            page_size=page_size,
+            boxes=boxes,
+            degradation_tag=deg_tag,
+        )
+        mf_handle.write(json.dumps(rec, separators=(",", ":")) + "\n")
+        records.append(rec)
+
+    organic_pages = 0
     with open(manifest_path, "w", encoding="utf-8") as mf:
+        # 1. Procedural CWMN long-tail stress buckets
         for b_i, bucket in enumerate(STRESS_BUCKETS):
             for p_i in range(num_pages_per_bucket):
                 font_name = fonts[idx % len(fonts)]
@@ -653,37 +841,90 @@ def generate_stress_dataset(
                     "breaks": "auto",
                 })
                 tk.loadData(mei_xml)
-                svg_bbox = tk.renderToSVG(1)
-                page_size, boxes, staff_lines_svg = extract_svg_boxes(svg_bbox)
-
-                deg_tag = "clean"
-                if emit_npz:
-                    tk.setOptions({"svgBoundingBoxes": False, "svgViewBox": True})
-                    svg_clean = tk.renderToSVG(1)
-                    gray_clean = rasterize_verovio_svg(svg_clean)
-                    gray_deg, deg_tag = composite_paper_and_degrade(gray_clean, rng)
-                    l0_pages.append(cv2.resize(gray_deg, (L0_W, L0_H), interpolation=cv2.INTER_AREA))
-                    cx, cy = extract_l2_leaf_crops(gray_deg, page_size, boxes, staff_lines_svg, rng)
-                    if len(cx) > 0:
-                        all_x.append(cx)
-                        all_y.append(cy)
-
-                pid = hashlib.sha256(f"{bucket}:{cur_seed}:{font_name}".encode("utf-8")).hexdigest()[:16]
-                rec = build_tree_manifest_for_page(
-                    page_id=pid,
-                    font_name=font_name,
-                    source_meta=meta,
-                    page_size=page_size,
-                    boxes=boxes,
-                    degradation_tag=deg_tag,
-                )
-                mf.write(json.dumps(rec, separators=(",", ":")) + "\n")
-                records.append(rec)
+                pid = hashlib.sha256(f"stress:{bucket}:{cur_seed}:{font_name}".encode("utf-8")).hexdigest()[:16]
+                _process_rendered_page(1, pid, font_name, meta, rng, 0, mf)
                 idx += 1
 
+        # 2. Optional organic CC0 MusicXML / MEI / MXL score ingestion
+        if organic_dir and os.path.isdir(organic_dir):
+            score_paths: List[str] = []
+            for rdir, _, files in os.walk(organic_dir):
+                for fn in sorted(files):
+                    if os.path.splitext(fn)[1].lower() in (".mei", ".xml", ".musicxml", ".mxl"):
+                        score_paths.append(os.path.join(rdir, fn))
+            for s_i, spath in enumerate(score_paths):
+                xml_data = _load_score_data(spath)
+                if not xml_data:
+                    continue
+                font_name = fonts[idx % len(fonts)]
+                tk.setOptions({
+                    "svgBoundingBoxes": True,
+                    "svgViewBox": True,
+                    "font": font_name,
+                    "scale": 40,
+                    "pageWidth": 1400,
+                    "pageHeight": 1800,
+                    "breaks": "auto",
+                })
+                if not tk.loadData(xml_data):
+                    continue
+                n_pages = min(max_pages_per_organic, max(1, int(tk.getPageCount())))
+                rel_name = os.path.relpath(spath, organic_dir)
+                for p_num in range(1, n_pages + 1):
+                    cur_seed = seed + 50000 + s_i * 100 + p_num
+                    rng = random.Random(cur_seed)
+                    pid = hashlib.sha256(f"organic:{rel_name}:p{p_num}:{font_name}".encode("utf-8")).hexdigest()[:16]
+                    meta = {"source": "organic_cc0", "file": rel_name, "page": p_num, "total_pages": n_pages}
+                    _process_rendered_page(p_num, pid, font_name, meta, rng, 1, mf)
+                    organic_pages += 1
+                idx += 1
+
+    # 3. Optional native Urtext 05_glyphs.js crop mixing (supports X/y and X_tr/y_tr/X_va/y_va)
+    urtext_crops_mixed = 0
+    if emit_npz and urtext_crops_npz and os.path.isfile(urtext_crops_npz):
+        uz = np.load(urtext_crops_npz)
+        if "X" in uz.files and "y" in uz.files:
+            ux = uz["X"]
+            uy = uz["y"].astype(np.int64)
+        elif "X_tr" in uz.files and "y_tr" in uz.files:
+            xs_u = [uz["X_tr"]]
+            ys_u = [uz["y_tr"].astype(np.int64)]
+            if "X_va" in uz.files and "y_va" in uz.files:
+                xs_u.append(uz["X_va"])
+                ys_u.append(uz["y_va"].astype(np.int64))
+            ux = np.concatenate(xs_u, axis=0)
+            uy = np.concatenate(ys_u, axis=0)
+        else:
+            ux, uy = np.zeros((0, L2_H, L2_W, 2), dtype=np.uint8), np.zeros((0,), dtype=np.int64)
+
+        # Normalize (N, 64, 48) single-channel crops -> (N, 64, 48, 2) with canonical 1 sp = 8 px ch1 staff map
+        if ux.ndim == 3 and ux.shape[1:] == (L2_H, L2_W):
+            ch1_canon = np.zeros((L2_H, L2_W), dtype=np.uint8)
+            for ry in (16, 24, 32, 40, 48):
+                ch1_canon[ry, :] = 255
+                if ry + 1 < L2_H:
+                    ch1_canon[ry + 1, :] = 128
+            ch1_batch = np.broadcast_to(ch1_canon[None, :, :], ux.shape).copy()
+            ux = np.stack([ux.astype(np.uint8), ch1_batch], axis=-1)
+        elif ux.ndim == 4 and ux.shape[1] == 2 and ux.shape[2] == L2_H and ux.shape[3] == L2_W:
+            ux = np.transpose(ux, (0, 2, 3, 1))
+
+        if ux.ndim == 4 and ux.shape[1:] == (L2_H, L2_W, 2) and len(ux) == len(uy) and len(ux) > 0:
+            all_x.append(ux.astype(np.uint8))
+            all_y.append(uy)
+            all_origin.append(np.full((len(ux),), 2, dtype=np.uint8))
+            urtext_crops_mixed = int(len(ux))
+
     out_summary: Dict[str, object] = {
+        "schema_version": SCHEMA_VERSION,
+        "license_hygiene": "PD+CC0+SIL_OFL_1.1+URTEXT_ZERO_STAGE0",
         "manifest_path": manifest_path,
         "pages_generated": len(records),
+        "organic_pages_ingested": organic_pages,
+        "paper_bank_patches": len(paper_bank),
+        "urtext_crops_mixed": urtext_crops_mixed,
+        "c_clef_lines_covered": sorted(c_clef_lines_seen),
+        "degradation_counts": deg_counts,
         "total_l1_text_tiles": sum(r["l1_tiles"]["text_count"] for r in records),
         "total_l2_leaves": sum(r["l2_leaves"]["leaf_count"] for r in records),
         "avg_blank_pruned_ratio": round(
@@ -695,19 +936,48 @@ def generate_stress_dataset(
         npz_path = os.path.join(out_dir, "tier2a_hierarchical_stress.npz")
         X_all = np.concatenate(all_x, axis=0) if all_x else np.zeros((0, L2_H, L2_W, 2), dtype=np.uint8)
         y_all = np.concatenate(all_y, axis=0) if all_y else np.zeros((0,), dtype=np.int64)
+        orig_all = np.concatenate(all_origin, axis=0) if all_origin else np.zeros((0,), dtype=np.uint8)
         L0_all = np.stack(l0_pages, axis=0) if l0_pages else np.zeros((0, L0_H, L0_W), dtype=np.uint8)
-        np.savez_compressed(npz_path, X=X_all, y=y_all, L0=L0_all)
+        train_idx, val_idx = _stratified_train_val_split(y_all, val_fraction=val_fraction, seed=seed)
+        np.savez_compressed(
+            npz_path,
+            X=X_all,
+            y=y_all,
+            origin=orig_all,
+            train_idx=train_idx,
+            val_idx=val_idx,
+            L0=L0_all,
+        )
+        per_class = {
+            TIER2A_CLASSES[int(c)]: int(cnt)
+            for c, cnt in zip(*np.unique(y_all, return_counts=True))
+            if 0 <= int(c) < len(TIER2A_CLASSES)
+        } if len(y_all) else {}
         out_summary["npz_path"] = npz_path
         out_summary["npz_l2_crops"] = int(len(X_all))
         out_summary["npz_l0_pages"] = int(len(L0_all))
+        out_summary["train_count"] = int(len(train_idx))
+        out_summary["val_count"] = int(len(val_idx))
+        out_summary["ch0_mean"] = round(float(X_all[..., 0].mean()), 3) if len(X_all) else 0.0
+        out_summary["ch1_mean"] = round(float(X_all[..., 1].mean()), 3) if len(X_all) else 0.0
+        out_summary["per_class_counts"] = per_class
 
+    audit_path = os.path.join(out_dir, "dataset_audit.json")
+    with open(audit_path, "w", encoding="utf-8") as af:
+        json.dump(out_summary, af, indent=2, sort_keys=True)
+    out_summary["audit_path"] = audit_path
     return out_summary
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    ap = argparse.ArgumentParser(description="Hierarchical Multi-Engraver SVG Tree Factory (Phase 2)")
-    ap.add_argument("--out-dir", required=True, help="Output directory for JSONL manifests & optional NPZ")
+    ap = argparse.ArgumentParser(description="Hierarchical Multi-Engraver SVG Tree Factory (Phase 2/3)")
+    ap.add_argument("--out-dir", required=True, help="Output directory for JSONL manifests, audit JSON & optional NPZ")
     ap.add_argument("--pages-per-bucket", type=int, default=2, help="Procedural stress pages per CWMN bucket")
+    ap.add_argument("--organic-dir", default=None, help="Optional directory of CC0 .mei/.xml/.musicxml/.mxl scores")
+    ap.add_argument("--max-pages-per-organic", type=int, default=4, help="Max pages rendered per organic score")
+    ap.add_argument("--imslp-textures-dir", default=None, help="Optional directory of PDF/image scans for real paper texture bank")
+    ap.add_argument("--urtext-crops-npz", default=None, help="Optional native Urtext 05_glyphs.js 64x48x2 NPZ to mix in")
+    ap.add_argument("--val-fraction", type=float, default=0.15, help="Stratified validation split fraction")
     ap.add_argument("--emit-npz", action="store_true", help="Rasterize pages, apply paper degradation, and export 64x48x2 L2 + 256x352 L0 NPZ")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args(argv)
@@ -716,6 +986,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         num_pages_per_bucket=args.pages_per_bucket,
         seed=args.seed,
         emit_npz=args.emit_npz,
+        organic_dir=args.organic_dir,
+        max_pages_per_organic=args.max_pages_per_organic,
+        imslp_textures_dir=args.imslp_textures_dir,
+        urtext_crops_npz=args.urtext_crops_npz,
+        val_fraction=args.val_fraction,
     )
     print(json.dumps(summary, indent=2))
     return 0

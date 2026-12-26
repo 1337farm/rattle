@@ -42,6 +42,11 @@ try:
 except ImportError:
     _canonicalize_stage0 = None
 
+try:
+    from tier2a_model import resolve_c_clef_line as _resolve_c_clef_line
+except ImportError:
+    _resolve_c_clef_line = None
+
 
 # Diatonic step tables (C0 = 0 .. B8 = 62)
 _STEP_NAMES = ["C", "D", "E", "F", "G", "A", "B"]
@@ -1119,6 +1124,15 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
                 ring_ink = int(np.sum(outer > 0)) - inner_ink
                 if (ring_ink / float(outer_area)) < 0.25:
                     continue
+                # A true hollow notehead must have real ink in no_staff on BOTH its top and bottom arcs
+                # (rejects empty cavities bounded only by left/right stems + top/bottom staff lines in bin_inv)
+                if from_bi:
+                    t_band = roi[max(0, by - 3) : min(roi.shape[0], by + 2), bx : bx + bw] > 0
+                    b_band = roi[max(0, by + bh - 2) : min(roi.shape[0], by + bh + 3), bx : bx + bw] > 0
+                    t_cov = float(np.mean(np.any(t_band, axis=0))) if t_band.size else 0.0
+                    b_cov = float(np.mean(np.any(b_band, axis=0))) if b_band.size else 0.0
+                    if t_cov < 0.22 or b_cov < 0.22:
+                        continue
                 raw_holes.append((cx, cy, bw, bh, hole_area, from_bi))
 
         # v14: merge vertically bisected sub-holes caused by intact staff line in bin_inv
@@ -1175,12 +1189,62 @@ def detect_notes(no_staff: np.ndarray, staves: List[StaffInfo], clef: str, mode:
                 return True
             return False
 
+        def _looks_like_beam_gap_cavity(cx_h: float, cy_h: float, bw_h: int, bh_h: int, area_h: float) -> bool:
+            """Reject #1153-style rectangular cavities trapped between double/triple beams (16th/32nd notes).
+
+            Genuine hollow noteheads (half/whole) are ovals whose top/bottom arcs taper off
+            immediately outside ±0.65*bw. Double-beam gaps are bounded directly above AND below
+            by thick horizontal beam bars that continue well past the cavity's left/right walls.
+            """
+            fill_rect = area_h / max(1.0, float(bw_h * bh_h))
+            if fill_rect < 0.62:
+                return False
+            half_ext = max(bw_h * 1.15, sp * 1.15)
+            x_l = max(0, int(round(cx_h - half_ext)))
+            x_r = min(w, int(round(cx_h + half_ext)))
+            if x_r - x_l < max(6, int(round(sp * 1.4))):
+                return False
+            top_y0 = max(0, int(round(cy_h - 0.5 * bh_h - 0.58 * sp)))
+            top_y1 = min(h, int(round(cy_h - 0.5 * bh_h + 0.12 * sp)))
+            bot_y0 = max(0, int(round(cy_h + 0.5 * bh_h - 0.12 * sp)))
+            bot_y1 = min(h, int(round(cy_h + 0.5 * bh_h + 0.58 * sp)))
+            if top_y1 <= top_y0 or bot_y1 <= bot_y0:
+                return False
+            top_strip = no_staff[top_y0:top_y1, x_l:x_r] > 0
+            bot_strip = no_staff[bot_y0:bot_y1, x_l:x_r] > 0
+            top_cov = float(np.mean(np.any(top_strip, axis=0)))
+            bot_cov = float(np.mean(np.any(bot_strip, axis=0)))
+            if top_cov < 0.76 or bot_cov < 0.76:
+                return False
+            # Confirm beams are beam-thick (not hairline ledger lines) and continue outside the hole
+            min_beam_px = max(1.8, 0.20 * sp)
+            if float(np.mean(np.sum(top_strip, axis=0))) < min_beam_px:
+                return False
+            if float(np.mean(np.sum(bot_strip, axis=0))) < min_beam_px:
+                return False
+            inner_l = max(0, int(round(cx_h - 0.60 * bw_h)) - x_l)
+            inner_r = min(x_r - x_l, int(round(cx_h + 0.60 * bw_h)) - x_l)
+            left_ok = (
+                inner_l >= 3
+                and float(np.mean(np.any(top_strip[:, :inner_l], axis=0))) >= 0.65
+                and float(np.mean(np.any(bot_strip[:, :inner_l], axis=0))) >= 0.65
+            )
+            right_ok = (
+                (x_r - x_l - inner_r) >= 3
+                and float(np.mean(np.any(top_strip[:, inner_r:], axis=0))) >= 0.65
+                and float(np.mean(np.any(bot_strip[:, inner_r:], axis=0))) >= 0.65
+            )
+            return left_ok or right_ok
+
         # Track existing filled noteheads for stem-column & tight-left accidental FP rejection
         existing_filled = [(n.x, n.y, n.has_stem) for n in all_notes if n.staff_index == st.index and n.filled]
         # Process largest holes first so merged rings beat tiny duplicates
         merged_holes.sort(key=lambda item: item[4], reverse=True)
         for cx, cy, bw, bh, hole_area in merged_holes:
             if any(math.hypot(cx - ex, cy - ey) < sp * 0.48 for ex, ey in existing_pts):
+                continue
+            # Reject #1153-style double/triple-beam gap cavities
+            if _looks_like_beam_gap_cavity(cx, cy, bw, bh, hole_area):
                 continue
             # Reject tight-left accidental loops (e.g. natural '♮' overlapping the next note's stem)
             if any((0.0 < ex - cx <= sp * 0.78) and (abs(ey - cy) <= sp * 0.55) for ex, ey, _ in existing_filled):
@@ -1244,6 +1308,8 @@ def _find_staff_opening_x(no_staff: np.ndarray, st: StaffInfo) -> int:
     """
     Locate the actual left edge of a staff's notation preamble (right after any
     instrument label and opening bracket/barline group, guarded to <= 7.5 sp).
+    Guards against mistaking a C-clef's heavy left double-bar or a time-signature
+    stroke for the staff's opening barline.
     """
     h, w = no_staff.shape
     sp = st.staff_space
@@ -1254,8 +1320,28 @@ def _find_staff_opening_x(no_staff: np.ndarray, st: StaffInfo) -> int:
     full_cols = np.where(col_span >= int((sy1 - sy0) * 0.85))[0]
     if len(full_cols) > 0 and int(full_cols[0]) <= int(sp * 7.5):
         first_bar = int(full_cols[0])
-        near = full_cols[full_cols <= first_bar + max(3, int(sp * 1.15))]
-        staff_bar_x = st.x_start + int(near[-1]) + 1
+        # Measure contiguous run width of this candidate barline
+        run_end = first_bar
+        for c in full_cols[1:]:
+            if int(c) <= run_end + 1:
+                run_end = int(c)
+            else:
+                break
+        run_w = run_end - first_bar + 1
+        # Check if a tall notation glyph (e.g. shifted Soprano/Baritone C-clef) already appears before first_bar
+        has_prior_clef = False
+        if first_bar >= max(4, int(sp * 1.2)):
+            ey0 = max(0, int(round(st.y_lines[0] - 2.4 * sp)))
+            ey1 = min(h, int(round(st.y_lines[-1] + 2.4 * sp)))
+            prior = no_staff[ey0:ey1, st.x_start : st.x_start + first_bar - 2] > 0
+            if prior.size > 0:
+                py = np.where(np.any(prior, axis=1))[0]
+                if len(py) > 0 and (int(py[-1]) - int(py[0])) >= sp * 2.4:
+                    has_prior_clef = True
+        # True opening barlines are thin (<= 0.35 sp) and not preceded by a tall clef glyph
+        if not has_prior_clef and run_w <= max(4, int(round(sp * 0.35))):
+            near = full_cols[full_cols <= first_bar + max(3, int(sp * 1.15))]
+            staff_bar_x = st.x_start + int(near[-1]) + 1
     return staff_bar_x
 
 
@@ -1321,17 +1407,35 @@ def detect_clef_auto(no_staff: np.ndarray, st: StaffInfo, warnings: Optional[Lis
         if dot_count >= 2:
             return "bass"
 
-    # Left double-bar test for Alto/C-clef (robust to camera noise and slight top specks)
+    # Left double-bar test for all 5 movable C-clefs (soprano L1 .. baritone L5)
+    # A C-clef spans ~4.0 sp vertically centered on its C4 notch (which can sit on any of the 5 lines).
     bx0 = max(0, x0)
-    bx1 = min(w, int(round(x0 + 1.5 * sp)))
-    by0 = max(0, int(round(st.y_lines[0])))
-    by1 = min(h, int(round(st.y_lines[-1])))
-    if bx1 > bx0 and by1 > by0:
-        bar_patch = no_staff[by0:by1, bx0:bx1] > 0
+    bx1 = min(w, int(round(x0 + 1.55 * sp)))
+    c_y0 = max(0, int(min_y))
+    c_y1 = min(h, int(max_y) + 1)
+    bar_h_sp = (max_y - min_y) / max(1e-6, sp)
+    if bx1 > bx0 and c_y1 > c_y0 and 2.75 <= bar_h_sp <= 4.95:
+        bar_patch = no_staff[c_y0:c_y1, bx0:bx1] > 0
         bar_density = float(np.mean(bar_patch))
         col_cov = np.mean(bar_patch, axis=0)
         tall_bar_cols = int(np.sum(col_cov >= 0.72))
-        if below_sp < 0.45 and (bar_density >= 0.30 or tall_bar_cols >= max(2, int(sp * 0.18))):
+        if tall_bar_cols >= max(2, int(sp * 0.16)) or (bar_density >= 0.30 and tall_bar_cols >= 1):
+            # Restrict vertical span to the heavy double-bar columns themselves so stray specks
+            # in the right-hand region don't bias the C4 notch estimate.
+            bar_cols_idx = np.where(col_cov >= 0.65)[0]
+            if len(bar_cols_idx) > 0:
+                sub_rows = np.where(np.any(bar_patch[:, bar_cols_idx], axis=1))[0]
+                if len(sub_rows) > 0:
+                    y_notch = float(c_y0 + 0.5 * (int(sub_rows[0]) + int(sub_rows[-1])))
+                else:
+                    y_notch = 0.5 * (float(min_y) + float(max_y))
+            else:
+                y_notch = 0.5 * (float(min_y) + float(max_y))
+            if _resolve_c_clef_line is not None and len(st.y_lines) == 5:
+                c_name, _line_idx, _res_sp, is_ambig = _resolve_c_clef_line(y_notch, st.y_lines)
+                if is_ambig and warnings is not None:
+                    warnings.append(f"C-clef notch ambiguous (resolved to {c_name}).")
+                return c_name
             return "alto"
 
     return "bass" if (above_sp < 0.55 and below_sp < 0.45) else "treble"
