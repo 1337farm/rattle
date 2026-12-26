@@ -245,6 +245,24 @@
     overflow-x: auto;
     font-size: 0.8rem;
   }
+  .baseline-warn {
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    color: #fde68a;
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin-bottom: 18px;
+    font-size: 0.86rem;
+    line-height: 1.45;
+  }
+  .baseline-warn code { color: #fef3c7; background: rgba(0,0,0,0.28); padding: 1px 5px; border-radius: 4px; }
+  .nav-links { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .nav-links a {
+    display: inline-block; padding: 5px 10px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface2);
+    color: var(--accent); text-decoration: none; font-size: 0.82rem; font-weight: 600;
+  }
+  .nav-links a:hover { border-color: var(--accent); }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -259,12 +277,18 @@
       <span>Updated: <code>2026-12-26</code></span>
       <span>Audit: Expanded to 894 atomic items (v4.1.0) via 3-way parallel gap audit (Notation/SMuFL + Systems/ML/Ops + Legacy v1 Strip) building on v4.0.0 (825 items). Legacy classical OMR v1 removed; stage0_cv column retired.</span>
     </div>
+    <div class="nav-links">
+      <a href="../index.html">Urtext Studio App</a>
+      <a href="./tooling.html">OMR Tooling &amp; Generator Status</a>
+    </div>
   </header>
+
+  <div class="baseline-warn" role="status"><strong>Outdated Baseline Runtime Score (6.2%):</strong> Runtime statuses below reflect previously trained model <code>urtext-omr-tree-v2.0-pre-v4.0-baseline</code> evaluated against outdated schema <code>v3.0.0-pre-expansion</code>. Active training is locked to <code>urtext-omr-tree-v2.1</code> on current schema <code>v4.1.0</code> (894 items). Runtime OMR recognition percentage reflects a previously trained model evaluated against outdated schema v3.0.0-pre-expansion. All new training runs are version-pinned to schema v4.1.0 (urtext-omr-tree-v2.1).</div>
 
   <div class="kpi-grid">
     <div class="kpi"><div class="k-label">Total Requirements</div><div class="k-val">894</div></div>
     <div class="kpi"><div class="k-label">Implemented (E2E)</div><div class="k-val k-impl">15</div></div>
-    <div class="kpi"><div class="k-label">Partial (Stage-0 / Schema)</div><div class="k-val k-part">81</div></div>
+    <div class="kpi"><div class="k-label">Partial (Outdated Baseline)</div><div class="k-val k-part">81</div></div>
     <div class="kpi"><div class="k-label">Gaps</div><div class="k-val k-gap">798</div></div>
     <div class="kpi"><div class="k-label">Weighted Coverage</div><div class="k-val">6.2%</div></div>
   </div>

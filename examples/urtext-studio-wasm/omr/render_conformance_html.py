@@ -238,6 +238,21 @@ def render_html(data: Dict[str, Any]) -> str:
     updated = esc(data.get("updated_at", ""))
     schema_v = esc(data.get("schema_version", "1.0.0"))
     audit_note = esc(data.get("audit_provenance", ""))
+    bmp = data.get("baseline_model_provenance") or {}
+    baseline_banner_html = ""
+    if bmp.get("is_outdated_baseline"):
+        bm_ver = esc(str(bmp.get("evaluated_model_version", "outdated-baseline")))
+        bm_schema = esc(str(bmp.get("evaluated_against_schema", "v3.0.0-pre-expansion")))
+        bm_target = esc(str(bmp.get("target_training_model_version", "urtext-omr-tree-v2.1")))
+        bm_note = esc(str(bmp.get("note", "")))
+        baseline_banner_html = (
+            '<div class="baseline-warn" role="status">'
+            f'<strong>Outdated Baseline Runtime Score ({stats["overall_score_pct"]:.1f}%):</strong> '
+            f'Runtime statuses below reflect previously trained model <code>{bm_ver}</code> evaluated against '
+            f'outdated schema <code>{bm_schema}</code>. Active training is locked to <code>{bm_target}</code> '
+            f'on current schema <code>v{schema_v}</code> ({stats["total"]} items). {bm_note}'
+            '</div>'
+        )
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -486,6 +501,24 @@ def render_html(data: Dict[str, Any]) -> str:
     overflow-x: auto;
     font-size: 0.8rem;
   }}
+  .baseline-warn {{
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    color: #fde68a;
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin-bottom: 18px;
+    font-size: 0.86rem;
+    line-height: 1.45;
+  }}
+  .baseline-warn code {{ color: #fef3c7; background: rgba(0,0,0,0.28); padding: 1px 5px; border-radius: 4px; }}
+  .nav-links {{ display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }}
+  .nav-links a {{
+    display: inline-block; padding: 5px 10px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface2);
+    color: var(--accent); text-decoration: none; font-size: 0.82rem; font-weight: 600;
+  }}
+  .nav-links a:hover {{ border-color: var(--accent); }}
   .hidden {{ display: none !important; }}
 </style>
 </head>
@@ -500,12 +533,18 @@ def render_html(data: Dict[str, Any]) -> str:
       <span>Updated: <code>{updated}</code></span>
       <span>Audit: {audit_note}</span>
     </div>
+    <div class="nav-links">
+      <a href="../index.html">Urtext Studio App</a>
+      <a href="./tooling.html">OMR Tooling &amp; Generator Status</a>
+    </div>
   </header>
+
+  {baseline_banner_html}
 
   <div class="kpi-grid">
     <div class="kpi"><div class="k-label">Total Requirements</div><div class="k-val">{stats['total']}</div></div>
     <div class="kpi"><div class="k-label">Implemented (E2E)</div><div class="k-val k-impl">{stats['by_status']['implemented']}</div></div>
-    <div class="kpi"><div class="k-label">Partial (Stage-0 / Schema)</div><div class="k-val k-part">{stats['by_status']['partial']}</div></div>
+    <div class="kpi"><div class="k-label">Partial (Outdated Baseline)</div><div class="k-val k-part">{stats['by_status']['partial']}</div></div>
     <div class="kpi"><div class="k-label">Gaps</div><div class="k-val k-gap">{stats['by_status']['gap']}</div></div>
     <div class="kpi"><div class="k-label">Weighted Coverage</div><div class="k-val">{stats['overall_score_pct']:.1f}%</div></div>
   </div>

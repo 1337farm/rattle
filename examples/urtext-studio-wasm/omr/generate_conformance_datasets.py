@@ -2,7 +2,7 @@
 """Multi-Tool Conformance-Driven Sample Data Generator & Documentation Engine
 for Urtext Studio OMR v2.
 
-Covers 100% of all 825 atomic items across all 25 categories in OMR_CONFORMANCE.json
+Covers 100% of all 894 atomic items (v4.1.0) across all 25 categories in OMR_CONFORMANCE.json
 using EVERY tool/engraver that supports each item, with parametric musical,
 engraving, degradation, and collision variations, real Verovio SVG->PNG
 rasterization (via weasyprint + pypdfium2), and auto-verified documentation
@@ -11,7 +11,7 @@ rasterization (via weasyprint + pypdfium2), and auto-verified documentation
 License Hygiene: 100% procedurally generated (`URTEXT-GENERATED-CC0`).
 
 Usage:
-  # Audit 100% multi-tool coverage plan across all 825 items:
+  # Audit 100% multi-tool coverage plan across all 894 items:
   python3 examples/urtext-studio-wasm/omr/generate_conformance_datasets.py --plan-only
 
   # Generate multi-tool variations for all missing items (real SVG rasterization):
@@ -281,8 +281,13 @@ def get_supporting_tools(cat_id: str, item: Dict[str, Any]) -> List[str]:
             tools.append("abc")
         if smufl and any(tok in smufl for tok in ("U+", "SMuFL", "§")):
             tools.append("smufl_glyph_atlas")
-        if any(k in name_l for k in ("transpos", "tempo", "swing", "trill", "mordent", "turn", "pedal", "repeat", "fermata", "artic", "hairpin", "gliss", "tremolo")):
+        if (
+            any(k in name_l for k in ("tempo", "swing", "trill", "mordent", "turn", "pedal", "repeat", "fermata", "artic", "hairpin", "gliss", "tremolo", "coda", "d.s.", "fine", "vi-de", "cut", "mute", "sord", "bend"))
+            or ("transpos" in name_l and "non-transpos" not in name_l)
+        ):
             tools.append("playback_fixture_gen")
+        if "cross-page" in name_l:
+            tools.append("pdf_engineering_gen")
     elif cat_id == "non-western-world":
         tools.extend(["world_chart_svg", "lilypond"])
         if smufl and any(tok in smufl for tok in ("U+", "SMuFL", "§")):
@@ -295,6 +300,8 @@ def get_supporting_tools(cat_id: str, item: Dict[str, Any]) -> List[str]:
             tools.append("pdf_engineering_gen")
     elif cat_id == "page-structure-metadata":
         tools.extend(["pdf_engineering_gen", "verovio_mei", "musicxml_musescore"])
+        if any(k in name_l for k in ("scan", "unsorted", "skew", "degrad")):
+            tools.append("degradation_augmenter")
     elif cat_id == "semantic-reconstruction-export":
         tools.extend(["interop_ops_fixture_gen", "musicxml_musescore", "verovio_mei"])
         if any(k in name_l for k in ("midi", "tie", "volta", "repeat", "tempo")):
@@ -307,6 +314,14 @@ def get_supporting_tools(cat_id: str, item: Dict[str, Any]) -> List[str]:
             tools.extend(["pdf_engineering_gen", "interop_ops_fixture_gen"])
         else:
             tools.extend(["interop_ops_fixture_gen", "ml_eval_fixture_gen"])
+            if smufl and any(tok in smufl for tok in ("U+", "SMuFL", "§")):
+                tools.append("smufl_glyph_atlas")
+            if "cross-page" in name_l:
+                tools.append("pdf_engineering_gen")
+            if any(k in name_l for k in ("repeat", "segno", "coda")):
+                tools.append("playback_fixture_gen")
+            if "svg" in name_l or "raster" in name_l:
+                tools.append("verovio_mei")
     elif cat_id == "playback-performance-ux":
         tools.extend(["playback_fixture_gen", "musicxml_musescore"])
     elif cat_id == "ml-eval-benchmarking":
@@ -1604,7 +1619,7 @@ def build_tooling_report_html(
 
     schema_v = _html.escape(str(data.get("schema_version", "4.1.0")))
     bmp = data.get("baseline_model_provenance") or {}
-    baseline_schema = _html.escape(str(bmp.get("evaluated_against_schema", "pre-v4.0")))
+    baseline_schema = _html.escape(str(bmp.get("evaluated_against_schema", "v3.0.0-pre-expansion")))
     return f"""<!doctype html>
 <html lang="en">
 <head>

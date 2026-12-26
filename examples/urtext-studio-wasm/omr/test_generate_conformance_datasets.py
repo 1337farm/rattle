@@ -2,7 +2,7 @@
 """Unit & end-to-end verification tests for v2 generate_conformance_datasets.py.
 
 Verifies:
-1. 100% multi-tool coverage of all 825 items across 25 categories and 13 tools.
+1. 100% multi-tool coverage of all 894 items (v4.1.0) across 25 categories and 13 tools.
 2. Anacrusis pickup measure 0 + first full measure 1 convention.
 3. Mandatory real SVG->PNG rasterization (weasyprint + pypdfium2) and true
    parametric pixel diversity across variations (SMuFL fonts, keys, scales).
@@ -31,7 +31,7 @@ import generate_conformance_datasets as gcd
 
 
 class TestGenerateConformanceDatasetsV2(unittest.TestCase):
-    def test_plan_covers_100_percent_of_all_825_items_across_all_13_tools(self):
+    def test_plan_covers_100_percent_of_all_items_across_all_13_tools(self):
         plan_all = gcd.generate_conformance_datasets(
             gcd.DEFAULT_CONFORMANCE_JSON,
             Path("/tmp/unused"),

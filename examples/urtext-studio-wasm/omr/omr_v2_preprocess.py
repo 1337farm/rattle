@@ -7,23 +7,16 @@ and Tier-2a tooling have zero dependency on legacy classical OMR code.
 
 from __future__ import annotations
 
-import argparse
 
-from concurrent.futures import ThreadPoolExecutor
 
-import json
 
 import math
 
-import os
 
-import re
 
-import sys
 
 from dataclasses import dataclass, asdict, field
 
-from fractions import Fraction
 
 from typing import List, Optional, Tuple
 
@@ -73,7 +66,7 @@ class DetectedNote:
     x: float
     y: float
     pitch: str
-    duration: str          # '4', '2', '1' (v1 baseline; beams/flags in phase 2)
+    duration: str          # '4', '2', '1' (preprocessing geometry helpers for OMR v2)
     filled: bool
     has_stem: bool
     confidence: float      # 0.0 .. 1.0

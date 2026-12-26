@@ -1483,9 +1483,14 @@ def generate_stress_dataset(
         L1_ctc_l_all = np.concatenate(all_l1_ctc_lengths, axis=0) if all_l1_ctc_lengths else np.zeros((0,), dtype=np.uint8)
         L1_pidx_all = np.concatenate(all_l1_page_idx, axis=0) if all_l1_page_idx else np.zeros((0,), dtype=np.int32)
         train_idx, val_idx = _stratified_train_val_split(y_all, val_fraction=val_fraction, seed=seed)
+        from omr_tree_v2_model import get_active_conformance_provenance as _get_active_prov
+        _prov = _get_active_prov()
         np.savez_compressed(
             npz_path,
             X=X_all,
+            conformance_schema_version=np.array([_prov["conformance_schema_version"]], dtype="U32"),
+            conformance_sha256=np.array([_prov["conformance_sha256"]], dtype="U64"),
+            target_model_version=np.array([_prov["model_version"]], dtype="U64"),
             y=y_all,
             origin=orig_all,
             leaf_page_idx=leaf_pidx_all,

@@ -85,6 +85,7 @@ jobs:
               - "buildop-registry/**"
               - "examples/wasm-apps/**"
               - "examples/urtext-studio-wasm/src/**"
+              - "examples/urtext-studio-wasm/omr-wasm/**"
               - "scripts/build-wasm-target.sh"
             runtime:
               - "plugins/wasm-backend/runtime/**"
@@ -213,6 +214,7 @@ jobs:
             OUT_DIR="$PWD/_site/urtext" sh examples/urtext-studio-wasm/omr-wasm/build.sh
           fi
           mkdir -p _site/urtext/omr
+          python3 examples/urtext-studio-wasm/omr/render_conformance_html.py --check
           python3 examples/urtext-studio-wasm/omr/generate_conformance_datasets.py --check-docs --check-html
           cp examples/urtext-studio-wasm/omr/CONFORMANCE_GENERATORS.html _site/urtext/omr/tooling.html
           cp examples/urtext-studio-wasm/omr/CONFORMANCE_GENERATORS.html _site/urtext/omr/index.html

@@ -398,6 +398,7 @@ def verify_tree_v2_safetensors_alignment(
     path: str,
     *,
     max_bytes: int = 5_500_000,
+    require_current_version: bool = True,
 ) -> Dict[str, object]:
     """Verify 16-byte SIMD128 header, offset, and I8 inner-dim alignment for Tree v2 safetensors."""
     with open(path, "rb") as f:
@@ -425,12 +426,27 @@ def verify_tree_v2_safetensors_alignment(
             i8_cnt += 1
         elif v["dtype"] == "F32":
             f32_cnt += 1
+    meta = hdr.get("__metadata__", {})
+    if require_current_version:
+        prov = get_active_conformance_provenance()
+        if meta.get("model_version") != prov["model_version"]:
+            raise ValueError(
+                f"Safetensors model_version mismatch: got {meta.get('model_version')!r}, expected {prov['model_version']!r}"
+            )
+        if meta.get("conformance_schema_version") != prov["conformance_schema_version"]:
+            raise ValueError(
+                f"Safetensors conformance_schema_version mismatch: got {meta.get('conformance_schema_version')!r}, expected {prov['conformance_schema_version']!r}"
+            )
+        if meta.get("conformance_sha256") != prov["conformance_sha256"]:
+            raise ValueError(
+                f"Safetensors conformance_sha256 mismatch: got {meta.get('conformance_sha256')!r}, expected {prov['conformance_sha256']!r}"
+            )
     return {
         "total_bytes": len(data),
         "data_base": data_base,
         "i8_tensors": i8_cnt,
         "f32_tensors": f32_cnt,
-        "metadata": hdr.get("__metadata__", {}),
+        "metadata": meta,
     }
 
 

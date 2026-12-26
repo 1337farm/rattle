@@ -468,15 +468,21 @@ def _train_torch_multihead(
     if resume_pt and os.path.isfile(resume_pt):
         ckpt = torch.load(resume_pt, map_location=device)
         ckpt_schema = ckpt.get("conformance_schema_version")
+        ckpt_sha = ckpt.get("conformance_sha256")
         ckpt_mver = ckpt.get("model_version")
-        if ckpt_schema and ckpt_schema != prov["conformance_schema_version"]:
+        if not ckpt_schema or ckpt_schema != prov["conformance_schema_version"]:
             raise ValueError(
-                f"Refusing to resume outdated checkpoint trained on schema {ckpt_schema} "
-                f"(active schema is {prov['conformance_schema_version']}). Train fresh on current schema."
+                f"Refusing to resume unpinned/outdated checkpoint trained on schema {ckpt_schema!r} "
+                f"(active schema is {prov['conformance_schema_version']!r}). Train fresh on current schema."
             )
-        if ckpt_mver and ckpt_mver != prov["model_version"]:
+        if not ckpt_sha or ckpt_sha != prov["conformance_sha256"]:
             raise ValueError(
-                f"Refusing to resume mismatched model_version {ckpt_mver} (active is {prov['model_version']})."
+                f"Refusing to resume checkpoint with mismatched conformance_sha256 {ckpt_sha!r} "
+                f"(active is {prov['conformance_sha256']!r})."
+            )
+        if not ckpt_mver or ckpt_mver != prov["model_version"]:
+            raise ValueError(
+                f"Refusing to resume unpinned/mismatched model_version {ckpt_mver!r} (active is {prov['model_version']!r})."
             )
         if "model" in ckpt:
             model.load_state_dict(ckpt["model"], strict=False)
@@ -716,6 +722,28 @@ def train_and_export_omr_v2(
     """Train Tree-Routed OMR v2 on a generated-only hierarchical NPZ, audit, and export INT8 safetensors."""
     t0 = time.monotonic()
     data = np.load(dataset_npz)
+    _active_prov = get_active_conformance_provenance()
+    if "conformance_schema_version" in data.files:
+        ds_schema = str(np.asarray(data["conformance_schema_version"]).reshape(-1)[0])
+        if ds_schema != _active_prov["conformance_schema_version"]:
+            raise ValueError(
+                f"Refusing to train on outdated dataset schema {ds_schema!r} "
+                f"(active schema is {_active_prov['conformance_schema_version']!r})."
+            )
+    if "conformance_sha256" in data.files:
+        ds_sha = str(np.asarray(data["conformance_sha256"]).reshape(-1)[0])
+        if ds_sha != _active_prov["conformance_sha256"]:
+            raise ValueError(
+                f"Refusing to train on dataset with mismatched conformance_sha256 {ds_sha!r} "
+                f"(active is {_active_prov['conformance_sha256']!r})."
+            )
+    if "target_model_version" in data.files:
+        ds_mver = str(np.asarray(data["target_model_version"]).reshape(-1)[0])
+        if ds_mver != _active_prov["model_version"]:
+            raise ValueError(
+                f"Refusing to train on dataset targeting model {ds_mver!r} "
+                f"(active is {_active_prov['model_version']!r})."
+            )
     X = data["X"]
     y = data["y"].astype(np.int64)
     if "train_idx" in data.files and "val_idx" in data.files:
