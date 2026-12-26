@@ -14,7 +14,7 @@
   const OMR_MAX_CLASSICAL_DIM = 1400;
   const OMR_MAX_PDF_SCAN_BYTES = 16 * 1024 * 1024;
   const OMR_MAX_PDF_PAGES_COUNT = 256;
-  const OMR_MAX_WEIGHTS_BYTES = 256 * 1024 * 1024;
+  const OMR_MAX_WEIGHTS_BYTES = 1024 * 1024 * 1024;
   const OMR_STAFF_SP_MIN = 4;
   const OMR_STAFF_SP_MAX = 48;
 
@@ -396,7 +396,7 @@
   async function handleWeightsFile(file) {
     if (!file) return;
     if (file.size > OMR_MAX_WEIGHTS_BYTES) {
-      omrSetText('omr-honest-note', `Weights file too large (${(file.size / (1024 * 1024)).toFixed(1)} MB > 256 MB limit).`);
+      omrSetText('omr-honest-note', `Weights file too large (${(file.size / (1024 * 1024)).toFixed(1)} MB > 1024 MB limit).`);
       return;
     }
     try {

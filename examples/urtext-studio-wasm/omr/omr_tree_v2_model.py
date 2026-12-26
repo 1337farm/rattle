@@ -120,6 +120,7 @@ class TreeV2ArenaLayout:
     transient_zone_bytes: int
     total_arena_bytes: int
     within_6mb_transient_budget: bool
+    within_wasm32_4gb: bool = True
 
 
 def compute_tree_v2_arena_layout(
@@ -163,6 +164,7 @@ def compute_tree_v2_arena_layout(
         transient_zone_bytes=transient_zone,
         total_arena_bytes=total,
         within_6mb_transient_budget=(transient_zone <= TRANSIENT_BUDGET_BYTES),
+        within_wasm32_4gb=(total <= (1 << 32)),
     )
 
 
@@ -353,11 +355,15 @@ def export_tree_v2_safetensors_i8(
     header_meta: Dict[str, object] = {
         "__metadata__": {
             "arch": "urtext-omr-tree-v2",
+            "quant_format": "int8_simd128",
+            "model_profile": "nano",
             "model_version": prov["model_version"],
             "conformance_schema_version": prov["conformance_schema_version"],
             "conformance_sha256": prov["conformance_sha256"],
             "num_leaf_classes": str(num_leaf_classes),
+            "actual_param_count": str(sum(int(np.asarray(v).size) for v in weights.values())),
             "simd_align_bytes": str(SIMD_ALIGN),
+            "canary_sentinel": f"0x{ARENA_CANARY_SENTINEL:08X}",
             "license_hygiene": "PD+CC0+SIL_OFL_1.1+URTEXT_GENERATED_CC0",
             **({k: str(v) for k, v in metadata.items()} if metadata else {}),
         }
@@ -421,14 +427,25 @@ def verify_tree_v2_safetensors_alignment(
             raise ValueError(f"Tensor {k} start {data_base + start} not {SIMD_ALIGN}-byte aligned")
         if end < start or data_base + end > len(data):
             raise ValueError(f"Tensor {k} offsets [{start}, {end}] out of bounds")
+        elems = 1
+        for d in v["shape"]:
+            elems *= int(d)
         if v["dtype"] == "I8":
             if v["shape"][-1] % SIMD_ALIGN != 0:
                 raise ValueError(f"I8 tensor {k} last dim {v['shape'][-1]} not % {SIMD_ALIGN}")
+            if (end - start) != elems * 1:
+                raise ValueError(f"I8 tensor {k} byte length {end - start} != expected {elems}")
             i8_cnt += 1
         elif v["dtype"] == "F32":
+            if (end - start) != elems * 4:
+                raise ValueError(f"F32 tensor {k} byte length {end - start} != expected {elems * 4}")
             f32_cnt += 1
         elif v["dtype"] == "U64":
+            if (end - start) != elems * 8:
+                raise ValueError(f"U64 tensor {k} byte length {end - start} != expected {elems * 8}")
             u64_cnt += 1
+        else:
+            raise ValueError(f"Unsupported tensor dtype {v['dtype']!r} for {k}")
     meta = hdr.get("__metadata__", {})
     if require_current_version:
         prov = get_active_conformance_provenance()
@@ -468,8 +485,8 @@ def export_tree_v2_safetensors_mpbd(
     *,
     num_leaf_classes: int = 32,
     profile: str = "nano",
-    l0_l1_planes: int = 2,
-    l2_planes: int = 3,
+    l0_l1_planes: Optional[int] = None,
+    l2_planes: Optional[int] = None,
     cals_iters: int = 6,
     metadata: Optional[Dict[str, str]] = None,
 ) -> Dict[str, object]:
@@ -477,16 +494,19 @@ def export_tree_v2_safetensors_mpbd(
 
     All 2D weight matrices in L0/L1/L2 are decomposed into pure {0, 1} bit-planes packed as
     contiguous U64 words with per-64-element-block F32 scales and offsets; 1D biases and FiLM
-    vectors stay F32. Every tensor offset is 16-byte SIMD128 aligned.
+    vectors/matrices (`film.*`) stay F32. Every tensor offset is 16-byte SIMD128 aligned.
     """
     from omr_mpbd import get_model_profile, mpbd_encode_matrix
 
     prof = get_model_profile(profile)
+    p_l0_l1 = int(prof.l0_planes if l0_l1_planes is None else l0_l1_planes)
+    p_l2 = int(prof.l2_planes if l2_planes is None else l2_planes)
     prov = get_active_conformance_provenance()
     tensor_meta: Dict[str, Dict[str, object]] = {}
     data_chunks: List[bytes] = []
     offset = 0
     sqnrs: List[float] = []
+    orig_in_map: Dict[str, int] = {}
 
     def _append_tensor(name: str, dtype: str, shape: List[int], raw: bytes) -> None:
         nonlocal offset
@@ -505,34 +525,60 @@ def export_tree_v2_safetensors_mpbd(
 
     for key in sorted(weights.keys()):
         arr = np.asarray(weights[key], dtype=np.float32)
-        if arr.ndim == 2 and not key.startswith("film_"):
-            planes = int(l2_planes) if key.startswith("l2_") else int(l0_l1_planes)
+        is_film = key.startswith("film.") or key.startswith("film_")
+        is_l2 = key.startswith("l2.") or key.startswith("l2_")
+        if arr.ndim == 2 and not is_film:
+            planes = p_l2 if is_l2 else p_l0_l1
             enc = mpbd_encode_matrix(arr, num_planes=planes, iters=cals_iters, use_fwht=True)
             sqnrs.append(enc.sqnr_db)
-            _append_tensor(f"{key}.planes_u64", "U64", list(enc.planes_u64.shape), np.ascontiguousarray(enc.planes_u64, dtype="<u8").tobytes())
-            _append_tensor(f"{key}.scales", "F32", list(enc.scales.shape), np.ascontiguousarray(enc.scales, dtype="<f4").tobytes())
-            _append_tensor(f"{key}.offsets", "F32", list(enc.offsets.shape), np.ascontiguousarray(enc.offsets, dtype="<f4").tobytes())
+            orig_in_map[key] = int(enc.in_features)
+            _append_tensor(
+                f"{key}.planes_u64",
+                "U64",
+                list(enc.planes_u64.shape),
+                np.ascontiguousarray(enc.planes_u64, dtype="<u8").tobytes(),
+            )
+            _append_tensor(
+                f"{key}.scales",
+                "F32",
+                list(enc.scales.shape),
+                np.ascontiguousarray(enc.scales, dtype="<f4").tobytes(),
+            )
+            _append_tensor(
+                f"{key}.offsets",
+                "F32",
+                list(enc.offsets.shape),
+                np.ascontiguousarray(enc.offsets, dtype="<f4").tobytes(),
+            )
         else:
             raw = np.ascontiguousarray(arr, dtype="<f4").tobytes()
             _append_tensor(key, "F32", list(arr.shape), raw)
 
     avg_sqnr = float(sum(sqnrs) / max(1, len(sqnrs)))
+    actual_params = sum(int(np.asarray(v).size) for v in weights.values())
     meta_dict: Dict[str, str] = {
+        "arch": "urtext-omr-tree-v2",
         "format": "urtext_omr_tree_v2_mpbd_v5",
-        "quant_format": f"mpbd_v5_p{l0_l1_planes}_p{l2_planes}",
+        "quant_format": f"mpbd_v5_p{p_l0_l1}_p{p_l2}",
         "model_profile": prof.name,
         "model_version": prov["model_version"],
         "conformance_schema_version": prov["conformance_schema_version"],
         "conformance_sha256": prov["conformance_sha256"],
         "num_leaf_classes": str(int(num_leaf_classes)),
+        "actual_param_count": str(int(actual_params)),
         "mpbd_block_size": "64",
         "mpbd_fwht": "true",
         "mpbd_avg_sqnr_db": f"{avg_sqnr:.2f}",
-        "simd_align": str(SIMD_ALIGN),
+        "mpbd_orig_in_json": json.dumps(orig_in_map, separators=(",", ":"), sort_keys=True),
+        "simd_align_bytes": str(SIMD_ALIGN),
         "canary_sentinel": f"0x{ARENA_CANARY_SENTINEL:08X}",
+        "license_hygiene": "PD+CC0+SIL_OFL_1.1+URTEXT_GENERATED_CC0",
     }
     if metadata:
-        meta_dict.update({str(k): str(v) for k, v in metadata.items()})
+        for k, v in metadata.items():
+            sk = str(k)
+            if sk not in ("model_profile", "quant_format", "mpbd_orig_in_json"):
+                meta_dict[sk] = str(v)
 
     header_obj: Dict[str, object] = {"__metadata__": meta_dict}
     header_obj.update(tensor_meta)
@@ -550,3 +596,71 @@ def export_tree_v2_safetensors_mpbd(
     info = verify_tree_v2_safetensors_alignment(out_path, max_bytes=max(5_500_000, prof.disk_budget_bytes))
     info["mpbd_avg_sqnr_db"] = round(avg_sqnr, 3)
     return info
+
+
+def load_tree_v2_safetensors_mpbd(
+    path: str,
+    *,
+    max_bytes: int = 1_100_000_000,
+    require_current_version: bool = True,
+) -> Tuple[Dict[str, np.ndarray], Dict[str, str]]:
+    """Load and reconstruct FP32 weights from an MPBD v5.0 `.safetensors` file for parity/inference."""
+    from omr_mpbd import MPBD_BLOCK_SIZE, MpbdEncodedMatrix, mpbd_decode_matrix
+
+    verify_tree_v2_safetensors_alignment(
+        path,
+        max_bytes=max_bytes,
+        require_current_version=require_current_version,
+    )
+    with open(path, "rb") as f:
+        data = f.read()
+    hdr_len = struct.unpack("<Q", data[:8])[0]
+    data_base = 8 + hdr_len
+    hdr = json.loads(data[8:data_base].decode("utf-8"))
+    meta: Dict[str, str] = {str(k): str(v) for k, v in hdr.get("__metadata__", {}).items()}
+    use_fwht = meta.get("mpbd_fwht", "true").lower() == "true"
+    orig_in_map: Dict[str, int] = json.loads(meta.get("mpbd_orig_in_json", "{}"))
+
+    def _read_arr(entry: Dict[str, object]) -> np.ndarray:
+        s, e = entry["data_offsets"]
+        dt = entry["dtype"]
+        np_dt = "<u8" if dt == "U64" else ("<f4" if dt == "F32" else "<i1")
+        return np.frombuffer(data, dtype=np_dt, offset=data_base + s, count=(e - s) // np.dtype(np_dt).itemsize).reshape(entry["shape"]).copy()
+
+    weights: Dict[str, np.ndarray] = {}
+    mpbd_bases = set()
+    for k in hdr.keys():
+        if k == "__metadata__":
+            continue
+        if k.endswith(".planes_u64"):
+            mpbd_bases.add(k[: -len(".planes_u64")])
+
+    for base in sorted(mpbd_bases):
+        planes_u64 = _read_arr(hdr[f"{base}.planes_u64"])
+        scales = _read_arr(hdr[f"{base}.scales"])
+        offsets = _read_arr(hdr[f"{base}.offsets"])
+        out_f, num_blocks, num_planes = int(planes_u64.shape[0]), int(planes_u64.shape[1]), int(planes_u64.shape[2])
+        padded_in = num_blocks * MPBD_BLOCK_SIZE
+        orig_in = int(orig_in_map.get(base, padded_in))
+        enc = MpbdEncodedMatrix(
+            out_features=out_f,
+            in_features=orig_in,
+            padded_in=padded_in,
+            num_planes=num_planes,
+            planes_u64=planes_u64,
+            scales=scales,
+            offsets=offsets,
+            sqnr_db=0.0,
+            rel_mse=0.0,
+            use_fwht=use_fwht,
+        )
+        weights[base] = mpbd_decode_matrix(enc)
+
+    for k, entry in hdr.items():
+        if k == "__metadata__":
+            continue
+        if k.endswith(".planes_u64") or k.endswith(".scales") or k.endswith(".offsets"):
+            continue
+        weights[k] = _read_arr(entry).astype(np.float32)
+
+    return weights, meta

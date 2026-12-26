@@ -28,6 +28,7 @@ Backends:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -494,11 +495,16 @@ def _train_torch_multihead(
         ckpt = torch.load(init_backbone_from, map_location=device)
         src_sd = ckpt.get("model", ckpt) if isinstance(ckpt, dict) else {}
         cur_sd = model.state_dict()
-        backbone_prefixes = ("l0_enc.", "l1_enc.", "l2_enc.", "film_gamma.", "film_beta.")
+        backbone_prefixes = ("l0_proj.", "l1_enc.", "l2_enc.", "film_gamma.", "film_beta.")
         loaded_sd = {
             k: v for k, v in src_sd.items()
             if k.startswith(backbone_prefixes) and k in cur_sd and tuple(v.shape) == tuple(cur_sd[k].shape)
         }
+        if not loaded_sd:
+            raise ValueError(
+                f"init_backbone_from {init_backbone_from!r} matched 0 compatible backbone tensors "
+                f"(expected prefixes {backbone_prefixes})."
+            )
         cur_sd.update(loaded_sd)
         model.load_state_dict(cur_sd, strict=True)
 
@@ -552,29 +558,39 @@ def _train_torch_multihead(
         model.train()
         perm = torch.randperm(len(F_tr), device=device)
         ep_loss_t = torch.tensor(0.0, device=device)
+        use_mpbd_qat = str(quant).lower() == "mpbd"
+        if use_mpbd_qat:
+            from omr_mpbd import mpbd_ste_quantize_torch
+
+        def _lin(layer: "nn.Linear", x_in: "torch.Tensor", planes: int) -> "torch.Tensor":
+            if use_mpbd_qat:
+                wq = mpbd_ste_quantize_torch(layer.weight, num_planes=planes, use_fwht=True)
+                return F.linear(x_in, wq, layer.bias)
+            return layer(x_in)
+
         last_ctc_t = torch.tensor(0.0, device=device)
         for start in range(0, len(F_tr), batch_size):
             bi = perm[start : start + batch_size]
             opt.zero_grad(set_to_none=True)
             with torch.amp.autocast("cuda", enabled=amp_enabled):
-                # L0 page embeddings + macro mask supervision
+                # L0 page embeddings + macro mask supervision (P=2 in MPBD QAT)
                 loss_l0 = torch.tensor(0.0, device=device)
                 if has_l0 and F_l0_page is not None:
-                    p_ctx_all = F.gelu(model.l0_proj(F_l0_page))
+                    p_ctx_all = F.gelu(_lin(model.l0_proj, F_l0_page, 2))
                 else:
                     p_ctx_all = None
                 if has_l0_mask and F_l0_cells is not None and Y_l0_cells is not None:
                     c_idx = torch.randint(0, len(F_l0_cells), (min(512, len(F_l0_cells)),), device=device)
-                    loss_l0 = F.cross_entropy(model.l0_mask(F_l0_cells[c_idx]), Y_l0_cells[c_idx], weight=l0_cls_w)
+                    loss_l0 = F.cross_entropy(_lin(model.l0_mask, F_l0_cells[c_idx], 2), Y_l0_cells[c_idx], weight=l0_cls_w)
 
-                # L1 router + page-matched L1_ctx + L1 CTC-16 text OCR (zero per-batch .item() stalls!)
+                # L1 router + page-matched L1_ctx + L1 CTC-16 text OCR (P=2 in MPBD QAT)
                 loss_l1_route = torch.tensor(0.0, device=device)
                 loss_l1_ctc = torch.tensor(0.0, device=device)
                 l1_page_ctx: Optional["torch.Tensor"] = None
                 if has_l1 and F_l1 is not None and Y_l1 is not None:
                     t_idx = torch.randint(0, len(F_l1), (min(batch_size, len(F_l1)),), device=device)
-                    l1_h = F.gelu(model.l1_enc(F_l1[t_idx]))
-                    loss_l1_route = F.cross_entropy(model.l1_route(l1_h), Y_l1[t_idx], weight=l1_cls_w)
+                    l1_h = F.gelu(_lin(model.l1_enc, F_l1[t_idx], 2))
+                    loss_l1_route = F.cross_entropy(_lin(model.l1_route, l1_h, 2), Y_l1[t_idx], weight=l1_cls_w)
                     if p_ctx_all is not None and l1_pidx_t is not None:
                         n_pg = len(p_ctx_all)
                         l1_sum = torch.zeros((n_pg, L1_CTX_DIM), device=device, dtype=l1_h.dtype)
@@ -588,16 +604,16 @@ def _train_torch_multihead(
                 if has_ctc and F_ctc is not None and T_ctc is not None and L_ctc is not None:
                     ci = torch.randint(0, len(F_ctc), (min(32, len(F_ctc)),), device=device)
                     # (B, 16, 64) -> (B, 16, L1_CTX_DIM) -> (B, 16, 192) -> (16, B, 192) log_softmax
-                    ctc_h = F.gelu(model.l1_enc(F_ctc[ci]))
-                    ctc_logp = F.log_softmax(model.l1_ocr_ctc(ctc_h), dim=-1).transpose(0, 1)
+                    ctc_h = F.gelu(_lin(model.l1_enc, F_ctc[ci], 2))
+                    ctc_logp = F.log_softmax(_lin(model.l1_ocr_ctc, ctc_h, 2), dim=-1).transpose(0, 1)
                     in_lens = torch.full((len(ci),), ctc_steps, dtype=torch.long, device=device)
                     # Pass padded 2D targets directly (zero .item() CPU-GPU sync stalls!)
                     loss_l1_ctc = ctc_criterion(ctc_logp.float(), T_ctc[ci], in_lens, L_ctc[ci])
                     last_ctc_t = loss_l1_ctc.detach()
 
-                # L2 Cycle-1 + Cycle-2 FiLM joint modulation conditioned on page-matched (P_ctx, L1_ctx)
-                feat = F.gelu(model.l2_enc(F_tr[bi]))
-                logits_c1 = model.l2_head(feat)
+                # L2 Cycle-1 + Cycle-2 FiLM joint modulation (L2 at P=3, FiLM kept FP32)
+                feat = F.gelu(_lin(model.l2_enc, F_tr[bi], 3))
+                logits_c1 = _lin(model.l2_head, feat, 3)
                 loss_c1 = F.cross_entropy(logits_c1, yt[bi], weight=cls_w)
 
                 ctx_vec = torch.zeros((len(bi), P_CTX_DIM + L1_CTX_DIM), device=device, dtype=feat.dtype)
@@ -610,7 +626,7 @@ def _train_torch_multihead(
                             ctx_vec[valid, P_CTX_DIM:] = l1_page_ctx[p_b[valid]].to(ctx_vec.dtype)
                 gamma = model.film_gamma(ctx_vec)
                 beta = model.film_beta(ctx_vec)
-                logits_c2 = model.l2_head(feat * gamma + beta)
+                logits_c2 = _lin(model.l2_head, feat * gamma + beta, 3)
                 loss_c2 = F.cross_entropy(logits_c2, yt[bi], weight=cls_w)
 
                 total_loss = loss_c1 + 0.5 * loss_c2 + 0.25 * loss_l0 + 0.25 * loss_l1_route + 0.25 * loss_l1_ctc
@@ -736,11 +752,30 @@ def train_and_export_omr_v2(
     save_pt: Optional[str] = None,
     profile: str = "nano",
     quant: str = "int8",
+    allow_unpinned_dataset: bool = False,
 ) -> Dict[str, object]:
-    """Train Tree-Routed OMR v2 on a generated-only hierarchical NPZ, audit, and export INT8 safetensors."""
+    """Train Tree-Routed OMR v2 on a generated-only hierarchical NPZ, audit, and export aligned safetensors."""
     t0 = time.monotonic()
+    if resume_pt and init_backbone_from:
+        raise ValueError("Cannot pass both --resume-pt and --init-backbone-from together; choose one.")
+    if resume_pt and not os.path.isfile(resume_pt):
+        raise FileNotFoundError(f"--resume-pt checkpoint not found: {resume_pt!r}")
+    if init_backbone_from and not os.path.isfile(init_backbone_from):
+        raise FileNotFoundError(f"--init-backbone-from checkpoint not found: {init_backbone_from!r}")
+
+    with open(dataset_npz, "rb") as _df:
+        dataset_npz_sha256 = hashlib.sha256(_df.read()).hexdigest()
+
     data = np.load(dataset_npz)
     _active_prov = get_active_conformance_provenance()
+    req_keys = ("conformance_schema_version", "conformance_sha256", "target_model_version")
+    missing_prov = [k for k in req_keys if k not in data.files]
+    if missing_prov and not allow_unpinned_dataset:
+        raise ValueError(
+            f"Refusing to train on unpinned dataset missing provenance keys {missing_prov}. "
+            f"Regenerate dataset on active schema {_active_prov['conformance_schema_version']!r} "
+            f"or pass --allow-unpinned-dataset."
+        )
     if "conformance_schema_version" in data.files:
         ds_schema = str(np.asarray(data["conformance_schema_version"]).reshape(-1)[0])
         if ds_schema != _active_prov["conformance_schema_version"]:
@@ -822,6 +857,8 @@ def train_and_export_omr_v2(
             quant=quant,
         )
     else:
+        if resume_pt or init_backbone_from:
+            raise ValueError("--resume-pt and --init-backbone-from require the PyTorch backend (--backend torch).")
         weights, metrics = _train_numpy_multihead(
             X_tr, y_tr, X_va, y_va,
             l0_pages=l0_pages,
@@ -843,10 +880,9 @@ def train_and_export_omr_v2(
     val_out = forward_l2_cycle1_and_cycle2_film(X_va, p_ctx_zero, l1_ctx_zero, weights)
     class_names = class_names_for_head(num_leaf_classes)
     oof_audit = audit_oof_anomalies(val_out["probs"], y_va, class_names=class_names)
-    ptq_snr = compute_ptq_quantization_snr(weights)
-
+    is_mpbd = str(quant).lower() == "mpbd"
     os.makedirs(os.path.dirname(os.path.abspath(out_safetensors)), exist_ok=True)
-    if str(quant).lower() == "mpbd":
+    if is_mpbd:
         align_info = export_tree_v2_safetensors_mpbd(
             weights,
             out_safetensors,
@@ -854,13 +890,18 @@ def train_and_export_omr_v2(
             profile=profile,
             metadata={
                 "backend": resolved_backend,
-        "model_profile": str(profile),
-        "quant_format": "mpbd_v5_p2_p3" if str(quant).lower() == "mpbd" else "int8_simd128",
+                "quant_mode": "qat_ste_fwht" if resolved_backend == "torch" else "ptq_cals_fwht",
                 "epochs": str(epochs),
+                "dataset_npz_sha256": dataset_npz_sha256,
                 "training_corpus": "generated_only_zero_real_scores",
             },
         )
+        ptq_snr = {
+            "format": "mpbd_v5_p2_p3",
+            "mean_snr_db": float(align_info.get("mpbd_avg_sqnr_db", 0.0)),
+        }
     else:
+        ptq_snr = compute_ptq_quantization_snr(weights)
         align_info = export_tree_v2_safetensors_i8(
             weights,
             out_safetensors,
@@ -869,6 +910,7 @@ def train_and_export_omr_v2(
                 "backend": resolved_backend,
                 "epochs": str(epochs),
                 "model_profile": str(profile),
+                "dataset_npz_sha256": dataset_npz_sha256,
                 "training_corpus": "generated_only_zero_real_scores",
             },
         )
@@ -887,6 +929,7 @@ def train_and_export_omr_v2(
         "model_profile": str(profile),
         "quant_format": "mpbd_v5_p2_p3" if str(quant).lower() == "mpbd" else "int8_simd128",
         "dataset_npz": dataset_npz,
+        "dataset_npz_sha256": dataset_npz_sha256,
         "out_safetensors": out_safetensors,
         "num_leaf_classes": num_leaf_classes,
         "train_samples": int(len(X_tr)),
@@ -937,6 +980,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--profile", default="nano", choices=["nano", "100mb", "250mb", "500mb", "1gb"], help="Model capacity profile")
     ap.add_argument("--quant", default="int8", choices=["int8", "mpbd"], help="Weight quantization format (int8 or MPBD v5.0 multi-plane binary)")
     ap.add_argument("--save-pt", default=None, help="Optional PyTorch checkpoint path to save")
+    ap.add_argument("--allow-unpinned-dataset", action="store_true", help="Allow training on legacy NPZ lacking provenance keys")
     args = ap.parse_args(argv)
 
     rep = train_and_export_omr_v2(
@@ -955,6 +999,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         profile=args.profile,
         quant=args.quant,
         save_pt=args.save_pt,
+        allow_unpinned_dataset=args.allow_unpinned_dataset,
     )
     print(json.dumps(rep, indent=2))
     return 0

@@ -36,6 +36,24 @@ EPOCHS_TREE="${EPOCHS_TREE:-40}"
 EPOCHS_T2A="${EPOCHS_T2A:-20}"
 NUM_CLASSES="${NUM_CLASSES:-32}"
 SEED="${SEED:-1337}"
+PROFILE="${PROFILE:-nano}"
+QUANT="${QUANT:-int8}"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --profile) PROFILE="$2"; shift 2 ;;
+    --profile=*) PROFILE="${1#*=}"; shift ;;
+    --quant) QUANT="$2"; shift 2 ;;
+    --quant=*) QUANT="${1#*=}"; shift ;;
+    *) echo "Unknown option: $1" >&2; exit 2 ;;
+  esac
+done
+
+if [[ "${PROFILE}" == "nano" && "${QUANT}" == "int8" ]]; then
+  OUT_ST_FILE="${OUT_WEIGHTS_DIR}/omr_tree_v2_generated_i8.safetensors"
+else
+  OUT_ST_FILE="${OUT_WEIGHTS_DIR}/omr_tree_v2_generated_${PROFILE}_${QUANT}.safetensors"
+fi
 
 mkdir -p "${WORK_DIR}/dataset" "${OUT_WEIGHTS_DIR}"
 
@@ -92,7 +110,9 @@ DATASET_NPZ="${WORK_DIR}/dataset/tier2a_hierarchical_stress.npz"
 echo "[3/5] Training joint multi-head OMR v2 Tree (L0 mask + L1 router + L1 CTC + L2 + Cycle-2 FiLM)..."
 python3 "${SCRIPT_DIR}/train_omr_v2_tree.py" \
   --dataset-npz "${DATASET_NPZ}" \
-  --out "${OUT_WEIGHTS_DIR}/omr_tree_v2_generated_i8.safetensors" \
+  --out "${OUT_ST_FILE}" \
+  --profile "${PROFILE}" \
+  --quant "${QUANT}" \
   --report-json "${OUT_WEIGHTS_DIR}/omr_tree_v2_generated_report.json" \
   --num-classes "${NUM_CLASSES}" \
   --epochs "${EPOCHS_TREE}" \
@@ -116,11 +136,13 @@ else
 fi
 
 echo "[5/5] Verifying 16-byte SIMD128 .safetensors alignment & WASM arena budget..."
-PYTHONPATH="${SCRIPT_DIR}" python3 - "${OUT_WEIGHTS_DIR}/omr_tree_v2_generated_i8.safetensors" << 'PYEOF'
+PYTHONPATH="${SCRIPT_DIR}" python3 - "${OUT_ST_FILE}" "${PROFILE}" << 'PYEOF'
 import sys
 from omr_tree_v2_model import compute_tree_v2_arena_layout, verify_tree_v2_safetensors_alignment
 path = sys.argv[1]
-align = verify_tree_v2_safetensors_alignment(path)
+from omr_mpbd import get_model_profile
+prof = get_model_profile(sys.argv[2])
+align = verify_tree_v2_safetensors_alignment(path, max_bytes=max(5_500_000, prof.disk_budget_bytes))
 arena = compute_tree_v2_arena_layout(weights_bytes=int(align["total_bytes"]))
 assert arena.within_6mb_transient_budget, "Transient arena exceeded 6 MiB budget!"
 print("VERIFIED:", align, "transient_bytes=", arena.transient_zone_bytes)

@@ -242,6 +242,8 @@ def mpbd_encode_matrix(
     w2d = np.asarray(w, dtype=np.float32)
     if w2d.ndim != 2:
         raise ValueError(f"Expected 2D matrix, got shape {w2d.shape}")
+    if not np.all(np.isfinite(w2d)):
+        raise ValueError("mpbd_encode_matrix received non-finite weights (NaN/Inf)")
 
     out_f, in_f = int(w2d.shape[0]), int(w2d.shape[1])
     w_pad, _ = _pad_last_dim_to_block(w2d, MPBD_BLOCK_SIZE)
@@ -410,16 +412,36 @@ def mpbd_matvec_popcnt(
     return out.astype(np.float32)
 
 
+def fwht64_torch(x: "object") -> "object":
+    """Differentiable 64-element Fast Walsh-Hadamard Transform along the last dimension (PyTorch)."""
+    import torch
+
+    if x.shape[-1] % MPBD_BLOCK_SIZE != 0:
+        raise ValueError(f"fwht64_torch last dim must be a multiple of 64, got {x.shape[-1]}")
+    orig_shape = x.shape
+    y = x.reshape(-1, MPBD_BLOCK_SIZE)
+    step = 1
+    while step < MPBD_BLOCK_SIZE:
+        y = y.reshape(-1, MPBD_BLOCK_SIZE // (2 * step), 2, step)
+        a = y[:, :, 0, :]
+        b = y[:, :, 1, :]
+        y = torch.cat([a + b, a - b], dim=-1)
+        step <<= 1
+    return (y.reshape(orig_shape) * 0.125)
+
+
 def mpbd_ste_quantize_torch(
     w: "object",
     *,
     num_planes: int = 2,
     temperature: float = 4.0,
+    use_fwht: bool = True,
 ) -> "object":
     """Clipped Sigmoid Straight-Through Estimator (STE) for PyTorch MPBD QAT training.
 
-    Forward pass uses exact discrete multi-plane binary reconstruction (P=2 -> 4 states, P=3 -> 8 states)
-    per 64-element block; backward pass flows smooth gradients via Clipped Sigmoid STE.
+    Forward pass rotates 64-element blocks via `fwht64_torch` (matching `mpbd_encode_matrix`),
+    quantizes to discrete 2^P states (P=2 -> 4 states, P=3 -> 8 states), and inverse-rotates;
+    backward pass flows smooth gradients via Clipped Sigmoid STE.
     """
     import torch
 
@@ -430,7 +452,8 @@ def mpbd_ste_quantize_torch(
     w_pad = torch.nn.functional.pad(w, (0, MPBD_BLOCK_SIZE - rem)) if rem else w
     out_f, pad_k = w_pad.shape
     num_blocks = pad_k // MPBD_BLOCK_SIZE
-    blk = w_pad.reshape(out_f, num_blocks, MPBD_BLOCK_SIZE)
+    w_dom = fwht64_torch(w_pad) if use_fwht else w_pad
+    blk = w_dom.reshape(out_f, num_blocks, MPBD_BLOCK_SIZE)
 
     b_min = blk.amin(dim=-1, keepdim=True)
     b_max = blk.amax(dim=-1, keepdim=True)
@@ -445,8 +468,9 @@ def mpbd_ste_quantize_torch(
     q_soft = (torch.floor(norm * levels) + torch.sigmoid(temperature * centered)) / levels
     q_ste = q_hard + (q_soft - q_soft.detach())
 
-    recon = (q_ste * span + b_min).reshape(out_f, pad_k)[:, :orig_k]
-    return recon
+    recon_dom = (q_ste * span + b_min).reshape(out_f, pad_k)
+    recon = fwht64_torch(recon_dom) if use_fwht else recon_dom
+    return recon[:, :orig_k]
 
 
 def mpbd_ternary_equivalence_check(gamma: float = 1.5) -> Dict[str, float]:

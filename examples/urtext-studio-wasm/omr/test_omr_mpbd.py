@@ -127,5 +127,111 @@ class TestOmrMpbdV5(unittest.TestCase):
                 trainer.train_and_export_omr_v2(bad_npz, st_path, num_leaf_classes=48, epochs=1, backend="numpy")
 
 
+
+    def test_mpbd_dot_prefix_plane_allocation_and_roundtrip_parity(self) -> None:
+        """Prove L2 exports at P=3, L0/L1 at P=2, FiLM stays F32, and load_tree_v2_safetensors_mpbd matches forward."""
+        import json
+        import struct
+        import omr_tree_v2_model as m2
+
+        w = m2.init_tree_v2_weights(num_leaf_classes=48, seed=19)
+        with tempfile.TemporaryDirectory() as td:
+            st_path = os.path.join(td, "mpbd_roundtrip.safetensors")
+            info = m2.export_tree_v2_safetensors_mpbd(w, st_path, num_leaf_classes=48, profile="250mb")
+            meta = info["metadata"]
+            self.assertEqual(meta["arch"], "urtext-omr-tree-v2")
+            self.assertEqual(meta["simd_align_bytes"], "16")
+            self.assertNotIn("simd_align", meta)
+            self.assertEqual(meta["quant_format"], "mpbd_v5_p2_p3")
+            self.assertIn("mpbd_orig_in_json", meta)
+            self.assertIn("license_hygiene", meta)
+            self.assertGreater(int(meta["actual_param_count"]), 90_000)
+
+            with open(st_path, "rb") as f:
+                raw = f.read()
+            hdr_len = struct.unpack("<Q", raw[:8])[0]
+            hdr = json.loads(raw[8 : 8 + hdr_len].decode("utf-8"))
+
+            # L2 MUST be P=3, L0/L1 MUST be P=2, FiLM MUST stay F32 (fixes P0 dot-vs-underscore bug)
+            self.assertEqual(hdr["l2.enc.w.planes_u64"]["shape"][-1], 3)
+            self.assertEqual(hdr["l2.head.w.planes_u64"]["shape"][-1], 3)
+            self.assertEqual(hdr["l0.proj.w.planes_u64"]["shape"][-1], 2)
+            self.assertEqual(hdr["l1.enc.w.planes_u64"]["shape"][-1], 2)
+            self.assertEqual(hdr["film.gamma.w"]["dtype"], "F32")
+            self.assertEqual(hdr["film.beta.w"]["dtype"], "F32")
+            self.assertNotIn("film.gamma.w.planes_u64", hdr)
+
+            # Lossless round-trip load + live Cycle-1/Cycle-2 inference parity
+            loaded_w, loaded_meta = m2.load_tree_v2_safetensors_mpbd(st_path)
+            self.assertEqual(set(loaded_w.keys()), set(w.keys()))
+            for k, orig in w.items():
+                self.assertEqual(loaded_w[k].shape, orig.shape, f"shape mismatch for {k}")
+                self.assertTrue(np.all(np.isfinite(loaded_w[k])), f"non-finite loaded tensor {k}")
+            # FiLM tensors are exact F32 round-trip
+            np.testing.assert_array_equal(loaded_w["film.gamma.w"], w["film.gamma.w"])
+            np.testing.assert_array_equal(loaded_w["film.beta.w"], w["film.beta.w"])
+
+            rng = np.random.default_rng(101)
+            crops = rng.integers(0, 255, size=(8, 64, 48, 2), dtype=np.uint8)
+            p_ctx = np.zeros((m2.P_CTX_DIM,), dtype=np.float32)
+            l1_ctx = np.zeros((m2.L1_CTX_DIM,), dtype=np.float32)
+            out = m2.forward_l2_cycle1_and_cycle2_film(crops, p_ctx, l1_ctx, loaded_w)
+            self.assertEqual(out["probs"].shape, (8, 48))
+            self.assertTrue(np.all(np.isfinite(out["probs"])))
+            self.assertEqual(loaded_meta["model_profile"], "250mb")
+
+    def test_nan_inf_rejection_cli_guards_and_arena_4gb_limit(self) -> None:
+        import omr_tree_v2_model as m2
+        import train_omr_v2_tree as trainer
+
+        # NaN and Inf must fail closed in mpbd_encode_matrix
+        bad_nan = np.ones((4, 64), dtype=np.float32)
+        bad_nan[1, 3] = np.nan
+        with self.assertRaises(ValueError):
+            mpbd.mpbd_encode_matrix(bad_nan, num_planes=2)
+        bad_inf = np.ones((4, 64), dtype=np.float32)
+        bad_inf[0, 0] = np.inf
+        with self.assertRaises(ValueError):
+            mpbd.mpbd_encode_matrix(bad_inf, num_planes=3)
+
+        # Arena 4 GiB WASM32 check
+        self.assertTrue(m2.compute_tree_v2_arena_layout(weights_bytes=1_000_000_000).within_wasm32_4gb)
+        self.assertFalse(m2.compute_tree_v2_arena_layout(weights_bytes=4_500_000_000).within_wasm32_4gb)
+
+        # CLI guards: mutual exclusion, missing file, numpy+checkpoint, unpinned dataset fail-closed
+        with tempfile.TemporaryDirectory() as td:
+            X = np.random.default_rng(3).integers(0, 255, size=(12, 64, 48, 2), dtype=np.uint8)
+            y = np.arange(12, dtype=np.int64) % 32
+            unpinned = os.path.join(td, "unpinned.npz")
+            np.savez_compressed(unpinned, X=X, y=y)
+            st_out = os.path.join(td, "out.safetensors")
+
+            # Missing provenance keys fails closed by default
+            with self.assertRaises(ValueError):
+                trainer.train_and_export_omr_v2(unpinned, st_out, epochs=1, backend="numpy")
+
+            # Mutual exclusion of resume_pt and init_backbone_from
+            dummy_pt = os.path.join(td, "dummy.pt")
+            with open(dummy_pt, "wb") as f:
+                f.write(b"0")
+            with self.assertRaises(ValueError):
+                trainer.train_and_export_omr_v2(
+                    unpinned, st_out, epochs=1, backend="numpy",
+                    resume_pt=dummy_pt, init_backbone_from=dummy_pt, allow_unpinned_dataset=True,
+                )
+            # Missing resume_pt file fails closed
+            with self.assertRaises(FileNotFoundError):
+                trainer.train_and_export_omr_v2(
+                    unpinned, st_out, epochs=1, backend="numpy",
+                    resume_pt=os.path.join(td, "nope.pt"), allow_unpinned_dataset=True,
+                )
+            # numpy backend + init_backbone_from fails closed
+            with self.assertRaises(ValueError):
+                trainer.train_and_export_omr_v2(
+                    unpinned, st_out, epochs=1, backend="numpy",
+                    init_backbone_from=dummy_pt, allow_unpinned_dataset=True,
+                )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -7,7 +7,7 @@
 use crate::arena::SIMD_ALIGN;
 
 pub const MAX_RANK: usize = 4;
-pub const MAX_HEADER_BYTES: usize = 190_112;
+pub const MAX_HEADER_BYTES: usize = 524_288;
 const MAX_JSON_DEPTH: usize = 8;
 
 #[repr(u8)]
@@ -15,6 +15,7 @@ const MAX_JSON_DEPTH: usize = 8;
 pub enum DType {
     I8 = 0,
     F32 = 1,
+    U64 = 2,
 }
 
 impl DType {
@@ -23,6 +24,7 @@ impl DType {
         match self {
             DType::I8 => 1,
             DType::F32 => 4,
+            DType::U64 => 8,
         }
     }
 
@@ -31,6 +33,7 @@ impl DType {
         match self {
             DType::I8 => SIMD_ALIGN,
             DType::F32 => 4,
+            DType::U64 => SIMD_ALIGN,
         }
     }
 }
@@ -70,6 +73,37 @@ impl<'a> TensorView<'a> {
             self.bytes[off + 3],
         ];
         Ok(f32::from_le_bytes(arr))
+    }
+
+    #[inline]
+    pub fn as_u64(&self) -> Result<&'a [u64], SafetensorsError> {
+        if self.dtype != DType::U64 {
+            return Err(SafetensorsError::UnsupportedDType);
+        }
+        crate::slice_cast::bytes_as_u64(self.bytes).ok_or(SafetensorsError::UnalignedTensor)
+    }
+
+    #[inline]
+    pub fn read_u64(&self, idx: usize) -> Result<u64, SafetensorsError> {
+        if self.dtype != DType::U64 {
+            return Err(SafetensorsError::UnsupportedDType);
+        }
+        let off = idx.checked_mul(8).ok_or(SafetensorsError::InvalidOffset)?;
+        let end = off.checked_add(8).ok_or(SafetensorsError::InvalidOffset)?;
+        if end > self.bytes.len() {
+            return Err(SafetensorsError::InvalidOffset);
+        }
+        let arr = [
+            self.bytes[off],
+            self.bytes[off + 1],
+            self.bytes[off + 2],
+            self.bytes[off + 3],
+            self.bytes[off + 4],
+            self.bytes[off + 5],
+            self.bytes[off + 6],
+            self.bytes[off + 7],
+        ];
+        Ok(u64::from_le_bytes(arr))
     }
 }
 
@@ -323,6 +357,7 @@ impl<'a> Cursor<'a> {
                 dtype = match val {
                     b"I8" => Some(DType::I8),
                     b"F32" => Some(DType::F32),
+                    b"U64" => Some(DType::U64),
                     _ => return Err(SafetensorsError::UnsupportedDType),
                 };
             } else if key == b"shape" {
@@ -464,6 +499,71 @@ pub fn lookup_tensor<'a>(buf: &'a [u8], name: &str) -> Result<TensorView<'a>, Sa
     }
 
     Err(SafetensorsError::TensorNotFound)
+}
+
+
+/// Zero-copy lookup of a string value inside the top-level `"__metadata__"` object.
+pub fn metadata_str<'a>(buf: &'a [u8], key: &[u8]) -> Result<Option<&'a str>, SafetensorsError> {
+    if buf.len() < 8 {
+        return Err(SafetensorsError::BufferTooShort);
+    }
+    let header_len_u64 = u64::from_le_bytes([
+        buf[0], buf[1], buf[2], buf[3], buf[4], buf[5], buf[6], buf[7],
+    ]);
+    let header_len = usize::try_from(header_len_u64).map_err(|_| SafetensorsError::InvalidHeaderLen)?;
+    if header_len == 0 || header_len > MAX_HEADER_BYTES {
+        return Err(SafetensorsError::InvalidHeaderLen);
+    }
+    let data_base = 8usize
+        .checked_add(header_len)
+        .ok_or(SafetensorsError::InvalidHeaderLen)?;
+    if data_base > buf.len() {
+        return Err(SafetensorsError::InvalidHeaderLen);
+    }
+    let header = &buf[8..data_base];
+    let mut cur = Cursor::new(header);
+    cur.expect_byte(b'{')?;
+    cur.skip_ws();
+    if cur.peek() == Some(b'}') {
+        return Ok(None);
+    }
+    loop {
+        let top_key = cur.parse_string()?;
+        cur.expect_byte(b':')?;
+        if top_key != b"__metadata__" {
+            cur.skip_value(1)?;
+        } else {
+            cur.expect_byte(b'{')?;
+            cur.skip_ws();
+            if cur.peek() == Some(b'}') {
+                return Ok(None);
+            }
+            loop {
+                let mk = cur.parse_string()?;
+                cur.expect_byte(b':')?;
+                if mk == key {
+                    let mv = cur.parse_string()?;
+                    let s = core::str::from_utf8(mv).map_err(|_| SafetensorsError::MalformedJson)?;
+                    return Ok(Some(s));
+                } else {
+                    cur.skip_value(1)?;
+                }
+                cur.skip_ws();
+                match cur.peek() {
+                    Some(b',') => cur.pos += 1,
+                    Some(b'}') => return Ok(None),
+                    _ => return Err(SafetensorsError::MalformedJson),
+                }
+            }
+        }
+        cur.skip_ws();
+        match cur.peek() {
+            Some(b',') => cur.pos += 1,
+            Some(b'}') => break,
+            _ => return Err(SafetensorsError::MalformedJson),
+        }
+    }
+    Ok(None)
 }
 
 const _: () = assert!(core::mem::size_of::<OmrTensorMeta>() == 40);

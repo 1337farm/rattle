@@ -149,11 +149,11 @@ async function main() {
     assert.ok(typeof input.listeners.change === 'function', 'weights input change listener must be wired');
     await input.listeners.change({
       target: {
-        files: [{ name: 'huge.safetensors', size: 300 * 1024 * 1024 }],
+        files: [{ name: 'huge.safetensors', size: 1025 * 1024 * 1024 }],
         value: 'huge.safetensors',
       },
     });
-    assert.ok(els.get('omr-honest-note').textContent.includes('256 MB limit'));
+    assert.ok(els.get('omr-honest-note').textContent.includes('1024 MB limit'));
   });
 
   console.log('OMR UI IMPORT ANTI-CHEAT: 6/6 passed');

@@ -266,43 +266,88 @@ test("RSAB v1 Zero-rAF session.runOmrV2PageTreeOnRsab end-to-end (L0 prune + L1 
 });
 
 
-test("live omr_engine.wasm (+simd128): MPBD v5.0 omr_fwht64_f32 & omr_mpbd_dot_u64_popcnt", async () => {
+test("live omr_engine.wasm (+simd128): MPBD v5.0 arena bridge, 4-arg ABI, guards & Python parity", async () => {
   const bytes = fs.readFileSync("/tmp/omr_engine.wasm");
   const { instance } = await WebAssembly.instantiate(bytes, {});
+  const bridge = createOmrV2Bridge(instance);
   const exp = instance.exports;
   assert.equal(typeof exp.omr_fwht64_f32, "function");
   assert.equal(typeof exp.omr_mpbd_dot_u64_popcnt, "function");
 
-  const mem = exp.memory;
-  const base = 65536;
-  const f32 = new Float32Array(mem.buffer, base, 64);
+  // 1. Two-zone arena-backed FWHT64 + outlier dispersion + exact self-inverse
   const orig = new Float32Array(64);
   for (let i = 0; i < 64; i++) {
     orig[i] = (i - 31) * 0.25 * (i === 5 ? 20.0 : 1.0);
-    f32[i] = orig[i];
   }
-  assert.equal(exp.omr_fwht64_f32(base, 64), 1);
-  // Outlier dispersed
-  const maxAfter = Math.max(...Array.from(f32).map(Math.abs));
+  const transformed = bridge.fwht64F32Wasm(orig);
+  const maxAfter = Math.max(...Array.from(transformed).map(Math.abs));
   assert.ok(maxAfter < Math.abs(orig[5]) * 0.5, `outlier not dispersed: ${maxAfter}`);
-  // Self-inverse
-  assert.equal(exp.omr_fwht64_f32(base, 64), 1);
+  const restored = bridge.fwht64F32Wasm(transformed);
   for (let i = 0; i < 64; i++) {
-    assert.ok(Math.abs(f32[i] - orig[i]) < 1e-4, `fwht64 roundtrip mismatch at ${i}`);
+    assert.ok(Math.abs(restored[i] - orig[i]) < 1e-4, `fwht64 roundtrip mismatch at ${i}`);
   }
-  assert.equal(exp.omr_fwht64_f32(base, 32), -1);
 
-  // SIMD128 v128.and + i8x16.popcnt across 3 u64 words (2 SIMD + 1 scalar tail)
+  // 2. Two-zone arena-backed SIMD128 v128.and + i8x16.popcnt (u64 BigInt result)
+  const wu = new BigUint64Array([
+    0xFFFFFFFFFFFFFFFFn,
+    0xAAAAAAAAAAAAAAAAn,
+    0x0F0F0F0F0F0F0F0Fn,
+  ]);
+  const au = new BigUint64Array([
+    0x5555555555555555n,
+    0xAAAAAAAAAAAAAAAAn,
+    0xFFFF0000FFFF0000n,
+  ]);
+  const pop = bridge.mpbdDotU64PopcntWasm(wu, au);
+  assert.equal(pop, 80n);
+
+  // Verify two-zone arena canary & disjointness intact
+  const st = bridge.arena.getStats();
+  assert.equal(st.canaryArmed, true);
+  assert.equal(st.disjoint, true);
+  assert.equal(st.frameActive, false);
+
+  // 3. FFI bounds, alignment, NaN/Inf (-2), and overlap (-2) hardening
+  const mem = exp.memory;
+  const base = 65536;
+  const f32 = new Float32Array(mem.buffer, base, 64);
+  f32.fill(1.0);
+  f32[11] = Number.NaN;
+  assert.equal(exp.omr_fwht64_f32(base, 64), -2);
+  assert.equal(f32[0], 1.0); // untouched on -2
+  f32[11] = Number.POSITIVE_INFINITY;
+  assert.equal(exp.omr_fwht64_f32(base, 64), -2);
+  assert.equal(exp.omr_fwht64_f32(base, 32), -1); // non-multiple of 64
+  assert.equal(exp.omr_fwht64_f32(base + 2, 64), -1); // misaligned f32 ptr
+  assert.equal(exp.omr_fwht64_f32(0, 64), -1); // null ptr
+
   const wOff = base + 512;
   const aOff = base + 576;
-  const wu = new BigUint64Array(mem.buffer, wOff, 3);
-  const au = new BigUint64Array(mem.buffer, aOff, 3);
-  wu[0] = 0xFFFFFFFFFFFFFFFFn;
-  wu[1] = 0xAAAAAAAAAAAAAAAAn;
-  wu[2] = 0x0F0F0F0F0F0F0F0Fn;
-  au[0] = 0x5555555555555555n;
-  au[1] = 0xAAAAAAAAAAAAAAAAn;
-  au[2] = 0xFFFF0000FFFF0000n;
-  const pop = exp.omr_mpbd_dot_u64_popcnt(wOff, aOff, 3) >>> 0;
-  assert.equal(pop, 32 + 32 + 16);
+  const outOff = base + 640;
+  assert.equal(exp.omr_mpbd_dot_u64_popcnt(0, aOff, 3, outOff), -1);
+  assert.equal(exp.omr_mpbd_dot_u64_popcnt(wOff + 4, aOff, 3, outOff), -1); // misaligned u64
+  assert.equal(exp.omr_mpbd_dot_u64_popcnt(wOff, aOff, 0, outOff), -1);
+  assert.equal(exp.omr_mpbd_dot_u64_popcnt(wOff, aOff, 3, wOff), -2); // overlap w_ptr & out_ptr
+  assert.equal(exp.omr_mpbd_dot_u64_popcnt(wOff, aOff, 3, aOff), -2); // overlap a_ptr & out_ptr
+
+  // 4. Cross-language Python (omr_mpbd.fwht64) <-> live WASM SIMD128 (omr_fwht64_f32) exact parity
+  const { execFileSync } = await import("node:child_process");
+  const pyOut = execFileSync(
+    "python3",
+    [
+      "-c",
+      "import json, sys, numpy as np; sys.path.insert(0, 'examples/urtext-studio-wasm/omr'); import omr_mpbd as m; "
+      + "x = np.array([(i - 31) * 0.25 * (20.0 if i == 5 else 1.0) for i in range(64)], dtype=np.float32); "
+      + "print(json.dumps(m.fwht64(x).tolist()))",
+    ],
+    { encoding: "utf8" },
+  );
+  const pyFwht = JSON.parse(pyOut);
+  assert.equal(pyFwht.length, 64);
+  for (let i = 0; i < 64; i++) {
+    assert.ok(
+      Math.abs(transformed[i] - pyFwht[i]) < 1e-4,
+      `Python vs WASM fwht64 mismatch at ${i}: wasm=${transformed[i]} py=${pyFwht[i]}`,
+    );
+  }
 });

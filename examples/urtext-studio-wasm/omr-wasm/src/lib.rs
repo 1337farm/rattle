@@ -1101,9 +1101,14 @@ pub unsafe extern "C" fn omr_l1_tile_extract_u8(
 
 
 /// MPBD v5.0 in-place 64-element Fast Walsh-Hadamard Transform (`n` must be a positive multiple of 64).
+/// Returns number of 64-element blocks transformed (> 0), `-1` on invalid/unaligned/OOB pointer or size,
+/// or `-2` if any input element is NaN/Inf (leaving the buffer untouched).
 #[no_mangle]
 pub unsafe extern "C" fn omr_fwht64_f32(buf_ptr: *mut f32, n: u32) -> i32 {
-    if buf_ptr.is_null() || n == 0 || (n & 63) != 0 {
+    if n == 0 || (n & 63) != 0 {
+        return -1;
+    }
+    if validate_slice_range(buf_ptr as *const f32, n as usize).is_none() {
         return -1;
     }
     let slice = core::slice::from_raw_parts_mut(buf_ptr, n as usize);
@@ -1111,18 +1116,35 @@ pub unsafe extern "C" fn omr_fwht64_f32(buf_ptr: *mut f32, n: u32) -> i32 {
 }
 
 /// MPBD v5.0 pure bitwise AND + popcnt dot product over `num_words` packed u64 bit-planes.
+/// Writes the exact `u64` popcount sum to `out_ptr`.
+/// Returns `0` on success, `-1` on null/unaligned/OOB pointer or `num_words == 0`,
+/// or `-2` if `out_ptr` overlaps `w_ptr` or `a_ptr`.
 #[no_mangle]
 pub unsafe extern "C" fn omr_mpbd_dot_u64_popcnt(
     w_ptr: *const u64,
     a_ptr: *const u64,
     num_words: u32,
-) -> u32 {
-    if w_ptr.is_null() || a_ptr.is_null() || num_words == 0 {
-        return 0;
+    out_ptr: *mut u64,
+) -> i32 {
+    if num_words == 0 {
+        return -1;
+    }
+    let Some(wr) = validate_slice_range(w_ptr, num_words as usize) else {
+        return -1;
+    };
+    let Some(ar) = validate_slice_range(a_ptr, num_words as usize) else {
+        return -1;
+    };
+    let Some(or) = validate_slice_range(out_ptr as *const u64, 1) else {
+        return -1;
+    };
+    if ranges_overlap(wr, or) || ranges_overlap(ar, or) {
+        return -2;
     }
     let ws = core::slice::from_raw_parts(w_ptr, num_words as usize);
     let as_ = core::slice::from_raw_parts(a_ptr, num_words as usize);
-    kernels::mpbd_dot_u64_popcnt(ws, as_)
+    *out_ptr = kernels::mpbd_dot_u64_popcnt(ws, as_);
+    0
 }
 
 #[cfg(test)]
@@ -2089,5 +2111,87 @@ mod tests {
             kernels::mpbd_dot_u64_popcnt(&w, &a),
             kernels::mpbd_dot_u64_popcnt_scalar(&w, &a)
         );
+    }
+
+    #[test]
+    fn v5_mpbd_fwht64_nan_inf_and_overflow_guards() {
+        let mut x = [1.0f32; 64];
+        x[17] = f32::NAN;
+        assert_eq!(kernels::fwht64_f32_inplace(&mut x), -2);
+        // Buffer must remain untouched on -2
+        assert_eq!(x[0], 1.0f32);
+        assert!(x[17].is_nan());
+
+        let mut y = [1.0f32; 64];
+        y[5] = f32::INFINITY;
+        assert_eq!(kernels::fwht64_f32_inplace(&mut y), -2);
+        assert_eq!(y[0], 1.0f32);
+
+        // Large finite values must not overflow intermediate butterflies (0.5 scaling every 2 stages)
+        let mut big = [0.0f32; 64];
+        for i in 0..64 {
+            big[i] = if i % 2 == 0 { 1.0e37f32 } else { -1.0e37f32 };
+        }
+        let orig = big;
+        assert_eq!(kernels::fwht64_f32_inplace(&mut big), 1);
+        assert!(big.iter().all(|v| v.is_finite()));
+        assert_eq!(kernels::fwht64_f32_inplace(&mut big), 1);
+        for i in 0..64 {
+            assert!((big[i] - orig[i]).abs() / orig[i].abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn v5_mpbd_ffi_bounds_overlap_and_u64_safetensors() {
+        let w = [0xFFFF_FFFF_FFFF_FFFFu64, 0xAAAA_AAAA_AAAA_AAAAu64, 0x0F0F_0F0F_0F0F_0F0Fu64];
+        let a = [0x5555_5555_5555_5555u64, 0xAAAA_AAAA_AAAA_AAAAu64, 0xFFFF_0000_FFFF_0000u64];
+        let mut out: u64 = 0;
+        let rc = unsafe { omr_mpbd_dot_u64_popcnt(w.as_ptr(), a.as_ptr(), 3, &mut out) };
+        assert_eq!(rc, 0);
+        assert_eq!(out, 80);
+        // Null / zero-length rejected with -1
+        assert_eq!(
+            unsafe { omr_mpbd_dot_u64_popcnt(core::ptr::null(), a.as_ptr(), 3, &mut out) },
+            -1
+        );
+        assert_eq!(
+            unsafe { omr_mpbd_dot_u64_popcnt(w.as_ptr(), a.as_ptr(), 0, &mut out) },
+            -1
+        );
+        // Overlap between out_ptr and w_ptr rejected with -2
+        let mut w_mut = w;
+        assert_eq!(
+            unsafe { omr_mpbd_dot_u64_popcnt(w_mut.as_ptr(), a.as_ptr(), 3, w_mut.as_mut_ptr()) },
+            -2
+        );
+
+        // Build minimal 16-byte-aligned .safetensors with U64 tensor + __metadata__
+        let mut hdr = b"{\"__metadata__\":{\"model_version\":\"urtext-omr-tree-v2.1\",\"quant_format\":\"mpbd_v5_p2_p3\"},\"t.planes_u64\":{\"dtype\":\"U64\",\"shape\":[2],\"data_offsets\":[0,16]}}".to_vec();
+        while (8 + hdr.len()) % 16 != 0 {
+            hdr.push(b' ');
+        }
+        let mut st_buf = Vec::new();
+        st_buf.extend_from_slice(&(hdr.len() as u64).to_le_bytes());
+        st_buf.extend_from_slice(&hdr);
+        st_buf.extend_from_slice(&0x0123_4567_89AB_CDEFu64.to_le_bytes());
+        st_buf.extend_from_slice(&0xFEDC_BA98_7654_3210u64.to_le_bytes());
+
+        assert_eq!(
+            safetensors::metadata_str(&st_buf, b"model_version").unwrap(),
+            Some("urtext-omr-tree-v2.1")
+        );
+        assert_eq!(
+            safetensors::metadata_str(&st_buf, b"quant_format").unwrap(),
+            Some("mpbd_v5_p2_p3")
+        );
+        assert_eq!(
+            safetensors::metadata_str(&st_buf, b"missing_key").unwrap(),
+            None
+        );
+
+        let tv = safetensors::lookup_tensor(&st_buf, "t.planes_u64").unwrap();
+        assert_eq!(tv.dtype, safetensors::DType::U64);
+        assert_eq!(tv.read_u64(0).unwrap(), 0x0123_4567_89AB_CDEFu64);
+        assert_eq!(tv.read_u64(1).unwrap(), 0xFEDC_BA98_7654_3210u64);
     }
 }

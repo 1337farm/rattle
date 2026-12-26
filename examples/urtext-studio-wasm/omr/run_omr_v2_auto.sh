@@ -47,17 +47,24 @@ EPOCHS_T2A="${EPOCHS_T2A:-20}"
 NUM_CLASSES="${NUM_CLASSES:-32}"
 SEED="${SEED:-1337}"
 FETCH_SMUFL_FONTS="${FETCH_SMUFL_FONTS:-1}"
+PROFILE="${PROFILE:-nano}"
+QUANT="${QUANT:-int8}"
 
-for arg in "$@"; do
+while [[ $# -gt 0 ]]; do
+  arg="$1"
   case "$arg" in
-    --probe) MODE="probe" ;;
-    --all) MODE="all" ;;
-    --generate-only) MODE="generate" ;;
-    --train-only) MODE="train" ;;
-    --clean) MODE="clean" ;;
-    --install-smolvm) INSTALL_SMOLVM=1 ;;
-    --local-gen) FORCE_LOCAL_GEN=1 ;;
-    --vm-train) VM_TRAIN=1 ;;
+    --probe) MODE="probe"; shift ;;
+    --all) MODE="all"; shift ;;
+    --generate-only) MODE="generate"; shift ;;
+    --train-only) MODE="train"; shift ;;
+    --clean) MODE="clean"; shift ;;
+    --install-smolvm) INSTALL_SMOLVM=1; shift ;;
+    --local-gen) FORCE_LOCAL_GEN=1; shift ;;
+    --vm-train) VM_TRAIN=1; shift ;;
+    --profile) PROFILE="$2"; shift 2 ;;
+    --profile=*) PROFILE="${1#*=}"; shift ;;
+    --quant) QUANT="$2"; shift 2 ;;
+    --quant=*) QUANT="${1#*=}"; shift ;;
     -h|--help)
       sed -n '2,28p' "$0"
       exit 0
@@ -313,10 +320,16 @@ run_training() {
   fi
 
   echo ""
-  echo "[TRAIN] Joint multi-head OMR v2 Tree on ${ACCEL_KIND} (${EPOCHS_TREE} epochs, batch=${BATCH_SIZE})..."
+  local OUT_ST_FILE="${OUT_WEIGHTS_DIR}/omr_tree_v2_generated_i8.safetensors"
+  if [[ "${PROFILE}" != "nano" || "${QUANT}" != "int8" ]]; then
+    OUT_ST_FILE="${OUT_WEIGHTS_DIR}/omr_tree_v2_generated_${PROFILE}_${QUANT}.safetensors"
+  fi
+  echo "[TRAIN] Joint multi-head OMR v2 Tree on ${ACCEL_KIND} (${EPOCHS_TREE} epochs, batch=${BATCH_SIZE}, profile=${PROFILE}, quant=${QUANT})..."
   "${PY}" "${SCRIPT_DIR}/train_omr_v2_tree.py" \
     --dataset-npz "${DATASET_NPZ}" \
-    --out "${OUT_WEIGHTS_DIR}/omr_tree_v2_generated_i8.safetensors" \
+    --out "${OUT_ST_FILE}" \
+    --profile "${PROFILE}" \
+    --quant "${QUANT}" \
     --report-json "${OUT_WEIGHTS_DIR}/omr_tree_v2_generated_report.json" \
     --num-classes "${NUM_CLASSES}" \
     --epochs "${EPOCHS_TREE}" \
@@ -339,11 +352,13 @@ run_training() {
 
   echo ""
   echo "[VERIFY] Checking 16-byte SIMD128 .safetensors alignment & < 6 MiB WASM transient arena..."
-  PYTHONPATH="${SCRIPT_DIR}" "${PY}" - "${OUT_WEIGHTS_DIR}/omr_tree_v2_generated_i8.safetensors" << 'PYEOF'
+  PYTHONPATH="${SCRIPT_DIR}" "${PY}" - "${OUT_ST_FILE}" "${PROFILE}" << 'PYEOF'
 import sys
 from omr_tree_v2_model import compute_tree_v2_arena_layout, verify_tree_v2_safetensors_alignment
 path = sys.argv[1]
-align = verify_tree_v2_safetensors_alignment(path)
+from omr_mpbd import get_model_profile
+prof = get_model_profile(sys.argv[2])
+align = verify_tree_v2_safetensors_alignment(path, max_bytes=max(5_500_000, prof.disk_budget_bytes))
 arena = compute_tree_v2_arena_layout(weights_bytes=int(align["total_bytes"]))
 assert arena.within_6mb_transient_budget, "Transient arena exceeded 6 MiB budget!"
 print("VERIFIED:", align, "transient_bytes=", arena.transient_zone_bytes)

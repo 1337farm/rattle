@@ -29,3 +29,15 @@ pub fn bytes_as_i32_mut(bytes: &mut [u8], len: usize) -> Option<&mut [i32]> {
     // SAFETY: alignment verified for `i32`, every bit pattern is valid, and `needed <= bytes.len()`.
     Some(unsafe { core::slice::from_raw_parts_mut(bytes.as_mut_ptr() as *mut i32, len) })
 }
+
+#[inline]
+pub fn bytes_as_u64(bytes: &[u8]) -> Option<&[u64]> {
+    if bytes.len() % core::mem::size_of::<u64>() != 0
+        || (bytes.as_ptr() as usize) % core::mem::align_of::<u64>() != 0
+    {
+        return None;
+    }
+    let len = bytes.len() / core::mem::size_of::<u64>();
+    // SAFETY: alignment verified for `u64`, length is exact multiple of 8, every bit pattern is valid.
+    Some(unsafe { core::slice::from_raw_parts(bytes.as_ptr() as *const u64, len) })
+}

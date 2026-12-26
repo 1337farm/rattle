@@ -1296,5 +1296,54 @@ export function createOmrV2Bridge(wasmInstance, arena = null) {
         frame.end();
       }
     },
+
+    fwht64F32Wasm(bufF32) {
+      if (typeof exp.omr_fwht64_f32 !== "function") {
+        throw new Error("WASM module missing omr_fwht64_f32");
+      }
+      const n = bufF32.length | 0;
+      if (n <= 0 || (n & 63) !== 0) {
+        throw new Error(`fwht64F32Wasm length must be a positive multiple of 64, got ${n}`);
+      }
+      const frame = packer.beginFrame();
+      try {
+        const ptr = frame.alloc(n * 4, ARENA_SIMD_ALIGN);
+        const buf = frame.commitCapacity();
+        new Float32Array(buf, ptr, n).set(bufF32);
+        const rc = exp.omr_fwht64_f32(ptr, n);
+        if (rc < 0) {
+          throw new Error(`omr_fwht64_f32 failed with code ${rc}`);
+        }
+        return new Float32Array(exp.memory.buffer, ptr, n).slice();
+      } finally {
+        frame.end();
+      }
+    },
+
+    mpbdDotU64PopcntWasm(wU64, aU64) {
+      if (typeof exp.omr_mpbd_dot_u64_popcnt !== "function") {
+        throw new Error("WASM module missing omr_mpbd_dot_u64_popcnt");
+      }
+      const n = Math.min(wU64.length, aU64.length) | 0;
+      if (n <= 0) {
+        throw new Error(`mpbdDotU64PopcntWasm requires numWords > 0, got ${n}`);
+      }
+      const frame = packer.beginFrame();
+      try {
+        const wPtr = frame.alloc(n * 8, ARENA_SIMD_ALIGN);
+        const aPtr = frame.alloc(n * 8, ARENA_SIMD_ALIGN);
+        const outPtr = frame.alloc(8, ARENA_SIMD_ALIGN);
+        const buf = frame.commitCapacity();
+        new BigUint64Array(buf, wPtr, n).set(wU64.subarray(0, n));
+        new BigUint64Array(buf, aPtr, n).set(aU64.subarray(0, n));
+        const rc = exp.omr_mpbd_dot_u64_popcnt(wPtr, aPtr, n, outPtr);
+        if (rc !== 0) {
+          throw new Error(`omr_mpbd_dot_u64_popcnt failed with code ${rc}`);
+        }
+        return new BigUint64Array(exp.memory.buffer, outPtr, 1)[0];
+      } finally {
+        frame.end();
+      }
+    },
   };
 }
