@@ -173,6 +173,17 @@ def _macro_accuracy(preds: np.ndarray, y_true: np.ndarray) -> float:
     return float(np.mean(accs)) if accs else 0.0
 
 
+def _gelu_np(x: np.ndarray) -> np.ndarray:
+    return (0.5 * x * (1.0 + np.tanh(math.sqrt(2.0 / math.pi) * (x + 0.044715 * (x ** 3))))).astype(np.float32)
+
+
+def _gelu_grad_np(x: np.ndarray) -> np.ndarray:
+    k = math.sqrt(2.0 / math.pi)
+    t = np.tanh(k * (x + 0.044715 * (x ** 3)))
+    sech2 = 1.0 - t * t
+    return (0.5 * (1.0 + t) + 0.5 * x * sech2 * k * (1.0 + 3.0 * 0.044715 * (x ** 2))).astype(np.float32)
+
+
 def _train_numpy_multihead(
     X_tr: np.ndarray,
     y_tr: np.ndarray,
@@ -409,7 +420,9 @@ def _train_torch_multihead(
     resume_pt: Optional[str] = None,
     save_pt: Optional[str] = None,
 ) -> Tuple[Dict[str, np.ndarray], Dict[str, float]]:
-    """Full PyTorch GPU/CPU joint multi-head trainer (L0 + L1 Router + L1 CTC + L2 + Cycle-2 FiLM)."""
+    """Full PyTorch GPU/MPS/CPU joint multi-head trainer (L0 + L1 Router + L1 CTC-16 + L2 + Cycle-2 FiLM)."""
+    # Must be set BEFORE importing torch for Apple Silicon MPS CTCLoss fallback
+    os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
     import torch
     import torch.nn as nn
     import torch.nn.functional as F
@@ -418,7 +431,6 @@ def _train_torch_multihead(
     if torch.cuda.is_available():
         device = torch.device("cuda")
     elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
-        os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
         device = torch.device("mps")
     else:
         device = torch.device("cpu")
@@ -465,14 +477,16 @@ def _train_torch_multihead(
     F_l1 = torch.from_numpy(_extract_l1_tile_features(l1_tiles)).to(device) if has_l1 else None
     Y_l1 = torch.from_numpy(l1_route_y.astype(np.int64)).to(device) if has_l1 else None
 
-    ctc_mask = (l1_ctc_lengths > 0) & (l1_ctc_lengths <= 8) if (has_l1 and len(l1_ctc_lengths) == len(l1_tiles)) else np.zeros((0,), dtype=bool)
+    ctc_steps = 16  # Matches WASM arena budget (16 * L1_TEXT_VOCAB_SIZE) & avoids dropping strings len 9..16
+    ctc_mask = (l1_ctc_lengths > 0) & (l1_ctc_lengths <= ctc_steps) if (has_l1 and len(l1_ctc_lengths) == len(l1_tiles)) else np.zeros((0,), dtype=bool)
     has_ctc = bool(np.any(ctc_mask))
     if has_ctc:
-        F_ctc = torch.from_numpy(_extract_l1_ctc_slice_features(l1_tiles[ctc_mask], num_steps=8)).to(device)  # (N_c, 8, 64)
+        F_ctc = torch.from_numpy(_extract_l1_ctc_slice_features(l1_tiles[ctc_mask], num_steps=ctc_steps)).to(device)  # (N_c, 16, 64)
         T_ctc = torch.from_numpy(l1_ctc_targets[ctc_mask].astype(np.int64)).to(device)  # (N_c, 16)
         L_ctc = torch.from_numpy(l1_ctc_lengths[ctc_mask].astype(np.int64)).to(device)  # (N_c,)
     else:
         F_ctc = T_ctc = L_ctc = None
+    l1_pidx_t = torch.from_numpy(l1_page_idx.astype(np.int64)).to(device) if (has_l1 and len(l1_page_idx) == len(l1_tiles)) else None
 
     cls_w = torch.from_numpy(compute_class_weights(y_tr, num_leaf_classes)).to(device)
     l0_cls_w = torch.from_numpy(compute_class_weights(l0_masks.reshape(-1), L0_MASK_CHANNELS)).to(device) if has_l0_mask else None
@@ -481,20 +495,23 @@ def _train_torch_multihead(
 
     opt = torch.optim.AdamW(model.parameters(), lr=min(lr, 3e-3), weight_decay=weight_decay)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, epochs))
-    scaler = torch.cuda.amp.GradScaler(enabled=amp_enabled)
+    scaler = torch.amp.GradScaler("cuda", enabled=amp_enabled)
 
     init_loss = 0.0
     final_loss = 0.0
     last_ctc_loss = 0.0
+    best_val_acc = -1.0
+    best_state_cpu: Optional[Dict[str, "torch.Tensor"]] = None
 
     for ep in range(epochs):
         model.train()
         perm = torch.randperm(len(F_tr), device=device)
-        ep_loss = 0.0
+        ep_loss_t = torch.tensor(0.0, device=device)
+        last_ctc_t = torch.tensor(0.0, device=device)
         for start in range(0, len(F_tr), batch_size):
             bi = perm[start : start + batch_size]
             opt.zero_grad(set_to_none=True)
-            with torch.cuda.amp.autocast(enabled=amp_enabled):
+            with torch.amp.autocast("cuda", enabled=amp_enabled):
                 # L0 page embeddings + macro mask supervision
                 loss_l0 = torch.tensor(0.0, device=device)
                 if has_l0 and F_l0_page is not None:
@@ -505,27 +522,35 @@ def _train_torch_multihead(
                     c_idx = torch.randint(0, len(F_l0_cells), (min(512, len(F_l0_cells)),), device=device)
                     loss_l0 = F.cross_entropy(model.l0_mask(F_l0_cells[c_idx]), Y_l0_cells[c_idx], weight=l0_cls_w)
 
-                # L1 router + L1 CTC text OCR
+                # L1 router + page-matched L1_ctx + L1 CTC-16 text OCR (zero per-batch .item() stalls!)
                 loss_l1_route = torch.tensor(0.0, device=device)
                 loss_l1_ctc = torch.tensor(0.0, device=device)
-                l1_mean_ctx = torch.zeros((L1_CTX_DIM,), device=device)
+                l1_page_ctx: Optional["torch.Tensor"] = None
                 if has_l1 and F_l1 is not None and Y_l1 is not None:
                     t_idx = torch.randint(0, len(F_l1), (min(batch_size, len(F_l1)),), device=device)
                     l1_h = F.gelu(model.l1_enc(F_l1[t_idx]))
                     loss_l1_route = F.cross_entropy(model.l1_route(l1_h), Y_l1[t_idx], weight=l1_cls_w)
-                    l1_mean_ctx = l1_h.mean(dim=0)
+                    if p_ctx_all is not None and l1_pidx_t is not None:
+                        n_pg = len(p_ctx_all)
+                        l1_sum = torch.zeros((n_pg, L1_CTX_DIM), device=device, dtype=l1_h.dtype)
+                        l1_cnt = torch.zeros((n_pg, 1), device=device, dtype=l1_h.dtype)
+                        tp = l1_pidx_t[t_idx]
+                        tvalid = (tp >= 0) & (tp < n_pg)
+                        if torch.any(tvalid):
+                            l1_sum.index_add_(0, tp[tvalid], l1_h[tvalid])
+                            l1_cnt.index_add_(0, tp[tvalid], torch.ones((int(tvalid.sum()), 1), device=device, dtype=l1_h.dtype))
+                            l1_page_ctx = l1_sum / torch.clamp(l1_cnt, min=1.0)
                 if has_ctc and F_ctc is not None and T_ctc is not None and L_ctc is not None:
                     ci = torch.randint(0, len(F_ctc), (min(32, len(F_ctc)),), device=device)
-                    # (B, 8, 64) -> (B, 8, L1_CTX_DIM) -> (B, 8, 192) -> (8, B, 192) log_softmax
+                    # (B, 16, 64) -> (B, 16, L1_CTX_DIM) -> (B, 16, 192) -> (16, B, 192) log_softmax
                     ctc_h = F.gelu(model.l1_enc(F_ctc[ci]))
                     ctc_logp = F.log_softmax(model.l1_ocr_ctc(ctc_h), dim=-1).transpose(0, 1)
-                    in_lens = torch.full((len(ci),), 8, dtype=torch.long, device=device)
-                    tgt_lens = L_ctc[ci]
-                    flat_targs = torch.cat([T_ctc[ci[k], : int(tgt_lens[k].item())] for k in range(len(ci))], dim=0)
-                    loss_l1_ctc = ctc_criterion(ctc_logp.float(), flat_targs, in_lens, tgt_lens)
-                    last_ctc_loss = float(loss_l1_ctc.detach().item())
+                    in_lens = torch.full((len(ci),), ctc_steps, dtype=torch.long, device=device)
+                    # Pass padded 2D targets directly (zero .item() CPU-GPU sync stalls!)
+                    loss_l1_ctc = ctc_criterion(ctc_logp.float(), T_ctc[ci], in_lens, L_ctc[ci])
+                    last_ctc_t = loss_l1_ctc.detach()
 
-                # L2 Cycle-1 + Cycle-2 FiLM joint modulation
+                # L2 Cycle-1 + Cycle-2 FiLM joint modulation conditioned on page-matched (P_ctx, L1_ctx)
                 feat = F.gelu(model.l2_enc(F_tr[bi]))
                 logits_c1 = model.l2_head(feat)
                 loss_c1 = F.cross_entropy(logits_c1, yt[bi], weight=cls_w)
@@ -536,7 +561,8 @@ def _train_torch_multihead(
                     valid = (p_b >= 0) & (p_b < len(p_ctx_all))
                     if torch.any(valid):
                         ctx_vec[valid, :P_CTX_DIM] = p_ctx_all[p_b[valid]].to(ctx_vec.dtype)
-                ctx_vec[:, P_CTX_DIM:] = l1_mean_ctx.to(ctx_vec.dtype)
+                        if l1_page_ctx is not None:
+                            ctx_vec[valid, P_CTX_DIM:] = l1_page_ctx[p_b[valid]].to(ctx_vec.dtype)
                 gamma = model.film_gamma(ctx_vec)
                 beta = model.film_beta(ctx_vec)
                 logits_c2 = model.l2_head(feat * gamma + beta)
@@ -549,16 +575,40 @@ def _train_torch_multihead(
             torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
             scaler.step(opt)
             scaler.update()
-            ep_loss += float(loss_c1.detach().item()) * len(bi)
+            ep_loss_t = ep_loss_t + loss_c1.detach() * len(bi)
         sched.step()
-        avg_l = ep_loss / max(1, len(F_tr))
+        avg_l = float(ep_loss_t.item()) / max(1, len(F_tr))
+        last_ctc_loss = float(last_ctc_t.item())
         if ep == 0:
             init_loss = avg_l
         final_loss = avg_l
 
+        # Track best validation checkpoint
+        if has_val and F_va is not None and yv is not None:
+            model.eval()
+            with torch.no_grad():
+                va_pred_ep = model.l2_head(F.gelu(model.l2_enc(F_va))).argmax(dim=-1)
+                va_acc_ep = float((va_pred_ep == yv).float().mean().item())
+            if va_acc_ep >= best_val_acc:
+                best_val_acc = va_acc_ep
+                best_state_cpu = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+
+    if best_state_cpu is not None:
+        model.load_state_dict({k: v.to(device) for k, v in best_state_cpu.items()})
+
     if save_pt:
         os.makedirs(os.path.dirname(os.path.abspath(save_pt)), exist_ok=True)
-        torch.save({"model": model.state_dict(), "epochs": epochs, "num_leaf_classes": num_leaf_classes}, save_pt)
+        torch.save(
+            {
+                "model": {k: v.detach().cpu() for k, v in model.state_dict().items()},
+                "optimizer": opt.state_dict(),
+                "scheduler": sched.state_dict(),
+                "epochs": epochs,
+                "best_val_acc": best_val_acc,
+                "num_leaf_classes": num_leaf_classes,
+            },
+            save_pt,
+        )
 
     # Copy all trained tensors back to canonical omr_tree_v2_model.py keys
     def _np(t: "torch.Tensor") -> np.ndarray:

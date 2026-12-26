@@ -97,18 +97,27 @@ def build_procedural_musicxml_source(bucket: str, seed: int) -> Tuple[str, Dict[
             tw = rng.choice(SAMPLE_TEMPOS)
             dir_xml = f"<direction><direction-type><words>{tw}</words></direction-type></direction>"
 
+        dur_specs = [
+            (16, "whole"), (8, "half"), (4, "quarter"), (2, "eighth"), (1, "16th"),
+        ]
         notes_xml: List[str] = []
-        for _ in range(4):
-            if rng.random() < 0.2:
-                notes_xml.append("<note><rest/><duration>4</duration><type>quarter</type></note>")
+        for ni in range(4):
+            dur_val, dur_type = rng.choice(dur_specs)
+            if rng.random() < 0.22:
+                notes_xml.append(f"<note><rest/><duration>{dur_val}</duration><type>{dur_type}</type></note>")
                 continue
             st = rng.choice(steps)
-            octv = rng.randint(3, 5)
+            octv = rng.randint(2, 6)  # Includes ledger-line extremes
             alt = rng.choice(alters)
             alt_xml = f"<alter>{alt}</alter>" if alt is not None else ""
             acc_map = {1: "sharp", -1: "flat", 0: "natural", 2: "double-sharp", -2: "flat-flat"}
             acc_xml = f"<accidental>{acc_map[alt]}</accidental>" if alt in acc_map else ""
             dot_xml = "<dot/><dot/>" if (bucket == "rhythm_dots_tuplets" and rng.random() < 0.4) else ""
+            slur_xml = ""
+            if ni == 0 and rng.random() < 0.35:
+                slur_xml = '<notations><slur type="start" number="1"/></notations>'
+            elif ni == 3 and rng.random() < 0.35:
+                slur_xml = '<notations><slur type="stop" number="1"/></notations>'
             lyr_xml = (
                 f"<lyric><text>{rng.choice(SAMPLE_SYLLABLES)}</text></lyric>"
                 if bucket == "lyrics_tempo_repeats"
@@ -116,7 +125,7 @@ def build_procedural_musicxml_source(bucket: str, seed: int) -> Tuple[str, Dict[
             )
             notes_xml.append(
                 f"<note><pitch><step>{st}</step>{alt_xml}<octave>{octv}</octave></pitch>"
-                f"<duration>4</duration><type>quarter</type>{dot_xml}{acc_xml}{lyr_xml}</note>"
+                f"<duration>{dur_val}</duration><type>{dur_type}</type>{dot_xml}{acc_xml}{slur_xml}{lyr_xml}</note>"
             )
 
         measures_xml.append(f'<measure number="{m}">{attrs}{dir_xml}{"".join(notes_xml)}</measure>')

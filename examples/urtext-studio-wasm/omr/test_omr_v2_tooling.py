@@ -428,5 +428,59 @@ class TestOmrV2Tooling(unittest.TestCase):
         self.assertIn("weasyprint", sh)
         self.assertIn("opencv-python-headless", sh)
 
+    def test_wave14_consensus_anti_poisoning_and_trainer_parity(self):
+        from generate_lilypond_omr_tree import build_procedural_lilypond_source
+        from generate_abc_omr_tree import extract_abc_svg_boxes
+        from generate_vexflow_omr_tree import extract_vexflow_svg_boxes
+        from generate_hierarchical_omr_tree import SvgBox, extract_l2_leaf_crops
+        from tier2a_model import TIER2A_CLASSES
+        import numpy as np, random
+
+        # 1. LilyPond uses Scheme urtext-timesig-attrs callback (never hardcoded time_C)
+        ly, _ = build_procedural_lilypond_source("extreme_meter_changes", 42)
+        self.assertIn("urtext-timesig-attrs", ly)
+        self.assertIn("markup->string", ly)
+
+        # 2. ABC filters out title header leakage
+        abc_svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000">
+          <text x="100" y="40">Urtext Procedural rhythm_dots_tuplets</text>
+          <text x="100" y="200">mf</text>
+        </svg>"""
+        _, bxs, _ = extract_abc_svg_boxes(abc_svg)
+        texts = [b.text for b in bxs if b.text]
+        self.assertNotIn("Urtext Procedural rhythm_dots_tuplets", texts)
+        self.assertIn("mf", texts)
+
+        # 3. VexFlow preserves exact data-urtext-cls tags (bass/C clef, whole/half note, rest_8)
+        vf_svg = """<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1400">
+          <g class="vf-clef" data-urtext-cls="clef_bass"><path d="M 60 95 L 80 145"/></g>
+          <g class="vf-stavenote" data-urtext-cls="nh_whole"><path d="M 130 115 L 145 125"/></g>
+          <g class="vf-stavenote" data-urtext-cls="rest_8"><path d="M 180 115 L 195 125"/></g>
+        </svg>"""
+        _, vbxs, _ = extract_vexflow_svg_boxes(vf_svg)
+        urtext_tags = {b.meta.get("urtext_cls") for b in vbxs if b.meta}
+        self.assertEqual(urtext_tags, {"clef_bass", "nh_whole", "rest_8"})
+
+        # 4. Dynamics & ornaments map cleanly into dyn_* and OTHER_SYMBOL in extract_l2_leaf_crops
+        blank_page = np.full((300, 300), 255, dtype=np.uint8)
+        test_boxes = [
+            SvgBox(cls="dynam", elem_id="t1", x=50, y=50, w=20, h=15, text="p"),
+            SvgBox(cls="dynam", elem_id="t2", x=90, y=50, w=20, h=15, text="f"),
+            SvgBox(cls="dynam", elem_id="t3", x=130, y=50, w=24, h=15, text="mf"),
+            SvgBox(cls="dynam", elem_id="t4", x=170, y=50, w=28, h=15, text="sfz"),
+            SvgBox(cls="fermata", elem_id="t5", x=210, y=50, w=20, h=15, smufl_code="E4C0"),
+        ]
+        _, ly_y = extract_l2_leaf_crops(blank_page, (300.0, 300.0), test_boxes, [[100, 108, 116, 124, 132]], random.Random(7))
+        mapped_names = {TIER2A_CLASSES[int(c)] for c in ly_y.tolist()}
+        self.assertTrue({"dyn_p", "dyn_f", "dyn_mp_mf", "dyn_pp_ff", "OTHER_SYMBOL"}.issubset(mapped_names))
+
+        # 5. train_omr_v2_tree uses CTC-16 & GELU parity & zero per-batch tgt_lens[k].item()
+        omr_dir = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(omr_dir, "train_omr_v2_tree.py"), "r", encoding="utf-8") as f:
+            tsrc = f.read()
+        self.assertIn("ctc_steps = 16", tsrc)
+        self.assertIn("def _gelu_np", tsrc)
+        self.assertNotIn("tgt_lens[k].item()", tsrc)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

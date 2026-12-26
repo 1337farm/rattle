@@ -121,8 +121,36 @@ def run_omr_v2_on_gray(
         if n.staff_index in staff_by_idx
     ]
     crops_arr = np.stack(crops, axis=0) if crops else np.zeros((0, L2_LEAF_H, L2_LEAF_W, 2), dtype=np.uint8)
-    l1_ctx = np.zeros((64,), dtype=np.float32)
+    # Compute real L1_ctx from centered 64x64 staff tiles via l1.enc (never hardcoded zeros)
+    if staves and "l1.enc.w" in w_dict:
+        tile_feats = []
+        ph_g, pw_g = gray.shape
+        for st in staves[:8]:
+            cy_s = int(round(0.5 * (st.y_lines[0] + st.y_lines[-1]))) if st.y_lines else ph_g // 2
+            cx_s = int(round(0.5 * (st.x_start + st.x_end))) if st.x_end > st.x_start else pw_g // 2
+            y0_t, y1_t = max(0, cy_s - 32), min(ph_g, cy_s + 32)
+            x0_t, x1_t = max(0, cx_s - 32), min(pw_g, cx_s + 32)
+            t_patch = np.full((64, 64), 255, dtype=np.uint8)
+            if y1_t > y0_t and x1_t > x0_t:
+                t_patch[: y1_t - y0_t, : x1_t - x0_t] = gray[y0_t:y1_t, x0_t:x1_t]
+            inv_t = (255.0 - t_patch.astype(np.float32)) / 255.0
+            tile_feats.append(inv_t.reshape(8, 8, 8, 8).mean(axis=(1, 3)).reshape(-1))
+        tf_arr = np.stack(tile_feats, axis=0)
+        l1_h = tf_arr @ w_dict["l1.enc.w"].T + w_dict["l1.enc.b"]
+        l1_h = 0.5 * l1_h * (1.0 + np.tanh(np.sqrt(2.0 / np.pi) * (l1_h + 0.044715 * (l1_h ** 3))))
+        l1_ctx = l1_h.mean(axis=0).astype(np.float32)
+    else:
+        l1_ctx = np.zeros((64,), dtype=np.float32)
     l2_out = forward_l2_cycle1_and_cycle2_film(crops_arr, p_ctx, l1_ctx, w_dict)
+    # Map each DetectedNote -> its real Cycle-2 FiLM calibrated confidence
+    note_l2_conf: Dict[int, float] = {}
+    if len(crops) > 0 and "probs" in l2_out:
+        probs_mat = l2_out["probs"]
+        crop_i = 0
+        for ni, n in enumerate(notes):
+            if n.staff_index in staff_by_idx and crop_i < len(probs_mat):
+                note_l2_conf[id(n)] = float(np.max(probs_mat[crop_i]))
+                crop_i += 1
 
     # 4. Group notes by (staff_index, measure_index) and run deterministic WFST exact-meter closure
     by_staff_measure: Dict[Tuple[int, int], List[op.DetectedNote]] = {}
@@ -161,7 +189,7 @@ def run_omr_v2_on_gray(
                         pitch_letter=p_letter,
                         octave=p_oct,
                         accidental=p_acc,
-                        log_prob=float(np.log(max(0.05, dn.confidence))),
+                        log_prob=float(np.log(max(0.05, 0.5 * dn.confidence + 0.5 * note_l2_conf.get(id(dn), dn.confidence)))),
                     )
                 ]
                 alt_base = "8" if base_d == "4" else ("4" if base_d == "8" else "2")

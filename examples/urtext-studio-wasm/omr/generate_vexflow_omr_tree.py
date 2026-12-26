@@ -119,6 +119,8 @@ def extract_vexflow_svg_boxes(
         if min_x < max_x and min_y < max_y:
             idx += 1
             txt = "".join(elem.itertext()).strip() if mapped_cls == "syl" else ""
+            exact_cls = elem.attrib.get("data-urtext-cls", "")
+            # Only emit exact_cls when tagged (prevents poisoning untagged bass/C clefs or half/whole notes)
             boxes.append(
                 SvgBox(
                     cls=mapped_cls,
@@ -126,9 +128,10 @@ def extract_vexflow_svg_boxes(
                     y=min_y,
                     w=max(1.0, max_x - min_x),
                     h=max(1.0, max_y - min_y),
-                    smufl_code=smufl,
+                    smufl_code="" if exact_cls else smufl,
                     text=txt,
                     elem_id=f"vf_{idx}",
+                    meta={"urtext_cls": exact_cls} if exact_cls else {},
                 )
             )
 

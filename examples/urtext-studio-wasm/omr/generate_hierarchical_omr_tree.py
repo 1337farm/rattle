@@ -68,11 +68,13 @@ SAMPLE_SYLLABLES: Tuple[str, ...] = (
 )
 
 SAMPLE_TEMPOS: Tuple[str, ...] = (
-    "Allegro", "Andante", "Adagio", "Presto", "molto espr.", "dolce", "rit.", "poco cresc.",
+    "Allegro", "Andante", "Adagio", "Largo", "Presto", "Moderato", "Lento", "Vivace",
+    "rubato", "molto espr.", "dolce", "cantabile", "marcato", "legato", "rit.", "accel.",
+    "a tempo", "poco cresc.", "decresc.", "dim.", "pizz.", "arco", "D.C.", "D.S.", "Fine", "Coda",
 )
 
 SAMPLE_DYNAMICS: Tuple[str, ...] = (
-    "ppp", "pp", "p", "mp", "mf", "f", "ff", "fff", "sfz", "fp",
+    "ppp", "pp", "p", "mp", "mf", "f", "ff", "fff", "sfz", "sfp", "fp", "rfz", "sffz",
 )
 
 # Canonical SMuFL hex codepoint prefix -> TIER2A_CLASSES label
@@ -113,6 +115,11 @@ SMUFL_CODE_TO_TIER2A: Dict[str, str] = {
     "E084": "digit_4",
     "E086": "digit_6",
     "E088": "digit_8",
+    "E080": "OTHER_SYMBOL",
+    "E081": "OTHER_SYMBOL",
+    "E085": "OTHER_SYMBOL",
+    "E087": "OTHER_SYMBOL",
+    "E089": "OTHER_SYMBOL",
     "E08A": "time_C",
     "E08B": "time_C",
 }
@@ -627,21 +634,54 @@ def extract_l2_leaf_crops(
             cname = str(b.meta["urtext_cls"])
         elif b.smufl_code and b.smufl_code in SMUFL_CODE_TO_TIER2A:
             cname = SMUFL_CODE_TO_TIER2A[b.smufl_code]
+        elif b.cls == "dynam":
+            dtxt = (b.text or "").strip().lower()
+            if dtxt == "p":
+                cname = "dyn_p"
+            elif dtxt == "f":
+                cname = "dyn_f"
+            elif dtxt in ("mp", "mf"):
+                cname = "dyn_mp_mf"
+            else:
+                cname = "dyn_pp_ff"
+        elif b.cls in ("trill", "fermata", "artic", "dots"):
+            cname = "OTHER_SYMBOL"
         elif b.cls in ("syl", "tempo"):
             cname = "TEXT_LYRIC"
-        elif b.cls == "beam":
-            # Provable BAD_CROP_BEAM_SLUR hard negative centered on connected beam gap!
+        elif b.cls in ("beam", "slur"):
+            # Provable BAD_CROP_BEAM_SLUR hard negative centered on connected beam/slur!
             cname = "BAD_CROP_BEAM_SLUR"
         if cname and cname in CLASS_TO_IDX:
             crops.append(_crop_64x48x2(cx_px, cy_px))
             labels.append(CLASS_TO_IDX[cname])
 
-    # Add provable NONE_DUST_STAFF negatives from blank margin regions
-    for _ in range(max(2, len(crops) // 6)):
-        nx = rng.uniform(0.05, 0.95) * pw
-        ny = rng.uniform(0.75, 0.95) * ph
-        crops.append(_crop_64x48x2(nx, ny, jitter_sp=0.0))
+    # Add provable NONE_DUST_STAFF negatives guarded against box overlap + ink density
+    sym_px_boxes = [
+        (b.x * sx, b.y * sy, (b.x + b.w) * sx, (b.y + b.h) * sy)
+        for b in boxes
+        if b.cls not in ("system", "staff", "measure")
+    ]
+    target_neg = max(2, len(crops) // 6)
+    added_neg = 0
+    for _ in range(target_neg * 10):
+        if added_neg >= target_neg:
+            break
+        nx = rng.uniform(0.06, 0.94) * pw
+        ny = rng.uniform(0.08, 0.94) * ph
+        pad_x, pad_y = 3.0 * default_sp, 4.0 * default_sp
+        overlaps = any(
+            not (nx + pad_x < bx0 or nx - pad_x > bx1 or ny + pad_y < by0 or ny - pad_y > by1)
+            for (bx0, by0, bx1, by1) in sym_px_boxes
+        )
+        if overlaps:
+            continue
+        cand = _crop_64x48x2(nx, ny, jitter_sp=0.0)
+        # Reject if real ink leaked into candidate negative crop
+        if float(np.mean(cand[:, :, 0] > 80)) > 0.025:
+            continue
+        crops.append(cand)
         labels.append(CLASS_TO_IDX["NONE_DUST_STAFF"])
+        added_neg += 1
 
     if not crops:
         return np.zeros((0, L2_H, L2_W, 2), dtype=np.uint8), np.zeros((0,), dtype=np.int64)
@@ -774,7 +814,15 @@ def extract_l1_supervised_tiles(
             by1 = min(h_px, int(round((b.y + b.h) * sy)) + 4)
             if bx1 > bx0 and by1 > by0:
                 patch = gray_page[by0:by1, bx0:bx1]
-                tile = cv2.resize(patch, (L1_TILE_SIZE, L1_TILE_SIZE), interpolation=cv2.INTER_AREA)
+                ph_p, pw_p = patch.shape
+                scale_lb = min((L1_TILE_SIZE - 4) / max(1, pw_p), (L1_TILE_SIZE - 4) / max(1, ph_p))
+                nw = max(1, min(L1_TILE_SIZE, int(round(pw_p * scale_lb))))
+                nh = max(1, min(L1_TILE_SIZE, int(round(ph_p * scale_lb))))
+                resized = cv2.resize(patch, (nw, nh), interpolation=cv2.INTER_AREA)
+                tile = np.full((L1_TILE_SIZE, L1_TILE_SIZE), 255, dtype=np.uint8)
+                oy = (L1_TILE_SIZE - nh) // 2
+                ox = (L1_TILE_SIZE - nw) // 2
+                tile[oy : oy + nh, ox : ox + nw] = resized
             else:
                 tile = _crop_tile(b.cx * sx, b.cy * sy)
             tiles.append(tile)

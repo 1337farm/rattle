@@ -286,7 +286,7 @@ def extract_abc_svg_boxes(
                     staff_y_raw.append(cy + float(m.group(2)))
         elif tag == "text":
             txt = "".join(node.itertext()).strip()
-            if txt:
+            if txt and not txt.startswith("Urtext Procedural"):
                 ux = cx + float(node.attrib.get("x", 0.0))
                 uy = cy + float(node.attrib.get("y", 0.0))
                 cls_name = "dynam" if txt.lower() in SAMPLE_DYNAMICS else "syl"

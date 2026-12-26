@@ -85,12 +85,29 @@ _SCHEME_TAGGER_HEADER = r'''
 
 #(define (urtext-dynamic-attrs grob)
    (let* ((txt (ly:grob-property grob 'text ""))
-          (s (if (string? txt) txt ""))
-          (cls (cond ((or (string=? s "p") (string=? s "pp") (string=? s "ppp")) "dyn_p")
-                     ((or (string=? s "f") (string=? s "ff") (string=? s "fff")) "dyn_f")
+          (s (cond ((string? txt) txt)
+                   ((markup? txt) (markup->string txt))
+                   (else "")))
+          (cls (cond ((string=? s "p") "dyn_p")
+                     ((string=? s "f") "dyn_f")
                      ((or (string=? s "mp") (string=? s "mf")) "dyn_mp_mf")
+                     ((or (string=? s "pp") (string=? s "ppp") (string=? s "ff") (string=? s "fff")) "dyn_pp_ff")
                      (else "dyn_pp_ff"))))
      `((data-urtext-cls . ,cls) (data-urtext-text . ,s))))
+
+#(define (urtext-timesig-attrs grob)
+   (let* ((frac (ly:grob-property grob 'fraction '(4 . 4)))
+          (style (ly:grob-property grob 'style 'default))
+          (num (if (pair? frac) (car frac) 4))
+          (den (if (pair? frac) (cdr frac) 4))
+          (cls (cond ((and (eq? style 'default) (or (and (= num 4) (= den 4)) (and (= num 2) (= den 2)))) "time_C")
+                     ((= num 2) "digit_2")
+                     ((= num 3) "digit_3")
+                     ((= num 4) "digit_4")
+                     ((= num 6) "digit_6")
+                     ((= num 8) "digit_8")
+                     (else "OTHER_SYMBOL"))))
+     `((data-urtext-cls . ,cls))))
 
 #(define (urtext-text-attrs grob)
    (let* ((txt (ly:grob-property grob 'text ""))
@@ -114,7 +131,7 @@ _LAYOUT_TAGGER_BLOCK = r'''
     \override StaffSymbol.output-attributes = #'((data-urtext-cls . "staff"))
     \override Beam.output-attributes = #'((data-urtext-cls . "BAD_CROP_BEAM_SLUR"))
     \override Slur.output-attributes = #'((data-urtext-cls . "BAD_CROP_BEAM_SLUR"))
-    \override TimeSignature.output-attributes = #'((data-urtext-cls . "time_C"))
+    \override TimeSignature.output-attributes = #urtext-timesig-attrs
   }
 }
 '''

@@ -129,6 +129,23 @@ function renderVexFlowSvg(bucket, seed) {
       voice.addTickables(notes);
       new VF.Formatter().joinVoices([voice]).format([voice], Math.max(120, staveW - 110));
       voice.draw(ctx, stave);
+      // Tag rendered SVG elements with exact semantic Urtext classes (zero label poisoning)
+      const svgEl = div.querySelector('svg');
+      if (svgEl) {
+        const clefCls = clefChoice === 'treble' ? 'clef_treble' : (clefChoice === 'bass' ? 'clef_bass' : 'clef_c');
+        svgEl.querySelectorAll('.vf-clef:not([data-urtext-cls])').forEach(el => el.setAttribute('data-urtext-cls', clefCls));
+        const tsCls = (tsChoice === 'C' || tsChoice === 'C|') ? 'time_C' : (`digit_${tsChoice[0]}`);
+        svgEl.querySelectorAll('.vf-timesig:not([data-urtext-cls])').forEach(el => el.setAttribute('data-urtext-cls', tsCls));
+        const noteEls = Array.from(svgEl.querySelectorAll('.vf-stavenote:not([data-urtext-cls])'));
+        noteEls.forEach((el, ni) => {
+          const d = notes[ni]?.getDuration?.() || 'q';
+          const isRest = notes[ni]?.isRest?.() || false;
+          let cls = 'nh_solid';
+          if (isRest) cls = d === 'w' || d === 'h' ? 'rest_1_2' : (d === 'q' ? 'rest_4' : (d === '8' ? 'rest_8' : 'rest_16_plus'));
+          else cls = d === 'w' ? 'nh_whole' : (d === 'h' ? 'nh_half' : 'nh_solid');
+          el.setAttribute('data-urtext-cls', cls);
+        });
+      }
     }
   }
 
