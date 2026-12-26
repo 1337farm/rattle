@@ -371,5 +371,18 @@ class TestOmrV2Tooling(unittest.TestCase):
         self.assertIn("handwritten_ink", seen_tags)
         self.assertIn("vintage_plate", seen_tags)
 
+    def test_auto_hardware_launcher_probe_and_smolfile(self):
+        import subprocess
+        omr_dir = os.path.dirname(os.path.abspath(__file__))
+        smolfile = os.path.join(omr_dir, "Smolfile")
+        launcher = os.path.join(omr_dir, "run_omr_v2_auto.sh")
+        self.assertTrue(os.path.isfile(smolfile))
+        self.assertTrue(os.path.isfile(launcher))
+        proc = subprocess.run(["/bin/bash", launcher, "--probe"], capture_output=True, text=True, check=True)
+        self.assertIn("Host OS / Arch", proc.stdout)
+        self.assertIn("Optimal Accelerator", proc.stdout)
+        self.assertIn("Data-Gen Strategy", proc.stdout)
+        self.assertIn("Training Strategy", proc.stdout)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

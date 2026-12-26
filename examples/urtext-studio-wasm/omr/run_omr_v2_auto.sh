@@ -1,0 +1,359 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+# Source: https://github.com/1337farm/licensing
+# Copyright (c) 2026 Daniel White
+#
+# Hardware-Aware Auto-Detecting Launcher for Urtext Studio OMR v2 (Generated-Only).
+#
+# Automatically detects:
+#   - OS & CPU architecture (macOS Apple Silicon arm64 vs Linux x86_64/arm64)
+#   - RAM & CPU cores (auto-tunes VM memory, vCPUs, and batch size)
+#   - Optimal GPU accelerator:
+#       * macOS Apple Silicon (M1-M6+) -> Native macOS PyTorch Metal (MPS) + smolvm arm64 Linux VM for engravers
+#       * Linux + NVIDIA GPU           -> Native host CUDA (or --vm-train for smolvm --cuda) + smolvm Linux VM for engravers
+#       * CPU-only                     -> CPU training + smolvm (if available) or local engravers
+#   - Engraver isolation runtime:
+#       * Prefers `smolvm` microVM (zero host OS clutter, 1-second cleanup via --clean)
+#       * Falls back to locally installed engravers if smolvm is absent (or use --install-smolvm)
+#
+# Usage:
+#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --probe
+#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh
+#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --generate-only
+#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --train-only
+#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --clean
+#
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
+WORK_DIR="${WORK_DIR:-${REPO_ROOT}/.omr_v2_work}"
+VENV_DIR="${VENV_DIR:-${WORK_DIR}/.omr_venv}"
+OUT_WEIGHTS_DIR="${OUT_WEIGHTS_DIR:-${SCRIPT_DIR}/weights}"
+VM_NAME="${VM_NAME:-omr-v2-gen}"
+
+MODE="all"
+INSTALL_SMOLVM=0
+FORCE_LOCAL_GEN=0
+VM_TRAIN=0
+PAGES_PER_BUCKET="${PAGES_PER_BUCKET:-200}"
+LILYPOND_PAGES_PER_BUCKET="${LILYPOND_PAGES_PER_BUCKET:-100}"
+ABC_PAGES_PER_BUCKET="${ABC_PAGES_PER_BUCKET:-60}"
+VEXFLOW_PAGES_PER_BUCKET="${VEXFLOW_PAGES_PER_BUCKET:-60}"
+MUSESCORE_PAGES_PER_BUCKET="${MUSESCORE_PAGES_PER_BUCKET:-60}"
+URTEXT_SAMPLES_PER_CLASS="${URTEXT_SAMPLES_PER_CLASS:-400}"
+EPOCHS_TREE="${EPOCHS_TREE:-40}"
+EPOCHS_T2A="${EPOCHS_T2A:-20}"
+NUM_CLASSES="${NUM_CLASSES:-32}"
+SEED="${SEED:-1337}"
+FETCH_SMUFL_FONTS="${FETCH_SMUFL_FONTS:-1}"
+
+for arg in "$@"; do
+  case "$arg" in
+    --probe) MODE="probe" ;;
+    --all) MODE="all" ;;
+    --generate-only) MODE="generate" ;;
+    --train-only) MODE="train" ;;
+    --clean) MODE="clean" ;;
+    --install-smolvm) INSTALL_SMOLVM=1 ;;
+    --local-gen) FORCE_LOCAL_GEN=1 ;;
+    --vm-train) VM_TRAIN=1 ;;
+    -h|--help)
+      sed -n '2,28p' "$0"
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $arg (use --help)" >&2
+      exit 2
+      ;;
+  esac
+done
+
+# ---------------------------------------------------------------------------
+# 1. Hardware, OS, Accelerator & Runtime Auto-Detection
+# ---------------------------------------------------------------------------
+HOST_OS="$(uname -s)"
+HOST_ARCH="$(uname -m)"
+HOST_CPUS=4
+HOST_RAM_GB=8
+
+if [[ "${HOST_OS}" == "Darwin" ]]; then
+  HOST_CPUS="$(sysctl -n hw.ncpu 2>/dev/null || echo 8)"
+  MEM_BYTES="$(sysctl -n hw.memsize 2>/dev/null || echo 17179869184)"
+  HOST_RAM_GB="$(( MEM_BYTES / 1073741824 ))"
+elif [[ "${HOST_OS}" == "Linux" ]]; then
+  HOST_CPUS="$(nproc 2>/dev/null || echo 4)"
+  if [[ -r /proc/meminfo ]]; then
+    MEM_KB="$(awk '/MemTotal:/ {print $2}' /proc/meminfo)"
+    HOST_RAM_GB="$(( MEM_KB / 1048576 ))"
+  fi
+fi
+
+# Detect optimal hardware accelerator
+ACCEL_KIND="cpu"
+ACCEL_DETAIL="CPU-only"
+if [[ "${HOST_OS}" == "Darwin" && "${HOST_ARCH}" == "arm64" ]]; then
+  ACCEL_KIND="mps"
+  CHIP_NAME="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo "Apple Silicon")"
+  ACCEL_DETAIL="Apple Metal (MPS) — ${CHIP_NAME}"
+elif command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1; then
+  ACCEL_KIND="cuda"
+  GPU_NAME="$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -n 1 || echo "NVIDIA GPU")"
+  ACCEL_DETAIL="NVIDIA CUDA — ${GPU_NAME}"
+fi
+
+# Auto-tune VM resources & training batch size from detected RAM/CPUs
+VM_CPUS=$(( HOST_CPUS > 8 ? 8 : (HOST_CPUS > 2 ? HOST_CPUS - 2 : HOST_CPUS) ))
+if (( HOST_RAM_GB >= 32 )); then
+  VM_MEM_MB=12288
+  BATCH_SIZE="${BATCH_SIZE:-256}"
+elif (( HOST_RAM_GB >= 16 )); then
+  VM_MEM_MB=6144
+  BATCH_SIZE="${BATCH_SIZE:-128}"
+else
+  VM_MEM_MB=3072
+  BATCH_SIZE="${BATCH_SIZE:-64}"
+fi
+
+HAS_SMOLVM=0
+if command -v smolvm >/dev/null 2>&1; then
+  HAS_SMOLVM=1
+fi
+
+GEN_STRATEGY="local"
+if (( FORCE_LOCAL_GEN == 0 && HAS_SMOLVM == 1 )); then
+  GEN_STRATEGY="smolvm"
+fi
+
+TRAIN_STRATEGY="host_venv"
+if (( VM_TRAIN == 1 && HAS_SMOLVM == 1 && "${ACCEL_KIND}" == "cuda" )); then
+  TRAIN_STRATEGY="smolvm_cuda"
+fi
+
+print_probe() {
+  cat <<EOF
+=== Urtext Studio OMR v2 — Hardware & Runtime Auto-Detection ===
+  Host OS / Arch      : ${HOST_OS} / ${HOST_ARCH}
+  CPU Cores / RAM     : ${HOST_CPUS} cores / ${HOST_RAM_GB} GB
+  Optimal Accelerator : ${ACCEL_KIND} (${ACCEL_DETAIL})
+  smolvm Installed    : $([[ ${HAS_SMOLVM} -eq 1 ]] && echo "yes ($(command -v smolvm))" || echo "no (run with --install-smolvm to install)")
+  Data-Gen Strategy   : ${GEN_STRATEGY} (VM budget: ${VM_CPUS} vCPUs, ${VM_MEM_MB} MiB RAM)
+  Training Strategy   : ${TRAIN_STRATEGY} (device=${ACCEL_KIND}, batch_size=${BATCH_SIZE})
+  Scratch / Venv Dir  : ${WORK_DIR}
+  Output Weights Dir  : ${OUT_WEIGHTS_DIR}
+EOF
+}
+
+if [[ "${MODE}" == "probe" ]]; then
+  print_probe
+  exit 0
+fi
+
+# ---------------------------------------------------------------------------
+# 2. Clean Mode — Nuke VM + Scratch + Disposable Venv (Keep Only Weights!)
+# ---------------------------------------------------------------------------
+if [[ "${MODE}" == "clean" ]]; then
+  echo "Cleaning up Urtext Studio OMR v2 VM and scratch data..."
+  if [[ ${HAS_SMOLVM} -eq 1 ]]; then
+    smolvm machine stop "${VM_NAME}" >/dev/null 2>&1 || true
+    smolvm machine delete "${VM_NAME}" >/dev/null 2>&1 || true
+    echo "  Deleted smolvm machine: ${VM_NAME}"
+  fi
+  if [[ -d "${WORK_DIR}" ]]; then
+    rm -rf "${WORK_DIR}"
+    echo "  Removed scratch & venv dir: ${WORK_DIR}"
+  fi
+  echo "Done! Trained weights in ${OUT_WEIGHTS_DIR} were preserved."
+  exit 0
+fi
+
+# ---------------------------------------------------------------------------
+# 3. Optional smolvm Auto-Install (--install-smolvm)
+# ---------------------------------------------------------------------------
+if [[ ${INSTALL_SMOLVM} -eq 1 && ${HAS_SMOLVM} -eq 0 ]]; then
+  echo "Installing smolvm..."
+  if [[ "${HOST_OS}" == "Darwin" ]] && command -v brew >/dev/null 2>&1; then
+    brew install smol-machines/tap/smolvm
+  else
+    curl -sSL https://smolmachines.com/install.sh | bash
+  fi
+  if command -v smolvm >/dev/null 2>&1; then
+    HAS_SMOLVM=1
+    if (( FORCE_LOCAL_GEN == 0 )); then
+      GEN_STRATEGY="smolvm"
+    fi
+  fi
+fi
+
+print_probe
+mkdir -p "${WORK_DIR}/dataset" "${OUT_WEIGHTS_DIR}"
+
+# ---------------------------------------------------------------------------
+# 4. Stage 0–2: Multi-Engraver Data Generation (smolvm microVM or local)
+# ---------------------------------------------------------------------------
+run_data_generation() {
+  if [[ "${GEN_STRATEGY}" == "smolvm" ]]; then
+    echo ""
+    echo "[GEN/smolvm] Launching isolated Ubuntu 24.04 microVM '${VM_NAME}' (${VM_CPUS} vCPU, ${VM_MEM_MB} MiB)..."
+    # Create & start persistent-for-run VM if not already present
+    if ! smolvm machine list 2>/dev/null | grep -q "${VM_NAME}"; then
+      smolvm machine create \
+        --name "${VM_NAME}" \
+        --image ubuntu:24.04 \
+        --net \
+        --cpus "${VM_CPUS}" \
+        --memory "${VM_MEM_MB}" \
+        -v "${REPO_ROOT}:/repo" \
+        -v "${WORK_DIR}:/work"
+    fi
+    smolvm machine start "${VM_NAME}" >/dev/null 2>&1 || true
+
+    # Provision all 6 engravers + Python/Node deps cleanly inside the microVM
+    smolvm machine exec --name "${VM_NAME}" -- /bin/bash -lc '
+      set -euo pipefail
+      if [[ ! -f /opt/.omr_provisioned ]]; then
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get update -qq
+        apt-get install -y -qq --no-install-recommends \
+          python3 python3-pip python3-venv curl ca-certificates \
+          lilypond abcm2ps musescore3 nodejs npm fonts-liberation libgl1 libglib2.0-0
+        python3 -m pip install --break-system-packages --quiet \
+          verovio numpy opencv-python-headless pillow pypdfium2
+        mkdir -p /opt/omr-node
+        npm --prefix /opt/omr-node install --no-audit --no-fund --silent vexflow jsdom
+        touch /opt/.omr_provisioned
+      fi
+    '
+
+    # Run Stage 0-2 inside the VM (all 6 engravers + 10 SIL OFL SMuFL fonts -> /work/dataset)
+    smolvm machine exec --name "${VM_NAME}" -- /bin/bash -lc "
+      set -euo pipefail
+      export NODE_PATH=/opt/omr-node/node_modules
+      export QT_QPA_PLATFORM=offscreen
+      if [[ '${FETCH_SMUFL_FONTS}' == '1' ]]; then
+        python3 /repo/examples/urtext-studio-wasm/omr/fetch_smufl_ofl_fonts.py \
+          --out-dir /work/smufl_fonts --fonts all || true
+      fi
+      python3 /repo/examples/urtext-studio-wasm/omr/generate_urtext_glyph_crops.py \
+        --out /work/urtext_glyphs.npz \
+        --per-class '${URTEXT_SAMPLES_PER_CLASS}' \
+        --seed '${SEED}'
+      python3 /repo/examples/urtext-studio-wasm/omr/generate_hierarchical_omr_tree.py \
+        --out-dir /work/dataset \
+        --pages-per-bucket '${PAGES_PER_BUCKET}' \
+        --lilypond-pages-per-bucket '${LILYPOND_PAGES_PER_BUCKET}' \
+        --abc-pages-per-bucket '${ABC_PAGES_PER_BUCKET}' \
+        --vexflow-pages-per-bucket '${VEXFLOW_PAGES_PER_BUCKET}' \
+        --musescore-pages-per-bucket '${MUSESCORE_PAGES_PER_BUCKET}' \
+        --smufl-fonts-dir /work/smufl_fonts \
+        --urtext-crops-npz /work/urtext_glyphs.npz \
+        --emit-npz \
+        --seed '${SEED}'
+    "
+    echo "[GEN/smolvm] Dataset ready at ${WORK_DIR}/dataset/tier2a_hierarchical_stress.npz"
+  else
+    echo ""
+    echo "[GEN/local] smolvm not detected (or --local-gen set); using local engravers..."
+    WORK_DIR="${WORK_DIR}" \
+    OUT_WEIGHTS_DIR="${OUT_WEIGHTS_DIR}" \
+    PAGES_PER_BUCKET="${PAGES_PER_BUCKET}" \
+    LILYPOND_PAGES_PER_BUCKET="${LILYPOND_PAGES_PER_BUCKET}" \
+    ABC_PAGES_PER_BUCKET="${ABC_PAGES_PER_BUCKET}" \
+    VEXFLOW_PAGES_PER_BUCKET="${VEXFLOW_PAGES_PER_BUCKET}" \
+    MUSESCORE_PAGES_PER_BUCKET="${MUSESCORE_PAGES_PER_BUCKET}" \
+    URTEXT_SAMPLES_PER_CLASS="${URTEXT_SAMPLES_PER_CLASS}" \
+    FETCH_SMUFL_FONTS="${FETCH_SMUFL_FONTS}" \
+    SEED="${SEED}" \
+      /bin/bash -c "
+        set -euo pipefail
+        if [[ '${FETCH_SMUFL_FONTS}' == '1' ]]; then
+          python3 '${SCRIPT_DIR}/fetch_smufl_ofl_fonts.py' --out-dir '${WORK_DIR}/smufl_fonts' --fonts all || true
+        fi
+        python3 '${SCRIPT_DIR}/generate_urtext_glyph_crops.py' --out '${WORK_DIR}/urtext_glyphs.npz' --per-class '${URTEXT_SAMPLES_PER_CLASS}' --seed '${SEED}'
+        python3 '${SCRIPT_DIR}/generate_hierarchical_omr_tree.py' \
+          --out-dir '${WORK_DIR}/dataset' \
+          --pages-per-bucket '${PAGES_PER_BUCKET}' \
+          --lilypond-pages-per-bucket '${LILYPOND_PAGES_PER_BUCKET}' \
+          --abc-pages-per-bucket '${ABC_PAGES_PER_BUCKET}' \
+          --vexflow-pages-per-bucket '${VEXFLOW_PAGES_PER_BUCKET}' \
+          --musescore-pages-per-bucket '${MUSESCORE_PAGES_PER_BUCKET}' \
+          --smufl-fonts-dir '${WORK_DIR}/smufl_fonts' \
+          --urtext-crops-npz '${WORK_DIR}/urtext_glyphs.npz' \
+          --emit-npz --seed '${SEED}'
+      "
+  fi
+}
+
+# ---------------------------------------------------------------------------
+# 5. Stage 3–5: Native Hardware-Accelerated Training (MPS / CUDA / CPU)
+# ---------------------------------------------------------------------------
+run_training() {
+  local DATASET_NPZ="${WORK_DIR}/dataset/tier2a_hierarchical_stress.npz"
+  if [[ ! -f "${DATASET_NPZ}" ]]; then
+    echo "ERROR: Dataset not found at ${DATASET_NPZ}. Run without --train-only first." >&2
+    exit 1
+  fi
+
+  # Create isolated disposable Python venv for training (zero global pip pollution)
+  if [[ ! -x "${VENV_DIR}/bin/python3" ]]; then
+    echo ""
+    echo "[TRAIN] Creating disposable training venv at ${VENV_DIR}..."
+    python3 -m venv "${VENV_DIR}"
+    "${VENV_DIR}/bin/pip" install --upgrade --quiet pip
+    "${VENV_DIR}/bin/pip" install --quiet torch numpy pillow
+  fi
+
+  local PY="${VENV_DIR}/bin/python3"
+  if [[ "${ACCEL_KIND}" == "mps" ]]; then
+    export PYTORCH_ENABLE_MPS_FALLBACK=1
+  fi
+
+  echo ""
+  echo "[TRAIN] Joint multi-head OMR v2 Tree on ${ACCEL_KIND} (${EPOCHS_TREE} epochs, batch=${BATCH_SIZE})..."
+  "${PY}" "${SCRIPT_DIR}/train_omr_v2_tree.py" \
+    --dataset-npz "${DATASET_NPZ}" \
+    --out "${OUT_WEIGHTS_DIR}/omr_tree_v2_generated_i8.safetensors" \
+    --report-json "${OUT_WEIGHTS_DIR}/omr_tree_v2_generated_report.json" \
+    --num-classes "${NUM_CLASSES}" \
+    --epochs "${EPOCHS_TREE}" \
+    --batch-size "${BATCH_SIZE}" \
+    --lr 0.002 \
+    --backend auto \
+    --save-pt "${WORK_DIR}/omr_tree_v2.pt" \
+    --seed "${SEED}"
+
+  echo ""
+  echo "[TRAIN] ConvNeXt-Tiny-T2a backbone on ${ACCEL_KIND} (${EPOCHS_T2A} epochs, batch=${BATCH_SIZE})..."
+  "${PY}" "${SCRIPT_DIR}/train_tier2a_torch.py" \
+    --dataset "${DATASET_NPZ}" \
+    --out "${OUT_WEIGHTS_DIR}/ConvNeXt-Tiny-T2a_generated_v2_int8.safetensors" \
+    --metadata-json "${OUT_WEIGHTS_DIR}/tier2a_generated_v2_report.json" \
+    --holdout-json "${OUT_WEIGHTS_DIR}/tier2a_generated_v2_holdout.json" \
+    --epochs "${EPOCHS_T2A}" \
+    --batch-size "${BATCH_SIZE}" \
+    --seed "${SEED}"
+
+  echo ""
+  echo "[VERIFY] Checking 16-byte SIMD128 .safetensors alignment & < 6 MiB WASM transient arena..."
+  PYTHONPATH="${SCRIPT_DIR}" "${PY}" - "${OUT_WEIGHTS_DIR}/omr_tree_v2_generated_i8.safetensors" << 'PYEOF'
+import sys
+from omr_tree_v2_model import compute_tree_v2_arena_layout, verify_tree_v2_safetensors_alignment
+path = sys.argv[1]
+align = verify_tree_v2_safetensors_alignment(path)
+arena = compute_tree_v2_arena_layout(weights_bytes=int(align["total_bytes"]))
+assert arena.within_6mb_transient_budget, "Transient arena exceeded 6 MiB budget!"
+print("VERIFIED:", align, "transient_bytes=", arena.transient_zone_bytes)
+PYEOF
+
+  echo ""
+  echo "DONE! Weights saved to ${OUT_WEIGHTS_DIR}"
+  echo "To wipe the smolvm microVM, disposable venv, and scratch dataset cleanly:"
+  echo "  ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --clean"
+}
+
+if [[ "${MODE}" == "all" || "${MODE}" == "generate" ]]; then
+  run_data_generation
+fi
+if [[ "${MODE}" == "all" || "${MODE}" == "train" ]]; then
+  run_training
+fi

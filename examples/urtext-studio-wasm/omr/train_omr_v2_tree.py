@@ -415,7 +415,13 @@ def _train_torch_multihead(
     import torch.nn.functional as F
 
     torch.manual_seed(seed)
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if torch.cuda.is_available():
+        device = torch.device("cuda")
+    elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
+        device = torch.device("mps")
+    else:
+        device = torch.device("cpu")
     amp_enabled = bool(use_amp and device.type == "cuda")
 
     class OmrTreeV2Module(nn.Module):
@@ -611,6 +617,7 @@ def _train_torch_multihead(
         "l0_mask_acc": round(l0_mask_acc, 4),
         "l1_route_acc": round(l1_route_acc, 4),
         "l1_ctc_loss": round(last_ctc_loss, 4),
+        "device": str(device),
     }
 
 

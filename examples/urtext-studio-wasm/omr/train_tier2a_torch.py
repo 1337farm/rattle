@@ -329,12 +329,21 @@ def fill_missing_with_synthetic(tr_pools: Dict[int, List[np.ndarray]], va_pools:
     return filled
 
 
+def _select_torch_device() -> torch.device:
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
+
+
 def _chunked_logits(model: nn.Module, x: torch.Tensor, bs: int = 256) -> torch.Tensor:
     """Batched inference so a large holdout set does not allocate a giant activation."""
+    dev = next(model.parameters()).device
     outs: List[torch.Tensor] = []
     with torch.no_grad():
         for i in range(0, len(x), bs):
-            outs.append(model(x[i : i + bs]))
+            outs.append(model(x[i : i + bs].to(dev)).cpu())
     if not outs:
         return torch.zeros((0, model.head.out_features))
     return torch.cat(outs, dim=0)
@@ -417,9 +426,10 @@ def main() -> int:
         present = sorted(c for c in set(y_va_np.tolist()) if int((y_va_np == c).sum()) >= 5)
         print(f"Dataset ready in {time.perf_counter() - t0:.2f}s | train={len(y_tr)} val={len(y_va)}")
 
-    model = ConvNeXtTinyT2a(num_classes=len(tm.TIER2A_CLASSES))
+    device = _select_torch_device()
+    model = ConvNeXtTinyT2a(num_classes=len(tm.TIER2A_CLASSES)).to(device)
     n_params = sum(p.numel() for p in model.parameters())
-    print(f"ConvNeXt-Tiny-T2a params: {n_params:,}", flush=True)
+    print(f"ConvNeXt-Tiny-T2a params: {n_params:,} | device={device}", flush=True)
 
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, args.epochs))
@@ -486,7 +496,7 @@ def main() -> int:
             total = len(y_tr)
 
         for i in range(0, total, bs):
-            xb, yb = x_ep[i : i + bs], y_ep[i : i + bs]
+            xb, yb = x_ep[i : i + bs].to(device), y_ep[i : i + bs].to(device)
             opt.zero_grad(set_to_none=True)
             logits = model(xb)
             loss = F.cross_entropy(logits, yb, label_smoothing=0.05)
@@ -517,7 +527,7 @@ def main() -> int:
         )
         if hard_acc >= best_acc:
             best_acc = hard_acc
-            best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
             best_metrics = {
                 "val_acc": round(va_acc, 4),
                 "macro": round(macro, 4),
@@ -527,7 +537,7 @@ def main() -> int:
             best_hard_macro = hard_macro
 
     if best_state is not None:
-        model.load_state_dict(best_state)
+        model.load_state_dict({k: v.to(device) for k, v in best_state.items()})
 
     # Holdout predictions for the Canvas spot-check app (detected vs asserted).
     if args.holdout_json:
@@ -621,6 +631,7 @@ def main() -> int:
         train_config = {
             "mode": "dataset" if args.dataset else "synthetic",
             "dataset_sources": args.dataset,
+            "device": str(device),
             "samples_per_epoch": args.samples_per_epoch,
             "epochs": args.epochs,
             "batch_size": args.batch_size,
