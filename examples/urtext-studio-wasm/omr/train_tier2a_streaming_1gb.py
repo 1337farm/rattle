@@ -25,6 +25,7 @@ import argparse
 import hashlib
 import json
 import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -57,17 +58,44 @@ def _http_get_json_with_link(url: str, timeout: int = 30):
         return json.loads(resp.read().decode("utf-8")), link
 
 
-def _download_file(url: str, dest: Path, timeout: int = 40) -> int:
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    total = 0
-    with urllib.request.urlopen(req, timeout=timeout) as resp, open(dest, "wb") as f:
-        while True:
-            chunk = resp.read(65536)
-            if not chunk:
-                break
-            f.write(chunk)
-            total += len(chunk)
+def _download_file(url: str, dest: Path, timeout: int = 60, expected_bytes: int = 0) -> int:
+    """Download with curl + retries + resume so HF CDN drops never leave truncated PDFs."""
+    dest.unlink(missing_ok=True)
+    cmd = [
+        "curl", "-fsSL",
+        "--retry", "4",
+        "--retry-delay", "1",
+        "--connect-timeout", "15",
+        "--max-time", str(timeout),
+        "-A", UA,
+        "-o", str(dest),
+        url,
+    ]
+    r = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    if r.returncode != 0 or not dest.exists():
+        dest.unlink(missing_ok=True)
+        raise RuntimeError(f"curl rc={r.returncode}: {r.stderr.strip()[:120]}")
+    total = dest.stat().st_size
+    if expected_bytes > 0 and total < int(expected_bytes * 0.98):
+        dest.unlink(missing_ok=True)
+        raise RuntimeError(f"truncated download {total}/{expected_bytes} B")
     return total
+
+
+def _render_pdf_pdftoppm(pdf_path: Path, tmp_dir: Path, max_pages: int, dpi: int) -> List[Path]:
+    """Fallback PDF rasterizer via poppler `pdftoppm` when PDFium hits Data format error."""
+    prefix = tmp_dir / "ppm_pg"
+    for old in tmp_dir.glob("ppm_pg-*.png"):
+        old.unlink(missing_ok=True)
+    cmd = [
+        "pdftoppm", "-png", "-gray",
+        "-r", str(dpi),
+        "-f", "1", "-l", str(max_pages),
+        "-scale-to", "2200",
+        str(pdf_path), str(prefix),
+    ]
+    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=45, check=True)
+    return sorted(tmp_dir.glob("ppm_pg-*.png"))
 
 
 def list_clean_imslp_pdfs(max_file_mb: float = 12.0, seed: int = 2026) -> List[Dict]:
@@ -90,7 +118,7 @@ def list_clean_imslp_pdfs(max_file_mb: float = 12.0, seed: int = 2026) -> List[D
             if len(parts) < 3 or parts[0] != "files":
                 continue
             cname = parts[1]
-            low = cname.lower()
+            low = path.lower()
             if any(s in low for s in SKIP_SUBSTRINGS):
                 continue
             sz = int(fi.get("size") or 0)
@@ -138,6 +166,7 @@ def _flush_shard(
     y_tr: List[int],
     X_va: List[np.ndarray],
     y_va: List[int],
+    src_va: List[str] | None = None,
 ) -> Path:
     shards_dir.mkdir(parents=True, exist_ok=True)
     sp = shards_dir / f"shard_{shard_idx:04d}.npz"
@@ -145,7 +174,8 @@ def _flush_shard(
     yt = np.array(y_tr, dtype=np.int64)
     Xv = np.stack(X_va, axis=0).astype(np.uint8) if X_va else np.zeros((0, 64, 48), dtype=np.uint8)
     yv = np.array(y_va, dtype=np.int64)
-    np.savez_compressed(sp, X_tr=Xt, y_tr=yt, X_va=Xv, y_va=yv)
+    sv = np.array(src_va if src_va is not None else ["imslp"] * len(y_va), dtype=object)
+    np.savez_compressed(sp, X_tr=Xt, y_tr=yt, X_va=Xv, y_va=yv, src_va=sv)
     return sp
 
 
@@ -161,22 +191,28 @@ def merge_shards(shards_dir: Path, out_npz: Path, urtext_npz: Path | None = None
     if not sources:
         raise RuntimeError(f"No shard files found in {shards_dir}")
 
-    xtrs, ytrs, xvas, yvas = [], [], [], []
+    xtrs, ytrs, xvas, yvas, svas = [], [], [], [], []
     for sf in sources:
-        d = np.load(sf)
+        d = np.load(sf, allow_pickle=True)
         if len(d["y_tr"]) > 0:
             xtrs.append(d["X_tr"])
             ytrs.append(d["y_tr"])
         if len(d["y_va"]) > 0:
             xvas.append(d["X_va"])
             yvas.append(d["y_va"])
+            if "src_va" in d.files:
+                svas.append(d["src_va"].astype(str))
+            else:
+                tag = "urtext_05_glyphs" if (urtext_npz and sf == urtext_npz) else sf.stem
+                svas.append(np.array([tag] * len(d["y_va"]), dtype=str))
     X_tr = np.concatenate(xtrs, axis=0) if xtrs else np.zeros((0, 64, 48), dtype=np.uint8)
     y_tr = np.concatenate(ytrs, axis=0) if ytrs else np.zeros((0,), dtype=np.int64)
     X_va = np.concatenate(xvas, axis=0) if xvas else np.zeros((0, 64, 48), dtype=np.uint8)
     y_va = np.concatenate(yvas, axis=0) if yvas else np.zeros((0,), dtype=np.int64)
+    src_va = np.concatenate(svas, axis=0) if svas else np.zeros((0,), dtype=str)
 
     out_npz.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out_npz, X_tr=X_tr, y_tr=y_tr, X_va=X_va, y_va=y_va)
+    np.savez_compressed(out_npz, X_tr=X_tr, y_tr=y_tr, X_va=X_va, y_va=y_va, src_va=src_va)
     return {
         "sources": len(sources),
         "train_crops": int(len(y_tr)),
@@ -236,6 +272,8 @@ def harvest_resumable(
     y_tr: List[int] = []
     X_va: List[np.ndarray] = []
     y_va: List[int] = []
+    src_va: List[str] = []
+    pdftoppm_fallbacks = int(state.get("pdftoppm_fallbacks", 0))
     buf_files = 0
     t0 = time.time()
 
@@ -243,22 +281,23 @@ def harvest_resumable(
         nonlocal shard_idx, total_crops, buf_files
         if force or (buf_files >= shard_every and (X_tr or X_va)):
             if X_tr or X_va:
-                sp = _flush_shard(shards_dir, shard_idx, X_tr, y_tr, X_va, y_va)
+                sp = _flush_shard(shards_dir, shard_idx, X_tr, y_tr, X_va, y_va, src_va)
                 added = len(y_tr) + len(y_va)
                 total_crops += added
                 print(
                     f"  [checkpoint] {sp.name} (+{added:,} crops, {sp.stat().st_size:,} B) | "
-                    f"raw={raw_bytes/(1024*1024):.1f}/{target_raw_mb:.0f} MB | total_crops={total_crops:,}",
+                    f"raw={raw_bytes/(1024*1024):.1f}/{target_raw_mb:.0f} MB | total_crops={total_crops:,} | pdftoppm_fb={pdftoppm_fallbacks}",
                     flush=True,
                 )
                 shard_idx += 1
-                X_tr.clear(); y_tr.clear(); X_va.clear(); y_va.clear()
+                X_tr.clear(); y_tr.clear(); X_va.clear(); y_va.clear(); src_va.clear()
             buf_files = 0
             _atomic_write_json(state_path, {
                 "target_raw_mb": target_raw_mb,
                 "raw_bytes_processed": raw_bytes,
                 "files_ok": files_ok,
                 "pages_ok": pages_ok,
+                "pdftoppm_fallbacks": pdftoppm_fallbacks,
                 "next_shard_idx": shard_idx,
                 "total_crops": total_crops,
                 "composers_seen": sorted(composers_seen),
@@ -282,7 +321,7 @@ def harvest_resumable(
             pdf_path = tmp_dir / "cur.pdf"
             url = HF_RESOLVE + urllib.parse.quote(rf, safe="/")
             try:
-                got = _download_file(url, pdf_path)
+                got = _download_file(url, pdf_path, expected_bytes=int(item.get("bytes") or 0))
             except Exception as exc:
                 print(f"  [skip dl] {item['composer']}: {exc}", flush=True)
                 done_files.add(rf)
@@ -304,12 +343,24 @@ def harvest_resumable(
                     rendered_pages.append(pg_png)
                 doc.close()
             except Exception as exc:
-                print(f"  [skip pdf] {item['composer']}: {exc}", flush=True)
                 for pg_png in rendered_pages:
                     pg_png.unlink(missing_ok=True)
-                pdf_path.unlink(missing_ok=True)
-                done_files.add(rf)
-                continue
+                rendered_pages = []
+                try:
+                    rendered_pages = _render_pdf_pdftoppm(pdf_path, tmp_dir, max_pages=max_pages, dpi=dpi)
+                    if rendered_pages:
+                        pdftoppm_fallbacks += 1
+                        print(f"  [pdftoppm fallback ok] {item['composer']} ({len(rendered_pages)} pg) after PDFium: {exc}", flush=True)
+                    else:
+                        print(f"  [skip pdf] {item['composer']}: PDFium={exc}; pdftoppm=0 pages", flush=True)
+                        done_files.add(rf)
+                        continue
+                except Exception as fb_exc:
+                    print(f"  [skip pdf] {item['composer']}: PDFium={exc}; pdftoppm={fb_exc}", flush=True)
+                    for pg_png in rendered_pages:
+                        pg_png.unlink(missing_ok=True)
+                    done_files.add(rf)
+                    continue
             finally:
                 pdf_path.unlink(missing_ok=True)
 
@@ -336,6 +387,7 @@ def harvest_resumable(
                     if is_val:
                         X_va.append(arr)
                         y_va.append(cid)
+                        src_va.append(f"imslp:{item['composer']}")
                     else:
                         X_tr.append(arr)
                         y_tr.append(cid)
@@ -352,6 +404,7 @@ def harvest_resumable(
         "target_raw_mb": target_raw_mb,
         "files_ok": files_ok,
         "pages_ok": pages_ok,
+        "pdftoppm_fallbacks": pdftoppm_fallbacks,
         "composers": len(composers_seen),
         "total_crops": total_crops,
         "shards": shard_idx,

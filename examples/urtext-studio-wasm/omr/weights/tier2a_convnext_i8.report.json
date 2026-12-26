@@ -1,0 +1,157 @@
+{
+  "dataset_npz": "/dev/shm/omr_work/merged_imslp_urtext.npz",
+  "train_crops": 343624,
+  "val_crops": 89606,
+  "alignment": {
+    "total_bytes": 1711888,
+    "data_base": 6032,
+    "i8_tensors": 25,
+    "f32_tensors": 50
+  },
+  "metrics": {
+    "micro": 0.8169,
+    "imslp_micro": 0.7984,
+    "urtext_micro": 0.9962,
+    "macro_n5": 0.8818,
+    "imslp_macro_n5": 0.8142,
+    "hard_focus_imslp": {
+      "nh_half": 0.719,
+      "rest_1_2": 0.9266,
+      "acc_n": 0.9474
+    },
+    "per_class_all": {
+      "clef_treble": {
+        "acc": 0.9225,
+        "n": 800
+      },
+      "clef_bass": {
+        "acc": 0.9525,
+        "n": 800
+      },
+      "clef_alto": {
+        "acc": 0.8515,
+        "n": 229
+      },
+      "acc_#": {
+        "acc": 0.6813,
+        "n": 800
+      },
+      "acc_b": {
+        "acc": 0.805,
+        "n": 400
+      },
+      "acc_n": {
+        "acc": 0.9545,
+        "n": 440
+      },
+      "acc_##": {
+        "acc": 1.0,
+        "n": 60
+      },
+      "acc_bb": {
+        "acc": 1.0,
+        "n": 60
+      },
+      "nh_solid": {
+        "acc": 0.885,
+        "n": 800
+      },
+      "nh_half": {
+        "acc": 0.7212,
+        "n": 800
+      },
+      "nh_whole": {
+        "acc": 0.5125,
+        "n": 800
+      },
+      "rest_1_2": {
+        "acc": 0.9527,
+        "n": 169
+      },
+      "rest_4": {
+        "acc": 0.6863,
+        "n": 800
+      },
+      "rest_16_plus": {
+        "acc": 1.0,
+        "n": 60
+      },
+      "flag_8": {
+        "acc": 1.0,
+        "n": 60
+      },
+      "flag_16": {
+        "acc": 1.0,
+        "n": 60
+      },
+      "flag_32_plus": {
+        "acc": 1.0,
+        "n": 60
+      },
+      "NONE_DUST_STAFF": {
+        "acc": 0.9475,
+        "n": 800
+      },
+      "TEXT_LYRIC": {
+        "acc": 0.8818,
+        "n": 440
+      }
+    },
+    "per_class_imslp": {
+      "clef_treble": {
+        "acc": 0.9186,
+        "n": 762
+      },
+      "clef_bass": {
+        "acc": 0.9491,
+        "n": 747
+      },
+      "clef_alto": {
+        "acc": 0.7988,
+        "n": 169
+      },
+      "acc_#": {
+        "acc": 0.6658,
+        "n": 763
+      },
+      "acc_b": {
+        "acc": 0.7706,
+        "n": 340
+      },
+      "acc_n": {
+        "acc": 0.9474,
+        "n": 380
+      },
+      "nh_solid": {
+        "acc": 0.885,
+        "n": 800
+      },
+      "nh_half": {
+        "acc": 0.719,
+        "n": 790
+      },
+      "nh_whole": {
+        "acc": 0.5013,
+        "n": 778
+      },
+      "rest_1_2": {
+        "acc": 0.9266,
+        "n": 109
+      },
+      "rest_4": {
+        "acc": 0.6736,
+        "n": 769
+      },
+      "NONE_DUST_STAFF": {
+        "acc": 0.9475,
+        "n": 800
+      },
+      "TEXT_LYRIC": {
+        "acc": 0.8818,
+        "n": 440
+      }
+    },
+    "best_epoch": 9
+  },
+  "elapsed_s": 318.67
+}
