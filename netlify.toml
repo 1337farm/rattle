@@ -1,0 +1,30 @@
+[build]
+  command = "sh scripts/stage-omr-pages.sh"
+  publish = "_site"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "require-corp"
+    X-Content-Type-Options = "nosniff"
+
+[[redirects]]
+  from = "/omr"
+  to = "/urtext/omr/tooling.html"
+  status = 200
+
+[[redirects]]
+  from = "/omr/"
+  to = "/urtext/omr/tooling.html"
+  status = 200
+
+[[redirects]]
+  from = "/tooling"
+  to = "/urtext/omr/tooling.html"
+  status = 200
+
+[[redirects]]
+  from = "/conformance"
+  to = "/urtext/omr/conformance.html"
+  status = 200

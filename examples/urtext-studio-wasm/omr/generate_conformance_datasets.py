@@ -26,6 +26,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import html as _html
 import io
 import json
 import math
@@ -79,6 +80,7 @@ except Exception:
 
 DEFAULT_CONFORMANCE_JSON = SCRIPT_DIR / "OMR_CONFORMANCE.json"
 DEFAULT_DOCS_MD = SCRIPT_DIR / "CONFORMANCE_GENERATORS.md"
+DEFAULT_REPORT_HTML = SCRIPT_DIR / "CONFORMANCE_GENERATORS.html"
 LICENSE_TAG = "URTEXT-GENERATED-CC0"
 
 SMUFL_FONTS = ("Bravura", "Leland", "Petaluma", "Leipzig", "Gootville")
@@ -1220,6 +1222,302 @@ def build_documentation_markdown(conformance_json: Path) -> str:
     return "\n".join(lines)
 
 
+def build_tooling_report_html(
+    conformance_json: Path,
+    *,
+    manifest: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Build a self-contained interactive HTML dashboard for OMR tooling & generator status."""
+    data = json.loads(conformance_json.read_text(encoding="utf-8"))
+    tool_names = list(TOOL_REGISTRY.keys())
+    tool_totals = {t: 0 for t in tool_names}
+    total_items = 0
+    total_tool_links = 0
+    status_counts = {"implemented": 0, "partial": 0, "gap": 0}
+    cat_entries: List[Dict[str, Any]] = []
+
+    for cat in data["categories"]:
+        cid = cat["id"]
+        c_counts = {t: 0 for t in tool_names}
+        c_status = {"implemented": 0, "partial": 0, "gap": 0}
+        for it in cat["items"]:
+            total_items += 1
+            st = it.get("status", "gap")
+            if st in status_counts:
+                status_counts[st] += 1
+                c_status[st] += 1
+            sup = get_supporting_tools(cid, it)
+            total_tool_links += len(sup)
+            for t in sup:
+                c_counts[t] += 1
+                tool_totals[t] += 1
+        cat_entries.append({
+            "id": cid,
+            "name": cat["name"],
+            "count": len(cat["items"]),
+            "status": c_status,
+            "tools": {t: c_counts[t] for t in tool_names if c_counts[t] > 0},
+        })
+
+    weighted_pct = round(
+        (status_counts["implemented"] + 0.5 * status_counts["partial"]) / max(1, total_items) * 100.0,
+        1,
+    )
+    avg_tools = round(total_tool_links / max(1, total_items), 2)
+
+    # Tool rows HTML
+    tool_rows_html = []
+    for tid, meta in TOOL_REGISTRY.items():
+        cnt = tool_totals[tid]
+        pct = round(cnt / max(1, total_items) * 100.0, 1)
+        axes = ", ".join(meta["variation_axes"])
+        outs = " ".join(f'<span class="chip mono">{_html.escape(o)}</span>' for o in meta["outputs"])
+        tool_rows_html.append(
+            f'<tr data-tool="{_html.escape(tid)}">'
+            f'<td class="mono fw">{_html.escape(tid)}</td>'
+            f'<td><strong>{_html.escape(meta["title"])}</strong><div class="sub">{_html.escape(meta["description"])}</div></td>'
+            f'<td><span class="badge kind-{_html.escape(meta["kind"])}">{_html.escape(meta["kind"])}</span></td>'
+            f'<td class="num"><strong>{cnt}</strong><div class="bar-wrap"><div class="bar-fill" style="width:{pct}%"></div></div><span class="sub">{pct}%</span></td>'
+            f'<td>{outs}</td>'
+            f'<td class="sub">{_html.escape(axes)}</td>'
+            f'</tr>'
+        )
+
+    # Category rows HTML
+    cat_rows_html = []
+    for c in cat_entries:
+        tool_badges = " ".join(
+            f'<span class="chip mono" data-tool-chip="{_html.escape(t)}">{_html.escape(t)} <b>{n}</b></span>'
+            for t, n in c["tools"].items()
+        )
+        tools_attr = " ".join(c["tools"].keys())
+        s = c["status"]
+        cat_rows_html.append(
+            f'<tr class="cat-row" data-tools="{_html.escape(tools_attr)}" data-search="{_html.escape((c["id"] + " " + c["name"] + " " + tools_attr).lower())}">'
+            f'<td class="mono fw">{_html.escape(c["id"])}</td>'
+            f'<td><strong>{_html.escape(c["name"])}</strong></td>'
+            f'<td class="num"><strong>{c["count"]}</strong></td>'
+            f'<td class="num"><span class="st-impl">{s["implemented"]}</span> / <span class="st-part">{s["partial"]}</span> / <span class="st-gap">{s["gap"]}</span></td>'
+            f'<td>{tool_badges}</td>'
+            f'</tr>'
+        )
+
+    tool_filter_btns = "".join(
+        f'<button type="button" class="pill" data-filter-tool="{_html.escape(t)}">{_html.escape(t)} ({tool_totals[t]})</button>'
+        for t in tool_names
+    )
+
+    collisions = [
+        ("QA-001", "Stem fused to accidental"),
+        ("QA-002", "Slur crossing stems, barlines & ledger lines"),
+        ("QA-003", "Diagonal beam cutting ledger lines/accidentals"),
+        ("QA-004", "Lyric descenders colliding with low ledger lines"),
+        ("QA-005", "Dynamic colliding with hairpin"),
+        ("QA-006", "Key signature colliding with time signature"),
+        ("QA-007", "Dense chord second-interval notehead fusion"),
+        ("QA-008", "Double-scan ghosting echo"),
+        ("QA-009", "Broken 2 px gap in 8th beam"),
+        ("QA-010", "Fragmented slur arc"),
+        ("QA-011", "Augmentation dot vs. paper dust speckle"),
+        ("QA-012", "Grace-note vs. cue-note vs. main-note scale collision"),
+        ("QA-013", "Tight polyphony accidental association ambiguity"),
+        ("QA-014", "Barline vs. thick stem disambiguation"),
+        ("QA-015", "Tuplet bracket/digit colliding with beam/ledger"),
+    ]
+    collision_cards = "".join(
+        f'<div class="col-card"><span class="mono fw">{cid}</span><span>{_html.escape(desc)}</span></div>'
+        for cid, desc in collisions
+    )
+
+    run_banner = ""
+    if manifest:
+        run_banner = (
+            f'<section class="card run-banner">'
+            f'<h3>Live Generation Run Summary</h3>'
+            f'<div class="run-meta">'
+            f'<span>Targeted Items: <strong>{manifest.get("total_targeted_items", 0)}</strong></span>'
+            f'<span>Variations/Item: <strong>{manifest.get("variations", 1)}</strong></span>'
+            f'<span>Generated Records: <strong>{manifest.get("total_generated_records", 0)}</strong></span>'
+            f'<span>All Supporting Tools: <strong>{manifest.get("all_supporting_tools", False)}</strong></span>'
+            f'<span>Seed: <strong class="mono">{manifest.get("seed", 42)}</strong></span>'
+            f'</div></section>'
+        )
+
+    schema_v = _html.escape(str(data.get("schema_version", "4.0.0")))
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Urtext Studio OMR — Tooling &amp; Generator Status</title>
+<style>
+  :root {{
+    --bg:#0d1117; --surface:#161b22; --surface2:#1c2330; --border:#30363d;
+    --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --green:#3fb950;
+    --amber:#d29922; --red:#f85149; --purple:#bc8cff;
+  }}
+  * {{ box-sizing:border-box; }}
+  body {{ margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }}
+  header {{ background:linear-gradient(180deg,#161b22,#0d1117); border-bottom:1px solid var(--border); padding:20px 24px; }}
+  .wrap {{ max-width:1360px; margin:0 auto; padding:20px 24px 60px; }}
+  .nav {{ display:flex; flex-wrap:wrap; gap:10px; margin-bottom:14px; }}
+  .nav a {{ color:var(--muted); text-decoration:none; font-size:13px; padding:5px 11px; border:1px solid var(--border); border-radius:999px; background:var(--surface); }}
+  .nav a:hover {{ color:var(--text); border-color:var(--accent); }}
+  .nav a.active {{ color:#fff; background:#1f6feb; border-color:#388bfd; font-weight:600; }}
+  h1 {{ margin:0 0 6px; font-size:24px; }}
+  h2 {{ margin:28px 0 12px; font-size:18px; border-bottom:1px solid var(--border); padding-bottom:6px; }}
+  h3 {{ margin:0 0 8px; font-size:15px; }}
+  .subtitle {{ color:var(--muted); font-size:14px; margin:0; }}
+  .kpis {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin:18px 0 24px; }}
+  .kpi {{ background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:14px 16px; }}
+  .kpi .label {{ font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:0.04em; }}
+  .kpi .val {{ font-size:26px; font-weight:700; margin-top:4px; }}
+  .kpi .sub {{ font-size:12px; color:var(--muted); margin-top:2px; }}
+  .card {{ background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:16px; margin-bottom:18px; }}
+  .run-banner {{ border-color:#388bfd; background:rgba(31,111,235,0.12); }}
+  .run-meta {{ display:flex; flex-wrap:wrap; gap:18px; font-size:13px; }}
+  .controls {{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }}
+  input[type=search] {{ background:var(--bg); border:1px solid var(--border); color:var(--text); padding:7px 12px; border-radius:8px; min-width:260px; font-size:13px; }}
+  .pill {{ background:var(--surface2); color:var(--muted); border:1px solid var(--border); border-radius:999px; padding:4px 10px; font-size:12px; cursor:pointer; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }}
+  .pill:hover {{ color:var(--text); border-color:var(--accent); }}
+  .pill.active {{ background:#1f6feb; color:#fff; border-color:#388bfd; }}
+  .tbl-wrap {{ overflow-x:auto; }}
+  table {{ width:100%; border-collapse:collapse; font-size:13px; }}
+  th, td {{ text-align:left; padding:10px 12px; border-bottom:1px solid var(--border); vertical-align:top; }}
+  th {{ color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:0.03em; background:var(--surface2); }}
+  tr:hover td {{ background:rgba(88,166,255,0.04); }}
+  .num {{ text-align:right; white-space:nowrap; }}
+  .mono {{ font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }}
+  .fw {{ font-weight:600; }}
+  .sub {{ font-size:12px; color:var(--muted); }}
+  .chip {{ display:inline-block; background:var(--surface2); border:1px solid var(--border); border-radius:6px; padding:2px 7px; font-size:11px; margin:2px 3px 2px 0; white-space:nowrap; }}
+  .badge {{ display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; background:rgba(88,166,255,0.16); color:var(--accent); }}
+  .kind-cv_physics, .kind-cv_collision {{ background:rgba(210,153,34,0.18); color:var(--amber); }}
+  .kind-ml_eval, .kind-playback_qa {{ background:rgba(188,140,255,0.18); color:var(--purple); }}
+  .kind-interop_ops, .kind-pdf_corpus {{ background:rgba(63,185,80,0.16); color:var(--green); }}
+  .bar-wrap {{ width:96px; height:6px; background:#21262d; border-radius:4px; overflow:hidden; margin:4px 0 2px auto; }}
+  .bar-fill {{ height:100%; background:var(--green); }}
+  .st-impl {{ color:var(--green); font-weight:600; }}
+  .st-part {{ color:var(--amber); font-weight:600; }}
+  .st-gap {{ color:var(--red); font-weight:600; }}
+  .col-grid {{ display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:8px; }}
+  .col-card {{ display:flex; gap:10px; align-items:baseline; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:8px 11px; font-size:12.5px; }}
+  .hygiene-list {{ margin:8px 0 0; padding-left:20px; font-size:13.5px; }}
+  .hygiene-list li {{ margin-bottom:6px; }}
+  .hidden {{ display:none !important; }}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap" style="padding:0;">
+    <nav class="nav">
+      <a href="../index.html">Urtext Studio App</a>
+      <a href="./conformance.html">OMR Conformance Matrix (825 Items)</a>
+      <a href="./tooling.html" class="active">OMR Tooling &amp; Generators Status</a>
+    </nav>
+    <h1>Urtext Studio OMR — Tooling &amp; Conformance Generator Status</h1>
+    <p class="subtitle">Schema <code>v{schema_v}</code> &middot; 100% Procedurally Generated (<code>{LICENSE_TAG}</code>) &middot; Mandatory Real SVG&rarr;PNG Rasterization &amp; Zero-Leakage Anti-Cheat Hygiene</p>
+  </div>
+</header>
+<main class="wrap">
+  <section class="kpis">
+    <div class="kpi"><div class="label">Conformance Items</div><div class="val">{total_items}</div><div class="sub">{len(data["categories"])} categories &middot; 100% routed</div></div>
+    <div class="kpi"><div class="label">Active Generator Tools</div><div class="val">{len(TOOL_REGISTRY)}</div><div class="sub">Engravers, CV, PDF, Playback, ML, Ops</div></div>
+    <div class="kpi"><div class="label">Item-to-Tool Links</div><div class="val">{total_tool_links:,}</div><div class="sub">{avg_tools}&times; avg tools per item</div></div>
+    <div class="kpi"><div class="label">OMR Conformance</div><div class="val">{weighted_pct}%</div><div class="sub"><span class="st-impl">{status_counts["implemented"]} impl</span> &middot; <span class="st-part">{status_counts["partial"]} partial</span> &middot; <span class="st-gap">{status_counts["gap"]} gap</span></div></div>
+    <div class="kpi"><div class="label">Anti-Cheat Hygiene</div><div class="val" style="color:var(--green);">Enforced</div><div class="sub">Real SVG&rarr;PNG &middot; 0 PNG metadata chunks</div></div>
+  </section>
+  {run_banner}
+
+  <h2>1. Engraving &amp; Sample-Data Tool Registry ({len(TOOL_REGISTRY)} Tools)</h2>
+  <div class="card tbl-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Tool ID</th>
+          <th>Title &amp; Coverage Scope</th>
+          <th>Kind</th>
+          <th class="num">Covered Items</th>
+          <th>Outputs</th>
+          <th>Variation Axes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {"".join(tool_rows_html)}
+      </tbody>
+    </table>
+  </div>
+
+  <h2>2. Category-by-Category Multi-Tool Coverage Matrix ({len(data["categories"])} Categories)</h2>
+  <div class="card">
+    <div class="controls">
+      <input id="catSearch" type="search" placeholder="Filter categories or tools (e.g. clef, collision, lilypond)..." aria-label="Filter categories or tools"/>
+      <button type="button" class="pill active" data-filter-tool="ALL">All Tools ({len(data["categories"])})</button>
+      {tool_filter_btns}
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Category ID</th>
+            <th>Category Name</th>
+            <th class="num">Items</th>
+            <th class="num">Impl / Part / Gap</th>
+            <th>Supporting Generators (Item Count)</th>
+          </tr>
+        </thead>
+        <tbody id="catTbody">
+          {"".join(cat_rows_html)}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <h2>3. Bespoke Touching-Ink Collision Geometries (QA-001..QA-015)</h2>
+  <div class="card">
+    <div class="col-grid">{collision_cards}</div>
+  </div>
+
+  <h2>4. Anti-Cheat &amp; Data Hygiene Invariants</h2>
+  <div class="card">
+    <ul class="hygiene-list">
+      <li><strong>Mandatory Real SVG&rarr;PNG Rasterization:</strong> Every SVG from <code>verovio_mei</code>, <code>world_chart_svg</code>, and compiled <code>lilypond</code> is rasterized via <code>weasyprint</code> + <code>pypdfium2</code>; placeholder fallbacks are forbidden.</li>
+      <li><strong>Zero Label Leakage in Rendered Sources:</strong> MEI <code>&lt;title/&gt;</code> is empty, Verovio <code>&lt;desc&gt;</code> is stripped, LilyPond sets <code>\header {{ tagline = ##f }}</code>, MusicXML uses empty <code>&lt;part-name/&gt;</code>, ABC omits <code>T:</code>, and ReportLab PDFs clear <code>/Title</code>, <code>/Author</code>, <code>/Subject</code>, and <code>/Creator</code>.</li>
+      <li><strong>Zero Tracking Metadata in PNGs:</strong> All PNGs are saved from fresh pixel-only buffers with empty <code>PngInfo()</code> (zero <code>tEXt</code>/<code>iTXt</code>/<code>zTXt</code>, EXIF, or ICC metadata chunks).</li>
+      <li><strong>License &amp; Measure-Numbering Hygiene:</strong> 100% <code>{LICENSE_TAG}</code> procedurally generated outputs; pickup measure <code>0</code> (anacrusis) and first full measure <code>1</code> across MEI, MusicXML, LilyPond, and playback fixtures.</li>
+    </ul>
+  </div>
+</main>
+<script>
+(function() {{
+  const search = document.getElementById('catSearch');
+  const rows = Array.from(document.querySelectorAll('#catTbody tr.cat-row'));
+  const pills = Array.from(document.querySelectorAll('.pill[data-filter-tool]'));
+  let activeTool = 'ALL';
+  function apply() {{
+    const q = (search.value || '').trim().toLowerCase();
+    for (const r of rows) {{
+      const tools = (r.dataset.tools || '').split(' ');
+      const okTool = activeTool === 'ALL' || tools.includes(activeTool);
+      const okQ = !q || (r.dataset.search || '').includes(q);
+      r.classList.toggle('hidden', !(okTool && okQ));
+    }}
+  }}
+  search.addEventListener('input', apply);
+  for (const p of pills) {{
+    p.addEventListener('click', () => {{
+      activeTool = p.dataset.filterTool;
+      pills.forEach(x => x.classList.toggle('active', x === p));
+      apply();
+    }});
+  }}
+}})();
+</script>
+</body>
+</html>
+"""
+
+
 # ---------------------------------------------------------------------------
 # 6. Orchestrator
 # ---------------------------------------------------------------------------
@@ -1356,6 +1654,9 @@ def generate_conformance_datasets(
         "records": records,
     }
     (out_dir / "conformance_dataset_manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    report_html_p = out_dir / "conformance_tooling_report.html"
+    report_html_p.write_text(build_tooling_report_html(conformance_json, manifest=manifest), encoding="utf-8")
+    manifest["report_html_path"] = str(report_html_p)
 
     if emit_npz and npz_images:
         npz_path = out_dir / "conformance_visual_crops.npz"
@@ -1380,22 +1681,37 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--plan-only", action="store_true")
     ap.add_argument("--emit-npz", action="store_true")
+    ap.add_argument("--html-out", type=Path, default=DEFAULT_REPORT_HTML)
     ap.add_argument("--write-docs", action="store_true", help="Generate CONFORMANCE_GENERATORS.md.")
     ap.add_argument("--check-docs", action="store_true", help="Verify CONFORMANCE_GENERATORS.md matches live registry.")
+    ap.add_argument("--write-html", action="store_true", help="Generate CONFORMANCE_GENERATORS.html tooling status report.")
+    ap.add_argument("--check-html", action="store_true", help="Verify CONFORMANCE_GENERATORS.html matches live registry.")
     args = ap.parse_args()
 
-    if args.write_docs:
-        md = build_documentation_markdown(args.conformance_json)
-        args.docs_md.write_text(md, encoding="utf-8")
-        print(f"Wrote {args.docs_md} ({len(md)} bytes)")
+    if args.write_docs or args.write_html:
+        if args.write_docs:
+            md = build_documentation_markdown(args.conformance_json)
+            args.docs_md.write_text(md, encoding="utf-8")
+            print(f"Wrote {args.docs_md} ({len(md)} bytes)")
+        if args.write_html:
+            html_doc = build_tooling_report_html(args.conformance_json)
+            args.html_out.write_text(html_doc, encoding="utf-8")
+            print(f"Wrote {args.html_out} ({len(html_doc)} bytes)")
         return
 
-    if args.check_docs:
-        expected = build_documentation_markdown(args.conformance_json)
-        if not args.docs_md.exists() or args.docs_md.read_text(encoding="utf-8") != expected:
-            print(f"DOCS STALE: run --write-docs to update {args.docs_md}", file=sys.stderr)
-            sys.exit(1)
-        print(f"CONFORMANCE DOCS OK: {args.docs_md}")
+    if args.check_docs or args.check_html:
+        if args.check_docs:
+            expected_md = build_documentation_markdown(args.conformance_json)
+            if not args.docs_md.exists() or args.docs_md.read_text(encoding="utf-8") != expected_md:
+                print(f"DOCS STALE: run --write-docs to update {args.docs_md}", file=sys.stderr)
+                sys.exit(1)
+            print(f"CONFORMANCE DOCS OK: {args.docs_md}")
+        if args.check_html:
+            expected_html = build_tooling_report_html(args.conformance_json)
+            if not args.html_out.exists() or args.html_out.read_text(encoding="utf-8") != expected_html:
+                print(f"HTML REPORT STALE: run --write-html to update {args.html_out}", file=sys.stderr)
+                sys.exit(1)
+            print(f"CONFORMANCE HTML OK: {args.html_out}")
         return
 
     res = generate_conformance_datasets(

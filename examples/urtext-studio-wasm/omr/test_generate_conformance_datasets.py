@@ -227,6 +227,17 @@ class TestGenerateConformanceDatasetsV2(unittest.TestCase):
         self.assertTrue(gcd.DEFAULT_DOCS_MD.exists(), "CONFORMANCE_GENERATORS.md missing")
         self.assertEqual(gcd.DEFAULT_DOCS_MD.read_text(encoding="utf-8"), expected)
 
+    def test_html_report_generation_and_freshness_check(self):
+        expected_html = gcd.build_tooling_report_html(gcd.DEFAULT_CONFORMANCE_JSON)
+        self.assertTrue(gcd.DEFAULT_REPORT_HTML.exists(), "CONFORMANCE_GENERATORS.html missing")
+        self.assertEqual(gcd.DEFAULT_REPORT_HTML.read_text(encoding="utf-8"), expected_html)
+        for tid in gcd.TOOL_REGISTRY:
+            self.assertIn(tid, expected_html, f"Tool {tid} missing from HTML report")
+        for i in range(1, 16):
+            self.assertIn(f"QA-{i:03d}", expected_html)
+        self.assertIn("URTEXT-GENERATED-CC0", expected_html)
+        self.assertIn("./conformance.html", expected_html)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
