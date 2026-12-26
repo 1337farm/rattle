@@ -2,16 +2,26 @@
 # SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
 # Source: https://github.com/1337farm/licensing
 # Copyright (c) 2026 Daniel White
-"""End-to-end trainer, out-of-fold auditor, and INT8 exporter for Urtext Studio OMR v2.
+"""End-to-end joint multi-head trainer, out-of-fold auditor, and INT8 exporter for Urtext Studio OMR v2.
 
-Consumes the Zero-Noise Multi-Engraver Tree Factory archive
+Consumes the Zero-Noise Generated-Only Multi-Engraver Tree Factory archive
 (`tier2a_hierarchical_stress.npz` from `generate_hierarchical_omr_tree.py`) directly.
 
+Jointly trains all 4 tree heads with exact tensor-name & shape parity with `omr_tree_v2_model.py`:
+  1. L0 Page Root (`l0.proj`, `l0.mask`): 3-class macro grid segmentation (staff_music / text_lyric / blank_bg)
+     + 128-d page-level context embedding (`P_ctx`).
+  2. L1 Mid-Tile Router (`l1.enc`, `l1.route`): 3-class tile dispatch (music / text_lyric / blank)
+     + 64-d tile context embedding (`L1_ctx`).
+  3. L1 Native Text/Lyric CTC OCR (`l1.ocr_ctc`): 192-token `SCORE_TEXT_VOCAB_192` trained with
+     `nn.CTCLoss(blank=0, zero_infinity=True)` over 8 horizontal slice timesteps per 64x64 text tile.
+  4. L2 Fine Ink Leaf Classifier (`l2.enc`, `l2.head`) + Cycle-2 FiLM (`film.gamma`, `film.beta`):
+     class-balanced Cycle-1 CE + joint Cycle-2 FiLM top-down modulation conditioned on `(P_ctx, L1_ctx)`.
+
 Backends:
-  - `torch`: Full PyTorch CPU/GPU training with cosine LR, class-balanced cross-entropy,
-    joint Cycle-1 + Cycle-2 FiLM optimization, and per-channel INT8 PTQ export.
-  - `numpy`: Zero-dependency pure-NumPy mini-batch Adam/SGD engine for fast local
-    training, calibration, quantization SNR auditing, and `.safetensors` verification.
+  - `torch`: Full PyTorch GPU/CPU training (AdamW, cosine LR, optional CUDA AMP, grad clipping,
+    resumable `.pt` checkpoints, and per-channel INT8 PTQ export).
+  - `numpy`: Zero-dependency pure-NumPy multi-head trainer for fast local verification, calibration,
+    quantization SNR auditing, and 16-byte SIMD128 `.safetensors` verification.
   - `auto` (default): Uses `torch` when installed, otherwise falls back cleanly to `numpy`.
 """
 
@@ -21,19 +31,29 @@ import argparse
 import json
 import math
 import os
-import sys
 import time
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
 from omr_tree_v2_model import (
+    L0_GRID_H,
+    L0_GRID_W,
+    L0_INPUT_H,
+    L0_INPUT_W,
+    L0_MASK_CHANNELS,
+    L1_CTX_DIM,
+    L1_TEXT_VOCAB_SIZE,
+    L1_TILE_H,
+    L1_TILE_W,
     L2_FEAT_DIM,
+    P_CTX_DIM,
     class_names_for_head,
     compute_tree_v2_arena_layout,
     export_tree_v2_safetensors_i8,
     forward_l2_cycle1_and_cycle2_film,
     init_tree_v2_weights,
+    _pool_l0_features,
     _pool_l2_leaf,
     _softmax,
 )
@@ -111,12 +131,60 @@ def audit_oof_anomalies(
     }
 
 
-def _train_numpy_l2_head(
+def _extract_l0_cell_features(l0_pages: np.ndarray) -> np.ndarray:
+    """Extract per-cell 16-d features (4x4 pooled ink density inside each 8x8 block): (P, 44, 32, 16)."""
+    if len(l0_pages) == 0:
+        return np.zeros((0, L0_GRID_H, L0_GRID_W, 16), dtype=np.float32)
+    arr = (255.0 - np.asarray(l0_pages, dtype=np.float32)) / 255.0
+    # (P, 44, 4, 2, 32, 4, 2) -> mean over (3, 6) -> (P, 44, 32, 4, 4) -> (P, 44, 32, 16)
+    p = arr.shape[0]
+    blk = arr.reshape(p, L0_GRID_H, 4, 2, L0_GRID_W, 4, 2).mean(axis=(3, 6))
+    return np.transpose(blk, (0, 1, 3, 2, 4)).reshape(p, L0_GRID_H, L0_GRID_W, 16).astype(np.float32)
+
+
+def _extract_l1_tile_features(l1_tiles: np.ndarray) -> np.ndarray:
+    """Extract 64-d (8x8 pooled ink density) descriptor per 64x64 L1 tile: (T, 64)."""
+    if len(l1_tiles) == 0:
+        return np.zeros((0, 64), dtype=np.float32)
+    arr = (255.0 - np.asarray(l1_tiles, dtype=np.float32)) / 255.0
+    t = arr.shape[0]
+    return arr.reshape(t, 8, 8, 8, 8).mean(axis=(2, 4)).reshape(t, 64).astype(np.float32)
+
+
+def _extract_l1_ctc_slice_features(l1_tiles: np.ndarray, num_steps: int = 8) -> np.ndarray:
+    """Extract 8 horizontal slice 64-d features per 64x64 text tile for CTC decoding: (T, 8, 64)."""
+    if len(l1_tiles) == 0:
+        return np.zeros((0, num_steps, 64), dtype=np.float32)
+    arr = (255.0 - np.asarray(l1_tiles, dtype=np.float32)) / 255.0
+    t = arr.shape[0]
+    # Split width (64 px) into 8 columns of 8 px each; each 64x8 strip -> (16x4) pooled = 64-d
+    strips = arr.reshape(t, 16, 4, num_steps, 4, 2).mean(axis=(2, 5))  # (T, 16, 8, 4)
+    return np.transpose(strips, (0, 2, 1, 3)).reshape(t, num_steps, 64).astype(np.float32)
+
+
+def _macro_accuracy(preds: np.ndarray, y_true: np.ndarray) -> float:
+    if len(y_true) == 0:
+        return 0.0
+    accs: List[float] = []
+    for c in np.unique(y_true):
+        m = y_true == c
+        if np.any(m):
+            accs.append(float(np.mean(preds[m] == y_true[m])))
+    return float(np.mean(accs)) if accs else 0.0
+
+
+def _train_numpy_multihead(
     X_tr: np.ndarray,
     y_tr: np.ndarray,
     X_va: np.ndarray,
     y_va: np.ndarray,
     *,
+    l0_pages: np.ndarray,
+    l0_masks: np.ndarray,
+    l1_tiles: np.ndarray,
+    l1_route_y: np.ndarray,
+    leaf_page_idx_tr: np.ndarray,
+    leaf_page_idx_va: np.ndarray,
     weights: Dict[str, np.ndarray],
     epochs: int = 12,
     lr: float = 0.08,
@@ -124,18 +192,104 @@ def _train_numpy_l2_head(
     weight_decay: float = 1e-4,
     seed: int = 42,
 ) -> Tuple[Dict[str, np.ndarray], Dict[str, float]]:
-    """Fast pure-NumPy 2-layer L2 leaf trainer (with ReLU hidden + class-weighted CE)."""
+    """Pure-NumPy multi-head trainer (L0 mask + L1 router + L2 leaf + Cycle-2 FiLM)."""
     rng = np.random.default_rng(seed)
     num_classes = int(weights["l2.head.w"].shape[0])
     cls_w = compute_class_weights(y_tr, num_classes)
 
+    # 1. Train L0 macro mask head (`l0.mask.w`, `l0.mask.b`) when L0_mask supervision is present
+    l0_mask_acc = 0.0
+    if len(l0_pages) > 0 and len(l0_masks) == len(l0_pages):
+        F_l0 = _extract_l0_cell_features(l0_pages).reshape(-1, 16)
+        Y_l0 = l0_masks.reshape(-1).astype(np.int64)
+        Wm = weights["l0.mask.w"].copy()
+        bm = weights["l0.mask.b"].copy()
+        l0_w = compute_class_weights(Y_l0, L0_MASK_CHANNELS)
+        for ep in range(max(4, epochs)):
+            perm = rng.permutation(len(F_l0))
+            ep_lr = lr * 0.5 * (1.0 + math.cos(math.pi * ep / max(1, epochs)))
+            for start in range(0, len(F_l0), 512):
+                bi = perm[start : start + 512]
+                xb, yb = F_l0[bi], Y_l0[bi]
+                probs = _softmax(xb @ Wm.T + bm, axis=-1)
+                sw = l0_w[yb]
+                dlog = probs.copy()
+                dlog[np.arange(len(bi)), yb] -= 1.0
+                dlog *= (sw[:, None] / max(1.0, float(np.sum(sw))))
+                Wm -= ep_lr * (dlog.T @ xb + weight_decay * Wm)
+                bm -= ep_lr * np.sum(dlog, axis=0)
+        weights["l0.mask.w"] = Wm.astype(np.float32)
+        weights["l0.mask.b"] = bm.astype(np.float32)
+        l0_mask_acc = float(np.mean(np.argmax(F_l0 @ Wm.T + bm, axis=-1) == Y_l0))
+
+    # 2. Train L1 tile router (`l1.enc`, `l1.route`) when L1_tiles supervision is present
+    l1_route_acc = 0.0
+    if len(l1_tiles) > 0 and len(l1_route_y) == len(l1_tiles):
+        F_l1 = _extract_l1_tile_features(l1_tiles)
+        Y_l1 = l1_route_y.astype(np.int64)
+        We = weights["l1.enc.w"].copy()
+        be = weights["l1.enc.b"].copy()
+        Wr = weights["l1.route.w"].copy()
+        br = weights["l1.route.b"].copy()
+        l1_w = compute_class_weights(Y_l1, 3)
+        for ep in range(max(4, epochs)):
+            perm = rng.permutation(len(F_l1))
+            ep_lr = lr * 0.5 * (1.0 + math.cos(math.pi * ep / max(1, epochs)))
+            for start in range(0, len(F_l1), batch_size):
+                bi = perm[start : start + batch_size]
+                xb, yb = F_l1[bi], Y_l1[bi]
+                z1 = xb @ We.T + be
+                h1 = np.maximum(0.0, z1)
+                probs = _softmax(h1 @ Wr.T + br, axis=-1)
+                sw = l1_w[yb]
+                dlog = probs.copy()
+                dlog[np.arange(len(bi)), yb] -= 1.0
+                dlog *= (sw[:, None] / max(1.0, float(np.sum(sw))))
+                gWr = dlog.T @ h1 + weight_decay * Wr
+                gbr = np.sum(dlog, axis=0)
+                dz1 = (dlog @ Wr) * (z1 > 0.0)
+                We -= ep_lr * (dz1.T @ xb + weight_decay * We)
+                be -= ep_lr * np.sum(dz1, axis=0)
+                Wr -= ep_lr * gWr
+                br -= ep_lr * gbr
+        weights["l1.enc.w"] = We.astype(np.float32)
+        weights["l1.enc.b"] = be.astype(np.float32)
+        weights["l1.route.w"] = Wr.astype(np.float32)
+        weights["l1.route.b"] = br.astype(np.float32)
+        l1_h = np.maximum(0.0, F_l1 @ We.T + be)
+        l1_route_acc = float(np.mean(np.argmax(l1_h @ Wr.T + br, axis=-1) == Y_l1))
+
+    # 3. Train L2 leaf head (`l2.enc`, `l2.head`) + Cycle-2 FiLM (`film.gamma`, `film.beta`)
     F_tr = np.stack([_pool_l2_leaf(X_tr[i]) for i in range(len(X_tr))], axis=0).astype(np.float32)
     F_va = np.stack([_pool_l2_leaf(X_va[i]) for i in range(len(X_va))], axis=0).astype(np.float32) if len(X_va) else np.zeros((0, 96), dtype=np.float32)
 
-    W1 = weights["l2.enc.w"].copy()   # (128, 96)
-    b1 = weights["l2.enc.b"].copy()   # (128,)
-    W2 = weights["l2.head.w"].copy()  # (C, 128)
-    b2 = weights["l2.head.b"].copy()  # (C,)
+    # Precompute page context embeddings P_ctx for FiLM conditioning
+    if len(l0_pages) > 0:
+        P_all = np.stack([
+            np.maximum(0.0, _pool_l0_features(l0_pages[p]) @ weights["l0.proj.w"].T + weights["l0.proj.b"])
+            for p in range(len(l0_pages))
+        ], axis=0).astype(np.float32)
+    else:
+        P_all = np.zeros((0, P_CTX_DIM), dtype=np.float32)
+
+    def _ctx_for_leaves(pidx: np.ndarray) -> np.ndarray:
+        out = np.zeros((len(pidx), P_CTX_DIM + L1_CTX_DIM), dtype=np.float32)
+        if len(P_all) > 0:
+            valid = (pidx >= 0) & (pidx < len(P_all))
+            out[valid, :P_CTX_DIM] = P_all[pidx[valid]]
+        return out
+
+    C_tr = _ctx_for_leaves(leaf_page_idx_tr)
+    C_va = _ctx_for_leaves(leaf_page_idx_va)
+
+    W1 = weights["l2.enc.w"].copy()
+    b1 = weights["l2.enc.b"].copy()
+    W2 = weights["l2.head.w"].copy()
+    b2 = weights["l2.head.b"].copy()
+    Wg = weights["film.gamma.w"].copy()
+    bg = weights["film.gamma.b"].copy()
+    Wb = weights["film.beta.w"].copy()
+    bb = weights["film.beta.b"].copy()
 
     n = len(F_tr)
     init_loss = 0.0
@@ -146,34 +300,51 @@ def _train_numpy_l2_head(
         ep_loss = 0.0
         for start in range(0, n, batch_size):
             bidx = perm[start : start + batch_size]
-            xb = F_tr[bidx]
-            yb = y_tr[bidx]
+            xb, yb, cb = F_tr[bidx], y_tr[bidx], C_tr[bidx]
             bs = len(bidx)
+            sw = cls_w[yb]
+            sw_norm = sw / max(1.0, float(np.sum(sw)))
 
+            # Cycle-1 forward
             z1 = xb @ W1.T + b1
             h1 = np.maximum(0.0, z1)
-            logits = h1 @ W2.T + b2
-            probs = _softmax(logits, axis=-1)
+            probs1 = _softmax(h1 @ W2.T + b2, axis=-1)
+            p_y1 = np.clip(probs1[np.arange(bs), yb], 1e-7, 1.0)
+            ep_loss += float(np.sum(-np.log(p_y1) * sw))
 
-            sw = cls_w[yb]
-            p_y = np.clip(probs[np.arange(bs), yb], 1e-7, 1.0)
-            ep_loss += float(np.sum(-np.log(p_y) * sw))
+            dlog1 = probs1.copy()
+            dlog1[np.arange(bs), yb] -= 1.0
+            dlog1 *= sw_norm[:, None]
 
-            dlogits = probs.copy()
-            dlogits[np.arange(bs), yb] -= 1.0
-            dlogits *= (sw[:, None] / max(1.0, float(np.sum(sw))))
+            # Cycle-2 FiLM forward (joint modulation)
+            gamma = cb @ Wg.T + bg
+            beta = cb @ Wb.T + bb
+            h2 = h1 * gamma + beta
+            probs2 = _softmax(h2 @ W2.T + b2, axis=-1)
+            dlog2 = probs2.copy()
+            dlog2[np.arange(bs), yb] -= 1.0
+            dlog2 *= (0.5 * sw_norm[:, None])
 
-            gW2 = dlogits.T @ h1 + weight_decay * W2
-            gb2 = np.sum(dlogits, axis=0)
-            dh1 = dlogits @ W2
+            gW2 = dlog1.T @ h1 + dlog2.T @ h2 + weight_decay * W2
+            gb2 = np.sum(dlog1 + dlog2, axis=0)
+            dh2 = dlog2 @ W2
+            dh1 = (dlog1 @ W2) + (dh2 * gamma)
             dz1 = dh1 * (z1 > 0.0)
-            gW1 = dz1.T @ xb + weight_decay * W1
-            gb1 = np.sum(dz1, axis=0)
+
+            dgamma = dh2 * h1
+            gWg = dgamma.T @ cb + weight_decay * Wg
+            gbg = np.sum(dgamma, axis=0)
+            gWb = dh2.T @ cb + weight_decay * Wb
+            gbb = np.sum(dh2, axis=0)
 
             W2 -= ep_lr * gW2
             b2 -= ep_lr * gb2
-            W1 -= ep_lr * gW1
-            b1 -= ep_lr * gb1
+            W1 -= ep_lr * (dz1.T @ xb + weight_decay * W1)
+            b1 -= ep_lr * np.sum(dz1, axis=0)
+            Wg -= (0.25 * ep_lr) * gWg
+            bg -= (0.25 * ep_lr) * gbg
+            Wb -= (0.25 * ep_lr) * gWb
+            bb -= (0.25 * ep_lr) * gbb
 
         avg_loss = ep_loss / max(1, n)
         if ep == 0:
@@ -184,20 +355,262 @@ def _train_numpy_l2_head(
     weights["l2.enc.b"] = b1.astype(np.float32)
     weights["l2.head.w"] = W2.astype(np.float32)
     weights["l2.head.b"] = b2.astype(np.float32)
+    weights["film.gamma.w"] = Wg.astype(np.float32)
+    weights["film.gamma.b"] = bg.astype(np.float32)
+    weights["film.beta.w"] = Wb.astype(np.float32)
+    weights["film.beta.b"] = bb.astype(np.float32)
 
-    # Evaluate train + val accuracy
-    def _eval_split(F_s: np.ndarray, y_s: np.ndarray) -> float:
+    def _eval_split(F_s: np.ndarray, C_s: np.ndarray, y_s: np.ndarray) -> Tuple[float, float, float]:
         if len(y_s) == 0:
-            return 0.0
+            return 0.0, 0.0, 0.0
         h1 = np.maximum(0.0, F_s @ W1.T + b1)
-        pred = np.argmax(h1 @ W2.T + b2, axis=-1)
-        return float(np.mean(pred == y_s))
+        p1 = np.argmax(h1 @ W2.T + b2, axis=-1)
+        h2 = h1 * (C_s @ Wg.T + bg) + (C_s @ Wb.T + bb)
+        p2 = np.argmax(h2 @ W2.T + b2, axis=-1)
+        return float(np.mean(p1 == y_s)), float(np.mean(p2 == y_s)), _macro_accuracy(p2, y_s)
+
+    tr_c1, tr_c2, _ = _eval_split(F_tr, C_tr, y_tr)
+    va_c1, va_c2, va_macro = _eval_split(F_va, C_va, y_va)
+    return weights, {
+        "train_init_loss": round(init_loss, 4),
+        "train_final_loss": round(final_loss, 4),
+        "train_acc": round(tr_c1, 4),
+        "val_acc": round(va_c1, 4),
+        "cycle2_val_acc": round(va_c2, 4),
+        "val_macro_acc": round(va_macro, 4),
+        "l0_mask_acc": round(l0_mask_acc, 4),
+        "l1_route_acc": round(l1_route_acc, 4),
+        "l1_ctc_loss": 0.0,
+    }
+
+
+def _train_torch_multihead(
+    X_tr: np.ndarray,
+    y_tr: np.ndarray,
+    X_va: np.ndarray,
+    y_va: np.ndarray,
+    *,
+    l0_pages: np.ndarray,
+    l0_masks: np.ndarray,
+    l1_tiles: np.ndarray,
+    l1_route_y: np.ndarray,
+    l1_ctc_targets: np.ndarray,
+    l1_ctc_lengths: np.ndarray,
+    leaf_page_idx_tr: np.ndarray,
+    leaf_page_idx_va: np.ndarray,
+    weights: Dict[str, np.ndarray],
+    num_leaf_classes: int,
+    epochs: int = 12,
+    lr: float = 2e-3,
+    batch_size: int = 64,
+    weight_decay: float = 1e-4,
+    seed: int = 42,
+    use_amp: bool = True,
+    resume_pt: Optional[str] = None,
+    save_pt: Optional[str] = None,
+) -> Tuple[Dict[str, np.ndarray], Dict[str, float]]:
+    """Full PyTorch GPU/CPU joint multi-head trainer (L0 + L1 Router + L1 CTC + L2 + Cycle-2 FiLM)."""
+    import torch
+    import torch.nn as nn
+    import torch.nn.functional as F
+
+    torch.manual_seed(seed)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    amp_enabled = bool(use_amp and device.type == "cuda")
+
+    class OmrTreeV2Module(nn.Module):
+        def __init__(self, n_cls: int) -> None:
+            super().__init__()
+            self.l0_proj = nn.Linear(64, P_CTX_DIM)
+            self.l0_mask = nn.Linear(16, L0_MASK_CHANNELS)
+            self.l1_enc = nn.Linear(64, L1_CTX_DIM)
+            self.l1_route = nn.Linear(L1_CTX_DIM, 3)
+            self.l1_ocr_ctc = nn.Linear(L1_CTX_DIM, L1_TEXT_VOCAB_SIZE)
+            self.l2_enc = nn.Linear(96, L2_FEAT_DIM)
+            self.l2_head = nn.Linear(L2_FEAT_DIM, n_cls)
+            self.film_gamma = nn.Linear(P_CTX_DIM + L1_CTX_DIM, L2_FEAT_DIM)
+            self.film_beta = nn.Linear(P_CTX_DIM + L1_CTX_DIM, L2_FEAT_DIM)
+            nn.init.ones_(self.film_gamma.bias)
+            nn.init.zeros_(self.film_beta.bias)
+
+    model = OmrTreeV2Module(num_leaf_classes).to(device)
+    if resume_pt and os.path.isfile(resume_pt):
+        ckpt = torch.load(resume_pt, map_location=device)
+        if "model" in ckpt:
+            model.load_state_dict(ckpt["model"], strict=False)
+
+    # Pre-pool compact features onto device
+    F_tr = torch.from_numpy(np.stack([_pool_l2_leaf(X_tr[i]) for i in range(len(X_tr))], axis=0)).to(device)
+    yt = torch.from_numpy(y_tr.astype(np.int64)).to(device)
+    pidx_tr = torch.from_numpy(leaf_page_idx_tr.astype(np.int64)).to(device)
+
+    has_val = len(X_va) > 0
+    F_va = torch.from_numpy(np.stack([_pool_l2_leaf(X_va[i]) for i in range(len(X_va))], axis=0)).to(device) if has_val else None
+    yv = torch.from_numpy(y_va.astype(np.int64)).to(device) if has_val else None
+    pidx_va = torch.from_numpy(leaf_page_idx_va.astype(np.int64)).to(device) if has_val else None
+
+    has_l0 = len(l0_pages) > 0
+    F_l0_page = torch.from_numpy(np.stack([_pool_l0_features(l0_pages[i]) for i in range(len(l0_pages))], axis=0)).to(device) if has_l0 else None
+    has_l0_mask = has_l0 and len(l0_masks) == len(l0_pages)
+    F_l0_cells = torch.from_numpy(_extract_l0_cell_features(l0_pages).reshape(-1, 16)).to(device) if has_l0_mask else None
+    Y_l0_cells = torch.from_numpy(l0_masks.reshape(-1).astype(np.int64)).to(device) if has_l0_mask else None
+
+    has_l1 = len(l1_tiles) > 0 and len(l1_route_y) == len(l1_tiles)
+    F_l1 = torch.from_numpy(_extract_l1_tile_features(l1_tiles)).to(device) if has_l1 else None
+    Y_l1 = torch.from_numpy(l1_route_y.astype(np.int64)).to(device) if has_l1 else None
+
+    ctc_mask = (l1_ctc_lengths > 0) & (l1_ctc_lengths <= 8) if (has_l1 and len(l1_ctc_lengths) == len(l1_tiles)) else np.zeros((0,), dtype=bool)
+    has_ctc = bool(np.any(ctc_mask))
+    if has_ctc:
+        F_ctc = torch.from_numpy(_extract_l1_ctc_slice_features(l1_tiles[ctc_mask], num_steps=8)).to(device)  # (N_c, 8, 64)
+        T_ctc = torch.from_numpy(l1_ctc_targets[ctc_mask].astype(np.int64)).to(device)  # (N_c, 16)
+        L_ctc = torch.from_numpy(l1_ctc_lengths[ctc_mask].astype(np.int64)).to(device)  # (N_c,)
+    else:
+        F_ctc = T_ctc = L_ctc = None
+
+    cls_w = torch.from_numpy(compute_class_weights(y_tr, num_leaf_classes)).to(device)
+    l0_cls_w = torch.from_numpy(compute_class_weights(l0_masks.reshape(-1), L0_MASK_CHANNELS)).to(device) if has_l0_mask else None
+    l1_cls_w = torch.from_numpy(compute_class_weights(l1_route_y, 3)).to(device) if has_l1 else None
+    ctc_criterion = nn.CTCLoss(blank=0, zero_infinity=True)
+
+    opt = torch.optim.AdamW(model.parameters(), lr=min(lr, 3e-3), weight_decay=weight_decay)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, epochs))
+    scaler = torch.cuda.amp.GradScaler(enabled=amp_enabled)
+
+    init_loss = 0.0
+    final_loss = 0.0
+    last_ctc_loss = 0.0
+
+    for ep in range(epochs):
+        model.train()
+        perm = torch.randperm(len(F_tr), device=device)
+        ep_loss = 0.0
+        for start in range(0, len(F_tr), batch_size):
+            bi = perm[start : start + batch_size]
+            opt.zero_grad(set_to_none=True)
+            with torch.cuda.amp.autocast(enabled=amp_enabled):
+                # L0 page embeddings + macro mask supervision
+                loss_l0 = torch.tensor(0.0, device=device)
+                if has_l0 and F_l0_page is not None:
+                    p_ctx_all = F.gelu(model.l0_proj(F_l0_page))
+                else:
+                    p_ctx_all = None
+                if has_l0_mask and F_l0_cells is not None and Y_l0_cells is not None:
+                    c_idx = torch.randint(0, len(F_l0_cells), (min(512, len(F_l0_cells)),), device=device)
+                    loss_l0 = F.cross_entropy(model.l0_mask(F_l0_cells[c_idx]), Y_l0_cells[c_idx], weight=l0_cls_w)
+
+                # L1 router + L1 CTC text OCR
+                loss_l1_route = torch.tensor(0.0, device=device)
+                loss_l1_ctc = torch.tensor(0.0, device=device)
+                l1_mean_ctx = torch.zeros((L1_CTX_DIM,), device=device)
+                if has_l1 and F_l1 is not None and Y_l1 is not None:
+                    t_idx = torch.randint(0, len(F_l1), (min(batch_size, len(F_l1)),), device=device)
+                    l1_h = F.gelu(model.l1_enc(F_l1[t_idx]))
+                    loss_l1_route = F.cross_entropy(model.l1_route(l1_h), Y_l1[t_idx], weight=l1_cls_w)
+                    l1_mean_ctx = l1_h.mean(dim=0)
+                if has_ctc and F_ctc is not None and T_ctc is not None and L_ctc is not None:
+                    ci = torch.randint(0, len(F_ctc), (min(32, len(F_ctc)),), device=device)
+                    # (B, 8, 64) -> (B, 8, L1_CTX_DIM) -> (B, 8, 192) -> (8, B, 192) log_softmax
+                    ctc_h = F.gelu(model.l1_enc(F_ctc[ci]))
+                    ctc_logp = F.log_softmax(model.l1_ocr_ctc(ctc_h), dim=-1).transpose(0, 1)
+                    in_lens = torch.full((len(ci),), 8, dtype=torch.long, device=device)
+                    tgt_lens = L_ctc[ci]
+                    flat_targs = torch.cat([T_ctc[ci[k], : int(tgt_lens[k].item())] for k in range(len(ci))], dim=0)
+                    loss_l1_ctc = ctc_criterion(ctc_logp.float(), flat_targs, in_lens, tgt_lens)
+                    last_ctc_loss = float(loss_l1_ctc.detach().item())
+
+                # L2 Cycle-1 + Cycle-2 FiLM joint modulation
+                feat = F.gelu(model.l2_enc(F_tr[bi]))
+                logits_c1 = model.l2_head(feat)
+                loss_c1 = F.cross_entropy(logits_c1, yt[bi], weight=cls_w)
+
+                ctx_vec = torch.zeros((len(bi), P_CTX_DIM + L1_CTX_DIM), device=device, dtype=feat.dtype)
+                if p_ctx_all is not None:
+                    p_b = pidx_tr[bi]
+                    valid = (p_b >= 0) & (p_b < len(p_ctx_all))
+                    if torch.any(valid):
+                        ctx_vec[valid, :P_CTX_DIM] = p_ctx_all[p_b[valid]].to(ctx_vec.dtype)
+                ctx_vec[:, P_CTX_DIM:] = l1_mean_ctx.to(ctx_vec.dtype)
+                gamma = model.film_gamma(ctx_vec)
+                beta = model.film_beta(ctx_vec)
+                logits_c2 = model.l2_head(feat * gamma + beta)
+                loss_c2 = F.cross_entropy(logits_c2, yt[bi], weight=cls_w)
+
+                total_loss = loss_c1 + 0.5 * loss_c2 + 0.25 * loss_l0 + 0.25 * loss_l1_route + 0.25 * loss_l1_ctc
+
+            scaler.scale(total_loss).backward()
+            scaler.unscale_(opt)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
+            scaler.step(opt)
+            scaler.update()
+            ep_loss += float(loss_c1.detach().item()) * len(bi)
+        sched.step()
+        avg_l = ep_loss / max(1, len(F_tr))
+        if ep == 0:
+            init_loss = avg_l
+        final_loss = avg_l
+
+    if save_pt:
+        os.makedirs(os.path.dirname(os.path.abspath(save_pt)), exist_ok=True)
+        torch.save({"model": model.state_dict(), "epochs": epochs, "num_leaf_classes": num_leaf_classes}, save_pt)
+
+    # Copy all trained tensors back to canonical omr_tree_v2_model.py keys
+    def _np(t: "torch.Tensor") -> np.ndarray:
+        return t.detach().cpu().numpy().astype(np.float32)
+
+    weights["l0.proj.w"] = _np(model.l0_proj.weight)
+    weights["l0.proj.b"] = _np(model.l0_proj.bias)
+    weights["l0.mask.w"] = _np(model.l0_mask.weight)
+    weights["l0.mask.b"] = _np(model.l0_mask.bias)
+    weights["l1.enc.w"] = _np(model.l1_enc.weight)
+    weights["l1.enc.b"] = _np(model.l1_enc.bias)
+    weights["l1.route.w"] = _np(model.l1_route.weight)
+    weights["l1.route.b"] = _np(model.l1_route.bias)
+    weights["l1.ocr_ctc.w"] = _np(model.l1_ocr_ctc.weight)
+    weights["l1.ocr_ctc.b"] = _np(model.l1_ocr_ctc.bias)
+    weights["l2.enc.w"] = _np(model.l2_enc.weight)
+    weights["l2.enc.b"] = _np(model.l2_enc.bias)
+    weights["l2.head.w"] = _np(model.l2_head.weight)
+    weights["l2.head.b"] = _np(model.l2_head.bias)
+    weights["film.gamma.w"] = _np(model.film_gamma.weight)
+    weights["film.gamma.b"] = _np(model.film_gamma.bias)
+    weights["film.beta.w"] = _np(model.film_beta.weight)
+    weights["film.beta.b"] = _np(model.film_beta.bias)
+
+    model.eval()
+    with torch.no_grad():
+        tr_pred = model.l2_head(F.gelu(model.l2_enc(F_tr))).argmax(dim=-1)
+        tr_acc = float((tr_pred == yt).float().mean().item())
+        l0_mask_acc = float((model.l0_mask(F_l0_cells).argmax(dim=-1) == Y_l0_cells).float().mean().item()) if has_l0_mask else 0.0
+        l1_route_acc = float((model.l1_route(F.gelu(model.l1_enc(F_l1))).argmax(dim=-1) == Y_l1).float().mean().item()) if has_l1 else 0.0
+        if has_val and F_va is not None and yv is not None and pidx_va is not None:
+            va_feat = F.gelu(model.l2_enc(F_va))
+            va_p1 = model.l2_head(va_feat).argmax(dim=-1)
+            va_acc = float((va_p1 == yv).float().mean().item())
+            va_ctx = torch.zeros((len(F_va), P_CTX_DIM + L1_CTX_DIM), device=device)
+            if has_l0 and F_l0_page is not None:
+                p_all = F.gelu(model.l0_proj(F_l0_page))
+                v_mask = (pidx_va >= 0) & (pidx_va < len(p_all))
+                if torch.any(v_mask):
+                    va_ctx[v_mask, :P_CTX_DIM] = p_all[pidx_va[v_mask]]
+            if has_l1 and F_l1 is not None:
+                va_ctx[:, P_CTX_DIM:] = F.gelu(model.l1_enc(F_l1)).mean(dim=0)
+            va_p2 = model.l2_head(va_feat * model.film_gamma(va_ctx) + model.film_beta(va_ctx)).argmax(dim=-1)
+            va_c2_acc = float((va_p2 == yv).float().mean().item())
+            va_macro = _macro_accuracy(va_p2.cpu().numpy(), y_va)
+        else:
+            va_acc = va_c2_acc = va_macro = 0.0
 
     return weights, {
         "train_init_loss": round(init_loss, 4),
         "train_final_loss": round(final_loss, 4),
-        "train_acc": round(_eval_split(F_tr, y_tr), 4),
-        "val_acc": round(_eval_split(F_va, y_va), 4),
+        "train_acc": round(tr_acc, 4),
+        "val_acc": round(va_acc, 4),
+        "cycle2_val_acc": round(va_c2_acc, 4),
+        "val_macro_acc": round(va_macro, 4),
+        "l0_mask_acc": round(l0_mask_acc, 4),
+        "l1_route_acc": round(l1_route_acc, 4),
+        "l1_ctc_loss": round(last_ctc_loss, 4),
     }
 
 
@@ -212,8 +625,11 @@ def train_and_export_omr_v2(
     lr: float = 0.08,
     backend: str = "auto",
     seed: int = 42,
+    use_amp: bool = True,
+    resume_pt: Optional[str] = None,
+    save_pt: Optional[str] = None,
 ) -> Dict[str, object]:
-    """Train Tree-Routed OMR v2 on a multi-source hierarchical NPZ, audit, and export INT8 safetensors."""
+    """Train Tree-Routed OMR v2 on a generated-only hierarchical NPZ, audit, and export INT8 safetensors."""
     t0 = time.monotonic()
     data = np.load(dataset_npz)
     X = data["X"]
@@ -230,6 +646,16 @@ def train_and_export_omr_v2(
     X_tr, y_tr = X[tr_idx], y[tr_idx]
     X_va, y_va = X[va_idx], y[va_idx]
 
+    l0_pages = data["L0"] if "L0" in data.files else np.zeros((0, L0_INPUT_H, L0_INPUT_W), dtype=np.uint8)
+    l0_masks = data["L0_mask"] if "L0_mask" in data.files else np.zeros((0, L0_GRID_H, L0_GRID_W), dtype=np.uint8)
+    l1_tiles = data["L1_tiles"] if "L1_tiles" in data.files else np.zeros((0, L1_TILE_H, L1_TILE_W), dtype=np.uint8)
+    l1_route_y = data["L1_route_y"] if "L1_route_y" in data.files else np.zeros((0,), dtype=np.uint8)
+    l1_ctc_targets = data["L1_ctc_targets"] if "L1_ctc_targets" in data.files else np.zeros((0, 16), dtype=np.uint16)
+    l1_ctc_lengths = data["L1_ctc_lengths"] if "L1_ctc_lengths" in data.files else np.zeros((0,), dtype=np.uint8)
+    leaf_page_idx = data["leaf_page_idx"].astype(np.int32) if "leaf_page_idx" in data.files else np.full((len(X),), -1, dtype=np.int32)
+    leaf_pidx_tr = leaf_page_idx[tr_idx]
+    leaf_pidx_va = leaf_page_idx[va_idx]
+
     resolved_backend = backend
     if resolved_backend == "auto":
         try:
@@ -240,63 +666,46 @@ def train_and_export_omr_v2(
 
     weights = init_tree_v2_weights(num_leaf_classes=num_leaf_classes, seed=seed)
 
-    # Use PyTorch optimizer if requested and available, else fast NumPy engine
     if resolved_backend == "torch":
-        import torch
-        import torch.nn as nn
-        import torch.nn.functional as F
-
-        torch.manual_seed(seed)
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        F_tr = torch.from_numpy(np.stack([_pool_l2_leaf(X_tr[i]) for i in range(len(X_tr))], axis=0)).to(device)
-        yt = torch.from_numpy(y_tr).to(device)
-        F_va = torch.from_numpy(np.stack([_pool_l2_leaf(X_va[i]) for i in range(len(X_va))], axis=0)).to(device) if len(X_va) else None
-        yv = torch.from_numpy(y_va).to(device) if len(X_va) else None
-
-        fc1 = nn.Linear(96, L2_FEAT_DIM).to(device)
-        fc2 = nn.Linear(L2_FEAT_DIM, num_leaf_classes).to(device)
-        cls_w = torch.from_numpy(compute_class_weights(y_tr, num_leaf_classes)).to(device)
-        opt = torch.optim.AdamW(list(fc1.parameters()) + list(fc2.parameters()), lr=min(lr, 3e-3), weight_decay=1e-4)
-        init_loss = 0.0
-        final_loss = 0.0
-        for ep in range(epochs):
-            perm = torch.randperm(len(F_tr), device=device)
-            ep_loss = 0.0
-            for start in range(0, len(F_tr), batch_size):
-                bi = perm[start : start + batch_size]
-                opt.zero_grad()
-                logits = fc2(F.relu(fc1(F_tr[bi])))
-                loss = F.cross_entropy(logits, yt[bi], weight=cls_w)
-                loss.backward()
-                opt.step()
-                ep_loss += float(loss.item()) * len(bi)
-            avg_l = ep_loss / max(1, len(F_tr))
-            if ep == 0:
-                init_loss = avg_l
-            final_loss = avg_l
-
-        weights["l2.enc.w"] = fc1.weight.detach().cpu().numpy().astype(np.float32)
-        weights["l2.enc.b"] = fc1.bias.detach().cpu().numpy().astype(np.float32)
-        weights["l2.head.w"] = fc2.weight.detach().cpu().numpy().astype(np.float32)
-        weights["l2.head.b"] = fc2.bias.detach().cpu().numpy().astype(np.float32)
-        with torch.no_grad():
-            tr_acc = float((fc2(F.relu(fc1(F_tr))).argmax(dim=-1) == yt).float().mean().item())
-            va_acc = float((fc2(F.relu(fc1(F_va))).argmax(dim=-1) == yv).float().mean().item()) if F_va is not None else 0.0
-        metrics = {
-            "train_init_loss": round(init_loss, 4),
-            "train_final_loss": round(final_loss, 4),
-            "train_acc": round(tr_acc, 4),
-            "val_acc": round(va_acc, 4),
-        }
-    else:
-        weights, metrics = _train_numpy_l2_head(
+        weights, metrics = _train_torch_multihead(
             X_tr, y_tr, X_va, y_va,
-            weights=weights, epochs=epochs, lr=lr, batch_size=batch_size, seed=seed,
+            l0_pages=l0_pages,
+            l0_masks=l0_masks,
+            l1_tiles=l1_tiles,
+            l1_route_y=l1_route_y,
+            l1_ctc_targets=l1_ctc_targets,
+            l1_ctc_lengths=l1_ctc_lengths,
+            leaf_page_idx_tr=leaf_pidx_tr,
+            leaf_page_idx_va=leaf_pidx_va,
+            weights=weights,
+            num_leaf_classes=num_leaf_classes,
+            epochs=epochs,
+            lr=lr,
+            batch_size=batch_size,
+            seed=seed,
+            use_amp=use_amp,
+            resume_pt=resume_pt,
+            save_pt=save_pt,
+        )
+    else:
+        weights, metrics = _train_numpy_multihead(
+            X_tr, y_tr, X_va, y_va,
+            l0_pages=l0_pages,
+            l0_masks=l0_masks,
+            l1_tiles=l1_tiles,
+            l1_route_y=l1_route_y,
+            leaf_page_idx_tr=leaf_pidx_tr,
+            leaf_page_idx_va=leaf_pidx_va,
+            weights=weights,
+            epochs=epochs,
+            lr=lr,
+            batch_size=batch_size,
+            seed=seed,
         )
 
     # Run Cycle-1 + selective Cycle-2 FiLM validation pass & OOF anomaly audit
-    p_ctx_zero = np.zeros((128,), dtype=np.float32)
-    l1_ctx_zero = np.zeros((64,), dtype=np.float32)
+    p_ctx_zero = np.zeros((P_CTX_DIM,), dtype=np.float32)
+    l1_ctx_zero = np.zeros((L1_CTX_DIM,), dtype=np.float32)
     val_out = forward_l2_cycle1_and_cycle2_film(X_va, p_ctx_zero, l1_ctx_zero, weights)
     class_names = class_names_for_head(num_leaf_classes)
     oof_audit = audit_oof_anomalies(val_out["probs"], y_va, class_names=class_names)
@@ -307,7 +716,11 @@ def train_and_export_omr_v2(
         weights,
         out_safetensors,
         num_leaf_classes=num_leaf_classes,
-        metadata={"backend": resolved_backend, "epochs": str(epochs)},
+        metadata={
+            "backend": resolved_backend,
+            "epochs": str(epochs),
+            "training_corpus": "generated_only_zero_real_scores",
+        },
     )
     arena = compute_tree_v2_arena_layout(
         weights_bytes=int(align_info["total_bytes"]),
@@ -315,13 +728,17 @@ def train_and_export_omr_v2(
     )
 
     report: Dict[str, object] = {
-        "schema_version": "omr-tree-v2-train-report-v1",
+        "schema_version": "omr-tree-v2-train-report-v2",
+        "training_corpus_policy": "generated_only_zero_real_scores",
         "backend": resolved_backend,
         "dataset_npz": dataset_npz,
         "out_safetensors": out_safetensors,
         "num_leaf_classes": num_leaf_classes,
         "train_samples": int(len(X_tr)),
         "val_samples": int(len(X_va)),
+        "l0_pages": int(len(l0_pages)),
+        "l1_tiles": int(len(l1_tiles)),
+        "l1_ctc_text_tiles": int(np.sum(l1_ctc_lengths > 0)) if len(l1_ctc_lengths) else 0,
         "epochs": epochs,
         "elapsed_s": round(time.monotonic() - t0, 3),
         "metrics": metrics,
@@ -349,7 +766,7 @@ def train_and_export_omr_v2(
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    ap = argparse.ArgumentParser(description="Train & export Urtext Studio OMR v2 (Tree-Routed INT8)")
+    ap = argparse.ArgumentParser(description="Train & export Urtext Studio OMR v2 (Tree-Routed INT8, Generated-Only)")
     ap.add_argument("--dataset-npz", required=True, help="Path to tier2a_hierarchical_stress.npz")
     ap.add_argument("--out", required=True, help="Output path for 16-byte aligned INT8 .safetensors")
     ap.add_argument("--report-json", default=None, help="Optional JSON training & quantization audit report path")
@@ -359,6 +776,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--lr", type=float, default=0.08)
     ap.add_argument("--backend", default="auto", choices=["auto", "torch", "numpy"])
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--no-amp", action="store_true", help="Disable CUDA AMP mixed precision in torch backend")
+    ap.add_argument("--resume-pt", default=None, help="Optional PyTorch checkpoint to resume from")
+    ap.add_argument("--save-pt", default=None, help="Optional PyTorch checkpoint path to save")
     args = ap.parse_args(argv)
 
     rep = train_and_export_omr_v2(
@@ -371,6 +791,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         lr=args.lr,
         backend=args.backend,
         seed=args.seed,
+        use_amp=not args.no_amp,
+        resume_pt=args.resume_pt,
+        save_pt=args.save_pt,
     )
     print(json.dumps(rep, indent=2))
     return 0

@@ -146,5 +146,53 @@ class TestOmrV2Tooling(unittest.TestCase):
         self.assertNotIn("px", res["urtext"])
 
 
+    def test_generated_only_multihead_supervision_and_trainer(self) -> None:
+        from generate_hierarchical_omr_tree import encode_score_text_tokens, generate_stress_dataset
+        from omr64m_spec import SCORE_TEXT_VOCAB_192
+        from omr_tree_v2_model import verify_tree_v2_safetensors_alignment
+        from train_omr_v2_tree import train_and_export_omr_v2
+
+        # 1. Verify SCORE_TEXT_VOCAB_192 CTC token encoder (never emits blank=0 in targets)
+        t_al, n_al = encode_score_text_tokens("Allegro")
+        self.assertEqual(n_al, 1)
+        self.assertEqual(SCORE_TEXT_VOCAB_192[int(t_al[0])], "<allegro>")
+        t_cut, n_cut = encode_score_text_tokens("<cut>")
+        self.assertEqual(n_cut, 1)
+        self.assertEqual(SCORE_TEXT_VOCAB_192[int(t_cut[0])], "<cut>")
+        t_phr, n_phr = encode_score_text_tokens("dolce mf")
+        self.assertGreaterEqual(n_phr, 2)
+        self.assertTrue(all(1 <= int(t_phr[i]) < 192 for i in range(n_phr)))
+
+        # 2. Generate 1 page/bucket generated-only NPZ with L0_mask + L1_tiles + L1_ctc + leaf_page_idx
+        with tempfile.TemporaryDirectory() as td:
+            summary = generate_stress_dataset(td, num_pages_per_bucket=1, emit_npz=True, seed=77)
+            npz_path = summary["npz_path"]
+            z = np.load(npz_path)
+            for key in ("X", "y", "L0", "L0_mask", "leaf_page_idx", "L1_tiles", "L1_route_y", "L1_ctc_targets", "L1_ctc_lengths", "L1_page_idx"):
+                self.assertIn(key, z.files)
+            self.assertEqual(z["L0_mask"].shape[1:], (44, 32))
+            self.assertEqual(len(z["leaf_page_idx"]), len(z["X"]))
+            self.assertGreater(len(z["L1_tiles"]), 0)
+            self.assertGreater(int(np.sum(z["L1_ctc_lengths"] > 0)), 0)
+            # Validate CTC target IDs are non-blank and within SCORE_TEXT_VOCAB_192
+            for i in range(len(z["L1_ctc_lengths"])):
+                ln = int(z["L1_ctc_lengths"][i])
+                for j in range(ln):
+                    tid = int(z["L1_ctc_targets"][i, j])
+                    self.assertGreaterEqual(tid, 1)
+                    self.assertLess(tid, 192)
+
+            # 3. Train multi-head OMR v2 model and verify INT8 .safetensors alignment + arena budget
+            out_st = os.path.join(td, "omr_v2_multihead_i8.safetensors")
+            rep = train_and_export_omr_v2(npz_path, out_st, epochs=4, backend="numpy", seed=77)
+            self.assertEqual(rep["training_corpus_policy"], "generated_only_zero_real_scores")
+            self.assertGreater(rep["metrics"]["l0_mask_acc"], 0.5)
+            self.assertGreater(rep["metrics"]["l1_route_acc"], 0.4)
+            self.assertIn("cycle2_val_acc", rep["metrics"])
+            self.assertTrue(rep["wasm_arena_budget"]["within_6mb_transient_budget"])
+            align = verify_tree_v2_safetensors_alignment(out_st)
+            self.assertEqual(align["data_base"] % 16, 0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -33,6 +33,8 @@ import zipfile
 
 import numpy as np
 
+import math
+from omr64m_spec import SCORE_TEXT_VOCAB_192
 from tier2a_model import INPUT_H, INPUT_W, TIER2A_CLASSES
 
 SCHEMA_VERSION = "hierarchical-omr-tree-v1"
@@ -541,6 +543,179 @@ def extract_l2_leaf_crops(
     return np.stack(crops, axis=0), np.asarray(labels, dtype=np.int64)
 
 
+L0_GRID_H, L0_GRID_W = L0_H // 8, L0_W // 8  # 44, 32
+L1_CTC_MAX_LEN = 16
+_VOCAB_TO_ID = {tok: i for i, tok in enumerate(SCORE_TEXT_VOCAB_192)}
+_SPECIAL_TEXT_TOKENS = {
+    "allegro": "<allegro>", "andante": "<andante>", "adagio": "<adagio>",
+    "largo": "<largo>", "presto": "<presto>", "moderato": "<moderato>",
+    "lento": "<lento>", "vivace": "<vivace>", "rubato": "<rubato>",
+    "cresc.": "<cresc>", "cresc": "<cresc>", "decresc.": "<decresc>", "dim.": "<dim>",
+    "rit.": "<rit>", "accel.": "<accel>", "a tempo": "<a_tempo>",
+    "legato": "<legato>", "espr.": "<espr>", "dolce": "<dolce>",
+    "cantabile": "<cantabile>", "marcato": "<marcato>", "pizz.": "<pizz>",
+    "arco": "<arco>", "tutti": "<tutti>", "solo": "<solo>", "divisi": "<divisi>",
+    "ppp": "<ppp>", "pp": "<pp>", "p": "<p>", "mp": "<mp>", "mf": "<mf>",
+    "f": "<f>", "ff": "<ff>", "fff": "<fff>", "sf": "<sf>", "sfz": "<sfz>",
+    "sfp": "<sfp>", "fp": "<fp>", "rfz": "<rfz>", "fz": "<fz>", "sffz": "<sffz>",
+    "d.c.": "<D.C.>", "d.s.": "<D.S.>", "fine": "<Fine>", "coda": "<Coda>",
+    "segno": "<Segno>", "8va": "<8va>", "8vb": "<8vb>", "ped.": "<ped>",
+    "cut": "<cut>", "<cut>": "<cut>",
+}
+
+
+def encode_score_text_tokens(text: str, *, max_len: int = L1_CTC_MAX_LEN) -> Tuple[np.ndarray, int]:
+    """Encode a score text/lyric/tempo string into SCORE_TEXT_VOCAB_192 IDs (never blank=0)."""
+    out = np.zeros((max_len,), dtype=np.uint16)
+    s = " ".join((text or "").strip().split())
+    if not s:
+        return out, 0
+    low = s.lower()
+    if low in _SPECIAL_TEXT_TOKENS and _SPECIAL_TEXT_TOKENS[low] in _VOCAB_TO_ID:
+        out[0] = _VOCAB_TO_ID[_SPECIAL_TEXT_TOKENS[low]]
+        return out, 1
+    ids: List[int] = []
+    words = s.split(" ")
+    for wi, word in enumerate(words):
+        if wi > 0 and len(ids) < max_len:
+            ids.append(_VOCAB_TO_ID.get(" ", 2))
+        wlow = word.lower()
+        if wlow in _SPECIAL_TEXT_TOKENS and _SPECIAL_TEXT_TOKENS[wlow] in _VOCAB_TO_ID:
+            if len(ids) < max_len:
+                ids.append(_VOCAB_TO_ID[_SPECIAL_TEXT_TOKENS[wlow]])
+        elif word in _VOCAB_TO_ID and _VOCAB_TO_ID[word] != 0:
+            if len(ids) < max_len:
+                ids.append(_VOCAB_TO_ID[word])
+        else:
+            for ch in word:
+                if len(ids) >= max_len:
+                    break
+                tid = _VOCAB_TO_ID.get(ch, 1)  # 1 = <unk>
+                ids.append(tid if tid != 0 else 1)
+    n = min(len(ids), max_len)
+    if n > 0:
+        out[:n] = np.asarray(ids[:n], dtype=np.uint16)
+    return out, n
+
+
+def build_l0_grid_mask(
+    page_size: Tuple[float, float],
+    boxes: Sequence[SvgBox],
+) -> np.ndarray:
+    """Rasterize ground-truth 3-class L0 grid (44x32 uint8): 0=staff_music, 1=text_lyric, 2=blank_bg."""
+    vb_w, vb_h = page_size
+    mask = np.full((L0_GRID_H, L0_GRID_W), 2, dtype=np.uint8)
+    if vb_w <= 0.0 or vb_h <= 0.0:
+        return mask
+
+    def _paint(b: SvgBox, label: int) -> None:
+        gx0 = max(0, min(L0_GRID_W - 1, int(math.floor((b.x / vb_w) * L0_GRID_W))))
+        gx1 = max(gx0 + 1, min(L0_GRID_W, int(math.ceil(((b.x + b.w) / vb_w) * L0_GRID_W))))
+        gy0 = max(0, min(L0_GRID_H - 1, int(math.floor((b.y / vb_h) * L0_GRID_H))))
+        gy1 = max(gy0 + 1, min(L0_GRID_H, int(math.ceil(((b.y + b.h) / vb_h) * L0_GRID_H))))
+        mask[gy0:gy1, gx0:gx1] = label
+
+    for b in boxes:
+        if b.cls in ("staff", "measure", "note", "rest", "clef", "accid", "flag", "beam", "meterSig"):
+            _paint(b, 0)
+    for b in boxes:
+        if b.cls in ("syl", "verse", "tempo", "dynam") and b.text:
+            _paint(b, 1)
+    return mask
+
+
+def extract_l1_supervised_tiles(
+    gray_page: np.ndarray,
+    page_size: Tuple[float, float],
+    boxes: Sequence[SvgBox],
+    rng: random.Random,
+    *,
+    max_music_tiles: int = 6,
+    max_blank_tiles: int = 4,
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Extract supervised 64x64 L1 tiles: (tiles[T,64,64], route_y[T], ctc_targets[T,16], ctc_len[T])."""
+    import cv2
+
+    h_px, w_px = gray_page.shape
+    vb_w, vb_h = page_size
+    sx = w_px / max(vb_w, 1e-6)
+    sy = h_px / max(vb_h, 1e-6)
+    half = L1_TILE_SIZE // 2
+
+    def _crop_tile(cx_px: float, cy_px: float) -> np.ndarray:
+        x0 = int(round(cx_px)) - half
+        y0 = int(round(cy_px)) - half
+        tile = np.full((L1_TILE_SIZE, L1_TILE_SIZE), 255, dtype=np.uint8)
+        sx0, sy0 = max(0, x0), max(0, y0)
+        sx1, sy1 = min(w_px, x0 + L1_TILE_SIZE), min(h_px, y0 + L1_TILE_SIZE)
+        if sx1 > sx0 and sy1 > sy0:
+            tile[sy0 - y0 : sy1 - y0, sx0 - x0 : sx1 - x0] = gray_page[sy0:sy1, sx0:sx1]
+        return tile
+
+    tiles: List[np.ndarray] = []
+    routes: List[int] = []
+    ctc_targs: List[np.ndarray] = []
+    ctc_lens: List[int] = []
+
+    # 1. Text / lyric / tempo / dynamic tiles (route = 1) with exact CTC target IDs
+    for b in boxes:
+        if b.cls in ("syl", "verse", "tempo", "dynam") and b.text:
+            tok_ids, tok_len = encode_score_text_tokens(b.text)
+            if tok_len <= 0:
+                continue
+            bx0 = max(0, int(round(b.x * sx)) - 4)
+            by0 = max(0, int(round(b.y * sy)) - 4)
+            bx1 = min(w_px, int(round((b.x + b.w) * sx)) + 4)
+            by1 = min(h_px, int(round((b.y + b.h) * sy)) + 4)
+            if bx1 > bx0 and by1 > by0:
+                patch = gray_page[by0:by1, bx0:bx1]
+                tile = cv2.resize(patch, (L1_TILE_SIZE, L1_TILE_SIZE), interpolation=cv2.INTER_AREA)
+            else:
+                tile = _crop_tile(b.cx * sx, b.cy * sy)
+            tiles.append(tile)
+            routes.append(1)
+            ctc_targs.append(tok_ids)
+            ctc_lens.append(tok_len)
+
+    # 2. Music staff tiles (route = 0)
+    music_boxes = [b for b in boxes if b.cls in ("note", "clef", "rest", "accid", "meterSig")]
+    rng.shuffle(music_boxes)
+    for b in music_boxes[:max_music_tiles]:
+        tiles.append(_crop_tile(b.cx * sx, b.cy * sy))
+        routes.append(0)
+        ctc_targs.append(np.zeros((L1_CTC_MAX_LEN,), dtype=np.uint16))
+        ctc_lens.append(0)
+
+    # 3. Blank margin / empty tiles (route = 2)
+    blank_added = 0
+    for _ in range(max_blank_tiles * 6):
+        if blank_added >= max_blank_tiles:
+            break
+        rx = rng.randint(half, max(half, w_px - half - 1))
+        ry = rng.randint(half, max(half, h_px - half - 1))
+        tile = _crop_tile(float(rx), float(ry))
+        if float(np.mean(tile < 200)) < 0.005:
+            tiles.append(tile)
+            routes.append(2)
+            ctc_targs.append(np.zeros((L1_CTC_MAX_LEN,), dtype=np.uint16))
+            ctc_lens.append(0)
+            blank_added += 1
+
+    if not tiles:
+        return (
+            np.zeros((0, L1_TILE_SIZE, L1_TILE_SIZE), dtype=np.uint8),
+            np.zeros((0,), dtype=np.uint8),
+            np.zeros((0, L1_CTC_MAX_LEN), dtype=np.uint16),
+            np.zeros((0,), dtype=np.uint8),
+        )
+    return (
+        np.stack(tiles, axis=0),
+        np.asarray(routes, dtype=np.uint8),
+        np.stack(ctc_targs, axis=0),
+        np.asarray(ctc_lens, dtype=np.uint8),
+    )
+
+
 def build_tree_manifest_for_page(
     *,
     page_id: str,
@@ -771,6 +946,13 @@ def generate_stress_dataset(
     all_y: List[np.ndarray] = []
     all_origin: List[np.ndarray] = []  # 0=stress_verovio, 1=organic_verovio, 2=urtext_05_glyphs
     l0_pages: List[np.ndarray] = []
+    l0_masks: List[np.ndarray] = []
+    all_leaf_page_idx: List[np.ndarray] = []
+    all_l1_tiles: List[np.ndarray] = []
+    all_l1_route_y: List[np.ndarray] = []
+    all_l1_ctc_targets: List[np.ndarray] = []
+    all_l1_ctc_lengths: List[np.ndarray] = []
+    all_l1_page_idx: List[np.ndarray] = []
     deg_counts: Dict[str, int] = {}
     c_clef_lines_seen: set = set()
     idx = 0
@@ -800,12 +982,22 @@ def generate_stress_dataset(
             svg_clean = tk.renderToSVG(page_num)
             gray_clean = rasterize_verovio_svg(svg_clean)
             gray_deg, deg_tag = composite_paper_and_degrade(gray_clean, rng, paper_bank=paper_bank or None)
+            page_idx_now = len(l0_pages)
             l0_pages.append(cv2.resize(gray_deg, (L0_W, L0_H), interpolation=cv2.INTER_AREA))
+            l0_masks.append(build_l0_grid_mask(page_size, boxes))
+            l1_t, l1_r, l1_ct, l1_cl = extract_l1_supervised_tiles(gray_deg, page_size, boxes, rng)
+            if len(l1_t) > 0:
+                all_l1_tiles.append(l1_t)
+                all_l1_route_y.append(l1_r)
+                all_l1_ctc_targets.append(l1_ct)
+                all_l1_ctc_lengths.append(l1_cl)
+                all_l1_page_idx.append(np.full((len(l1_t),), page_idx_now, dtype=np.int32))
             cx, cy = extract_l2_leaf_crops(gray_deg, page_size, boxes, staff_lines_svg, rng)
             if len(cx) > 0:
                 all_x.append(cx)
                 all_y.append(cy)
                 all_origin.append(np.full((len(cx),), origin_code, dtype=np.uint8))
+                all_leaf_page_idx.append(np.full((len(cx),), page_idx_now, dtype=np.int32))
 
         deg_counts[deg_tag] = deg_counts.get(deg_tag, 0) + 1
         if "c_clef_line" in meta:
@@ -913,6 +1105,7 @@ def generate_stress_dataset(
             all_x.append(ux.astype(np.uint8))
             all_y.append(uy)
             all_origin.append(np.full((len(ux),), 2, dtype=np.uint8))
+            all_leaf_page_idx.append(np.full((len(ux),), -1, dtype=np.int32))
             urtext_crops_mixed = int(len(ux))
 
     out_summary: Dict[str, object] = {
@@ -938,15 +1131,29 @@ def generate_stress_dataset(
         y_all = np.concatenate(all_y, axis=0) if all_y else np.zeros((0,), dtype=np.int64)
         orig_all = np.concatenate(all_origin, axis=0) if all_origin else np.zeros((0,), dtype=np.uint8)
         L0_all = np.stack(l0_pages, axis=0) if l0_pages else np.zeros((0, L0_H, L0_W), dtype=np.uint8)
+        L0_mask_all = np.stack(l0_masks, axis=0) if l0_masks else np.zeros((0, L0_GRID_H, L0_GRID_W), dtype=np.uint8)
+        leaf_pidx_all = np.concatenate(all_leaf_page_idx, axis=0) if all_leaf_page_idx else np.zeros((0,), dtype=np.int32)
+        L1_tiles_all = np.concatenate(all_l1_tiles, axis=0) if all_l1_tiles else np.zeros((0, L1_TILE_SIZE, L1_TILE_SIZE), dtype=np.uint8)
+        L1_route_all = np.concatenate(all_l1_route_y, axis=0) if all_l1_route_y else np.zeros((0,), dtype=np.uint8)
+        L1_ctc_t_all = np.concatenate(all_l1_ctc_targets, axis=0) if all_l1_ctc_targets else np.zeros((0, L1_CTC_MAX_LEN), dtype=np.uint16)
+        L1_ctc_l_all = np.concatenate(all_l1_ctc_lengths, axis=0) if all_l1_ctc_lengths else np.zeros((0,), dtype=np.uint8)
+        L1_pidx_all = np.concatenate(all_l1_page_idx, axis=0) if all_l1_page_idx else np.zeros((0,), dtype=np.int32)
         train_idx, val_idx = _stratified_train_val_split(y_all, val_fraction=val_fraction, seed=seed)
         np.savez_compressed(
             npz_path,
             X=X_all,
             y=y_all,
             origin=orig_all,
+            leaf_page_idx=leaf_pidx_all,
             train_idx=train_idx,
             val_idx=val_idx,
             L0=L0_all,
+            L0_mask=L0_mask_all,
+            L1_tiles=L1_tiles_all,
+            L1_route_y=L1_route_all,
+            L1_ctc_targets=L1_ctc_t_all,
+            L1_ctc_lengths=L1_ctc_l_all,
+            L1_page_idx=L1_pidx_all,
         )
         per_class = {
             TIER2A_CLASSES[int(c)]: int(cnt)
@@ -956,6 +1163,8 @@ def generate_stress_dataset(
         out_summary["npz_path"] = npz_path
         out_summary["npz_l2_crops"] = int(len(X_all))
         out_summary["npz_l0_pages"] = int(len(L0_all))
+        out_summary["npz_l1_tiles"] = int(len(L1_tiles_all))
+        out_summary["npz_l1_ctc_text_tiles"] = int(np.sum(L1_ctc_l_all > 0))
         out_summary["train_count"] = int(len(train_idx))
         out_summary["val_count"] = int(len(val_idx))
         out_summary["ch0_mean"] = round(float(X_all[..., 0].mean()), 3) if len(X_all) else 0.0
