@@ -1488,3 +1488,99 @@ pub fn l1_tile_extract_u8(
     }
     num_tiles as i32
 }
+
+
+/// In-place 64-element orthogonal Fast Walsh-Hadamard Transform (MPBD v5.0).
+/// Uses zero multiplications in the 6 butterfly stages, then scales by 1/8 = 1/sqrt(64).
+/// Exact self-inverse: applying twice restores the input (within FP32 rounding).
+pub fn fwht64_f32_inplace(buf: &mut [f32]) -> i32 {
+    let n = buf.len();
+    if n == 0 || (n & 63) != 0 {
+        return -1;
+    }
+    let mut base = 0usize;
+    while base < n {
+        let mut step = 1usize;
+        while step < 64 {
+            let stride = step << 1;
+            let mut i = 0usize;
+            while i < 64 {
+                let mut j = 0usize;
+                while j < step {
+                    let ia = base + i + j;
+                    let ib = ia + step;
+                    let a = buf[ia];
+                    let b = buf[ib];
+                    buf[ia] = a + b;
+                    buf[ib] = a - b;
+                    j += 1;
+                }
+                i += stride;
+            }
+            step <<= 1;
+        }
+        let mut k = 0usize;
+        while k < 64 {
+            buf[base + k] *= 0.125f32;
+            k += 1;
+        }
+        base += 64;
+    }
+    (n >> 6) as i32
+}
+
+/// Scalar reference for MPBD bitwise AND + popcnt dot product over packed u64 bit-planes.
+pub fn mpbd_dot_u64_popcnt_scalar(w_planes: &[u64], a_planes: &[u64]) -> u32 {
+    let n = if w_planes.len() < a_planes.len() {
+        w_planes.len()
+    } else {
+        a_planes.len()
+    };
+    let mut acc: u32 = 0;
+    let mut i = 0usize;
+    while i < n {
+        acc = acc.wrapping_add((w_planes[i] & a_planes[i]).count_ones());
+        i += 1;
+    }
+    acc
+}
+
+/// WASM SIMD128 accelerated MPBD bitwise AND + popcnt (v128.and + i8x16.popcnt).
+/// Evaluates 128 synaptic bit connections per SIMD iteration with zero multiplications.
+pub fn mpbd_dot_u64_popcnt(w_planes: &[u64], a_planes: &[u64]) -> u32 {
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    {
+        use core::arch::wasm32::*;
+        let n = if w_planes.len() < a_planes.len() {
+            w_planes.len()
+        } else {
+            a_planes.len()
+        };
+        let mut acc: u32 = 0;
+        let mut i = 0usize;
+        while i + 2 <= n {
+            // SAFETY: i + 2 <= n <= len of both slices (16 bytes readable).
+            let vw = unsafe { v128_load(w_planes.as_ptr().add(i) as *const v128) };
+            let va = unsafe { v128_load(a_planes.as_ptr().add(i) as *const v128) };
+            let vand = v128_and(vw, va);
+            let p8 = i8x16_popcnt(vand);
+            let p16 = u16x8_extadd_pairwise_u8x16(p8);
+            let p32 = u32x4_extadd_pairwise_u16x8(p16);
+            let s = (u32x4_extract_lane::<0>(p32)
+                + u32x4_extract_lane::<1>(p32))
+                + (u32x4_extract_lane::<2>(p32)
+                + u32x4_extract_lane::<3>(p32));
+            acc = acc.wrapping_add(s);
+            i += 2;
+        }
+        while i < n {
+            acc = acc.wrapping_add((w_planes[i] & a_planes[i]).count_ones());
+            i += 1;
+        }
+        acc
+    }
+    #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+    {
+        mpbd_dot_u64_popcnt_scalar(w_planes, a_planes)
+    }
+}

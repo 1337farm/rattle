@@ -412,6 +412,7 @@ def verify_tree_v2_safetensors_alignment(
     hdr = json.loads(data[8:data_base].decode("utf-8"))
     i8_cnt = 0
     f32_cnt = 0
+    u64_cnt = 0
     for k, v in hdr.items():
         if k == "__metadata__":
             continue
@@ -426,6 +427,8 @@ def verify_tree_v2_safetensors_alignment(
             i8_cnt += 1
         elif v["dtype"] == "F32":
             f32_cnt += 1
+        elif v["dtype"] == "U64":
+            u64_cnt += 1
     meta = hdr.get("__metadata__", {})
     if require_current_version:
         prov = get_active_conformance_provenance()
@@ -446,6 +449,7 @@ def verify_tree_v2_safetensors_alignment(
         "data_base": data_base,
         "i8_tensors": i8_cnt,
         "f32_tensors": f32_cnt,
+        "u64_tensors": u64_cnt,
         "metadata": meta,
     }
 
@@ -456,3 +460,93 @@ def class_names_for_head(num_leaf_classes: int) -> Tuple[str, ...]:
     if num_leaf_classes == 48:
         return TIER2A_CLASSES_48
     raise ValueError(f"Unsupported num_leaf_classes: {num_leaf_classes}")
+
+
+def export_tree_v2_safetensors_mpbd(
+    weights: Dict[str, np.ndarray],
+    out_path: str,
+    *,
+    num_leaf_classes: int = 32,
+    profile: str = "nano",
+    l0_l1_planes: int = 2,
+    l2_planes: int = 3,
+    cals_iters: int = 6,
+    metadata: Optional[Dict[str, str]] = None,
+) -> Dict[str, object]:
+    """Export Tree-Routed OMR v2 weights using MPBD v5.0 (P=2 L0/L1, P=3 L2, 64-elem FWHT).
+
+    All 2D weight matrices in L0/L1/L2 are decomposed into pure {0, 1} bit-planes packed as
+    contiguous U64 words with per-64-element-block F32 scales and offsets; 1D biases and FiLM
+    vectors stay F32. Every tensor offset is 16-byte SIMD128 aligned.
+    """
+    from omr_mpbd import get_model_profile, mpbd_encode_matrix
+
+    prof = get_model_profile(profile)
+    prov = get_active_conformance_provenance()
+    tensor_meta: Dict[str, Dict[str, object]] = {}
+    data_chunks: List[bytes] = []
+    offset = 0
+    sqnrs: List[float] = []
+
+    def _append_tensor(name: str, dtype: str, shape: List[int], raw: bytes) -> None:
+        nonlocal offset
+        pad = ((SIMD_ALIGN - (offset % SIMD_ALIGN)) % SIMD_ALIGN)
+        if pad:
+            data_chunks.append(b"\x00" * pad)
+            offset += pad
+        start = offset
+        data_chunks.append(raw)
+        offset += len(raw)
+        tensor_meta[name] = {
+            "dtype": dtype,
+            "shape": shape,
+            "data_offsets": [start, offset],
+        }
+
+    for key in sorted(weights.keys()):
+        arr = np.asarray(weights[key], dtype=np.float32)
+        if arr.ndim == 2 and not key.startswith("film_"):
+            planes = int(l2_planes) if key.startswith("l2_") else int(l0_l1_planes)
+            enc = mpbd_encode_matrix(arr, num_planes=planes, iters=cals_iters, use_fwht=True)
+            sqnrs.append(enc.sqnr_db)
+            _append_tensor(f"{key}.planes_u64", "U64", list(enc.planes_u64.shape), np.ascontiguousarray(enc.planes_u64, dtype="<u8").tobytes())
+            _append_tensor(f"{key}.scales", "F32", list(enc.scales.shape), np.ascontiguousarray(enc.scales, dtype="<f4").tobytes())
+            _append_tensor(f"{key}.offsets", "F32", list(enc.offsets.shape), np.ascontiguousarray(enc.offsets, dtype="<f4").tobytes())
+        else:
+            raw = np.ascontiguousarray(arr, dtype="<f4").tobytes()
+            _append_tensor(key, "F32", list(arr.shape), raw)
+
+    avg_sqnr = float(sum(sqnrs) / max(1, len(sqnrs)))
+    meta_dict: Dict[str, str] = {
+        "format": "urtext_omr_tree_v2_mpbd_v5",
+        "quant_format": f"mpbd_v5_p{l0_l1_planes}_p{l2_planes}",
+        "model_profile": prof.name,
+        "model_version": prov["model_version"],
+        "conformance_schema_version": prov["conformance_schema_version"],
+        "conformance_sha256": prov["conformance_sha256"],
+        "num_leaf_classes": str(int(num_leaf_classes)),
+        "mpbd_block_size": "64",
+        "mpbd_fwht": "true",
+        "mpbd_avg_sqnr_db": f"{avg_sqnr:.2f}",
+        "simd_align": str(SIMD_ALIGN),
+        "canary_sentinel": f"0x{ARENA_CANARY_SENTINEL:08X}",
+    }
+    if metadata:
+        meta_dict.update({str(k): str(v) for k, v in metadata.items()})
+
+    header_obj: Dict[str, object] = {"__metadata__": meta_dict}
+    header_obj.update(tensor_meta)
+    header_bytes = json.dumps(header_obj, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    pad_hdr = (SIMD_ALIGN - ((8 + len(header_bytes)) % SIMD_ALIGN)) % SIMD_ALIGN
+    if pad_hdr:
+        header_bytes += b" " * pad_hdr
+
+    with open(out_path, "wb") as f:
+        f.write(struct.pack("<Q", len(header_bytes)))
+        f.write(header_bytes)
+        for ch in data_chunks:
+            f.write(ch)
+
+    info = verify_tree_v2_safetensors_alignment(out_path, max_bytes=max(5_500_000, prof.disk_budget_bytes))
+    info["mpbd_avg_sqnr_db"] = round(avg_sqnr, 3)
+    return info

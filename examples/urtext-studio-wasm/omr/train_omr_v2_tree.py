@@ -54,6 +54,7 @@ from omr_tree_v2_model import (
     class_names_for_head,
     compute_tree_v2_arena_layout,
     export_tree_v2_safetensors_i8,
+    export_tree_v2_safetensors_mpbd,
     forward_l2_cycle1_and_cycle2_film,
     init_tree_v2_weights,
     _pool_l0_features,
@@ -430,7 +431,9 @@ def _train_torch_multihead(
     seed: int = 42,
     use_amp: bool = True,
     resume_pt: Optional[str] = None,
+    init_backbone_from: Optional[str] = None,
     save_pt: Optional[str] = None,
+    quant: str = "int8",
 ) -> Tuple[Dict[str, np.ndarray], Dict[str, float]]:
     """Full PyTorch GPU/MPS/CPU joint multi-head trainer (L0 + L1 Router + L1 CTC-16 + L2 + Cycle-2 FiLM)."""
     # Must be set BEFORE importing torch for Apple Silicon MPS CTCLoss fallback
@@ -486,6 +489,18 @@ def _train_torch_multihead(
             )
         if "model" in ckpt:
             model.load_state_dict(ckpt["model"], strict=False)
+    elif init_backbone_from and os.path.isfile(init_backbone_from):
+        # Schema-bump transfer: load ONLY matching backbone encoder shapes (skip classification/CTC heads)
+        ckpt = torch.load(init_backbone_from, map_location=device)
+        src_sd = ckpt.get("model", ckpt) if isinstance(ckpt, dict) else {}
+        cur_sd = model.state_dict()
+        backbone_prefixes = ("l0_enc.", "l1_enc.", "l2_enc.", "film_gamma.", "film_beta.")
+        loaded_sd = {
+            k: v for k, v in src_sd.items()
+            if k.startswith(backbone_prefixes) and k in cur_sd and tuple(v.shape) == tuple(cur_sd[k].shape)
+        }
+        cur_sd.update(loaded_sd)
+        model.load_state_dict(cur_sd, strict=True)
 
     # Pre-pool compact features onto device
     F_tr = torch.from_numpy(np.stack([_pool_l2_leaf(X_tr[i]) for i in range(len(X_tr))], axis=0)).to(device)
@@ -717,7 +732,10 @@ def train_and_export_omr_v2(
     seed: int = 42,
     use_amp: bool = True,
     resume_pt: Optional[str] = None,
+    init_backbone_from: Optional[str] = None,
     save_pt: Optional[str] = None,
+    profile: str = "nano",
+    quant: str = "int8",
 ) -> Dict[str, object]:
     """Train Tree-Routed OMR v2 on a generated-only hierarchical NPZ, audit, and export INT8 safetensors."""
     t0 = time.monotonic()
@@ -799,7 +817,9 @@ def train_and_export_omr_v2(
             seed=seed,
             use_amp=use_amp,
             resume_pt=resume_pt,
+            init_backbone_from=init_backbone_from,
             save_pt=save_pt,
+            quant=quant,
         )
     else:
         weights, metrics = _train_numpy_multihead(
@@ -826,16 +846,32 @@ def train_and_export_omr_v2(
     ptq_snr = compute_ptq_quantization_snr(weights)
 
     os.makedirs(os.path.dirname(os.path.abspath(out_safetensors)), exist_ok=True)
-    align_info = export_tree_v2_safetensors_i8(
-        weights,
-        out_safetensors,
-        num_leaf_classes=num_leaf_classes,
-        metadata={
-            "backend": resolved_backend,
-            "epochs": str(epochs),
-            "training_corpus": "generated_only_zero_real_scores",
-        },
-    )
+    if str(quant).lower() == "mpbd":
+        align_info = export_tree_v2_safetensors_mpbd(
+            weights,
+            out_safetensors,
+            num_leaf_classes=num_leaf_classes,
+            profile=profile,
+            metadata={
+                "backend": resolved_backend,
+        "model_profile": str(profile),
+        "quant_format": "mpbd_v5_p2_p3" if str(quant).lower() == "mpbd" else "int8_simd128",
+                "epochs": str(epochs),
+                "training_corpus": "generated_only_zero_real_scores",
+            },
+        )
+    else:
+        align_info = export_tree_v2_safetensors_i8(
+            weights,
+            out_safetensors,
+            num_leaf_classes=num_leaf_classes,
+            metadata={
+                "backend": resolved_backend,
+                "epochs": str(epochs),
+                "model_profile": str(profile),
+                "training_corpus": "generated_only_zero_real_scores",
+            },
+        )
     arena = compute_tree_v2_arena_layout(
         weights_bytes=int(align_info["total_bytes"]),
         num_leaf_classes=num_leaf_classes,
@@ -848,6 +884,8 @@ def train_and_export_omr_v2(
         "conformance_sha256": get_active_conformance_provenance()["conformance_sha256"],
         "training_corpus_policy": "generated_only_zero_real_scores",
         "backend": resolved_backend,
+        "model_profile": str(profile),
+        "quant_format": "mpbd_v5_p2_p3" if str(quant).lower() == "mpbd" else "int8_simd128",
         "dataset_npz": dataset_npz,
         "out_safetensors": out_safetensors,
         "num_leaf_classes": num_leaf_classes,
@@ -894,7 +932,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--backend", default="auto", choices=["auto", "torch", "numpy"])
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--no-amp", action="store_true", help="Disable CUDA AMP mixed precision in torch backend")
-    ap.add_argument("--resume-pt", default=None, help="Optional PyTorch checkpoint to resume from")
+    ap.add_argument("--resume-pt", default=None, help="Optional PyTorch checkpoint to resume from (strict schema+sha256 match)")
+    ap.add_argument("--init-backbone-from", default=None, help="Optional PyTorch checkpoint for backbone-only transfer across schema bumps")
+    ap.add_argument("--profile", default="nano", choices=["nano", "100mb", "250mb", "500mb", "1gb"], help="Model capacity profile")
+    ap.add_argument("--quant", default="int8", choices=["int8", "mpbd"], help="Weight quantization format (int8 or MPBD v5.0 multi-plane binary)")
     ap.add_argument("--save-pt", default=None, help="Optional PyTorch checkpoint path to save")
     args = ap.parse_args(argv)
 
@@ -910,6 +951,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         seed=args.seed,
         use_amp=not args.no_amp,
         resume_pt=args.resume_pt,
+        init_backbone_from=args.init_backbone_from,
+        profile=args.profile,
+        quant=args.quant,
         save_pt=args.save_pt,
     )
     print(json.dumps(rep, indent=2))

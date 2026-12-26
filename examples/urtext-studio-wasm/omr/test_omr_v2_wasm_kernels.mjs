@@ -264,3 +264,45 @@ test("RSAB v1 Zero-rAF session.runOmrV2PageTreeOnRsab end-to-end (L0 prune + L1 
   assert.equal(blankRes.l1TileCount, 0);
   assert.ok(validateOmrCanaries(session.rsabViews));
 });
+
+
+test("live omr_engine.wasm (+simd128): MPBD v5.0 omr_fwht64_f32 & omr_mpbd_dot_u64_popcnt", async () => {
+  const bytes = fs.readFileSync("/tmp/omr_engine.wasm");
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  const exp = instance.exports;
+  assert.equal(typeof exp.omr_fwht64_f32, "function");
+  assert.equal(typeof exp.omr_mpbd_dot_u64_popcnt, "function");
+
+  const mem = exp.memory;
+  const base = 65536;
+  const f32 = new Float32Array(mem.buffer, base, 64);
+  const orig = new Float32Array(64);
+  for (let i = 0; i < 64; i++) {
+    orig[i] = (i - 31) * 0.25 * (i === 5 ? 20.0 : 1.0);
+    f32[i] = orig[i];
+  }
+  assert.equal(exp.omr_fwht64_f32(base, 64), 1);
+  // Outlier dispersed
+  const maxAfter = Math.max(...Array.from(f32).map(Math.abs));
+  assert.ok(maxAfter < Math.abs(orig[5]) * 0.5, `outlier not dispersed: ${maxAfter}`);
+  // Self-inverse
+  assert.equal(exp.omr_fwht64_f32(base, 64), 1);
+  for (let i = 0; i < 64; i++) {
+    assert.ok(Math.abs(f32[i] - orig[i]) < 1e-4, `fwht64 roundtrip mismatch at ${i}`);
+  }
+  assert.equal(exp.omr_fwht64_f32(base, 32), -1);
+
+  // SIMD128 v128.and + i8x16.popcnt across 3 u64 words (2 SIMD + 1 scalar tail)
+  const wOff = base + 512;
+  const aOff = base + 576;
+  const wu = new BigUint64Array(mem.buffer, wOff, 3);
+  const au = new BigUint64Array(mem.buffer, aOff, 3);
+  wu[0] = 0xFFFFFFFFFFFFFFFFn;
+  wu[1] = 0xAAAAAAAAAAAAAAAAn;
+  wu[2] = 0x0F0F0F0F0F0F0F0Fn;
+  au[0] = 0x5555555555555555n;
+  au[1] = 0xAAAAAAAAAAAAAAAAn;
+  au[2] = 0xFFFF0000FFFF0000n;
+  const pop = exp.omr_mpbd_dot_u64_popcnt(wOff, aOff, 3) >>> 0;
+  assert.equal(pop, 32 + 32 + 16);
+});

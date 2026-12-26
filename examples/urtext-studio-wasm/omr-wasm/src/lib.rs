@@ -1099,6 +1099,32 @@ pub unsafe extern "C" fn omr_l1_tile_extract_u8(
     kernels::l1_tile_extract_u8(hu, wu, page, nt, origins, ts, pad, out_tiles)
 }
 
+
+/// MPBD v5.0 in-place 64-element Fast Walsh-Hadamard Transform (`n` must be a positive multiple of 64).
+#[no_mangle]
+pub unsafe extern "C" fn omr_fwht64_f32(buf_ptr: *mut f32, n: u32) -> i32 {
+    if buf_ptr.is_null() || n == 0 || (n & 63) != 0 {
+        return -1;
+    }
+    let slice = core::slice::from_raw_parts_mut(buf_ptr, n as usize);
+    kernels::fwht64_f32_inplace(slice)
+}
+
+/// MPBD v5.0 pure bitwise AND + popcnt dot product over `num_words` packed u64 bit-planes.
+#[no_mangle]
+pub unsafe extern "C" fn omr_mpbd_dot_u64_popcnt(
+    w_ptr: *const u64,
+    a_ptr: *const u64,
+    num_words: u32,
+) -> u32 {
+    if w_ptr.is_null() || a_ptr.is_null() || num_words == 0 {
+        return 0;
+    }
+    let ws = core::slice::from_raw_parts(w_ptr, num_words as usize);
+    let as_ = core::slice::from_raw_parts(a_ptr, num_words as usize);
+    kernels::mpbd_dot_u64_popcnt(ws, as_)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2029,5 +2055,39 @@ mod tests {
         assert_eq!(tiles[64 + 2 * 8 + 0], 255);
         assert_eq!(tiles[64 + 2 * 8 + 1], 255);
         assert_eq!(tiles[64 + 2 * 8 + 2], 10);
+    }
+
+    #[test]
+    fn v5_mpbd_fwht64_and_popcnt_parity() {
+        let mut x = [0.0f32; 128];
+        for i in 0..128 {
+            x[i] = ((i as f32) * 0.37 - 11.5) * if i == 7 { 25.0 } else { 1.0 };
+        }
+        let orig = x;
+        let energy_before: f32 = orig.iter().map(|v| v * v).sum();
+        assert_eq!(kernels::fwht64_f32_inplace(&mut x), 2);
+        let energy_after: f32 = x.iter().map(|v| v * v).sum();
+        assert!((energy_before - energy_after).abs() / energy_before < 1e-5);
+        // Outlier at index 7 must be dispersed across the 64-element block
+        let max_before = orig[..64].iter().map(|v| v.abs()).fold(0.0f32, f32::max);
+        let max_after = x[..64].iter().map(|v| v.abs()).fold(0.0f32, f32::max);
+        assert!(max_after < max_before * 0.5);
+        // Exact self-inverse
+        assert_eq!(kernels::fwht64_f32_inplace(&mut x), 2);
+        for i in 0..128 {
+            assert!((x[i] - orig[i]).abs() < 1e-4, "mismatch at {i}");
+        }
+        // Invalid length fails closed
+        let mut bad = [0.0f32; 32];
+        assert_eq!(kernels::fwht64_f32_inplace(&mut bad), -1);
+
+        // Bit-exact popcnt parity across odd/even lengths
+        let w = [0xFFFF_FFFF_FFFF_FFFFu64, 0xAAAA_AAAA_AAAA_AAAAu64, 0x0F0F_0F0F_0F0F_0F0Fu64];
+        let a = [0x5555_5555_5555_5555u64, 0xAAAA_AAAA_AAAA_AAAAu64, 0xFFFF_0000_FFFF_0000u64];
+        assert_eq!(kernels::mpbd_dot_u64_popcnt(&w, &a), 32 + 32 + 16);
+        assert_eq!(
+            kernels::mpbd_dot_u64_popcnt(&w, &a),
+            kernels::mpbd_dot_u64_popcnt_scalar(&w, &a)
+        );
     }
 }
