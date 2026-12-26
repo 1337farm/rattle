@@ -31,19 +31,22 @@ from generate_hierarchical_omr_tree import (
     SvgBox,
 )
 
+# Only assign SMuFL codes to unambiguous single-glyph MuseScore SVG classes.
+# Generic multi-subtype classes (Clef/Note/Accidental/Rest/Hook/TimeSig/KeySig/Articulation)
+# keep empty smufl_code so they supply clean L0 layout boxes without poisoning L2 leaf labels.
 MUSESCORE_CLASS_MAP: Dict[str, Tuple[str, str]] = {
-    "Clef": ("clef", "E050"),
-    "Note": ("note", "E0A4"),
+    "Clef": ("clef", ""),
+    "Note": ("note", ""),
     "NoteDot": ("dots", "E1E7"),
-    "Accidental": ("accid", "E262"),
-    "Rest": ("rest", "E4E5"),
-    "Hook": ("flag", "E240"),
-    "TimeSig": ("meterSig", "E084"),
-    "KeySig": ("keySig", "E262"),
+    "Accidental": ("accid", ""),
+    "Rest": ("rest", ""),
+    "Hook": ("flag", ""),
+    "TimeSig": ("meterSig", ""),
+    "KeySig": ("keySig", ""),
     "Beam": ("beam", ""),
     "BarLine": ("barLine", ""),
     "Dynamic": ("dynam", ""),
-    "Articulation": ("artic", "E4A2"),
+    "Articulation": ("artic", ""),
     "Fermata": ("fermata", "E4C0"),
     "Lyrics": ("syl", ""),
     "Tempo": ("tempo", ""),

@@ -67,7 +67,7 @@ if command -v node >/dev/null 2>&1 && node "${SCRIPT_DIR}/generate_vexflow_omr_t
   ENGRAVER_ARGS+=(--vexflow-pages-per-bucket "${VEXFLOW_PAGES_PER_BUCKET}")
   ENABLED_ENGRAVERS+="+VexFlow(${VEXFLOW_PAGES_PER_BUCKET}/bkt)"
 fi
-if command -v mscore4 >/dev/null 2>&1 || command -v mscore >/dev/null 2>&1 || command -v musescore4 >/dev/null 2>&1 || command -v musescore >/dev/null 2>&1; then
+if command -v mscore4 >/dev/null 2>&1 || command -v mscore3 >/dev/null 2>&1 || command -v mscore >/dev/null 2>&1 || command -v musescore4 >/dev/null 2>&1 || command -v musescore3 >/dev/null 2>&1 || command -v musescore >/dev/null 2>&1; then
   ENGRAVER_ARGS+=(--musescore-pages-per-bucket "${MUSESCORE_PAGES_PER_BUCKET}")
   ENABLED_ENGRAVERS+="+MuseScore(${MUSESCORE_PAGES_PER_BUCKET}/bkt)"
 fi
@@ -82,7 +82,7 @@ python3 "${SCRIPT_DIR}/generate_hierarchical_omr_tree.py" \
   --out-dir "${WORK_DIR}/dataset" \
   --pages-per-bucket "${PAGES_PER_BUCKET}" \
   --urtext-crops-npz "${WORK_DIR}/urtext_glyphs.npz" \
-  "${ENGRAVER_ARGS[@]}" \
+  ${ENGRAVER_ARGS[@]+"${ENGRAVER_ARGS[@]}"} \
   "${FONT_ARGS[@]}" \
   --emit-npz \
   --seed "${SEED}"

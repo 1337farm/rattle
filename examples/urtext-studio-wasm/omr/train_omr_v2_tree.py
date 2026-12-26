@@ -31,6 +31,7 @@ import argparse
 import json
 import math
 import os
+os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 import time
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -151,14 +152,22 @@ def _extract_l1_tile_features(l1_tiles: np.ndarray) -> np.ndarray:
     return arr.reshape(t, 8, 8, 8, 8).mean(axis=(2, 4)).reshape(t, 64).astype(np.float32)
 
 
-def _extract_l1_ctc_slice_features(l1_tiles: np.ndarray, num_steps: int = 8) -> np.ndarray:
-    """Extract 8 horizontal slice 64-d features per 64x64 text tile for CTC decoding: (T, 8, 64)."""
+def _extract_l1_ctc_slice_features(l1_tiles: np.ndarray, num_steps: int = 16) -> np.ndarray:
+    """Extract `num_steps` horizontal slice 64-d features per 64x64 text tile for CTC decoding: (T, num_steps, 64)."""
     if len(l1_tiles) == 0:
         return np.zeros((0, num_steps, 64), dtype=np.float32)
     arr = (255.0 - np.asarray(l1_tiles, dtype=np.float32)) / 255.0
-    t = arr.shape[0]
-    # Split width (64 px) into 8 columns of 8 px each; each 64x8 strip -> (16x4) pooled = 64-d
-    strips = arr.reshape(t, 16, 4, num_steps, 4, 2).mean(axis=(2, 5))  # (T, 16, 8, 4)
+    t, h, w = arr.shape[0], arr.shape[1], arr.shape[2]
+    if w % num_steps != 0:
+        raise ValueError(f"Tile width {w} must be divisible by num_steps={num_steps}")
+    strip_w = w // num_steps
+    # Pool each (64 x strip_w) vertical strip to (16 x 4) = 64-d feature vector
+    if strip_w >= 4 and strip_w % 4 == 0:
+        strips = arr.reshape(t, 16, h // 16, num_steps, 4, strip_w // 4).mean(axis=(2, 5))  # (T, 16, num_steps, 4)
+        return np.transpose(strips, (0, 2, 1, 3)).reshape(t, num_steps, 64).astype(np.float32)
+    # Fallback for strip_w < 4: pool height to (64 // strip_w) so (h_out * strip_w == 64)
+    h_out = 64 // strip_w
+    strips = arr.reshape(t, h_out, h // h_out, num_steps, strip_w).mean(axis=2)
     return np.transpose(strips, (0, 2, 1, 3)).reshape(t, num_steps, 64).astype(np.float32)
 
 
@@ -250,7 +259,7 @@ def _train_numpy_multihead(
                 bi = perm[start : start + batch_size]
                 xb, yb = F_l1[bi], Y_l1[bi]
                 z1 = xb @ We.T + be
-                h1 = np.maximum(0.0, z1)
+                h1 = _gelu_np(z1)
                 probs = _softmax(h1 @ Wr.T + br, axis=-1)
                 sw = l1_w[yb]
                 dlog = probs.copy()
@@ -258,7 +267,7 @@ def _train_numpy_multihead(
                 dlog *= (sw[:, None] / max(1.0, float(np.sum(sw))))
                 gWr = dlog.T @ h1 + weight_decay * Wr
                 gbr = np.sum(dlog, axis=0)
-                dz1 = (dlog @ Wr) * (z1 > 0.0)
+                dz1 = (dlog @ Wr) * _gelu_grad_np(z1)
                 We -= ep_lr * (dz1.T @ xb + weight_decay * We)
                 be -= ep_lr * np.sum(dz1, axis=0)
                 Wr -= ep_lr * gWr
@@ -318,7 +327,7 @@ def _train_numpy_multihead(
 
             # Cycle-1 forward
             z1 = xb @ W1.T + b1
-            h1 = np.maximum(0.0, z1)
+            h1 = _gelu_np(z1)
             probs1 = _softmax(h1 @ W2.T + b2, axis=-1)
             p_y1 = np.clip(probs1[np.arange(bs), yb], 1e-7, 1.0)
             ep_loss += float(np.sum(-np.log(p_y1) * sw))
@@ -340,7 +349,7 @@ def _train_numpy_multihead(
             gb2 = np.sum(dlog1 + dlog2, axis=0)
             dh2 = dlog2 @ W2
             dh1 = (dlog1 @ W2) + (dh2 * gamma)
-            dz1 = dh1 * (z1 > 0.0)
+            dz1 = dh1 * _gelu_grad_np(z1)
 
             dgamma = dh2 * h1
             gWg = dgamma.T @ cb + weight_decay * Wg
@@ -374,7 +383,7 @@ def _train_numpy_multihead(
     def _eval_split(F_s: np.ndarray, C_s: np.ndarray, y_s: np.ndarray) -> Tuple[float, float, float]:
         if len(y_s) == 0:
             return 0.0, 0.0, 0.0
-        h1 = np.maximum(0.0, F_s @ W1.T + b1)
+        h1 = _gelu_np(F_s @ W1.T + b1)
         p1 = np.argmax(h1 @ W2.T + b2, axis=-1)
         h2 = h1 * (C_s @ Wg.T + bg) + (C_s @ Wb.T + bb)
         p2 = np.argmax(h2 @ W2.T + b2, axis=-1)
@@ -407,6 +416,7 @@ def _train_torch_multihead(
     l1_route_y: np.ndarray,
     l1_ctc_targets: np.ndarray,
     l1_ctc_lengths: np.ndarray,
+    l1_page_idx: Optional[np.ndarray] = None,
     leaf_page_idx_tr: np.ndarray,
     leaf_page_idx_va: np.ndarray,
     weights: Dict[str, np.ndarray],
@@ -486,7 +496,7 @@ def _train_torch_multihead(
         L_ctc = torch.from_numpy(l1_ctc_lengths[ctc_mask].astype(np.int64)).to(device)  # (N_c,)
     else:
         F_ctc = T_ctc = L_ctc = None
-    l1_pidx_t = torch.from_numpy(l1_page_idx.astype(np.int64)).to(device) if (has_l1 and len(l1_page_idx) == len(l1_tiles)) else None
+    l1_pidx_t = torch.from_numpy(l1_page_idx.astype(np.int64)).to(device) if (has_l1 and l1_page_idx is not None and len(l1_page_idx) == len(l1_tiles)) else None
 
     cls_w = torch.from_numpy(compute_class_weights(y_tr, num_leaf_classes)).to(device)
     l0_cls_w = torch.from_numpy(compute_class_weights(l0_masks.reshape(-1), L0_MASK_CHANNELS)).to(device) if has_l0_mask else None
@@ -709,6 +719,7 @@ def train_and_export_omr_v2(
     l1_route_y = data["L1_route_y"] if "L1_route_y" in data.files else np.zeros((0,), dtype=np.uint8)
     l1_ctc_targets = data["L1_ctc_targets"] if "L1_ctc_targets" in data.files else np.zeros((0, 16), dtype=np.uint16)
     l1_ctc_lengths = data["L1_ctc_lengths"] if "L1_ctc_lengths" in data.files else np.zeros((0,), dtype=np.uint8)
+    l1_page_idx = data["L1_page_idx"].astype(np.int32) if "L1_page_idx" in data.files else np.full((len(l1_tiles),), -1, dtype=np.int32)
     leaf_page_idx = data["leaf_page_idx"].astype(np.int32) if "leaf_page_idx" in data.files else np.full((len(X),), -1, dtype=np.int32)
     leaf_pidx_tr = leaf_page_idx[tr_idx]
     leaf_pidx_va = leaf_page_idx[va_idx]
@@ -732,6 +743,7 @@ def train_and_export_omr_v2(
             l1_route_y=l1_route_y,
             l1_ctc_targets=l1_ctc_targets,
             l1_ctc_lengths=l1_ctc_lengths,
+            l1_page_idx=l1_page_idx,
             leaf_page_idx_tr=leaf_pidx_tr,
             leaf_page_idx_va=leaf_pidx_va,
             weights=weights,

@@ -147,9 +147,18 @@ def run_omr_v2_on_gray(
     if len(crops) > 0 and "probs" in l2_out:
         probs_mat = l2_out["probs"]
         crop_i = 0
+        # Exclude hard-negative non-note classes (background=3, staffline=29, barline=30) from note confidence
+        _neg_cls = {3, 29, 30}
+        _n_cls = int(probs_mat.shape[1]) if probs_mat.ndim == 2 else 0
+        _pos_idx = [c for c in range(_n_cls) if c not in _neg_cls]
         for ni, n in enumerate(notes):
             if n.staff_index in staff_by_idx and crop_i < len(probs_mat):
-                note_l2_conf[id(n)] = float(np.max(probs_mat[crop_i]))
+                row_p = probs_mat[crop_i]
+                pred_c = int(np.argmax(row_p))
+                if pred_c in _neg_cls:
+                    note_l2_conf[id(n)] = 0.0
+                else:
+                    note_l2_conf[id(n)] = float(np.max(row_p[_pos_idx])) if _pos_idx else float(np.max(row_p))
                 crop_i += 1
 
     # 4. Group notes by (staff_index, measure_index) and run deterministic WFST exact-meter closure
@@ -220,7 +229,7 @@ def run_omr_v2_on_gray(
             if res.meter_closed:
                 closed_count += 1
             tokens = [
-                f"{ev.get('pitch', 'C4')}:{ev['base_dur']}{'.' * int(ev.get('dot_count', 0))}"
+                str(ev["dsl_token"]) if ev.get("dsl_token") else f"{ev.get('pitch', 'C4')}:{ev['base_dur']}{'.' * int(ev.get('dot_count', 0))}"
                 for ev in res.events
             ]
             urtext_lines.append(f"| % m.{display_m_num}")

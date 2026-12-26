@@ -155,8 +155,8 @@ fi
 if [[ "${MODE}" == "clean" ]]; then
   echo "Cleaning up Urtext Studio OMR v2 VM and scratch data..."
   if [[ ${HAS_SMOLVM} -eq 1 ]]; then
-    smolvm machine stop "${VM_NAME}" >/dev/null 2>&1 || true
-    smolvm machine delete --force "${VM_NAME}" >/dev/null 2>&1 || smolvm machine delete "${VM_NAME}" >/dev/null 2>&1 || true
+    smolvm machine stop --name "${VM_NAME}" >/dev/null 2>&1 || smolvm machine stop "${VM_NAME}" >/dev/null 2>&1 || true
+    smolvm machine delete --force --name "${VM_NAME}" >/dev/null 2>&1 || smolvm machine delete --name "${VM_NAME}" >/dev/null 2>&1 || true
     echo "  Deleted smolvm machine: ${VM_NAME}"
   fi
   if [[ -d "${WORK_DIR}" ]]; then
@@ -196,7 +196,7 @@ run_data_generation() {
     echo ""
     echo "[GEN/smolvm] Launching isolated Ubuntu 24.04 microVM '${VM_NAME}' (${VM_CPUS} vCPU, ${VM_MEM_MB} MiB)..."
     # Create persistent-for-run VM if not already present (note: smolvm uses --mem, not --memory)
-    if ! smolvm machine list 2>/dev/null | grep -q "${VM_NAME}"; then
+    if ! (smolvm machine ls --quiet 2>/dev/null | grep -Fxq "${VM_NAME}" || smolvm machine list 2>/dev/null | grep -qw "${VM_NAME}"); then
       smolvm machine create \
         --name "${VM_NAME}" \
         --image ubuntu:24.04 \
@@ -206,7 +206,7 @@ run_data_generation() {
         -v "${REPO_ROOT}:/repo" \
         -v "${WORK_DIR}:/work"
     fi
-    smolvm machine start "${VM_NAME}" >/dev/null 2>&1 || true
+    smolvm machine start --name "${VM_NAME}" >/dev/null 2>&1 || smolvm machine start "${VM_NAME}" >/dev/null 2>&1 || true
 
     # Provision core engravers + WeasyPrint system deps + optional MuseScore cleanly inside the microVM
     smolvm machine exec --name "${VM_NAME}" -- /bin/bash -lc '

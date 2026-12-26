@@ -627,7 +627,7 @@ def main() -> int:
         args.out,
         extra_meta={
             "trainer": "train_tier2a_torch.py",
-            "train_source": "imslp-pd-scans+urtext-05glyphs" if args.dataset else "synthetic-distinct-32cls-9deg",
+            "train_source": ("generated-multi-engraver+urtext-05glyphs" if (args.dataset and "generated" in str(args.dataset).lower() or args.dataset and "hierarchical" in str(args.dataset).lower()) else ("dataset-npz+urtext-05glyphs" if args.dataset else "synthetic-distinct-32cls-9deg")),
             "val_acc": f"{best_metrics.get('val_acc', best_acc):.4f}",
             "val_macro_n5": f"{best_metrics.get('macro', 0.0):.4f}",
             "hard_macro": f"{best_metrics.get('hard_macro', 0.0):.4f}",

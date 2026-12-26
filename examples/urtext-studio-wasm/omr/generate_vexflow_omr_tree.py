@@ -120,7 +120,8 @@ def extract_vexflow_svg_boxes(
             idx += 1
             txt = "".join(elem.itertext()).strip() if mapped_cls == "syl" else ""
             exact_cls = elem.attrib.get("data-urtext-cls", "")
-            # Only emit exact_cls when tagged (prevents poisoning untagged bass/C clefs or half/whole notes)
+            # Never assign a default SMuFL leaf code to untagged ambiguous classes (clef/note/rest/meterSig/accid)
+            ambiguous_untagged = (not exact_cls) and mapped_cls in ("clef", "note", "rest", "meterSig", "accid")
             boxes.append(
                 SvgBox(
                     cls=mapped_cls,
@@ -128,10 +129,10 @@ def extract_vexflow_svg_boxes(
                     y=min_y,
                     w=max(1.0, max_x - min_x),
                     h=max(1.0, max_y - min_y),
-                    smufl_code="" if exact_cls else smufl,
+                    smufl_code="" if (exact_cls or ambiguous_untagged) else smufl,
                     text=txt,
                     elem_id=f"vf_{idx}",
-                    meta={"urtext_cls": exact_cls} if exact_cls else {},
+                    meta={"urtext_cls": exact_cls} if exact_cls else ({"ambiguous_untagged": True} if ambiguous_untagged else {}),
                 )
             )
 
