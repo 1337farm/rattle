@@ -1,0 +1,1756 @@
+{
+  "schema_version": "1.0.0",
+  "title": "Urtext Studio OMR v2 — Master Conformance & Feature List",
+  "subtitle": "Exhaustive notation, engraving, physical-media, semantic-reconstruction, and WASM production conformance matrix converged via 3-round dueling-agent audit.",
+  "updated_at": "2026-12-26",
+  "audit_provenance": "3-round dueling-agent convergence (Classical/Engraved Specialist vs. Modern/Vocal/Early/Real-World OMR Specialist) audited against commit 1e2438e0 (feat/wasm-target).",
+  "categories": [
+    {
+      "id": "staff-geometry",
+      "name": "1. Staff, System & Barline Geometry",
+      "description": "Staff line topologies, multi-staff system grouping, brackets/braces, barline types, measure numbers, and rehearsal marks.",
+      "items": [
+        {
+          "id": "STF-001",
+          "name": "5-line standard staff detection & removal",
+          "tier": "P0-core",
+          "status": "implemented",
+          "stage0_cv": "implemented",
+          "v2_runner": "implemented",
+          "training_gen": "implemented",
+          "smufl": "U+E014",
+          "notes": "detect_staves/remove_staves in omr_pipeline.py; wired into omr_v2_fullpage_runner.py."
+        },
+        {
+          "id": "STF-002",
+          "name": "1-line percussion staff",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E010",
+          "notes": "perc1 listed in URTEXT_CLEFS (omr64m_spec.py); Stage-0 and generators hard-require 5 staff lines."
+        },
+        {
+          "id": "STF-003",
+          "name": "2-, 3-, 4-line & 6-line staves (chant, percussion, early music)",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E011..E015",
+          "notes": "resolve_c_clef_line and extract_svg_boxes enforce len(staff_y_lines)==5."
+        },
+        {
+          "id": "STF-004",
+          "name": "Multi-staff system grouping & system barlines",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "implemented",
+          "v2_runner": "gap",
+          "training_gen": "implemented",
+          "smufl": "—",
+          "notes": "group_systems/filter_system_barlines exist in omr_pipeline.py; not wired in omr_v2_fullpage_runner.py."
+        },
+        {
+          "id": "STF-005",
+          "name": "Grand staff brace & piano/organ/harp hand pairing",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "gap",
+          "training_gen": "implemented",
+          "smufl": "U+E000",
+          "notes": "Grouped generically by system; no brace classifier or cross-staff hand pairing."
+        },
+        {
+          "id": "STF-006",
+          "name": "Orchestral brackets, sub-brackets & choir grouping (WW/Brass/Strings/Perc)",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E002..E006",
+          "notes": "No bracket/sub-bracket detector or orchestral hierarchy graph."
+        },
+        {
+          "id": "STF-007",
+          "name": "Orchestral score band tiling (S > 4 staves)",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "split_orchestral_bands() defined in omr64m_spec.py (MAX_NATIVE_STAVES=4); not wired in runner."
+        },
+        {
+          "id": "STF-008",
+          "name": "Ossia staves, cue staves & rastrum size changes",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "No reduced-scale staff detection or alternate-staff association."
+        },
+        {
+          "id": "STF-009",
+          "name": "Divisi staff splits, unison joins (unis./a2) & cutaway/French scores",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "<divisi>/<unis> tokens exist in SCORE_TEXT_VOCAB_192; no mid-system staff-count change tracking."
+        },
+        {
+          "id": "STF-010",
+          "name": "Core 6 barlines: single, double, final, repeat start/end/both",
+          "tier": "P0-core",
+          "status": "implemented",
+          "stage0_cv": "implemented",
+          "v2_runner": "implemented",
+          "training_gen": "implemented",
+          "smufl": "U+E030..E042",
+          "notes": "detect_barlines in omr_pipeline.py wired in runner; barline_repeat in TIER2A_CLASSES_48."
+        },
+        {
+          "id": "STF-011",
+          "name": "Extended barlines: heavy, dashed/dotted, tick/short, Mensurstrich, invisible",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E033..E039",
+          "notes": "Needed for additive/polymetric subdivisions, chant, Renaissance polyphony, and cadenzas."
+        },
+        {
+          "id": "STF-012",
+          "name": "Systemic opening barline vs. hanging barline",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "partial",
+          "training_gen": "implemented",
+          "smufl": "—",
+          "notes": "_find_staff_opening_x filters opening barline but does not classify systemic vs unbarred."
+        },
+        {
+          "id": "STF-013",
+          "name": "Measure numbers (boxed/circled/italic, bar-count ranges) & rehearsal marks ([A], [12])",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Not extracted or distinguished from expression text/lyrics."
+        }
+      ]
+    },
+    {
+      "id": "clefs",
+      "name": "2. Clefs & Clef Changes",
+      "description": "Standard, movable C-clefs, octave-transposing clefs, historical clefs, percussion/TAB clefs, and inline/courtesy changes.",
+      "items": [
+        {
+          "id": "CLF-001",
+          "name": "Treble (G2) & Bass (F4) clefs",
+          "tier": "P0-core",
+          "status": "implemented",
+          "stage0_cv": "implemented",
+          "v2_runner": "implemented",
+          "training_gen": "implemented",
+          "smufl": "U+E050, U+E062",
+          "notes": "Active in 32-class head, Stage-0 detect_clef_auto, v2 runner, and all engravers."
+        },
+        {
+          "id": "CLF-002",
+          "name": "All 5 movable C-clefs (Soprano C1, Mezzo C2, Alto C3, Tenor C4, Baritone C5)",
+          "tier": "P0-core",
+          "status": "implemented",
+          "stage0_cv": "implemented",
+          "v2_runner": "implemented",
+          "training_gen": "implemented",
+          "smufl": "U+E05C",
+          "notes": "Unified clef_c class + geometric resolve_c_clef_line() in tier2a_model.py, Stage-0, WASM kernel, and runner."
+        },
+        {
+          "id": "CLF-003",
+          "name": "Octave clefs: Treble 8vb (vocal tenor), Treble 8va, Bass 8vb, Bass 8va",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "gap",
+          "training_gen": "partial",
+          "smufl": "U+E052..E065",
+          "notes": "URTEXT_CLEFS lists treble8va/8vb/bass8vb, but SMUFL_CODE_TO_TIER2A collapses E052/E053/E064 into treble/bass, losing the 8 indicator."
+        },
+        {
+          "id": "CLF-004",
+          "name": "Double-octave clefs (15ma / 15mb)",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E051, U+E054, U+E063, U+E066",
+          "notes": "Absent from taxonomy, spec, and Stage-0."
+        },
+        {
+          "id": "CLF-005",
+          "name": "Historical clefs: French violin (G1), Baritone F (F3), Sub-bass (F5)",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E050, U+E062",
+          "notes": "Not in _CLEF_BOTTOM_STEP or resolve_clef geometry."
+        },
+        {
+          "id": "CLF-006",
+          "name": "Unpitched / neutral percussion clef (double-bar & rectangle)",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E069, U+E06A",
+          "notes": "clef_perc in TIER2A_CLASSES_48 and perc/perc1 in URTEXT_CLEFS; absent from 32-class head & runner."
+        },
+        {
+          "id": "CLF-007",
+          "name": "Tablature (TAB) clef",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E06D, U+E06E",
+          "notes": "No TAB clef or string-count inference."
+        },
+        {
+          "id": "CLF-008",
+          "name": "Mid-measure / inline clef changes & courtesy clefs at system end",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "partial",
+          "smufl": "—",
+          "notes": "Generator emits measure-boundary <clef> changes; omr_pipeline.py/runner detect one clef per staff preamble only."
+        },
+        {
+          "id": "CLF-009",
+          "name": "Clef-change pitch scoping across subsequent measures & systems",
+          "tier": "P0-core",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "n/a",
+          "smufl": "—",
+          "notes": "No mid-staff pitch-table rebinding after inline clef change."
+        }
+      ]
+    },
+    {
+      "id": "key-signatures",
+      "name": "3. Key Signatures (Including Odd, Rare & Non-Standard Keys)",
+      "description": "All 15 standard keys (0–7 sharps/flats), key changes, cancellation naturals, transposing full-score keys, and non-standard/microtonal keys.",
+      "items": [
+        {
+          "id": "KEY-001",
+          "name": "Standard major/minor keys 0–4♯ / 0–4♭ (C, G, D, A, E, F, B♭, E♭, A♭)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "implemented",
+          "v2_runner": "gap",
+          "training_gen": "implemented",
+          "smufl": "U+E262, U+E260",
+          "notes": "omr_pipeline.py detects 0–4#/b, but omr_v2_fullpage_runner.py bypasses detect_key_signature_auto() and takes static --key from CLI."
+        },
+        {
+          "id": "KEY-002",
+          "name": "Odd / rare 5–7♯ & 5–7♭ keys (B/G♯m, F♯/D♯m, C♯/A♯m, D♭/B♭m, G♭/E♭m, C♭/A♭m)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "gap",
+          "training_gen": "implemented",
+          "smufl": "U+E262, U+E260",
+          "notes": "In _KEY_SIG_ALTERATIONS & generator (7s/7f), but runner ignores key detection and Stage-0 fallback crop width (6.0*sp when time_sig_x is None) can clip 6–7 accidentals."
+        },
+        {
+          "id": "KEY-003",
+          "name": "Key-signature-less / atonal notation (0 sharps/flats, explicit accidentals)",
+          "tier": "P0-core",
+          "status": "implemented",
+          "stage0_cv": "implemented",
+          "v2_runner": "implemented",
+          "training_gen": "implemented",
+          "smufl": "—",
+          "notes": "Defaults cleanly to key C ({})."
+        },
+        {
+          "id": "KEY-004",
+          "name": "Mid-piece key signature changes (after double bar or mid-system)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "implemented",
+          "smufl": "—",
+          "notes": "Generator emits mid-score <scoreDef key.sig='7f'/'0'/>; pipeline/runner only check page preamble."
+        },
+        {
+          "id": "KEY-005",
+          "name": "Cancellation naturals in key changes (e.g., 7♯→C major naturals)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "implemented",
+          "smufl": "U+E261",
+          "notes": "Generated in clefs_keys_accidentals; _detect_key_signature_single_staff counts sharps/flats only, ignoring cancellation naturals."
+        },
+        {
+          "id": "KEY-006",
+          "name": "Courtesy / cautionary key signatures at end of system",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Not detected or distinguished from trailing accidentals."
+        },
+        {
+          "id": "KEY-007",
+          "name": "Per-staff simultaneous key signatures (transposing orchestral full scores)",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "detect_key_signature_auto collapses all staves to one global key_sig."
+        },
+        {
+          "id": "KEY-008",
+          "name": "Major vs. relative minor mode disambiguation (e.g. F♯ major vs. D♯ minor)",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "n/a",
+          "smufl": "—",
+          "notes": "Key sig mapped strictly to major name by sharp/flat count; harmonic/cadence mode analysis absent."
+        },
+        {
+          "id": "KEY-009",
+          "name": "Non-standard / Bartók / modal / mixed sharp+flat key signatures (e.g., F♯+B♭)",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Key table assumes Circle-of-Fifths ordering only."
+        },
+        {
+          "id": "KEY-010",
+          "name": "Theoretical keys (double-sharp/flat in key sig) & microtonal key signatures",
+          "tier": "P3-stretch",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E280..E29F",
+          "notes": "Unsupported in key-sig parser and accidental tables."
+        }
+      ]
+    },
+    {
+      "id": "time-signatures",
+      "name": "4. Time Signatures & Meter",
+      "description": "Simple, compound, odd/asymmetric, additive, alternating, polymetric, irrational, mensural, and free-time meters.",
+      "items": [
+        {
+          "id": "MTR-001",
+          "name": "Simple meters (2/4, 3/4, 4/4, 2/2, 3/2) & Common time (C)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "implemented",
+          "v2_runner": "gap",
+          "training_gen": "implemented",
+          "smufl": "U+E082..E08A",
+          "notes": "Stage-0 detects simple meters; runner takes static --meter from CLI; 32/48-class CNN lacks digit_1/0."
+        },
+        {
+          "id": "MTR-002",
+          "name": "Cut time / alla breve (₵)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "implemented",
+          "v2_runner": "gap",
+          "training_gen": "implemented",
+          "smufl": "U+E08B",
+          "notes": "time_cut in TIER2A_CLASSES_48; SMUFL_CODE_TO_TIER2A currently collapses E08B into time_C."
+        },
+        {
+          "id": "MTR-003",
+          "name": "Compound meters (3/8, 6/8, 9/8, 12/8)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "gap",
+          "training_gen": "partial",
+          "smufl": "U+E081..E089",
+          "notes": "In _VALID_METERS, but CNN heads lack digit_1 and digit_9 (mapped to OTHER_SYMBOL)."
+        },
+        {
+          "id": "MTR-004",
+          "name": "Odd / asymmetric meters (5/4, 7/4, 5/8, 7/8, 7/16)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "gap",
+          "training_gen": "implemented",
+          "smufl": "U+E085, U+E087",
+          "notes": "Generated in extreme_meter_changes and in _VALID_METERS, but CNN heads lack digit_5 and digit_7 (mapped to OTHER_SYMBOL) and runner uses static --meter."
+        },
+        {
+          "id": "MTR-005",
+          "name": "Extended asymmetric & large meters (11/8, 13/16, 15/8, 9/16, 5/16, 1/4, 4/2)",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E080..E089",
+          "notes": "omr64m_spec.measure_ticks handles arbitrary dyadic denominators; absent from _VALID_METERS and multi-digit CNN OCR."
+        },
+        {
+          "id": "MTR-006",
+          "name": "Full 0–9 time-signature & tuplet digit classes in CNN head",
+          "tier": "P0-core",
+          "status": "gap",
+          "stage0_cv": "partial",
+          "v2_runner": "gap",
+          "training_gen": "partial",
+          "smufl": "U+E080..E089",
+          "notes": "TIER2A_CLASSES & TIER2A_CLASSES_48 only have digits 2,3,4,6,8 — missing 0,1,5,7,9."
+        },
+        {
+          "id": "MTR-007",
+          "name": "Mid-piece meter changes & courtesy meter signatures at system end",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "implemented",
+          "smufl": "—",
+          "notes": "Generator emits mid-piece meter changes; Stage-0/runner use one global meter per page."
+        },
+        {
+          "id": "MTR-008",
+          "name": "Additive / grouped meters (3+2+2/8, 2+3/4) & alternating/composite meters (3/4 + 6/8)",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E08C",
+          "notes": "No plus-sign meter grammar or alternating bar-by-bar meter schedule."
+        },
+        {
+          "id": "MTR-009",
+          "name": "Polymeter (simultaneous different meters across staves, e.g. 6/8 vs 2/4)",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Pipeline & WFST assume single shared meter across system."
+        },
+        {
+          "id": "MTR-010",
+          "name": "Irrational / non-dyadic meters (4/3, 5/6, 3/10, 2/12)",
+          "tier": "P2-specialized",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "measure_ticks supports Fraction denominators dividing 26880 (3,5,6,7,10,12,14,15) but fails on 9,11,13; no visual detection."
+        },
+        {
+          "id": "MTR-011",
+          "name": "Senza misura / free time / cadenza / unmeasured prelude",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "implemented",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "omr64m_wfst has tau_nats=2.4 @cadenza fallback; no visual senza misura detection."
+        },
+        {
+          "id": "MTR-012",
+          "name": "Anacrusis (pickup measure 0) & closing partial complement",
+          "tier": "P0-core",
+          "status": "implemented",
+          "stage0_cv": "partial",
+          "v2_runner": "implemented",
+          "training_gen": "implemented",
+          "smufl": "—",
+          "notes": "anacrusis_exempt + check_closing_partial_complement in omr64m_wfst; measure n='0' convention enforced."
+        },
+        {
+          "id": "MTR-013",
+          "name": "Metric modulation equations (♩ = ♩., ♪ = ♪)",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+ECA2..ECA9",
+          "notes": "No inline note-glyph-in-text equation parser."
+        }
+      ]
+    },
+    {
+      "id": "pitch-notes-accidentals",
+      "name": "5. Pitch, Noteheads, Durations & Accidentals",
+      "description": "Notehead shapes, durations from maxima to 128th, augmentation dots, chords/clusters, polyphony, ledger lines, and all accidental systems.",
+      "items": [
+        {
+          "id": "PIT-001",
+          "name": "Standard durations: whole, half, quarter, 8th, 16th",
+          "tier": "P0-core",
+          "status": "implemented",
+          "stage0_cv": "implemented",
+          "v2_runner": "implemented",
+          "training_gen": "implemented",
+          "smufl": "U+E0A2..E0A4",
+          "notes": "Full support across 32-class head, Stage-0, WFST, and runner."
+        },
+        {
+          "id": "PIT-002",
+          "name": "Short durations: 32nd, 64th, 128th",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "partial",
+          "training_gen": "implemented",
+          "smufl": "U+E244..E249",
+          "notes": "Exact ticks through 128 in omr64m_spec (26,880 tpq); 32-class head merges into flag_32_plus."
+        },
+        {
+          "id": "PIT-003",
+          "name": "Long durations: breve (double-whole), longa, maxima",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "partial",
+          "smufl": "U+E0A0, U+E0A1",
+          "notes": "breve '0' in omr64m_spec, nh_breve in 48-class, generated in Verovio; absent from 32-class/runner; longa/maxima are gap."
+        },
+        {
+          "id": "PIT-004",
+          "name": "Single, double & triple augmentation dots (., .., ...)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "partial",
+          "training_gen": "implemented",
+          "smufl": "U+E1E7",
+          "notes": "Single dot implemented; omr64m_spec/generator support 2–3 dots, but Stage-0 _has_augmentation_dot returns bool only."
+        },
+        {
+          "id": "PIT-005",
+          "name": "Ledger lines (standard 1–4 & extreme 5–8+ above/below staff)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "partial",
+          "training_gen": "implemented",
+          "smufl": "U+E022",
+          "notes": "Stage-0 handles 1–3 ledger lines; extreme 5+ ledger lines prone to floating-blob rejection."
+        },
+        {
+          "id": "PIT-006",
+          "name": "Chords (vertical stacked noteheads) & displaced unisons/seconds",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "gap",
+          "training_gen": "implemented",
+          "smufl": "—",
+          "notes": "2nd-cluster chord generated in stress bucket; Stage-0/runner lack chord-grouping & stem-side displacement pairing."
+        },
+        {
+          "id": "PIT-007",
+          "name": "Multiple voices per staff (2 voices stems up/down; 3–4 voices)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "implemented",
+          "smufl": "—",
+          "notes": "omr64m_spec M3 4-voice & WFST crossing hysteresis exist; runner hardcodes voice_index=0."
+        },
+        {
+          "id": "PIT-008",
+          "name": "Cross-staff beaming & cross-staff voicing (piano/organ/harp)",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "No cross-staff beam/note routing."
+        },
+        {
+          "id": "PIT-009",
+          "name": "Standard accidentals (♯, ♭, ♮, 𝄪/x, 𝄫)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "partial",
+          "training_gen": "implemented",
+          "smufl": "U+E260..E264",
+          "notes": "All 5 in 32-class head, WFST ('x'->'##'), and generator; Stage-0 heuristic brittle on ##/bb."
+        },
+        {
+          "id": "PIT-010",
+          "name": "Courtesy / cautionary / editorial parenthesized & bracketed accidentals",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E26A..E26F",
+          "notes": "acc_cautionary in 48-class; WFST tracks courtesy naturals; no visual parenthesis/bracket detector."
+        },
+        {
+          "id": "PIT-011",
+          "name": "Triple sharps/flats & compound cancel accidentals (♮♯, ♮♭)",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E265..E269",
+          "notes": "Absent from taxonomy, WFST, and generators."
+        },
+        {
+          "id": "PIT-012",
+          "name": "Microtonal accidentals (quarter/sixth/eighth-tone, Stein-Zimmermann, Helmholtz-Ellis, Sagittal)",
+          "tier": "P3-stretch",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E280..E3FF",
+          "notes": "Unsupported in taxonomy, pitch representation, and WFST."
+        },
+        {
+          "id": "PIT-013",
+          "name": "Alternate noteheads: diamond, X-head, slash, triangle, square",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E0A9..E0DB",
+          "notes": "Defined in TIER2A_CLASSES_48 & NOTEHEAD_TO_URTEXT_SUFFIX; absent from 32-class, generator, and runner."
+        },
+        {
+          "id": "PIT-014",
+          "name": "Extended alternate noteheads: circled-X, plus, ghost/parenthesized, cue-sized, shape-notes (Sacred Harp), split/double stems",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E0E0..E1B9",
+          "notes": "Not in taxonomy or detectors."
+        },
+        {
+          "id": "PIT-015",
+          "name": "Tone clusters (filled/white bar rectangles) & stemless spatial noteheads",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E120..E13E",
+          "notes": "Likely rejected as BAD_CROP_BEAM_SLUR or merged blobs."
+        },
+        {
+          "id": "PIT-016",
+          "name": "Dense chord accidental staggering & collision resolution (4–6 simultaneous accidentals)",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Primary real-world failure mode in dense Romantic/modern piano chords."
+        }
+      ]
+    },
+    {
+      "id": "rhythm-beams-tuplets-rests",
+      "name": "6. Rhythm, Beaming, Tuplets, Grace Notes & Rests",
+      "description": "Beam groups, irregular/nested tuplets, tremolos, grace notes, standard/multi-measure rests, and breaths.",
+      "items": [
+        {
+          "id": "RHY-001",
+          "name": "Primary, secondary & sloped beaming (8th–64th) + broken/fractional beams",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "partial",
+          "training_gen": "implemented",
+          "smufl": "—",
+          "notes": "_detect_beam_boxes/_count_intersecting_beams in Stage-0; degrades on steep slopes & fractional beams."
+        },
+        {
+          "id": "RHY-002",
+          "name": "Beaming across barlines, sub-beam breaks & feathered beaming (accel./rit.)",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "No cross-barline or converging-fan beam detection."
+        },
+        {
+          "id": "RHY-003",
+          "name": "Simple tuplets (triplets 3:2, duplets 2:3, quadruplets 4:3)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "partial",
+          "smufl": "U+E880..E889",
+          "notes": "Exact ticks in omr64m_spec; no visual tuplet bracket or digit detector."
+        },
+        {
+          "id": "RHY-004",
+          "name": "Irregular & nested tuplets (5:4, 7:4, 9:8, 11:8, 13:8; tuplet-in-tuplet)",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "partial",
+          "smufl": "U+E880..E88E",
+          "notes": "Exact Fraction math in omr64m_spec; 5:4 generated in Verovio; no visual detector or nested-tuplet grammar."
+        },
+        {
+          "id": "RHY-005",
+          "name": "Single-note tremolos (1–3 slashes / buzz) & two-note fingered tremolos",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E220..E22E",
+          "notes": "tremolo in 48-class & trem1/2/3 in URTEXT_CANONICAL_ARTICULATIONS; no detection or generation."
+        },
+        {
+          "id": "RHY-006",
+          "name": "Acciaccatura (slashed grace), appoggiatura, multi-note grace groups & Nachschlag",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "partial",
+          "smufl": "U+E560..E567",
+          "notes": "Single acciaccatura generated in Verovio; no Stage-0/runner detector or zero-tick WFST grace handling."
+        },
+        {
+          "id": "RHY-007",
+          "name": "Standard rests (whole, half, quarter, 8th, 16th) & short rests (32nd–128th)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "partial",
+          "training_gen": "implemented",
+          "smufl": "U+E4E3..E4EA",
+          "notes": "4 rest classes in 32-class head; Stage-0 focused on quarter/bar rests; 32nd–128th merged into rest_16_plus."
+        },
+        {
+          "id": "RHY-008",
+          "name": "Whole-measure rest (r:1 in any meter)",
+          "tier": "P0-core",
+          "status": "implemented",
+          "stage0_cv": "implemented",
+          "v2_runner": "implemented",
+          "training_gen": "implemented",
+          "smufl": "U+E4E3",
+          "notes": "detect_bar_rests in Stage-0 + _is_full_bar_rest in omr64m_wfst."
+        },
+        {
+          "id": "RHY-009",
+          "name": "Multi-measure rests (H-bar / church rest with integer count, e.g. 12, 32)",
+          "tier": "P0-core",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E4EE..E4F1",
+          "notes": "Critical for orchestral/chamber parts; absent from taxonomy and detectors."
+        },
+        {
+          "id": "RHY-010",
+          "name": "Breath mark (comma/tick) & caesura (railroad tracks //)",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E4CE..E4D5",
+          "notes": "Absent from taxonomy and URTEXT_CANONICAL_ARTICULATIONS."
+        }
+      ]
+    },
+    {
+      "id": "ties-slurs-pedals",
+      "name": "7. Ties, Slurs, Phrasing, Glissandi, Arpeggios & Pedals",
+      "description": "Horizontal & vertical connectors, phrasing curves, rolled chords, slides, and keyboard pedaling.",
+      "items": [
+        {
+          "id": "CON-001",
+          "name": "Intra-measure & cross-barline ties (single notes & stacked chord ties)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "implemented",
+          "v2_runner": "gap",
+          "training_gen": "implemented",
+          "smufl": "—",
+          "notes": "detect_ties in omr_pipeline.py; not wired in v2 runner; chord multi-tie stacks & cross-system ties are gap."
+        },
+        {
+          "id": "CON-002",
+          "name": "Laissez vibrer (l.v.) & hanging/repeat-volta ties (rtie)",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E4BA..E4BD",
+          "notes": "lv/rtie in URTEXT_CANONICAL_ARTICULATIONS; no visual detector."
+        },
+        {
+          "id": "CON-003",
+          "name": "Slurs, phrasing slurs (nested) & S-shaped cross-voice/cross-staff slurs",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "gap",
+          "training_gen": "implemented",
+          "smufl": "—",
+          "notes": "detect_slurs in omr_pipeline.py; BAD_CROP_BEAM_SLUR in 32-class; not wired in v2 runner."
+        },
+        {
+          "id": "CON-004",
+          "name": "Dashed / dotted editorial ties & slurs",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Required for Urtext critical editions."
+        },
+        {
+          "id": "CON-005",
+          "name": "Glissando (straight/wavy line + gliss.) & portamento / scoop slide",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E585..E58F",
+          "notes": "No diagonal line/wavy spanner detector."
+        },
+        {
+          "id": "CON-006",
+          "name": "Arpeggio / rolled chord (wavy, up/down arrow) & non-arpeggiated bracket",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+EAA0..EAAF",
+          "notes": "arp/arpUp/arpDown/brk in URTEXT_CANONICAL_ARTICULATIONS; zero detector/generator."
+        },
+        {
+          "id": "CON-007",
+          "name": "Piano sustain pedal (Ped., *, bracket lines with lift-repress ^ notches), half-pedal, una corda & sostenuto",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E650..E65D",
+          "notes": "<ped>/<ped*>/<uc>/<tc>/<sost> in SCORE_TEXT_VOCAB_192; no visual pedal-line detector."
+        }
+      ]
+    },
+    {
+      "id": "articulations-dynamics-ornaments",
+      "name": "8. Articulations, Dynamics, Hairpins, Ornaments & Spanners",
+      "description": "Note-level articulations, fermatas, dynamic markings, wedges, ornaments, and octave spanners.",
+      "items": [
+        {
+          "id": "ART-001",
+          "name": "Core 5 articulations: staccato, tenuto, accent, marcato, fermata",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "implemented",
+          "v2_runner": "gap",
+          "training_gen": "implemented",
+          "smufl": "U+E4A0..E4C0",
+          "notes": "detect_articulations in omr_pipeline.py; not wired in omr_v2_fullpage_runner.py."
+        },
+        {
+          "id": "ART-002",
+          "name": "Staccatissimo (wedge), portato (tenuto+dot) & stacked combinational articulations (3+)",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E4A6..E4B5",
+          "notes": "port in URTEXT_CANONICAL_ARTICULATIONS; Stage-0 caps at 2 separate marks."
+        },
+        {
+          "id": "ART-003",
+          "name": "Extended fermata shapes (short/triangular, long/square, inverted, barline/rest fermata)",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "gap",
+          "training_gen": "partial",
+          "smufl": "U+E4C0..E4CD",
+          "notes": "ferm/sferm/lferm in spec; Stage-0 detects generic ferm only."
+        },
+        {
+          "id": "ART-004",
+          "name": "Standard dynamics (ppp..fff) & sforzando/subito ligatures (sf, sfz, sfp, sffz, fp, rf, rfz, fz)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "gap",
+          "training_gen": "implemented",
+          "smufl": "U+E520..E53F",
+          "notes": "4 dynamic buckets in 32-class; Stage-0 OCRs ppp..fff/sfz/fp/rfz; not wired in v2 runner."
+        },
+        {
+          "id": "ART-005",
+          "name": "Extreme dynamics (pppp/ffff, niente 'n') & text dynamics (cresc., dim., smorz.) with dashed extension lines",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "gap",
+          "training_gen": "partial",
+          "smufl": "U+E520..E540",
+          "notes": "Stage-0 collapses >=3 p/f to ppp/fff; dashed continuation lines are gap."
+        },
+        {
+          "id": "ART-006",
+          "name": "Crescendo & diminuendo hairpins (<, >, niente circles, cross-system split hairpins)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "detect_hairpins in omr_pipeline.py; not wired in v2 runner; no niente circles or cross-system splits."
+        },
+        {
+          "id": "ART-007",
+          "name": "Trill (tr), wavy extension line (tr~~~~) & trill with auxiliary accidental (tr♯/♭/♮)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "gap",
+          "training_gen": "implemented",
+          "smufl": "U+E566, U+E59D",
+          "notes": "detect_ornaments in Stage-0 handles tr/tr_span; not wired in v2 runner; auxiliary accidental is gap."
+        },
+        {
+          "id": "ART-008",
+          "name": "Turns (normal/inverted/with accidentals), mordents (upper/lower/long) & Baroque French ornaments",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E567..E584",
+          "notes": "orn_turn/orn_mordent in 48-class; no Stage-0 or runner detector."
+        },
+        {
+          "id": "ART-009",
+          "name": "Octave spanners (8va, 8vb, 15ma, 15mb, 22ma, loco) with dashed bracket & pitch-shift execution",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E510..E51F",
+          "notes": "<8va>/<8vb>/<15ma>/<15mb>/<8end> in SCORE_TEXT_VOCAB_192; no visual spanner or pitch shift."
+        }
+      ]
+    },
+    {
+      "id": "repeats-navigation",
+      "name": "9. Repeats, Navigation & Form",
+      "description": "Volta endings, navigation jumps, simile measure repeats, and playback unrolling.",
+      "items": [
+        {
+          "id": "REP-001",
+          "name": "Volta brackets (1st, 2nd, 3rd endings; open/closed hooks; multi-bar voltas)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "span_anchors reserves volta dims; zero visual detector or runner wiring."
+        },
+        {
+          "id": "REP-002",
+          "name": "Navigation jumps: D.C., D.S., al Fine, al Coda, To Coda, Fine, Segno (𝄋), Coda (𝄌)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "partial",
+          "smufl": "U+E045..E048",
+          "notes": "Tokens exist in SCORE_TEXT_VOCAB_192; no visual Segno/Coda classifier or jump graph."
+        },
+        {
+          "id": "REP-003",
+          "name": "Simile / measure repeats (1-bar %, 2-bar %%, slash repeats)",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E500..E505",
+          "notes": "Not in 32/48-class taxonomy or WFST."
+        },
+        {
+          "id": "REP-004",
+          "name": "Conductor / form cues: Tacet, G.P. (Grand Pause), lunga, Segue, Attacca, colla parte, a2/a3/1./2.",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Needed to split shared orchestral staves and preserve performance continuity."
+        },
+        {
+          "id": "REP-005",
+          "name": "Deterministic repeat unrolling & playback order graph",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "n/a",
+          "smufl": "—",
+          "notes": "Zero unrolling logic for repeats, voltas, and D.C./D.S. jumps."
+        }
+      ]
+    },
+    {
+      "id": "vocal-choral-hymnal",
+      "name": "10. Vocal, Choral, Opera & Hymnal Notation",
+      "description": "Lyrics, multi-verse stanzas, hyphenation, melismas, elisions, non-Latin scripts, choral layouts, and hymnals.",
+      "items": [
+        {
+          "id": "VOC-001",
+          "name": "Single-line lyric syllable detection, L1 CTC OCR & note alignment",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "implemented",
+          "smufl": "—",
+          "notes": "TEXT_LYRIC + L1 CTC-16 trained on Latin syllables; omr_v2_fullpage_runner.py does not decode/emit lyrics yet."
+        },
+        {
+          "id": "VOC-002",
+          "name": "Multi-verse stacked lyrics (stanzas 1, 2, 3+ with verse numbers)",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Only verse n='1' generated; no vertical stanza tracking."
+        },
+        {
+          "id": "VOC-003",
+          "name": "Lyric hyphenation (Al-le-lu-ia), melisma extender lines (____) & elision under-ties",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "partial",
+          "smufl": "U+E550..E552",
+          "notes": "Hyphenated syllables in SAMPLE_SYLLABLES; no melisma extender or elision detection."
+        },
+        {
+          "id": "VOC-004",
+          "name": "Non-Latin & diacritic scripts (German äöüß, French/Italian éèàç, Spanish ñ, Cyrillic, Greek, CJK, IPA)",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "SCORE_TEXT_VOCAB_192 is strictly ASCII; all diacritics/non-Latin map to <unk> (id=1)."
+        },
+        {
+          "id": "VOC-005",
+          "name": "Choral reduction (SA/TB 2-staff) vs. open score (SATB 4+ staff) & SATB divisi",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "MAX_NATIVE_STAVES=4 exists; no vocal part-linking or 2-voice-per-staff choral decoding."
+        },
+        {
+          "id": "VOC-006",
+          "name": "Sprechstimme, recitative (secco/accompagnato), stage directions & character cues",
+          "tier": "P2-specialized",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E0A9",
+          "notes": "nh_xhead in 48-class & @cadenza in WFST; no stage-direction/character-cue separation."
+        },
+        {
+          "id": "VOC-007",
+          "name": "4-part hymnal multi-stanza interleaved layouts (4–6 verses between SA/TB, Amen, CCLI/tune meter)",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Dense interleaved text between grand-staff halves breaks naive L0 layout masks."
+        }
+      ]
+    },
+    {
+      "id": "jazz-pop-commercial",
+      "name": "11. Jazz, Pop, Lead Sheets & Commercial Notation",
+      "description": "Chord symbols, fret diagrams, rhythm slashes, swing feel, jazz articulations, and commercial charts.",
+      "items": [
+        {
+          "id": "JAZ-001",
+          "name": "Chord symbols: triads, 7ths, extensions (9/11/13), alterations (#5/b9/#11/b13), sus, add, °, ø, Δ",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E870..E879",
+          "notes": "No chord-symbol grammar, head, or °/ø/Δ tokens in SCORE_TEXT_VOCAB_192."
+        },
+        {
+          "id": "JAZ-002",
+          "name": "Slash-bass chords (G7/B) & stacked polychords (D|C)",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Absent from taxonomy and text decoder."
+        },
+        {
+          "id": "JAZ-003",
+          "name": "Guitar / ukulele chord fret diagrams (grid, nut, dots, X/O, barre arcs)",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E850..E85F",
+          "notes": "Not in taxonomy or L0/L1 region routing."
+        },
+        {
+          "id": "JAZ-004",
+          "name": "Rhythm slashes, stemless comping bars & rhythmic kicks/hits above staff",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E100..E103",
+          "notes": "nh_slash in 48-class & !rslash in spec; no stemless slash bar or above-staff kick layer."
+        },
+        {
+          "id": "JAZ-005",
+          "name": "Swing / shuffle / straight feel markings & triplet-feel equations",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Absent from tempo/expression vocab and playback semantics."
+        },
+        {
+          "id": "JAZ-006",
+          "name": "Jazz articulations: fall, doit, scoop, plop, bend, shake, smear, lip trill & ghost notes",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E5D0..E5EF",
+          "notes": "31-token articulation list is classical-only."
+        }
+      ]
+    },
+    {
+      "id": "tablature-fretted",
+      "name": "12. Fretted Strings & Tablature (TAB)",
+      "description": "Multi-string TAB staves, fret numerals, guitar/bass techniques, tunings, and hybrid staff+TAB.",
+      "items": [
+        {
+          "id": "TAB-001",
+          "name": "4-, 5-, 6-, 7-, 8-string TAB staves (guitar, bass, banjo, ukulele, lute)",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E015",
+          "notes": "Pipeline hard-requires 5-line staves."
+        },
+        {
+          "id": "TAB-002",
+          "name": "Fret numbers 0–24 on string lines (with background line masking)",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Missing digits 0,1,5,7,9 and 2-digit 10–24 parsing."
+        },
+        {
+          "id": "TAB-003",
+          "name": "TAB techniques: hammer-on (H), pull-off (P), slides (/ \\), bends/pre-bends/releases, palm mute, tapping, let ring, vibrato, dead notes",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E630..E64F",
+          "notes": "Only nh_diamond/nh_xhead exist in 48-class; all TAB spanners are gap."
+        },
+        {
+          "id": "TAB-004",
+          "name": "Capo markings, alternate/open tunings (Drop D, DADGAD) & hybrid standard+TAB staff pairing",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "No tuning metadata or synchronized staff+TAB cross-validation."
+        }
+      ]
+    },
+    {
+      "id": "instrument-specific",
+      "name": "13. Instrument-Specific Classical & Studio Notation",
+      "description": "Strings, keyboard/organ/harp/accordion, woodwinds/brass, and pitched/unpitched percussion & drum kit.",
+      "items": [
+        {
+          "id": "INS-001",
+          "name": "Strings: bowings (down ∏, up V, hooked, col legno, martelé, spiccato, jeté), fingerings (0–4/thumb), string/position marks (sul G, I–IV), scordatura header",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E610..E62F",
+          "notes": "up/down/open/plus in URTEXT_CANONICAL_ARTICULATIONS; <sul>/<sord>/<senza>/<ord> in vocab; no visual detector."
+        },
+        {
+          "id": "INS-002",
+          "name": "Piano: fingerings (1–5), hand distribution brackets (L.H./R.H. / m.g./m.d.), thumb-under & silent-key press",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Not distinguished from tuplet digits or measure numbers."
+        },
+        {
+          "id": "INS-003",
+          "name": "Harp: 7-line pedal box & text pedal diagrams (D♭ C♮ B♮ | E♭ F♮ G♮ A♮), Salzedo symbols, bisbigliando, pdlt",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E680..E69F",
+          "notes": "Required to validate enharmonic harp pitches."
+        },
+        {
+          "id": "INS-004",
+          "name": "Organ: 3-staff layout, manual indicators (Man. I–III, Gt./Sw./Ch./Pos.), pedalboard toe/heel marks (^/v/o/u), stop/registration cues",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E654..E658",
+          "notes": "Distinct from 2-staff piano grand staff."
+        },
+        {
+          "id": "INS-005",
+          "name": "Drum kit & unpitched percussion: kit-map legend, open/closed hi-hat (o/+), rimshot, cross-stick, flam/drag/ruff/buzz roll, stickings (R/L)",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E770..E81F",
+          "notes": "Requires Y-position + notehead-shape -> instrument legend mapping."
+        },
+        {
+          "id": "INS-006",
+          "name": "Pitched percussion & timpani: mallet hardness icons, vibraphone motor on/off, dampening, pedal-timpani glissando & tuning changes (C→G)",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E6A0..E76F",
+          "notes": "Standard in orchestral/contemporary percussion."
+        },
+        {
+          "id": "INS-007",
+          "name": "Woodwind & brass: mutes (straight, cup, harmon, plunger +/o, stopped horn +), slide positions (I–VII), valve fingerings, multiphonic diagrams, circular breathing",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E5E0..E60F",
+          "notes": "Miniature fingering ovals trigger false notehead detections if unrecognized."
+        },
+        {
+          "id": "INS-008",
+          "name": "Accordion / bandoneon (Stradella M/m/7/d, free-bass, circular register switches, bellows shake) & handbell/carillon notation",
+          "tier": "P3-stretch",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E8A0..E8DF",
+          "notes": "Specialized free-reed & bell notation."
+        }
+      ]
+    },
+    {
+      "id": "contemporary-early-world",
+      "name": "14. Contemporary, Early Music, Educational & Non-Western Systems",
+      "description": "Avant-garde/aleatoric, mensural/Gregorian/figured bass, editorial Urtext apparatus, educational shorthand, and non-Western notation.",
+      "items": [
+        {
+          "id": "CEW-001",
+          "name": "Editorial / Urtext critical apparatus: musica ficta (accidentals above staff), editorial brackets [ ], variant footnotes (*, †)",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Core Urtext differentiator to separate autograph vs. editorial additions."
+        },
+        {
+          "id": "CEW-002",
+          "name": "Figured bass / thoroughbass continuo numerals & stacked accidentals (6/4, 7♯, slashed 6, 4–3)",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+EA50..EA6F",
+          "notes": "Common in Baroque keyboard/chamber/choral repertoire."
+        },
+        {
+          "id": "CEW-003",
+          "name": "White & black mensural notation (maxima/longa/breve, coloration, prolation O/C, ligatures, custos)",
+          "tier": "P3-stretch",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E900..EA2F",
+          "notes": "Only breve exists in spec/48-class; custos risks false-positive extra note per system."
+        },
+        {
+          "id": "CEW-004",
+          "name": "Gregorian / square chant neumes (punctum, virga, podatus, clivis, torculus, porrectus, episema, quilisma)",
+          "tier": "P3-stretch",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "U+E990..E9FF",
+          "notes": "Requires 4-line staff + syllable-anchored chant grammar."
+        },
+        {
+          "id": "CEW-005",
+          "name": "Contemporary graphic, proportional, box-and-arrow aleatoric & time-space (5\") notation",
+          "tier": "P3-stretch",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Outside discrete metered-barline WFST assumptions."
+        },
+        {
+          "id": "CEW-006",
+          "name": "Educational & shorthand: Kodály/solfège, Roman-numeral harmonic analysis (V7/V, iiø7), Nashville Number System",
+          "tier": "P2-specialized",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "High real-world demand in music education and session charts."
+        },
+        {
+          "id": "CEW-007",
+          "name": "Non-Western systems: Arabic maqam / Turkish makam accidentals, Carnatic swara/gamaka, Jianpu numbered notation",
+          "tier": "P3-stretch",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Global notation coverage beyond Western CWMN."
+        }
+      ]
+    },
+    {
+      "id": "page-structure-metadata",
+      "name": "15. Page Structure, Document Metadata & Multi-Page Layout",
+      "description": "Title/composer headers, movement titles, instrument names, tempo equations, page numbers, spreads, and multi-page continuity.",
+      "items": [
+        {
+          "id": "PAG-001",
+          "name": "Header metadata: title, subtitle, composer, lyricist, arranger, editor, copyright, opus/BWV/K. catalog numbers",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "implemented",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "ocr_header_metadata/ocr_title_header exist in omr_pipeline.py; not wired in v2 runner or synthetic data."
+        },
+        {
+          "id": "PAG-002",
+          "name": "Movement headers (I. Allegro, Act II Scene 3) & instrument part names/abbreviations (Fl., Vl. I, B.C.)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "ocr_part_labels exists in Stage-0; not wired in v2 runner; no transposition DB lookup."
+        },
+        {
+          "id": "PAG-003",
+          "name": "Tempo markings with metronome equations (Allegro, ♩ = 120) & expressive/technique text (dolce, rit., accel.)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "gap",
+          "training_gen": "partial",
+          "smufl": "U+ECA2..ECA9",
+          "notes": "Verbal terms in SAMPLE_TEMPOS & Stage-0 ocr_tempo_marking; numeric metronome glyph equations & runner emission are gap."
+        },
+        {
+          "id": "PAG-004",
+          "name": "Non-notation exclusion: footnotes, plate numbers, page numbers, publisher logos",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Currently risks misrouting into TEXT_LYRIC or NONE_DUST_STAFF."
+        },
+        {
+          "id": "PAG-005",
+          "name": "Multi-page PDF batch ingestion & cross-page state carry-forward (clef, key, meter, measure #, open ties/slurs/hairpins/voltas)",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "gap",
+          "training_gen": "n/a",
+          "smufl": "—",
+          "notes": "omr_v2_fullpage_runner.py renders 1 page via --page and resets state per run; triage_review_queue has multi-page rasterizer."
+        },
+        {
+          "id": "PAG-006",
+          "name": "Two-page book spreads (automatic left/right gutter splitting) & odd/even book-fold margins",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "No spread splitter before L0."
+        }
+      ]
+    },
+    {
+      "id": "physical-media-degradation",
+      "name": "16. Real-World Capture, Degradation & Physical Media",
+      "description": "Camera geometry, lighting, paper aging, low-DPI scans, handwritten manuscripts, and physical occlusions/annotations.",
+      "items": [
+        {
+          "id": "IMG-001",
+          "name": "Global skew correction, quad/perspective dewarp, illumination flattening & reverse bleed-through suppression",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "implemented",
+          "v2_runner": "implemented",
+          "training_gen": "implemented",
+          "smufl": "—",
+          "notes": "Implemented in omr_pipeline.preprocess() + 11 synthetic degradation tags; needs 90°/180° orientation & phone-keystone synthetic training."
+        },
+        {
+          "id": "IMG-002",
+          "name": "Curved book-spine / gutter warp (nonlinear sinusoidal staff-line dewarping)",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "partial",
+          "smufl": "—",
+          "notes": "vintage_plate simulates spine shading only, not geometric curvature; no curved-staff dewarp in runner."
+        },
+        {
+          "id": "IMG-003",
+          "name": "Yellowed/foxed/vintage paper, low-DPI photocopies, JPEG blocking, blur, ink spread & broken/faint staff lines",
+          "tier": "P0-core",
+          "status": "implemented",
+          "stage0_cv": "implemented",
+          "v2_runner": "implemented",
+          "training_gen": "implemented",
+          "smufl": "—",
+          "notes": "Covered by vintage_plate, photocopy_high_contrast, low_res_jpeg, blurry, ink_spread_fade + harvest_paper_texture_bank."
+        },
+        {
+          "id": "IMG-004",
+          "name": "Multi-engraver & multi-SMuFL-font generalization (Verovio 10 SIL OFL fonts + LilyPond + ABC + VexFlow + MuseScore)",
+          "tier": "P0-core",
+          "status": "implemented",
+          "stage0_cv": "n/a",
+          "v2_runner": "n/a",
+          "training_gen": "implemented",
+          "smufl": "—",
+          "notes": "All 5 engravers + 10 SIL OFL 1.1 fonts wired in generate_hierarchical_omr_tree.py & fetch_smufl_ofl_fonts.py."
+        },
+        {
+          "id": "IMG-005",
+          "name": "Handwritten / manuscript scores (organic pen wobble, variable nib, real handwritten corpus variance)",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "partial",
+          "training_gen": "partial",
+          "smufl": "—",
+          "notes": "handwritten_ink synthetic tag + --mode handwritten in runner; lacks real handwritten glyph diversity."
+        },
+        {
+          "id": "IMG-006",
+          "name": "Overlaid pencil markings, conductor annotations, bowings, fingerings, colored highlights & Renaissance red coloration",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Pipeline converts directly to grayscale ('L'), discarding color separation cues for highlighters/red ink."
+        },
+        {
+          "id": "IMG-007",
+          "name": "Archival occlusions: library stamps, watermarks, barcodes, hole punches, folded corners & cropped margins",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "gap",
+          "smufl": "—",
+          "notes": "Not simulated in degradations or explicitly rejected/flagged."
+        }
+      ]
+    },
+    {
+      "id": "semantic-reconstruction-export",
+      "name": "17. Semantic Reconstruction, Export & WASM Production Gates",
+      "description": "Music-theory consistency rules, multi-format lossless export, human-in-the-loop triage, cross-engine parity, and WASM constraints.",
+      "items": [
+        {
+          "id": "SEM-001",
+          "name": "Exact meter closure, full-bar rest r:1 & @cadenza anti-reward-hacking fallback",
+          "tier": "P0-core",
+          "status": "implemented",
+          "stage0_cv": "n/a",
+          "v2_runner": "implemented",
+          "training_gen": "n/a",
+          "smufl": "—",
+          "notes": "Enforced in omr64m_wfst.py (TICKS_PER_WHOLE=26880, Fraction fallback, tau_nats=2.4) and omr_solver.mjs."
+        },
+        {
+          "id": "SEM-002",
+          "name": "In-measure accidental carryover per (letter, octave), barline reset & courtesy-natural preservation",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "n/a",
+          "v2_runner": "partial",
+          "training_gen": "n/a",
+          "smufl": "—",
+          "notes": "Implemented in omr64m_wfst & omr_solver.mjs; runner does not pass key_sig_accidentals into decode_measure yet."
+        },
+        {
+          "id": "SEM-003",
+          "name": "Tied-note accidental carryover across barlines (tie preserves accidental without altering later untied notes)",
+          "tier": "P0-core",
+          "status": "gap",
+          "stage0_cv": "n/a",
+          "v2_runner": "gap",
+          "training_gen": "n/a",
+          "smufl": "—",
+          "notes": "resolve_measure_accidentals_with_flags resets unconditionally at barline with no tie-in state."
+        },
+        {
+          "id": "SEM-004",
+          "name": "Transposing instrument pitch resolution (written vs. sounding pitch for B♭, E♭, F, A, G instruments)",
+          "tier": "P1-pro",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "n/a",
+          "smufl": "—",
+          "notes": "No part-name transposition map or written/sounding toggle."
+        },
+        {
+          "id": "SEM-005",
+          "name": "Zero pixel-coordinate leakage into relational Urtext DSL & runner pitch-field fidelity",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "implemented",
+          "v2_runner": "partial",
+          "training_gen": "n/a",
+          "smufl": "—",
+          "notes": "assert_no_pixel_coords enforced; bug found at omr_v2_fullpage_runner.py:223 (ev.get('pitch','C4') instead of ev['dsl_token'])."
+        },
+        {
+          "id": "SEM-006",
+          "name": "Lossless multi-format export: Urtext DSL (03_parser.js round-trip), MusicXML 4.0, MEI 5.1 & MIDI",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "partial",
+          "training_gen": "n/a",
+          "smufl": "—",
+          "notes": "Runner emits Urtext DSL + JSON telemetry; MusicXML/MEI/MIDI exporters not wired into OMR v2 runner."
+        },
+        {
+          "id": "SEM-007",
+          "name": "48-class head activation (TIER2A_CLASSES_48) + full SMuFL 1.4/1.5 range tracking",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "partial",
+          "smufl": "—",
+          "notes": "omr_v2_fullpage_runner.py hardcodes num_leaf_classes=32; SMUFL_CODE_TO_TIER2A maps ~42 codepoints of 120+ SMuFL ranges."
+        },
+        {
+          "id": "SEM-008",
+          "name": "Confidence calibration (ECE/temperature scaling), offline triage UI & in-place human patch persistence",
+          "tier": "P1-pro",
+          "status": "partial",
+          "stage0_cv": "partial",
+          "v2_runner": "partial",
+          "training_gen": "n/a",
+          "smufl": "—",
+          "notes": "triage_review_queue.py implements offline HTML crop review + labels.json; calibration & score-patch persistence are gap."
+        },
+        {
+          "id": "SEM-009",
+          "name": "WASM two-zone bump arena (<6 MB transient, 64B 0xDEADBEEF canary), 16B SIMD128 .safetensors & Tree-v2 Rust driver",
+          "tier": "P0-core",
+          "status": "partial",
+          "stage0_cv": "n/a",
+          "v2_runner": "implemented",
+          "training_gen": "n/a",
+          "smufl": "—",
+          "notes": "Arena + 16B alignment + standalone Rust SIMD128 kernels verified; full end-to-end Tree-v2 Rust inference driver still pending."
+        },
+        {
+          "id": "SEM-010",
+          "name": "Cross-engine parity (Python ↔ JS omr_solver.mjs ↔ Rust omr-wasm), deterministic seeds & strict license hygiene (PD+CC0+SIL OFL+MIT/BSD/Apache+URTEXT)",
+          "tier": "P0-core",
+          "status": "implemented",
+          "stage0_cv": "implemented",
+          "v2_runner": "implemented",
+          "training_gen": "implemented",
+          "smufl": "—",
+          "notes": "Enforced across test_omr_v2_tooling.py, test_omr_v2_parity.mjs, omr_solver.mjs, and license guards."
+        },
+        {
+          "id": "SEM-011",
+          "name": "Audio-to-score forced alignment verification & Music Braille / screen-reader accessibility export",
+          "tier": "P3-stretch",
+          "status": "gap",
+          "stage0_cv": "gap",
+          "v2_runner": "gap",
+          "training_gen": "n/a",
+          "smufl": "—",
+          "notes": "Optional v3 verification & accessibility hooks."
+        }
+      ]
+    }
+  ]
+}
