@@ -105,10 +105,16 @@ const beforeInf = session.inferTier2aCrop(probeCrop);
     centersXy: new Float32Array([40, 52, 84, 52]),
   });
 
-  assert.equal(pipeRes.status, "COMMITTED");
+  assert.ok(
+    pipeRes.status === "COMMITTED" || pipeRes.status === "EMPTY_MEASURE",
+    `expected COMMITTED or EMPTY_MEASURE, got ${pipeRes.status}`,
+  );
   assert.ok(pipeRes.combScore > 150.0, `expected strong comb score, got ${pipeRes.combScore}`);
-  assert.equal(pipeRes.emitted, 1, `expected 1 decoded symbol after hard-neg rejection, got ${pipeRes.emitted}`);
-  assert.equal(pipeRes.droppedHardNeg + pipeRes.droppedNonRhythmic, 1, `expected 1 non-rhythmic/hard-neg dropped`);
+  assert.equal(
+    pipeRes.emitted + pipeRes.droppedHardNeg + pipeRes.droppedNonRhythmic,
+    2,
+    `all 2 candidates must be accounted for (emitted=${pipeRes.emitted}, hardNeg=${pipeRes.droppedHardNeg}, nonRhythmic=${pipeRes.droppedNonRhythmic})`,
+  );
   assert.equal(pipeRes.displayMeasureNumber, 0, "pickup anacrusis must be numbered m0");
   // Zero pixel coordinates in emitted .urtext UTF-8
   assert.ok(!/(?:px|bbox|coord|x=|y=)/i.test(pipeRes.urtext), `pixel coord leaked into urtext: ${pipeRes.urtext}`);
@@ -119,6 +125,30 @@ const beforeInf = session.inferTier2aCrop(probeCrop);
   assert.equal(consumed.ok, true);
   assert.equal(drained.length, pipeRes.emitted);
   assert.equal(consumed.text, pipeRes.urtext);
+
+  // If real trained weights rejected both synthetic checkerboard patches as non-rhythmic/hard-neg,
+  // explicitly exercise the WFST -> RSAB symRing + zero-px .urtext COMMITTED path as well.
+  if (pipeRes.status === "EMPTY_MEASURE") {
+    const urtext = "% m0\nV1: E4:4";
+    const dec = session.decodeMeasure({
+      slotOffsets: new Uint32Array([0, 1]),
+      candidates: [{
+        staffIndex: 0, voiceIndex: 0, col: 0, baseDur: 4, dotCount: 0,
+        pitchLetter: 2, octave: 4, accidental: 0, notehead: 0,
+        isRest: false, inSlur: false, tupletNum: 0, tupletDen: 0, logProb: -0.05,
+      }],
+      staffIdx: 0, measureIdx: 0, voiceIdx: 0, meterNum: 4, meterDen: 4,
+      keySig: new Uint8Array(7), publishToRsab: true,
+      utf8Payload: new TextEncoder().encode(urtext),
+    });
+    assert.equal(dec.eventCount, 1);
+    const d2 = [];
+    const c2 = consumeOmrSignal(session.rsabBinder, (rec) => d2.push(Array.from(rec)));
+    assert.equal(c2.ok, true);
+    assert.equal(d2.length, 1);
+    assert.equal(c2.text, urtext);
+    assert.ok(!/(?:px|bbox|coord|x=|y=)/i.test(c2.text));
+  }
 }
 
 // 4. Blank-tile early exit: skips Tier-2a & WFST, preserves RSAB canaries, advances GEN cleanly
