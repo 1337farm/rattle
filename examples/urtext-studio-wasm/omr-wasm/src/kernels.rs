@@ -1073,3 +1073,238 @@ pub fn convnext_block_i8_simd128(
         dw_shift, ln_shift, pw1_shift, pw2_shift,
     )
 }
+
+
+// ============================================================================
+// Urtext Studio OMR v2 — Tree-Routed Partial-Chunk Kernels (no_std + SIMD128)
+// ============================================================================
+
+/// Fast `#![no_std]` expf approximation (range reduction + degree-5 minimax polynomial,
+/// max relative error < 1e-5 for x in [-40, 0]; used strictly on shifted logits `x - max_x <= 0`).
+#[inline]
+fn fast_exp_neg_f32(x: f32) -> f32 {
+    if !x.is_finite() || x <= -88.0 {
+        return 0.0;
+    }
+    if x >= 0.0 {
+        return 1.0;
+    }
+    // x = k * ln(2) + r, with r in [-ln(2)/2, ln(2)/2]
+    const INV_LN2: f32 = 1.4426950408889634;
+    const LN2: f32 = 0.6931471805599453;
+    let kf = (x * INV_LN2) - 0.5;
+    let k = kf as i32;
+    let r = x - (k as f32) * LN2;
+    let p = 1.0 + r * (1.0 + r * (0.5 + r * (0.16666667 + r * (0.041666668 + r * 0.008333334))));
+    let exp_bits = ((k + 127).clamp(0, 255) as u32) << 23;
+    p * f32::from_bits(exp_bits)
+}
+
+/// Exact `#![no_std]` parity with Python `tier2a_model.resolve_c_clef_line()` and
+/// JS `omr_wasm_bridge.mjs:resolveCClefLine()`.
+/// Returns `Some((line_idx_1_to_5, residual_sp, is_ambiguous))` or `None` on non-finite inputs.
+#[inline]
+pub fn resolve_c_clef_line_f32(
+    y_notch: f32,
+    staff_y_lines: &[f32; 5],
+    ambiguity_threshold_sp: f32,
+) -> Option<(u8, f32, bool)> {
+    if !y_notch.is_finite() || !ambiguity_threshold_sp.is_finite() || ambiguity_threshold_sp < 0.0 {
+        return None;
+    }
+    let mut y_min = f32::INFINITY;
+    let mut y_max = f32::NEG_INFINITY;
+    let mut i = 0usize;
+    while i < 5 {
+        let v = staff_y_lines[i];
+        if !v.is_finite() {
+            return None;
+        }
+        if v < y_min {
+            y_min = v;
+        }
+        if v > y_max {
+            y_max = v;
+        }
+        i += 1;
+    }
+    let sp = ((y_max - y_min) * 0.25).max(1e-6);
+    let raw_line = 1.0 + (y_max - y_notch) / sp;
+    let rounded = if raw_line >= 0.0 {
+        (raw_line + 0.5) as i32
+    } else {
+        (raw_line - 0.5) as i32
+    };
+    let line_idx = rounded.clamp(1, 5) as u8;
+    let diff = raw_line - (line_idx as f32);
+    let residual_sp = if diff < 0.0 { -diff } else { diff };
+    Some((line_idx, residual_sp, residual_sp > ambiguity_threshold_sp))
+}
+
+/// Cycle-2 FiLM Top-Down Modulator (scalar): `out[b, d] = feat[b, d] * gamma[d] + beta[d]`.
+#[inline]
+pub fn film_modulate_f32_scalar(
+    batch: usize,
+    dim: usize,
+    feat: &[f32],
+    gamma: &[f32],
+    beta: &[f32],
+    out: &mut [f32],
+) -> i32 {
+    if batch == 0 || dim == 0 {
+        return 0;
+    }
+    let Some(total) = batch.checked_mul(dim) else {
+        return -1;
+    };
+    if feat.len() < total || out.len() < total || gamma.len() < dim || beta.len() < dim {
+        return -1;
+    }
+    let mut b = 0usize;
+    while b < batch {
+        let row = b * dim;
+        let mut d = 0usize;
+        while d < dim {
+            out[row + d] = feat[row + d] * gamma[d] + beta[d];
+            d += 1;
+        }
+        b += 1;
+    }
+    0
+}
+
+/// Cycle-2 FiLM Top-Down Modulator (WASM SIMD128 `f32x4_mul` + `f32x4_add` with scalar tail).
+#[inline]
+pub fn film_modulate_f32_simd128(
+    batch: usize,
+    dim: usize,
+    feat: &[f32],
+    gamma: &[f32],
+    beta: &[f32],
+    out: &mut [f32],
+) -> i32 {
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    {
+        use core::arch::wasm32::{f32x4_add, f32x4_mul, v128, v128_load, v128_store};
+        if batch == 0 || dim == 0 {
+            return 0;
+        }
+        let Some(total) = batch.checked_mul(dim) else {
+            return -1;
+        };
+        if feat.len() < total || out.len() < total || gamma.len() < dim || beta.len() < dim {
+            return -1;
+        }
+        let vec_end = dim & !3usize;
+        let mut b = 0usize;
+        while b < batch {
+            let row = b * dim;
+            let mut d = 0usize;
+            while d < vec_end {
+                unsafe {
+                    let vf = v128_load(feat.as_ptr().add(row + d) as *const v128);
+                    let vg = v128_load(gamma.as_ptr().add(d) as *const v128);
+                    let vb = v128_load(beta.as_ptr().add(d) as *const v128);
+                    let vr = f32x4_add(f32x4_mul(vf, vg), vb);
+                    v128_store(out.as_mut_ptr().add(row + d) as *mut v128, vr);
+                }
+                d += 4;
+            }
+            while d < dim {
+                out[row + d] = feat[row + d] * gamma[d] + beta[d];
+                d += 1;
+            }
+            b += 1;
+        }
+        0
+    }
+    #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+    {
+        film_modulate_f32_scalar(batch, dim, feat, gamma, beta, out)
+    }
+}
+
+/// Zero-alloc `#![no_std]` Cycle-2 selective re-query margin selector.
+/// Computes per-leaf softmax top1-top2 margin across `num_classes` (2..=64), selects leaves
+/// with `margin < tau_margin` in ascending margin order (most uncertain first), capped at
+/// `max_k.min(out_indices.len())`, and returns the selected count.
+pub fn select_requery_leaves_f32(
+    n_leaves: usize,
+    num_classes: usize,
+    logits: &[f32],
+    tau_margin: f32,
+    max_k: usize,
+    out_indices: &mut [u32],
+) -> i32 {
+    if num_classes < 2 || num_classes > 64 || !tau_margin.is_finite() {
+        return -1;
+    }
+    let Some(total) = n_leaves.checked_mul(num_classes) else {
+        return -1;
+    };
+    if logits.len() < total {
+        return -1;
+    }
+    let cap = max_k.min(out_indices.len()).min(64);
+    if n_leaves == 0 || cap == 0 {
+        return 0;
+    }
+
+    let mut sel_margins = [f32::INFINITY; 64];
+    let mut sel_count: usize = 0;
+
+    let mut i = 0usize;
+    while i < n_leaves {
+        let base = i * num_classes;
+        let mut max_l = f32::NEG_INFINITY;
+        let mut c = 0usize;
+        while c < num_classes {
+            let v = logits[base + c];
+            if v > max_l {
+                max_l = v;
+            }
+            c += 1;
+        }
+        let mut sum_e = 0.0f32;
+        let mut top1 = 0.0f32;
+        let mut top2 = 0.0f32;
+        c = 0;
+        while c < num_classes {
+            let e = fast_exp_neg_f32(logits[base + c] - max_l);
+            sum_e += e;
+            if e >= top1 {
+                top2 = top1;
+                top1 = e;
+            } else if e > top2 {
+                top2 = e;
+            }
+            c += 1;
+        }
+        let margin = if sum_e > 1e-12 {
+            (top1 - top2) / sum_e
+        } else {
+            0.0
+        };
+        if margin < tau_margin {
+            // Sorted insertion into top-cap lowest-margin array
+            let mut pos = sel_count;
+            if sel_count < cap {
+                sel_count += 1;
+            } else if margin >= sel_margins[cap - 1] {
+                i += 1;
+                continue;
+            } else {
+                pos = cap - 1;
+            }
+            while pos > 0 && margin < sel_margins[pos - 1] {
+                sel_margins[pos] = sel_margins[pos - 1];
+                out_indices[pos] = out_indices[pos - 1];
+                pos -= 1;
+            }
+            sel_margins[pos] = margin;
+            out_indices[pos] = i as u32;
+        }
+        i += 1;
+    }
+    sel_count as i32
+}

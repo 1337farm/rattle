@@ -148,6 +148,7 @@ impl CandidateEvent {
             0 => (1, 1),
             1 => (3, 2),
             2 => (7, 4),
+            3 => (15, 8),
             _ => return None,
         };
         let (tup_n, tup_d): (u64, u64) = if self.tuplet_num == 0 && self.tuplet_den == 0 {

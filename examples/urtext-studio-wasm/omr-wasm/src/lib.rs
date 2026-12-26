@@ -860,6 +860,119 @@ pub unsafe extern "C" fn omr_stage0_warp_affine_curl_u8(
     stage0::warp_affine_curl_lanczos3_u8(src, sw, sh, dst, dw, dh, scale, rot_deg, curl, border_val)
 }
 
+#[no_mangle]
+/// # Safety
+/// `staff_lines_ptr` must point to 5 aligned `f32` values in linear memory.
+/// Returns `0` on invalid/NaN input, otherwise `line_idx (1..5) | ((ambig as u32) << 8) | ((residual_x10000 as u32) << 16)`.
+pub unsafe extern "C" fn omr_resolve_c_clef_line_f32(
+    y_notch: f32,
+    staff_lines_ptr: *const f32,
+    ambiguity_threshold_sp: f32,
+) -> u32 {
+    if staff_lines_ptr.is_null() || (staff_lines_ptr as usize) % core::mem::align_of::<f32>() != 0 {
+        return 0;
+    }
+    if validate_slice_range(staff_lines_ptr, 5).is_none() {
+        return 0;
+    }
+    let slice = core::slice::from_raw_parts(staff_lines_ptr, 5);
+    let arr = [slice[0], slice[1], slice[2], slice[3], slice[4]];
+    let Some((line_idx, residual_sp, is_ambig)) =
+        kernels::resolve_c_clef_line_f32(y_notch, &arr, ambiguity_threshold_sp)
+    else {
+        return 0;
+    };
+    let res_q = ((residual_sp * 10000.0) + 0.5).clamp(0.0, 65535.0) as u32;
+    (line_idx as u32) | ((is_ambig as u32) << 8) | (res_q << 16)
+}
+
+#[no_mangle]
+/// # Safety
+/// Caller must supply valid, 4-byte-aligned linear-memory pointers with non-overlapping output.
+pub unsafe extern "C" fn omr_film_modulate_f32(
+    batch: u32,
+    dim: u32,
+    feat_ptr: *const f32,
+    gamma_ptr: *const f32,
+    beta_ptr: *const f32,
+    out_ptr: *mut f32,
+) -> i32 {
+    let b = batch as usize;
+    let d = dim as usize;
+    if b == 0 || d == 0 {
+        return 0;
+    }
+    let align = core::mem::align_of::<f32>();
+    if feat_ptr.is_null()
+        || gamma_ptr.is_null()
+        || beta_ptr.is_null()
+        || out_ptr.is_null()
+        || (feat_ptr as usize) % align != 0
+        || (gamma_ptr as usize) % align != 0
+        || (beta_ptr as usize) % align != 0
+        || (out_ptr as usize) % align != 0
+    {
+        return -1;
+    }
+    let Some(total) = b.checked_mul(d) else { return -1; };
+    let (Some(rf), Some(rg), Some(rb), Some(ro)) = (
+        validate_slice_range(feat_ptr, total),
+        validate_slice_range(gamma_ptr, d),
+        validate_slice_range(beta_ptr, d),
+        validate_slice_range(out_ptr as *const f32, total),
+    ) else {
+        return -1;
+    };
+    if ranges_overlap(rg, ro) || ranges_overlap(rb, ro) || (ranges_overlap(rf, ro) && feat_ptr != out_ptr as *const f32) {
+        return -3;
+    }
+    let feat = core::slice::from_raw_parts(feat_ptr, total);
+    let gamma = core::slice::from_raw_parts(gamma_ptr, d);
+    let beta = core::slice::from_raw_parts(beta_ptr, d);
+    let out = core::slice::from_raw_parts_mut(out_ptr, total);
+    kernels::film_modulate_f32_simd128(b, d, feat, gamma, beta, out)
+}
+
+#[no_mangle]
+/// # Safety
+/// Caller must supply valid, 4-byte-aligned linear-memory pointers (`logits_ptr`, `out_indices_ptr`).
+pub unsafe extern "C" fn omr_select_requery_leaves_f32(
+    n_leaves: u32,
+    num_classes: u32,
+    logits_ptr: *const f32,
+    tau_margin: f32,
+    max_k: u32,
+    out_indices_ptr: *mut u32,
+) -> i32 {
+    let n = n_leaves as usize;
+    let c = num_classes as usize;
+    let k = max_k as usize;
+    if n == 0 || k == 0 {
+        return 0;
+    }
+    let align = core::mem::align_of::<f32>();
+    if logits_ptr.is_null()
+        || out_indices_ptr.is_null()
+        || (logits_ptr as usize) % align != 0
+        || (out_indices_ptr as usize) % core::mem::align_of::<u32>() != 0
+    {
+        return -1;
+    }
+    let Some(total) = n.checked_mul(c) else { return -1; };
+    let (Some(rl), Some(ro)) = (
+        validate_slice_range(logits_ptr, total),
+        validate_slice_range(out_indices_ptr as *const u32, k),
+    ) else {
+        return -1;
+    };
+    if ranges_overlap(rl, ro) {
+        return -3;
+    }
+    let logits = core::slice::from_raw_parts(logits_ptr, total);
+    let out_idx = core::slice::from_raw_parts_mut(out_indices_ptr, k);
+    kernels::select_requery_leaves_f32(n, c, logits, tau_margin, k, out_idx)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1679,5 +1792,72 @@ mod tests {
         let mut tiny_i32 = [0i32; 2];
         kernels::dwconv7x7_i8_scalar(1, 1, 15, 3, &inp, &inp, &mut tiny_i32);
         kernels::dwconv7x7_i8_scalar(1, 1, 16, usize::MAX / 2, &inp, &inp, &mut tiny_i32);
+    }
+
+    #[test]
+    fn v2_triple_dot_ticks_and_5line_c_clef_resolver() {
+        // Triple-dotted half note (2...) = 13,440 * 15/8 = 25,200 ticks
+        let c_triple = mk_cand(0, BaseDur::W2, 3, 0, 4, 0, false, 0, 0, -0.05);
+        assert_eq!(c_triple.integer_ticks(wfst::TICKS_PER_WHOLE), Some(25_200));
+        // Triple-dotted quarter note (4...) = 6,720 * 15/8 = 12,600 ticks
+        let c_q3 = mk_cand(0, BaseDur::W4, 3, 0, 4, 0, false, 0, 0, -0.05);
+        assert_eq!(c_q3.integer_ticks(wfst::TICKS_PER_WHOLE), Some(12_600));
+
+        let lines = [100.0f32, 116.0, 132.0, 148.0, 164.0];
+        let cases = [(164.0f32, 1u8), (148.0, 2), (132.0, 3), (116.0, 4), (100.0, 5)];
+        for (y_notch, exp_line) in cases {
+            let (line_idx, res_sp, ambig) = kernels::resolve_c_clef_line_f32(y_notch, &lines, 0.35).unwrap();
+            assert_eq!(line_idx, exp_line);
+            assert!(res_sp < 1e-4);
+            assert!(!ambig);
+            // ABI packed encoding matches
+            let packed = unsafe { omr_resolve_c_clef_line_f32(y_notch, lines.as_ptr(), 0.35) };
+            assert_eq!(packed & 0xFF, exp_line as u32);
+            assert_eq!((packed >> 8) & 0xFF, 0);
+        }
+        // Half-space offset flags ambiguity
+        let (_, _, ambig) = kernels::resolve_c_clef_line_f32(124.0, &lines, 0.35).unwrap();
+        assert!(ambig);
+        assert_eq!(unsafe { omr_resolve_c_clef_line_f32(f32::NAN, lines.as_ptr(), 0.35) }, 0);
+    }
+
+    #[test]
+    fn v2_film_modulate_scalar_vs_simd128_and_requery_selector() {
+        let mut feat = [0.0f32; 2 * 128];
+        let mut gamma = [0.0f32; 128];
+        let mut beta = [0.0f32; 128];
+        for i in 0..feat.len() {
+            feat[i] = ((i as f32) * 0.125) - 4.0;
+        }
+        for d in 0..128 {
+            gamma[d] = 0.5 + (d as f32) * 0.01;
+            beta[d] = -0.25 + (d as f32) * 0.005;
+        }
+        let mut out_s = [0.0f32; 2 * 128];
+        let mut out_v = [0.0f32; 2 * 128];
+        assert_eq!(kernels::film_modulate_f32_scalar(2, 128, &feat, &gamma, &beta, &mut out_s), 0);
+        assert_eq!(kernels::film_modulate_f32_simd128(2, 128, &feat, &gamma, &beta, &mut out_v), 0);
+        assert_eq!(out_s, out_v);
+
+        // Selective Cycle-2 re-query selector: 5 leaves x 32 classes
+        let mut logits = [0.0f32; 5 * 32];
+        // Leaf 0: super confident (margin ~1.0)
+        logits[0] = 10.0;
+        // Leaf 1: exact tie (margin 0.0) -> rank #1 most uncertain
+        logits[32] = 2.0;
+        logits[33] = 2.0;
+        // Leaf 2: moderate gap -> rank #3
+        logits[64] = 3.0;
+        logits[65] = 2.0;
+        // Leaf 3: very close -> rank #2
+        logits[96] = 2.1;
+        logits[97] = 2.0;
+        // Leaf 4: super confident
+        logits[128] = 9.0;
+
+        let mut out_idx = [99u32; 2];
+        let k = kernels::select_requery_leaves_f32(5, 32, &logits, 0.50, 2, &mut out_idx);
+        assert_eq!(k, 2);
+        assert_eq!(out_idx, [1, 3]);
     }
 }
