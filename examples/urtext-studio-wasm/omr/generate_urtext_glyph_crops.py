@@ -280,7 +280,7 @@ def _render_crop(
     if rng.random() < 0.35:
         noise = rng.normal(0, float(rng.uniform(2.0, 7.0)), size=canvas.shape)
         canvas = np.clip(canvas.astype(np.float32) + noise, 0, 255).astype(np.uint8)
-    # Return ink-intensity uint8 (0=paper, 255=ink) matching crop_norm() & omr-wasm
+    # Match Tier-2a polarity used by real-scan crops (`crop_norm`): ink bright, paper dark.
     return (255 - canvas).astype(np.uint8)
 
 
