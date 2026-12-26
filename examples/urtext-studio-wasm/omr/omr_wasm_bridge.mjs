@@ -1101,5 +1101,66 @@ export function createOmrV2Bridge(wasmInstance, arena = null) {
         frame.end();
       }
     },
+
+    l0BlankPruneWasm(pageU8, h, w, inkThreshU8 = 200, minInkPixels = 2) {
+      if (typeof exp.omr_l0_blank_prune_u8 !== "function") {
+        throw new Error("WASM module missing omr_l0_blank_prune_u8");
+      }
+      if (h < 8 || w < 8 || pageU8.length < h * w) {
+        throw new RangeError(`invalid L0 page dims ${h}x${w} (len=${pageU8.length})`);
+      }
+      const gridH = (h / 8) | 0;
+      const gridW = (w / 8) | 0;
+      const gridLen = gridH * gridW;
+      const frame = packer.beginFrame();
+      try {
+        const pagePtr = frame.alloc(h * w, ARENA_SIMD_ALIGN);
+        const maskPtr = frame.alloc(gridLen, ARENA_SIMD_ALIGN);
+        const buf = frame.commitCapacity();
+        new Uint8Array(buf, pagePtr, h * w).set(pageU8.subarray(0, h * w));
+        const activeCells = exp.omr_l0_blank_prune_u8(h, w, pagePtr, inkThreshU8, minInkPixels, maskPtr);
+        if (activeCells < 0) {
+          throw new Error(`omr_l0_blank_prune_u8 failed with code ${activeCells}`);
+        }
+        const mask = new Uint8Array(exp.memory.buffer, maskPtr, gridLen).slice();
+        return {
+          gridH,
+          gridW,
+          activeCells,
+          totalCells: gridLen,
+          prunedRatio: gridLen > 0 ? 1.0 - activeCells / gridLen : 0.0,
+          mask,
+        };
+      } finally {
+        frame.end();
+      }
+    },
+
+    l1TileExtractWasm(pageU8, h, w, originsXY, tileSize = 64, padVal = 255) {
+      if (typeof exp.omr_l1_tile_extract_u8 !== "function") {
+        throw new Error("WASM module missing omr_l1_tile_extract_u8");
+      }
+      const numTiles = (originsXY.length / 2) | 0;
+      if (numTiles === 0) {
+        return new Uint8Array(0);
+      }
+      const outLen = numTiles * tileSize * tileSize;
+      const frame = packer.beginFrame();
+      try {
+        const pagePtr = frame.alloc(h * w, ARENA_SIMD_ALIGN);
+        const origPtr = frame.alloc(numTiles * 2 * 4, ARENA_SIMD_ALIGN);
+        const outPtr = frame.alloc(outLen, ARENA_SIMD_ALIGN);
+        const buf = frame.commitCapacity();
+        new Uint8Array(buf, pagePtr, h * w).set(pageU8.subarray(0, h * w));
+        new Int32Array(buf, origPtr, numTiles * 2).set(originsXY.subarray(0, numTiles * 2));
+        const rc = exp.omr_l1_tile_extract_u8(h, w, pagePtr, numTiles, origPtr, tileSize, padVal, outPtr);
+        if (rc < 0) {
+          throw new Error(`omr_l1_tile_extract_u8 failed with code ${rc}`);
+        }
+        return new Uint8Array(exp.memory.buffer, outPtr, outLen).slice();
+      } finally {
+        frame.end();
+      }
+    },
   };
 }

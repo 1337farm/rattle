@@ -150,3 +150,55 @@ test("createOmrV2Bridge end-to-end over two-zone bump arena + L1 CTC text/cut-ti
   assert.equal(stats.transientFrames, 4);
   assert.equal(stats.frameActive, false);
 });
+
+test("WASM OMR v2 L0 8x8 blank pruning + L1 64x64 tile extraction over two-zone bump arena", async () => {
+  const { instance } = await WebAssembly.instantiate(fs.readFileSync(WASM_PATH), {});
+  const bridge = createOmrV2Bridge(instance);
+
+  // 1. 352x256 canonical L0 page (44x32 = 1,408 cells) with 2 staff bands (40 rows of ink)
+  const h = 352;
+  const w = 256;
+  const page = new Uint8Array(h * w).fill(255);
+  for (const bandY of [64, 192]) {
+    for (let k = 0; k < 5; k += 1) {
+      const y = bandY + k * 8;
+      for (let x = 16; x < w - 16; x += 1) {
+        page[y * w + x] = 15;
+      }
+    }
+  }
+  const l0 = bridge.l0BlankPruneWasm(page, h, w, 200, 2);
+  assert.equal(l0.gridH, 44);
+  assert.equal(l0.gridW, 32);
+  assert.equal(l0.totalCells, 1408);
+  // 2 bands x 5 cell-rows x 28 active cols = 280 active cells (~80.1% blank pruned)
+  assert.equal(l0.activeCells, 280);
+  assert.ok(l0.prunedRatio > 0.79 && l0.prunedRatio < 0.81);
+  assert.equal(l0.mask[0], 0);
+  assert.equal(l0.mask[8 * 32 + 2], 1);
+
+  // 2. Blank page yields 0 active cells (100% pruned)
+  const blank = new Uint8Array(h * w).fill(255);
+  const l0Blank = bridge.l0BlankPruneWasm(blank, h, w, 200, 2);
+  assert.equal(l0Blank.activeCells, 0);
+  assert.equal(l0Blank.prunedRatio, 1.0);
+
+  // 3. L1 64x64 tile extraction (1 in-bounds staff tile + 1 edge-padded tile)
+  const origins = new Int32Array([16, 64, -8, 192]);
+  const tiles = bridge.l1TileExtractWasm(page, h, w, origins, 64, 255);
+  assert.equal(tiles.length, 2 * 64 * 64);
+  // Tile 0 row 0 col 0 maps to (16, 64) which is on the first staff line (15)
+  assert.equal(tiles[0], 15);
+  assert.equal(tiles[1 * 64 + 0], 255);
+  // Tile 1 starts at x=-8, y=192: dx=0..7 out-of-bounds (255), dx=24 maps to x=16 (15)
+  const t1Off = 64 * 64;
+  assert.equal(tiles[t1Off + 0], 255);
+  assert.equal(tiles[t1Off + 7], 255);
+  assert.equal(tiles[t1Off + 24], 15);
+
+  const stats = bridge.arena.getStats();
+  assert.equal(stats.canaryArmed, true);
+  assert.equal(stats.disjoint, true);
+  assert.equal(stats.transientFrames, 3);
+  assert.equal(stats.frameActive, false);
+});

@@ -1012,6 +1012,93 @@ pub unsafe extern "C" fn omr_l1_ctc_greedy_decode_f32(
     kernels::ctc_greedy_decode_f32(t, v, logits, out_toks)
 }
 
+#[no_mangle]
+/// # Safety
+/// Caller must supply valid, non-overlapping linear-memory pointers:
+/// `page_ptr` (`h * w` bytes) and `out_mask_ptr` (`(h/8) * (w/8)` bytes).
+pub unsafe extern "C" fn omr_l0_blank_prune_u8(
+    h: u32,
+    w: u32,
+    page_ptr: *const u8,
+    ink_thresh_u8: u32,
+    min_ink_pixels: u32,
+    out_mask_ptr: *mut u8,
+) -> i32 {
+    let hu = h as usize;
+    let wu = w as usize;
+    if hu < 8 || wu < 8 || page_ptr.is_null() || out_mask_ptr.is_null() {
+        return -1;
+    }
+    let Some(page_len) = hu.checked_mul(wu) else { return -1; };
+    let Some(grid_len) = (hu / 8).checked_mul(wu / 8) else { return -1; };
+    let (Some(rp), Some(rm)) = (
+        validate_slice_range(page_ptr, page_len),
+        validate_slice_range(out_mask_ptr as *const u8, grid_len),
+    ) else {
+        return -1;
+    };
+    if ranges_overlap(rp, rm) {
+        return -3;
+    }
+    let page = core::slice::from_raw_parts(page_ptr, page_len);
+    let out_mask = core::slice::from_raw_parts_mut(out_mask_ptr, grid_len);
+    let thresh = if ink_thresh_u8 > 255 { 255u8 } else { ink_thresh_u8 as u8 };
+    kernels::l0_blank_prune_u8(hu, wu, page, thresh, min_ink_pixels, out_mask)
+}
+
+#[no_mangle]
+/// # Safety
+/// Caller must supply valid, aligned, non-overlapping linear-memory pointers:
+/// `page_ptr` (`h * w` u8), `origins_xy_ptr` (`num_tiles * 2` i32), `out_tiles_ptr` (`num_tiles * tile_size * tile_size` u8).
+pub unsafe extern "C" fn omr_l1_tile_extract_u8(
+    h: u32,
+    w: u32,
+    page_ptr: *const u8,
+    num_tiles: u32,
+    origins_xy_ptr: *const i32,
+    tile_size: u32,
+    pad_val: u32,
+    out_tiles_ptr: *mut u8,
+) -> i32 {
+    let hu = h as usize;
+    let wu = w as usize;
+    let nt = num_tiles as usize;
+    let ts = tile_size as usize;
+    if nt == 0 {
+        return 0;
+    }
+    if hu == 0
+        || wu == 0
+        || ts == 0
+        || ts > 256
+        || page_ptr.is_null()
+        || origins_xy_ptr.is_null()
+        || out_tiles_ptr.is_null()
+        || (origins_xy_ptr as usize) % core::mem::align_of::<i32>() != 0
+    {
+        return -1;
+    }
+    let Some(page_len) = hu.checked_mul(wu) else { return -1; };
+    let Some(origins_len) = nt.checked_mul(2) else { return -1; };
+    let Some(tile_area) = ts.checked_mul(ts) else { return -1; };
+    let Some(out_len) = nt.checked_mul(tile_area) else { return -1; };
+    let (Some(rp), Some(ro), Some(rt)) = (
+        validate_slice_range(page_ptr, page_len),
+        validate_slice_range(origins_xy_ptr, origins_len),
+        validate_slice_range(out_tiles_ptr as *const u8, out_len),
+    ) else {
+        return -1;
+    };
+    if ranges_overlap(rp, rt) || ranges_overlap(ro, rt) {
+        return -3;
+    }
+    let page = core::slice::from_raw_parts(page_ptr, page_len);
+    let origins = core::slice::from_raw_parts(origins_xy_ptr, origins_len);
+    let out_tiles = core::slice::from_raw_parts_mut(out_tiles_ptr, out_len);
+    let pad = if pad_val > 255 { 255u8 } else { pad_val as u8 };
+    kernels::l1_tile_extract_u8(hu, wu, page, nt, origins, ts, pad, out_tiles)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1915,5 +2002,32 @@ mod tests {
         assert_eq!(&out[..3], &[5u16, 5, 12]);
         // Invalid vocab rejected cleanly
         assert_eq!(kernels::ctc_greedy_decode_f32(8, 1, &logits, &mut out), -1);
+    }
+
+    #[test]
+    fn v2_l0_blank_prune_and_l1_tile_extract() {
+        // 32x24 page -> 4x3 = 12 8x8 cells
+        let mut page = [255u8; 32 * 24];
+        // Draw dark staff line across row y=10 (cell row gy=1, all 3 cols gx=0,1,2)
+        for x in 0..24 {
+            page[10 * 24 + x] = 10;
+        }
+        let mut mask = [9u8; 12];
+        let active = kernels::l0_blank_prune_u8(32, 24, &page, 200, 2, &mut mask);
+        assert_eq!(active, 3);
+        assert_eq!(mask, [0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0]);
+
+        // Extract 2 tiles of 8x8: tile 0 at (0, 8) (in-bounds, row dy=2 is dark 10),
+        // tile 1 at (-2, 8) (left 2 cols padded with 255, col dx=2 at dy=2 is 10)
+        let origins = [0i32, 8, -2, 8];
+        let mut tiles = [0u8; 2 * 64];
+        let nt = kernels::l1_tile_extract_u8(32, 24, &page, 2, &origins, 8, 255, &mut tiles);
+        assert_eq!(nt, 2);
+        assert_eq!(tiles[2 * 8 + 0], 10);
+        assert_eq!(tiles[0], 255);
+        // Tile 1: (dx=0, dy=2) -> sx=-2 -> pad 255; (dx=2, dy=2) -> sx=0 -> 10
+        assert_eq!(tiles[64 + 2 * 8 + 0], 255);
+        assert_eq!(tiles[64 + 2 * 8 + 1], 255);
+        assert_eq!(tiles[64 + 2 * 8 + 2], 10);
     }
 }

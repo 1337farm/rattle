@@ -1355,3 +1355,136 @@ pub fn ctc_greedy_decode_f32(
     }
     emitted as i32
 }
+
+/// Zero-alloc `#![no_std]` L0 8x8 block blank-pruning kernel (white=255, dark ink < `ink_thresh_u8`).
+/// Computes a `(h/8) x (w/8)` binary active-cell mask (`1` = active, `0` = blank) and returns
+/// the number of active cells (`>= 0`), or `-1` on invalid arguments / undersized buffers.
+pub fn l0_blank_prune_u8(
+    h: usize,
+    w: usize,
+    page: &[u8],
+    ink_thresh_u8: u8,
+    min_ink_pixels: u32,
+    out_mask: &mut [u8],
+) -> i32 {
+    if h < 8 || w < 8 {
+        return -1;
+    }
+    let Some(page_len) = h.checked_mul(w) else {
+        return -1;
+    };
+    let grid_h = h / 8;
+    let grid_w = w / 8;
+    let Some(grid_len) = grid_h.checked_mul(grid_w) else {
+        return -1;
+    };
+    if page.len() < page_len || out_mask.len() < grid_len {
+        return -1;
+    }
+    let req = if min_ink_pixels == 0 { 1 } else { min_ink_pixels };
+    let mut active_cells: usize = 0;
+    let mut gy = 0usize;
+    while gy < grid_h {
+        let y0 = gy * 8;
+        let mut gx = 0usize;
+        while gx < grid_w {
+            let x0 = gx * 8;
+            let mut ink_count: u32 = 0;
+            let mut dy = 0usize;
+            while dy < 8 {
+                let row_off = (y0 + dy) * w + x0;
+                let mut dx = 0usize;
+                while dx < 8 {
+                    if page[row_off + dx] < ink_thresh_u8 {
+                        ink_count += 1;
+                    }
+                    dx += 1;
+                }
+                if ink_count >= req {
+                    break;
+                }
+                dy += 1;
+            }
+            let active = if ink_count >= req { 1u8 } else { 0u8 };
+            out_mask[gy * grid_w + gx] = active;
+            if active != 0 {
+                active_cells += 1;
+            }
+            gx += 1;
+        }
+        gy += 1;
+    }
+    active_cells as i32
+}
+
+/// Zero-alloc `#![no_std]` L1 fixed-tile extractor (`tile_size x tile_size`, typically 64x64).
+/// `origins_xy` stores interleaved `[x0, y0, x1, y1, ...]` top-left coordinates (may be negative
+/// or extend past page edges; out-of-bounds pixels are filled with `pad_val`, e.g. `255` white).
+/// Returns `num_tiles as i32` on success, or `-1` on invalid arguments / undersized buffers.
+pub fn l1_tile_extract_u8(
+    h: usize,
+    w: usize,
+    page: &[u8],
+    num_tiles: usize,
+    origins_xy: &[i32],
+    tile_size: usize,
+    pad_val: u8,
+    out_tiles: &mut [u8],
+) -> i32 {
+    if h == 0 || w == 0 || tile_size == 0 || tile_size > 256 {
+        return -1;
+    }
+    if num_tiles == 0 {
+        return 0;
+    }
+    let Some(page_len) = h.checked_mul(w) else {
+        return -1;
+    };
+    let Some(origins_len) = num_tiles.checked_mul(2) else {
+        return -1;
+    };
+    let Some(tile_area) = tile_size.checked_mul(tile_size) else {
+        return -1;
+    };
+    let Some(out_len) = num_tiles.checked_mul(tile_area) else {
+        return -1;
+    };
+    if page.len() < page_len || origins_xy.len() < origins_len || out_tiles.len() < out_len {
+        return -1;
+    }
+    let hi = h as i64;
+    let wi = w as i64;
+    let mut ti = 0usize;
+    while ti < num_tiles {
+        let x0 = origins_xy[ti * 2] as i64;
+        let y0 = origins_xy[ti * 2 + 1] as i64;
+        let dst_base = ti * tile_area;
+        let mut dy = 0usize;
+        while dy < tile_size {
+            let sy = y0 + (dy as i64);
+            let dst_row = dst_base + dy * tile_size;
+            if sy < 0 || sy >= hi {
+                let mut dx = 0usize;
+                while dx < tile_size {
+                    out_tiles[dst_row + dx] = pad_val;
+                    dx += 1;
+                }
+            } else {
+                let src_row = (sy as usize) * w;
+                let mut dx = 0usize;
+                while dx < tile_size {
+                    let sx = x0 + (dx as i64);
+                    out_tiles[dst_row + dx] = if sx < 0 || sx >= wi {
+                        pad_val
+                    } else {
+                        page[src_row + (sx as usize)]
+                    };
+                    dx += 1;
+                }
+            }
+            dy += 1;
+        }
+        ti += 1;
+    }
+    num_tiles as i32
+}
