@@ -210,7 +210,7 @@ def audit_dataset_npz(npz_path: str, *, min_per_class: int = 1) -> Dict[str, obj
         c = counts.get(cname, 0)
         if c < min_per_class:
             failures.append(f"NPZ_CLASS_DROP: '{cname}' has {c} samples (< min {min_per_class})")
-    for req_arr in ("l0_pages", "l0_masks", "l1_tiles", "l1_route_y"):
+    for req_arr in ("L0", "L0_mask", "L1_tiles", "L1_route_y", "L1_ctc_targets", "L1_ctc_lengths"):
         if req_arr not in data.files or len(data[req_arr]) == 0:
             failures.append(f"NPZ_MISSING_HEAD: '{req_arr}' missing or empty")
     return {"ok": len(failures) == 0, "failures": failures, "class_counts": counts, "total_crops": int(len(y))}

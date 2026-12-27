@@ -580,10 +580,12 @@ class TestOmrV2Tooling(unittest.TestCase):
             np.savez(
                 bad_npz,
                 y_tr=np.zeros((10,), dtype=np.int64),
-                l0_pages=np.zeros((1, 44, 32), dtype=np.uint8),
-                l0_masks=np.zeros((1, 44, 32), dtype=np.uint8),
-                l1_tiles=np.zeros((1, 64, 64), dtype=np.uint8),
-                l1_route_y=np.zeros((1,), dtype=np.int64),
+                L0=np.zeros((1, 44, 32), dtype=np.uint8),
+                L0_mask=np.zeros((1, 44, 32), dtype=np.uint8),
+                L1_tiles=np.zeros((1, 64, 64), dtype=np.uint8),
+                L1_route_y=np.zeros((1,), dtype=np.int64),
+                L1_ctc_targets=np.zeros((1, 16), dtype=np.uint16),
+                L1_ctc_lengths=np.zeros((1,), dtype=np.int32),
             )
             npz_rep = audit_dataset_npz(bad_npz, min_per_class=1)
             self.assertFalse(npz_rep["ok"])
