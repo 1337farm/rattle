@@ -1147,6 +1147,71 @@ pub unsafe extern "C" fn omr_mpbd_dot_u64_popcnt(
     0
 }
 
+
+/// Transient scratch size in bytes required by `omr_l2_conv_stem_f32` (168 KiB exact).
+#[no_mangle]
+pub extern "C" fn omr_l2_conv_stem_scratch_bytes() -> u32 {
+    (kernels::L2_STEM_SCRATCH_F32 * core::mem::size_of::<f32>()) as u32
+}
+
+/// Zero-alloc `#![no_std]` C-ABI wrapper for the folded 3-layer FP32 Conv2D stem
+/// (`l2.stem.{0,1,2}.{w,b}` -> `(768,)` FP32 from raw `(64, 48, 2)` uint8 crop).
+/// Returns `0` on success, `-1` on null/unaligned/OOB pointer, or `-2` on overlapping buffers.
+#[no_mangle]
+pub unsafe extern "C" fn omr_l2_conv_stem_f32(
+    crop_hwc_ptr: *const u8,
+    w0_ptr: *const f32,
+    b0_ptr: *const f32,
+    w1_ptr: *const f32,
+    b1_ptr: *const f32,
+    w2_ptr: *const f32,
+    b2_ptr: *const f32,
+    scratch_ptr: *mut f32,
+    out_768_ptr: *mut f32,
+) -> i32 {
+    let crop_len = kernels::L2_STEM_IN_H * kernels::L2_STEM_IN_W * kernels::L2_STEM_IN_C;
+    let w0_len = kernels::L2_STEM_C1 * kernels::L2_STEM_IN_C * 9;
+    let w1_len = kernels::L2_STEM_C2 * kernels::L2_STEM_C1 * 9;
+    let w2_len = kernels::L2_STEM_C3 * kernels::L2_STEM_C2 * 9;
+    let Some(cr) = validate_slice_range(crop_hwc_ptr, crop_len) else { return -1; };
+    let Some(w0r) = validate_slice_range(w0_ptr, w0_len) else { return -1; };
+    let Some(b0r) = validate_slice_range(b0_ptr, kernels::L2_STEM_C1) else { return -1; };
+    let Some(w1r) = validate_slice_range(w1_ptr, w1_len) else { return -1; };
+    let Some(b1r) = validate_slice_range(b1_ptr, kernels::L2_STEM_C2) else { return -1; };
+    let Some(w2r) = validate_slice_range(w2_ptr, w2_len) else { return -1; };
+    let Some(b2r) = validate_slice_range(b2_ptr, kernels::L2_STEM_C3) else { return -1; };
+    let Some(sr) = validate_slice_range(scratch_ptr as *const f32, kernels::L2_STEM_SCRATCH_F32) else { return -1; };
+    let Some(or) = validate_slice_range(out_768_ptr as *const f32, kernels::L2_STEM_OUT_DIM) else { return -1; };
+    if ranges_overlap(sr, or)
+        || ranges_overlap(sr, cr)
+        || ranges_overlap(or, cr)
+        || ranges_overlap(sr, w0r)
+        || ranges_overlap(sr, b0r)
+        || ranges_overlap(sr, w1r)
+        || ranges_overlap(sr, b1r)
+        || ranges_overlap(sr, w2r)
+        || ranges_overlap(sr, b2r)
+        || ranges_overlap(or, w0r)
+        || ranges_overlap(or, b0r)
+        || ranges_overlap(or, w1r)
+        || ranges_overlap(or, b1r)
+        || ranges_overlap(or, w2r)
+        || ranges_overlap(or, b2r)
+    {
+        return -2;
+    }
+    let crop = core::slice::from_raw_parts(crop_hwc_ptr, crop_len);
+    let w0 = core::slice::from_raw_parts(w0_ptr, w0_len);
+    let b0 = core::slice::from_raw_parts(b0_ptr, kernels::L2_STEM_C1);
+    let w1 = core::slice::from_raw_parts(w1_ptr, w1_len);
+    let b1 = core::slice::from_raw_parts(b1_ptr, kernels::L2_STEM_C2);
+    let w2 = core::slice::from_raw_parts(w2_ptr, w2_len);
+    let b2 = core::slice::from_raw_parts(b2_ptr, kernels::L2_STEM_C3);
+    let scratch = core::slice::from_raw_parts_mut(scratch_ptr, kernels::L2_STEM_SCRATCH_F32);
+    let out_768 = core::slice::from_raw_parts_mut(out_768_ptr, kernels::L2_STEM_OUT_DIM);
+    kernels::l2_conv_stem_f32(crop, w0, b0, w1, b1, w2, b2, scratch, out_768)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2193,5 +2258,87 @@ mod tests {
         assert_eq!(tv.dtype, safetensors::DType::U64);
         assert_eq!(tv.read_u64(0).unwrap(), 0x0123_4567_89AB_CDEFu64);
         assert_eq!(tv.read_u64(1).unwrap(), 0xFEDC_BA98_7654_3210u64);
+    }
+
+    #[test]
+    fn test_l2_conv_stem_silu_parity_and_abi() {
+        assert_eq!(omr_l2_conv_stem_scratch_bytes(), 172_032);
+        assert!(omr_l2_conv_stem_scratch_bytes() < 6 * 1024 * 1024);
+
+        // Verify silu_f32 matches f64 reference across [-20, 20]
+        let mut max_err = 0.0f64;
+        for k in -200..=200 {
+            let x = (k as f64) * 0.1;
+            let exact = x / (1.0 + (-x).exp());
+            let approx = kernels::silu_f32(x as f32) as f64;
+            let err = (exact - approx).abs();
+            if err > max_err {
+                max_err = err;
+            }
+        }
+        assert!(max_err < 1e-4, "silu_f32 max_err={}", max_err);
+
+        // Deterministic synthetic crop + weights smoke & ABI guards
+        let mut crop = vec![0u8; 64 * 48 * 2];
+        for (i, px) in crop.iter_mut().enumerate() {
+            *px = ((i * 37 + 13) % 256) as u8;
+        }
+        let w0 = vec![0.01f32; 32 * 2 * 9];
+        let b0 = vec![0.05f32; 32];
+        let w1 = vec![0.005f32; 64 * 32 * 9];
+        let b1 = vec![-0.02f32; 64];
+        let w2 = vec![0.002f32; 128 * 64 * 9];
+        let b2 = vec![0.01f32; 128];
+        let mut scratch = vec![0.0f32; kernels::L2_STEM_SCRATCH_F32];
+        let mut out = vec![0.0f32; 768];
+
+        let rc = unsafe {
+            omr_l2_conv_stem_f32(
+                crop.as_ptr(),
+                w0.as_ptr(),
+                b0.as_ptr(),
+                w1.as_ptr(),
+                b1.as_ptr(),
+                w2.as_ptr(),
+                b2.as_ptr(),
+                scratch.as_mut_ptr(),
+                out.as_mut_ptr(),
+            )
+        };
+        assert_eq!(rc, 0);
+        assert!(out.iter().all(|v| v.is_finite()));
+        assert!(out.iter().any(|v| v.abs() > 1e-5));
+
+        // Null pointer rejected with -1
+        let rc_null = unsafe {
+            omr_l2_conv_stem_f32(
+                core::ptr::null(),
+                w0.as_ptr(),
+                b0.as_ptr(),
+                w1.as_ptr(),
+                b1.as_ptr(),
+                w2.as_ptr(),
+                b2.as_ptr(),
+                scratch.as_mut_ptr(),
+                out.as_mut_ptr(),
+            )
+        };
+        assert_eq!(rc_null, -1);
+
+        // Overlap between out and scratch rejected with -2
+        let rc_ov = unsafe {
+            omr_l2_conv_stem_f32(
+                crop.as_ptr(),
+                w0.as_ptr(),
+                b0.as_ptr(),
+                w1.as_ptr(),
+                b1.as_ptr(),
+                w2.as_ptr(),
+                b2.as_ptr(),
+                scratch.as_mut_ptr(),
+                scratch.as_mut_ptr(),
+            )
+        };
+        assert_eq!(rc_ov, -2);
     }
 }
