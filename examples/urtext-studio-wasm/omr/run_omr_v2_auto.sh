@@ -38,6 +38,7 @@ VM_NAME="${VM_NAME:-omr-v2-gen}"
 MODE="all"
 INSTALL_SMOLVM=1
 FORCE_LOCAL_GEN=0
+FORCE_REGEN=0
 VM_TRAIN=0
 DATASET_SCALE="${DATASET_SCALE:-250k}"
 PAGES_PER_BUCKET="${PAGES_PER_BUCKET:-800}"
@@ -69,6 +70,7 @@ while [[ $# -gt 0 ]]; do
     --no-install-smolvm) INSTALL_SMOLVM=0; shift ;;
     --install-torch) MODE="install-torch"; shift ;;
     --local-gen) FORCE_LOCAL_GEN=1; shift ;;
+    --force-regen) FORCE_REGEN=1; shift ;;
     --vm-train) VM_TRAIN=1; shift ;;
     --profile) PROFILE="$2"; shift 2 ;;
     --profile=*) PROFILE="${1#*=}"; shift ;;
@@ -496,8 +498,15 @@ if [[ "${MODE}" == "install-torch" ]]; then
   ensure_torch_venv
   exit 0
 fi
-if [[ "${MODE}" == "all" || "${MODE}" == "generate" ]]; then
+CACHED_DATASET_NPZ="${WORK_DIR}/dataset/tier2a_hierarchical_stress.npz"
+if [[ "${MODE}" == "generate" ]]; then
   run_data_generation
+elif [[ "${MODE}" == "all" ]]; then
+  if [[ -s "${CACHED_DATASET_NPZ}" && "${FORCE_REGEN}" -eq 0 ]]; then
+    echo "[GEN/cache] Reusing existing dataset at ${CACHED_DATASET_NPZ} (pass --force-regen to rebuild)."
+  else
+    run_data_generation
+  fi
 fi
 if [[ "${MODE}" == "all" || "${MODE}" == "train" ]]; then
   run_training
