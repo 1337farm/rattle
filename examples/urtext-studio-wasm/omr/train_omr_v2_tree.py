@@ -641,6 +641,16 @@ def _train_torch_multihead(
         teacher.eval()
         for p in teacher.parameters():
             p.requires_grad_(False)
+        if str(t_ckpt.get("quant", "")).lower() == "mpbd":
+            from omr_mpbd import mpbd_ste_quantize_torch as _t_mpbd_q
+            with torch.no_grad():
+                for layer_p2 in (teacher.l0_proj, teacher.l0_mask, teacher.l1_enc, teacher.l1_route, teacher.l1_ocr_ctc):
+                    layer_p2.weight.copy_(_t_mpbd_q(layer_p2.weight, num_planes=2, use_fwht=True))
+                for layer_p3 in (teacher.l2_enc, teacher.l2_head):
+                    layer_p3.weight.copy_(_t_mpbd_q(layer_p3.weight, num_planes=3, use_fwht=True))
+                for blk in teacher.l2_blocks:
+                    blk["fc1"].weight.copy_(_t_mpbd_q(blk["fc1"].weight, num_planes=3, use_fwht=True))
+                    blk["fc2"].weight.copy_(_t_mpbd_q(blk["fc2"].weight, num_planes=3, use_fwht=True))
 
     # Pre-pool compact features onto device
     F_tr = torch.from_numpy(np.stack([_pool_l2_leaf(X_tr[i]) for i in range(len(X_tr))], axis=0)).to(device)
@@ -697,6 +707,24 @@ def _train_torch_multihead(
         p_t = F.softmax(t_logits.float() / temp, dim=-1)
         return F.kl_div(log_p_s, p_t, reduction="batchmean") * (temp * temp)
 
+    def _pool_page_l1_ctx(
+        l1_h_b: "torch.Tensor",
+        t_idx_b: "torch.Tensor",
+        n_pg: int,
+        dim: int,
+    ) -> Optional["torch.Tensor"]:
+        if l1_pidx_t is None or n_pg <= 0:
+            return None
+        tp = l1_pidx_t[t_idx_b]
+        tvalid = (tp >= 0) & (tp < n_pg)
+        if not torch.any(tvalid):
+            return None
+        l1_sum = torch.zeros((n_pg, dim), device=device, dtype=l1_h_b.dtype)
+        l1_cnt = torch.zeros((n_pg, 1), device=device, dtype=l1_h_b.dtype)
+        l1_sum.index_add_(0, tp[tvalid], l1_h_b[tvalid])
+        l1_cnt.index_add_(0, tp[tvalid], torch.ones((int(tvalid.sum()), 1), device=device, dtype=l1_h_b.dtype))
+        return l1_sum / torch.clamp(l1_cnt, min=1.0)
+
     init_loss = 0.0
     final_loss = 0.0
     last_ctc_loss = 0.0
@@ -736,16 +764,8 @@ def _train_torch_multihead(
                     l1_h = F.gelu(_lin(model.l1_enc, F_l1[t_idx], 2))
                     l1_route_logits = _lin(model.l1_route, l1_h, 2)
                     loss_l1_route = F.cross_entropy(l1_route_logits, Y_l1[t_idx], weight=l1_cls_w)
-                    if p_ctx_all is not None and l1_pidx_t is not None:
-                        n_pg = len(p_ctx_all)
-                        l1_sum = torch.zeros((n_pg, l1_dim), device=device, dtype=l1_h.dtype)
-                        l1_cnt = torch.zeros((n_pg, 1), device=device, dtype=l1_h.dtype)
-                        tp = l1_pidx_t[t_idx]
-                        tvalid = (tp >= 0) & (tp < n_pg)
-                        if torch.any(tvalid):
-                            l1_sum.index_add_(0, tp[tvalid], l1_h[tvalid])
-                            l1_cnt.index_add_(0, tp[tvalid], torch.ones((int(tvalid.sum()), 1), device=device, dtype=l1_h.dtype))
-                            l1_page_ctx = l1_sum / torch.clamp(l1_cnt, min=1.0)
+                    if p_ctx_all is not None:
+                        l1_page_ctx = _pool_page_l1_ctx(l1_h, t_idx, len(p_ctx_all), l1_dim)
                 if has_ctc and F_ctc is not None and T_ctc is not None and L_ctc is not None:
                     ci = torch.randint(0, len(F_ctc), (min(32, len(F_ctc)),), device=device)
                     ctc_h = F.gelu(_lin(model.l1_enc, F_ctc[ci], 2))
@@ -777,17 +797,26 @@ def _train_torch_multihead(
                     with torch.no_grad():
                         t_feat = teacher.encode_l2(F_tr[bi])
                         t_logits_c1 = teacher.l2_head(t_feat)
+                        t_l1_logits = None
+                        t_l1_h = None
+                        if t_idx is not None and F_l1 is not None:
+                            t_l1_h = F.gelu(teacher.l1_enc(F_l1[t_idx]))
+                            t_l1_logits = teacher.l1_route(t_l1_h)
                         t_ctx = torch.zeros((len(bi), teacher.p_dim + teacher.l1_dim), device=device, dtype=t_feat.dtype)
                         if has_l0 and F_l0_page is not None:
                             t_p_all = F.gelu(teacher.l0_proj(F_l0_page))
+                            t_l1_page_ctx = (
+                                _pool_page_l1_ctx(t_l1_h, t_idx, len(t_p_all), teacher.l1_dim)
+                                if (t_l1_h is not None and t_idx is not None)
+                                else None
+                            )
                             p_b = pidx_tr[bi]
                             valid = (p_b >= 0) & (p_b < len(t_p_all))
                             if torch.any(valid):
                                 t_ctx[valid, :teacher.p_dim] = t_p_all[p_b[valid]].to(t_ctx.dtype)
+                                if t_l1_page_ctx is not None:
+                                    t_ctx[valid, teacher.p_dim:] = t_l1_page_ctx[p_b[valid]].to(t_ctx.dtype)
                         t_logits_c2 = teacher.l2_head(t_feat * teacher.film_gamma(t_ctx) + teacher.film_beta(t_ctx))
-                        t_l1_logits = None
-                        if t_idx is not None and F_l1 is not None:
-                            t_l1_logits = teacher.l1_route(F.gelu(teacher.l1_enc(F_l1[t_idx])))
 
                     kl_c1 = _kl_distill(logits_c1, t_logits_c1, distill_temp)
                     kl_c2 = _kl_distill(logits_c2, t_logits_c2, distill_temp)
@@ -818,7 +847,7 @@ def _train_torch_multihead(
         if has_val and F_va is not None and yv is not None:
             model.eval()
             with torch.no_grad():
-                va_pred_ep = model.l2_head(model.encode_l2(F_va)).argmax(dim=-1)
+                va_pred_ep = _lin(model.l2_head, model.encode_l2(F_va, lin_fn=_lin), 3).argmax(dim=-1)
                 va_acc_ep = float((va_pred_ep == yv).float().mean().item())
             if va_acc_ep >= best_val_acc:
                 best_val_acc = va_acc_ep
@@ -853,23 +882,23 @@ def _train_torch_multihead(
 
     model.eval()
     with torch.no_grad():
-        tr_pred = model.l2_head(model.encode_l2(F_tr)).argmax(dim=-1)
+        tr_pred = _lin(model.l2_head, model.encode_l2(F_tr, lin_fn=_lin), 3).argmax(dim=-1)
         tr_acc = float((tr_pred == yt).float().mean().item())
-        l0_mask_acc = float((model.l0_mask(F_l0_cells).argmax(dim=-1) == Y_l0_cells).float().mean().item()) if has_l0_mask else 0.0
-        l1_route_acc = float((model.l1_route(F.gelu(model.l1_enc(F_l1))).argmax(dim=-1) == Y_l1).float().mean().item()) if has_l1 else 0.0
+        l0_mask_acc = float((_lin(model.l0_mask, F_l0_cells, 2).argmax(dim=-1) == Y_l0_cells).float().mean().item()) if has_l0_mask else 0.0
+        l1_route_acc = float((_lin(model.l1_route, F.gelu(_lin(model.l1_enc, F_l1, 2)), 2).argmax(dim=-1) == Y_l1).float().mean().item()) if has_l1 else 0.0
         if has_val and F_va is not None and yv is not None and pidx_va is not None:
-            va_feat = model.encode_l2(F_va)
-            va_p1 = model.l2_head(va_feat).argmax(dim=-1)
+            va_feat = model.encode_l2(F_va, lin_fn=_lin)
+            va_p1 = _lin(model.l2_head, va_feat, 3).argmax(dim=-1)
             va_acc = float((va_p1 == yv).float().mean().item())
             va_ctx = torch.zeros((len(F_va), p_dim + l1_dim), device=device)
             if has_l0 and F_l0_page is not None:
-                p_all = F.gelu(model.l0_proj(F_l0_page))
+                p_all = F.gelu(_lin(model.l0_proj, F_l0_page, 2))
                 v_mask = (pidx_va >= 0) & (pidx_va < len(p_all))
                 if torch.any(v_mask):
                     va_ctx[v_mask, :p_dim] = p_all[pidx_va[v_mask]]
             if has_l1 and F_l1 is not None:
-                va_ctx[:, p_dim:] = F.gelu(model.l1_enc(F_l1)).mean(dim=0)
-            va_p2 = model.l2_head(va_feat * model.film_gamma(va_ctx) + model.film_beta(va_ctx)).argmax(dim=-1)
+                va_ctx[:, p_dim:] = F.gelu(_lin(model.l1_enc, F_l1, 2)).mean(dim=0)
+            va_p2 = _lin(model.l2_head, va_feat * model.film_gamma(va_ctx) + model.film_beta(va_ctx), 3).argmax(dim=-1)
             va_c2_acc = float((va_p2 == yv).float().mean().item())
             va_macro = _macro_accuracy(va_p2.cpu().numpy(), y_va)
         else:
