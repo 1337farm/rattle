@@ -66,6 +66,18 @@ TIER2A_CLASSES_48: Tuple[str, ...] = TIER2A_CLASSES + (
 )
 assert len(TIER2A_CLASSES_48) == 48 and len(TIER2A_CLASSES_48) % SIMD_ALIGN == 0
 
+# v2.2 expanded 64-class SIMD128-aligned L2 leaf taxonomy (64 % 16 == 0)
+# Directly addresses v2.1 OOF audit: splits the `dyn_pp_ff` false-positive magnet
+# and adds dedicated classes for drawn hairpins, articulations, and dynamic words.
+TIER2A_CLASSES_64: Tuple[str, ...] = TIER2A_CLASSES_48 + (
+    "dyn_pp_ppp", "dyn_ff_fff", "dyn_sfz_fp",
+    "hairpin_cres", "hairpin_dim", "hairpin_niente",
+    "artic_stacc", "artic_accent", "artic_tenuto", "artic_marcato", "artic_staccatissimo",
+    "cresc_dim_word", "slur_tie_span", "beam_group", "ledger_line_note", "tuplet_bracket",
+)
+assert len(TIER2A_CLASSES_64) == 64 and len(TIER2A_CLASSES_64) % SIMD_ALIGN == 0
+assert len(set(TIER2A_CLASSES_64)) == 64
+
 C_CLEF_LINE_NAMES: Dict[int, str] = {
     1: "soprano",
     2: "mezzo",
