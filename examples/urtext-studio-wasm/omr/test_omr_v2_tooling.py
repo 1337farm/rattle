@@ -542,5 +542,52 @@ class TestOmrV2Tooling(unittest.TestCase):
         )
         self.assertIn("OTHER_SYMBOL", {TIER2A_CLASSES[int(c)] for c in ly_y.tolist()})
 
+
+    def test_conformance_audit_guardian_passes_and_catches_cheats(self) -> None:
+        """Verify audit_conformance_guardian passes all 20 live probes and flags rubber-stamps/drops."""
+        import tempfile
+        from audit_conformance_guardian import (
+            audit_conformance_json,
+            audit_dataset_npz,
+            main as guardian_main,
+            run_live_training_probes,
+        )
+
+        # 1. All live training generator probes pass
+        probe_rep = run_live_training_probes()
+        self.assertEqual(probe_rep["probes_passed"], probe_rep["probes_total"])
+        self.assertEqual(probe_rep["failures"], [])
+
+        # 2. Guardian flags rubber-stamped gap items when --strict-json is enabled
+        fake_conf = {
+            "schema_version": "4.1.0",
+            "categories": [{
+                "id": "demo",
+                "items": [
+                    {"id": "X-001", "status": "gap", "training_gen": "implemented"},
+                    {"id": "X-002", "status": "implemented", "training_gen": "implemented"},
+                ],
+            }],
+        }
+        jrep = audit_conformance_json(fake_conf)
+        self.assertEqual(jrep["rubber_stamped_gap_count"], 1)
+        self.assertEqual(jrep["rubber_stamped_gap_sample"], ["X-001"])
+        self.assertEqual(guardian_main(["--strict-json"]), 1)
+
+        # 3. NPZ census gate catches silently dropped required classes
+        with tempfile.TemporaryDirectory() as td:
+            bad_npz = os.path.join(td, "bad.npz")
+            np.savez(
+                bad_npz,
+                y_tr=np.zeros((10,), dtype=np.int64),
+                l0_pages=np.zeros((1, 44, 32), dtype=np.uint8),
+                l0_masks=np.zeros((1, 44, 32), dtype=np.uint8),
+                l1_tiles=np.zeros((1, 64, 64), dtype=np.uint8),
+                l1_route_y=np.zeros((1,), dtype=np.int64),
+            )
+            npz_rep = audit_dataset_npz(bad_npz, min_per_class=1)
+            self.assertFalse(npz_rep["ok"])
+            self.assertTrue(any("dyn_p" in f for f in npz_rep["failures"]))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
