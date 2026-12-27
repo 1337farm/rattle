@@ -164,7 +164,7 @@ if (( FORCE_LOCAL_GEN == 0 && HAS_SMOLVM == 1 )); then
 fi
 
 TRAIN_STRATEGY="host_venv"
-if (( VM_TRAIN == 1 && HAS_SMOLVM == 1 && "${ACCEL_KIND}" == "cuda" )); then
+if [[ ${VM_TRAIN} -eq 1 && ${HAS_SMOLVM} -eq 1 && "${ACCEL_KIND}" == "cuda" ]]; then
   TRAIN_STRATEGY="smolvm_cuda"
 fi
 
@@ -363,11 +363,11 @@ ensure_torch_venv() {
         PIP_INDEX_ARGS=(--extra-index-url https://download.pytorch.org/whl/cpu)
       fi
       if [[ -x "${VENV_DIR}/bin/pip" ]]; then
-        "${VENV_DIR}/bin/pip" install --no-cache-dir --quiet "${PIP_INDEX_ARGS[@]}" "${MISSING_PKGS[@]}"
+        "${VENV_DIR}/bin/pip" install --no-cache-dir --quiet ${PIP_INDEX_ARGS[@]+"${PIP_INDEX_ARGS[@]}"} "${MISSING_PKGS[@]}"
       else
         local SITE_PKGS
         SITE_PKGS="$("${VENV_DIR}/bin/python3" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
-        python3 -m pip install --no-cache-dir --quiet --target "${SITE_PKGS}" "${PIP_INDEX_ARGS[@]}" "${MISSING_PKGS[@]}"
+        python3 -m pip install --no-cache-dir --quiet --target "${SITE_PKGS}" ${PIP_INDEX_ARGS[@]+"${PIP_INDEX_ARGS[@]}"} "${MISSING_PKGS[@]}"
       fi
     fi
     "${VENV_DIR}/bin/python3" -c "import torch, numpy, PIL, cv2; print('[TORCH] Ready:', torch.__version__, 'cuda=', torch.cuda.is_available())"
