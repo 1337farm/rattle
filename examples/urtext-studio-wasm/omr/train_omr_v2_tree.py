@@ -907,8 +907,11 @@ def _train_torch_multihead(
 
     def _fmt_eta_tr(seconds: float) -> str:
         s = max(0, int(round(seconds)))
-        h, rem = divmod(s, 3600)
+        d, rem = divmod(s, 86400)
+        h, rem = divmod(rem, 3600)
         m, sec = divmod(rem, 60)
+        if d > 0:
+            return f"{d}d{h:02d}h{m:02d}m"
         return f"{h}h{m:02d}m{sec:02d}s" if h > 0 else (f"{m}m{sec:02d}s" if m > 0 else f"{sec}s")
 
     def _hw_telemetry_tr() -> str:
@@ -1098,10 +1101,14 @@ def _train_torch_multihead(
                     _bpct = 100.0 * _b_idx / float(_total_batches)
                     _seen = min(n_train, _b_idx * batch_size)
                     _rate = _seen / max(1e-3, _now_b - _ep_t0)
+                    _ep_eta_s = max(0, n_train - _seen) / max(1e-3, _rate)
+                    _tot_eta_s = _ep_eta_s + float(max(0, epochs - ep - 1)) * (float(n_train) / max(1e-3, _rate))
                     _hw = _hw_telemetry_tr()
                     _log_train(
                         f"[TRAIN] Ep {ep + 1}/{epochs} batch {_b_idx}/{_total_batches} ({_bpct:5.1f}%) | "
-                        f"loss={float(loss_c1.detach().item()):.4f} | {_rate:,.0f} crops/s" + (f" | {_hw}" if _hw else "")
+                        f"loss={float(loss_c1.detach().item()):.4f} | {_rate:,.0f} crops/s | "
+                        f"epETA {_fmt_eta_tr(_ep_eta_s)} totETA {_fmt_eta_tr(_tot_eta_s)}"
+                        + (f" | {_hw}" if _hw else "")
                     )
         sched.step()
         avg_l = float(ep_loss_t.item()) / max(1, n_train)
