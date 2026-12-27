@@ -1116,6 +1116,7 @@ def train_and_export_omr_v2(
             out_safetensors,
             num_leaf_classes=num_leaf_classes,
             profile=profile,
+            cals_iters=0 if resolved_backend == "torch" else 6,
             metadata={
                 **extra_meta,
                 "quant_mode": "qat_ste_fwht" if resolved_backend == "torch" else "ptq_cals_fwht",

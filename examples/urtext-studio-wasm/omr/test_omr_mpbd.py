@@ -262,6 +262,9 @@ class TestOmrMpbdV5(unittest.TestCase):
         self.assertIsNotNone(w_t.grad)
         self.assertTrue(torch.all(torch.isfinite(w_t.grad)))
         self.assertGreater(float(w_t.grad.abs().sum()), 0.0)
+        # Exact parity between mpbd_ste_quantize_torch and safetensors cals_iters=0 bit-plane packing
+        enc_exact = mpbd.mpbd_encode_matrix(w_t.detach().numpy(), num_planes=3, iters=0, use_fwht=True)
+        np.testing.assert_allclose(mpbd.mpbd_decode_matrix(enc_exact), wq.detach().numpy(), atol=1e-5)
 
         prov = m2.get_active_conformance_provenance()
         with tempfile.TemporaryDirectory() as td:

@@ -273,37 +273,43 @@ def mpbd_encode_matrix(
     scales = span[:, None] * weights_init[None, :]  # (N_blk, P)
 
     best_bits = np.zeros((n_blk, MPBD_BLOCK_SIZE, num_planes), dtype=np.uint8)
-    eye_reg = np.eye(num_planes + 1, dtype=np.float64) * float(ridge)
+    if int(iters) <= 0:
+        # Exact QAT-matched binary bit-plane packing (bit-exact with mpbd_ste_quantize_torch)
+        levels = float(n_states - 1)
+        norm = np.clip((blocks - b_min[:, None]) / span[:, None], 0.0, 1.0)
+        q_idx = np.round(norm * levels).astype(np.uint32)
+        step = (span / levels).astype(np.float32)
+        scales = np.stack([step * float(1 << p) for p in range(num_planes)], axis=1).astype(np.float32)
+        offsets = b_min.astype(np.float32)
+        for p in range(num_planes):
+            best_bits[:, :, p] = ((q_idx >> p) & 1).astype(np.uint8)
+    else:
+        eye_reg = np.eye(num_planes + 1, dtype=np.float64) * float(ridge)
+        for _ in range(int(iters)):
+            # Step 1: Exhaustive combinatorial assignment over all 2^P states per element
+            state_vals = scales @ combos.T + offsets[:, None]  # (N_blk, S)
+            diff = blocks[:, :, None] - state_vals[:, None, :]
+            best_state = np.argmin(diff * diff, axis=2)  # (N_blk, 64)
+            for p in range(num_planes):
+                best_bits[:, :, p] = ((best_state >> p) & 1).astype(np.uint8)
 
-    for _ in range(max(1, int(iters))):
-        # Step 1: Exhaustive combinatorial assignment over all 2^P states per element
-        # state_vals: (N_blk, S) = scales @ combos.T + offsets[:, None]
-        state_vals = scales @ combos.T + offsets[:, None]  # (N_blk, S)
-        # err: (N_blk, 64, S)
+            # Step 2: Ridge-stabilized least squares for [alpha_1..alpha_P, beta] per block
+            A = np.concatenate(
+                [best_bits.astype(np.float64), np.ones((n_blk, MPBD_BLOCK_SIZE, 1), dtype=np.float64)],
+                axis=2,
+            )
+            AtA = np.einsum("bki,bkj->bij", A, A) + eye_reg[None, :, :]
+            Aty = np.einsum("bki,bk->bi", A, blocks.astype(np.float64))
+            theta = np.linalg.solve(AtA, Aty[:, :, None])[:, :, 0]  # (N_blk, P+1)
+            scales = theta[:, :num_planes].astype(np.float32)
+            offsets = theta[:, num_planes].astype(np.float32)
+
+        # Final bit assignment with converged scales/offsets
+        state_vals = scales @ combos.T + offsets[:, None]
         diff = blocks[:, :, None] - state_vals[:, None, :]
-        best_state = np.argmin(diff * diff, axis=2)  # (N_blk, 64)
+        best_state = np.argmin(diff * diff, axis=2)
         for p in range(num_planes):
             best_bits[:, :, p] = ((best_state >> p) & 1).astype(np.uint8)
-
-        # Step 2: Ridge-stabilized least squares for [alpha_1..alpha_P, beta] per block
-        # Design matrix A: (N_blk, 64, P+1)
-        A = np.concatenate(
-            [best_bits.astype(np.float64), np.ones((n_blk, MPBD_BLOCK_SIZE, 1), dtype=np.float64)],
-            axis=2,
-        )
-        # Normal equations: (A^T A + ridge*I) theta = A^T y
-        AtA = np.einsum("bki,bkj->bij", A, A) + eye_reg[None, :, :]
-        Aty = np.einsum("bki,bk->bi", A, blocks.astype(np.float64))
-        theta = np.linalg.solve(AtA, Aty[:, :, None])[:, :, 0]  # (N_blk, P+1)
-        scales = theta[:, :num_planes].astype(np.float32)
-        offsets = theta[:, num_planes].astype(np.float32)
-
-    # Final bit assignment with converged scales/offsets
-    state_vals = scales @ combos.T + offsets[:, None]
-    diff = blocks[:, :, None] - state_vals[:, None, :]
-    best_state = np.argmin(diff * diff, axis=2)
-    for p in range(num_planes):
-        best_bits[:, :, p] = ((best_state >> p) & 1).astype(np.uint8)
 
     # Reconstruct in FWHT domain & compute SQNR / rel MSE
     recon_rot = np.einsum("bkp,bp->bk", best_bits.astype(np.float32), scales) + offsets[:, None]
