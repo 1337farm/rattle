@@ -19,6 +19,8 @@
 # Usage (zero flags = full turnkey bootstrap: smolvm + engravers + PyTorch + 1gb MPBD v5.0 teacher):
 #   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh                    # Full teacher run (1gb, MPBD v5.0)
 #   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --profile 100mb    # Smaller/faster 100mb run
+#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --train-only --profile 250mb \
+#     --distill-from examples/urtext-studio-wasm/omr/weights/omr_tree_v2_1gb.pt  # Distill student from 1gb teacher
 #   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --probe            # Hardware/runtime detection only
 #   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --generate-only    # Dataset generation only
 #   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --train-only       # Training only (reuse dataset)
@@ -50,6 +52,9 @@ SEED="${SEED:-1337}"
 FETCH_SMUFL_FONTS="${FETCH_SMUFL_FONTS:-1}"
 PROFILE="${PROFILE:-1gb}"
 QUANT="${QUANT:-mpbd}"
+DISTILL_FROM="${DISTILL_FROM:-}"
+DISTILL_TEMP="${DISTILL_TEMP:-2.0}"
+DISTILL_ALPHA="${DISTILL_ALPHA:-0.5}"
 
 while [[ $# -gt 0 ]]; do
   arg="$1"
@@ -68,6 +73,12 @@ while [[ $# -gt 0 ]]; do
     --profile=*) PROFILE="${1#*=}"; shift ;;
     --quant) QUANT="$2"; shift 2 ;;
     --quant=*) QUANT="${1#*=}"; shift ;;
+    --distill-from) DISTILL_FROM="$2"; shift 2 ;;
+    --distill-from=*) DISTILL_FROM="${1#*=}"; shift ;;
+    --distill-temp) DISTILL_TEMP="$2"; shift 2 ;;
+    --distill-temp=*) DISTILL_TEMP="${1#*=}"; shift ;;
+    --distill-alpha) DISTILL_ALPHA="$2"; shift 2 ;;
+    --distill-alpha=*) DISTILL_ALPHA="${1#*=}"; shift ;;
     -h|--help)
       sed -n '2,28p' "$0"
       exit 0
@@ -116,7 +127,11 @@ fi
 VM_CPUS=$(( HOST_CPUS > 8 ? 8 : (HOST_CPUS > 2 ? HOST_CPUS - 2 : HOST_CPUS) ))
 if (( HOST_RAM_GB >= 32 )); then
   VM_MEM_MB=12288
-  BATCH_SIZE="${BATCH_SIZE:-256}"
+  if [[ "${PROFILE}" == "1gb" && "${HOST_RAM_GB}" -le 36 ]]; then
+    BATCH_SIZE="${BATCH_SIZE:-64}"
+  else
+    BATCH_SIZE="${BATCH_SIZE:-256}"
+  fi
 elif (( HOST_RAM_GB >= 16 )); then
   VM_MEM_MB=6144
   BATCH_SIZE="${BATCH_SIZE:-128}"
@@ -149,7 +164,7 @@ print_probe() {
   Optimal Accelerator : ${ACCEL_KIND} (${ACCEL_DETAIL})
   smolvm Installed    : $([[ ${HAS_SMOLVM} -eq 1 ]] && echo "yes ($(command -v smolvm))" || echo "no (auto-installs on run; pass --local-gen to skip)")
   Data-Gen Strategy   : ${GEN_STRATEGY} (VM budget: ${VM_CPUS} vCPUs, ${VM_MEM_MB} MiB RAM)
-  Training Strategy   : ${TRAIN_STRATEGY} (device=${ACCEL_KIND}, batch_size=${BATCH_SIZE}, profile=${PROFILE}, quant=${QUANT})
+  Training Strategy   : ${TRAIN_STRATEGY} (device=${ACCEL_KIND}, batch_size=${BATCH_SIZE}, profile=${PROFILE}, quant=${QUANT}$([[ -n "${DISTILL_FROM}" ]] && echo ", distill=${DISTILL_FROM}" || true))
   Scratch / Venv Dir  : ${WORK_DIR}
   Output Weights Dir  : ${OUT_WEIGHTS_DIR}
 EOF
@@ -366,7 +381,9 @@ run_training() {
         --report-json /repo/examples/urtext-studio-wasm/omr/weights/omr_tree_v2_generated_report.json \
         --num-classes '${NUM_CLASSES}' --epochs '${EPOCHS_TREE}' --batch-size '${BATCH_SIZE}' \
         --lr 0.002 --backend torch --profile '${PROFILE}' --quant '${QUANT}' \
-        --save-pt /work/omr_tree_v2.pt --seed '${SEED}'
+        --save-pt /repo/examples/urtext-studio-wasm/omr/weights/omr_tree_v2_${PROFILE}.pt \
+        ${DISTILL_FROM:+--distill-from '${DISTILL_FROM}' --distill-temp '${DISTILL_TEMP}' --distill-alpha '${DISTILL_ALPHA}'} \
+        --seed '${SEED}'
     "
     return 0
   fi
@@ -383,19 +400,25 @@ run_training() {
   if [[ "${PROFILE}" != "nano" || "${QUANT}" != "int8" ]]; then
     OUT_ST_FILE="${OUT_WEIGHTS_DIR}/omr_tree_v2_generated_${PROFILE}_${QUANT}.safetensors"
   fi
+  local OUT_PT_FILE="${OUT_WEIGHTS_DIR}/omr_tree_v2_${PROFILE}.pt"
+  local DISTILL_ARGS=()
+  if [[ -n "${DISTILL_FROM}" ]]; then
+    DISTILL_ARGS=(--distill-from "${DISTILL_FROM}" --distill-temp "${DISTILL_TEMP}" --distill-alpha "${DISTILL_ALPHA}")
+  fi
   echo "[TRAIN] Joint multi-head OMR v2 Tree on ${ACCEL_KIND} (${EPOCHS_TREE} epochs, batch=${BATCH_SIZE}, profile=${PROFILE}, quant=${QUANT})..."
   "${PY}" "${SCRIPT_DIR}/train_omr_v2_tree.py" \
     --dataset-npz "${DATASET_NPZ}" \
     --out "${OUT_ST_FILE}" \
     --profile "${PROFILE}" \
     --quant "${QUANT}" \
-    --report-json "${OUT_WEIGHTS_DIR}/omr_tree_v2_generated_report.json" \
+    --report-json "${OUT_WEIGHTS_DIR}/omr_tree_v2_generated_${PROFILE}_report.json" \
     --num-classes "${NUM_CLASSES}" \
     --epochs "${EPOCHS_TREE}" \
     --batch-size "${BATCH_SIZE}" \
     --lr 0.002 \
     --backend auto \
-    --save-pt "${WORK_DIR}/omr_tree_v2.pt" \
+    --save-pt "${OUT_PT_FILE}" \
+    ${DISTILL_ARGS[@]+"${DISTILL_ARGS[@]}"} \
     --seed "${SEED}"
 
   echo ""

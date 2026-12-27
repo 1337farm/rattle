@@ -58,6 +58,7 @@ from omr_tree_v2_model import (
     export_tree_v2_safetensors_mpbd,
     forward_l2_cycle1_and_cycle2_film,
     init_tree_v2_weights,
+    resolve_profile_dims,
     _pool_l0_features,
     _pool_l2_leaf,
     _softmax,
@@ -408,6 +409,110 @@ def _train_numpy_multihead(
     }
 
 
+def build_torch_tree_v2_module(
+    num_leaf_classes: int,
+    *,
+    profile: str = "nano",
+    dims_override: Optional[Tuple[int, int, int, int, int]] = None,
+    grad_checkpoint: Optional[bool] = None,
+):
+    """Build a profile-scaled PyTorch OmrTreeV2Module matching ``omr_tree_v2_model.py``."""
+    os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
+    import torch
+    import torch.nn as nn
+    import torch.nn.functional as F
+    import torch.utils.checkpoint as cp
+
+    p_dim, l1_dim, l2_dim, l2_depth, ffn_mult = (
+        dims_override if dims_override is not None else resolve_profile_dims(profile)
+    )
+
+    class OmrTreeV2Module(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.num_leaf_classes = int(num_leaf_classes)
+            self.profile = str(profile)
+            self.p_dim = int(p_dim)
+            self.l1_dim = int(l1_dim)
+            self.l2_dim = int(l2_dim)
+            self.l2_depth = int(l2_depth)
+            self.ffn_mult = int(ffn_mult)
+            self.grad_checkpoint = (self.l2_depth >= 8) if grad_checkpoint is None else bool(grad_checkpoint)
+
+            self.l0_proj = nn.Linear(64, self.p_dim)
+            self.l0_mask = nn.Linear(16, L0_MASK_CHANNELS)
+            self.l1_enc = nn.Linear(64, self.l1_dim)
+            self.l1_route = nn.Linear(self.l1_dim, 3)
+            self.l1_ocr_ctc = nn.Linear(self.l1_dim, L1_TEXT_VOCAB_SIZE)
+            self.l2_enc = nn.Linear(96, self.l2_dim)
+            self.l2_blocks = nn.ModuleList([
+                nn.ModuleDict({
+                    "fc1": nn.Linear(self.l2_dim, self.l2_dim * self.ffn_mult),
+                    "fc2": nn.Linear(self.l2_dim * self.ffn_mult, self.l2_dim),
+                })
+                for _ in range(self.l2_depth)
+            ])
+            if self.l2_depth > 0:
+                res_gain = 1.0 / math.sqrt(float(self.l2_depth))
+                with torch.no_grad():
+                    for blk in self.l2_blocks:
+                        blk["fc2"].weight.mul_(res_gain)
+                        nn.init.zeros_(blk["fc2"].bias)
+                        nn.init.zeros_(blk["fc1"].bias)
+            self.l2_head = nn.Linear(self.l2_dim, self.num_leaf_classes)
+            self.film_gamma = nn.Linear(self.p_dim + self.l1_dim, self.l2_dim)
+            self.film_beta = nn.Linear(self.p_dim + self.l1_dim, self.l2_dim)
+            nn.init.ones_(self.film_gamma.bias)
+            nn.init.zeros_(self.film_beta.bias)
+
+        def encode_l2(self, x_in: "torch.Tensor", lin_fn=None) -> "torch.Tensor":
+            _call = (lambda layer, inp, planes: layer(inp)) if lin_fn is None else lin_fn
+            feat = F.gelu(_call(self.l2_enc, x_in, 3))
+            if self.l2_depth > 0:
+                res_scale = 1.0 / math.sqrt(float(self.l2_depth))
+                for blk in self.l2_blocks:
+                    if self.grad_checkpoint and self.training and feat.requires_grad:
+                        def _run_blk(h: "torch.Tensor", _b=blk) -> "torch.Tensor":
+                            return h + res_scale * _call(_b["fc2"], F.gelu(_call(_b["fc1"], h, 3)), 3)
+                        feat = cp.checkpoint(_run_blk, feat, use_reentrant=False)
+                    else:
+                        feat = feat + res_scale * _call(blk["fc2"], F.gelu(_call(blk["fc1"], feat, 3)), 3)
+            return feat
+
+        def export_to_numpy_dict(self) -> Dict[str, np.ndarray]:
+            def _np(t: "torch.Tensor") -> np.ndarray:
+                return t.detach().cpu().numpy().astype(np.float32)
+
+            out: Dict[str, np.ndarray] = {
+                "l0.proj.w": _np(self.l0_proj.weight),
+                "l0.proj.b": _np(self.l0_proj.bias),
+                "l0.mask.w": _np(self.l0_mask.weight),
+                "l0.mask.b": _np(self.l0_mask.bias),
+                "l1.enc.w": _np(self.l1_enc.weight),
+                "l1.enc.b": _np(self.l1_enc.bias),
+                "l1.route.w": _np(self.l1_route.weight),
+                "l1.route.b": _np(self.l1_route.bias),
+                "l1.ocr_ctc.w": _np(self.l1_ocr_ctc.weight),
+                "l1.ocr_ctc.b": _np(self.l1_ocr_ctc.bias),
+                "l2.enc.w": _np(self.l2_enc.weight),
+                "l2.enc.b": _np(self.l2_enc.bias),
+                "l2.head.w": _np(self.l2_head.weight),
+                "l2.head.b": _np(self.l2_head.bias),
+                "film.gamma.w": _np(self.film_gamma.weight),
+                "film.gamma.b": _np(self.film_gamma.bias),
+                "film.beta.w": _np(self.film_beta.weight),
+                "film.beta.b": _np(self.film_beta.bias),
+            }
+            for i, blk in enumerate(self.l2_blocks):
+                out[f"l2.blk{i}.fc1.w"] = _np(blk["fc1"].weight)
+                out[f"l2.blk{i}.fc1.b"] = _np(blk["fc1"].bias)
+                out[f"l2.blk{i}.fc2.w"] = _np(blk["fc2"].weight)
+                out[f"l2.blk{i}.fc2.b"] = _np(blk["fc2"].bias)
+            return out
+
+    return OmrTreeV2Module()
+
+
 def _train_torch_multihead(
     X_tr: np.ndarray,
     y_tr: np.ndarray,
@@ -423,8 +528,10 @@ def _train_torch_multihead(
     l1_page_idx: Optional[np.ndarray] = None,
     leaf_page_idx_tr: np.ndarray,
     leaf_page_idx_va: np.ndarray,
-    weights: Dict[str, np.ndarray],
     num_leaf_classes: int,
+    profile: str = "nano",
+    dims_override: Optional[Tuple[int, int, int, int, int]] = None,
+    grad_checkpoint: Optional[bool] = None,
     epochs: int = 12,
     lr: float = 2e-3,
     batch_size: int = 64,
@@ -433,10 +540,13 @@ def _train_torch_multihead(
     use_amp: bool = True,
     resume_pt: Optional[str] = None,
     init_backbone_from: Optional[str] = None,
+    distill_from: Optional[str] = None,
+    distill_temp: float = 2.0,
+    distill_alpha: float = 0.5,
     save_pt: Optional[str] = None,
     quant: str = "int8",
-) -> Tuple[Dict[str, np.ndarray], Dict[str, float]]:
-    """Full PyTorch GPU/MPS/CPU joint multi-head trainer (L0 + L1 Router + L1 CTC-16 + L2 + Cycle-2 FiLM)."""
+) -> Tuple[Dict[str, np.ndarray], Dict[str, object]]:
+    """Full PyTorch GPU/MPS/CPU joint multi-head trainer (L0 + L1 Router + L1 CTC-16 + L2 + Cycle-2 FiLM + KD)."""
     # Must be set BEFORE importing torch for Apple Silicon MPS CTCLoss fallback
     os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
     import torch
@@ -452,42 +562,39 @@ def _train_torch_multihead(
         device = torch.device("cpu")
     amp_enabled = bool(use_amp and device.type == "cuda")
 
-    class OmrTreeV2Module(nn.Module):
-        def __init__(self, n_cls: int) -> None:
-            super().__init__()
-            self.l0_proj = nn.Linear(64, P_CTX_DIM)
-            self.l0_mask = nn.Linear(16, L0_MASK_CHANNELS)
-            self.l1_enc = nn.Linear(64, L1_CTX_DIM)
-            self.l1_route = nn.Linear(L1_CTX_DIM, 3)
-            self.l1_ocr_ctc = nn.Linear(L1_CTX_DIM, L1_TEXT_VOCAB_SIZE)
-            self.l2_enc = nn.Linear(96, L2_FEAT_DIM)
-            self.l2_head = nn.Linear(L2_FEAT_DIM, n_cls)
-            self.film_gamma = nn.Linear(P_CTX_DIM + L1_CTX_DIM, L2_FEAT_DIM)
-            self.film_beta = nn.Linear(P_CTX_DIM + L1_CTX_DIM, L2_FEAT_DIM)
-            nn.init.ones_(self.film_gamma.bias)
-            nn.init.zeros_(self.film_beta.bias)
-
-    model = OmrTreeV2Module(num_leaf_classes).to(device)
+    model = build_torch_tree_v2_module(
+        num_leaf_classes,
+        profile=profile,
+        dims_override=dims_override,
+        grad_checkpoint=grad_checkpoint,
+    ).to(device)
+    p_dim = model.p_dim
+    l1_dim = model.l1_dim
     prov = get_active_conformance_provenance()
-    if resume_pt and os.path.isfile(resume_pt):
-        ckpt = torch.load(resume_pt, map_location=device)
-        ckpt_schema = ckpt.get("conformance_schema_version")
-        ckpt_sha = ckpt.get("conformance_sha256")
-        ckpt_mver = ckpt.get("model_version")
+
+    def _verify_ckpt_provenance(ckpt_obj: Mapping[str, object], label: str) -> None:
+        ckpt_schema = ckpt_obj.get("conformance_schema_version")
+        ckpt_sha = ckpt_obj.get("conformance_sha256")
+        ckpt_mver = ckpt_obj.get("model_version")
         if not ckpt_schema or ckpt_schema != prov["conformance_schema_version"]:
             raise ValueError(
-                f"Refusing to resume unpinned/outdated checkpoint trained on schema {ckpt_schema!r} "
+                f"Refusing to load {label} trained on schema {ckpt_schema!r} "
                 f"(active schema is {prov['conformance_schema_version']!r}). Train fresh on current schema."
             )
         if not ckpt_sha or ckpt_sha != prov["conformance_sha256"]:
             raise ValueError(
-                f"Refusing to resume checkpoint with mismatched conformance_sha256 {ckpt_sha!r} "
+                f"Refusing to load {label} with mismatched conformance_sha256 {ckpt_sha!r} "
                 f"(active is {prov['conformance_sha256']!r})."
             )
         if not ckpt_mver or ckpt_mver != prov["model_version"]:
             raise ValueError(
-                f"Refusing to resume unpinned/mismatched model_version {ckpt_mver!r} (active is {prov['model_version']!r})."
+                f"Refusing to load {label} with mismatched model_version {ckpt_mver!r} "
+                f"(active is {prov['model_version']!r})."
             )
+
+    if resume_pt and os.path.isfile(resume_pt):
+        ckpt = torch.load(resume_pt, map_location=device)
+        _verify_ckpt_provenance(ckpt, "resume checkpoint")
         if "model" in ckpt:
             model.load_state_dict(ckpt["model"], strict=False)
     elif init_backbone_from and os.path.isfile(init_backbone_from):
@@ -495,7 +602,7 @@ def _train_torch_multihead(
         ckpt = torch.load(init_backbone_from, map_location=device)
         src_sd = ckpt.get("model", ckpt) if isinstance(ckpt, dict) else {}
         cur_sd = model.state_dict()
-        backbone_prefixes = ("l0_proj.", "l1_enc.", "l2_enc.", "film_gamma.", "film_beta.")
+        backbone_prefixes = ("l0_proj.", "l1_enc.", "l2_enc.", "l2_blocks.", "film_gamma.", "film_beta.")
         loaded_sd = {
             k: v for k, v in src_sd.items()
             if k.startswith(backbone_prefixes) and k in cur_sd and tuple(v.shape) == tuple(cur_sd[k].shape)
@@ -507,6 +614,33 @@ def _train_torch_multihead(
             )
         cur_sd.update(loaded_sd)
         model.load_state_dict(cur_sd, strict=True)
+
+    # Optional frozen teacher for Teacher -> Student KL-divergence distillation
+    teacher = None
+    teacher_profile: Optional[str] = None
+    if distill_from:
+        t_ckpt = torch.load(distill_from, map_location=device)
+        if not isinstance(t_ckpt, dict) or "model" not in t_ckpt:
+            raise ValueError(f"--distill-from checkpoint {distill_from!r} is missing a 'model' state dict.")
+        _verify_ckpt_provenance(t_ckpt, "distillation teacher")
+        t_cls = int(t_ckpt.get("num_leaf_classes", -1))
+        if t_cls != num_leaf_classes:
+            raise ValueError(
+                f"Distillation teacher num_leaf_classes={t_cls} != student num_leaf_classes={num_leaf_classes}."
+            )
+        teacher_profile = str(t_ckpt.get("model_profile", "nano"))
+        t_dims_raw = t_ckpt.get("dims")
+        t_dims = tuple(int(x) for x in t_dims_raw) if t_dims_raw is not None else None
+        teacher = build_torch_tree_v2_module(
+            num_leaf_classes,
+            profile=teacher_profile,
+            dims_override=t_dims,
+            grad_checkpoint=False,
+        ).to(device)
+        teacher.load_state_dict(t_ckpt["model"], strict=True)
+        teacher.eval()
+        for p in teacher.parameters():
+            p.requires_grad_(False)
 
     # Pre-pool compact features onto device
     F_tr = torch.from_numpy(np.stack([_pool_l2_leaf(X_tr[i]) for i in range(len(X_tr))], axis=0)).to(device)
@@ -532,9 +666,9 @@ def _train_torch_multihead(
     ctc_mask = (l1_ctc_lengths > 0) & (l1_ctc_lengths <= ctc_steps) if (has_l1 and len(l1_ctc_lengths) == len(l1_tiles)) else np.zeros((0,), dtype=bool)
     has_ctc = bool(np.any(ctc_mask))
     if has_ctc:
-        F_ctc = torch.from_numpy(_extract_l1_ctc_slice_features(l1_tiles[ctc_mask], num_steps=ctc_steps)).to(device)  # (N_c, 16, 64)
-        T_ctc = torch.from_numpy(l1_ctc_targets[ctc_mask].astype(np.int64)).to(device)  # (N_c, 16)
-        L_ctc = torch.from_numpy(l1_ctc_lengths[ctc_mask].astype(np.int64)).to(device)  # (N_c,)
+        F_ctc = torch.from_numpy(_extract_l1_ctc_slice_features(l1_tiles[ctc_mask], num_steps=ctc_steps)).to(device)
+        T_ctc = torch.from_numpy(l1_ctc_targets[ctc_mask].astype(np.int64)).to(device)
+        L_ctc = torch.from_numpy(l1_ctc_lengths[ctc_mask].astype(np.int64)).to(device)
     else:
         F_ctc = T_ctc = L_ctc = None
     l1_pidx_t = torch.from_numpy(l1_page_idx.astype(np.int64)).to(device) if (has_l1 and l1_page_idx is not None and len(l1_page_idx) == len(l1_tiles)) else None
@@ -548,9 +682,25 @@ def _train_torch_multihead(
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, epochs))
     scaler = torch.amp.GradScaler("cuda", enabled=amp_enabled)
 
+    use_mpbd_qat = str(quant).lower() == "mpbd"
+    if use_mpbd_qat:
+        from omr_mpbd import mpbd_ste_quantize_torch
+
+    def _lin(layer: "nn.Linear", x_in: "torch.Tensor", planes: int) -> "torch.Tensor":
+        if use_mpbd_qat:
+            wq = mpbd_ste_quantize_torch(layer.weight, num_planes=planes, use_fwht=True)
+            return F.linear(x_in, wq, layer.bias)
+        return layer(x_in)
+
+    def _kl_distill(s_logits: "torch.Tensor", t_logits: "torch.Tensor", temp: float) -> "torch.Tensor":
+        log_p_s = F.log_softmax(s_logits.float() / temp, dim=-1)
+        p_t = F.softmax(t_logits.float() / temp, dim=-1)
+        return F.kl_div(log_p_s, p_t, reduction="batchmean") * (temp * temp)
+
     init_loss = 0.0
     final_loss = 0.0
     last_ctc_loss = 0.0
+    last_kd_loss = 0.0
     best_val_acc = -1.0
     best_state_cpu: Optional[Dict[str, "torch.Tensor"]] = None
 
@@ -558,17 +708,9 @@ def _train_torch_multihead(
         model.train()
         perm = torch.randperm(len(F_tr), device=device)
         ep_loss_t = torch.tensor(0.0, device=device)
-        use_mpbd_qat = str(quant).lower() == "mpbd"
-        if use_mpbd_qat:
-            from omr_mpbd import mpbd_ste_quantize_torch
-
-        def _lin(layer: "nn.Linear", x_in: "torch.Tensor", planes: int) -> "torch.Tensor":
-            if use_mpbd_qat:
-                wq = mpbd_ste_quantize_torch(layer.weight, num_planes=planes, use_fwht=True)
-                return F.linear(x_in, wq, layer.bias)
-            return layer(x_in)
-
         last_ctc_t = torch.tensor(0.0, device=device)
+        last_kd_t = torch.tensor(0.0, device=device)
+
         for start in range(0, len(F_tr), batch_size):
             bi = perm[start : start + batch_size]
             opt.zero_grad(set_to_none=True)
@@ -587,13 +729,16 @@ def _train_torch_multihead(
                 loss_l1_route = torch.tensor(0.0, device=device)
                 loss_l1_ctc = torch.tensor(0.0, device=device)
                 l1_page_ctx: Optional["torch.Tensor"] = None
+                t_idx: Optional["torch.Tensor"] = None
+                l1_route_logits: Optional["torch.Tensor"] = None
                 if has_l1 and F_l1 is not None and Y_l1 is not None:
                     t_idx = torch.randint(0, len(F_l1), (min(batch_size, len(F_l1)),), device=device)
                     l1_h = F.gelu(_lin(model.l1_enc, F_l1[t_idx], 2))
-                    loss_l1_route = F.cross_entropy(_lin(model.l1_route, l1_h, 2), Y_l1[t_idx], weight=l1_cls_w)
+                    l1_route_logits = _lin(model.l1_route, l1_h, 2)
+                    loss_l1_route = F.cross_entropy(l1_route_logits, Y_l1[t_idx], weight=l1_cls_w)
                     if p_ctx_all is not None and l1_pidx_t is not None:
                         n_pg = len(p_ctx_all)
-                        l1_sum = torch.zeros((n_pg, L1_CTX_DIM), device=device, dtype=l1_h.dtype)
+                        l1_sum = torch.zeros((n_pg, l1_dim), device=device, dtype=l1_h.dtype)
                         l1_cnt = torch.zeros((n_pg, 1), device=device, dtype=l1_h.dtype)
                         tp = l1_pidx_t[t_idx]
                         tvalid = (tp >= 0) & (tp < n_pg)
@@ -603,31 +748,55 @@ def _train_torch_multihead(
                             l1_page_ctx = l1_sum / torch.clamp(l1_cnt, min=1.0)
                 if has_ctc and F_ctc is not None and T_ctc is not None and L_ctc is not None:
                     ci = torch.randint(0, len(F_ctc), (min(32, len(F_ctc)),), device=device)
-                    # (B, 16, 64) -> (B, 16, L1_CTX_DIM) -> (B, 16, 192) -> (16, B, 192) log_softmax
                     ctc_h = F.gelu(_lin(model.l1_enc, F_ctc[ci], 2))
                     ctc_logp = F.log_softmax(_lin(model.l1_ocr_ctc, ctc_h, 2), dim=-1).transpose(0, 1)
                     in_lens = torch.full((len(ci),), ctc_steps, dtype=torch.long, device=device)
-                    # Pass padded 2D targets directly (zero .item() CPU-GPU sync stalls!)
                     loss_l1_ctc = ctc_criterion(ctc_logp.float(), T_ctc[ci], in_lens, L_ctc[ci])
                     last_ctc_t = loss_l1_ctc.detach()
 
                 # L2 Cycle-1 + Cycle-2 FiLM joint modulation (L2 at P=3, FiLM kept FP32)
-                feat = F.gelu(_lin(model.l2_enc, F_tr[bi], 3))
+                feat = model.encode_l2(F_tr[bi], lin_fn=_lin)
                 logits_c1 = _lin(model.l2_head, feat, 3)
                 loss_c1 = F.cross_entropy(logits_c1, yt[bi], weight=cls_w)
 
-                ctx_vec = torch.zeros((len(bi), P_CTX_DIM + L1_CTX_DIM), device=device, dtype=feat.dtype)
+                ctx_vec = torch.zeros((len(bi), p_dim + l1_dim), device=device, dtype=feat.dtype)
                 if p_ctx_all is not None:
                     p_b = pidx_tr[bi]
                     valid = (p_b >= 0) & (p_b < len(p_ctx_all))
                     if torch.any(valid):
-                        ctx_vec[valid, :P_CTX_DIM] = p_ctx_all[p_b[valid]].to(ctx_vec.dtype)
+                        ctx_vec[valid, :p_dim] = p_ctx_all[p_b[valid]].to(ctx_vec.dtype)
                         if l1_page_ctx is not None:
-                            ctx_vec[valid, P_CTX_DIM:] = l1_page_ctx[p_b[valid]].to(ctx_vec.dtype)
+                            ctx_vec[valid, p_dim:] = l1_page_ctx[p_b[valid]].to(ctx_vec.dtype)
                 gamma = model.film_gamma(ctx_vec)
                 beta = model.film_beta(ctx_vec)
                 logits_c2 = _lin(model.l2_head, feat * gamma + beta, 3)
                 loss_c2 = F.cross_entropy(logits_c2, yt[bi], weight=cls_w)
+
+                # Optional Teacher -> Student KL-divergence soft-logit distillation
+                if teacher is not None:
+                    with torch.no_grad():
+                        t_feat = teacher.encode_l2(F_tr[bi])
+                        t_logits_c1 = teacher.l2_head(t_feat)
+                        t_ctx = torch.zeros((len(bi), teacher.p_dim + teacher.l1_dim), device=device, dtype=t_feat.dtype)
+                        if has_l0 and F_l0_page is not None:
+                            t_p_all = F.gelu(teacher.l0_proj(F_l0_page))
+                            p_b = pidx_tr[bi]
+                            valid = (p_b >= 0) & (p_b < len(t_p_all))
+                            if torch.any(valid):
+                                t_ctx[valid, :teacher.p_dim] = t_p_all[p_b[valid]].to(t_ctx.dtype)
+                        t_logits_c2 = teacher.l2_head(t_feat * teacher.film_gamma(t_ctx) + teacher.film_beta(t_ctx))
+                        t_l1_logits = None
+                        if t_idx is not None and F_l1 is not None:
+                            t_l1_logits = teacher.l1_route(F.gelu(teacher.l1_enc(F_l1[t_idx])))
+
+                    kl_c1 = _kl_distill(logits_c1, t_logits_c1, distill_temp)
+                    kl_c2 = _kl_distill(logits_c2, t_logits_c2, distill_temp)
+                    loss_c1 = (1.0 - distill_alpha) * loss_c1 + distill_alpha * kl_c1
+                    loss_c2 = (1.0 - distill_alpha) * loss_c2 + distill_alpha * kl_c2
+                    if t_l1_logits is not None and l1_route_logits is not None:
+                        kl_l1 = _kl_distill(l1_route_logits, t_l1_logits, distill_temp)
+                        loss_l1_route = (1.0 - distill_alpha) * loss_l1_route + distill_alpha * kl_l1
+                    last_kd_t = (0.5 * (kl_c1 + kl_c2)).detach()
 
                 total_loss = loss_c1 + 0.5 * loss_c2 + 0.25 * loss_l0 + 0.25 * loss_l1_route + 0.25 * loss_l1_ctc
 
@@ -640,6 +809,7 @@ def _train_torch_multihead(
         sched.step()
         avg_l = float(ep_loss_t.item()) / max(1, len(F_tr))
         last_ctc_loss = float(last_ctc_t.item())
+        last_kd_loss = float(last_kd_t.item())
         if ep == 0:
             init_loss = avg_l
         final_loss = avg_l
@@ -648,7 +818,7 @@ def _train_torch_multihead(
         if has_val and F_va is not None and yv is not None:
             model.eval()
             with torch.no_grad():
-                va_pred_ep = model.l2_head(F.gelu(model.l2_enc(F_va))).argmax(dim=-1)
+                va_pred_ep = model.l2_head(model.encode_l2(F_va)).argmax(dim=-1)
                 va_acc_ep = float((va_pred_ep == yv).float().mean().item())
             if va_acc_ep >= best_val_acc:
                 best_val_acc = va_acc_ep
@@ -667,6 +837,11 @@ def _train_torch_multihead(
                 "epochs": epochs,
                 "best_val_acc": best_val_acc,
                 "num_leaf_classes": num_leaf_classes,
+                "model_profile": str(profile),
+                "dims": [model.p_dim, model.l1_dim, model.l2_dim, model.l2_depth, model.ffn_mult],
+                "quant": str(quant),
+                "grad_checkpoint": bool(model.grad_checkpoint),
+                "distilled_from_profile": teacher_profile,
                 "model_version": prov["model_version"],
                 "conformance_schema_version": prov["conformance_schema_version"],
                 "conformance_sha256": prov["conformance_sha256"],
@@ -674,54 +849,33 @@ def _train_torch_multihead(
             save_pt,
         )
 
-    # Copy all trained tensors back to canonical omr_tree_v2_model.py keys
-    def _np(t: "torch.Tensor") -> np.ndarray:
-        return t.detach().cpu().numpy().astype(np.float32)
-
-    weights["l0.proj.w"] = _np(model.l0_proj.weight)
-    weights["l0.proj.b"] = _np(model.l0_proj.bias)
-    weights["l0.mask.w"] = _np(model.l0_mask.weight)
-    weights["l0.mask.b"] = _np(model.l0_mask.bias)
-    weights["l1.enc.w"] = _np(model.l1_enc.weight)
-    weights["l1.enc.b"] = _np(model.l1_enc.bias)
-    weights["l1.route.w"] = _np(model.l1_route.weight)
-    weights["l1.route.b"] = _np(model.l1_route.bias)
-    weights["l1.ocr_ctc.w"] = _np(model.l1_ocr_ctc.weight)
-    weights["l1.ocr_ctc.b"] = _np(model.l1_ocr_ctc.bias)
-    weights["l2.enc.w"] = _np(model.l2_enc.weight)
-    weights["l2.enc.b"] = _np(model.l2_enc.bias)
-    weights["l2.head.w"] = _np(model.l2_head.weight)
-    weights["l2.head.b"] = _np(model.l2_head.bias)
-    weights["film.gamma.w"] = _np(model.film_gamma.weight)
-    weights["film.gamma.b"] = _np(model.film_gamma.bias)
-    weights["film.beta.w"] = _np(model.film_beta.weight)
-    weights["film.beta.b"] = _np(model.film_beta.bias)
+    weights = model.export_to_numpy_dict()
 
     model.eval()
     with torch.no_grad():
-        tr_pred = model.l2_head(F.gelu(model.l2_enc(F_tr))).argmax(dim=-1)
+        tr_pred = model.l2_head(model.encode_l2(F_tr)).argmax(dim=-1)
         tr_acc = float((tr_pred == yt).float().mean().item())
         l0_mask_acc = float((model.l0_mask(F_l0_cells).argmax(dim=-1) == Y_l0_cells).float().mean().item()) if has_l0_mask else 0.0
         l1_route_acc = float((model.l1_route(F.gelu(model.l1_enc(F_l1))).argmax(dim=-1) == Y_l1).float().mean().item()) if has_l1 else 0.0
         if has_val and F_va is not None and yv is not None and pidx_va is not None:
-            va_feat = F.gelu(model.l2_enc(F_va))
+            va_feat = model.encode_l2(F_va)
             va_p1 = model.l2_head(va_feat).argmax(dim=-1)
             va_acc = float((va_p1 == yv).float().mean().item())
-            va_ctx = torch.zeros((len(F_va), P_CTX_DIM + L1_CTX_DIM), device=device)
+            va_ctx = torch.zeros((len(F_va), p_dim + l1_dim), device=device)
             if has_l0 and F_l0_page is not None:
                 p_all = F.gelu(model.l0_proj(F_l0_page))
                 v_mask = (pidx_va >= 0) & (pidx_va < len(p_all))
                 if torch.any(v_mask):
-                    va_ctx[v_mask, :P_CTX_DIM] = p_all[pidx_va[v_mask]]
+                    va_ctx[v_mask, :p_dim] = p_all[pidx_va[v_mask]]
             if has_l1 and F_l1 is not None:
-                va_ctx[:, P_CTX_DIM:] = F.gelu(model.l1_enc(F_l1)).mean(dim=0)
+                va_ctx[:, p_dim:] = F.gelu(model.l1_enc(F_l1)).mean(dim=0)
             va_p2 = model.l2_head(va_feat * model.film_gamma(va_ctx) + model.film_beta(va_ctx)).argmax(dim=-1)
             va_c2_acc = float((va_p2 == yv).float().mean().item())
             va_macro = _macro_accuracy(va_p2.cpu().numpy(), y_va)
         else:
             va_acc = va_c2_acc = va_macro = 0.0
 
-    return weights, {
+    metrics_out: Dict[str, object] = {
         "train_init_loss": round(init_loss, 4),
         "train_final_loss": round(final_loss, 4),
         "train_acc": round(tr_acc, 4),
@@ -731,8 +885,14 @@ def _train_torch_multihead(
         "l0_mask_acc": round(l0_mask_acc, 4),
         "l1_route_acc": round(l1_route_acc, 4),
         "l1_ctc_loss": round(last_ctc_loss, 4),
+        "grad_checkpoint": bool(model.grad_checkpoint),
+        "l2_depth": int(model.l2_depth),
         "device": str(device),
     }
+    if teacher is not None:
+        metrics_out["distill_kl_loss"] = round(last_kd_loss, 4)
+        metrics_out["distilled_from_profile"] = teacher_profile
+    return weights, metrics_out
 
 
 def train_and_export_omr_v2(
@@ -749,6 +909,11 @@ def train_and_export_omr_v2(
     use_amp: bool = True,
     resume_pt: Optional[str] = None,
     init_backbone_from: Optional[str] = None,
+    distill_from: Optional[str] = None,
+    distill_temp: float = 2.0,
+    distill_alpha: float = 0.5,
+    grad_checkpoint: Optional[bool] = None,
+    dims_override: Optional[Tuple[int, int, int, int, int]] = None,
     save_pt: Optional[str] = None,
     profile: str = "nano",
     quant: str = "int8",
@@ -762,6 +927,12 @@ def train_and_export_omr_v2(
         raise FileNotFoundError(f"--resume-pt checkpoint not found: {resume_pt!r}")
     if init_backbone_from and not os.path.isfile(init_backbone_from):
         raise FileNotFoundError(f"--init-backbone-from checkpoint not found: {init_backbone_from!r}")
+    if distill_from and not os.path.isfile(distill_from):
+        raise FileNotFoundError(f"--distill-from teacher checkpoint not found: {distill_from!r}")
+    if distill_temp <= 0.0:
+        raise ValueError(f"--distill-temp must be > 0, got {distill_temp}")
+    if not (0.0 < distill_alpha <= 1.0):
+        raise ValueError(f"--distill-alpha must be in (0, 1], got {distill_alpha}")
 
     with open(dataset_npz, "rb") as _df:
         dataset_npz_sha256 = hashlib.sha256(_df.read()).hexdigest()
@@ -830,8 +1001,6 @@ def train_and_export_omr_v2(
         except Exception:
             resolved_backend = "numpy"
 
-    weights = init_tree_v2_weights(num_leaf_classes=num_leaf_classes, seed=seed)
-
     if resolved_backend == "torch":
         weights, metrics = _train_torch_multihead(
             X_tr, y_tr, X_va, y_va,
@@ -844,8 +1013,10 @@ def train_and_export_omr_v2(
             l1_page_idx=l1_page_idx,
             leaf_page_idx_tr=leaf_pidx_tr,
             leaf_page_idx_va=leaf_pidx_va,
-            weights=weights,
             num_leaf_classes=num_leaf_classes,
+            profile=profile,
+            dims_override=dims_override,
+            grad_checkpoint=grad_checkpoint,
             epochs=epochs,
             lr=lr,
             batch_size=batch_size,
@@ -853,12 +1024,29 @@ def train_and_export_omr_v2(
             use_amp=use_amp,
             resume_pt=resume_pt,
             init_backbone_from=init_backbone_from,
+            distill_from=distill_from,
+            distill_temp=distill_temp,
+            distill_alpha=distill_alpha,
             save_pt=save_pt,
             quant=quant,
         )
     else:
-        if resume_pt or init_backbone_from:
-            raise ValueError("--resume-pt and --init-backbone-from require the PyTorch backend (--backend torch).")
+        if resume_pt or init_backbone_from or distill_from:
+            raise ValueError(
+                "--resume-pt, --init-backbone-from, and --distill-from require the PyTorch backend (--backend torch)."
+            )
+        _, _, _, req_depth, _ = dims_override if dims_override is not None else resolve_profile_dims(profile)
+        if req_depth > 0:
+            raise ValueError(
+                f"Profile {profile!r} (l2_depth={req_depth}) requires the PyTorch backend (--backend torch). "
+                "Use --profile nano for the pure-NumPy smoke backend."
+            )
+        weights = init_tree_v2_weights(
+            num_leaf_classes=num_leaf_classes,
+            seed=seed,
+            profile=profile,
+            dims_override=dims_override,
+        )
         weights, metrics = _train_numpy_multihead(
             X_tr, y_tr, X_va, y_va,
             l0_pages=l0_pages,
@@ -875,13 +1063,24 @@ def train_and_export_omr_v2(
         )
 
     # Run Cycle-1 + selective Cycle-2 FiLM validation pass & OOF anomaly audit
-    p_ctx_zero = np.zeros((P_CTX_DIM,), dtype=np.float32)
-    l1_ctx_zero = np.zeros((L1_CTX_DIM,), dtype=np.float32)
+    p_ctx_zero = np.zeros((int(weights["l0.proj.w"].shape[0]),), dtype=np.float32)
+    l1_ctx_zero = np.zeros((int(weights["l1.enc.w"].shape[0]),), dtype=np.float32)
     val_out = forward_l2_cycle1_and_cycle2_film(X_va, p_ctx_zero, l1_ctx_zero, weights)
     class_names = class_names_for_head(num_leaf_classes)
     oof_audit = audit_oof_anomalies(val_out["probs"], y_va, class_names=class_names)
     is_mpbd = str(quant).lower() == "mpbd"
     os.makedirs(os.path.dirname(os.path.abspath(out_safetensors)), exist_ok=True)
+    extra_meta: Dict[str, str] = {
+        "backend": resolved_backend,
+        "epochs": str(epochs),
+        "dataset_npz_sha256": dataset_npz_sha256,
+        "training_corpus": "generated_only_zero_real_scores",
+    }
+    if distill_from:
+        extra_meta["distilled_from_profile"] = str(metrics.get("distilled_from_profile", "unknown"))
+        extra_meta["distill_temp"] = str(distill_temp)
+        extra_meta["distill_alpha"] = str(distill_alpha)
+
     if is_mpbd:
         align_info = export_tree_v2_safetensors_mpbd(
             weights,
@@ -889,11 +1088,8 @@ def train_and_export_omr_v2(
             num_leaf_classes=num_leaf_classes,
             profile=profile,
             metadata={
-                "backend": resolved_backend,
+                **extra_meta,
                 "quant_mode": "qat_ste_fwht" if resolved_backend == "torch" else "ptq_cals_fwht",
-                "epochs": str(epochs),
-                "dataset_npz_sha256": dataset_npz_sha256,
-                "training_corpus": "generated_only_zero_real_scores",
             },
         )
         ptq_snr = {
@@ -906,13 +1102,8 @@ def train_and_export_omr_v2(
             weights,
             out_safetensors,
             num_leaf_classes=num_leaf_classes,
-            metadata={
-                "backend": resolved_backend,
-                "epochs": str(epochs),
-                "model_profile": str(profile),
-                "dataset_npz_sha256": dataset_npz_sha256,
-                "training_corpus": "generated_only_zero_real_scores",
-            },
+            profile=profile,
+            metadata=extra_meta,
         )
     arena = compute_tree_v2_arena_layout(
         weights_bytes=int(align_info["total_bytes"]),
@@ -977,6 +1168,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--no-amp", action="store_true", help="Disable CUDA AMP mixed precision in torch backend")
     ap.add_argument("--resume-pt", default=None, help="Optional PyTorch checkpoint to resume from (strict schema+sha256 match)")
     ap.add_argument("--init-backbone-from", default=None, help="Optional PyTorch checkpoint for backbone-only transfer across schema bumps")
+    ap.add_argument("--distill-from", default=None, help="Optional frozen teacher .pt checkpoint for KL-divergence student distillation")
+    ap.add_argument("--distill-temp", type=float, default=2.0, help="Softmax temperature T for KL-divergence distillation (default: 2.0)")
+    ap.add_argument("--distill-alpha", type=float, default=0.5, help="Blend weight alpha for soft teacher KL loss vs hard CE (default: 0.5)")
+    ap.add_argument("--grad-checkpoint", action="store_true", help="Force PyTorch gradient checkpointing on L2 blocks (auto-enabled when l2_depth >= 8)")
     ap.add_argument("--profile", default="nano", choices=["nano", "100mb", "250mb", "500mb", "1gb"], help="Model capacity profile")
     ap.add_argument("--quant", default="int8", choices=["int8", "mpbd"], help="Weight quantization format (int8 or MPBD v5.0 multi-plane binary)")
     ap.add_argument("--save-pt", default=None, help="Optional PyTorch checkpoint path to save")
@@ -996,6 +1191,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         use_amp=not args.no_amp,
         resume_pt=args.resume_pt,
         init_backbone_from=args.init_backbone_from,
+        distill_from=args.distill_from,
+        distill_temp=args.distill_temp,
+        distill_alpha=args.distill_alpha,
+        grad_checkpoint=True if args.grad_checkpoint else None,
         profile=args.profile,
         quant=args.quant,
         save_pt=args.save_pt,

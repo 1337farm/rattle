@@ -95,6 +95,11 @@ class TestOmrMpbdV5(unittest.TestCase):
                 conformance_sha256=np.array([prov["conformance_sha256"]], dtype="U64"),
                 target_model_version=np.array([prov["model_version"]], dtype="U64"),
             )
+            # Pure-NumPy smoke backend must fail closed for deep scaled profiles
+            with self.assertRaises(ValueError):
+                trainer.train_and_export_omr_v2(
+                    npz_path, st_path, num_leaf_classes=48, epochs=1, backend="numpy", profile="250mb", quant="mpbd"
+                )
             rep = trainer.train_and_export_omr_v2(
                 npz_path,
                 st_path,
@@ -102,15 +107,15 @@ class TestOmrMpbdV5(unittest.TestCase):
                 epochs=2,
                 backend="numpy",
                 seed=7,
-                profile="250mb",
+                profile="nano",
                 quant="mpbd",
             )
             self.assertEqual(rep["quant_format"], "mpbd_v5_p2_p3")
-            self.assertEqual(rep["model_profile"], "250mb")
+            self.assertEqual(rep["model_profile"], "nano")
             align = rep["safetensors_alignment"]
             self.assertGreater(align["u64_tensors"], 0)
             self.assertEqual(align["metadata"]["quant_format"], "mpbd_v5_p2_p3")
-            self.assertEqual(align["metadata"]["model_profile"], "250mb")
+            self.assertEqual(align["metadata"]["model_profile"], "nano")
             self.assertEqual(align["metadata"]["conformance_schema_version"], prov["conformance_schema_version"])
             self.assertEqual(align["metadata"]["conformance_sha256"], prov["conformance_sha256"])
             self.assertGreater(align["mpbd_avg_sqnr_db"], 10.0)
@@ -282,6 +287,7 @@ class TestOmrMpbdV5(unittest.TestCase):
                 lr=0.005,
                 backend="torch",
                 profile="100mb",
+                dims_override=(128, 128, 128, 2, 2),
                 quant="mpbd",
                 save_pt=pt_48,
                 seed=7,
@@ -302,6 +308,7 @@ class TestOmrMpbdV5(unittest.TestCase):
                 lr=0.002,
                 backend="torch",
                 profile="100mb",
+                dims_override=(128, 128, 128, 2, 2),
                 quant="mpbd",
                 init_backbone_from=pt_48,
                 seed=7,
@@ -309,6 +316,171 @@ class TestOmrMpbdV5(unittest.TestCase):
             self.assertEqual(rep_32["num_leaf_classes"], 32)
             self.assertEqual(rep_32["model_profile"], "100mb")
 
+
+    def test_profile_scaled_architecture_shapes_and_mpbd_residual_roundtrip(self) -> None:
+        """Verify profile dims/depths/param scaling (nano -> 1gb) and residual block P=3 MPBD round-trip."""
+        import json
+        import struct
+
+        # nano remains exact 93,222 params (0 extra residual blocks)
+        w_nano = m2.init_tree_v2_weights(num_leaf_classes=32, seed=42, profile="nano")
+        self.assertEqual(sum(int(v.size) for v in w_nano.values()), 91_158)
+        w_nano_48 = m2.init_tree_v2_weights(num_leaf_classes=48, seed=42, profile="nano")
+        self.assertEqual(sum(int(v.size) for v in w_nano_48.values()), 93_222)
+        self.assertNotIn("l2.blk0.fc1.w", w_nano)
+
+        # Residual block init, forward, MPBD P=3 export, and lossless decode round-trip
+        w_res = m2.init_tree_v2_weights(num_leaf_classes=32, seed=11, dims_override=(128, 128, 192, 2, 4))
+        self.assertIn("l2.blk0.fc1.w", w_res)
+        self.assertIn("l2.blk1.fc2.w", w_res)
+        self.assertEqual(w_res["l2.blk0.fc1.w"].shape, (768, 192))
+        self.assertEqual(w_res["l2.blk1.fc2.w"].shape, (192, 768))
+        self.assertEqual(w_res["film.gamma.w"].shape, (192, 256))
+
+        with tempfile.TemporaryDirectory() as td:
+            st_path = os.path.join(td, "res_mpbd.safetensors")
+            info = m2.export_tree_v2_safetensors_mpbd(w_res, st_path, num_leaf_classes=32, profile="100mb")
+            with open(st_path, "rb") as f:
+                raw = f.read()
+            hdr_len = struct.unpack("<Q", raw[:8])[0]
+            hdr = json.loads(raw[8 : 8 + hdr_len].decode("utf-8"))
+            self.assertEqual(hdr["l2.blk0.fc1.w.planes_u64"]["shape"][-1], 3)
+            self.assertEqual(hdr["l2.blk1.fc2.w.planes_u64"]["shape"][-1], 3)
+            self.assertEqual(hdr["film.gamma.w"]["dtype"], "F32")
+
+            loaded_w, _ = m2.load_tree_v2_safetensors_mpbd(st_path)
+            self.assertEqual(set(loaded_w.keys()), set(w_res.keys()))
+            rng = np.random.default_rng(5)
+            crops = rng.integers(0, 255, size=(6, 64, 48, 2), dtype=np.uint8)
+            out = m2.forward_l2_cycle1_and_cycle2_film(
+                crops,
+                np.zeros((128,), dtype=np.float32),
+                np.zeros((128,), dtype=np.float32),
+                loaded_w,
+            )
+            self.assertEqual(out["probs"].shape, (6, 32))
+            self.assertTrue(np.all(np.isfinite(out["probs"])))
+
+        # Zero-RAM meta-device check for all 5 real profiles (including 1gb ~1.08B params!)
+        try:
+            import torch
+        except ImportError:
+            return
+        expected_min_params = {
+            "nano": 90_000,
+            "100mb": 50_000_000,
+            "250mb": 140_000_000,
+            "500mb": 420_000_000,
+            "1gb": 1_000_000_000,
+        }
+        with torch.device("meta"):
+            for prof_name, min_p in expected_min_params.items():
+                mod = trainer.build_torch_tree_v2_module(32, profile=prof_name)
+                n_params = sum(p.numel() for p in mod.parameters())
+                self.assertGreaterEqual(n_params, min_p, f"{prof_name} param count {n_params} < {min_p}")
+                if prof_name == "nano":
+                    self.assertFalse(mod.grad_checkpoint)
+                else:
+                    self.assertTrue(mod.grad_checkpoint)
+
+    def test_teacher_to_student_kl_distillation_and_grad_checkpoint(self) -> None:
+        """Live PyTorch teacher (depth=8 + grad checkpointing) -> nano student KL-divergence distillation."""
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("torch not installed in this Python environment")
+
+        rng = np.random.default_rng(123)
+        prov = m2.get_active_conformance_provenance()
+        with tempfile.TemporaryDirectory() as td:
+            npz_path = os.path.join(td, "kd_v41.npz")
+            n = 24
+            X = rng.integers(0, 255, size=(n, 64, 48, 2), dtype=np.uint8)
+            y = np.arange(n, dtype=np.int64) % 32
+            L0 = rng.integers(0, 255, size=(2, m2.L0_INPUT_H, m2.L0_INPUT_W), dtype=np.uint8)
+            L0_mask = rng.integers(0, 3, size=(2, m2.L0_GRID_H, m2.L0_GRID_W), dtype=np.uint8)
+            L1_tiles = rng.integers(0, 255, size=(8, m2.L1_TILE_H, m2.L1_TILE_W), dtype=np.uint8)
+            L1_route_y = np.arange(8, dtype=np.uint8) % 3
+            leaf_page_idx = (np.arange(n, dtype=np.int32) % 2)
+            np.savez_compressed(
+                npz_path,
+                X=X,
+                y=y,
+                L0=L0,
+                L0_mask=L0_mask,
+                L1_tiles=L1_tiles,
+                L1_route_y=L1_route_y,
+                leaf_page_idx=leaf_page_idx,
+                conformance_schema_version=np.array([prov["conformance_schema_version"]], dtype="U32"),
+                conformance_sha256=np.array([prov["conformance_sha256"]], dtype="U64"),
+                target_model_version=np.array([prov["model_version"]], dtype="U64"),
+            )
+
+            # 1. Train deeper teacher (depth=8 -> auto-enables gradient checkpointing!)
+            teacher_pt = os.path.join(td, "teacher_1gb.pt")
+            teacher_st = os.path.join(td, "teacher_1gb.safetensors")
+            t_rep = trainer.train_and_export_omr_v2(
+                npz_path,
+                teacher_st,
+                num_leaf_classes=32,
+                epochs=2,
+                batch_size=12,
+                lr=0.003,
+                backend="torch",
+                profile="1gb",
+                dims_override=(128, 128, 128, 8, 2),
+                quant="mpbd",
+                save_pt=teacher_pt,
+                seed=123,
+            )
+            self.assertTrue(t_rep["metrics"]["grad_checkpoint"])
+            self.assertEqual(t_rep["metrics"]["l2_depth"], 8)
+            self.assertTrue(os.path.isfile(teacher_pt))
+
+            # 2. Distill smaller nano student from frozen teacher
+            student_st = os.path.join(td, "student_nano.safetensors")
+            s_rep = trainer.train_and_export_omr_v2(
+                npz_path,
+                student_st,
+                num_leaf_classes=32,
+                epochs=2,
+                batch_size=12,
+                lr=0.005,
+                backend="torch",
+                profile="nano",
+                quant="mpbd",
+                distill_from=teacher_pt,
+                distill_temp=2.5,
+                distill_alpha=0.6,
+                seed=123,
+            )
+            self.assertEqual(s_rep["metrics"]["distilled_from_profile"], "1gb")
+            self.assertGreaterEqual(float(s_rep["metrics"]["distill_kl_loss"]), 0.0)
+            s_meta = s_rep["safetensors_alignment"]["metadata"]
+            self.assertEqual(s_meta["distilled_from_profile"], "1gb")
+            self.assertEqual(s_meta["distill_temp"], "2.5")
+            self.assertEqual(s_meta["distill_alpha"], "0.6")
+
+            # 3. Fail-closed guards: mismatched class count, numpy+distill, bad provenance
+            with self.assertRaises(ValueError):
+                trainer.train_and_export_omr_v2(
+                    npz_path, student_st, num_leaf_classes=48, epochs=1, backend="torch",
+                    profile="nano", distill_from=teacher_pt,
+                )
+            with self.assertRaises(ValueError):
+                trainer.train_and_export_omr_v2(
+                    npz_path, student_st, num_leaf_classes=32, epochs=1, backend="numpy",
+                    profile="nano", distill_from=teacher_pt,
+                )
+            bad_pt = os.path.join(td, "bad_teacher.pt")
+            ckpt = torch.load(teacher_pt, map_location="cpu")
+            ckpt["conformance_sha256"] = "0" * 64
+            torch.save(ckpt, bad_pt)
+            with self.assertRaises(ValueError):
+                trainer.train_and_export_omr_v2(
+                    npz_path, student_st, num_leaf_classes=32, epochs=1, backend="torch",
+                    profile="nano", distill_from=bad_pt,
+                )
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

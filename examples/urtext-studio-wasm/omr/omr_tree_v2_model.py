@@ -168,48 +168,78 @@ def compute_tree_v2_arena_layout(
     )
 
 
+def resolve_profile_dims(profile: str = "nano") -> Tuple[int, int, int, int, int]:
+    """Return (p_ctx_dim, l1_ctx_dim, l2_feat_dim, l2_depth, ffn_mult) for a named OMR capacity profile.
+
+    - ``nano`` keeps the exact compact 93,222-param layout (0 extra L2 residual blocks) for fast CI/smoke tests.
+    - ``100mb``, ``250mb``, ``500mb``, and ``1gb`` scale L0/L1/L2 widths and instantiate ``l2_depth``
+      residual FFN blocks (ffn_mult=4) matching ``MODEL_PROFILES`` in ``omr_mpbd.py``.
+    """
+    key = str(profile).strip().lower()
+    if key == "nano":
+        return (P_CTX_DIM, L1_CTX_DIM, L2_FEAT_DIM, 0, 4)
+    from omr_mpbd import get_model_profile
+
+    prof = get_model_profile(key)
+    return (int(prof.l0_width), int(prof.l1_width), int(prof.l2_width), int(prof.l2_depth), 4)
+
+
 def init_tree_v2_weights(
     *,
     num_leaf_classes: int = 32,
     seed: int = 42,
+    profile: str = "nano",
+    dims_override: Optional[Tuple[int, int, int, int, int]] = None,
 ) -> Dict[str, np.ndarray]:
-    """Initialize deterministic FP32 weights for the compact 2-Cycle Tree-Routed OMR v2 model."""
+    """Initialize deterministic FP32 weights for the 2-Cycle Tree-Routed OMR v2 model."""
     if num_leaf_classes not in (32, 48):
         raise ValueError(f"num_leaf_classes must be 32 or 48, got {num_leaf_classes}")
+    p_dim, l1_dim, l2_dim, l2_depth, ffn_mult = (
+        dims_override if dims_override is not None else resolve_profile_dims(profile)
+    )
     rng = np.random.default_rng(seed)
 
-    def _w(shape: Tuple[int, ...]) -> np.ndarray:
+    def _w(shape: Tuple[int, ...], gain: float = 1.0) -> np.ndarray:
         fan_in = int(np.prod(shape[1:])) if len(shape) > 1 else shape[0]
-        scale = float(np.sqrt(2.0 / max(1, fan_in)))
+        scale = float(np.sqrt(2.0 / max(1, fan_in))) * float(gain)
         return rng.normal(0.0, scale, size=shape).astype(np.float32)
 
     def _b(n: int) -> np.ndarray:
         return np.zeros((n,), dtype=np.float32)
 
-    return {
-        # L0 Page Root encoder (pooled 8x8 -> 128-d P_ctx + 3-class macro mask head)
-        "l0.proj.w": _w((P_CTX_DIM, 64)),
-        "l0.proj.b": _b(P_CTX_DIM),
+    weights: Dict[str, np.ndarray] = {
+        # L0 Page Root encoder (pooled 8x8 -> p_dim P_ctx + 3-class macro mask head)
+        "l0.proj.w": _w((p_dim, 64)),
+        "l0.proj.b": _b(p_dim),
         "l0.mask.w": _w((L0_MASK_CHANNELS, 16)),
         "l0.mask.b": _b(L0_MASK_CHANNELS),
-        # L1 Mid-Tile Router (music vs text vs blank gate + 64-d L1_ctx + 192-token CTC head)
-        "l1.enc.w": _w((L1_CTX_DIM, 64)),
-        "l1.enc.b": _b(L1_CTX_DIM),
-        "l1.route.w": _w((3, L1_CTX_DIM)),
+        # L1 Mid-Tile Router (music vs text vs blank gate + l1_dim L1_ctx + 192-token CTC head)
+        "l1.enc.w": _w((l1_dim, 64)),
+        "l1.enc.b": _b(l1_dim),
+        "l1.route.w": _w((3, l1_dim)),
         "l1.route.b": _b(3),
-        "l1.ocr_ctc.w": _w((L1_TEXT_VOCAB_SIZE, L1_CTX_DIM)),
+        "l1.ocr_ctc.w": _w((L1_TEXT_VOCAB_SIZE, l1_dim)),
         "l1.ocr_ctc.b": _b(L1_TEXT_VOCAB_SIZE),
-        # L2 Fine Ink Leaf encoder (8x6 pooled ch0+ch1 = 96-d -> 128-d leaf feat -> 32/48 classes)
-        "l2.enc.w": _w((L2_FEAT_DIM, 96)),
-        "l2.enc.b": _b(L2_FEAT_DIM),
-        "l2.head.w": _w((num_leaf_classes, L2_FEAT_DIM)),
+        # L2 Fine Ink Leaf encoder (8x6 pooled ch0+ch1 = 96-d -> l2_dim leaf feat -> 32/48 classes)
+        "l2.enc.w": _w((l2_dim, 96)),
+        "l2.enc.b": _b(l2_dim),
+        "l2.head.w": _w((num_leaf_classes, l2_dim)),
         "l2.head.b": _b(num_leaf_classes),
-        # Cycle-2 FiLM Top-Down Re-Query modulator: (P_ctx[128] || L1_ctx[64]) -> (gamma[128], beta[128])
-        "film.gamma.w": _w((L2_FEAT_DIM, P_CTX_DIM + L1_CTX_DIM)),
-        "film.gamma.b": np.ones((L2_FEAT_DIM,), dtype=np.float32),
-        "film.beta.w": _w((L2_FEAT_DIM, P_CTX_DIM + L1_CTX_DIM)),
-        "film.beta.b": _b(L2_FEAT_DIM),
+        # Cycle-2 FiLM Top-Down Re-Query modulator: (P_ctx || L1_ctx) -> (gamma, beta)
+        "film.gamma.w": _w((l2_dim, p_dim + l1_dim)),
+        "film.gamma.b": np.ones((l2_dim,), dtype=np.float32),
+        "film.beta.w": _w((l2_dim, p_dim + l1_dim)),
+        "film.beta.b": _b(l2_dim),
     }
+    if l2_depth > 0:
+        hidden = l2_dim * ffn_mult
+        res_gain = 1.0 / math.sqrt(float(l2_depth))
+        for i in range(l2_depth):
+            weights[f"l2.blk{i}.fc1.w"] = _w((hidden, l2_dim))
+            weights[f"l2.blk{i}.fc1.b"] = _b(hidden)
+            weights[f"l2.blk{i}.fc2.w"] = _w((l2_dim, hidden), gain=res_gain)
+            weights[f"l2.blk{i}.fc2.b"] = _b(l2_dim)
+    return weights
 
 
 def _softmax(x: np.ndarray, axis: int = -1) -> np.ndarray:
@@ -299,7 +329,15 @@ def forward_l2_cycle1_and_cycle2_film(
         }
 
     pooled = np.stack([_pool_l2_leaf(crops_bhwc[i]) for i in range(n)], axis=0)  # (N, 96)
-    feats = _gelu(pooled @ weights["l2.enc.w"].T + weights["l2.enc.b"])          # (N, 128)
+    feats = _gelu(pooled @ weights["l2.enc.w"].T + weights["l2.enc.b"])          # (N, l2_dim)
+    l2_depth = 0
+    while f"l2.blk{l2_depth}.fc1.w" in weights:
+        l2_depth += 1
+    if l2_depth > 0:
+        res_scale = 1.0 / math.sqrt(float(l2_depth))
+        for blk_i in range(l2_depth):
+            h_blk = _gelu(feats @ weights[f"l2.blk{blk_i}.fc1.w"].T + weights[f"l2.blk{blk_i}.fc1.b"])
+            feats = feats + res_scale * (h_blk @ weights[f"l2.blk{blk_i}.fc2.w"].T + weights[f"l2.blk{blk_i}.fc2.b"])
     logits = feats @ weights["l2.head.w"].T + weights["l2.head.b"]              # (N, C)
     probs = _softmax(logits, axis=-1)
 
@@ -337,6 +375,7 @@ def export_tree_v2_safetensors_i8(
     out_path: str,
     *,
     num_leaf_classes: int = 32,
+    profile: str = "nano",
     metadata: Optional[Mapping[str, str]] = None,
 ) -> Dict[str, object]:
     """Export Tree-Routed OMR v2 weights to 16-byte SIMD128-aligned INT8 `.safetensors`."""
@@ -356,7 +395,7 @@ def export_tree_v2_safetensors_i8(
         "__metadata__": {
             "arch": "urtext-omr-tree-v2",
             "quant_format": "int8_simd128",
-            "model_profile": "nano",
+            "model_profile": str(profile),
             "model_version": prov["model_version"],
             "conformance_schema_version": prov["conformance_schema_version"],
             "conformance_sha256": prov["conformance_sha256"],
@@ -397,7 +436,10 @@ def export_tree_v2_safetensors_i8(
         for ch in data_chunks:
             f.write(ch)
 
-    return verify_tree_v2_safetensors_alignment(out_path)
+    from omr_mpbd import get_model_profile
+
+    prof = get_model_profile(profile)
+    return verify_tree_v2_safetensors_alignment(out_path, max_bytes=max(5_500_000, prof.disk_budget_bytes))
 
 
 def verify_tree_v2_safetensors_alignment(

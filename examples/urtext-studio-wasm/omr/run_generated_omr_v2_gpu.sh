@@ -38,6 +38,9 @@ NUM_CLASSES="${NUM_CLASSES:-32}"
 SEED="${SEED:-1337}"
 PROFILE="${PROFILE:-1gb}"
 QUANT="${QUANT:-mpbd}"
+DISTILL_FROM="${DISTILL_FROM:-}"
+DISTILL_TEMP="${DISTILL_TEMP:-2.0}"
+DISTILL_ALPHA="${DISTILL_ALPHA:-0.5}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -45,6 +48,12 @@ while [[ $# -gt 0 ]]; do
     --profile=*) PROFILE="${1#*=}"; shift ;;
     --quant) QUANT="$2"; shift 2 ;;
     --quant=*) QUANT="${1#*=}"; shift ;;
+    --distill-from) DISTILL_FROM="$2"; shift 2 ;;
+    --distill-from=*) DISTILL_FROM="${1#*=}"; shift ;;
+    --distill-temp) DISTILL_TEMP="$2"; shift 2 ;;
+    --distill-temp=*) DISTILL_TEMP="${1#*=}"; shift ;;
+    --distill-alpha) DISTILL_ALPHA="$2"; shift 2 ;;
+    --distill-alpha=*) DISTILL_ALPHA="${1#*=}"; shift ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -107,19 +116,24 @@ python3 "${SCRIPT_DIR}/generate_hierarchical_omr_tree.py" \
 
 DATASET_NPZ="${WORK_DIR}/dataset/tier2a_hierarchical_stress.npz"
 
+DISTILL_ARGS=()
+if [[ -n "${DISTILL_FROM}" ]]; then
+  DISTILL_ARGS=(--distill-from "${DISTILL_FROM}" --distill-temp "${DISTILL_TEMP}" --distill-alpha "${DISTILL_ALPHA}")
+fi
 echo "[3/5] Training joint multi-head OMR v2 Tree (L0 mask + L1 router + L1 CTC + L2 + Cycle-2 FiLM)..."
 python3 "${SCRIPT_DIR}/train_omr_v2_tree.py" \
   --dataset-npz "${DATASET_NPZ}" \
   --out "${OUT_ST_FILE}" \
   --profile "${PROFILE}" \
   --quant "${QUANT}" \
-  --report-json "${OUT_WEIGHTS_DIR}/omr_tree_v2_generated_report.json" \
+  --report-json "${OUT_WEIGHTS_DIR}/omr_tree_v2_generated_${PROFILE}_report.json" \
   --num-classes "${NUM_CLASSES}" \
   --epochs "${EPOCHS_TREE}" \
   --batch-size 128 \
   --lr 0.002 \
   --backend auto \
-  --save-pt "${WORK_DIR}/omr_tree_v2.pt" \
+  --save-pt "${OUT_WEIGHTS_DIR}/omr_tree_v2_${PROFILE}.pt" \
+  ${DISTILL_ARGS[@]+"${DISTILL_ARGS[@]}"} \
   --seed "${SEED}"
 
 if python3 -c "import torch" 2>/dev/null; then
