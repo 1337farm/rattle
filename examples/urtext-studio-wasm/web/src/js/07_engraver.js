@@ -1772,6 +1772,15 @@
                       deferredPedalTasks.push({ pageIdx, parent: sysG, x: Math.min(mEndX - 0.8, col.x + 1.8), yBot: sysBotY, pageH_sp, text: 'ped*' });
                     }
                   }
+                  if (showStd && (ev.dynamic || ev.hairpin)) {
+                    deferredMarks.push({ colX: col.x, mEndX, sy, staffIdx, dynamic: ev.dynamic, hairpin: ev.hairpin, hasMultiVerse: Boolean(ev.lyric2 || ev.lyric3) });
+                  }
+                  if (showStd && ev.textSpan && ev.textSpan !== 'end') {
+                    deferredTextSpanTasks.push({ pageIdx, sysIdx, parent: sysG, x: col.x, yBot: sysBotY, pageH_sp, mEndX, tag: ev.textSpan });
+                  }
+                  if (showStd && (ev.textSpanEnd || ev.textSpan === 'end')) {
+                    deferredTextSpanTasks.push({ pageIdx, sysIdx, parent: sysG, x: Math.min(mEndX - 0.35, col.x + 1.0), yBot: sysBotY, pageH_sp, mEndX, tag: 'end' });
+                  }
                   continue;
                 }
 

@@ -774,7 +774,7 @@
       this._activeId = 'auto'; // 'auto' picks per-part/per-score instrument, or explicit plugin id
       this._partOverrides = new Map(); // staffIdx -> pluginId
       this._bufferCache = new Map();
-      this._maxCache = 240;
+      this._maxCache = 360;
       this._listeners = new Set();
 
       this.register(ModalPianoPlugin);
@@ -953,7 +953,7 @@
       const safeDur = Math.max(gate < 0.55 ? 0.06 : 0.1, durSec * gate);
 
       const velClamped = clamp(safeVol, 0.1, 1.4);
-      const velBucket = Math.round(velClamped * 5);
+      const velBucket = Math.round(velClamped * 12);
       const durBucket = Math.min(20, Math.max(1, Math.ceil(safeDur * 4)));
       const renderDur = durBucket < 20 ? Math.max(safeDur, durBucket * 0.25) : safeDur;
       const brBucket = Math.round(clamp(brightness, 0.3, 1.8) * 10);
