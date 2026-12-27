@@ -16,8 +16,8 @@
 #       * Prefers `smolvm` microVM (zero host OS clutter, 1-second cleanup via --clean)
 #       * Falls back to locally installed engravers if smolvm is absent (or use --install-smolvm)
 #
-# Usage (zero flags = full turnkey bootstrap: smolvm + engravers + PyTorch + 250mb MPBD v5.0):
-#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh                    # Full run (250mb, MPBD v5.0)
+# Usage (zero flags = full turnkey bootstrap: smolvm + engravers + PyTorch + 1gb MPBD v5.0 teacher):
+#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh                    # Full teacher run (1gb, MPBD v5.0)
 #   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --profile 100mb    # Smaller/faster 100mb run
 #   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --probe            # Hardware/runtime detection only
 #   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --generate-only    # Dataset generation only
@@ -48,7 +48,7 @@ EPOCHS_T2A="${EPOCHS_T2A:-20}"
 NUM_CLASSES="${NUM_CLASSES:-32}"
 SEED="${SEED:-1337}"
 FETCH_SMUFL_FONTS="${FETCH_SMUFL_FONTS:-1}"
-PROFILE="${PROFILE:-250mb}"
+PROFILE="${PROFILE:-1gb}"
 QUANT="${QUANT:-mpbd}"
 
 while [[ $# -gt 0 ]]; do
