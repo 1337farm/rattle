@@ -94,14 +94,15 @@ fi
 if [[ -d "${REPO_DIR}/.git" ]]; then
   echo "[setup] Using existing rattle repo at ${REPO_DIR}"
   if [[ ${NO_PULL} -eq 0 ]]; then
-    if [[ -n "$(git -C "${REPO_DIR}" status --porcelain)" ]]; then
-      echo "[setup] Working tree has local changes; skipping git pull (pass --no-pull to silence)."
+    if [[ -n "$(git -C "${REPO_DIR}" status --porcelain -uno)" ]]; then
+      echo "[setup] Tracked files have local edits; skipping git pull (pass --no-pull to silence)."
     else
       echo "[setup] Syncing ${BRANCH} from origin..."
       git -C "${REPO_DIR}" fetch origin "${BRANCH}"
       git -C "${REPO_DIR}" checkout "${BRANCH}"
       git -C "${REPO_DIR}" pull --ff-only origin "${BRANCH}"
     fi
+    echo "[setup] Active commit: $(git -C "${REPO_DIR}" rev-parse --short HEAD) ($(git -C "${REPO_DIR}" log -1 --pretty=%s))"
   fi
 else
   echo "[setup] Cloning ${REPO_URL} (${BRANCH}) into ${REPO_DIR}..."

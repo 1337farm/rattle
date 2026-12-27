@@ -299,8 +299,13 @@ run_data_generation() {
     '
 
     # Run Stage 0-2 inside the VM (all installed engravers + 10 SIL OFL SMuFL fonts -> /work/dataset)
+    # Stream /work/progress.log from the host in real time because smolvm exec buffers VM stdio until exit.
     : > "${WORK_DIR}/progress.log"
-    echo "[GEN/smolvm] Live progress log: ${WORK_DIR}/progress.log (tail -f to monitor)"
+    echo "[GEN/smolvm] Streaming live progress from ${WORK_DIR}/progress.log..."
+    tail -n 0 -F "${WORK_DIR}/progress.log" 2>/dev/null &
+    _TAIL_PID=$!
+    _stop_tail() { kill "${_TAIL_PID}" 2>/dev/null || true; wait "${_TAIL_PID}" 2>/dev/null || true; }
+    trap _stop_tail EXIT INT TERM
     smolvm machine exec --name "${VM_NAME}" -- /bin/bash -lc "
       set -euo pipefail
       export PYTHONUNBUFFERED=1
@@ -308,16 +313,16 @@ run_data_generation() {
       export NODE_PATH=/opt/omr-node/node_modules
       export QT_QPA_PLATFORM=offscreen
       if [[ '${FETCH_SMUFL_FONTS}' == '1' ]]; then
-        echo '[Stage 1/3] Fetching SIL OFL SMuFL fonts...' >&2
+        echo '[Stage 1/3] Fetching SIL OFL SMuFL fonts...' >> /work/progress.log
         python3 /repo/examples/urtext-studio-wasm/omr/fetch_smufl_ofl_fonts.py \
           --out-dir /work/smufl_fonts --fonts all || true
       fi
-      echo '[Stage 2/3] Generating native Urtext glyph crops (${URTEXT_SAMPLES_PER_CLASS}/class)...' >&2
+      echo '[Stage 2/3] Generating native Urtext glyph crops (${URTEXT_SAMPLES_PER_CLASS}/class)...' >> /work/progress.log
       python3 /repo/examples/urtext-studio-wasm/omr/generate_urtext_glyph_crops.py \
         --out /work/urtext_glyphs.npz \
         --per-class '${URTEXT_SAMPLES_PER_CLASS}' \
         --seed '${SEED}'
-      echo '[Stage 3/3] Generating multi-engraver pages & packing NPZ...' >&2
+      echo '[Stage 3/3] Generating multi-engraver pages & packing NPZ...' >> /work/progress.log
       python3 /repo/examples/urtext-studio-wasm/omr/generate_hierarchical_omr_tree.py \
         --out-dir /work/dataset \
         --pages-per-bucket '${PAGES_PER_BUCKET}' \
@@ -330,6 +335,8 @@ run_data_generation() {
         --emit-npz \
         --seed '${SEED}'
     "
+    _stop_tail
+    trap - EXIT INT TERM
     echo "[GEN/smolvm] Dataset ready at ${WORK_DIR}/dataset/tier2a_hierarchical_stress.npz"
   else
     echo ""
