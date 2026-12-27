@@ -136,7 +136,7 @@ elif command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1; the
 fi
 
 # Auto-tune VM resources & training batch size from detected RAM/CPUs
-VM_CPUS=$(( HOST_CPUS > 8 ? 8 : (HOST_CPUS > 2 ? HOST_CPUS - 2 : HOST_CPUS) ))
+VM_CPUS="${HOST_CPUS}"
 if (( HOST_RAM_GB >= 32 )); then
   VM_MEM_MB=12288
   if [[ "${PROFILE}" == "1gb" && "${HOST_RAM_GB}" -le 36 ]]; then
@@ -321,6 +321,7 @@ run_data_generation() {
       python3 /repo/examples/urtext-studio-wasm/omr/generate_urtext_glyph_crops.py \
         --out /work/urtext_glyphs.npz \
         --per-class '${URTEXT_SAMPLES_PER_CLASS}' \
+        --workers "$(nproc)" \
         --seed '${SEED}'
       echo '[Stage 3/3] Generating multi-engraver pages & packing NPZ...' >> /work/progress.log
       python3 /repo/examples/urtext-studio-wasm/omr/generate_hierarchical_omr_tree.py \
@@ -332,6 +333,7 @@ run_data_generation() {
         --musescore-pages-per-bucket '${MUSESCORE_PAGES_PER_BUCKET}' \
         --smufl-fonts-dir /work/smufl_fonts \
         --urtext-crops-npz /work/urtext_glyphs.npz \
+        --workers "$(nproc)" \
         --emit-npz \
         --seed '${SEED}'
     "

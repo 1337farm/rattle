@@ -11,6 +11,9 @@ filling at `sp = 8.0 px` onto 5-line staves with realistic augmentation.
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor, as_completed
+import os
+import sys
 import json
 import os
 import re
@@ -284,12 +287,33 @@ def _render_crop(
     return (255 - canvas).astype(np.uint8)
 
 
+def _render_class_worker(task: tuple) -> tuple:
+    cls_idx, cname, cid, n_tr, n_va, parsed, head_solid, cls_seed = task
+    cv2.setNumThreads(1)
+    rng = np.random.default_rng(cls_seed)
+    x_tr = [_render_crop(cname, parsed, head_solid, rng) for _ in range(n_tr)]
+    x_va = [_render_crop(cname, parsed, head_solid, rng) for _ in range(n_va)]
+    return cls_idx, cname, cid, np.stack(x_tr, axis=0).astype(np.uint8), np.stack(x_va, axis=0).astype(np.uint8)
+
+
+def _log_urtext(msg: str) -> None:
+    print(msg, file=sys.stderr, flush=True)
+    lp = os.environ.get("OMR_PROGRESS_LOG", "")
+    if lp:
+        try:
+            with open(lp, "a", encoding="utf-8") as lf:
+                lf.write(msg + "\n")
+        except OSError:
+            pass
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--glyphs-js", type=Path, default=DEFAULT_GLYPHS_JS)
     ap.add_argument("--per-class", type=int, default=400)
     ap.add_argument("--val-frac", type=float, default=0.15)
     ap.add_argument("--seed", type=int, default=1337)
+    ap.add_argument("--workers", type=int, default=0, help="Parallel CPU workers (0 = all available CPUs)")
     ap.add_argument("--out", type=Path, default=Path("/tmp/urtext_glyphs.npz"))
     args = ap.parse_args()
 
@@ -310,24 +334,35 @@ def main() -> None:
     ]
     cls_to_id = {c: i for i, c in enumerate(tm.TIER2A_CLASSES)}
 
-    rng = np.random.default_rng(args.seed)
-    xs_tr, ys_tr, xs_va, ys_va = [], [], [], []
     n_va = max(1, int(round(args.per_class * args.val_frac)))
     n_tr = args.per_class - n_va
+    workers = max(1, int(args.workers) if int(args.workers) > 0 else (os.cpu_count() or 1))
+    tasks = [
+        (ci, cname, cls_to_id[cname], n_tr, n_va, parsed, head_solid, int(args.seed) + ci * 10007)
+        for ci, cname in enumerate(target_classes)
+    ]
 
-    for cname in target_classes:
-        cid = cls_to_id[cname]
-        for _ in range(n_tr):
-            xs_tr.append(_render_crop(cname, parsed, head_solid, rng))
-            ys_tr.append(cid)
-        for _ in range(n_va):
-            xs_va.append(_render_crop(cname, parsed, head_solid, rng))
-            ys_va.append(cid)
+    results = {}
+    if workers > 1 and args.per_class >= 128:
+        eff_w = min(workers, len(tasks))
+        with ProcessPoolExecutor(max_workers=eff_w) as pool:
+            futs = [pool.submit(_render_class_worker, t) for t in tasks]
+            done = 0
+            for fut in as_completed(futs):
+                ci, cname, cid, xtr_c, xva_c = fut.result()
+                results[ci] = (cid, xtr_c, xva_c)
+                done += 1
+                if done == len(tasks) or done % 4 == 0:
+                    _log_urtext(f"[GEN/Urtext] {done}/{len(tasks)} classes ({100.0*done/len(tasks):5.1f}%) | workers={eff_w}")
+    else:
+        for t in tasks:
+            ci, cname, cid, xtr_c, xva_c = _render_class_worker(t)
+            results[ci] = (cid, xtr_c, xva_c)
 
-    X_tr = np.stack(xs_tr, axis=0).astype(np.uint8)
-    y_tr = np.array(ys_tr, dtype=np.int64)
-    X_va = np.stack(xs_va, axis=0).astype(np.uint8)
-    y_va = np.array(ys_va, dtype=np.int64)
+    X_tr = np.concatenate([results[ci][1] for ci in range(len(tasks))], axis=0).astype(np.uint8)
+    y_tr = np.concatenate([np.full((n_tr,), results[ci][0], dtype=np.int64) for ci in range(len(tasks))], axis=0)
+    X_va = np.concatenate([results[ci][2] for ci in range(len(tasks))], axis=0).astype(np.uint8)
+    y_va = np.concatenate([np.full((n_va,), results[ci][0], dtype=np.int64) for ci in range(len(tasks))], axis=0)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(args.out, X_tr=X_tr, y_tr=y_tr, X_va=X_va, y_va=y_va)

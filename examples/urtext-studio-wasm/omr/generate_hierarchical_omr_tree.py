@@ -26,6 +26,7 @@ import io
 import json
 import os
 import sys
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import time
 import random
 import re
@@ -1092,6 +1093,31 @@ def _fmt_eta(seconds: float) -> str:
     return f"{sec}s"
 
 
+def _vm_hw_telemetry() -> str:
+    parts: List[str] = []
+    ncpu = os.cpu_count() or 1
+    try:
+        load1 = os.getloadavg()[0]
+        parts.append(f"CPU={load1:.1f}/{ncpu}")
+    except OSError:
+        pass
+    try:
+        mem_tot = mem_avail = 0
+        with open("/proc/meminfo", "r", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("MemTotal:"):
+                    mem_tot = int(line.split()[1])
+                elif line.startswith("MemAvailable:"):
+                    mem_avail = int(line.split()[1])
+        if mem_tot > 0:
+            used_gb = (mem_tot - mem_avail) / (1024.0 * 1024.0)
+            tot_gb = mem_tot / (1024.0 * 1024.0)
+            parts.append(f"RAM={used_gb:.1f}/{tot_gb:.1f}G")
+    except OSError:
+        pass
+    return " ".join(parts)
+
+
 def _emit_progress(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
     log_path = os.environ.get("OMR_PROGRESS_LOG", "")
@@ -1130,10 +1156,168 @@ class _StageProgress:
         elapsed = max(1e-3, now - self.t0)
         rate = self.done / elapsed
         eta = (self.total - self.done) / max(1e-6, rate)
+        hw = _vm_hw_telemetry()
+        hw_suffix = f" | {hw}" if hw else ""
         _emit_progress(
             f"[GEN/{self.label}] {self.done}/{self.total} ({pct:5.1f}%) | "
-            f"crops={crops_so_far:,} | {rate:.1f} pg/s | ETA {_fmt_eta(eta)}"
+            f"crops={crops_so_far:,} | {rate:.1f} pg/s | ETA {_fmt_eta(eta)}{hw_suffix}"
         )
+
+
+
+_WORKER_TK = None
+_WORKER_PAPER_BANK: List[np.ndarray] = []
+
+
+def _init_parallel_worker(
+    verovio_resource_path: Optional[str],
+    smufl_fonts_dir: Optional[str],
+    paper_bank: List[np.ndarray],
+) -> None:
+    global _WORKER_TK, _WORKER_PAPER_BANK
+    import cv2
+    import verovio
+    cv2.setNumThreads(1)
+    _WORKER_PAPER_BANK = paper_bank or []
+    tk = verovio.toolkit()
+    if verovio_resource_path and os.path.isdir(verovio_resource_path):
+        tk.setResourcePath(verovio_resource_path)
+    if smufl_fonts_dir and os.path.isdir(smufl_fonts_dir):
+        try:
+            from fetch_smufl_ofl_fonts import register_smufl_fonts_with_verovio
+            register_smufl_fonts_with_verovio(tk, smufl_fonts_dir)
+        except Exception:
+            pass
+    _WORKER_TK = tk
+
+
+def _build_page_payload(
+    *,
+    svg_clean_or_ext: str,
+    page_size: Tuple[float, float],
+    boxes: Sequence[SvgBox],
+    staff_lines_svg: Sequence[Sequence[float]],
+    pid: str,
+    engraver_name: str,
+    font_name: str,
+    meta: Mapping[str, object],
+    rng: random.Random,
+    origin_code: int,
+    emit_npz: bool,
+) -> Dict[str, object]:
+    import cv2
+    deg_tag = "clean"
+    l0_p = None
+    l0_m = None
+    l1_pack = None
+    l2_pack = None
+    if emit_npz:
+        gray_clean = rasterize_verovio_svg(svg_clean_or_ext)
+        gray_deg, deg_tag = composite_paper_and_degrade(gray_clean, rng, paper_bank=_WORKER_PAPER_BANK or None)
+        l0_p = cv2.resize(gray_deg, (L0_W, L0_H), interpolation=cv2.INTER_AREA)
+        l0_m = build_l0_grid_mask(page_size, boxes)
+        l1_t, l1_r, l1_ct, l1_cl = extract_l1_supervised_tiles(gray_deg, page_size, boxes, rng)
+        if len(l1_t) > 0:
+            l1_pack = (l1_t, l1_r, l1_ct, l1_cl)
+        cx, cy = extract_l2_leaf_crops(gray_deg, page_size, boxes, staff_lines_svg, rng)
+        if len(cx) > 0:
+            l2_pack = (cx, cy)
+    rec = build_tree_manifest_for_page(
+        page_id=pid,
+        font_name=font_name,
+        source_meta={**meta, "engraver": engraver_name} if engraver_name != "verovio" else dict(meta),
+        page_size=page_size,
+        boxes=boxes,
+        degradation_tag=deg_tag,
+    )
+    if engraver_name != "verovio":
+        rec["engine"] = engraver_name
+    return {
+        "rec": rec,
+        "deg_tag": deg_tag,
+        "c_clef_line": int(meta["c_clef_line"]) if "c_clef_line" in meta else None,
+        "l0_p": l0_p,
+        "l0_m": l0_m,
+        "l1_pack": l1_pack,
+        "l2_pack": l2_pack,
+        "origin_code": origin_code,
+    }
+
+
+def _parallel_page_worker(task: tuple) -> tuple:
+    task_idx, kind, bucket, cur_seed, font_name, emit_npz = task
+    rng = random.Random(cur_seed)
+    payloads: List[Dict[str, object]] = []
+    if kind == "verovio":
+        tk = _WORKER_TK
+        mei_xml, meta = build_procedural_stress_mei(bucket, cur_seed)
+        tk.setOptions({
+            "svgBoundingBoxes": True,
+            "svgViewBox": True,
+            "font": font_name,
+            "scale": rng.randint(30, 52),
+            "pageWidth": rng.randint(1200, 1750),
+            "pageHeight": rng.randint(1550, 2150),
+            "spacingStaff": rng.randint(7, 15),
+            "spacingSystem": rng.randint(4, 11),
+            "spacingLinear": round(rng.uniform(0.20, 0.34), 2),
+            "spacingNonLinear": round(rng.uniform(0.50, 0.72), 2),
+            "breaks": "auto",
+        })
+        tk.loadData(mei_xml)
+        svg_bbox = tk.renderToSVG(1)
+        page_size, boxes, staff_lines_svg = extract_svg_boxes(svg_bbox)
+        svg_clean = ""
+        if emit_npz:
+            tk.setOptions({"svgBoundingBoxes": False, "svgViewBox": True})
+            svg_clean = tk.renderToSVG(1)
+        pid = hashlib.sha256(f"stress:{bucket}:{cur_seed}:{font_name}".encode("utf-8")).hexdigest()[:16]
+        payloads.append(_build_page_payload(
+            svg_clean_or_ext=svg_clean, page_size=page_size, boxes=boxes, staff_lines_svg=staff_lines_svg,
+            pid=pid, engraver_name="verovio", font_name=font_name, meta=meta, rng=rng, origin_code=0, emit_npz=emit_npz,
+        ))
+    elif kind == "lilypond":
+        from generate_lilypond_omr_tree import build_procedural_lilypond_source, compile_lilypond_to_svgs, extract_lilypond_svg_boxes
+        ly_src, meta = build_procedural_lilypond_source(bucket, cur_seed)
+        for p_num, svg_xml in enumerate(compile_lilypond_to_svgs(ly_src), start=1):
+            ps, bxs, sls = extract_lilypond_svg_boxes(svg_xml)
+            pid = hashlib.sha256(f"lilypond:{bucket}:{cur_seed}:p{p_num}".encode("utf-8")).hexdigest()[:16]
+            payloads.append(_build_page_payload(
+                svg_clean_or_ext=svg_xml, page_size=ps, boxes=bxs, staff_lines_svg=sls,
+                pid=pid, engraver_name="lilypond", font_name="Emmentaler", meta=meta, rng=rng, origin_code=3, emit_npz=emit_npz,
+            ))
+    elif kind == "abc":
+        from generate_abc_omr_tree import build_procedural_abc_source, compile_abc_to_svgs, extract_abc_svg_boxes
+        abc_src, meta = build_procedural_abc_source(bucket, cur_seed)
+        for p_num, svg_xml in enumerate(compile_abc_to_svgs(abc_src), start=1):
+            ps, bxs, sls = extract_abc_svg_boxes(svg_xml)
+            pid = hashlib.sha256(f"abc:{bucket}:{cur_seed}:p{p_num}".encode("utf-8")).hexdigest()[:16]
+            payloads.append(_build_page_payload(
+                svg_clean_or_ext=svg_xml, page_size=ps, boxes=bxs, staff_lines_svg=sls,
+                pid=pid, engraver_name="abc", font_name="ABC-Vector", meta=meta, rng=rng, origin_code=4, emit_npz=emit_npz,
+            ))
+    elif kind == "vexflow":
+        from generate_vexflow_omr_tree import compile_vexflow_to_svg, extract_vexflow_svg_boxes
+        svg_xml = compile_vexflow_to_svg(bucket, cur_seed)
+        if svg_xml:
+            ps, bxs, sls = extract_vexflow_svg_boxes(svg_xml)
+            pid = hashlib.sha256(f"vexflow:{bucket}:{cur_seed}".encode("utf-8")).hexdigest()[:16]
+            payloads.append(_build_page_payload(
+                svg_clean_or_ext=svg_xml, page_size=ps, boxes=bxs, staff_lines_svg=sls,
+                pid=pid, engraver_name="vexflow", font_name="VexFlow-Bravura",
+                meta={"bucket": bucket, "seed": cur_seed}, rng=rng, origin_code=5, emit_npz=emit_npz,
+            ))
+    elif kind == "musescore":
+        from generate_musescore_omr_tree import build_procedural_musicxml_source, compile_musescore_to_svgs, extract_musescore_svg_boxes
+        mxml_src, meta = build_procedural_musicxml_source(bucket, cur_seed)
+        for p_num, svg_xml in enumerate(compile_musescore_to_svgs(mxml_src), start=1):
+            ps, bxs, sls = extract_musescore_svg_boxes(svg_xml)
+            pid = hashlib.sha256(f"musescore:{bucket}:{cur_seed}:p{p_num}".encode("utf-8")).hexdigest()[:16]
+            payloads.append(_build_page_payload(
+                svg_clean_or_ext=svg_xml, page_size=ps, boxes=bxs, staff_lines_svg=sls,
+                pid=pid, engraver_name="musescore", font_name="Leland-MuseScore", meta=meta, rng=rng, origin_code=6, emit_npz=emit_npz,
+            ))
+    return task_idx, kind, payloads
 
 
 def generate_stress_dataset(
@@ -1154,6 +1338,7 @@ def generate_stress_dataset(
     musescore_pages_per_bucket: int = 0,
     verovio_resource_path: Optional[str] = None,
     smufl_fonts_dir: Optional[str] = None,
+    workers: int = 0,
 ) -> Dict[str, object]:
     """Render procedural long-tail stress + optional organic CC0 scores via Verovio.
 
@@ -1260,188 +1445,129 @@ def generate_stress_dataset(
 
     organic_pages = 0
     with open(manifest_path, "w", encoding="utf-8") as mf:
-        # 1. Procedural CWMN long-tail stress buckets
-        _prog_ver = _StageProgress("Verovio", len(STRESS_BUCKETS) * num_pages_per_bucket)
-        for b_i, bucket in enumerate(STRESS_BUCKETS):
-            for p_i in range(num_pages_per_bucket):
-                font_name = fonts[idx % len(fonts)]
-                cur_seed = seed + b_i * 1000 + p_i
-                rng = random.Random(cur_seed)
-                mei_xml, meta = build_procedural_stress_mei(bucket, cur_seed)
-                tk.setOptions({
-                    "svgBoundingBoxes": True,
-                    "svgViewBox": True,
-                    "font": font_name,
-                    "scale": rng.randint(30, 52),
-                    "pageWidth": rng.randint(1200, 1750),
-                    "pageHeight": rng.randint(1550, 2150),
-                    "spacingStaff": rng.randint(7, 15),
-                    "spacingSystem": rng.randint(4, 11),
-                    "spacingLinear": round(rng.uniform(0.20, 0.34), 2),
-                    "spacingNonLinear": round(rng.uniform(0.50, 0.72), 2),
-                    "breaks": "auto",
-                })
-                tk.loadData(mei_xml)
-                pid = hashlib.sha256(f"stress:{bucket}:{cur_seed}:{font_name}".encode("utf-8")).hexdigest()[:16]
-                _process_rendered_page(1, pid, font_name, meta, rng, 0, mf)
-                idx += 1
-                _prog_ver.step(1, sum(len(x) for x in all_x))
+        # 1. Procedural CWMN long-tail stress buckets across all enabled engravers (parallel across all CPUs)
+        eff_workers = max(1, int(workers) if int(workers) > 0 else (os.cpu_count() or 1))
+        lilypond_pages = 0
+        abc_pages = 0
+        vexflow_pages = 0
+        musescore_pages = 0
 
-        def _ingest_external_svg_page(
-            svg_xml: str,
-            page_size: Tuple[float, float],
-            boxes: Sequence[SvgBox],
-            staff_lines_svg: Sequence[Sequence[float]],
-            *,
-            pid: str,
-            engraver_name: str,
-            font_name: str,
-            meta: Mapping[str, object],
-            rng: random.Random,
-            origin_code: int,
-        ) -> None:
-            deg_tag = "clean"
-            if emit_npz:
-                gray_clean = rasterize_verovio_svg(svg_xml)
-                gray_deg, deg_tag = composite_paper_and_degrade(gray_clean, rng, paper_bank=paper_bank or None)
+        def _commit_payload(pl: Dict[str, object]) -> int:
+            deg_tag = str(pl["deg_tag"])
+            deg_counts[deg_tag] = deg_counts.get(deg_tag, 0) + 1
+            if pl["c_clef_line"] is not None:
+                c_clef_lines_seen.add(int(pl["c_clef_line"]))
+            crops_added = 0
+            if emit_npz and pl["l0_p"] is not None:
                 page_idx_now = len(l0_pages)
-                l0_pages.append(cv2.resize(gray_deg, (L0_W, L0_H), interpolation=cv2.INTER_AREA))
-                l0_masks.append(build_l0_grid_mask(page_size, boxes))
-                l1_t, l1_r, l1_ct, l1_cl = extract_l1_supervised_tiles(gray_deg, page_size, boxes, rng)
-                if len(l1_t) > 0:
+                l0_pages.append(pl["l0_p"])
+                l0_masks.append(pl["l0_m"])
+                if pl["l1_pack"] is not None:
+                    l1_t, l1_r, l1_ct, l1_cl = pl["l1_pack"]
                     all_l1_tiles.append(l1_t)
                     all_l1_route_y.append(l1_r)
                     all_l1_ctc_targets.append(l1_ct)
                     all_l1_ctc_lengths.append(l1_cl)
                     all_l1_page_idx.append(np.full((len(l1_t),), page_idx_now, dtype=np.int32))
-                cx, cy = extract_l2_leaf_crops(gray_deg, page_size, boxes, staff_lines_svg, rng)
-                if len(cx) > 0:
+                if pl["l2_pack"] is not None:
+                    cx, cy = pl["l2_pack"]
+                    crops_added = int(len(cx))
                     all_x.append(cx)
                     all_y.append(cy)
-                    all_origin.append(np.full((len(cx),), origin_code, dtype=np.uint8))
-                    all_leaf_page_idx.append(np.full((len(cx),), page_idx_now, dtype=np.int32))
-            deg_counts[deg_tag] = deg_counts.get(deg_tag, 0) + 1
-            if "c_clef_line" in meta:
-                c_clef_lines_seen.add(int(meta["c_clef_line"]))
-            rec = build_tree_manifest_for_page(
-                page_id=pid,
-                font_name=font_name,
-                source_meta={**meta, "engraver": engraver_name},
-                page_size=page_size,
-                boxes=boxes,
-                degradation_tag=deg_tag,
-            )
-            rec["engine"] = engraver_name
+                    all_origin.append(np.full((crops_added,), int(pl["origin_code"]), dtype=np.uint8))
+                    all_leaf_page_idx.append(np.full((crops_added,), page_idx_now, dtype=np.int32))
+            rec = pl["rec"]
             mf.write(json.dumps(rec, separators=(",", ":")) + "\n")
             records.append(rec)
+            return crops_added
 
-        # 1b. Optional procedural LilyPond (Emmentaler/Feta) SVG generation (origin=3)
-        lilypond_pages = 0
+        all_tasks: List[tuple] = []
+        t_seq = 0
+        for b_i, bucket in enumerate(STRESS_BUCKETS):
+            for p_i in range(num_pages_per_bucket):
+                font_name = fonts[idx % len(fonts)]
+                cur_seed = seed + b_i * 1000 + p_i
+                all_tasks.append((t_seq, "verovio", bucket, cur_seed, font_name, emit_npz))
+                t_seq += 1
+                idx += 1
+
         if lilypond_pages_per_bucket > 0:
-            from generate_lilypond_omr_tree import (
-                build_procedural_lilypond_source,
-                compile_lilypond_to_svgs,
-                extract_lilypond_svg_boxes,
-                lilypond_available,
-            )
+            from generate_lilypond_omr_tree import lilypond_available
             if lilypond_available():
-                _prog_lp = _StageProgress("LilyPond", len(STRESS_BUCKETS) * lilypond_pages_per_bucket)
                 for b_i, bucket in enumerate(STRESS_BUCKETS):
                     for p_i in range(lilypond_pages_per_bucket):
-                        cur_seed = seed + 90000 + b_i * 1000 + p_i
-                        rng = random.Random(cur_seed)
-                        ly_src, meta = build_procedural_lilypond_source(bucket, cur_seed)
-                        for p_num, svg_xml in enumerate(compile_lilypond_to_svgs(ly_src), start=1):
-                            ps, bxs, sls = extract_lilypond_svg_boxes(svg_xml)
-                            pid = hashlib.sha256(f"lilypond:{bucket}:{cur_seed}:p{p_num}".encode("utf-8")).hexdigest()[:16]
-                            _ingest_external_svg_page(
-                                svg_xml, ps, bxs, sls,
-                                pid=pid, engraver_name="lilypond", font_name="Emmentaler",
-                                meta=meta, rng=rng, origin_code=3,
-                            )
-                            lilypond_pages += 1
-                        _prog_lp.step(1, sum(len(x) for x in all_x))
+                        all_tasks.append((t_seq, "lilypond", bucket, seed + 90000 + b_i * 1000 + p_i, "Emmentaler", emit_npz))
+                        t_seq += 1
 
-        # 1c. Optional procedural ABC (abc2svg / abcm2ps) SVG generation (origin=4)
-        abc_pages = 0
         if abc_pages_per_bucket > 0:
-            from generate_abc_omr_tree import (
-                abc_engraver_available,
-                build_procedural_abc_source,
-                compile_abc_to_svgs,
-                extract_abc_svg_boxes,
-            )
+            from generate_abc_omr_tree import abc_engraver_available
             if abc_engraver_available():
-                _prog_abc = _StageProgress("ABC", len(STRESS_BUCKETS) * abc_pages_per_bucket)
                 for b_i, bucket in enumerate(STRESS_BUCKETS):
                     for p_i in range(abc_pages_per_bucket):
-                        cur_seed = seed + 120000 + b_i * 1000 + p_i
-                        rng = random.Random(cur_seed)
-                        abc_src, meta = build_procedural_abc_source(bucket, cur_seed)
-                        for p_num, svg_xml in enumerate(compile_abc_to_svgs(abc_src), start=1):
-                            ps, bxs, sls = extract_abc_svg_boxes(svg_xml)
-                            pid = hashlib.sha256(f"abc:{bucket}:{cur_seed}:p{p_num}".encode("utf-8")).hexdigest()[:16]
-                            _ingest_external_svg_page(
-                                svg_xml, ps, bxs, sls,
-                                pid=pid, engraver_name="abc", font_name="ABC-Vector",
-                                meta=meta, rng=rng, origin_code=4,
-                            )
-                            abc_pages += 1
-                        _prog_abc.step(1, sum(len(x) for x in all_x))
+                        all_tasks.append((t_seq, "abc", bucket, seed + 120000 + b_i * 1000 + p_i, "ABC-Vector", emit_npz))
+                        t_seq += 1
 
-        # 1d. Optional headless Node.js VexFlow SVG generation (origin=5)
-        vexflow_pages = 0
         if vexflow_pages_per_bucket > 0:
-            from generate_vexflow_omr_tree import (
-                compile_vexflow_to_svg,
-                extract_vexflow_svg_boxes,
-                vexflow_available,
-            )
+            from generate_vexflow_omr_tree import vexflow_available
             if vexflow_available():
-                _prog_vf = _StageProgress("VexFlow", len(STRESS_BUCKETS) * vexflow_pages_per_bucket)
                 for b_i, bucket in enumerate(STRESS_BUCKETS):
                     for p_i in range(vexflow_pages_per_bucket):
-                        cur_seed = seed + 150000 + b_i * 1000 + p_i
-                        rng = random.Random(cur_seed)
-                        svg_xml = compile_vexflow_to_svg(bucket, cur_seed)
-                        if not svg_xml:
-                            continue
-                        ps, bxs, sls = extract_vexflow_svg_boxes(svg_xml)
-                        pid = hashlib.sha256(f"vexflow:{bucket}:{cur_seed}".encode("utf-8")).hexdigest()[:16]
-                        _ingest_external_svg_page(
-                            svg_xml, ps, bxs, sls,
-                            pid=pid, engraver_name="vexflow", font_name="VexFlow-Bravura",
-                            meta={"bucket": bucket, "seed": cur_seed}, rng=rng, origin_code=5,
-                        )
-                        vexflow_pages += 1
-                        _prog_vf.step(1, sum(len(x) for x in all_x))
+                        all_tasks.append((t_seq, "vexflow", bucket, seed + 150000 + b_i * 1000 + p_i, "VexFlow-Bravura", emit_npz))
+                        t_seq += 1
 
-        # 1e. Optional headless MuseScore 4 CLI SVG generation (origin=6)
-        musescore_pages = 0
         if musescore_pages_per_bucket > 0:
-            from generate_musescore_omr_tree import (
-                build_procedural_musicxml_source,
-                compile_musescore_to_svgs,
-                extract_musescore_svg_boxes,
-                musescore_available,
-            )
+            from generate_musescore_omr_tree import musescore_available
             if musescore_available():
-                _prog_ms = _StageProgress("MuseScore", len(STRESS_BUCKETS) * musescore_pages_per_bucket)
                 for b_i, bucket in enumerate(STRESS_BUCKETS):
                     for p_i in range(musescore_pages_per_bucket):
-                        cur_seed = seed + 180000 + b_i * 1000 + p_i
-                        rng = random.Random(cur_seed)
-                        mxml_src, meta = build_procedural_musicxml_source(bucket, cur_seed)
-                        for p_num, svg_xml in enumerate(compile_musescore_to_svgs(mxml_src), start=1):
-                            ps, bxs, sls = extract_musescore_svg_boxes(svg_xml)
-                            pid = hashlib.sha256(f"musescore:{bucket}:{cur_seed}:p{p_num}".encode("utf-8")).hexdigest()[:16]
-                            _ingest_external_svg_page(
-                                svg_xml, ps, bxs, sls,
-                                pid=pid, engraver_name="musescore", font_name="Leland-MuseScore",
-                                meta=meta, rng=rng, origin_code=6,
-                            )
-                            musescore_pages += 1
-                        _prog_ms.step(1, sum(len(x) for x in all_x))
+                        all_tasks.append((t_seq, "musescore", bucket, seed + 180000 + b_i * 1000 + p_i, "Leland-MuseScore", emit_npz))
+                        t_seq += 1
+
+        total_tasks = len(all_tasks)
+        use_pool = eff_workers > 1 and total_tasks >= 8
+        if total_tasks >= 20:
+            _emit_progress(f"[GEN] Dispatching {total_tasks:,} multi-engraver pages across {eff_workers if use_pool else 1} parallel CPU worker(s)...")
+        _prog_all = _StageProgress(f"AllEngravers({eff_workers if use_pool else 1}w)", total_tasks)
+        running_crops = 0
+        completed_map: Dict[int, tuple] = {}
+
+        if use_pool:
+            with ProcessPoolExecutor(
+                max_workers=min(eff_workers, total_tasks),
+                initializer=_init_parallel_worker,
+                initargs=(verovio_resource_path, smufl_fonts_dir, paper_bank),
+            ) as pool:
+                futs = [pool.submit(_parallel_page_worker, t) for t in all_tasks]
+                for fut in as_completed(futs):
+                    t_idx, kind, payloads = fut.result()
+                    completed_map[t_idx] = (kind, payloads)
+                    for pl in payloads:
+                        if pl["l2_pack"] is not None:
+                            running_crops += int(len(pl["l2_pack"][0]))
+                    _prog_all.step(1, running_crops)
+        else:
+            _init_parallel_worker(verovio_resource_path, smufl_fonts_dir, paper_bank)
+            for t in all_tasks:
+                t_idx, kind, payloads = _parallel_page_worker(t)
+                completed_map[t_idx] = (kind, payloads)
+                for pl in payloads:
+                    if pl["l2_pack"] is not None:
+                        running_crops += int(len(pl["l2_pack"][0]))
+                _prog_all.step(1, running_crops)
+
+        # Commit in exact deterministic task order
+        for t_idx in range(total_tasks):
+            kind, payloads = completed_map[t_idx]
+            for pl in payloads:
+                _commit_payload(pl)
+                if kind == "lilypond":
+                    lilypond_pages += 1
+                elif kind == "abc":
+                    abc_pages += 1
+                elif kind == "vexflow":
+                    vexflow_pages += 1
+                elif kind == "musescore":
+                    musescore_pages += 1
 
         # 2. Optional organic CC0 MusicXML / MEI / MXL score ingestion
         if organic_dir and os.path.isdir(organic_dir):
@@ -1613,6 +1739,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--smufl-fonts-dir", default=None, help="Directory of fetched SIL OFL 1.1 SMuFL fonts (.otf + metadata .json) registered at runtime via registerMusicFontFile")
     ap.add_argument("--verovio-resource-path", default=None, help="Optional Verovio resourcePath override")
     ap.add_argument("--fonts", nargs="*", default=None, help="Optional list of Verovio SMuFL font names (default: Bravura Leipzig + all discovered --smufl-fonts-dir fonts)")
+    ap.add_argument("--workers", type=int, default=0, help="Parallel CPU workers (0 = all available CPUs)")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args(argv)
     summary = generate_stress_dataset(
@@ -1632,6 +1759,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         musescore_pages_per_bucket=args.musescore_pages_per_bucket,
         verovio_resource_path=args.verovio_resource_path,
         smufl_fonts_dir=args.smufl_fonts_dir,
+        workers=args.workers,
     )
     print(json.dumps(summary, indent=2))
     return 0

@@ -911,6 +911,47 @@ def _train_torch_multihead(
         m, sec = divmod(rem, 60)
         return f"{h}h{m:02d}m{sec:02d}s" if h > 0 else (f"{m}m{sec:02d}s" if m > 0 else f"{sec}s")
 
+    def _hw_telemetry_tr() -> str:
+        parts: List[str] = []
+        ncpu = os.cpu_count() or 1
+        try:
+            parts.append(f"CPU={os.getloadavg()[0]:.1f}/{ncpu}")
+        except OSError:
+            pass
+        if device.type == "mps":
+            try:
+                alloc_gb = torch.mps.current_allocated_memory() / (1024.0 ** 3)
+                drv_gb = torch.mps.driver_allocated_memory() / (1024.0 ** 3)
+                parts.append(f"MPS={alloc_gb:.2f}G(drv {drv_gb:.2f}G)")
+            except Exception:
+                pass
+        elif device.type == "cuda":
+            try:
+                alloc_gb = torch.cuda.memory_allocated(device) / (1024.0 ** 3)
+                tot_gb = torch.cuda.get_device_properties(device).total_memory / (1024.0 ** 3)
+                parts.append(f"CUDA={alloc_gb:.2f}/{tot_gb:.1f}G")
+            except Exception:
+                pass
+        try:
+            if os.path.exists("/proc/meminfo"):
+                mem_tot = mem_avail = 0
+                with open("/proc/meminfo", "r", encoding="utf-8") as mf:
+                    for line in mf:
+                        if line.startswith("MemTotal:"):
+                            mem_tot = int(line.split()[1])
+                        elif line.startswith("MemAvailable:"):
+                            mem_avail = int(line.split()[1])
+                if mem_tot > 0:
+                    parts.append(f"RAM={(mem_tot - mem_avail)/(1024.0**2):.1f}/{mem_tot/(1024.0**2):.1f}G")
+            else:
+                import resource
+                # macOS ru_maxrss is in bytes
+                rss_gb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024.0 ** 3)
+                parts.append(f"RSS={rss_gb:.1f}G")
+        except Exception:
+            pass
+        return " ".join(parts)
+
     _train_t0 = time.monotonic()
     _total_batches = max(1, (n_train + batch_size - 1) // batch_size)
     if n_train >= 256:
@@ -1051,9 +1092,10 @@ def _train_torch_multihead(
                     _bpct = 100.0 * _b_idx / float(_total_batches)
                     _seen = min(n_train, _b_idx * batch_size)
                     _rate = _seen / max(1e-3, _now_b - _ep_t0)
+                    _hw = _hw_telemetry_tr()
                     _log_train(
                         f"[TRAIN] Ep {ep + 1}/{epochs} batch {_b_idx}/{_total_batches} ({_bpct:5.1f}%) | "
-                        f"loss={float(loss_c1.detach().item()):.4f} | {_rate:,.0f} crops/s"
+                        f"loss={float(loss_c1.detach().item()):.4f} | {_rate:,.0f} crops/s" + (f" | {_hw}" if _hw else "")
                     )
         sched.step()
         avg_l = float(ep_loss_t.item()) / max(1, n_train)
@@ -1078,9 +1120,10 @@ def _train_torch_multihead(
             _eta = (_tot_sec / float(ep + 1)) * float(epochs - ep - 1)
             _ep_pct = 100.0 * (ep + 1) / float(epochs)
             _val_str = f"val_acc={va_acc_ep*100:.2f}% best={best_val_acc*100:.2f}%" if (has_val and yv is not None) else "val=n/a"
+            _hw = _hw_telemetry_tr()
             _log_train(
                 f"[TRAIN] Epoch {ep + 1}/{epochs} ({_ep_pct:5.1f}%) | "
-                f"loss={avg_l:.4f} | {_val_str} | {_ep_sec:.1f}s/ep | ETA {_fmt_eta_tr(_eta)}"
+                f"loss={avg_l:.4f} | {_val_str} | {_ep_sec:.1f}s/ep | ETA {_fmt_eta_tr(_eta)}" + (f" | {_hw}" if _hw else "")
             )
 
     if best_state_cpu is not None:
