@@ -102,7 +102,7 @@ class TestOmrV2Tooling(unittest.TestCase):
                 summary["npz_path"],
                 out_st,
                 report_json=rep_path,
-                num_leaf_classes=32,
+                num_leaf_classes=64,
                 epochs=8,
                 batch_size=32,
                 backend="numpy",
@@ -433,7 +433,7 @@ class TestOmrV2Tooling(unittest.TestCase):
         from generate_abc_omr_tree import extract_abc_svg_boxes
         from generate_vexflow_omr_tree import extract_vexflow_svg_boxes
         from generate_hierarchical_omr_tree import SvgBox, extract_l2_leaf_crops
-        from tier2a_model import TIER2A_CLASSES
+        from tier2a_model import TIER2A_CLASSES_64
         import numpy as np, random
 
         # 1. LilyPond uses Scheme urtext-timesig-attrs callback (never hardcoded time_C)
@@ -471,8 +471,8 @@ class TestOmrV2Tooling(unittest.TestCase):
             SvgBox(cls="fermata", elem_id="t5", x=210, y=50, w=20, h=15, smufl_code="E4C0"),
         ]
         _, ly_y = extract_l2_leaf_crops(blank_page, (300.0, 300.0), test_boxes, [[100, 108, 116, 124, 132]], random.Random(7))
-        mapped_names = {TIER2A_CLASSES[int(c)] for c in ly_y.tolist()}
-        self.assertTrue({"dyn_p", "dyn_f", "dyn_mp_mf", "dyn_pp_ff", "OTHER_SYMBOL"}.issubset(mapped_names))
+        mapped_names = {TIER2A_CLASSES_64[int(c)] for c in ly_y.tolist()}
+        self.assertTrue({"dyn_p", "dyn_f", "dyn_mp_mf", "dyn_sfz_fp", "OTHER_SYMBOL"}.issubset(mapped_names))
 
         # 5. train_omr_v2_tree uses CTC-16 & GELU parity & zero per-batch tgt_lens[k].item()
         omr_dir = os.path.dirname(os.path.abspath(__file__))
@@ -493,7 +493,7 @@ class TestOmrV2Tooling(unittest.TestCase):
             extract_svg_boxes,
         )
         import random
-        from tier2a_model import TIER2A_CLASSES
+        from tier2a_model import TIER2A_CLASSES_64
 
         # 1. Confirm ART-006 in OMR_CONFORMANCE.json is tracked as training_gen=implemented
         omr_dir = os.path.dirname(os.path.abspath(__file__))
@@ -531,16 +531,21 @@ class TestOmrV2Tooling(unittest.TestCase):
         mask = build_l0_grid_mask((400.0, 200.0), [SvgBox(cls="hairpin", elem_id="hp1", x=40, y=120, w=90, h=16)])
         self.assertTrue(bool(np.any(mask == 0)), "L0 mask failed to preserve hairpin region")
 
-        # 5. L2 extractor retains hairpin crops as OTHER_SYMBOL (schema-compatible with 32-class v2.1)
+        # 5. L2 extractor retains hairpin crops under dedicated v2.2 64-class labels
         blank_page = np.full((300, 300), 255, dtype=np.uint8)
         _, ly_y = extract_l2_leaf_crops(
             blank_page,
             (300.0, 300.0),
-            [SvgBox(cls="hairpin", elem_id="hp1", x=50, y=120, w=80, h=16)],
+            [
+                SvgBox(cls="hairpin", elem_id="hp_cres", x=50, y=120, w=80, h=16),
+                SvgBox(cls="hairpin", elem_id="hp_dim", x=50, y=140, w=80, h=16, text="dim"),
+                SvgBox(cls="hairpin", elem_id="hp_niente", x=50, y=160, w=80, h=16, text="niente"),
+            ],
             [[60, 68, 76, 84, 92]],
             random.Random(11),
         )
-        self.assertIn("OTHER_SYMBOL", {TIER2A_CLASSES[int(c)] for c in ly_y.tolist()})
+        mapped_hp = {TIER2A_CLASSES_64[int(c)] for c in ly_y.tolist()}
+        self.assertTrue({"hairpin_cres", "hairpin_dim", "hairpin_niente"}.issubset(mapped_hp))
 
 
     def test_conformance_audit_guardian_passes_and_catches_cheats(self) -> None:

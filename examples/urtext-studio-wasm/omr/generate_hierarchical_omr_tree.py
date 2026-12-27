@@ -38,13 +38,13 @@ import numpy as np
 
 import math
 from omr64m_spec import SCORE_TEXT_VOCAB_192
-from tier2a_model import INPUT_H, INPUT_W, TIER2A_CLASSES
+from tier2a_model import INPUT_H, INPUT_W, TIER2A_CLASSES_64
 
 SCHEMA_VERSION = "hierarchical-omr-tree-v1"
 L0_W, L0_H = 256, 352
 L1_TILE_SIZE = 64
 L2_W, L2_H = INPUT_W, INPUT_H  # 48, 64 (portrait 4:3, 1 sp = 8 px)
-CLASS_TO_IDX: Dict[str, int] = {c: i for i, c in enumerate(TIER2A_CLASSES)}
+CLASS_TO_IDX: Dict[str, int] = {c: i for i, c in enumerate(TIER2A_CLASSES_64)}
 
 BUNDLED_OFL_FONTS: Tuple[str, ...] = ("Bravura", "Leipzig")
 
@@ -125,6 +125,16 @@ SMUFL_CODE_TO_TIER2A: Dict[str, str] = {
     "E089": "OTHER_SYMBOL",
     "E08A": "time_C",
     "E08B": "time_C",
+    "E4A0": "artic_accent",
+    "E4A1": "artic_accent",
+    "E4A2": "artic_stacc",
+    "E4A3": "artic_stacc",
+    "E4A4": "artic_tenuto",
+    "E4A5": "artic_tenuto",
+    "E4A6": "artic_staccatissimo",
+    "E4A7": "artic_staccatissimo",
+    "E4AC": "artic_marcato",
+    "E4AD": "artic_marcato",
 }
 
 
@@ -664,15 +674,46 @@ def extract_l2_leaf_crops(
                 cname = "dyn_f"
             elif dtxt in ("mp", "mf"):
                 cname = "dyn_mp_mf"
+            elif dtxt in ("pp", "ppp", "pppp"):
+                cname = "dyn_pp_ppp"
+            elif dtxt in ("ff", "fff", "ffff"):
+                cname = "dyn_ff_fff"
+            elif dtxt in ("sfz", "sfp", "fp", "rfz", "sffz", "fz", "sf"):
+                cname = "dyn_sfz_fp"
+            elif any(tok in dtxt for tok in ("cresc", "decresc", "dim")):
+                cname = "cresc_dim_word"
             else:
                 cname = "dyn_pp_ff"
-        elif b.cls in ("hairpin", "trill", "fermata", "artic", "dots"):
+        elif b.cls == "hairpin":
+            htxt = f"{b.text or ''} {b.elem_id or ''}".strip().lower()
+            if "niente" in htxt:
+                cname = "hairpin_niente"
+            elif "dim" in htxt or "decresc" in htxt:
+                cname = "hairpin_dim"
+            else:
+                cname = "hairpin_cres"
+        elif b.cls == "artic":
+            atxt = f"{b.text or ''} {b.elem_id or ''}".strip().lower()
+            if "staccatissimo" in atxt:
+                cname = "artic_staccatissimo"
+            elif "stacc" in atxt:
+                cname = "artic_stacc"
+            elif "marc" in atxt:
+                cname = "artic_marcato"
+            elif "ten" in atxt:
+                cname = "artic_tenuto"
+            elif "acc" in atxt:
+                cname = "artic_accent"
+            else:
+                cname = "OTHER_SYMBOL"
+        elif b.cls in ("trill", "fermata", "dots"):
             cname = "OTHER_SYMBOL"
         elif b.cls in ("syl", "tempo"):
             cname = "TEXT_LYRIC"
-        elif b.cls in ("beam", "slur"):
-            # Provable BAD_CROP_BEAM_SLUR hard negative centered on connected beam/slur!
-            cname = "BAD_CROP_BEAM_SLUR"
+        elif b.cls == "beam":
+            cname = "beam_group"
+        elif b.cls in ("slur", "tie"):
+            cname = "slur_tie_span"
         if cname and cname in CLASS_TO_IDX:
             crops.append(_crop_64x48x2(cx_px, cy_px))
             labels.append(CLASS_TO_IDX[cname])
@@ -1717,9 +1758,9 @@ def generate_stress_dataset(
             L1_page_idx=L1_pidx_all,
         )
         per_class = {
-            TIER2A_CLASSES[int(c)]: int(cnt)
+            TIER2A_CLASSES_64[int(c)]: int(cnt)
             for c, cnt in zip(*np.unique(y_all, return_counts=True))
-            if 0 <= int(c) < len(TIER2A_CLASSES)
+            if 0 <= int(c) < len(TIER2A_CLASSES_64)
         } if len(y_all) else {}
         out_summary["npz_path"] = npz_path
         out_summary["npz_l2_crops"] = int(len(X_all))

@@ -21,7 +21,10 @@
   let _omrBridgeMod = null;
   let _omrSession = null;
   let _omrLoadErr = null;
+  const OMR_DEFAULT_MANIFEST_URL = './models/model_manifest.json';
+  const OMR_DEFAULT_RELEASE_URL = 'https://github.com/1337farm/rattle/releases/tag/omr-v2.1-100mb';
   let _omrWeightsInfo = null;
+  let _omrPublishedManifest = null;
   let _omrLastContext = null;
   let _omrLastDsl = '';
 
@@ -37,6 +40,7 @@
   function omrOpenPanel() {
     const panel = omrEl('omr-import-panel');
     if (panel) panel.style.display = 'flex';
+    if (!_omrPublishedManifest && !_omrWeightsInfo) tryLoadPublishedManifestModel();
   }
 
   function omrClosePanel() {
@@ -60,6 +64,60 @@
     } catch (err) {
       _omrLoadErr = err;
       throw err;
+    }
+  }
+
+
+  function parseSafetensorsHeader(bytes) {
+    if (!bytes || bytes.byteLength < 16) {
+      throw new Error('Safetensors buffer too short (< 16 B).');
+    }
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const lo = dv.getUint32(0, true);
+    const hi = dv.getUint32(4, true);
+    const hdrLen = lo + hi * 0x100000000;
+    if (hi !== 0 || hdrLen <= 0 || 8 + hdrLen > bytes.byteLength || hdrLen > 8 * 1024 * 1024) {
+      throw new Error(`Invalid safetensors header length: ${hdrLen}`);
+    }
+    const dataBase = 8 + hdrLen;
+    if (dataBase % 16 !== 0) {
+      throw new Error(`Safetensors data_base=${dataBase} is not 16-byte SIMD128 aligned.`);
+    }
+    const hdrText = new TextDecoder('utf-8').decode(bytes.subarray(8, dataBase));
+    const hdr = JSON.parse(hdrText);
+    const meta = (hdr && typeof hdr.__metadata__ === 'object' && hdr.__metadata__) ? hdr.__metadata__ : {};
+    let u64 = 0, f32 = 0, i8 = 0, total = 0;
+    for (const [k, v] of Object.entries(hdr)) {
+      if (k === '__metadata__' || !v || typeof v !== 'object') continue;
+      total++;
+      if (v.dtype === 'U64') u64++;
+      else if (v.dtype === 'F32') f32++;
+      else if (v.dtype === 'I8') i8++;
+    }
+    return { dataBase, meta, u64, f32, i8, total };
+  }
+
+  async function tryLoadPublishedManifestModel() {
+    if (typeof fetch !== 'function') return null;
+    try {
+      const resp = await fetch(OMR_DEFAULT_MANIFEST_URL, { cache: 'no-cache' });
+      if (!resp || !resp.ok) return null;
+      const manifest = await resp.json();
+      if (!manifest || !manifest.model_file) return null;
+      _omrPublishedManifest = manifest;
+      if (!_omrWeightsInfo) {
+        const mb = manifest.file_bytes ? (manifest.file_bytes / (1024 * 1024)).toFixed(1) : '?';
+        const c2 = manifest.metrics && typeof manifest.metrics.cycle2_val_acc === 'number'
+          ? `${(manifest.metrics.cycle2_val_acc * 100).toFixed(2)}%`
+          : 'n/a';
+        omrSetText(
+          'omr-honest-note',
+          `Published model available: ${manifest.model_file} (${mb} MB, cycle-2 val ${c2}, ${manifest.num_leaf_classes || '?'} classes). Select it with Load Weights or host ./models/${manifest.model_file}. Release: ${OMR_DEFAULT_RELEASE_URL}`
+        );
+      }
+      return manifest;
+    } catch (_err) {
+      return null;
     }
   }
 
@@ -246,8 +304,10 @@
     }
     lines.push(
       _omrWeightsInfo
-        ? `Neural OMR v2 Weights loaded: ${_omrWeightsInfo.name} (${_omrWeightsInfo.bytes} B)`
-        : 'Neural OMR v2 Weights: NONE LOADED (load a trained .safetensors checkpoint to run neural OMR v2 decode).'
+        ? `Neural OMR v2 Weights loaded: ${_omrWeightsInfo.name} (${(_omrWeightsInfo.bytes / (1024 * 1024)).toFixed(1)} MB | ${_omrWeightsInfo.format || 'unknown'} | ${_omrWeightsInfo.classes || '?'} classes | ${_omrWeightsInfo.aligned ? '16B aligned' : 'unaligned'})`
+        : (_omrPublishedManifest
+            ? `Neural OMR v2 Manifest staged: ${_omrPublishedManifest.model_file} (${((_omrPublishedManifest.file_bytes || 0) / (1024 * 1024)).toFixed(1)} MB, not yet loaded into memory).`
+            : 'Neural OMR v2 Weights: NONE LOADED (load a trained .safetensors checkpoint to validate and attach).')
     );
     return lines.join('\n');
   }
@@ -400,18 +460,51 @@
       return;
     }
     try {
-      const session = await ensureOmrSession();
       const bytes = new Uint8Array(await file.arrayBuffer());
-      if (typeof session.loadTier2aModel === 'function') {
-        session.loadTier2aModel(bytes);
+      let info = {
+        name: file.name,
+        bytes: bytes.byteLength,
+        format: 'raw',
+        classes: null,
+        aligned: false,
+        wasmBound: false,
+      };
+      if (file.name.toLowerCase().endsWith('.safetensors')) {
+        const parsed = parseSafetensorsHeader(bytes);
+        info.aligned = parsed.dataBase % 16 === 0;
+        info.format = parsed.meta.quant_format || parsed.meta.format || (parsed.u64 > 0 ? 'mpbd_v5' : 'int8');
+        info.classes = parsed.meta.num_leaf_classes || parsed.meta.num_classes || null;
+        info.tensorSummary = `${parsed.u64} U64, ${parsed.f32} F32, ${parsed.i8} I8`;
+        info.profile = parsed.meta.model_profile || null;
+        info.sqnrDb = parsed.meta.mpbd_avg_sqnr_db || null;
+        // Only bind legacy INT8 Tier-2a ConvNeXt models directly into omr_tier2a_infer_crop.
+        if (parsed.u64 === 0 && parsed.i8 > 0) {
+          const session = await ensureOmrSession();
+          if (typeof session.loadTier2aModel === 'function') {
+            session.loadTier2aModel(bytes);
+            info.wasmBound = true;
+          }
+        }
+      } else {
+        const session = await ensureOmrSession();
+        if (typeof session.loadTier2aModel === 'function') {
+          session.loadTier2aModel(bytes);
+          info.wasmBound = true;
+        }
       }
-      _omrWeightsInfo = { name: file.name, bytes: bytes.byteLength };
-      omrSetText('omr-status-badge', `Weights Loaded: ${file.name}`);
+      _omrWeightsInfo = info;
+      omrSetText('omr-status-badge', `Weights Verified: ${file.name}`);
+      omrSetText(
+        'omr-honest-note',
+        info.wasmBound
+          ? `Loaded legacy INT8 model into omr_engine.wasm (${info.tensorSummary || info.format}).`
+          : `Verified 16-byte SIMD128 aligned ${info.format} checkpoint (${info.tensorSummary || 'safetensors'}, ${info.classes || '?'} classes${info.sqnrDb ? `, SQNR ${info.sqnrDb} dB` : ''}). Header validated in-browser; full L0/L1/L2 WASM MPBD decode loop is next.`
+      );
       if (_omrLastContext) {
         omrSetText('omr-diagnostics', buildStatusSummaryText(_omrLastContext));
       }
     } catch (err) {
-      omrSetText('omr-honest-note', `Failed to load weights into omr_engine.wasm: ${err && err.message ? err.message : err}`);
+      omrSetText('omr-honest-note', `Failed to verify/load weights: ${err && err.message ? err.message : err}`);
     }
   }
 

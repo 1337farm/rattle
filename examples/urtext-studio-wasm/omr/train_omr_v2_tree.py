@@ -1252,7 +1252,7 @@ def train_and_export_omr_v2(
     out_safetensors: str,
     *,
     report_json: Optional[str] = None,
-    num_leaf_classes: int = 32,
+    num_leaf_classes: int = 64,
     epochs: int = 12,
     batch_size: int = 64,
     lr: float = 0.08,
@@ -1519,7 +1519,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--dataset-npz", required=True, help="Path to tier2a_hierarchical_stress.npz")
     ap.add_argument("--out", required=True, help="Output path for 16-byte aligned INT8 .safetensors")
     ap.add_argument("--report-json", default=None, help="Optional JSON training & quantization audit report path")
-    ap.add_argument("--num-classes", type=int, default=32, choices=[32, 48])
+    ap.add_argument("--num-classes", type=int, default=64, choices=[32, 48, 64])
     ap.add_argument("--epochs", type=int, default=12)
     ap.add_argument("--batch-size", type=int, default=64)
     ap.add_argument("--lr", type=float, default=0.08)

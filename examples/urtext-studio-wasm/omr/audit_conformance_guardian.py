@@ -42,7 +42,7 @@ from generate_hierarchical_omr_tree import (
     extract_l2_leaf_crops,
     extract_svg_boxes,
 )
-from tier2a_model import TIER2A_CLASSES
+from tier2a_model import TIER2A_CLASSES_64
 
 CONFORMANCE_JSON = THIS_DIR / "OMR_CONFORMANCE.json"
 
@@ -61,11 +61,11 @@ LIVE_TRAINING_PROBES: Tuple[Tuple[str, str, int, Tuple[str, ...], str, int | Non
     ("meter_rest", "extreme_meter_changes", 40, ("<rest ",), "rest", 0, None),
     ("poly_opposing_stems", "adversarial_stems_polyphony", 40, ('stem.dir="up"', 'stem.dir="down"'), "note", 0, None),
     ("poly_chord_2nd", "adversarial_stems_polyphony", 40, ("<chord", '<layer n="2">'), "note", 0, None),
-    ("dyn_mark", "ornaments_dynamics", 40, ("<dynam ",), "dynam", 1, "dyn_pp_ff"),
-    ("hairpin_cres_niente", "ornaments_dynamics", 40, ('<hairpin ', 'form="cres"', 'niente="true"'), "hairpin", 0, "OTHER_SYMBOL"),
-    ("hairpin_dim", "ornaments_dynamics", 40, ('<hairpin ', 'form="dim"'), "hairpin", 0, "OTHER_SYMBOL"),
+    ("dyn_mark", "ornaments_dynamics", 40, ("<dynam ",), "dynam", 1, "dyn_sfz_fp"),
+    ("hairpin_cres_niente", "ornaments_dynamics", 40, ('<hairpin ', 'form="cres"', 'niente="true"'), "hairpin", 0, "hairpin_niente"),
+    ("hairpin_dim", "ornaments_dynamics", 40, ('<hairpin ', 'form="dim"'), "hairpin", 0, "hairpin_dim"),
     ("orn_trill_fermata", "ornaments_dynamics", 40, ("<trill ", 'fermata="above"'), "trill", None, "OTHER_SYMBOL"),
-    ("artic_stacc_acc_ten", "ornaments_dynamics", 40, ('artic="stacc"', 'artic="acc"', 'artic="ten"'), "artic", None, "OTHER_SYMBOL"),
+    ("artic_stacc_acc_ten", "ornaments_dynamics", 40, ('artic="stacc"', 'artic="acc"', 'artic="ten"'), "artic", None, "artic_stacc"),
     ("repeats_barlines", "lyrics_tempo_repeats", 40, ('left="rptstart"', 'right="rptend"'), "barLine", None, None),
     ("lyrics_syllables", "lyrics_tempo_repeats", 40, ("<verse ", "<syl>"), "syl", 1, "TEXT_LYRIC"),
     ("tempo_expression", "lyrics_tempo_repeats", 40, ("<tempo ",), "tempo", 1, "TEXT_LYRIC"),
@@ -84,7 +84,12 @@ REQUIRED_NPZ_CLASSES: Tuple[str, ...] = (
     "dyn_p",
     "dyn_f",
     "dyn_mp_mf",
-    "dyn_pp_ff",
+    "dyn_pp_ppp",
+    "dyn_ff_fff",
+    "dyn_sfz_fp",
+    "hairpin_cres",
+    "hairpin_dim",
+    "hairpin_niente",
     "OTHER_SYMBOL",
     "TEXT_LYRIC",
 )
@@ -147,7 +152,7 @@ def run_live_training_probes() -> Dict[str, object]:
         # Probe L2 leaf retention
         if exp_l2 is not None:
             _, ly_y = extract_l2_leaf_crops(blank_page, (300.0, 300.0), [probe_box], staff_lines, random.Random(11))
-            mapped = {TIER2A_CLASSES[int(c)] for c in ly_y.tolist()}
+            mapped = {TIER2A_CLASSES_64[int(c)] for c in ly_y.tolist()}
             if exp_l2 not in mapped:
                 failures.append(f"{pid}: extract_l2_leaf_crops() expected '{exp_l2}', got {sorted(mapped)}")
                 continue
@@ -204,7 +209,7 @@ def audit_dataset_npz(npz_path: str, *, min_per_class: int = 1) -> Dict[str, obj
     if not y_keys:
         return {"ok": False, "failures": [f"NPZ {npz_path} missing y_tr/y label array"], "class_counts": {}}
     y = np.asarray(data[y_keys[0]]).reshape(-1)
-    counts = {TIER2A_CLASSES[i]: int(np.sum(y == i)) for i in range(len(TIER2A_CLASSES))}
+    counts = {TIER2A_CLASSES_64[i]: int(np.sum(y == i)) for i in range(len(TIER2A_CLASSES_64))}
     failures: List[str] = []
     for cname in REQUIRED_NPZ_CLASSES:
         c = counts.get(cname, 0)

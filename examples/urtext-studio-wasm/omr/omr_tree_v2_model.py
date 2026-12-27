@@ -41,6 +41,7 @@ from tier2a_model import (
     SIMD_ALIGN,
     TIER2A_CLASSES,
     TIER2A_CLASSES_48,
+    TIER2A_CLASSES_64,
     quantize_per_channel_i8,
     verify_safetensors_alignment,
 )
@@ -209,8 +210,8 @@ def init_tree_v2_weights(
     use_conv_stem: Optional[bool] = None,
 ) -> Dict[str, np.ndarray]:
     """Initialize deterministic FP32 weights for the 2-Cycle Tree-Routed OMR v2 model."""
-    if num_leaf_classes not in (32, 48):
-        raise ValueError(f"num_leaf_classes must be 32 or 48, got {num_leaf_classes}")
+    if num_leaf_classes not in (32, 48, 64):
+        raise ValueError(f"num_leaf_classes must be 32, 48, or 64, got {num_leaf_classes}")
     p_dim, l1_dim, l2_dim, l2_depth, ffn_mult = (
         dims_override if dims_override is not None else resolve_profile_dims(profile)
     )
@@ -616,6 +617,8 @@ def class_names_for_head(num_leaf_classes: int) -> Tuple[str, ...]:
         return TIER2A_CLASSES
     if num_leaf_classes == 48:
         return TIER2A_CLASSES_48
+    if num_leaf_classes == 64:
+        return TIER2A_CLASSES_64
     raise ValueError(f"Unsupported num_leaf_classes: {num_leaf_classes}")
 
 
