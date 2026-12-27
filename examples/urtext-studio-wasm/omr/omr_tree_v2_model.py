@@ -186,9 +186,17 @@ def resolve_profile_dims(profile: str = "nano") -> Tuple[int, int, int, int, int
     return (int(prof.l0_width), int(prof.l1_width), int(prof.l2_width), int(prof.l2_depth), 4)
 
 
+CONV_STEM_CHANNELS: Tuple[int, int, int, int] = (2, 32, 64, 128)
+
+
 def resolve_l2_input_dim(profile: str = "nano") -> int:
-    """Return L2 leaf input descriptor width: 96 for nano CI smoke, 768 (16x12x4 high-res) for 100mb..1gb."""
+    """Return L2 leaf input descriptor width: 96 for nano CI smoke, 768 (16x12x4 or conv stem) for 100mb..1gb."""
     return L2_INPUT_DIM_NANO if str(profile).strip().lower() == "nano" else L2_INPUT_DIM_HIGHRES
+
+
+def use_conv_stem_for_profile(profile: str = "nano") -> bool:
+    """Production profiles (100mb..1gb) consume uncompressed (64,48,2) crops via a 3-layer FP32 Conv2D stem."""
+    return str(profile).strip().lower() != "nano"
 
 
 def init_tree_v2_weights(
@@ -198,6 +206,7 @@ def init_tree_v2_weights(
     profile: str = "nano",
     dims_override: Optional[Tuple[int, int, int, int, int]] = None,
     l2_in_dim: Optional[int] = None,
+    use_conv_stem: Optional[bool] = None,
 ) -> Dict[str, np.ndarray]:
     """Initialize deterministic FP32 weights for the 2-Cycle Tree-Routed OMR v2 model."""
     if num_leaf_classes not in (32, 48):
@@ -248,6 +257,12 @@ def init_tree_v2_weights(
             weights[f"l2.blk{i}.fc1.b"] = _b(hidden)
             weights[f"l2.blk{i}.fc2.w"] = _w((l2_dim, hidden), gain=res_gain)
             weights[f"l2.blk{i}.fc2.b"] = _b(l2_dim)
+    stem_enabled = use_conv_stem_for_profile(profile) if use_conv_stem is None else bool(use_conv_stem)
+    if stem_enabled:
+        c0, c1, c2, c3 = CONV_STEM_CHANNELS
+        for idx, (cin, cout) in enumerate(((c0, c1), (c1, c2), (c2, c3))):
+            weights[f"l2.stem.{idx}.w"] = _w((cout, cin, 3, 3))
+            weights[f"l2.stem.{idx}.b"] = _b(cout)
     return weights
 
 
@@ -340,6 +355,47 @@ def forward_l1_tile_route(
     return route_name, l1_ctx.astype(np.float32), ocr_logits.astype(np.float32)
 
 
+def _silu(x: np.ndarray) -> np.ndarray:
+    x_clip = np.clip(x, -60.0, 60.0)
+    return (x / (1.0 + np.exp(-x_clip))).astype(np.float32)
+
+
+def _conv2d_3x3_s2_p1(x_nchw: np.ndarray, w: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Exact Conv2d(kernel=3, stride=2, padding=1) in pure NumPy using 9-slice im2col."""
+    n, cin, h, w_in = x_nchw.shape
+    cout = int(w.shape[0])
+    h_out = (h + 1) // 2
+    w_out = (w_in + 1) // 2
+    xp = np.pad(x_nchw, ((0, 0), (0, 0), (1, 1), (1, 1)), mode="constant")
+    # Build (N, Cin, 3, 3, h_out, w_out) via 9 strided slices
+    cols = np.empty((n, cin, 3, 3, h_out, w_out), dtype=np.float32)
+    for ky in range(3):
+        ys = slice(ky, ky + 2 * h_out, 2)
+        for kx in range(3):
+            xs = slice(kx, kx + 2 * w_out, 2)
+            cols[:, :, ky, kx, :, :] = xp[:, :, ys, xs]
+    # (N, h_out, w_out, Cin*9) @ (Cin*9, Cout) -> (N, Cout, h_out, w_out)
+    cols_2d = np.transpose(cols, (0, 4, 5, 1, 2, 3)).reshape(n * h_out * w_out, cin * 9)
+    w_2d = w.reshape(cout, cin * 9).T
+    out = (cols_2d @ w_2d + b[None, :]).reshape(n, h_out, w_out, cout)
+    return np.transpose(out, (0, 3, 1, 2)).astype(np.float32)
+
+
+def forward_l2_conv_stem(crops_bhwc: np.ndarray, weights: Mapping[str, np.ndarray]) -> np.ndarray:
+    """Run uncompressed (N, 64, 48, 2) uint8 crops through the 3-layer FP32 Conv2D stem -> (N, 768)."""
+    n = int(crops_bhwc.shape[0])
+    if n == 0:
+        return np.zeros((0, L2_INPUT_DIM_HIGHRES), dtype=np.float32)
+    if tuple(crops_bhwc.shape[1:]) != (L2_LEAF_H, L2_LEAF_W, L2_LEAF_C):
+        raise ValueError(f"Expected L2 batch shape (N, {L2_LEAF_H}, {L2_LEAF_W}, {L2_LEAF_C}), got {crops_bhwc.shape}")
+    x = np.transpose(np.asarray(crops_bhwc, dtype=np.float32) * (1.0 / 255.0), (0, 3, 1, 2))
+    for idx in range(3):
+        x = _silu(_conv2d_3x3_s2_p1(x, weights[f"l2.stem.{idx}.w"], weights[f"l2.stem.{idx}.b"]))
+    # x is (N, 128, 8, 6) -> AdaptiveAvgPool2d((2, 3)) = exact 4x2 average pool -> (N, 768)
+    pooled = x.reshape(n, CONV_STEM_CHANNELS[-1], 2, 4, 3, 2).mean(axis=(3, 5))
+    return pooled.reshape(n, L2_INPUT_DIM_HIGHRES).astype(np.float32)
+
+
 def forward_l2_cycle1_and_cycle2_film(
     crops_bhwc: np.ndarray,
     p_ctx: np.ndarray,
@@ -367,7 +423,10 @@ def forward_l2_cycle1_and_cycle2_film(
         }
 
     l2_in_dim = int(weights["l2.enc.w"].shape[1])
-    pooled = _pool_l2_leaf_batch(crops_bhwc, out_dim=l2_in_dim)                 # (N, 96 or 768)
+    if "l2.stem.0.w" in weights:
+        pooled = forward_l2_conv_stem(crops_bhwc, weights)                      # (N, 768) from raw 64x48x2
+    else:
+        pooled = _pool_l2_leaf_batch(crops_bhwc, out_dim=l2_in_dim)             # (N, 96 or 768)
     feats = _gelu(pooled @ weights["l2.enc.w"].T + weights["l2.enc.b"])          # (N, l2_dim)
     l2_depth = 0
     while f"l2.blk{l2_depth}.fc1.w" in weights:

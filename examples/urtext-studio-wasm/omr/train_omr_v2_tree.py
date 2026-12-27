@@ -58,7 +58,9 @@ from omr_tree_v2_model import (
     export_tree_v2_safetensors_mpbd,
     forward_l2_cycle1_and_cycle2_film,
     init_tree_v2_weights,
+    CONV_STEM_CHANNELS,
     resolve_l2_input_dim,
+    use_conv_stem_for_profile,
     resolve_profile_dims,
     _pool_l0_features,
     _pool_l2_leaf,
@@ -417,6 +419,7 @@ def build_torch_tree_v2_module(
     profile: str = "nano",
     dims_override: Optional[Tuple[int, int, int, int, int]] = None,
     l2_in_dim: Optional[int] = None,
+    use_conv_stem: Optional[bool] = None,
     grad_checkpoint: Optional[bool] = None,
 ):
     """Build a profile-scaled PyTorch OmrTreeV2Module matching ``omr_tree_v2_model.py``."""
@@ -429,7 +432,12 @@ def build_torch_tree_v2_module(
     p_dim, l1_dim, l2_dim, l2_depth, ffn_mult = (
         dims_override if dims_override is not None else resolve_profile_dims(profile)
     )
-    resolved_l2_in = int(resolve_l2_input_dim(profile) if l2_in_dim is None else l2_in_dim)
+    stem_enabled = use_conv_stem_for_profile(profile) if use_conv_stem is None else bool(use_conv_stem)
+    resolved_l2_in = (
+        768
+        if stem_enabled
+        else int(resolve_l2_input_dim(profile) if l2_in_dim is None else l2_in_dim)
+    )
 
     class OmrTreeV2Module(nn.Module):
         def __init__(self) -> None:
@@ -438,6 +446,7 @@ def build_torch_tree_v2_module(
             self.profile = str(profile)
             self.p_dim = int(p_dim)
             self.l1_dim = int(l1_dim)
+            self.use_conv_stem = bool(stem_enabled)
             self.l2_in_dim = int(resolved_l2_in)
             self.l2_dim = int(l2_dim)
             self.l2_depth = int(l2_depth)
@@ -450,6 +459,22 @@ def build_torch_tree_v2_module(
             self.l1_enc = nn.Linear(64, self.l1_dim)
             self.l1_route = nn.Linear(self.l1_dim, 3)
             self.l1_ocr_ctc = nn.Linear(self.l1_dim, L1_TEXT_VOCAB_SIZE)
+            if self.use_conv_stem:
+                c0, c1, c2, c3 = CONV_STEM_CHANNELS
+                self.l2_stem = nn.Sequential(
+                    nn.Conv2d(c0, c1, kernel_size=3, stride=2, padding=1),
+                    nn.BatchNorm2d(c1),
+                    nn.SiLU(inplace=True),
+                    nn.Conv2d(c1, c2, kernel_size=3, stride=2, padding=1),
+                    nn.BatchNorm2d(c2),
+                    nn.SiLU(inplace=True),
+                    nn.Conv2d(c2, c3, kernel_size=3, stride=2, padding=1),
+                    nn.BatchNorm2d(c3),
+                    nn.SiLU(inplace=True),
+                    nn.AdaptiveAvgPool2d((2, 3)),
+                )
+            else:
+                self.l2_stem = None
             self.l2_enc = nn.Linear(self.l2_in_dim, self.l2_dim)
             self.l2_blocks = nn.ModuleList([
                 nn.ModuleDict({
@@ -473,6 +498,8 @@ def build_torch_tree_v2_module(
 
         def encode_l2(self, x_in: "torch.Tensor", lin_fn=None) -> "torch.Tensor":
             _call = (lambda layer, inp, planes: layer(inp)) if lin_fn is None else lin_fn
+            if self.use_conv_stem and self.l2_stem is not None and x_in.ndim == 4:
+                x_in = self.l2_stem(x_in).flatten(1)
             feat = F.gelu(_call(self.l2_enc, x_in, 3))
             if self.l2_depth > 0:
                 res_scale = 1.0 / math.sqrt(float(self.l2_depth))
@@ -521,6 +548,18 @@ def build_torch_tree_v2_module(
                 out[f"l2.blk{i}.fc1.b"] = _np(blk["fc1"].bias)
                 out[f"l2.blk{i}.fc2.w"] = _np(blk["fc2"].weight)
                 out[f"l2.blk{i}.fc2.b"] = _np(blk["fc2"].bias)
+            if self.use_conv_stem and self.l2_stem is not None:
+                # Fold BatchNorm2d into Conv2d (w, b) for exact eval-mode FP32 export
+                for idx, (ci, bi) in enumerate(((0, 1), (3, 4), (6, 7))):
+                    conv = self.l2_stem[ci]
+                    bn = self.l2_stem[bi]
+                    inv_std = torch.rsqrt(bn.running_var.detach() + bn.eps)
+                    scale = bn.weight.detach() * inv_std
+                    w_fold = conv.weight.detach() * scale.view(-1, 1, 1, 1)
+                    b_raw = conv.bias.detach() if conv.bias is not None else torch.zeros_like(bn.running_mean)
+                    b_fold = (b_raw - bn.running_mean.detach()) * scale + bn.bias.detach()
+                    out[f"l2.stem.{idx}.w"] = _np(w_fold)
+                    out[f"l2.stem.{idx}.b"] = _np(b_fold)
             return out
 
     return OmrTreeV2Module()
@@ -558,6 +597,9 @@ def _train_torch_multihead(
     distill_alpha: float = 0.5,
     save_pt: Optional[str] = None,
     quant: str = "int8",
+    use_conv_stem: Optional[bool] = None,
+    crop_jitter_px: int = 3,
+    affine_aug: bool = True,
 ) -> Tuple[Dict[str, np.ndarray], Dict[str, object]]:
     """Full PyTorch GPU/MPS/CPU joint multi-head trainer (L0 + L1 Router + L1 CTC-16 + L2 + Cycle-2 FiLM + KD)."""
     # Must be set BEFORE importing torch for Apple Silicon MPS CTCLoss fallback
@@ -579,6 +621,7 @@ def _train_torch_multihead(
         num_leaf_classes,
         profile=profile,
         dims_override=dims_override,
+        use_conv_stem=use_conv_stem,
         grad_checkpoint=grad_checkpoint,
     ).to(device)
     p_dim = model.p_dim
@@ -615,7 +658,7 @@ def _train_torch_multihead(
         ckpt = torch.load(init_backbone_from, map_location=device)
         src_sd = ckpt.get("model", ckpt) if isinstance(ckpt, dict) else {}
         cur_sd = model.state_dict()
-        backbone_prefixes = ("l0_proj.", "l1_enc.", "l2_enc.", "l2_blocks.", "film_gamma.", "film_beta.")
+        backbone_prefixes = ("l0_proj.", "l1_enc.", "l2_stem.", "l2_enc.", "l2_blocks.", "film_gamma.", "film_beta.")
         loaded_sd = {
             k: v for k, v in src_sd.items()
             if k.startswith(backbone_prefixes) and k in cur_sd and tuple(v.shape) == tuple(cur_sd[k].shape)
@@ -647,11 +690,15 @@ def _train_torch_multihead(
         t_l2_in = t_ckpt.get("l2_in_dim")
         if t_l2_in is None and "l2_enc.weight" in t_ckpt["model"]:
             t_l2_in = int(t_ckpt["model"]["l2_enc.weight"].shape[1])
+        t_use_stem = t_ckpt.get("use_conv_stem")
+        if t_use_stem is None:
+            t_use_stem = any(k.startswith("l2_stem.") for k in t_ckpt["model"].keys())
         teacher = build_torch_tree_v2_module(
             num_leaf_classes,
             profile=teacher_profile,
             dims_override=t_dims,
             l2_in_dim=int(t_l2_in) if t_l2_in is not None else None,
+            use_conv_stem=bool(t_use_stem),
             grad_checkpoint=False,
         ).to(device)
         teacher.load_state_dict(t_ckpt["model"], strict=True)
@@ -682,20 +729,89 @@ def _train_torch_multihead(
         t_out = torch.from_numpy(buf)
         return t_out if to_fp16_host else t_out.to(device)
 
-    stream_host_fp16 = len(X_tr) > 100_000
-    F_tr = _pool_chunked(X_tr, model.l2_in_dim, to_fp16_host=stream_host_fp16)
-    F_tr_teacher = (
-        F_tr
-        if (teacher is None or teacher.l2_in_dim == model.l2_in_dim)
-        else _pool_chunked(X_tr, teacher.l2_in_dim, to_fp16_host=stream_host_fp16)
-    )
+    # Fused on-the-fly geometric augmentation on raw (B, 2, 64, 48) crops:
+    # all-direction +-crop_jitter_px translation + +-5deg rotation + +-10% anisotropic stretch + +-6deg shear/skew.
+    def _augment_crops_affine(x_bchw: "torch.Tensor") -> "torch.Tensor":
+        if crop_jitter_px <= 0 and not affine_aug:
+            return x_bchw
+        B, _C, H, W = x_bchw.shape
+        dev = x_bchw.device
+        # Keep 15% of crops unwarped so clean digital PDFs stay sharp
+        apply_mask = (torch.rand((B,), device=dev) < 0.85).to(x_bchw.dtype)
+        # All-direction translation in [-crop_jitter_px, +crop_jitter_px] px
+        if crop_jitter_px > 0:
+            dx = (torch.rand((B,), device=dev) * 2.0 - 1.0) * float(crop_jitter_px) * apply_mask
+            dy = (torch.rand((B,), device=dev) * 2.0 - 1.0) * float(crop_jitter_px) * apply_mask
+        else:
+            dx = torch.zeros((B,), device=dev)
+            dy = torch.zeros((B,), device=dev)
+        tx = 2.0 * dx / float(W)
+        ty = 2.0 * dy / float(H)
+        if affine_aug:
+            angle = (torch.rand((B,), device=dev) * 2.0 - 1.0) * (5.0 * math.pi / 180.0) * apply_mask
+            sx = 1.0 + (torch.rand((B,), device=dev) * 2.0 - 1.0) * 0.10 * apply_mask
+            sy = 1.0 + (torch.rand((B,), device=dev) * 2.0 - 1.0) * 0.10 * apply_mask
+            shx = (torch.rand((B,), device=dev) * 2.0 - 1.0) * math.tan(6.0 * math.pi / 180.0) * apply_mask
+            shy = (torch.rand((B,), device=dev) * 2.0 - 1.0) * math.tan(6.0 * math.pi / 180.0) * apply_mask
+            cos_a = torch.cos(angle)
+            sin_a = torch.sin(angle)
+            # Compose scale + shear + rotation into 2x2 matrix A
+            a00 = (cos_a + sin_a * shy) / sx
+            a01 = (cos_a * shx - sin_a) / sy
+            a10 = (sin_a + cos_a * shy) / sx
+            a11 = (sin_a * shx + cos_a) / sy
+        else:
+            a00 = torch.ones((B,), device=dev)
+            a01 = torch.zeros((B,), device=dev)
+            a10 = torch.zeros((B,), device=dev)
+            a11 = torch.ones((B,), device=dev)
+        theta = torch.stack(
+            [
+                torch.stack([a00, a01, tx], dim=-1),
+                torch.stack([a10, a11, ty], dim=-1),
+            ],
+            dim=1,
+        ).to(dtype=x_bchw.dtype)
+        grid = F.affine_grid(theta, size=x_bchw.size(), align_corners=False)
+        return F.grid_sample(x_bchw, grid, mode="bilinear", padding_mode="zeros", align_corners=False)
+
+    def _raw_u8_to_nchw(x_u8: "torch.Tensor") -> "torch.Tensor":
+        return x_u8.to(device=device, dtype=torch.float32).mul_(1.0 / 255.0).permute(0, 3, 1, 2).contiguous()
+
+    n_train = int(len(X_tr))
+    stream_host_fp16 = n_train > 100_000
+    need_raw_tr = bool(model.use_conv_stem or (teacher is not None and teacher.use_conv_stem))
+    X_tr_u8_host = torch.from_numpy(np.ascontiguousarray(X_tr)) if need_raw_tr else None
+    F_tr = None if model.use_conv_stem else _pool_chunked(X_tr, model.l2_in_dim, to_fp16_host=stream_host_fp16)
+    if teacher is None or teacher.use_conv_stem:
+        F_tr_teacher = None
+    elif (not model.use_conv_stem) and teacher.l2_in_dim == model.l2_in_dim:
+        F_tr_teacher = F_tr
+    else:
+        F_tr_teacher = _pool_chunked(X_tr, teacher.l2_in_dim, to_fp16_host=stream_host_fp16)
     yt = torch.from_numpy(y_tr.astype(np.int64)).to(device)
     pidx_tr = torch.from_numpy(leaf_page_idx_tr.astype(np.int64)).to(device)
 
     has_val = len(X_va) > 0
-    F_va = _pool_chunked(X_va, model.l2_in_dim, to_fp16_host=False) if has_val else None
+    X_va_u8_host = torch.from_numpy(np.ascontiguousarray(X_va)) if (has_val and model.use_conv_stem) else None
+    F_va = _pool_chunked(X_va, model.l2_in_dim, to_fp16_host=False) if (has_val and not model.use_conv_stem) else None
     yv = torch.from_numpy(y_va.astype(np.int64)).to(device) if has_val else None
     pidx_va = torch.from_numpy(leaf_page_idx_va.astype(np.int64)).to(device) if has_val else None
+
+    def _encode_l2_eval_chunked(x_u8_host: Optional["torch.Tensor"], f_mat: Optional["torch.Tensor"], limit: Optional[int] = None) -> "torch.Tensor":
+        if model.use_conv_stem:
+            assert x_u8_host is not None
+            n_ev = min(len(x_u8_host), limit) if limit is not None else len(x_u8_host)
+            chunks = []
+            for c0 in range(0, n_ev, 256):
+                c1 = min(n_ev, c0 + 256)
+                xb = _raw_u8_to_nchw(x_u8_host[c0:c1])
+                chunks.append(model.encode_l2(xb, lin_fn=_lin))
+            return torch.cat(chunks, dim=0)
+        assert f_mat is not None
+        if limit is not None:
+            return model.encode_l2(f_mat[:limit].to(device, dtype=torch.float32), lin_fn=_lin)
+        return model.encode_l2(f_mat, lin_fn=_lin)
 
     has_l0 = len(l0_pages) > 0
     F_l0_page = torch.from_numpy(np.stack([_pool_l0_features(l0_pages[i]) for i in range(len(l0_pages))], axis=0)).to(device) if has_l0 else None
@@ -780,12 +896,12 @@ def _train_torch_multihead(
 
     for ep in range(epochs):
         model.train()
-        perm = torch.randperm(len(F_tr), device=device)
+        perm = torch.randperm(n_train, device=device)
         ep_loss_t = torch.tensor(0.0, device=device)
         last_ctc_t = torch.tensor(0.0, device=device)
         last_kd_t = torch.tensor(0.0, device=device)
 
-        for start in range(0, len(F_tr), batch_size):
+        for start in range(0, n_train, batch_size):
             bi = perm[start : start + batch_size]
             opt.zero_grad(set_to_none=True)
             with torch.amp.autocast("cuda", enabled=amp_enabled):
@@ -821,8 +937,16 @@ def _train_torch_multihead(
                     last_ctc_t = loss_l1_ctc.detach()
 
                 # L2 Cycle-1 + Cycle-2 FiLM joint modulation (L2 at P=3, FiLM kept FP32)
-                bi_cpu = bi.cpu() if stream_host_fp16 else bi
-                x_batch = F_tr[bi_cpu].to(device, dtype=torch.float32) if stream_host_fp16 else F_tr[bi]
+                bi_cpu = bi.cpu() if (stream_host_fp16 or need_raw_tr) else bi
+                x_raw_batch: Optional["torch.Tensor"] = None
+                if need_raw_tr and X_tr_u8_host is not None:
+                    x_raw_batch = _augment_crops_affine(_raw_u8_to_nchw(X_tr_u8_host[bi_cpu]))
+                if model.use_conv_stem:
+                    assert x_raw_batch is not None
+                    x_batch = x_raw_batch
+                else:
+                    assert F_tr is not None
+                    x_batch = F_tr[bi_cpu].to(device, dtype=torch.float32) if stream_host_fp16 else F_tr[bi]
                 feat = model.encode_l2(x_batch, lin_fn=_lin)
                 logits_c1 = _lin(model.l2_head, feat, 3)
                 loss_c1 = F.cross_entropy(logits_c1, yt[bi], weight=cls_w, label_smoothing=ce_label_smoothing)
@@ -843,11 +967,14 @@ def _train_torch_multihead(
                 # Optional Teacher -> Student KL-divergence soft-logit distillation
                 if teacher is not None:
                     with torch.no_grad():
-                        t_x_batch = (
-                            x_batch
-                            if (F_tr_teacher is F_tr)
-                            else (F_tr_teacher[bi_cpu].to(device, dtype=torch.float32) if stream_host_fp16 else F_tr_teacher[bi])
-                        )
+                        if teacher.use_conv_stem:
+                            assert x_raw_batch is not None
+                            t_x_batch = x_raw_batch
+                        elif (not model.use_conv_stem) and (F_tr_teacher is F_tr):
+                            t_x_batch = x_batch
+                        else:
+                            assert F_tr_teacher is not None
+                            t_x_batch = F_tr_teacher[bi_cpu].to(device, dtype=torch.float32) if stream_host_fp16 else F_tr_teacher[bi]
                         t_feat = teacher.encode_l2(t_x_batch)
                         t_logits_c1 = teacher.l2_head(t_feat)
                         t_l1_logits = None
@@ -889,7 +1016,7 @@ def _train_torch_multihead(
             scaler.update()
             ep_loss_t = ep_loss_t + loss_c1.detach() * len(bi)
         sched.step()
-        avg_l = float(ep_loss_t.item()) / max(1, len(F_tr))
+        avg_l = float(ep_loss_t.item()) / max(1, n_train)
         last_ctc_loss = float(last_ctc_t.item())
         last_kd_loss = float(last_kd_t.item())
         if ep == 0:
@@ -897,10 +1024,10 @@ def _train_torch_multihead(
         final_loss = avg_l
 
         # Track best validation checkpoint
-        if has_val and F_va is not None and yv is not None:
+        if has_val and yv is not None:
             model.eval()
             with torch.no_grad():
-                va_pred_ep = _lin(model.l2_head, model.encode_l2(F_va, lin_fn=_lin), 3).argmax(dim=-1)
+                va_pred_ep = _lin(model.l2_head, _encode_l2_eval_chunked(X_va_u8_host, F_va), 3).argmax(dim=-1)
                 va_acc_ep = float((va_pred_ep == yv).float().mean().item())
             if va_acc_ep >= best_val_acc:
                 best_val_acc = va_acc_ep
@@ -922,6 +1049,7 @@ def _train_torch_multihead(
                 "model_profile": str(profile),
                 "dims": [model.p_dim, model.l1_dim, model.l2_dim, model.l2_depth, model.ffn_mult],
                 "l2_in_dim": int(model.l2_in_dim),
+                "use_conv_stem": bool(model.use_conv_stem),
                 "quant": str(quant),
                 "grad_checkpoint": bool(model.grad_checkpoint),
                 "distilled_from_profile": teacher_profile,
@@ -936,20 +1064,16 @@ def _train_torch_multihead(
 
     model.eval()
     with torch.no_grad():
-        if stream_host_fp16:
-            eval_n = min(len(F_tr), 16384)
-            tr_pred = _lin(model.l2_head, model.encode_l2(F_tr[:eval_n].to(device, dtype=torch.float32), lin_fn=_lin), 3).argmax(dim=-1)
-            tr_acc = float((tr_pred == yt[:eval_n]).float().mean().item())
-        else:
-            tr_pred = _lin(model.l2_head, model.encode_l2(F_tr, lin_fn=_lin), 3).argmax(dim=-1)
-            tr_acc = float((tr_pred == yt).float().mean().item())
+        eval_n = min(n_train, 16384) if (stream_host_fp16 or model.use_conv_stem) else n_train
+        tr_pred = _lin(model.l2_head, _encode_l2_eval_chunked(X_tr_u8_host, F_tr, limit=eval_n), 3).argmax(dim=-1)
+        tr_acc = float((tr_pred == yt[:eval_n]).float().mean().item())
         l0_mask_acc = float((_lin(model.l0_mask, F_l0_cells, 2).argmax(dim=-1) == Y_l0_cells).float().mean().item()) if has_l0_mask else 0.0
         l1_route_acc = float((_lin(model.l1_route, F.gelu(_lin(model.l1_enc, F_l1, 2)), 2).argmax(dim=-1) == Y_l1).float().mean().item()) if has_l1 else 0.0
-        if has_val and F_va is not None and yv is not None and pidx_va is not None:
-            va_feat = model.encode_l2(F_va, lin_fn=_lin)
+        if has_val and yv is not None and pidx_va is not None:
+            va_feat = _encode_l2_eval_chunked(X_va_u8_host, F_va)
             va_p1 = _lin(model.l2_head, va_feat, 3).argmax(dim=-1)
             va_acc = float((va_p1 == yv).float().mean().item())
-            va_ctx = torch.zeros((len(F_va), p_dim + l1_dim), device=device)
+            va_ctx = torch.zeros((len(yv), p_dim + l1_dim), device=device)
             if has_l0 and F_l0_page is not None:
                 p_all = F.gelu(_lin(model.l0_proj, F_l0_page, 2))
                 v_mask = (pidx_va >= 0) & (pidx_va < len(p_all))
@@ -976,6 +1100,9 @@ def _train_torch_multihead(
         "grad_checkpoint": bool(model.grad_checkpoint),
         "l2_depth": int(model.l2_depth),
         "l2_input_dim": int(model.l2_in_dim),
+        "l2_input_mode": "conv_stem_64x48x2" if model.use_conv_stem else f"pooled_{model.l2_in_dim}",
+        "crop_jitter_px": int(crop_jitter_px) if model.use_conv_stem else 0,
+        "affine_aug": bool(affine_aug and model.use_conv_stem),
         "device": str(device),
     }
     if teacher is not None:
@@ -1006,6 +1133,9 @@ def train_and_export_omr_v2(
     save_pt: Optional[str] = None,
     profile: str = "nano",
     quant: str = "int8",
+    use_conv_stem: Optional[bool] = None,
+    crop_jitter_px: int = 3,
+    affine_aug: bool = True,
     allow_unpinned_dataset: bool = False,
 ) -> Dict[str, object]:
     """Train Tree-Routed OMR v2 on a generated-only hierarchical NPZ, audit, and export aligned safetensors."""
@@ -1118,6 +1248,9 @@ def train_and_export_omr_v2(
             distill_alpha=distill_alpha,
             save_pt=save_pt,
             quant=quant,
+            use_conv_stem=use_conv_stem,
+            crop_jitter_px=crop_jitter_px,
+            affine_aug=affine_aug,
         )
     else:
         if resume_pt or init_backbone_from or distill_from:
@@ -1266,6 +1399,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--profile", default="nano", choices=["nano", "100mb", "250mb", "500mb", "1gb"], help="Model capacity profile")
     ap.add_argument("--quant", default="int8", choices=["int8", "mpbd"], help="Weight quantization format (int8 or MPBD v5.0 multi-plane binary)")
     ap.add_argument("--save-pt", default=None, help="Optional PyTorch checkpoint path to save")
+    ap.add_argument("--crop-jitter", type=int, default=3, help="On-the-fly all-direction random crop shift in pixels (default: 3, 0 to disable)")
+    ap.add_argument("--no-affine-aug", action="store_true", help="Disable on-the-fly rotation/stretch/skew affine augmentation")
     ap.add_argument("--allow-unpinned-dataset", action="store_true", help="Allow training on legacy NPZ lacking provenance keys")
     args = ap.parse_args(argv)
 
@@ -1289,6 +1424,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         profile=args.profile,
         quant=args.quant,
         save_pt=args.save_pt,
+        crop_jitter_px=args.crop_jitter,
+        affine_aug=not args.no_affine_aug,
         allow_unpinned_dataset=args.allow_unpinned_dataset,
     )
     print(json.dumps(rep, indent=2))

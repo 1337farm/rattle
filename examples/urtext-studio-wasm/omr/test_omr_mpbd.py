@@ -490,5 +490,53 @@ class TestOmrMpbdV5(unittest.TestCase):
                     profile="nano", distill_from=bad_pt,
                 )
 
+
+    def test_conv_stem_bn_folding_exact_parity_and_mpbd_export(self) -> None:
+        """Verify 3-layer FP32 Conv2D stem BN-folding matches PyTorch eval() and round-trips through MPBD safetensors."""
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("torch not installed")
+        import tempfile
+        from omr_tree_v2_model import (
+            export_tree_v2_safetensors_mpbd,
+            forward_l2_conv_stem,
+            load_tree_v2_safetensors_mpbd,
+            use_conv_stem_for_profile,
+        )
+        from train_omr_v2_tree import build_torch_tree_v2_module
+
+        self.assertFalse(use_conv_stem_for_profile("nano"))
+        for prof in ("100mb", "250mb", "500mb", "1gb"):
+            self.assertTrue(use_conv_stem_for_profile(prof))
+
+        torch.manual_seed(7)
+        mod = build_torch_tree_v2_module(32, profile="100mb", dims_override=(64, 64, 128, 2, 2), grad_checkpoint=False)
+        # Run 2 training forward steps so BatchNorm running_mean/running_var are non-trivial
+        mod.train()
+        rng = np.random.default_rng(7)
+        crops_u8 = rng.integers(0, 256, size=(8, 64, 48, 2), dtype=np.uint8)
+        x_nchw = torch.from_numpy(np.transpose(crops_u8.astype(np.float32) * (1.0 / 255.0), (0, 3, 1, 2)))
+        _ = mod.l2_stem(x_nchw)
+        _ = mod.l2_stem(x_nchw * 0.7 + 0.15)
+
+        mod.eval()
+        with torch.no_grad():
+            pt_feat = mod.l2_stem(x_nchw).flatten(1).numpy()
+
+        exported_np = mod.export_to_numpy_dict()
+        for idx in range(3):
+            self.assertIn(f"l2.stem.{idx}.w", exported_np)
+            self.assertEqual(exported_np[f"l2.stem.{idx}.w"].ndim, 4)
+
+        with tempfile.TemporaryDirectory() as td:
+            st_path = os.path.join(td, "conv_stem_mpbd.safetensors")
+            export_tree_v2_safetensors_mpbd(exported_np, st_path, profile="100mb", cals_iters=0)
+            loaded_w, _ = load_tree_v2_safetensors_mpbd(st_path)
+            np_feat = forward_l2_conv_stem(crops_u8, loaded_w)
+            max_diff = float(np.max(np.abs(pt_feat - np_feat)))
+            self.assertLess(max_diff, 1e-4, f"Conv+BN folded NumPy stem diverged from PyTorch eval: {max_diff}")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
