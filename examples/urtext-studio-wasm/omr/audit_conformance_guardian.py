@@ -24,6 +24,7 @@ import json
 import os
 import random
 import sys
+import time
 from pathlib import Path
 from typing import Dict, List, Mapping, Sequence, Tuple
 
@@ -248,11 +249,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         with open(args.report_json, "w", encoding="utf-8") as f:
             json.dump(report, f, indent=2)
 
+    _t0_wall = float(os.environ["OMR_RUN_T0"]) if os.environ.get("OMR_RUN_T0", "").isdigit() else time.time()
+    def _ts() -> str:
+        _el = max(0, int(time.time() - _t0_wall))
+        _h, _r = divmod(_el, 3600)
+        _m, _s = divmod(_r, 60)
+        return f"[{time.strftime('%Y-%m-%d %H:%M:%S')} +{_h:02d}:{_m:02d}:{_s:02d}]"
+
     print(
-        f"[AUDIT] Live training probes: {probe_rep['probes_passed']}/{probe_rep['probes_total']} passed"
+        f"{_ts()} [AUDIT] Live training probes: {probe_rep['probes_passed']}/{probe_rep['probes_total']} passed"
     )
     print(
-        f"[AUDIT] OMR_CONFORMANCE.json: {json_rep['total_items']} items | "
+        f"{_ts()} [AUDIT] OMR_CONFORMANCE.json: {json_rep['total_items']} items | "
         f"status={json_rep['status_counts']} | "
         f"rubber_stamped_gap={json_rep['rubber_stamped_gap_count']}"
     )
@@ -265,7 +273,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if args.npz:
         npz_rep = report["npz_census"]  # type: ignore[assignment]
-        print(f"[AUDIT] NPZ census ({args.npz}): ok={npz_rep['ok']} total={npz_rep.get('total_crops', 0)}")
+        print(f"{_ts()} [AUDIT] NPZ census ({args.npz}): ok={npz_rep['ok']} total={npz_rep.get('total_crops', 0)}")
         for err in npz_rep["failures"]:
             print(f"  FAIL: {err}", file=sys.stderr)
 

@@ -296,13 +296,21 @@ def _render_class_worker(task: tuple) -> tuple:
     return cls_idx, cname, cid, np.stack(x_tr, axis=0).astype(np.uint8), np.stack(x_va, axis=0).astype(np.uint8)
 
 
+_URTEXT_LOG_T0_WALL = float(os.environ["OMR_RUN_T0"]) if os.environ.get("OMR_RUN_T0", "").isdigit() else __import__("time").time()
+
+
 def _log_urtext(msg: str) -> None:
-    print(msg, file=sys.stderr, flush=True)
+    _t = __import__("time")
+    _el = max(0, int(_t.time() - _URTEXT_LOG_T0_WALL))
+    _h, _r = divmod(_el, 3600)
+    _m, _s = divmod(_r, 60)
+    _line = f"[{_t.strftime('%Y-%m-%d %H:%M:%S')} +{_h:02d}:{_m:02d}:{_s:02d}] {msg}"
+    print(_line, file=sys.stderr, flush=True)
     lp = os.environ.get("OMR_PROGRESS_LOG", "")
     if lp:
         try:
             with open(lp, "a", encoding="utf-8") as lf:
-                lf.write(msg + "\n")
+                lf.write(_line + "\n")
         except OSError:
             pass
 

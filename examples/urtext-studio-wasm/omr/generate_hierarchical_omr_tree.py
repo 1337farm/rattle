@@ -1128,13 +1128,20 @@ def _vm_hw_telemetry() -> str:
     return " ".join(parts)
 
 
+_GEN_LOG_T0_WALL = float(os.environ["OMR_RUN_T0"]) if os.environ.get("OMR_RUN_T0", "").isdigit() else time.time()
+
+
 def _emit_progress(msg: str) -> None:
-    print(msg, file=sys.stderr, flush=True)
+    _el = max(0, int(time.time() - _GEN_LOG_T0_WALL))
+    _h, _r = divmod(_el, 3600)
+    _m, _s = divmod(_r, 60)
+    _line = f"[{time.strftime('%Y-%m-%d %H:%M:%S')} +{_h:02d}:{_m:02d}:{_s:02d}] {msg}"
+    print(_line, file=sys.stderr, flush=True)
     log_path = os.environ.get("OMR_PROGRESS_LOG", "")
     if log_path:
         try:
             with open(log_path, "a", encoding="utf-8") as lf:
-                lf.write(msg + "\n")
+                lf.write(_line + "\n")
         except OSError:
             pass
 

@@ -895,13 +895,19 @@ def _train_torch_multihead(
     best_val_acc = -1.0
     best_state_cpu: Optional[Dict[str, "torch.Tensor"]] = None
 
+    _log_t0_wall = float(os.environ["OMR_RUN_T0"]) if os.environ.get("OMR_RUN_T0", "").isdigit() else time.time()
+
     def _log_train(msg: str) -> None:
-        print(msg, file=sys.stderr, flush=True)
+        _el = max(0, int(time.time() - _log_t0_wall))
+        _h, _r = divmod(_el, 3600)
+        _m, _s = divmod(_r, 60)
+        _line = f"[{time.strftime('%Y-%m-%d %H:%M:%S')} +{_h:02d}:{_m:02d}:{_s:02d}] {msg}"
+        print(_line, file=sys.stderr, flush=True)
         log_path = os.environ.get("OMR_PROGRESS_LOG", "")
         if log_path:
             try:
                 with open(log_path, "a", encoding="utf-8") as lf:
-                    lf.write(msg + "\n")
+                    lf.write(_line + "\n")
             except OSError:
                 pass
 

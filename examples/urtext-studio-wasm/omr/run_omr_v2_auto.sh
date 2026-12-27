@@ -27,6 +27,7 @@
 #   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --clean            # Remove VM + scratch (keep weights)
 #
 set -euo pipefail
+export OMR_RUN_T0="${OMR_RUN_T0:-$(date +%s)}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
@@ -315,6 +316,7 @@ run_data_generation() {
       set -euo pipefail
       export PYTHONUNBUFFERED=1
       export OMR_PROGRESS_LOG=/work/progress.log
+      export OMR_RUN_T0="${OMR_RUN_T0}"
       export NODE_PATH=/opt/omr-node/node_modules
       export QT_QPA_PLATFORM=offscreen
       if [[ '${FETCH_SMUFL_FONTS}' == '1' ]]; then
