@@ -88,6 +88,8 @@ L2_LEAF_H = INPUT_H  # 64
 L2_LEAF_W = INPUT_W  # 48
 L2_LEAF_C = INPUT_C  # 2 (ch0=inverted ink, ch1=staff_pos)
 L2_FEAT_DIM = 128
+L2_INPUT_DIM_NANO = 96       # 8x6x2 mean pool (compact CI smoke profile)
+L2_INPUT_DIM_HIGHRES = 768   # 16x12x4 (ch0 mean, ch0 max, ch1 staff_pos mean, ch0 local contrast; exact 12x64 FWHT)
 L2_MAX_LEAVES_DEFAULT = 384
 
 # Two-zone WASM bump arena constants (cross-project invariant)
@@ -184,12 +186,18 @@ def resolve_profile_dims(profile: str = "nano") -> Tuple[int, int, int, int, int
     return (int(prof.l0_width), int(prof.l1_width), int(prof.l2_width), int(prof.l2_depth), 4)
 
 
+def resolve_l2_input_dim(profile: str = "nano") -> int:
+    """Return L2 leaf input descriptor width: 96 for nano CI smoke, 768 (16x12x4 high-res) for 100mb..1gb."""
+    return L2_INPUT_DIM_NANO if str(profile).strip().lower() == "nano" else L2_INPUT_DIM_HIGHRES
+
+
 def init_tree_v2_weights(
     *,
     num_leaf_classes: int = 32,
     seed: int = 42,
     profile: str = "nano",
     dims_override: Optional[Tuple[int, int, int, int, int]] = None,
+    l2_in_dim: Optional[int] = None,
 ) -> Dict[str, np.ndarray]:
     """Initialize deterministic FP32 weights for the 2-Cycle Tree-Routed OMR v2 model."""
     if num_leaf_classes not in (32, 48):
@@ -197,6 +205,7 @@ def init_tree_v2_weights(
     p_dim, l1_dim, l2_dim, l2_depth, ffn_mult = (
         dims_override if dims_override is not None else resolve_profile_dims(profile)
     )
+    in_dim = int(resolve_l2_input_dim(profile) if l2_in_dim is None else l2_in_dim)
     rng = np.random.default_rng(seed)
 
     def _w(shape: Tuple[int, ...], gain: float = 1.0) -> np.ndarray:
@@ -221,7 +230,7 @@ def init_tree_v2_weights(
         "l1.ocr_ctc.w": _w((L1_TEXT_VOCAB_SIZE, l1_dim)),
         "l1.ocr_ctc.b": _b(L1_TEXT_VOCAB_SIZE),
         # L2 Fine Ink Leaf encoder (8x6 pooled ch0+ch1 = 96-d -> l2_dim leaf feat -> 32/48 classes)
-        "l2.enc.w": _w((l2_dim, 96)),
+        "l2.enc.w": _w((l2_dim, in_dim)),
         "l2.enc.b": _b(l2_dim),
         "l2.head.w": _w((num_leaf_classes, l2_dim)),
         "l2.head.b": _b(num_leaf_classes),
@@ -262,13 +271,42 @@ def _pool_l0_features(l0_page: np.ndarray) -> np.ndarray:
     return 1.0 - pooled  # ink density
 
 
-def _pool_l2_leaf(crop_64x48x2: np.ndarray) -> np.ndarray:
-    """Pool a 64x48x2 uint8 L2 leaf into a 96-d (8x6x2) normalized descriptor."""
-    arr = np.asarray(crop_64x48x2, dtype=np.float32) / 255.0
+def _pool_l2_leaf_batch(crops_bhwc: np.ndarray, *, out_dim: int = L2_INPUT_DIM_NANO) -> np.ndarray:
+    """Vectorized post-crop feature compression for (N, 64, 48, 2) uint8 L2 leaves.
+
+    - ``out_dim=96``:  8x6x2 mean pool (compact CI smoke layout).
+    - ``out_dim=768``: 16x12x4 high-res descriptor preserving fine strokes & staff alignment:
+        [ch0_mean (192), ch0_max (192), ch1_staff_mean (192), ch0_local_contrast (192)]
+      where 768 = 12 * 64 (exact FWHT64 + 16-byte SIMD128 multiple, zero padding).
+    """
+    n = int(crops_bhwc.shape[0])
+    if n == 0:
+        return np.zeros((0, int(out_dim)), dtype=np.float32)
+    if tuple(crops_bhwc.shape[1:]) != (L2_LEAF_H, L2_LEAF_W, L2_LEAF_C):
+        raise ValueError(f"Expected L2 batch shape (N, {L2_LEAF_H}, {L2_LEAF_W}, {L2_LEAF_C}), got {crops_bhwc.shape}")
+    arr = np.asarray(crops_bhwc, dtype=np.float32) * (1.0 / 255.0)
+    if out_dim == L2_INPUT_DIM_NANO:
+        return arr.reshape(n, 8, 8, 6, 8, 2).mean(axis=(2, 4)).reshape(n, L2_INPUT_DIM_NANO).astype(np.float32)
+    if out_dim == L2_INPUT_DIM_HIGHRES:
+        # 64 = 16 * 4, 48 = 12 * 4 -> (N, 16, 4, 12, 4, 2)
+        grid = arr.reshape(n, 16, 4, 12, 4, 2)
+        ch0 = grid[..., 0]
+        ch1 = grid[..., 1]
+        ch0_mean = ch0.mean(axis=(2, 4)).reshape(n, 192)
+        ch0_max = ch0.max(axis=(2, 4)).reshape(n, 192)
+        ch0_min = ch0.min(axis=(2, 4)).reshape(n, 192)
+        ch0_contrast = ch0_max - ch0_min
+        ch1_mean = ch1.mean(axis=(2, 4)).reshape(n, 192)
+        return np.concatenate([ch0_mean, ch0_max, ch1_mean, ch0_contrast], axis=1).astype(np.float32)
+    raise ValueError(f"Unsupported L2 input out_dim={out_dim}; expected {L2_INPUT_DIM_NANO} or {L2_INPUT_DIM_HIGHRES}")
+
+
+def _pool_l2_leaf(crop_64x48x2: np.ndarray, *, out_dim: int = L2_INPUT_DIM_NANO) -> np.ndarray:
+    """Pool a single 64x48x2 uint8 L2 leaf into a 96-d or 768-d normalized descriptor."""
+    arr = np.asarray(crop_64x48x2)
     if arr.shape != (L2_LEAF_H, L2_LEAF_W, L2_LEAF_C):
         raise ValueError(f"Expected L2 shape {(L2_LEAF_H, L2_LEAF_W, L2_LEAF_C)}, got {arr.shape}")
-    # 64 = 8 * 8, 48 = 6 * 8 -> (8, 6, 2) -> 96
-    return arr.reshape(8, 8, 6, 8, 2).mean(axis=(1, 3)).reshape(96)
+    return _pool_l2_leaf_batch(arr[None, ...], out_dim=out_dim)[0]
 
 
 def forward_l0_root(
@@ -328,7 +366,8 @@ def forward_l2_cycle1_and_cycle2_film(
             "requeried_indices": [],
         }
 
-    pooled = np.stack([_pool_l2_leaf(crops_bhwc[i]) for i in range(n)], axis=0)  # (N, 96)
+    l2_in_dim = int(weights["l2.enc.w"].shape[1])
+    pooled = _pool_l2_leaf_batch(crops_bhwc, out_dim=l2_in_dim)                 # (N, 96 or 768)
     feats = _gelu(pooled @ weights["l2.enc.w"].T + weights["l2.enc.b"])          # (N, l2_dim)
     l2_depth = 0
     while f"l2.blk{l2_depth}.fc1.w" in weights:

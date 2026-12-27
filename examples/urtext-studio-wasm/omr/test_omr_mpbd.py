@@ -332,8 +332,13 @@ class TestOmrMpbdV5(unittest.TestCase):
         self.assertEqual(sum(int(v.size) for v in w_nano_48.values()), 93_222)
         self.assertNotIn("l2.blk0.fc1.w", w_nano)
 
-        # Residual block init, forward, MPBD P=3 export, and lossless decode round-trip
-        w_res = m2.init_tree_v2_weights(num_leaf_classes=32, seed=11, dims_override=(128, 128, 192, 2, 4))
+        # High-res 768-d L2 pooling (16x12x4) for scaled profiles vs 96-d for nano
+        self.assertEqual(m2.resolve_l2_input_dim("nano"), 96)
+        for scaled_p in ("100mb", "250mb", "500mb", "1gb"):
+            self.assertEqual(m2.resolve_l2_input_dim(scaled_p), 768)
+        # Residual block init (768-d high-res input), forward, MPBD P=3 export, and lossless decode round-trip
+        w_res = m2.init_tree_v2_weights(num_leaf_classes=32, seed=11, profile="100mb", dims_override=(128, 128, 192, 2, 4))
+        self.assertEqual(w_res["l2.enc.w"].shape, (192, 768))
         self.assertIn("l2.blk0.fc1.w", w_res)
         self.assertIn("l2.blk1.fc2.w", w_res)
         self.assertEqual(w_res["l2.blk0.fc1.w"].shape, (768, 192))
