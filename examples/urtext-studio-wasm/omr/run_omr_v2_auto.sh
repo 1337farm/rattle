@@ -16,12 +16,13 @@
 #       * Prefers `smolvm` microVM (zero host OS clutter, 1-second cleanup via --clean)
 #       * Falls back to locally installed engravers if smolvm is absent (or use --install-smolvm)
 #
-# Usage:
-#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --probe
-#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh
-#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --generate-only
-#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --train-only
-#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --clean
+# Usage (zero flags = full turnkey bootstrap: smolvm + engravers + PyTorch + 250mb MPBD v5.0):
+#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh                    # Full run (250mb, MPBD v5.0)
+#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --profile 100mb    # Smaller/faster 100mb run
+#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --probe            # Hardware/runtime detection only
+#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --generate-only    # Dataset generation only
+#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --train-only       # Training only (reuse dataset)
+#   ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --clean            # Remove VM + scratch (keep weights)
 #
 set -euo pipefail
 
@@ -33,7 +34,7 @@ OUT_WEIGHTS_DIR="${OUT_WEIGHTS_DIR:-${SCRIPT_DIR}/weights}"
 VM_NAME="${VM_NAME:-omr-v2-gen}"
 
 MODE="all"
-INSTALL_SMOLVM=0
+INSTALL_SMOLVM=1
 FORCE_LOCAL_GEN=0
 VM_TRAIN=0
 PAGES_PER_BUCKET="${PAGES_PER_BUCKET:-200}"
@@ -47,8 +48,8 @@ EPOCHS_T2A="${EPOCHS_T2A:-20}"
 NUM_CLASSES="${NUM_CLASSES:-32}"
 SEED="${SEED:-1337}"
 FETCH_SMUFL_FONTS="${FETCH_SMUFL_FONTS:-1}"
-PROFILE="${PROFILE:-nano}"
-QUANT="${QUANT:-int8}"
+PROFILE="${PROFILE:-250mb}"
+QUANT="${QUANT:-mpbd}"
 
 while [[ $# -gt 0 ]]; do
   arg="$1"
@@ -59,6 +60,7 @@ while [[ $# -gt 0 ]]; do
     --train-only) MODE="train"; shift ;;
     --clean) MODE="clean"; shift ;;
     --install-smolvm) INSTALL_SMOLVM=1; shift ;;
+    --no-install-smolvm) INSTALL_SMOLVM=0; shift ;;
     --install-torch) MODE="install-torch"; shift ;;
     --local-gen) FORCE_LOCAL_GEN=1; shift ;;
     --vm-train) VM_TRAIN=1; shift ;;
@@ -123,6 +125,7 @@ else
   BATCH_SIZE="${BATCH_SIZE:-64}"
 fi
 
+export PATH="${HOME}/.local/bin:${HOME}/.smolvm/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
 HAS_SMOLVM=0
 if command -v smolvm >/dev/null 2>&1; then
   HAS_SMOLVM=1
@@ -144,9 +147,9 @@ print_probe() {
   Host OS / Arch      : ${HOST_OS} / ${HOST_ARCH}
   CPU Cores / RAM     : ${HOST_CPUS} cores / ${HOST_RAM_GB} GB
   Optimal Accelerator : ${ACCEL_KIND} (${ACCEL_DETAIL})
-  smolvm Installed    : $([[ ${HAS_SMOLVM} -eq 1 ]] && echo "yes ($(command -v smolvm))" || echo "no (run with --install-smolvm to install)")
+  smolvm Installed    : $([[ ${HAS_SMOLVM} -eq 1 ]] && echo "yes ($(command -v smolvm))" || echo "no (auto-installs on run; pass --local-gen to skip)")
   Data-Gen Strategy   : ${GEN_STRATEGY} (VM budget: ${VM_CPUS} vCPUs, ${VM_MEM_MB} MiB RAM)
-  Training Strategy   : ${TRAIN_STRATEGY} (device=${ACCEL_KIND}, batch_size=${BATCH_SIZE})
+  Training Strategy   : ${TRAIN_STRATEGY} (device=${ACCEL_KIND}, batch_size=${BATCH_SIZE}, profile=${PROFILE}, quant=${QUANT})
   Scratch / Venv Dir  : ${WORK_DIR}
   Output Weights Dir  : ${OUT_WEIGHTS_DIR}
 EOF
@@ -176,21 +179,31 @@ if [[ "${MODE}" == "clean" ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 3. Optional smolvm Auto-Install (--install-smolvm)
+# 3. Automatic smolvm Bootstrap (unless --local-gen, --no-install-smolvm, or --train-only/--install-torch)
 # ---------------------------------------------------------------------------
-if [[ ${INSTALL_SMOLVM} -eq 1 && ${HAS_SMOLVM} -eq 0 ]]; then
-  echo "Installing smolvm..."
+if [[ ${INSTALL_SMOLVM} -eq 1 && ${FORCE_LOCAL_GEN} -eq 0 && ${HAS_SMOLVM} -eq 0 && ( "${MODE}" == "all" || "${MODE}" == "generate" || ${VM_TRAIN} -eq 1 ) ]]; then
+  echo "[BOOTSTRAP] smolvm not found — installing automatically for isolated microVM engravers..."
   if [[ "${HOST_OS}" == "Darwin" ]] && command -v brew >/dev/null 2>&1; then
-    brew install smol-machines/tap/smolvm
+    brew install smol-machines/tap/smolvm || true
   else
-    curl -sSL https://smolmachines.com/install.sh | bash
+    curl -sSL https://smolmachines.com/install.sh | bash || true
   fi
+  export PATH="${HOME}/.local/bin:${HOME}/.smolvm/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
+  hash -r 2>/dev/null || true
   if command -v smolvm >/dev/null 2>&1; then
     HAS_SMOLVM=1
-    if (( FORCE_LOCAL_GEN == 0 )); then
-      GEN_STRATEGY="smolvm"
+    GEN_STRATEGY="smolvm"
+    if (( VM_TRAIN == 1 )) && [[ "${ACCEL_KIND}" == "cuda" ]]; then
+      TRAIN_STRATEGY="smolvm_cuda"
     fi
+  else
+    echo "  (Note: smolvm install unavailable in this environment; falling back to local engravers.)"
   fi
+fi
+
+if (( VM_TRAIN == 1 )) && [[ "${TRAIN_STRATEGY}" != "smolvm_cuda" ]]; then
+  echo "ERROR: --vm-train requires Linux + NVIDIA CUDA + smolvm (detected accel=${ACCEL_KIND}, smolvm=${HAS_SMOLVM}). Omit --vm-train to use native ${ACCEL_KIND} host training." >&2
+  exit 2
 fi
 
 print_probe
@@ -300,15 +313,11 @@ run_data_generation() {
 # 5. Stage 3–5: Native Hardware-Accelerated Training (MPS / CUDA / CPU)
 # ---------------------------------------------------------------------------
 ensure_torch_venv() {
-  # Create isolated disposable Python venv with PyTorch (CPU-only wheel on Linux CPU hosts to save ~2 GB).
-  # Gracefully falls back to --without-pip + system pip --target when Debian/Ubuntu python3-venv ensurepip is absent.
-  if [[ ! -x "${VENV_DIR}/bin/python3" ]] || ! "${VENV_DIR}/bin/python3" -c "import torch" 2>/dev/null; then
+  # Create isolated disposable Python venv with PyTorch + training deps (numpy, pillow, opencv-python-headless).
+  # Uses PyTorch CPU wheel on Linux CPU-only hosts (~220 MB vs 2+ GB CUDA) and falls back cleanly when ensurepip is absent.
+  if [[ ! -x "${VENV_DIR}/bin/python3" ]] || ! "${VENV_DIR}/bin/python3" -c "import torch, numpy, PIL, cv2" 2>/dev/null; then
     echo ""
     echo "[TORCH] Setting up isolated training venv at ${VENV_DIR} (accel=${ACCEL_KIND}, os=${HOST_OS})..."
-    local PIP_INDEX_ARGS=()
-    if [[ "${HOST_OS}" == "Linux" && "${ACCEL_KIND}" == "cpu" ]]; then
-      PIP_INDEX_ARGS=(--index-url https://download.pytorch.org/whl/cpu)
-    fi
     if [[ ! -x "${VENV_DIR}/bin/python3" ]]; then
       rm -rf "${VENV_DIR}"
       if ! python3 -m venv --system-site-packages "${VENV_DIR}" >/dev/null 2>&1; then
@@ -316,14 +325,25 @@ ensure_torch_venv() {
         python3 -m venv --without-pip --system-site-packages "${VENV_DIR}"
       fi
     fi
-    if [[ -x "${VENV_DIR}/bin/pip" ]]; then
-      "${VENV_DIR}/bin/pip" install --no-cache-dir --quiet "${PIP_INDEX_ARGS[@]}" torch
-    else
-      local SITE_PKGS
-      SITE_PKGS="$("${VENV_DIR}/bin/python3" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
-      python3 -m pip install --no-cache-dir --quiet --target "${SITE_PKGS}" "${PIP_INDEX_ARGS[@]}" torch
+    local MISSING_PKGS=()
+    "${VENV_DIR}/bin/python3" -c "import torch" 2>/dev/null || MISSING_PKGS+=(torch)
+    "${VENV_DIR}/bin/python3" -c "import numpy" 2>/dev/null || MISSING_PKGS+=(numpy)
+    "${VENV_DIR}/bin/python3" -c "import PIL" 2>/dev/null || MISSING_PKGS+=(pillow)
+    "${VENV_DIR}/bin/python3" -c "import cv2" 2>/dev/null || MISSING_PKGS+=(opencv-python-headless)
+    if (( ${#MISSING_PKGS[@]} > 0 )); then
+      local PIP_INDEX_ARGS=()
+      if [[ "${HOST_OS}" == "Linux" && "${ACCEL_KIND}" == "cpu" ]]; then
+        PIP_INDEX_ARGS=(--extra-index-url https://download.pytorch.org/whl/cpu)
+      fi
+      if [[ -x "${VENV_DIR}/bin/pip" ]]; then
+        "${VENV_DIR}/bin/pip" install --no-cache-dir --quiet "${PIP_INDEX_ARGS[@]}" "${MISSING_PKGS[@]}"
+      else
+        local SITE_PKGS
+        SITE_PKGS="$("${VENV_DIR}/bin/python3" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
+        python3 -m pip install --no-cache-dir --quiet --target "${SITE_PKGS}" "${PIP_INDEX_ARGS[@]}" "${MISSING_PKGS[@]}"
+      fi
     fi
-    "${VENV_DIR}/bin/python3" -c "import torch; print('[TORCH] Ready:', torch.__version__, 'cuda=', torch.cuda.is_available())"
+    "${VENV_DIR}/bin/python3" -c "import torch, numpy, PIL, cv2; print('[TORCH] Ready:', torch.__version__, 'cuda=', torch.cuda.is_available())"
   fi
 }
 
@@ -332,6 +352,23 @@ run_training() {
   if [[ ! -f "${DATASET_NPZ}" ]]; then
     echo "ERROR: Dataset not found at ${DATASET_NPZ}. Run without --train-only first." >&2
     exit 1
+  fi
+
+  if [[ "${TRAIN_STRATEGY}" == "smolvm_cuda" ]]; then
+    echo ""
+    echo "[TRAIN/smolvm-cuda] Running training inside smolvm microVM '${VM_NAME}'..."
+    smolvm machine exec --name "${VM_NAME}" -- /bin/bash -lc "
+      set -euo pipefail
+      python3 -c 'import torch' 2>/dev/null || python3 -m pip install --break-system-packages --no-cache-dir --quiet torch
+      python3 /repo/examples/urtext-studio-wasm/omr/train_omr_v2_tree.py \
+        --dataset-npz /work/dataset/tier2a_hierarchical_stress.npz \
+        --out /repo/examples/urtext-studio-wasm/omr/weights/omr_tree_v2_generated_${PROFILE}_${QUANT}.safetensors \
+        --report-json /repo/examples/urtext-studio-wasm/omr/weights/omr_tree_v2_generated_report.json \
+        --num-classes '${NUM_CLASSES}' --epochs '${EPOCHS_TREE}' --batch-size '${BATCH_SIZE}' \
+        --lr 0.002 --backend torch --profile '${PROFILE}' --quant '${QUANT}' \
+        --save-pt /work/omr_tree_v2.pt --seed '${SEED}'
+    "
+    return 0
   fi
 
   ensure_torch_venv

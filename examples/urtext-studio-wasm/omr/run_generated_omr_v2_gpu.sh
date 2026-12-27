@@ -36,8 +36,8 @@ EPOCHS_TREE="${EPOCHS_TREE:-40}"
 EPOCHS_T2A="${EPOCHS_T2A:-20}"
 NUM_CLASSES="${NUM_CLASSES:-32}"
 SEED="${SEED:-1337}"
-PROFILE="${PROFILE:-nano}"
-QUANT="${QUANT:-int8}"
+PROFILE="${PROFILE:-250mb}"
+QUANT="${QUANT:-mpbd}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
