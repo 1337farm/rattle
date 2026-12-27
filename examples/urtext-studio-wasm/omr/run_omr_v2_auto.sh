@@ -59,6 +59,7 @@ while [[ $# -gt 0 ]]; do
     --train-only) MODE="train"; shift ;;
     --clean) MODE="clean"; shift ;;
     --install-smolvm) INSTALL_SMOLVM=1; shift ;;
+    --install-torch) MODE="install-torch"; shift ;;
     --local-gen) FORCE_LOCAL_GEN=1; shift ;;
     --vm-train) VM_TRAIN=1; shift ;;
     --profile) PROFILE="$2"; shift 2 ;;
@@ -298,6 +299,34 @@ run_data_generation() {
 # ---------------------------------------------------------------------------
 # 5. Stage 3–5: Native Hardware-Accelerated Training (MPS / CUDA / CPU)
 # ---------------------------------------------------------------------------
+ensure_torch_venv() {
+  # Create isolated disposable Python venv with PyTorch (CPU-only wheel on Linux CPU hosts to save ~2 GB).
+  # Gracefully falls back to --without-pip + system pip --target when Debian/Ubuntu python3-venv ensurepip is absent.
+  if [[ ! -x "${VENV_DIR}/bin/python3" ]] || ! "${VENV_DIR}/bin/python3" -c "import torch" 2>/dev/null; then
+    echo ""
+    echo "[TORCH] Setting up isolated training venv at ${VENV_DIR} (accel=${ACCEL_KIND}, os=${HOST_OS})..."
+    local PIP_INDEX_ARGS=()
+    if [[ "${HOST_OS}" == "Linux" && "${ACCEL_KIND}" == "cpu" ]]; then
+      PIP_INDEX_ARGS=(--index-url https://download.pytorch.org/whl/cpu)
+    fi
+    if [[ ! -x "${VENV_DIR}/bin/python3" ]]; then
+      rm -rf "${VENV_DIR}"
+      if ! python3 -m venv --system-site-packages "${VENV_DIR}" >/dev/null 2>&1; then
+        rm -rf "${VENV_DIR}"
+        python3 -m venv --without-pip --system-site-packages "${VENV_DIR}"
+      fi
+    fi
+    if [[ -x "${VENV_DIR}/bin/pip" ]]; then
+      "${VENV_DIR}/bin/pip" install --no-cache-dir --quiet "${PIP_INDEX_ARGS[@]}" torch
+    else
+      local SITE_PKGS
+      SITE_PKGS="$("${VENV_DIR}/bin/python3" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
+      python3 -m pip install --no-cache-dir --quiet --target "${SITE_PKGS}" "${PIP_INDEX_ARGS[@]}" torch
+    fi
+    "${VENV_DIR}/bin/python3" -c "import torch; print('[TORCH] Ready:', torch.__version__, 'cuda=', torch.cuda.is_available())"
+  fi
+}
+
 run_training() {
   local DATASET_NPZ="${WORK_DIR}/dataset/tier2a_hierarchical_stress.npz"
   if [[ ! -f "${DATASET_NPZ}" ]]; then
@@ -305,14 +334,7 @@ run_training() {
     exit 1
   fi
 
-  # Create isolated disposable Python venv for training (zero global pip pollution)
-  if [[ ! -x "${VENV_DIR}/bin/python3" ]]; then
-    echo ""
-    echo "[TRAIN] Creating disposable training venv at ${VENV_DIR}..."
-    python3 -m venv "${VENV_DIR}"
-    "${VENV_DIR}/bin/pip" install --upgrade --quiet pip
-    "${VENV_DIR}/bin/pip" install --quiet torch numpy pillow opencv-python-headless
-  fi
+  ensure_torch_venv
 
   local PY="${VENV_DIR}/bin/python3"
   if [[ "${ACCEL_KIND}" == "mps" ]]; then
@@ -370,6 +392,10 @@ PYEOF
   echo "  ./examples/urtext-studio-wasm/omr/run_omr_v2_auto.sh --clean"
 }
 
+if [[ "${MODE}" == "install-torch" ]]; then
+  ensure_torch_venv
+  exit 0
+fi
 if [[ "${MODE}" == "all" || "${MODE}" == "generate" ]]; then
   run_data_generation
 fi

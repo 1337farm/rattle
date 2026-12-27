@@ -233,5 +233,82 @@ class TestOmrMpbdV5(unittest.TestCase):
                 )
 
 
+
+    def test_torch_fwht64_ste_qat_and_100mb_backbone_transfer(self) -> None:
+        """Live PyTorch QAT (fwht64_torch + mpbd_ste_quantize_torch) + --init-backbone-from transfer."""
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("torch not installed in this Python environment")
+
+        import omr_tree_v2_model as m2
+        import train_omr_v2_tree as trainer
+
+        rng = np.random.default_rng(77)
+        x_np = rng.standard_normal((4, 128)).astype(np.float32)
+        np.testing.assert_allclose(
+            mpbd.fwht64_torch(torch.tensor(x_np)).numpy(),
+            mpbd.fwht64(x_np),
+            atol=1e-5,
+        )
+        w_t = torch.tensor(rng.standard_normal((16, 96)).astype(np.float32), requires_grad=True)
+        wq = mpbd.mpbd_ste_quantize_torch(w_t, num_planes=3, use_fwht=True)
+        (wq ** 2).sum().backward()
+        self.assertIsNotNone(w_t.grad)
+        self.assertTrue(torch.all(torch.isfinite(w_t.grad)))
+        self.assertGreater(float(w_t.grad.abs().sum()), 0.0)
+
+        prov = m2.get_active_conformance_provenance()
+        with tempfile.TemporaryDirectory() as td:
+            npz_path = os.path.join(td, "mini_v41.npz")
+            X = rng.integers(0, 255, size=(24, 64, 48, 2), dtype=np.uint8)
+            y = np.arange(24, dtype=np.int64) % 32
+            np.savez_compressed(
+                npz_path,
+                X=X,
+                y=y,
+                conformance_schema_version=np.array([prov["conformance_schema_version"]], dtype="U32"),
+                conformance_sha256=np.array([prov["conformance_sha256"]], dtype="U64"),
+                target_model_version=np.array([prov["model_version"]], dtype="U64"),
+            )
+            pt_48 = os.path.join(td, "ckpt_48.pt")
+            st_48 = os.path.join(td, "m100_48.safetensors")
+            rep_48 = trainer.train_and_export_omr_v2(
+                npz_path,
+                st_48,
+                num_leaf_classes=48,
+                epochs=2,
+                batch_size=12,
+                lr=0.005,
+                backend="torch",
+                profile="100mb",
+                quant="mpbd",
+                save_pt=pt_48,
+                seed=7,
+            )
+            self.assertEqual(rep_48["backend"], "torch")
+            self.assertEqual(rep_48["model_profile"], "100mb")
+            self.assertEqual(rep_48["safetensors_alignment"]["metadata"]["quant_mode"], "qat_ste_fwht")
+            self.assertTrue(os.path.isfile(pt_48))
+
+            # Backbone-only transfer 48 -> 32 classes (verifies l0_proj., l1_enc., l2_enc., film_* load cleanly)
+            st_32 = os.path.join(td, "m100_32.safetensors")
+            rep_32 = trainer.train_and_export_omr_v2(
+                npz_path,
+                st_32,
+                num_leaf_classes=32,
+                epochs=2,
+                batch_size=12,
+                lr=0.002,
+                backend="torch",
+                profile="100mb",
+                quant="mpbd",
+                init_backbone_from=pt_48,
+                seed=7,
+            )
+            self.assertEqual(rep_32["num_leaf_classes"], 32)
+            self.assertEqual(rep_32["model_profile"], "100mb")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
