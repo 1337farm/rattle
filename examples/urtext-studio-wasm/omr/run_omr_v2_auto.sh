@@ -258,6 +258,7 @@ run_data_generation() {
         -v "${REPO_ROOT}:/repo" \
         -v "${WORK_DIR}:/work"
     fi
+    echo "[GEN/smolvm] Starting microVM '${VM_NAME}'..."
     smolvm machine start --name "${VM_NAME}" >/dev/null 2>&1 || smolvm machine start "${VM_NAME}" >/dev/null 2>&1 || true
 
     # Provision core engravers + WeasyPrint system deps + optional MuseScore cleanly inside the microVM
@@ -265,8 +266,10 @@ run_data_generation() {
       set -euo pipefail
       if [[ ! -f /opt/.omr_provisioned_v2 ]]; then
         export DEBIAN_FRONTEND=noninteractive
+        echo "[GEN/smolvm] First-time VM provisioning (cached after completion):"
+        echo "  [1/4] Updating apt package index..."
         apt-get update -qq
-        # Core Python, WeasyPrint (Pango/Cairo/GDK-Pixbuf), OpenCV, LilyPond, abcm2ps, Node.js
+        echo "  [2/4] Installing LilyPond, abcm2ps, Node.js, and WeasyPrint system libs..."
         apt-get install -y -qq --no-install-recommends -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" \
           python3 python3-pip python3-venv curl ca-certificates \
           libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libgdk-pixbuf-2.0-0 libcairo2 libffi8 \
@@ -276,11 +279,16 @@ run_data_generation() {
         apt-get install -y -qq --no-install-recommends musescore3 2>/dev/null \
           || apt-get install -y -qq --no-install-recommends musescore 2>/dev/null \
           || echo "  (Note: musescore apt package unavailable on this arch; continuing with 5 other engravers)"
+        echo "  [3/4] Installing Python engraver packages (verovio, weasyprint, opencv, pillow, pypdfium2)..."
         python3 -m pip install --break-system-packages --quiet \
           verovio weasyprint numpy opencv-python-headless pillow pypdfium2
+        echo "  [4/4] Installing VexFlow + jsdom via npm..."
         mkdir -p /opt/omr-node
         npm --prefix /opt/omr-node install --no-audit --no-fund --silent vexflow jsdom
         touch /opt/.omr_provisioned_v2
+        echo "[GEN/smolvm] Provisioning complete and cached."
+      else
+        echo "[GEN/smolvm] Using cached engraver provisioning (/opt/.omr_provisioned_v2)."
       fi
       echo "=== Active Engravers Inside smolvm ==="
       echo "  verovio   : $(python3 -c "import verovio; print(verovio.toolkit().getVersion())")"
