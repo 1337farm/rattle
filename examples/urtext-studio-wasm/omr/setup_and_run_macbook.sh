@@ -23,6 +23,11 @@
 
 set -euo pipefail
 
+export NONINTERACTIVE=1
+export HOMEBREW_NO_AUTO_UPDATE=1
+export DEBIAN_FRONTEND=noninteractive
+export CI=1
+
 REPO_URL="${RATTLE_REPO_URL:-https://github.com/1337farm/rattle.git}"
 BRANCH="${RATTLE_BRANCH:-feat/wasm-target}"
 REPO_DIR="${RATTLE_DIR:-}"

@@ -211,9 +211,13 @@ fi
 if [[ ${INSTALL_SMOLVM} -eq 1 && ${FORCE_LOCAL_GEN} -eq 0 && ${HAS_SMOLVM} -eq 0 && ( "${MODE}" == "all" || "${MODE}" == "generate" || ${VM_TRAIN} -eq 1 ) ]]; then
   echo "[BOOTSTRAP] smolvm not found — installing automatically for isolated microVM engravers..."
   if [[ "${HOST_OS}" == "Darwin" ]] && command -v brew >/dev/null 2>&1; then
-    brew install smol-machines/tap/smolvm || true
+    NONINTERACTIVE=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install smol-machines/tap/smolvm </dev/null || true
   else
-    curl -sSL https://smolmachines.com/install.sh | bash || true
+    _SMOL_TMP="$(mktemp /tmp/install_smolvm.XXXXXX.sh)"
+    if curl -sSL https://smolmachines.com/install.sh -o "${_SMOL_TMP}"; then
+      yes | bash "${_SMOL_TMP}" || true
+    fi
+    rm -f "${_SMOL_TMP}"
   fi
   export PATH="${HOME}/.local/bin:${HOME}/.smolvm/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
   hash -r 2>/dev/null || true
@@ -263,7 +267,7 @@ run_data_generation() {
         export DEBIAN_FRONTEND=noninteractive
         apt-get update -qq
         # Core Python, WeasyPrint (Pango/Cairo/GDK-Pixbuf), OpenCV, LilyPond, abcm2ps, Node.js
-        apt-get install -y -qq --no-install-recommends \
+        apt-get install -y -qq --no-install-recommends -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" \
           python3 python3-pip python3-venv curl ca-certificates \
           libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libgdk-pixbuf-2.0-0 libcairo2 libffi8 \
           libgl1 libglib2.0-0 fonts-liberation fonts-dejavu-core \
