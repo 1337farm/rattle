@@ -1658,13 +1658,13 @@ pub fn mpbd_dot_u64_popcnt(w_planes: &[u64], a_planes: &[u64]) -> u64 {
 
 // ============================================================================
 // Urtext Studio OMR v2.1 — Folded 3-Layer FP32 Conv2D Stem (no_std + SIMD128)
-// Matches Python `omr_tree_v2_model.forward_l2_conv_stem` exactly:
+// Matches Python `omr_tree_v2_model.forward_l2_conv_stem` to FP32 epsilon:
 //   Input : (64, 48, 2) uint8 HWC -> NCHW FP32 * (1/255)
 //   Stage0: Conv2d(2->32, k=3, s=2, p=1) + folded BN/bias + SiLU -> (32, 32, 24)
 //   Stage1: Conv2d(32->64, k=3, s=2, p=1) + folded BN/bias + SiLU -> (64, 16, 12)
-//   Stage2: Conv2d(64->128, k=3, s=2, p=1) + folded BN/bias + SiLU -> (128, 8, 6)
-//   Pool  : AdaptiveAvgPool2d((2, 3)) (exact 4x2 mean per channel) -> (768,) FP32
-// Transient scratch: 43,008 f32 = 168 KiB (reuses input buffer for Stage2 out).
+//   Stage2: Conv2d(64->128, k=3, s=2, p=1) + folded BN/bias + SiLU
+//           fused with AdaptiveAvgPool2d((2, 3)) directly into (768,) FP32.
+// Transient scratch: 36,864 f32 = 144 KiB (buf_in aliases buf_c2[0..6144]).
 // ============================================================================
 
 pub const L2_STEM_IN_H: usize = 64;
@@ -1674,9 +1674,8 @@ pub const L2_STEM_C1: usize = 32;
 pub const L2_STEM_C2: usize = 64;
 pub const L2_STEM_C3: usize = 128;
 pub const L2_STEM_OUT_DIM: usize = L2_STEM_C3 * 2 * 3; // 768
-pub const L2_STEM_SCRATCH_F32: usize = (L2_STEM_IN_C * L2_STEM_IN_H * L2_STEM_IN_W)
-    + (L2_STEM_C1 * 32 * 24)
-    + (L2_STEM_C2 * 16 * 12); // 6,144 + 24,576 + 12,288 = 43,008 (168 KiB)
+pub const L2_STEM_SCRATCH_F32: usize =
+    (L2_STEM_C1 * 32 * 24) + (L2_STEM_C2 * 16 * 12); // 24,576 + 12,288 = 36,864 (144 KiB)
 
 /// Overflow-safe `#![no_std]` SiLU activation: `x * sigmoid(x)`.
 #[inline]
@@ -1693,8 +1692,127 @@ pub fn silu_f32(x: f32) -> f32 {
     }
 }
 
+/// Inner 3x3 dot product helper for a single output channel over `in_c` channels.
+/// Bounds (`kh_lo..kh_hi`, `kw_lo..kw_hi`) are hoisted outside the `ic` loop so
+/// interior pixels execute branch-free unrolled 3x3 taps.
+#[inline(always)]
+fn dot3x3_oc4_interior(
+    in_c: usize,
+    in_plane: usize,
+    in_w: usize,
+    inp: &[f32],
+    base_off: usize,
+    w0: &[f32],
+    w1: &[f32],
+    w2: &[f32],
+    w3: &[f32],
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    b3: f32,
+) -> (f32, f32, f32, f32) {
+    let mut a0 = b0;
+    let mut a1 = b1;
+    let mut a2 = b2;
+    let mut a3 = b3;
+    let mut ic = 0usize;
+    while ic < in_c {
+        let p = base_off + ic * in_plane;
+        let wo = ic * 9;
+        // Load 3x3 input window once and reuse across 4 output channels (4x less input traffic)
+        let r0 = p;
+        let r1 = p + in_w;
+        let r2 = p + in_w + in_w;
+        let x00 = inp[r0];
+        let x01 = inp[r0 + 1];
+        let x02 = inp[r0 + 2];
+        let x10 = inp[r1];
+        let x11 = inp[r1 + 1];
+        let x12 = inp[r1 + 2];
+        let x20 = inp[r2];
+        let x21 = inp[r2 + 1];
+        let x22 = inp[r2 + 2];
+
+        let k0 = &w0[wo..wo + 9];
+        let k1 = &w1[wo..wo + 9];
+        let k2 = &w2[wo..wo + 9];
+        let k3 = &w3[wo..wo + 9];
+
+        a0 += x00 * k0[0] + x01 * k0[1] + x02 * k0[2]
+            + x10 * k0[3] + x11 * k0[4] + x12 * k0[5]
+            + x20 * k0[6] + x21 * k0[7] + x22 * k0[8];
+        a1 += x00 * k1[0] + x01 * k1[1] + x02 * k1[2]
+            + x10 * k1[3] + x11 * k1[4] + x12 * k1[5]
+            + x20 * k1[6] + x21 * k1[7] + x22 * k1[8];
+        a2 += x00 * k2[0] + x01 * k2[1] + x02 * k2[2]
+            + x10 * k2[3] + x11 * k2[4] + x12 * k2[5]
+            + x20 * k2[6] + x21 * k2[7] + x22 * k2[8];
+        a3 += x00 * k3[0] + x01 * k3[1] + x02 * k3[2]
+            + x10 * k3[3] + x11 * k3[4] + x12 * k3[5]
+            + x20 * k3[6] + x21 * k3[7] + x22 * k3[8];
+        ic += 1;
+    }
+    (a0, a1, a2, a3)
+}
+
+#[inline(always)]
+fn dot3x3_oc4_border(
+    in_c: usize,
+    in_h: usize,
+    in_w: usize,
+    in_plane: usize,
+    inp: &[f32],
+    ih_base: isize,
+    iw_base: isize,
+    w0: &[f32],
+    w1: &[f32],
+    w2: &[f32],
+    w3: &[f32],
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    b3: f32,
+) -> (f32, f32, f32, f32) {
+    let kh_lo = if ih_base < 0 { -ih_base } else { 0 } as usize;
+    let kh_hi = if ih_base + 3 > in_h as isize {
+        (in_h as isize - ih_base) as usize
+    } else {
+        3
+    };
+    let kw_lo = if iw_base < 0 { -iw_base } else { 0 } as usize;
+    let kw_hi = if iw_base + 3 > in_w as isize {
+        (in_w as isize - iw_base) as usize
+    } else {
+        3
+    };
+    let mut a0 = b0;
+    let mut a1 = b1;
+    let mut a2 = b2;
+    let mut a3 = b3;
+    for ic in 0..in_c {
+        let ic_off = ic * in_plane;
+        let wo = ic * 9;
+        for kh in kh_lo..kh_hi {
+            let ih = (ih_base + kh as isize) as usize;
+            let row_off = ic_off + ih * in_w;
+            let wk_row = wo + kh * 3;
+            for kw in kw_lo..kw_hi {
+                let iw = (iw_base + kw as isize) as usize;
+                let x = inp[row_off + iw];
+                let wk = wk_row + kw;
+                a0 += x * w0[wk];
+                a1 += x * w1[wk];
+                a2 += x * w2[wk];
+                a3 += x * w3[wk];
+            }
+        }
+    }
+    (a0, a1, a2, a3)
+}
+
 /// Zero-alloc `#![no_std]` Conv2d 3x3 stride=2 pad=1 + bias + SiLU (NCHW, OIHW).
-/// Uses exact zero-padding and returns `0` on success, negative code on shape mismatch.
+/// Fast path processes 4 output channels together with branch-free interior 3x3 unrolling.
+/// Returns `0` on success, negative code on shape mismatch.
 pub fn conv2d_3x3_s2_p1_silu_f32(
     in_c: usize,
     in_h: usize,
@@ -1718,45 +1836,139 @@ pub fn conv2d_3x3_s2_p1_silu_f32(
     let out_plane = out_h * out_w;
     let w_oc_stride = in_c * 9;
 
-    for oc in 0..out_c {
+    let mut oc = 0usize;
+    while oc + 4 <= out_c {
+        let w0 = &w[oc * w_oc_stride..(oc + 1) * w_oc_stride];
+        let w1 = &w[(oc + 1) * w_oc_stride..(oc + 2) * w_oc_stride];
+        let w2 = &w[(oc + 2) * w_oc_stride..(oc + 3) * w_oc_stride];
+        let w3 = &w[(oc + 3) * w_oc_stride..(oc + 4) * w_oc_stride];
+        let (b0, b1, b2, b3) = (b[oc], b[oc + 1], b[oc + 2], b[oc + 3]);
+        let o0 = oc * out_plane;
+        let o1 = (oc + 1) * out_plane;
+        let o2 = (oc + 2) * out_plane;
+        let o3 = (oc + 3) * out_plane;
+
+        for oh in 0..out_h {
+            let ih_base = (oh as isize) * 2 - 1;
+            let row_off = oh * out_w;
+            let row_interior = ih_base >= 0 && ih_base + 2 < in_h as isize;
+            for ow in 0..out_w {
+                let iw_base = (ow as isize) * 2 - 1;
+                let (a0, a1, a2, a3) = if row_interior && iw_base >= 0 && iw_base + 2 < in_w as isize {
+                    let base_off = (ih_base as usize) * in_w + (iw_base as usize);
+                    dot3x3_oc4_interior(in_c, in_plane, in_w, inp, base_off, w0, w1, w2, w3, b0, b1, b2, b3)
+                } else {
+                    dot3x3_oc4_border(in_c, in_h, in_w, in_plane, inp, ih_base, iw_base, w0, w1, w2, w3, b0, b1, b2, b3)
+                };
+                let dst = row_off + ow;
+                out[o0 + dst] = silu_f32(a0);
+                out[o1 + dst] = silu_f32(a1);
+                out[o2 + dst] = silu_f32(a2);
+                out[o3 + dst] = silu_f32(a3);
+            }
+        }
+        oc += 4;
+    }
+
+    // Scalar tail for any `out_c % 4 != 0`
+    while oc < out_c {
         let bias = b[oc];
         let w_oc = &w[oc * w_oc_stride..(oc + 1) * w_oc_stride];
         let out_oc = &mut out[oc * out_plane..(oc + 1) * out_plane];
         for oh in 0..out_h {
             let ih_base = (oh as isize) * 2 - 1;
+            let kh_lo = if ih_base < 0 { -ih_base } else { 0 } as usize;
+            let kh_hi = if ih_base + 3 > in_h as isize { (in_h as isize - ih_base) as usize } else { 3 };
             let row_off = oh * out_w;
             for ow in 0..out_w {
                 let iw_base = (ow as isize) * 2 - 1;
+                let kw_lo = if iw_base < 0 { -iw_base } else { 0 } as usize;
+                let kw_hi = if iw_base + 3 > in_w as isize { (in_w as isize - iw_base) as usize } else { 3 };
                 let mut acc = bias;
                 for ic in 0..in_c {
-                    let in_ic = &inp[ic * in_plane..(ic + 1) * in_plane];
-                    let w_ic = &w_oc[ic * 9..ic * 9 + 9];
-                    for kh in 0..3isize {
-                        let ih = ih_base + kh;
-                        if ih < 0 || ih >= in_h as isize {
-                            continue;
-                        }
-                        let in_row = (ih as usize) * in_w;
-                        let wk_row = (kh as usize) * 3;
-                        for kw in 0..3isize {
-                            let iw = iw_base + kw;
-                            if iw < 0 || iw >= in_w as isize {
-                                continue;
-                            }
-                            acc += in_ic[in_row + iw as usize] * w_ic[wk_row + kw as usize];
+                    let ic_off = ic * in_plane;
+                    let wo = ic * 9;
+                    for kh in kh_lo..kh_hi {
+                        let ih = (ih_base + kh as isize) as usize;
+                        let r = ic_off + ih * in_w;
+                        let wr = wo + kh * 3;
+                        for kw in kw_lo..kw_hi {
+                            acc += inp[r + (iw_base + kw as isize) as usize] * w_oc[wr + kw];
                         }
                     }
                 }
                 out_oc[row_off + ow] = silu_f32(acc);
             }
         }
+        oc += 1;
     }
     0
 }
 
+/// Fused Stage-2 Conv2d(64->128, k=3, s=2, p=1) + SiLU + AdaptiveAvgPool2d((2, 3))
+/// writing directly into `out_768` (eliminates the 24 KiB Stage-2 output buffer and pass).
+fn conv2d_stage2_fused_pool_f32(
+    inp: &[f32],
+    w: &[f32],
+    b: &[f32],
+    out_768: &mut [f32],
+) {
+    const IN_C: usize = L2_STEM_C2; // 64
+    const IN_H: usize = 16;
+    const IN_W: usize = 12;
+    const OUT_C: usize = L2_STEM_C3; // 128
+    const OUT_H: usize = 8;
+    const OUT_W: usize = 6;
+    const IN_PLANE: usize = IN_H * IN_W;
+    const W_OC_STRIDE: usize = IN_C * 9;
+    const INV_8: f32 = 0.125;
+
+    for v in &mut out_768[..L2_STEM_OUT_DIM] {
+        *v = 0.0;
+    }
+
+    let mut oc = 0usize;
+    while oc + 4 <= OUT_C {
+        let w0 = &w[oc * W_OC_STRIDE..(oc + 1) * W_OC_STRIDE];
+        let w1 = &w[(oc + 1) * W_OC_STRIDE..(oc + 2) * W_OC_STRIDE];
+        let w2 = &w[(oc + 2) * W_OC_STRIDE..(oc + 3) * W_OC_STRIDE];
+        let w3 = &w[(oc + 3) * W_OC_STRIDE..(oc + 4) * W_OC_STRIDE];
+        let (b0, b1, b2, b3) = (b[oc], b[oc + 1], b[oc + 2], b[oc + 3]);
+        let o0 = oc * 6;
+        let o1 = (oc + 1) * 6;
+        let o2 = (oc + 2) * 6;
+        let o3 = (oc + 3) * 6;
+
+        for oh in 0..OUT_H {
+            let ih_base = (oh as isize) * 2 - 1;
+            let row_interior = ih_base >= 0 && ih_base + 2 < IN_H as isize;
+            let py_off = (oh >> 2) * 3;
+            for ow in 0..OUT_W {
+                let iw_base = (ow as isize) * 2 - 1;
+                let (a0, a1, a2, a3) = if row_interior && iw_base >= 0 && iw_base + 2 < IN_W as isize {
+                    let base_off = (ih_base as usize) * IN_W + (iw_base as usize);
+                    dot3x3_oc4_interior(IN_C, IN_PLANE, IN_W, inp, base_off, w0, w1, w2, w3, b0, b1, b2, b3)
+                } else {
+                    dot3x3_oc4_border(IN_C, IN_H, IN_W, IN_PLANE, inp, ih_base, iw_base, w0, w1, w2, w3, b0, b1, b2, b3)
+                };
+                let p_idx = py_off + (ow >> 1);
+                out_768[o0 + p_idx] += silu_f32(a0);
+                out_768[o1 + p_idx] += silu_f32(a1);
+                out_768[o2 + p_idx] += silu_f32(a2);
+                out_768[o3 + p_idx] += silu_f32(a3);
+            }
+        }
+        oc += 4;
+    }
+
+    for v in &mut out_768[..L2_STEM_OUT_DIM] {
+        *v *= INV_8;
+    }
+}
+
 /// Zero-alloc `#![no_std]` 3-layer folded FP32 Conv2D stem for uncompressed `(64, 48, 2)` uint8 crops.
 /// Produces exact `(768,)` FP32 output matching `omr_tree_v2_model.forward_l2_conv_stem`.
-/// `scratch` must hold at least `L2_STEM_SCRATCH_F32` (43,008) f32 elements (168 KiB).
+/// `scratch` must hold at least `L2_STEM_SCRATCH_F32` (36,864) f32 elements (144 KiB).
 pub fn l2_conv_stem_f32(
     crop_hwc_u8: &[u8],
     w0: &[f32],
@@ -1784,54 +1996,35 @@ pub fn l2_conv_stem_f32(
     let in_len = L2_STEM_IN_C * L2_STEM_IN_H * L2_STEM_IN_W; // 6,144
     let c1_len = L2_STEM_C1 * 32 * 24; // 24,576
     let c2_len = L2_STEM_C2 * 16 * 12; // 12,288
-    let (buf_in, rest) = scratch.split_at_mut(in_len);
-    let (buf_c1, buf_c2) = rest.split_at_mut(c1_len);
-    let buf_c2 = &mut buf_c2[..c2_len];
+    let (buf_c1, rest) = scratch.split_at_mut(c1_len);
+    let buf_c2 = &mut rest[..c2_len];
 
-    // Transpose HWC u8 -> NCHW f32 scaled by 1/255.0
+    // Stage 0 input aliases buf_c2[0..6144] (non-overlapping lifetimes)
     const INV_255: f32 = 1.0 / 255.0;
     let plane = L2_STEM_IN_H * L2_STEM_IN_W;
-    for y in 0..L2_STEM_IN_H {
-        let row_hwc = y * L2_STEM_IN_W * L2_STEM_IN_C;
-        let row_nchw = y * L2_STEM_IN_W;
-        for x in 0..L2_STEM_IN_W {
-            let p = row_hwc + x * L2_STEM_IN_C;
-            buf_in[row_nchw + x] = (crop_hwc_u8[p] as f32) * INV_255;
-            buf_in[plane + row_nchw + x] = (crop_hwc_u8[p + 1] as f32) * INV_255;
+    {
+        let buf_in = &mut buf_c2[..in_len];
+        for y in 0..L2_STEM_IN_H {
+            let row_hwc = y * L2_STEM_IN_W * L2_STEM_IN_C;
+            let row_nchw = y * L2_STEM_IN_W;
+            for x in 0..L2_STEM_IN_W {
+                let p = row_hwc + x * L2_STEM_IN_C;
+                buf_in[row_nchw + x] = (crop_hwc_u8[p] as f32) * INV_255;
+                buf_in[plane + row_nchw + x] = (crop_hwc_u8[p + 1] as f32) * INV_255;
+            }
+        }
+        // Stage 0: (2, 64, 48) -> (32, 32, 24)
+        if conv2d_3x3_s2_p1_silu_f32(L2_STEM_IN_C, L2_STEM_IN_H, L2_STEM_IN_W, L2_STEM_C1, buf_in, w0, b0, buf_c1) != 0 {
+            return -2;
         }
     }
 
-    // Stage 0: (2, 64, 48) -> (32, 32, 24)
-    if conv2d_3x3_s2_p1_silu_f32(L2_STEM_IN_C, L2_STEM_IN_H, L2_STEM_IN_W, L2_STEM_C1, buf_in, w0, b0, buf_c1) != 0 {
-        return -2;
-    }
     // Stage 1: (32, 32, 24) -> (64, 16, 12)
     if conv2d_3x3_s2_p1_silu_f32(L2_STEM_C1, 32, 24, L2_STEM_C2, buf_c1, w1, b1, buf_c2) != 0 {
         return -3;
     }
-    // Stage 2: (64, 16, 12) -> (128, 8, 6) reusing dead buf_in (6,144 floats exact!)
-    if conv2d_3x3_s2_p1_silu_f32(L2_STEM_C2, 16, 12, L2_STEM_C3, buf_c2, w2, b2, buf_in) != 0 {
-        return -4;
-    }
 
-    // AdaptiveAvgPool2d((2, 3)) on (128, 8, 6) = exact 4x2 average pool -> (128, 2, 3) -> 768
-    const INV_8: f32 = 0.125;
-    let c3_plane = 8 * 6;
-    for c in 0..L2_STEM_C3 {
-        let ch = &buf_in[c * c3_plane..(c + 1) * c3_plane];
-        let o = c * 6;
-        for py in 0..2 {
-            let y0 = py * 4;
-            for px in 0..3 {
-                let x0 = px * 2;
-                let mut sum = 0.0f32;
-                for dy in 0..4 {
-                    let r = (y0 + dy) * 6 + x0;
-                    sum += ch[r] + ch[r + 1];
-                }
-                out_768[o + py * 3 + px] = sum * INV_8;
-            }
-        }
-    }
+    // Stage 2 + fused AdaptiveAvgPool2d((2, 3)): (64, 16, 12) -> (768,)
+    conv2d_stage2_fused_pool_f32(buf_c2, w2, b2, out_768);
     0
 }

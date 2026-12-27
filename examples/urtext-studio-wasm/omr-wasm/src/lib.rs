@@ -1148,7 +1148,7 @@ pub unsafe extern "C" fn omr_mpbd_dot_u64_popcnt(
 }
 
 
-/// Transient scratch size in bytes required by `omr_l2_conv_stem_f32` (168 KiB exact).
+/// Transient scratch size in bytes required by `omr_l2_conv_stem_f32` (144 KiB exact).
 #[no_mangle]
 pub extern "C" fn omr_l2_conv_stem_scratch_bytes() -> u32 {
     (kernels::L2_STEM_SCRATCH_F32 * core::mem::size_of::<f32>()) as u32
@@ -1182,22 +1182,8 @@ pub unsafe extern "C" fn omr_l2_conv_stem_f32(
     let Some(b2r) = validate_slice_range(b2_ptr, kernels::L2_STEM_C3) else { return -1; };
     let Some(sr) = validate_slice_range(scratch_ptr as *const f32, kernels::L2_STEM_SCRATCH_F32) else { return -1; };
     let Some(or) = validate_slice_range(out_768_ptr as *const f32, kernels::L2_STEM_OUT_DIM) else { return -1; };
-    if ranges_overlap(sr, or)
-        || ranges_overlap(sr, cr)
-        || ranges_overlap(or, cr)
-        || ranges_overlap(sr, w0r)
-        || ranges_overlap(sr, b0r)
-        || ranges_overlap(sr, w1r)
-        || ranges_overlap(sr, b1r)
-        || ranges_overlap(sr, w2r)
-        || ranges_overlap(sr, b2r)
-        || ranges_overlap(or, w0r)
-        || ranges_overlap(or, b0r)
-        || ranges_overlap(or, w1r)
-        || ranges_overlap(or, b1r)
-        || ranges_overlap(or, w2r)
-        || ranges_overlap(or, b2r)
-    {
+    let ro_ranges = [cr, w0r, b0r, w1r, b1r, w2r, b2r];
+    if ranges_overlap(sr, or) || ro_ranges.iter().any(|&r| ranges_overlap(sr, r) || ranges_overlap(or, r)) {
         return -2;
     }
     let crop = core::slice::from_raw_parts(crop_hwc_ptr, crop_len);
@@ -2262,7 +2248,7 @@ mod tests {
 
     #[test]
     fn test_l2_conv_stem_silu_parity_and_abi() {
-        assert_eq!(omr_l2_conv_stem_scratch_bytes(), 172_032);
+        assert_eq!(omr_l2_conv_stem_scratch_bytes(), 147_456);
         assert!(omr_l2_conv_stem_scratch_bytes() < 6 * 1024 * 1024);
 
         // Verify silu_f32 matches f64 reference across [-20, 20]
