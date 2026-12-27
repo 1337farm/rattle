@@ -482,5 +482,65 @@ class TestOmrV2Tooling(unittest.TestCase):
         self.assertIn("def _gelu_np", tsrc)
         self.assertNotIn("tgt_lens[k].item()", tsrc)
 
+
+    def test_conformance_dynamics_and_hairpins_end_to_end(self) -> None:
+        """Executable parity gate for ART-006 / ART-015: hairpins + dynamics across MEI, SVG, L0, L2."""
+        from generate_hierarchical_omr_tree import (
+            SvgBox,
+            build_l0_grid_mask,
+            build_procedural_stress_mei,
+            extract_l2_leaf_crops,
+            extract_svg_boxes,
+        )
+        import random
+        from tier2a_model import TIER2A_CLASSES
+
+        # 1. Confirm ART-006 in OMR_CONFORMANCE.json is tracked as training_gen=implemented
+        omr_dir = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(omr_dir, "OMR_CONFORMANCE.json"), "r", encoding="utf-8") as f:
+            conf = json.load(f)
+        art006 = None
+        for cat in conf.get("categories", []):
+            for item in cat.get("items", []):
+                if item.get("id") == "ART-006":
+                    art006 = item
+                    break
+        self.assertIsNotNone(art006, "ART-006 missing from OMR_CONFORMANCE.json")
+        self.assertEqual(art006.get("training_gen"), "implemented")
+
+        # 2. MEI generator emits both cres and dim hairpins (plus niente on seed % 4 == 0)
+        mei, meta = build_procedural_stress_mei("ornaments_dynamics", 40)
+        self.assertIn('<hairpin staff="1" tstamp="1" tstamp2="0m+2.8" form="cres" niente="true"/>', mei)
+        self.assertIn('<hairpin staff="1" tstamp="3" tstamp2="0m+4.8" form="dim"/>', mei)
+        self.assertIn("<dynam ", mei)
+        self.assertTrue(meta.get("has_hairpins"))
+        self.assertTrue(meta.get("has_niente_hairpin"))
+        self.assertEqual(meta.get("hairpins"), ["cres", "dim"])
+
+        # 3. SVG extractor captures hairpin bounding boxes
+        svg = """<svg viewBox="0 0 400 200">
+          <g class="definition-scale" viewBox="0 0 400 200">
+            <g class="hairpin bounding-box" id="hp1"><rect x="40" y="120" width="90" height="16"/></g>
+          </g>
+        </svg>"""
+        _, boxes, _ = extract_svg_boxes(svg)
+        hp_boxes = [b for b in boxes if b.cls == "hairpin"]
+        self.assertGreaterEqual(len(hp_boxes), 1, "extract_svg_boxes dropped hairpin bounding box")
+
+        # 4. L0 mask marks hairpin cells non-blank (0 = staff_music, never 2 = blank_bg)
+        mask = build_l0_grid_mask((400.0, 200.0), [SvgBox(cls="hairpin", elem_id="hp1", x=40, y=120, w=90, h=16)])
+        self.assertTrue(bool(np.any(mask == 0)), "L0 mask failed to preserve hairpin region")
+
+        # 5. L2 extractor retains hairpin crops as OTHER_SYMBOL (schema-compatible with 32-class v2.1)
+        blank_page = np.full((300, 300), 255, dtype=np.uint8)
+        _, ly_y = extract_l2_leaf_crops(
+            blank_page,
+            (300.0, 300.0),
+            [SvgBox(cls="hairpin", elem_id="hp1", x=50, y=120, w=80, h=16)],
+            [[60, 68, 76, 84, 92]],
+            random.Random(11),
+        )
+        self.assertIn("OTHER_SYMBOL", {TIER2A_CLASSES[int(c)] for c in ly_y.tolist()})
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

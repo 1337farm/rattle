@@ -256,6 +256,7 @@ def build_procedural_stress_mei(bucket: str, seed: int) -> Tuple[str, Dict[str, 
         clef_shape, clef_line = "G", 2
         meter_count, meter_unit, key_sig = "4", "4", "1f"
         dyn1, dyn2 = rng.sample(SAMPLE_DYNAMICS, 2)
+        niente_attr = ' niente="true"' if (seed % 4 == 0) else ""
         measures = f'''
             <measure n="1"><staff n="1"><layer n="1">
               <note xml:id="n1" pname="d" oct="5" dur="4" artic="stacc"/>
@@ -264,10 +265,19 @@ def build_procedural_stress_mei(bucket: str, seed: int) -> Tuple[str, Dict[str, 
               <note xml:id="n4" pname="g" oct="5" dur="4" fermata="above"/>
             </layer></staff>
             <dynam staff="1" tstamp="1">{dyn1}</dynam>
+            <hairpin staff="1" tstamp="1" tstamp2="0m+2.8" form="cres"{niente_attr}/>
             <trill staff="1" startid="#n2"/>
             <dynam staff="1" tstamp="3">{dyn2}</dynam>
+            <hairpin staff="1" tstamp="3" tstamp2="0m+4.8" form="dim"/>
             </measure>'''
-        meta = {"bucket": bucket, "dynamics": [dyn1, dyn2], "has_trill_fermata": True}
+        meta = {
+            "bucket": bucket,
+            "dynamics": [dyn1, dyn2],
+            "hairpins": ["cres", "dim"],
+            "has_hairpins": True,
+            "has_niente_hairpin": bool(niente_attr),
+            "has_trill_fermata": True,
+        }
 
     else:  # lyrics_tempo_repeats
         clef_shape, clef_line = "C", c_line
@@ -354,7 +364,7 @@ def extract_svg_boxes(svg_xml: str) -> Tuple[Tuple[float, float], List[SvgBox], 
     interesting = frozenset({
         "system", "staff", "measure", "clef", "keySig", "meterSig",
         "note", "rest", "dots", "accid", "flag", "stem", "beam", "barLine",
-        "syl", "verse", "tempo", "dynam", "trill", "fermata", "artic",
+        "syl", "verse", "tempo", "dynam", "hairpin", "trill", "fermata", "artic",
     })
     for el in root.iter():
         cls_attr = el.attrib.get("class", "")
@@ -656,7 +666,7 @@ def extract_l2_leaf_crops(
                 cname = "dyn_mp_mf"
             else:
                 cname = "dyn_pp_ff"
-        elif b.cls in ("trill", "fermata", "artic", "dots"):
+        elif b.cls in ("hairpin", "trill", "fermata", "artic", "dots"):
             cname = "OTHER_SYMBOL"
         elif b.cls in ("syl", "tempo"):
             cname = "TEXT_LYRIC"
@@ -773,7 +783,7 @@ def build_l0_grid_mask(
         mask[gy0:gy1, gx0:gx1] = label
 
     for b in boxes:
-        if b.cls in ("staff", "measure", "note", "rest", "clef", "accid", "flag", "beam", "meterSig"):
+        if b.cls in ("staff", "measure", "note", "rest", "clef", "accid", "flag", "beam", "meterSig", "hairpin"):
             _paint(b, 0)
     for b in boxes:
         if b.cls in ("syl", "verse", "tempo", "dynam") and b.text:
