@@ -42,8 +42,17 @@ from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+try:
+    import numpy as np
+except ModuleNotFoundError:
+    np = None
+
+try:
+    from PIL import Image, ImageDraw, ImageFilter
+except ModuleNotFoundError:
+    Image = None
+    ImageDraw = None
+    ImageFilter = None
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
@@ -1995,6 +2004,11 @@ def main() -> None:
             print(f"CONFORMANCE HTML OK: {args.html_out}")
         return
 
+    if np is None or Image is None or ImageDraw is None or ImageFilter is None:
+        raise RuntimeError(
+            "numpy and Pillow (PIL) are required for conformance dataset/image generation "
+            "(install them or use --check-docs/--check-html/--write-docs/--write-html)."
+        )
     res = generate_conformance_datasets(
         args.conformance_json,
         args.out_dir,

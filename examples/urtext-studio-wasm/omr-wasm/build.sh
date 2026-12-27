@@ -4,7 +4,7 @@ set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT_DIR="${OUT_DIR:-/tmp}"
 WASM_OUT="${OUT_DIR}/omr_engine.wasm"
-TEST_BIN="${OUT_DIR}/omr_wasm_tests"
+TEST_BIN="${TMPDIR:-/tmp}/omr_wasm_tests"
 
 echo "[omr-wasm] Running host unit tests (-D warnings)..."
 rustc --edition 2021 -D warnings --test "${HERE}/src/lib.rs" -o "${TEST_BIN}"
