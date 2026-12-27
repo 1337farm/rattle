@@ -25,6 +25,8 @@ import hashlib
 import io
 import json
 import os
+import sys
+import time
 import random
 import re
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
@@ -1078,6 +1080,62 @@ def _stratified_train_val_split(
     return np.asarray(train_idx, dtype=np.int64), np.asarray(val_idx, dtype=np.int64)
 
 
+
+def _fmt_eta(seconds: float) -> str:
+    s = max(0, int(round(seconds)))
+    h, rem = divmod(s, 3600)
+    m, sec = divmod(rem, 60)
+    if h > 0:
+        return f"{h}h{m:02d}m{sec:02d}s"
+    if m > 0:
+        return f"{m}m{sec:02d}s"
+    return f"{sec}s"
+
+
+def _emit_progress(msg: str) -> None:
+    print(msg, file=sys.stderr, flush=True)
+    log_path = os.environ.get("OMR_PROGRESS_LOG", "")
+    if log_path:
+        try:
+            with open(log_path, "a", encoding="utf-8") as lf:
+                lf.write(msg + "\n")
+        except OSError:
+            pass
+
+
+class _StageProgress:
+    """Rate-limited x/total (pct%) progress reporter for multi-engraver page generation."""
+    def __init__(self, label: str, total: int, min_interval_s: float = 4.0) -> None:
+        self.label = label
+        self.total = max(1, int(total))
+        self.min_interval_s = float(min_interval_s)
+        self.t0 = time.monotonic()
+        self.last_t = self.t0
+        self.last_pct_bucket = -1
+        self.done = 0
+
+    def step(self, inc: int = 1, crops_so_far: int = 0) -> None:
+        self.done += inc
+        now = time.monotonic()
+        pct = 100.0 * min(self.done, self.total) / float(self.total)
+        pct_bucket = int(pct // 5.0)
+        is_last = self.done >= self.total
+        if not is_last and (now - self.last_t) < self.min_interval_s and pct_bucket <= self.last_pct_bucket:
+            return
+        # Skip noisy prints on tiny unit-test runs (< 20 pages) unless completed
+        if self.total < 20 and not is_last:
+            return
+        self.last_t = now
+        self.last_pct_bucket = pct_bucket
+        elapsed = max(1e-3, now - self.t0)
+        rate = self.done / elapsed
+        eta = (self.total - self.done) / max(1e-6, rate)
+        _emit_progress(
+            f"[GEN/{self.label}] {self.done}/{self.total} ({pct:5.1f}%) | "
+            f"crops={crops_so_far:,} | {rate:.1f} pg/s | ETA {_fmt_eta(eta)}"
+        )
+
+
 def generate_stress_dataset(
     out_dir: str,
     *,
@@ -1203,6 +1261,7 @@ def generate_stress_dataset(
     organic_pages = 0
     with open(manifest_path, "w", encoding="utf-8") as mf:
         # 1. Procedural CWMN long-tail stress buckets
+        _prog_ver = _StageProgress("Verovio", len(STRESS_BUCKETS) * num_pages_per_bucket)
         for b_i, bucket in enumerate(STRESS_BUCKETS):
             for p_i in range(num_pages_per_bucket):
                 font_name = fonts[idx % len(fonts)]
@@ -1226,6 +1285,7 @@ def generate_stress_dataset(
                 pid = hashlib.sha256(f"stress:{bucket}:{cur_seed}:{font_name}".encode("utf-8")).hexdigest()[:16]
                 _process_rendered_page(1, pid, font_name, meta, rng, 0, mf)
                 idx += 1
+                _prog_ver.step(1, sum(len(x) for x in all_x))
 
         def _ingest_external_svg_page(
             svg_xml: str,
@@ -1285,6 +1345,7 @@ def generate_stress_dataset(
                 lilypond_available,
             )
             if lilypond_available():
+                _prog_lp = _StageProgress("LilyPond", len(STRESS_BUCKETS) * lilypond_pages_per_bucket)
                 for b_i, bucket in enumerate(STRESS_BUCKETS):
                     for p_i in range(lilypond_pages_per_bucket):
                         cur_seed = seed + 90000 + b_i * 1000 + p_i
@@ -1299,6 +1360,7 @@ def generate_stress_dataset(
                                 meta=meta, rng=rng, origin_code=3,
                             )
                             lilypond_pages += 1
+                        _prog_lp.step(1, sum(len(x) for x in all_x))
 
         # 1c. Optional procedural ABC (abc2svg / abcm2ps) SVG generation (origin=4)
         abc_pages = 0
@@ -1310,6 +1372,7 @@ def generate_stress_dataset(
                 extract_abc_svg_boxes,
             )
             if abc_engraver_available():
+                _prog_abc = _StageProgress("ABC", len(STRESS_BUCKETS) * abc_pages_per_bucket)
                 for b_i, bucket in enumerate(STRESS_BUCKETS):
                     for p_i in range(abc_pages_per_bucket):
                         cur_seed = seed + 120000 + b_i * 1000 + p_i
@@ -1324,6 +1387,7 @@ def generate_stress_dataset(
                                 meta=meta, rng=rng, origin_code=4,
                             )
                             abc_pages += 1
+                        _prog_abc.step(1, sum(len(x) for x in all_x))
 
         # 1d. Optional headless Node.js VexFlow SVG generation (origin=5)
         vexflow_pages = 0
@@ -1334,6 +1398,7 @@ def generate_stress_dataset(
                 vexflow_available,
             )
             if vexflow_available():
+                _prog_vf = _StageProgress("VexFlow", len(STRESS_BUCKETS) * vexflow_pages_per_bucket)
                 for b_i, bucket in enumerate(STRESS_BUCKETS):
                     for p_i in range(vexflow_pages_per_bucket):
                         cur_seed = seed + 150000 + b_i * 1000 + p_i
@@ -1349,6 +1414,7 @@ def generate_stress_dataset(
                             meta={"bucket": bucket, "seed": cur_seed}, rng=rng, origin_code=5,
                         )
                         vexflow_pages += 1
+                        _prog_vf.step(1, sum(len(x) for x in all_x))
 
         # 1e. Optional headless MuseScore 4 CLI SVG generation (origin=6)
         musescore_pages = 0
@@ -1360,6 +1426,7 @@ def generate_stress_dataset(
                 musescore_available,
             )
             if musescore_available():
+                _prog_ms = _StageProgress("MuseScore", len(STRESS_BUCKETS) * musescore_pages_per_bucket)
                 for b_i, bucket in enumerate(STRESS_BUCKETS):
                     for p_i in range(musescore_pages_per_bucket):
                         cur_seed = seed + 180000 + b_i * 1000 + p_i
@@ -1374,6 +1441,7 @@ def generate_stress_dataset(
                                 meta=meta, rng=rng, origin_code=6,
                             )
                             musescore_pages += 1
+                        _prog_ms.step(1, sum(len(x) for x in all_x))
 
         # 2. Optional organic CC0 MusicXML / MEI / MXL score ingestion
         if organic_dir and os.path.isdir(organic_dir):
@@ -1485,6 +1553,7 @@ def generate_stress_dataset(
         train_idx, val_idx = _stratified_train_val_split(y_all, val_fraction=val_fraction, seed=seed)
         from omr_tree_v2_model import get_active_conformance_provenance as _get_active_prov
         _prov = _get_active_prov()
+        _emit_progress(f"[GEN/NPZ] Packing {len(X_all):,} L2 crops + {len(l0_pages):,} L0 pages -> {npz_path}...")
         np.savez_compressed(
             npz_path,
             X=X_all,

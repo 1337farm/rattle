@@ -33,6 +33,7 @@ import json
 import math
 import os
 os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
+import sys
 import time
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -894,14 +895,42 @@ def _train_torch_multihead(
     best_val_acc = -1.0
     best_state_cpu: Optional[Dict[str, "torch.Tensor"]] = None
 
+    def _log_train(msg: str) -> None:
+        print(msg, file=sys.stderr, flush=True)
+        log_path = os.environ.get("OMR_PROGRESS_LOG", "")
+        if log_path:
+            try:
+                with open(log_path, "a", encoding="utf-8") as lf:
+                    lf.write(msg + "\n")
+            except OSError:
+                pass
+
+    def _fmt_eta_tr(seconds: float) -> str:
+        s = max(0, int(round(seconds)))
+        h, rem = divmod(s, 3600)
+        m, sec = divmod(rem, 60)
+        return f"{h}h{m:02d}m{sec:02d}s" if h > 0 else (f"{m}m{sec:02d}s" if m > 0 else f"{sec}s")
+
+    _train_t0 = time.monotonic()
+    _total_batches = max(1, (n_train + batch_size - 1) // batch_size)
+    if n_train >= 256:
+        _stem_tag = "conv_64x48x2" if model.use_conv_stem else f"pooled_{model.l2_in_dim}"
+        _aug_tag = f"±{crop_jitter_px}px+affine" if (model.use_conv_stem and affine_aug) else (f"±{crop_jitter_px}px" if model.use_conv_stem else "none")
+        _log_train(
+            f"[TRAIN] profile={profile} quant={quant} stem={_stem_tag} aug={_aug_tag} | "
+            f"train={n_train:,} val={len(y_va):,} | epochs={epochs} batch={batch_size} device={device}"
+        )
+
     for ep in range(epochs):
+        _ep_t0 = time.monotonic()
+        _last_batch_log = _ep_t0
         model.train()
         perm = torch.randperm(n_train, device=device)
         ep_loss_t = torch.tensor(0.0, device=device)
         last_ctc_t = torch.tensor(0.0, device=device)
         last_kd_t = torch.tensor(0.0, device=device)
 
-        for start in range(0, n_train, batch_size):
+        for _b_idx, start in enumerate(range(0, n_train, batch_size), start=1):
             bi = perm[start : start + batch_size]
             opt.zero_grad(set_to_none=True)
             with torch.amp.autocast("cuda", enabled=amp_enabled):
@@ -1015,6 +1044,17 @@ def _train_torch_multihead(
             scaler.step(opt)
             scaler.update()
             ep_loss_t = ep_loss_t + loss_c1.detach() * len(bi)
+            if n_train >= 4096:
+                _now_b = time.monotonic()
+                if (_now_b - _last_batch_log) >= 15.0 or (_b_idx < _total_batches and _b_idx % max(1, _total_batches // 5) == 0):
+                    _last_batch_log = _now_b
+                    _bpct = 100.0 * _b_idx / float(_total_batches)
+                    _seen = min(n_train, _b_idx * batch_size)
+                    _rate = _seen / max(1e-3, _now_b - _ep_t0)
+                    _log_train(
+                        f"[TRAIN] Ep {ep + 1}/{epochs} batch {_b_idx}/{_total_batches} ({_bpct:5.1f}%) | "
+                        f"loss={float(loss_c1.detach().item()):.4f} | {_rate:,.0f} crops/s"
+                    )
         sched.step()
         avg_l = float(ep_loss_t.item()) / max(1, n_train)
         last_ctc_loss = float(last_ctc_t.item())
@@ -1032,6 +1072,16 @@ def _train_torch_multihead(
             if va_acc_ep >= best_val_acc:
                 best_val_acc = va_acc_ep
                 best_state_cpu = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+        if n_train >= 256:
+            _ep_sec = time.monotonic() - _ep_t0
+            _tot_sec = time.monotonic() - _train_t0
+            _eta = (_tot_sec / float(ep + 1)) * float(epochs - ep - 1)
+            _ep_pct = 100.0 * (ep + 1) / float(epochs)
+            _val_str = f"val_acc={va_acc_ep*100:.2f}% best={best_val_acc*100:.2f}%" if (has_val and yv is not None) else "val=n/a"
+            _log_train(
+                f"[TRAIN] Epoch {ep + 1}/{epochs} ({_ep_pct:5.1f}%) | "
+                f"loss={avg_l:.4f} | {_val_str} | {_ep_sec:.1f}s/ep | ETA {_fmt_eta_tr(_eta)}"
+            )
 
     if best_state_cpu is not None:
         model.load_state_dict({k: v.to(device) for k, v in best_state_cpu.items()})

@@ -11,10 +11,40 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 
-function resolveModule(name) {
+function findPackageEntry(name, searchPaths) {
+  try {
+    return require.resolve(name, { paths: searchPaths });
+  } catch {
+    // Fallback for pure-ESM packages (e.g. VexFlow v5 on Node 18) where require.resolve rejects "import" exports
+    for (const base of searchPaths) {
+      const pkgDir = base.endsWith('node_modules') ? path.join(base, name) : path.join(base, 'node_modules', name);
+      const pkgJsonPath = path.join(pkgDir, 'package.json');
+      if (!fs.existsSync(pkgJsonPath)) continue;
+      try {
+        const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
+        let rel = null;
+        if (typeof pkg.exports === 'string') rel = pkg.exports;
+        else if (pkg.exports && typeof pkg.exports['.'] === 'string') rel = pkg.exports['.'];
+        else if (pkg.exports && pkg.exports['.']) {
+          const dot = pkg.exports['.'];
+          rel = dot.import?.default || dot.import || dot.default || dot.require;
+        }
+        rel = rel || pkg.module || pkg.main || 'index.js';
+        const cand = path.resolve(pkgDir, rel);
+        if (fs.existsSync(cand)) return cand;
+      } catch {
+        // continue searching
+      }
+    }
+    return null;
+  }
+}
+
+async function resolveModule(name) {
   const searchPaths = [
     process.cwd(),
     path.dirname(new URL(import.meta.url).pathname),
@@ -25,21 +55,28 @@ function resolveModule(name) {
       if (p) searchPaths.push(p);
     }
   }
+  const entry = findPackageEntry(name, searchPaths);
+  if (!entry) return null;
   try {
-    const resolved = require.resolve(name, { paths: searchPaths });
-    return require(resolved);
+    return require(entry);
   } catch {
-    return null;
+    try {
+      const mod = await import(pathToFileURL(entry).href);
+      return mod?.default && Object.keys(mod).length === 1 ? mod.default : mod;
+    } catch {
+      return null;
+    }
   }
 }
 
-function loadDeps() {
-  const Vex = resolveModule('vexflow');
-  const jsdomPkg = resolveModule('jsdom');
-  if (!Vex || !jsdomPkg || !jsdomPkg.JSDOM) {
+async function loadDeps() {
+  const Vex = await resolveModule('vexflow');
+  const jsdomPkg = await resolveModule('jsdom');
+  const JSDOM = jsdomPkg?.JSDOM || jsdomPkg?.default?.JSDOM;
+  if (!Vex || !JSDOM) {
     return null;
   }
-  return { Vex, JSDOM: jsdomPkg.JSDOM };
+  return { Vex, JSDOM };
 }
 
 function mulberry32(seed) {
@@ -57,8 +94,8 @@ function pick(rng, arr) {
   return arr[Math.floor(rng() * arr.length)];
 }
 
-function renderVexFlowSvg(bucket, seed) {
-  const deps = loadDeps();
+async function renderVexFlowSvg(bucket, seed) {
+  const deps = await loadDeps();
   if (!deps) {
     throw new Error('VexFlow or jsdom npm package not installed');
   }
@@ -154,14 +191,14 @@ function renderVexFlowSvg(bucket, seed) {
 
 const args = process.argv.slice(2);
 if (args.includes('--check')) {
-  process.exit(loadDeps() ? 0 : 1);
+  process.exit((await loadDeps()) ? 0 : 1);
 }
 const bucketIdx = args.indexOf('--bucket');
 const seedIdx = args.indexOf('--seed');
 const outIdx = args.indexOf('--out');
 const bucket = bucketIdx >= 0 ? args[bucketIdx + 1] : 'rhythm_dots_tuplets';
 const seed = seedIdx >= 0 ? Number(args[seedIdx + 1]) : 42;
-const svg = renderVexFlowSvg(bucket, seed);
+const svg = await renderVexFlowSvg(bucket, seed);
 if (outIdx >= 0) {
   fs.writeFileSync(args[outIdx + 1], svg, 'utf8');
 } else {

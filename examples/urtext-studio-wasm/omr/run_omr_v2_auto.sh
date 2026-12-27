@@ -299,18 +299,25 @@ run_data_generation() {
     '
 
     # Run Stage 0-2 inside the VM (all installed engravers + 10 SIL OFL SMuFL fonts -> /work/dataset)
+    : > "${WORK_DIR}/progress.log"
+    echo "[GEN/smolvm] Live progress log: ${WORK_DIR}/progress.log (tail -f to monitor)"
     smolvm machine exec --name "${VM_NAME}" -- /bin/bash -lc "
       set -euo pipefail
+      export PYTHONUNBUFFERED=1
+      export OMR_PROGRESS_LOG=/work/progress.log
       export NODE_PATH=/opt/omr-node/node_modules
       export QT_QPA_PLATFORM=offscreen
       if [[ '${FETCH_SMUFL_FONTS}' == '1' ]]; then
+        echo '[Stage 1/3] Fetching SIL OFL SMuFL fonts...' >&2
         python3 /repo/examples/urtext-studio-wasm/omr/fetch_smufl_ofl_fonts.py \
           --out-dir /work/smufl_fonts --fonts all || true
       fi
+      echo '[Stage 2/3] Generating native Urtext glyph crops (${URTEXT_SAMPLES_PER_CLASS}/class)...' >&2
       python3 /repo/examples/urtext-studio-wasm/omr/generate_urtext_glyph_crops.py \
         --out /work/urtext_glyphs.npz \
         --per-class '${URTEXT_SAMPLES_PER_CLASS}' \
         --seed '${SEED}'
+      echo '[Stage 3/3] Generating multi-engraver pages & packing NPZ...' >&2
       python3 /repo/examples/urtext-studio-wasm/omr/generate_hierarchical_omr_tree.py \
         --out-dir /work/dataset \
         --pages-per-bucket '${PAGES_PER_BUCKET}' \
@@ -399,7 +406,7 @@ run_training() {
     smolvm machine exec --name "${VM_NAME}" -- /bin/bash -lc "
       set -euo pipefail
       python3 -c 'import torch' 2>/dev/null || python3 -m pip install --break-system-packages --no-cache-dir --quiet torch
-      python3 /repo/examples/urtext-studio-wasm/omr/train_omr_v2_tree.py \
+      PYTHONUNBUFFERED=1 OMR_PROGRESS_LOG=/work/progress.log python3 /repo/examples/urtext-studio-wasm/omr/train_omr_v2_tree.py \
         --dataset-npz /work/dataset/tier2a_hierarchical_stress.npz \
         --out /repo/examples/urtext-studio-wasm/omr/weights/omr_tree_v2_generated_${PROFILE}_${QUANT}.safetensors \
         --report-json /repo/examples/urtext-studio-wasm/omr/weights/omr_tree_v2_generated_report.json \
@@ -430,7 +437,7 @@ run_training() {
     DISTILL_ARGS=(--distill-from "${DISTILL_FROM}" --distill-temp "${DISTILL_TEMP}" --distill-alpha "${DISTILL_ALPHA}")
   fi
   echo "[TRAIN] Joint multi-head OMR v2 Tree on ${ACCEL_KIND} (${EPOCHS_TREE} epochs, batch=${BATCH_SIZE}, profile=${PROFILE}, quant=${QUANT})..."
-  "${PY}" "${SCRIPT_DIR}/train_omr_v2_tree.py" \
+  PYTHONUNBUFFERED=1 OMR_PROGRESS_LOG="${WORK_DIR}/progress.log" "${PY}" "${SCRIPT_DIR}/train_omr_v2_tree.py" \
     --dataset-npz "${DATASET_NPZ}" \
     --out "${OUT_ST_FILE}" \
     --profile "${PROFILE}" \
