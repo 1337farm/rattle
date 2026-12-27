@@ -57,6 +57,7 @@ QUANT="${QUANT:-mpbd}"
 DISTILL_FROM="${DISTILL_FROM:-}"
 DISTILL_TEMP="${DISTILL_TEMP:-2.0}"
 DISTILL_ALPHA="${DISTILL_ALPHA:-0.5}"
+LR="${LR:-0.0005}"
 
 while [[ $# -gt 0 ]]; do
   arg="$1"
@@ -74,6 +75,8 @@ while [[ $# -gt 0 ]]; do
     --vm-train) VM_TRAIN=1; shift ;;
     --profile) PROFILE="$2"; shift 2 ;;
     --profile=*) PROFILE="${1#*=}"; shift ;;
+    --lr) LR="$2"; shift 2 ;;
+    --lr=*) LR="${1#*=}"; shift ;;
     --quant) QUANT="$2"; shift 2 ;;
     --quant=*) QUANT="${1#*=}"; shift ;;
     --distill-from) DISTILL_FROM="$2"; shift 2 ;;
@@ -422,7 +425,7 @@ run_training() {
         --out /repo/examples/urtext-studio-wasm/omr/weights/omr_tree_v2_generated_${PROFILE}_${QUANT}.safetensors \
         --report-json /repo/examples/urtext-studio-wasm/omr/weights/omr_tree_v2_generated_report.json \
         --num-classes '${NUM_CLASSES}' --epochs '${EPOCHS_TREE}' --batch-size '${BATCH_SIZE}' \
-        --lr 0.002 --backend torch --profile '${PROFILE}' --quant '${QUANT}' \
+        --lr '${LR}' --backend torch --profile '${PROFILE}' --quant '${QUANT}' \
         --save-pt /repo/examples/urtext-studio-wasm/omr/weights/omr_tree_v2_${PROFILE}.pt \
         ${DISTILL_FROM:+--distill-from '${DISTILL_FROM}' --distill-temp '${DISTILL_TEMP}' --distill-alpha '${DISTILL_ALPHA}'} \
         --seed '${SEED}'
@@ -457,7 +460,7 @@ run_training() {
     --num-classes "${NUM_CLASSES}" \
     --epochs "${EPOCHS_TREE}" \
     --batch-size "${BATCH_SIZE}" \
-    --lr 0.002 \
+    --lr "${LR}" \
     --backend auto \
     --save-pt "${OUT_PT_FILE}" \
     ${DISTILL_ARGS[@]+"${DISTILL_ARGS[@]}"} \

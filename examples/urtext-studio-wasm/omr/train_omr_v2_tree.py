@@ -1090,7 +1090,7 @@ def _train_torch_multihead(
 
             scaler.scale(total_loss).backward()
             scaler.unscale_(opt)
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             scaler.step(opt)
             scaler.update()
             ep_loss_t = ep_loss_t + loss_c1.detach() * len(bi)
@@ -1106,7 +1106,7 @@ def _train_torch_multihead(
                     _hw = _hw_telemetry_tr()
                     _log_train(
                         f"[TRAIN] Ep {ep + 1}/{epochs} batch {_b_idx}/{_total_batches} ({_bpct:5.1f}%) | "
-                        f"loss={float(loss_c1.detach().item()):.4f} | {_rate:,.0f} crops/s | "
+                        f"loss={float(loss_c1.detach().item()):.4f} | lr={opt.param_groups[0]['lr']:.1e} | {_rate:,.0f} crops/s | "
                         f"epETA {_fmt_eta_tr(_ep_eta_s)} totETA {_fmt_eta_tr(_tot_eta_s)}"
                         + (f" | {_hw}" if _hw else "")
                     )
@@ -1127,6 +1127,30 @@ def _train_torch_multihead(
             if va_acc_ep >= best_val_acc:
                 best_val_acc = va_acc_ep
                 best_state_cpu = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+                if save_pt:
+                    os.makedirs(os.path.dirname(os.path.abspath(save_pt)), exist_ok=True)
+                    torch.save(
+                        {
+                            "model": best_state_cpu,
+                            "optimizer": opt.state_dict(),
+                            "scheduler": sched.state_dict(),
+                            "epochs": epochs,
+                            "epoch_completed": ep + 1,
+                            "best_val_acc": best_val_acc,
+                            "num_leaf_classes": num_leaf_classes,
+                            "model_profile": str(profile),
+                            "dims": [model.p_dim, model.l1_dim, model.l2_dim, model.l2_depth, model.ffn_mult],
+                            "l2_in_dim": int(model.l2_in_dim),
+                            "use_conv_stem": bool(model.use_conv_stem),
+                            "quant": str(quant),
+                            "grad_checkpoint": bool(model.grad_checkpoint),
+                            "distilled_from_profile": teacher_profile,
+                            "model_version": prov["model_version"],
+                            "conformance_schema_version": prov["conformance_schema_version"],
+                            "conformance_sha256": prov["conformance_sha256"],
+                        },
+                        save_pt,
+                    )
         if n_train >= 256:
             _ep_sec = time.monotonic() - _ep_t0
             _tot_sec = time.monotonic() - _train_t0
