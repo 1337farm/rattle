@@ -10,6 +10,7 @@
 #   ./examples/urtext-studio-wasm/omr/publish_omr_model.sh
 #   ./examples/urtext-studio-wasm/omr/publish_omr_model.sh --profile 100mb
 #   ./examples/urtext-studio-wasm/omr/publish_omr_model.sh --profile 100mb --gh-release omr-v2.1-100mb
+#   ./examples/urtext-studio-wasm/omr/publish_omr_model.sh --profile 100mb --gh-release omr-v2.1-100mb --repo 1337farm/rattle
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,6 +20,7 @@ STAGE_DIR="${REPO_ROOT}/examples/urtext-studio-wasm/web/models"
 PROFILE="100mb"
 QUANT="mpbd"
 GH_RELEASE=""
+GH_REPO=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -28,9 +30,11 @@ while [[ $# -gt 0 ]]; do
     --quant=*) QUANT="${1#*=}"; shift ;;
     --gh-release) GH_RELEASE="$2"; shift 2 ;;
     --gh-release=*) GH_RELEASE="${1#*=}"; shift ;;
+    --repo) GH_REPO="$2"; shift 2 ;;
+    --repo=*) GH_REPO="${1#*=}"; shift ;;
     --stage-dir) STAGE_DIR="$2"; shift 2 ;;
     --stage-dir=*) STAGE_DIR="${1#*=}"; shift ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) echo "Unknown flag: $1" >&2; exit 2 ;;
   esac
 done
@@ -123,11 +127,20 @@ if [[ -n "${GH_RELEASE}" ]]; then
     echo "ERROR: --gh-release requested, but 'gh' CLI is not installed (brew install gh)." >&2
     exit 1
   fi
-  echo "[PUBLISH] Uploading to GitHub Release '${GH_RELEASE}'..."
-  if gh release view "${GH_RELEASE}" >/dev/null 2>&1; then
-    gh release upload "${GH_RELEASE}" "${ST_DST}" "${REP_DST}" "${MANIFEST_DST}" --clobber
+  if [[ -z "${GH_REPO}" ]]; then
+    origin_url="$(git -C "${REPO_ROOT}" remote get-url origin 2>/dev/null || true)"
+    if [[ "${origin_url}" =~ github\.com[:/]([^/]+/[^/.]+)(\.git)?$ ]]; then
+      GH_REPO="${BASH_REMATCH[1]}"
+    else
+      GH_REPO="1337farm/rattle"
+    fi
+  fi
+  echo "[PUBLISH] Uploading to GitHub Release '${GH_RELEASE}' in '${GH_REPO}'..."
+  if gh release view "${GH_RELEASE}" --repo "${GH_REPO}" >/dev/null 2>&1; then
+    gh release upload "${GH_RELEASE}" "${ST_DST}" "${REP_DST}" "${MANIFEST_DST}" --repo "${GH_REPO}" --clobber
   else
     gh release create "${GH_RELEASE}" "${ST_DST}" "${REP_DST}" "${MANIFEST_DST}" \
+      --repo "${GH_REPO}" \
       --title "Urtext Studio OMR ${PROFILE} (${QUANT})" \
       --notes "Verified 16-byte SIMD128 aligned MPBD v5.0 weights (${PROFILE}) and model_manifest.json."
   fi
