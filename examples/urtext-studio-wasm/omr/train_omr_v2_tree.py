@@ -1003,7 +1003,13 @@ def _train_torch_multihead(
                     ctc_h = F.gelu(_lin(model.l1_enc, F_ctc[ci], 2))
                     ctc_logp = F.log_softmax(_lin(model.l1_ocr_ctc, ctc_h, 2), dim=-1).transpose(0, 1)
                     in_lens = torch.full((len(ci),), ctc_steps, dtype=torch.long, device=device)
-                    loss_l1_ctc = ctc_criterion(ctc_logp.float(), T_ctc[ci], in_lens, L_ctc[ci])
+                    if device.type == "mps":
+                        # aten::_ctc_loss is unimplemented on MPS; run tiny CTC slice explicitly on CPU
+                        loss_l1_ctc = ctc_criterion(
+                            ctc_logp.float().cpu(), T_ctc[ci].cpu(), in_lens.cpu(), L_ctc[ci].cpu()
+                        ).to(device)
+                    else:
+                        loss_l1_ctc = ctc_criterion(ctc_logp.float(), T_ctc[ci], in_lens, L_ctc[ci])
                     last_ctc_t = loss_l1_ctc.detach()
 
                 # L2 Cycle-1 + Cycle-2 FiLM joint modulation (L2 at P=3, FiLM kept FP32)
