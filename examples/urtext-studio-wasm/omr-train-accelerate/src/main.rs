@@ -386,37 +386,37 @@ fn dwconv7x7_fwd(
     w: &[f32], // [49, C]
     b: &[f32], // [C]
     out: &mut [f32],
-    batch: usize,
+    _batch: usize,
     h: usize,
     w_dim: usize,
     c: usize,
 ) {
     let hw = h * w_dim;
-    for bi in 0..batch {
-        let bx = &x[bi * hw * c..(bi + 1) * hw * c];
-        let bo = &mut out[bi * hw * c..(bi + 1) * hw * c];
-        for y in 0..h {
-            for xx in 0..w_dim {
-                let dst = &mut bo[(y * w_dim + xx) * c..(y * w_dim + xx + 1) * c];
-                dst.copy_from_slice(b);
-                for ky in 0..7usize {
-                    let iy = y as isize + ky as isize - 3;
-                    if iy < 0 || iy >= h as isize { continue; }
-                    for kx in 0..7usize {
-                        let ix = xx as isize + kx as isize - 3;
-                        if ix < 0 || ix >= w_dim as isize { continue; }
-                        let src = &bx[(iy as usize * w_dim + ix as usize) * c..(iy as usize * w_dim + ix as usize + 1) * c];
-                        let kw = &w[(ky * 7 + kx) * c..(ky * 7 + kx + 1) * c];
-                        for ch in 0..c {
-                            dst[ch] += src[ch] * kw[ch];
+    let sample_len = hw * c;
+    thread::scope(|s| {
+        for (bx, bo) in x.chunks(sample_len).zip(out.chunks_mut(sample_len)) {
+            s.spawn(move || {
+                for y in 0..h {
+                    for xx in 0..w_dim {
+                        let dst = &mut bo[(y * w_dim + xx) * c..(y * w_dim + xx + 1) * c];
+                        dst.copy_from_slice(b);
+                        for ky in 0..7usize {
+                            let iy = y as isize + ky as isize - 3;
+                            if iy < 0 || iy >= h as isize { continue; }
+                            for kx in 0..7usize {
+                                let ix = xx as isize + kx as isize - 3;
+                                if ix < 0 || ix >= w_dim as isize { continue; }
+                                let src = &bx[(iy as usize * w_dim + ix as usize) * c..(iy as usize * w_dim + ix as usize + 1) * c];
+                                let kw = &w[(ky * 7 + kx) * c..(ky * 7 + kx + 1) * c];
+                                for ch in 0..c { dst[ch] += src[ch] * kw[ch]; }
+                            }
                         }
                     }
                 }
-            }
+            });
         }
-    }
+    });
 }
-
 fn dwconv7x7_bwd(
     x: &[f32],
     w: &[f32],
@@ -424,42 +424,53 @@ fn dwconv7x7_bwd(
     dx: &mut [f32],
     dw: &mut [f32],
     db: &mut [f32],
-    batch: usize,
+    _batch: usize,
     h: usize,
     w_dim: usize,
     c: usize,
 ) {
-    dx.fill(0.0);
-    dw.fill(0.0);
-    db.fill(0.0);
-    let hw = h * w_dim;
-    for bi in 0..batch {
-        let bx = &x[bi * hw * c..(bi + 1) * hw * c];
-        let bdout = &dout[bi * hw * c..(bi + 1) * hw * c];
-        let bdx = &mut dx[bi * hw * c..(bi + 1) * hw * c];
-        for y in 0..h {
-            for xx in 0..w_dim {
-                let g = &bdout[(y * w_dim + xx) * c..(y * w_dim + xx + 1) * c];
-                for ch in 0..c { db[ch] += g[ch]; }
-                for ky in 0..7usize {
-                    let iy = y as isize + ky as isize - 3;
-                    if iy < 0 || iy >= h as isize { continue; }
-                    for kx in 0..7usize {
-                        let ix = xx as isize + kx as isize - 3;
-                        if ix < 0 || ix >= w_dim as isize { continue; }
-                        let s_off = (iy as usize * w_dim + ix as usize) * c;
-                        let k_off = (ky * 7 + kx) * c;
-                        for ch in 0..c {
-                            dw[k_off + ch] += bx[s_off + ch] * g[ch];
-                            bdx[s_off + ch] += w[k_off + ch] * g[ch];
+    let sample_len = h * w_dim * c;
+    let dw_len = dw.len();
+    let db_len = db.len();
+    let partials: Vec<(Vec<f32>, Vec<f32>)> = thread::scope(|s| {
+        let mut handles = Vec::new();
+        for ((bx, bdout), bdx) in x.chunks(sample_len).zip(dout.chunks(sample_len)).zip(dx.chunks_mut(sample_len)) {
+            handles.push(s.spawn(move || {
+                bdx.fill(0.0);
+                let mut ldw = vec![0.0f32; dw_len];
+                let mut ldb = vec![0.0f32; db_len];
+                for y in 0..h {
+                    for xx in 0..w_dim {
+                        let g = &bdout[(y * w_dim + xx) * c..(y * w_dim + xx + 1) * c];
+                        for ch in 0..c { ldb[ch] += g[ch]; }
+                        for ky in 0..7usize {
+                            let iy = y as isize + ky as isize - 3;
+                            if iy < 0 || iy >= h as isize { continue; }
+                            for kx in 0..7usize {
+                                let ix = xx as isize + kx as isize - 3;
+                                if ix < 0 || ix >= w_dim as isize { continue; }
+                                let s_off = (iy as usize * w_dim + ix as usize) * c;
+                                let k_off = (ky * 7 + kx) * c;
+                                for ch in 0..c {
+                                    ldw[k_off + ch] += bx[s_off + ch] * g[ch];
+                                    bdx[s_off + ch] += w[k_off + ch] * g[ch];
+                                }
+                            }
                         }
                     }
                 }
-            }
+                (ldw, ldb)
+            }));
         }
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    dw.fill(0.0);
+    db.fill(0.0);
+    for (ldw, ldb) in partials {
+        for (d, v) in dw.iter_mut().zip(ldw) { *d += v; }
+        for (d, v) in db.iter_mut().zip(ldb) { *d += v; }
     }
 }
-
 fn patchify_4x4(inp: &[f32], out: &mut [f32], batch: usize) {
     // [B, 64, 48, 2] -> [B*16*12, 32]
     let mut tok = 0usize;
