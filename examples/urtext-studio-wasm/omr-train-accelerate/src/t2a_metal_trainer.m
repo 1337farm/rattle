@@ -1378,6 +1378,96 @@ int main(int argc, char **argv) {
             return avg;
         };
 
+        ParamTensor *p_stem_w = &stem_w, *p_stem_b = &stem_b;
+        ParamTensor *p_ds0_b = &ds0_b, *p_ds1_b = &ds1_b;
+        ParamTensor *p_head_w = &head_w, *p_head_b = &head_b;
+        int (^do_export_mpbd)(const char *) = ^int(const char *path) {
+            if (!path || (export_P != 3 && export_P != 4)) return -1;
+            ExportTensor exp[128];
+            int ne = 0;
+            uint64_t *owned_u64[32]; int nu = 0;
+            float *owned_f32[64]; int nf = 0;
+            const char *names[7] = {"s0.b0","s0.b1","s1.b0","s1.b1","s2.b0","s2.b1","s2.b2"};
+            struct { const char *k; ParamTensor *pt; int r; size_t s0, s1; } f32_items[] = {
+                {"stem.w", p_stem_w, 2, 64, 32}, {"stem.b", p_stem_b, 1, 64, 0},
+                {"ds0.b",  p_ds0_b,  1, 128, 0}, {"ds1.b",  p_ds1_b,  1, 256, 0},
+                {"head.w", p_head_w, 2, NUM_CLASSES, 256}, {"head.b", p_head_b, 1, NUM_CLASSES, 0},
+            };
+            for (int i = 0; i < 6; i++) {
+                ExportTensor *t = &exp[ne++];
+                snprintf(t->name, sizeof(t->name), "%s", f32_items[i].k);
+                snprintf(t->dtype, sizeof(t->dtype), "F32");
+                t->rank = f32_items[i].r; t->shape[0] = f32_items[i].s0; t->shape[1] = f32_items[i].s1;
+                t->data = [f32_items[i].pt->w32 contents]; t->byte_len = f32_items[i].pt->n * 4;
+            }
+            for (int bi = 0; bi < 7; bi++) {
+                Block *b = &blk_ptr[bi];
+                ExportTensor *tdw = &exp[ne++];
+                snprintf(tdw->name, sizeof(tdw->name), "%s.dw.w", names[bi]); snprintf(tdw->dtype, sizeof(tdw->dtype), "F32");
+                tdw->rank = 2; tdw->shape[0] = (size_t)b->C; tdw->shape[1] = 49; tdw->data = [b->w_dw.w32 contents]; tdw->byte_len = b->w_dw.n * 4;
+                ExportTensor *tdb = &exp[ne++];
+                snprintf(tdb->name, sizeof(tdb->name), "%s.dw.b", names[bi]); snprintf(tdb->dtype, sizeof(tdb->dtype), "F32");
+                tdb->rank = 1; tdb->shape[0] = (size_t)b->C; tdb->data = [b->b_dw.w32 contents]; tdb->byte_len = b->b_dw.n * 4;
+                ExportTensor *tp1b = &exp[ne++];
+                snprintf(tp1b->name, sizeof(tp1b->name), "%s.pw1.b", names[bi]); snprintf(tp1b->dtype, sizeof(tp1b->dtype), "F32");
+                tp1b->rank = 1; tp1b->shape[0] = (size_t)b->expC; tp1b->data = [b->b_pw1.w32 contents]; tp1b->byte_len = b->b_pw1.n * 4;
+                ExportTensor *tp2b = &exp[ne++];
+                snprintf(tp2b->name, sizeof(tp2b->name), "%s.pw2.b", names[bi]); snprintf(tp2b->dtype, sizeof(tp2b->dtype), "F32");
+                tp2b->rank = 1; tp2b->shape[0] = (size_t)b->C; tp2b->data = [b->b_pw2.w32 contents]; tp2b->byte_len = b->b_pw2.n * 4;
+                for (int widx = 0; widx < 2; widx++) {
+                    ParamTensor *pt = (widx == 0) ? &b->w_pw1 : &b->w_pw2;
+                    size_t out_f = (widx == 0) ? (size_t)b->expC : (size_t)b->C;
+                    size_t in_f  = (widx == 0) ? (size_t)b->C : (size_t)b->expC;
+                    size_t nb = in_f / 64;
+                    uint64_t *planes_buf = (uint64_t *)calloc(out_f * nb * (size_t)export_P, 8);
+                    float *scales_buf = (float *)calloc(out_f * nb * (size_t)export_P, 4);
+                    float *offs_buf = (float *)calloc(out_f * nb, 4);
+                    owned_u64[nu++] = planes_buf;
+                    owned_f32[nf++] = scales_buf;
+                    owned_f32[nf++] = offs_buf;
+                    const float *src = (const float *)[pt->w32 contents];
+                    for (size_t i = 0; i < out_f * nb; i++) {
+                        uint64_t pl[6]; float al[6], bt, rec[64];
+                        mpbd_cals_encode_block(src + i * 64, export_P, 6, pl, al, &bt, rec);
+                        for (int p = 0; p < export_P; p++) {
+                            planes_buf[i * (size_t)export_P + (size_t)p] = pl[p];
+                            scales_buf[i * (size_t)export_P + (size_t)p] = al[p];
+                        }
+                        offs_buf[i] = bt;
+                    }
+                    const char *wk = (widx == 0) ? "pw1" : "pw2";
+                    ExportTensor *tp = &exp[ne++];
+                    snprintf(tp->name, sizeof(tp->name), "%s.%s.planes_u64", names[bi], wk);
+                    snprintf(tp->dtype, sizeof(tp->dtype), "U64");
+                    tp->rank = 3; tp->shape[0] = out_f; tp->shape[1] = nb; tp->shape[2] = (size_t)export_P;
+                    tp->data = planes_buf; tp->byte_len = out_f * nb * (size_t)export_P * 8;
+                    ExportTensor *ts = &exp[ne++];
+                    snprintf(ts->name, sizeof(ts->name), "%s.%s.scales", names[bi], wk);
+                    snprintf(ts->dtype, sizeof(ts->dtype), "F32");
+                    ts->rank = 3; ts->shape[0] = out_f; ts->shape[1] = nb; ts->shape[2] = (size_t)export_P;
+                    ts->data = scales_buf; ts->byte_len = out_f * nb * (size_t)export_P * 4;
+                    ExportTensor *to = &exp[ne++];
+                    snprintf(to->name, sizeof(to->name), "%s.%s.offsets", names[bi], wk);
+                    snprintf(to->dtype, sizeof(to->dtype), "F32");
+                    to->rank = 2; to->shape[0] = out_f; to->shape[1] = nb;
+                    to->data = offs_buf; to->byte_len = out_f * nb * 4;
+                }
+            }
+            int rc = write_safetensors_mpbd(path, export_P, exp, ne);
+            if (rc == 0) {
+                FILE *f = fopen(path, "rb");
+                long sz = 0;
+                if (f) { fseek(f, 0, SEEK_END); sz = ftell(f); fclose(f); }
+                printf("MPBD_SAFETENSORS_EXPORT_OK path=%s tensors=%d planes=%d bytes=%ld\n",
+                       path, ne, export_P, sz);
+            } else {
+                printf("MPBD_SAFETENSORS_EXPORT_ERR rc=%d\n", rc);
+            }
+            for (int i = 0; i < nu; i++) free(owned_u64[i]);
+            for (int i = 0; i < nf; i++) free(owned_f32[i]);
+            return rc;
+        };
+
         if (ipc_worker) {
             umw_cmd_t cmd;
             uint32_t last_step = 0;
@@ -1430,10 +1520,9 @@ int main(int argc, char **argv) {
                     fflush(ipc_out);
                 } else if (cmd.op == UMW_OP_EXPORT_MPBD) {
                     const char *ep = export_path ? export_path : "mpbd_ipc.safetensors";
-                    ack.status = 0u;
-                    if (export_P == 3 || export_P == 4) {
-                        fprintf(stderr, "IPC_EXPORT_MPBD requested path=%s planes=%d\n", ep, export_P);
-                    }
+                    int erc = do_export_mpbd(ep);
+                    ack.status = (erc == 0) ? 0u : 5u;
+                    fprintf(stderr, "IPC_EXPORT_MPBD path=%s planes=%d rc=%d\n", ep, export_P, erc);
                     fwrite(&ack, sizeof(ack), 1, ipc_out);
                     fflush(ipc_out);
                 } else if (cmd.op == UMW_OP_SHUTDOWN) {
@@ -1478,94 +1567,7 @@ int main(int argc, char **argv) {
 
         // Optional canonical uniform MPBD DType::U64 .safetensors export (incl. ALL biases & DWConv)
         if (export_path != NULL && (export_P == 3 || export_P == 4)) {
-            ExportTensor exp[128];
-            int ne = 0;
-            uint64_t *owned_u64[32]; int nu = 0;
-            float *owned_f32[64]; int nf = 0;
-            const char *names[7] = {"s0.b0","s0.b1","s1.b0","s1.b1","s2.b0","s2.b1","s2.b2"};
-            // Export stem, ds0, ds1, head biases + F32 weights
-            struct { const char *k; ParamTensor *pt; int r; size_t s0, s1; } f32_items[] = {
-                {"stem.w", &stem_w, 2, 64, 32}, {"stem.b", &stem_b, 1, 64, 0},
-                {"ds0.b",  &ds0_b,  1, 128, 0}, {"ds1.b",  &ds1_b,  1, 256, 0},
-                {"head.w", &head_w, 2, NUM_CLASSES, 256}, {"head.b", &head_b, 1, NUM_CLASSES, 0},
-            };
-            for (int i = 0; i < 6; i++) {
-                ExportTensor *t = &exp[ne++];
-                snprintf(t->name, sizeof(t->name), "%s", f32_items[i].k);
-                snprintf(t->dtype, sizeof(t->dtype), "F32");
-                t->rank = f32_items[i].r; t->shape[0] = f32_items[i].s0; t->shape[1] = f32_items[i].s1;
-                t->data = [f32_items[i].pt->w32 contents]; t->byte_len = f32_items[i].pt->n * 4;
-            }
-            // Export all 7 blocks' PW1/PW2 as canonical MPBD U64 + F32 scales/offsets + DWConv + biases
-            for (int bi = 0; bi < 7; bi++) {
-                Block *b = &blk[bi];
-                // DWConv & biases (F32, zero omission!)
-                ExportTensor *tdw = &exp[ne++];
-                snprintf(tdw->name, sizeof(tdw->name), "%s.dw.w", names[bi]); snprintf(tdw->dtype, sizeof(tdw->dtype), "F32");
-                tdw->rank = 2; tdw->shape[0] = (size_t)b->C; tdw->shape[1] = 49; tdw->data = [b->w_dw.w32 contents]; tdw->byte_len = b->w_dw.n * 4;
-                ExportTensor *tdb = &exp[ne++];
-                snprintf(tdb->name, sizeof(tdb->name), "%s.dw.b", names[bi]); snprintf(tdb->dtype, sizeof(tdb->dtype), "F32");
-                tdb->rank = 1; tdb->shape[0] = (size_t)b->C; tdb->data = [b->b_dw.w32 contents]; tdb->byte_len = b->b_dw.n * 4;
-                ExportTensor *tp1b = &exp[ne++];
-                snprintf(tp1b->name, sizeof(tp1b->name), "%s.pw1.b", names[bi]); snprintf(tp1b->dtype, sizeof(tp1b->dtype), "F32");
-                tp1b->rank = 1; tp1b->shape[0] = (size_t)b->expC; tp1b->data = [b->b_pw1.w32 contents]; tp1b->byte_len = b->b_pw1.n * 4;
-                ExportTensor *tp2b = &exp[ne++];
-                snprintf(tp2b->name, sizeof(tp2b->name), "%s.pw2.b", names[bi]); snprintf(tp2b->dtype, sizeof(tp2b->dtype), "F32");
-                tp2b->rank = 1; tp2b->shape[0] = (size_t)b->C; tp2b->data = [b->b_pw2.w32 contents]; tp2b->byte_len = b->b_pw2.n * 4;
-
-                // MPBD CALS encode PW1 [expC, C] and PW2 [C, expC]
-                for (int widx = 0; widx < 2; widx++) {
-                    ParamTensor *pt = (widx == 0) ? &b->w_pw1 : &b->w_pw2;
-                    size_t out_f = (widx == 0) ? (size_t)b->expC : (size_t)b->C;
-                    size_t in_f  = (widx == 0) ? (size_t)b->C : (size_t)b->expC;
-                    size_t nb = in_f / 64;
-                    uint64_t *planes_buf = (uint64_t *)calloc(out_f * nb * (size_t)export_P, 8);
-                    float *scales_buf = (float *)calloc(out_f * nb * (size_t)export_P, 4);
-                    float *offs_buf = (float *)calloc(out_f * nb, 4);
-                    owned_u64[nu++] = planes_buf;
-                    owned_f32[nf++] = scales_buf;
-                    owned_f32[nf++] = offs_buf;
-                    const float *src = (const float *)[pt->w32 contents];
-                    for (size_t i = 0; i < out_f * nb; i++) {
-                        uint64_t pl[6]; float al[6], bt, rec[64];
-                        mpbd_cals_encode_block(src + i * 64, export_P, 6, pl, al, &bt, rec);
-                        for (int p = 0; p < export_P; p++) {
-                            planes_buf[i * (size_t)export_P + (size_t)p] = pl[p];
-                            scales_buf[i * (size_t)export_P + (size_t)p] = al[p];
-                        }
-                        offs_buf[i] = bt;
-                    }
-                    const char *wk = (widx == 0) ? "pw1" : "pw2";
-                    ExportTensor *tp = &exp[ne++];
-                    snprintf(tp->name, sizeof(tp->name), "%s.%s.planes_u64", names[bi], wk);
-                    snprintf(tp->dtype, sizeof(tp->dtype), "U64");
-                    tp->rank = 3; tp->shape[0] = out_f; tp->shape[1] = nb; tp->shape[2] = (size_t)export_P;
-                    tp->data = planes_buf; tp->byte_len = out_f * nb * (size_t)export_P * 8;
-                    ExportTensor *ts = &exp[ne++];
-                    snprintf(ts->name, sizeof(ts->name), "%s.%s.scales", names[bi], wk);
-                    snprintf(ts->dtype, sizeof(ts->dtype), "F32");
-                    ts->rank = 3; ts->shape[0] = out_f; ts->shape[1] = nb; ts->shape[2] = (size_t)export_P;
-                    ts->data = scales_buf; ts->byte_len = out_f * nb * (size_t)export_P * 4;
-                    ExportTensor *to = &exp[ne++];
-                    snprintf(to->name, sizeof(to->name), "%s.%s.offsets", names[bi], wk);
-                    snprintf(to->dtype, sizeof(to->dtype), "F32");
-                    to->rank = 2; to->shape[0] = out_f; to->shape[1] = nb;
-                    to->data = offs_buf; to->byte_len = out_f * nb * 4;
-                }
-            }
-            int rc = write_safetensors_mpbd(export_path, export_P, exp, ne);
-            if (rc == 0) {
-                FILE *f = fopen(export_path, "rb");
-                fseek(f, 0, SEEK_END);
-                long sz = ftell(f);
-                fclose(f);
-                printf("MPBD_SAFETENSORS_EXPORT_OK path=%s tensors=%d planes=%d bytes=%ld\n",
-                       export_path, ne, export_P, sz);
-            } else {
-                printf("MPBD_SAFETENSORS_EXPORT_ERR rc=%d\n", rc);
-            }
-            for (int i = 0; i < nu; i++) free(owned_u64[i]);
-            for (int i = 0; i < nf; i++) free(owned_f32[i]);
+            (void)do_export_mpbd(export_path);
         }
 
         // Canonical CALS SQNR study (exact corrected bpp = P + 0.25*(P+1))

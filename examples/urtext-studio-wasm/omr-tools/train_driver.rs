@@ -187,7 +187,6 @@ fn drive_worker(
         if ack.status != 0 {
             return Err(io::Error::new(io::ErrorKind::Other, "save teacher failed"));
         }
-        last_ack = ack;
         sync_acks += 1;
     }
     if export_mpbd {
@@ -196,7 +195,6 @@ fn drive_worker(
         if ack.status != 0 {
             return Err(io::Error::new(io::ErrorKind::Other, "export mpbd failed"));
         }
-        last_ack = ack;
         sync_acks += 1;
     }
 
@@ -342,8 +340,13 @@ fn main() {
         eprintln!("TRAIN_DRIVER_ERR: {e}");
         process::exit(1);
     });
+    let img_per_sec = if ack.step_ms > 0.0 {
+        (batch_size as f32) * 1000.0 / ack.step_ms
+    } else {
+        0.0
+    };
     println!(
-        "TRAIN_DRIVER_OK steps={total_steps} batch_k={batch_k} cmd_frames={cmd_frames} sync_acks={sync_acks} last_step={} loss={:.4} step_ms={:.3}",
+        "TRAIN_DRIVER_OK steps={total_steps} batch_k={batch_k} cmd_frames={cmd_frames} sync_acks={sync_acks} last_step={} loss={:.4} step_ms={:.3} img_per_sec={img_per_sec:.1}",
         ack.step, ack.loss, ack.step_ms
     );
 }
