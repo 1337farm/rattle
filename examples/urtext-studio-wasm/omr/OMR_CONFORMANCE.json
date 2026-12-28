@@ -18,7 +18,7 @@
           "v2_runner": "implemented",
           "training_gen": "implemented",
           "smufl": "U+E014",
-          "notes": "detect_staves/remove_staves in omr_v2_preprocess.py; wired into omr_v2_fullpage_runner.py."
+          "notes": "detect_staves/remove_staves in omr-wasm/src/stage0.rs; tested via omr/test_omr_preprocess_conformance.mjs and omr/omr_tree_v2_runner.mjs."
         },
         {
           "id": "STF-002",
@@ -28,7 +28,7 @@
           "v2_runner": "gap",
           "training_gen": "partial",
           "smufl": "U+E010",
-          "notes": "perc1 listed in URTEXT_CLEFS (omr64m_spec.py); Stage-0 and generators hard-require 5 staff lines."
+          "notes": "perc1 listed in URTEXT_CLEFS (src/omr_spec_core.rt / omr-tools/verify_omr64m_spec.rs); Stage-0 and generators hard-require 5 staff lines."
         },
         {
           "id": "STF-003",
@@ -48,7 +48,7 @@
           "v2_runner": "gap",
           "training_gen": "partial",
           "smufl": "\u2014",
-          "notes": "Multi-staff system grouping not yet wired in omr_v2_fullpage_runner.py (legacy v1 removed)."
+          "notes": "Multi-staff system grouping not yet wired in omr/omr_tree_v2_runner.mjs (legacy v1 removed)."
         },
         {
           "id": "STF-005",
@@ -78,7 +78,7 @@
           "v2_runner": "gap",
           "training_gen": "partial",
           "smufl": "\u2014",
-          "notes": "split_orchestral_bands() defined in omr64m_spec.py (MAX_NATIVE_STAVES=4); not wired in runner."
+          "notes": "split_orchestral_bands() specified in src/omr_spec_core.rt / omr-tools/verify_omr64m_spec.rs (MAX_NATIVE_STAVES=4); not wired in runner."
         },
         {
           "id": "STF-008",
@@ -108,7 +108,7 @@
           "v2_runner": "implemented",
           "training_gen": "implemented",
           "smufl": "U+E030..E042",
-          "notes": "detect_barlines in omr_v2_preprocess.py wired in runner; barline_repeat in TIER2A_CLASSES_48."
+          "notes": "detect_barlines in omr-wasm/src/stage0.rs wired in omr/omr_tree_v2_runner.mjs; barline_repeat in TIER2A_CLASSES_48."
         },
         {
           "id": "STF-011",
@@ -792,7 +792,7 @@
           "v2_runner": "gap",
           "training_gen": "partial",
           "smufl": "U+E262, U+E260",
-          "notes": "omr_v2_fullpage_runner.py takes static --key from CLI; neural key-signature head pending v4.1.0 training."
+          "notes": "omr/omr_tree_v2_runner.mjs takes static key from caller; neural key-signature head pending v4.1.0 training."
         },
         {
           "id": "KEY-002",
@@ -3701,7 +3701,7 @@
           "v2_runner": "gap",
           "training_gen": "partial",
           "smufl": "\u2014",
-          "notes": "TEXT_LYRIC + L1 CTC-16 trained on Latin syllables; omr_v2_fullpage_runner.py does not decode/emit lyrics yet."
+          "notes": "TEXT_LYRIC + L1 CTC-16 trained on Latin syllables; omr/omr_tree_v2_runner.mjs does not decode/emit lyrics yet."
         },
         {
           "id": "VOC-002",
@@ -6103,7 +6103,7 @@
           "v2_runner": "n/a",
           "training_gen": "implemented",
           "smufl": "\u2014",
-          "notes": "All 5 engravers + 10 SIL OFL 1.1 fonts wired in generate_hierarchical_omr_tree.py & fetch_smufl_ofl_fonts.py."
+          "notes": "All 5 active engravers wired in omr-tools/render_all_engravers.sh, emit_engraver_snippets.rs, and omr-tools/generate_*_source.rs."
         },
         {
           "id": "IMG-005",
@@ -6353,7 +6353,7 @@
           "v2_runner": "gap",
           "training_gen": "gap",
           "smufl": "EXIF 2.32 / ICC v4",
-          "notes": "Prevents silent orientation and Display P3 contrast regressions between browser WASM and Python."
+          "notes": "Prevents silent orientation and Display P3 contrast regressions between browser WASM and host CLI."
         },
         {
           "id": "IMG-030",
@@ -6440,7 +6440,7 @@
           "v2_runner": "implemented",
           "training_gen": "implemented",
           "smufl": "\u2014",
-          "notes": "Enforced in omr64m_wfst.py (TICKS_PER_WHOLE=26880, Fraction fallback, tau_nats=2.4) and omr-wasm/src/wfst.rs."
+          "notes": "Enforced in src/omr_wfst_core.rt (TICKS_PER_WHOLE=26880, Fraction fallback, tau_nats=2.4) and omr-wasm/src/wfst.rs."
         },
         {
           "id": "SEM-002",
@@ -6450,7 +6450,7 @@
           "v2_runner": "partial",
           "training_gen": "partial",
           "smufl": "\u2014",
-          "notes": "Implemented in omr64m_wfst.py & omr-wasm/src/wfst.rs; runner does not pass key_sig_accidentals into decode_measure yet."
+          "notes": "Implemented in src/omr_wfst_core.rt & omr-wasm/src/wfst.rs; runner does not pass key_sig_accidentals into decode_measure yet."
         },
         {
           "id": "SEM-003",
@@ -6480,7 +6480,7 @@
           "v2_runner": "partial",
           "training_gen": "partial",
           "smufl": "\u2014",
-          "notes": "assert_no_pixel_coords enforced; bug found at omr_v2_fullpage_runner.py:223 (ev.get('pitch','C4') instead of ev['dsl_token'])."
+          "notes": "assert_no_pixel_coords enforced in omr/omr_tree_v2_runner.mjs (verify pitch vs dsl_token mapping from retired v2 runner)."
         },
         {
           "id": "SEM-006",
@@ -6500,7 +6500,7 @@
           "v2_runner": "gap",
           "training_gen": "partial",
           "smufl": "\u2014",
-          "notes": "omr_v2_fullpage_runner.py hardcodes num_leaf_classes=32; SMUFL_CODE_TO_TIER2A maps ~42 codepoints of 120+ SMuFL ranges."
+          "notes": "omr/omr_tree_v2_runner.mjs hardcodes num_leaf_classes=32; SMUFL_CODE_TO_TIER2A maps ~42 codepoints of 120+ SMuFL ranges."
         },
         {
           "id": "SEM-008",
@@ -6510,7 +6510,7 @@
           "v2_runner": "partial",
           "training_gen": "partial",
           "smufl": "\u2014",
-          "notes": "triage_review_queue.py implements offline HTML crop review + labels.json; calibration & score-patch persistence are gap."
+          "notes": "omr-tools/triage_review_queue.rs implements offline HTML crop review + labels.json; calibration & score-patch persistence are gap."
         },
         {
           "id": "SEM-009",
@@ -6524,7 +6524,7 @@
         },
         {
           "id": "SEM-010",
-          "name": "Cross-engine deterministic seed & output hash parity (Python omr64m_wfst.py \u2194 Rust omr-wasm)",
+          "name": "Cross-engine deterministic seed & output hash parity (Rattle omr_wfst_core.rt \u2194 Rust omr-wasm)",
           "tier": "P0-core",
           "status": "implemented",
           "v2_runner": "implemented",
@@ -6638,7 +6638,7 @@
           "tier": "P0-core",
           "status": "partial",
           "smufl": "WASM inference",
-          "notes": "Split from SEM-009; eliminates unaligned-load traps and proves end-to-end Rust inference parity with Python.",
+          "notes": "Split from SEM-009; eliminates unaligned-load traps and proves end-to-end Rust inference parity with host runner.",
           "v2_runner": "partial",
           "training_gen": "partial"
         },
@@ -8212,7 +8212,7 @@
           "tier": "P0-core",
           "status": "partial",
           "smufl": "QA triage",
-          "notes": "Offline triage_review_queue.py exists; needs integrated confidence gating in full-page runner.",
+          "notes": "Offline omr-tools/triage_review_queue.rs exists; needs integrated confidence gating in full-page runner.",
           "v2_runner": "partial",
           "training_gen": "partial"
         },

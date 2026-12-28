@@ -218,7 +218,7 @@ const CLASSES: [ClassSpec; NUM_CLASSES] = [
     },
     ClassSpec {
         cls: 21, name: "digit_4",
-        ly: "\\clef treble \\time 4/4 s4",
+        ly: "\\clef treble \\numericTimeSignature \\time 4/4 s4",
         abc_header: "M:4/4\nL:1/4\nK:C", abc_body: "z4 |",
         mei_staff_def: "lines=\"5\" clef.shape=\"G\" clef.line=\"2\" meter.count=\"4\" meter.unit=\"4\"", mei_content: "<mRest/>",
         mxml_attrs: "<time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef>", mxml_content: "<note><rest measure=\"yes\"/><duration>16</duration></note>",
@@ -242,7 +242,7 @@ const CLASSES: [ClassSpec; NUM_CLASSES] = [
     },
     ClassSpec {
         cls: 24, name: "time_C",
-        ly: "\\clef treble \\time 4/4 s4",
+        ly: "\\clef treble \\defaultTimeSignature \\time 4/4 s4",
         abc_header: "M:C\nL:1/4\nK:C", abc_body: "z4 |",
         mei_staff_def: "lines=\"5\" clef.shape=\"G\" clef.line=\"2\" meter.sym=\"common\"", mei_content: "<mRest/>",
         mxml_attrs: "<time symbol=\"common\"><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef>", mxml_content: "<note><rest measure=\"yes\"/><duration>16</duration></note>",
@@ -282,10 +282,10 @@ const CLASSES: [ClassSpec; NUM_CLASSES] = [
     },
     ClassSpec {
         cls: 29, name: "NONE_DUST_STAFF",
-        ly: "\\clef treble s1",
+        ly: "\\omit Staff.Clef \\omit Staff.TimeSignature s1",
         abc_header: "M:4/4\nL:1/4\nK:C", abc_body: "x4 |",
         mei_staff_def: "lines=\"5\"", mei_content: "<space dur=\"1\"/>",
-        mxml_attrs: "<clef><sign>G</sign><line>2</line></clef>", mxml_content: "<note><rest/><duration>16</duration><type>whole</type></note>",
+        mxml_attrs: "", mxml_content: "<forward><duration>16</duration></forward>",
         vf_clef: "", vf_time: "", vf_key: "", vf_token: "staff:blank",
     },
     ClassSpec {

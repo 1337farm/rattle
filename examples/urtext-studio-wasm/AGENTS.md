@@ -15,13 +15,13 @@ Scoped agent guidelines for `examples/urtext-studio-wasm/`.
 - **No secrets:** Never echo, log, commit, or write GitHub PATs or credentials to disk or `.git/config`.
 
 ## Headless Chrome / CDP Testing Workarounds
-- **`file://` `<script type="module">` restriction:** Always pass `--allow-file-access-from-files` when launching headless Chrome against `file://.../examples/urtext-studio-wasm/web/index.html` (matches `run_audit_cdp.py`, `check_visual_quality.py`, `check_coverage_assertions.py`, `test_interactive_ui.py`, `compare_svg_engines.py`, and other CDP harnesses).
-- **Managed VM `localhost` HTTP block (`CHROME_HTTP_BLOCKED_BY_SANDBOX_POLICY`):** Sandbox VMs may enforce a Chrome `URLBlocklist` blocking `http://127.0.0.1` navigation. This only prevents live browser COOP/COEP + `SharedArrayBuffer` Worker checks in `test_coop_coep_browser.py` and `bench_zero_raf_browser.py`; those HTTP server endpoints still execute locally, and the full browser Worker checks run in GitHub Actions CI and local dev.
+- **`file://` `<script type="module">` restriction:** Always pass `--allow-file-access-from-files` when launching headless Chrome against `file://.../examples/urtext-studio-wasm/web/index.html` (matches `run_audit_cdp.mjs`, `check_visual_quality.mjs`, `check_coverage_assertions.mjs`, `test_interactive_ui.mjs`, `compare_svg_engines.mjs`, and other CDP harnesses).
+- **Managed VM `localhost` HTTP block (`CHROME_HTTP_BLOCKED_BY_SANDBOX_POLICY`):** Sandbox VMs may enforce a Chrome `URLBlocklist` blocking `http://127.0.0.1` navigation. This only prevents live browser COOP/COEP + `SharedArrayBuffer` Worker checks in `test_coop_coep_browser.mjs` and `bench_zero_raf_browser.mjs`; those HTTP server endpoints still execute locally, and the full browser Worker checks run in GitHub Actions CI and local dev.
 - **Synchronous vs. async audit runner:** Keep `window.__urtextAudit.runEngraverAudit()` synchronous for automated CDP callers (`elapsedMs` is included as an additive field). UI button `#btn-audit-sweep` uses chunked `runEngraverAuditAsync()` (`setTimeout(0)`) for live progress updates without blocking the main thread.
 
 ## Verification Command
 Run the full 14-layer gate from repo root:
 ```bash
-python3 examples/urtext-studio-wasm/web/run_all_done.py
+node examples/urtext-studio-wasm/web/run_all_done.mjs
 ```
 See `examples/urtext-studio-wasm/TESTING.md` for current parity counts and benchmark baselines.
