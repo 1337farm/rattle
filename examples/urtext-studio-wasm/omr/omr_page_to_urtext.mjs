@@ -20,6 +20,120 @@ const TREBLE_SCALE = [
 // treble E4 = 16, bass G2 = 4, alto/C F3 = 10
 const CLEF_BOTTOM_IDX = { treble: 16, bass: 4, alto: 10 };
 
+
+/**
+ * Illumination flattening + small-angle deskew for real phone-photo scores.
+ * Uses an O(W*H) integral image so shaded corners and diagonal shadows
+ * become uniform white paper (245-255) with crisp dark ink (0-60).
+ */
+export function flattenIlluminationGray(gray, w, h, opts = {}) {
+  const r = opts.radius || Math.max(20, Math.round(Math.min(w, h) / 28));
+  const stride = w + 1;
+  const sat = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let rowSum = 0;
+    const gOff = y * w;
+    const sOff = (y + 1) * stride;
+    const pOff = y * stride;
+    for (let x = 0; x < w; x++) {
+      rowSum += gray[gOff + x];
+      sat[sOff + x + 1] = sat[pOff + x + 1] + rowSum;
+    }
+  }
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - r);
+    const y1 = Math.min(h - 1, y + r);
+    const s0 = y0 * stride;
+    const s1 = (y1 + 1) * stride;
+    const gOff = y * w;
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - r);
+      const x1 = Math.min(w - 1, x + r);
+      const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+      const mean = (sat[s1 + x1 + 1] - sat[s1 + x0] - sat[s0 + x1 + 1] + sat[s0 + x0]) / area;
+      // Slightly lift denominator above local mean so pure white stays crisp 255
+      const ratio = gray[gOff + x] / Math.max(28, mean);
+      let v;
+      if (ratio >= 0.92) v = 255;
+      else if (ratio <= 0.45) v = 0;
+      else v = ((ratio - 0.45) / (0.92 - 0.45)) * 255;
+      out[gOff + x] = Math.max(0, Math.min(255, Math.round(v)));
+    }
+  }
+  return out;
+}
+
+export function estimateDeskewAngleRad(gray, w, h) {
+  // Downsample stride to keep deskew fast (~8-15 ms on 1083x1400)
+  const step = Math.max(2, Math.floor(Math.max(w, h) / 360));
+  const cx = w * 0.5;
+  const cy = h * 0.5;
+  const pts = [];
+  for (let y = Math.floor(h * 0.12); y < Math.floor(h * 0.88); y += step) {
+    const off = y * w;
+    for (let x = Math.floor(w * 0.05); x < Math.floor(w * 0.95); x += step) {
+      if (gray[off + x] < 140) pts.push(x - cx, y - cy);
+    }
+  }
+  if (pts.length < 200) return 0;
+  const bins = new Int32Array(h);
+  function scoreAngle(deg) {
+    const rad = (deg * Math.PI) / 180;
+    const s = Math.sin(rad);
+    const c = Math.cos(rad);
+    bins.fill(0);
+    for (let i = 0; i < pts.length; i += 2) {
+      const ry = Math.round(pts[i] * s + pts[i + 1] * c + cy);
+      if (ry >= 0 && ry < h) bins[ry]++;
+    }
+    let varSum = 0;
+    for (let y = 0; y < h; y++) varSum += bins[y] * bins[y];
+    return varSum;
+  }
+  let bestDeg = 0;
+  let bestScore = -1;
+  for (let deg = -3.5; deg <= 3.5; deg += 0.25) {
+    const sc = scoreAngle(deg);
+    if (sc > bestScore) { bestScore = sc; bestDeg = deg; }
+  }
+  const c0 = bestDeg;
+  for (let deg = c0 - 0.25; deg <= c0 + 0.25; deg += 0.05) {
+    const sc = scoreAngle(deg);
+    if (sc > bestScore) { bestScore = sc; bestDeg = deg; }
+  }
+  return (bestDeg * Math.PI) / 180;
+}
+
+export function rotateGray(gray, w, h, angleRad) {
+  if (Math.abs(angleRad) < 0.001) return gray;
+  const out = new Uint8Array(w * h).fill(255);
+  const cx = w * 0.5;
+  const cy = h * 0.5;
+  const c = Math.cos(-angleRad);
+  const s = Math.sin(-angleRad);
+  for (let y = 0; y < h; y++) {
+    const dy = y - cy;
+    const off = y * w;
+    for (let x = 0; x < w; x++) {
+      const dx = x - cx;
+      const sx = Math.round(dx * c - dy * s + cx);
+      const sy = Math.round(dx * s + dy * c + cy);
+      if (sx >= 0 && sx < w && sy >= 0 && sy < h) {
+        out[off + x] = gray[sy * w + sx];
+      }
+    }
+  }
+  return out;
+}
+
+export function prepareScorePageGray(gray, w, h) {
+  const flat = flattenIlluminationGray(gray, w, h);
+  const angleRad = estimateDeskewAngleRad(flat, w, h);
+  const clean = rotateGray(flat, w, h, angleRad);
+  return { gray: clean, deskewDeg: (angleRad * 180) / Math.PI };
+}
+
 export function detectStavesFromGray(gray, w, h, opts = {}) {
   const minSp = opts.minSp || Math.max(4, Math.floor(h / 180));
   const maxSp = opts.maxSp || Math.min(48, Math.floor(h / 10));
@@ -57,7 +171,7 @@ export function detectStavesFromGray(gray, w, h, opts = {}) {
       const lineAvg = lineSum / 5;
       const gapAvg = gapSum / 4;
       const score = lineAvg - 1.1 * gapAvg;
-      if (minLine > Math.max(0.10, meanInk * 1.1) && score > 0.08) {
+      if (minLine > Math.max(0.08, meanInk * 1.05) && score > 0.07) {
         candidates.push({ y0, sp, score, yLines: [0, 1, 2, 3, 4].map((l) => y0 + l * sp) });
       }
     }
@@ -80,7 +194,33 @@ export function detectStavesFromGray(gray, w, h, opts = {}) {
   return staves;
 }
 
-export function extractCrop64x48x2(gray, w, h, cx, cy, staffYLines, sp) {
+function estimateBandLevels(gray, w, h, yTop, yBot) {
+  const hist = new Uint32Array(256);
+  let count = 0;
+  const xStep = Math.max(1, Math.floor(w / 256));
+  for (let y = yTop; y <= yBot; y++) {
+    const off = y * w;
+    for (let x = 0; x < w; x += xStep) {
+      hist[gray[off + x]]++;
+      count++;
+    }
+  }
+  const p01Target = count * 0.01;
+  const p75Target = count * 0.75;
+  let acc = 0;
+  let p01 = -1;
+  let p75 = 240;
+  for (let v = 0; v < 256; v++) {
+    acc += hist[v];
+    if (p01 < 0 && acc >= p01Target) p01 = v;
+    if (acc >= p75Target) { p75 = v; break; }
+  }
+  if (p01 < 0) p01 = 20;
+  const span = Math.max(48, p75 - p01);
+  return { paperWhite: p75, inkBlack: p01, span };
+}
+
+export function extractCrop64x48x2(gray, w, h, cx, cy, staffYLines, sp, levels = null) {
   const halfH = 4.0 * sp;
   const halfW = 3.0 * sp;
   const y0 = cy - halfH;
@@ -108,7 +248,10 @@ export function extractCrop64x48x2(gray, w, h, cx, cy, staffYLines, sp) {
         const p11 = gray[y1 * w + x1];
         val = (p00 * (1 - fx) + p10 * fx) * (1 - fy) + (p01 * (1 - fx) + p11 * fx) * fy;
       }
-      crop[(ry * L2_W + rx) * 2] = Math.max(0, Math.min(255, Math.round(255 - val)));
+      const inkVal = levels
+        ? ((levels.paperWhite - val) / levels.span) * 255
+        : (255 - val);
+      crop[(ry * L2_W + rx) * 2] = Math.max(0, Math.min(255, Math.round(inkVal)));
     }
   }
 
@@ -138,19 +281,23 @@ export function extractStaffSymbolWindows(gray, w, h, staff, opts = {}) {
     }
   }
 
+  // Adaptive background normalization so shaded/gray phone-photo paper maps to 0 ink
+  const levels = estimateBandLevels(gray, w, h, yTop, yBot);
+  const invSpan = 1.0 / levels.span;
+
   // Vertical projection ignoring horizontal staff-line rows
   const colInk = new Float32Array(w);
   for (let x = 0; x < w; x++) {
     let s = 0;
     for (let y = yTop; y <= yBot; y++) {
       if (lineMask[y - yTop]) continue;
-      const ink = 255 - gray[y * w + x];
-      if (ink > 45) s += ink / 255;
+      const ink = (levels.paperWhite - gray[y * w + x]) * invSpan;
+      if (ink > 0.50) s += ink;
     }
     colInk[x] = s;
   }
 
-  const thr = Math.max(1.2, sp * 0.16);
+  const thr = Math.max(0.9, sp * 0.14);
   const windows = [];
   let x = Math.floor(w * 0.02);
   const xEnd = Math.ceil(w * 0.98);
@@ -168,8 +315,8 @@ export function extractStaffSymbolWindows(gray, w, h, staff, opts = {}) {
     for (let xx = sx0; xx < sx1; xx++) {
       for (let y = yTop; y <= yBot; y++) {
         if (lineMask[y - yTop]) continue;
-        const ink = 255 - gray[y * w + xx];
-        if (ink > 60) {
+        const ink = (levels.paperWhite - gray[y * w + xx]) * invSpan;
+        if (ink > 0.50) {
           mass += ink;
           ySum += y * ink;
         }
@@ -178,7 +325,7 @@ export function extractStaffSymbolWindows(gray, w, h, staff, opts = {}) {
     if (mass < 1) continue;
     const cx = 0.5 * (sx0 + sx1);
     const cy = ySum / mass;
-    const crop = extractCrop64x48x2(gray, w, h, cx, cy, staff.yLines, sp);
+    const crop = extractCrop64x48x2(gray, w, h, cx, cy, staff.yLines, sp, levels);
     windows.push({ cx, cy, x0: sx0, x1: sx1, crop });
   }
   return windows;
@@ -268,18 +415,26 @@ export function symbolsToUrtextDsl(stavesWithDetections, opts = {}) {
 }
 
 export async function decodeSinglePageToUrtext(gray, w, h, runner, opts = {}) {
-  const staves = detectStavesFromGray(gray, w, h, opts);
+  const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
+  let workGray = gray;
+  let deskewDeg = 0;
+  if (opts.skipPreprocess !== true) {
+    if (onProgress) onProgress('Flattening lighting & deskewing page...');
+    const prep = prepareScorePageGray(gray, w, h);
+    workGray = prep.gray;
+    deskewDeg = prep.deskewDeg;
+  }
+  const staves = detectStavesFromGray(workGray, w, h, opts);
   if (staves.length === 0) {
     return { ok: false, dsl: '', staves: 0, totalSymbols: 0, totalNotes: 0, totalRests: 0, reason: 'No 5-line staves detected in image.' };
   }
-  const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
   const stavesWithDetections = [];
   let totalSymbols = 0;
   const classCounts = {};
 
   for (let si = 0; si < staves.length; si++) {
     const staff = staves[si];
-    const windows = extractStaffSymbolWindows(gray, w, h, staff, opts);
+    const windows = extractStaffSymbolWindows(workGray, w, h, staff, opts);
     const detections = [];
     for (let wi = 0; wi < windows.length; wi++) {
       const win = windows[wi];
@@ -298,6 +453,7 @@ export async function decodeSinglePageToUrtext(gray, w, h, runner, opts = {}) {
   return {
     ...out,
     staves: staves.length,
+    deskewDeg: Number(deskewDeg.toFixed(2)),
     totalSymbols,
     classCounts,
   };

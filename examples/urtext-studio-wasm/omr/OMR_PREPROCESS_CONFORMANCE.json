@@ -1,0 +1,313 @@
+{
+  "schema_version": "1.1.0",
+  "title": "Urtext Studio OMR Score Preprocessing & Defect Conformance Matrix",
+  "policy": "Zero rubber-stamping: an item may only be marked 'implemented' if both code_ref exists and its executable test_ref passes in test_omr_preprocess_conformance.mjs.",
+  "items": [
+    {
+      "id": "ILLUM-001",
+      "category": "Illumination & Photometric",
+      "defect": "Global dim/gray exposure and uneven background brightness",
+      "status": "implemented",
+      "code_ref": "examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs:flattenIlluminationGray",
+      "test_ref": "test_illum_001_global_gray_exposure",
+      "verification": "Gray paper (p50=175) with dark ink (20) normalizes to white paper >= 245 and finds all staves"
+    },
+    {
+      "id": "ILLUM-002",
+      "category": "Illumination & Photometric",
+      "defect": "Hard diagonal or handheld cast shadows across staves",
+      "status": "implemented",
+      "code_ref": "examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs:flattenIlluminationGray",
+      "test_ref": "test_illum_002_diagonal_cast_shadow",
+      "verification": "Strong diagonal shadow (-95 gray drop) still detects 100% of staves after flattening"
+    },
+    {
+      "id": "ILLUM-003",
+      "category": "Illumination & Photometric",
+      "defect": "Specular glare / flash hotspots washing out ink",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Detect saturated white blobs (gray>=252 over area>sp^2) and flag/attenuate region"
+    },
+    {
+      "id": "ILLUM-004",
+      "category": "Illumination & Photometric",
+      "defect": "Ink fading and low-contrast iron-gall / pencil notation",
+      "status": "implemented",
+      "code_ref": "examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs:flattenIlluminationGray",
+      "test_ref": "test_illum_004_faded_low_contrast_ink",
+      "verification": "Faded ink (gray=145 on paper=190) stretches cleanly and detects staff + symbol windows"
+    },
+    {
+      "id": "ILLUM-005",
+      "category": "Illumination & Photometric",
+      "defect": "Lens vignetting / darkened page corners",
+      "status": "implemented",
+      "code_ref": "examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs:flattenIlluminationGray",
+      "test_ref": "test_illum_005_vignetting_dark_corners",
+      "verification": "Radial corner darkening (-80 gray) flattens uniformly without false corner ink"
+    },
+    {
+      "id": "PAPER-001",
+      "category": "Paper, Color & Stain",
+      "defect": "Yellowed parchment / aged browning",
+      "status": "partial",
+      "code_ref": "examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs:flattenIlluminationGray",
+      "test_ref": null,
+      "verification": "Luminance flattens; RGB chroma-aware blue-channel weighting pending for heavy yellowing"
+    },
+    {
+      "id": "PAPER-002",
+      "category": "Paper, Color & Stain",
+      "defect": "Coffee / water / tea ring stains",
+      "status": "partial",
+      "code_ref": "examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs:flattenIlluminationGray",
+      "test_ref": null,
+      "verification": "Soft stains flatten via local mean; dark sharp ring edges need RGB chroma mask"
+    },
+    {
+      "id": "PAPER-003",
+      "category": "Paper, Color & Stain",
+      "defect": "Foxing spots, mold speckles, dust, and binder-hole punches",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Connected-component area/circularity filter rejects dust specks & punch holes"
+    },
+    {
+      "id": "PAPER-004",
+      "category": "Paper, Color & Stain",
+      "defect": "Bleed-through / show-through ink from reverse side",
+      "status": "implemented",
+      "code_ref": "examples/urtext-studio-wasm/omr-wasm/src/lib.rs:omr_stage0_bleed_lift_u8",
+      "test_ref": "omr-wasm:stage0_clamped_lanczos3_dihedral_bleed_and_comb",
+      "verification": "Hermite bleed-lift suppresses faint reverse-page ink while preserving foreground strokes"
+    },
+    {
+      "id": "PAPER-005",
+      "category": "Paper, Color & Stain",
+      "defect": "Paper fiber / laid-line texture noise",
+      "status": "partial",
+      "code_ref": "examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs:estimateBandLevels",
+      "test_ref": null,
+      "verification": "0.50 normalized threshold suppresses fine noise; directional texture filter pending"
+    },
+    {
+      "id": "GEOM-001",
+      "category": "Geometry, Orientation & Warp",
+      "defect": "90 / 180 / 270 degree rotation and mirror flips",
+      "status": "implemented",
+      "code_ref": "examples/urtext-studio-wasm/omr-wasm/src/lib.rs:omr_stage0_permute_dihedral_u8",
+      "test_ref": "omr-wasm:anticheat_stage0_dihedral_bleed_and_lanczos_invariants",
+      "verification": "All 8 dihedral D4 orientations permute bijectively with zero pixel loss"
+    },
+    {
+      "id": "GEOM-002",
+      "category": "Geometry, Orientation & Warp",
+      "defect": "Small tilt / skew (within +/-3.5 deg)",
+      "status": "implemented",
+      "code_ref": "examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs:estimateDeskewAngleRad",
+      "test_ref": "test_geom_002_small_tilt_deskew",
+      "verification": "2.2 deg tilted staff deskews within 0.35 deg error and recovers full staff comb"
+    },
+    {
+      "id": "GEOM-003",
+      "category": "Geometry, Orientation & Warp",
+      "defect": "Steep handheld tilt (+/-3.5 to +/-15 deg)",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Coarse-to-fine angle search over +/-15 deg snaps tilted scans within 0.5 deg"
+    },
+    {
+      "id": "GEOM-004",
+      "category": "Geometry, Orientation & Warp",
+      "defect": "Perspective trapezoid / camera foreshortening",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Detect 4-corner page quad and apply bilinear/homography rectification"
+    },
+    {
+      "id": "GEOM-005",
+      "category": "Geometry, Orientation & Warp",
+      "defect": "Curled corners and book-spine curvature",
+      "status": "partial",
+      "code_ref": "examples/urtext-studio-wasm/omr-wasm/src/lib.rs:omr_stage0_warp_affine_curl_u8",
+      "test_ref": null,
+      "verification": "WASM curl warp kernel implemented; automatic curved-staff polyline tracker pending"
+    },
+    {
+      "id": "GEOM-006",
+      "category": "Geometry, Orientation & Warp",
+      "defect": "Non-uniform anisotropic stretch (scanner drum / copy drift)",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Normalize global X/Y aspect using detected notehead/staff-space ratio"
+    },
+    {
+      "id": "GEOM-007",
+      "category": "Geometry, Orientation & Warp",
+      "defect": "Fold lines and hard creases crossing staves",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Suppress continuous dark/light crease seams without cutting staff lines"
+    },
+    {
+      "id": "DAMAGE-001",
+      "category": "Physical Damage, Tears & Gaps",
+      "defect": "Rips / tears and missing paper wedges",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Mask torn background voids and bridge interrupted staff lines across tear width"
+    },
+    {
+      "id": "DAMAGE-002",
+      "category": "Physical Damage, Tears & Gaps",
+      "defect": "Gaps, erased sections, white-out, and opaque patches",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Detect missing staff segments and emit explicit low-confidence measure flags"
+    },
+    {
+      "id": "DAMAGE-003",
+      "category": "Physical Damage, Tears & Gaps",
+      "defect": "Split pages / two-page book spreads and center gutter",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Detect dark/blank vertical center gutter and split into ordered single pages"
+    },
+    {
+      "id": "DAMAGE-004",
+      "category": "Physical Damage, Tears & Gaps",
+      "defect": "Offset / misaligned margins, cropped borders, and dark tabletop frame",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Auto-crop outer tabletop frame and normalize page origin offset"
+    },
+    {
+      "id": "DAMAGE-005",
+      "category": "Physical Damage, Tears & Gaps",
+      "defect": "Torn/shifted page halves with vertical staff offset",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Track piecewise horizontal staff segments and realign offset halves before slicing"
+    },
+    {
+      "id": "DAMAGE-006",
+      "category": "Physical Damage, Tears & Gaps",
+      "defect": "Yellowed cellophane tape strips across notation",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Compensate rectangular tape sheen/chroma shift without erasing underlying ink"
+    },
+    {
+      "id": "DAMAGE-007",
+      "category": "Physical Damage, Tears & Gaps",
+      "defect": "Handwritten pencil markings, fingerings, bowings, and margin scribbles",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Separate faint/colored annotations from printed engraving ink"
+    },
+    {
+      "id": "SEG-001",
+      "category": "Composite & Segmentation",
+      "defect": "Combined multi-defect stack (shadow + gray paper + tilt)",
+      "status": "implemented",
+      "code_ref": "examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs:prepareScorePageGray",
+      "test_ref": "test_seg_001_combined_shadow_gray_tilt",
+      "verification": "Synthetic gray paper + diagonal shadow + 1.8 deg tilt recovers staff & all 4 notes"
+    },
+    {
+      "id": "SEG-002",
+      "category": "Composite & Segmentation",
+      "defect": "Multi-system / grand-staff / SATB detection",
+      "status": "implemented",
+      "code_ref": "examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs:detectStavesFromGray",
+      "test_ref": "test_seg_002_multi_system_detection",
+      "verification": "Detects all 8 staves across 2 SATB systems (also verified 8/8 on real phone photo)"
+    },
+    {
+      "id": "SEG-003",
+      "category": "Composite & Segmentation",
+      "defect": "Slurred / beamed wide symbol span splitting",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Peak-split spans wider than sp*8 instead of dropping them"
+    },
+    {
+      "id": "SEG-004",
+      "category": "Composite & Segmentation",
+      "defect": "Overlapping/crowded chords and ledger-line preservation",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Preserve stacked chord noteheads and ledger lines outside 5-line band"
+    },
+    {
+      "id": "SEG-005",
+      "category": "Composite & Segmentation",
+      "defect": "Title, header, copyright, and lyric-line exclusion",
+      "status": "partial",
+      "code_ref": "examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs:extractStaffSymbolWindows",
+      "test_ref": null,
+      "verification": "Staff-band crop excludes titles/copyright; dedicated lyric/dynamic filtering pending"
+    },
+    {
+      "id": "COLOR-001",
+      "category": "Ink Color, Polarity & Printing",
+      "defect": "Grayscale / low-toner or missing-channel (C/M/Y) monochrome notation ink",
+      "status": "partial",
+      "code_ref": "examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs:flattenIlluminationGray",
+      "test_ref": null,
+      "verification": "Integral-image luma normalization lifts uniform gray ink; per-channel RGB recovery for missing CMY print channels is not yet implemented"
+    },
+    {
+      "id": "COLOR-002",
+      "category": "Ink Color, Polarity & Printing",
+      "defect": "Inverted polarity: white or light notation printed on dark or colored paper",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Pending automatic polarity detection (ink-vs-paper foreground inversion before staff comb and window extraction)"
+    },
+    {
+      "id": "COLOR-003",
+      "category": "Ink Color, Polarity & Printing",
+      "defect": "Multi-color or alternating-color notation (e.g., red/white/blue alternating notes, color-coded notes, rainbow staves)",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Pending local chromatic-distance foreground map (Delta-E / RGB distance from local background) so colored notes and rainbow staves never drop out in grayscale luma"
+    },
+    {
+      "id": "COLOR-004",
+      "category": "Ink Color, Polarity & Printing",
+      "defect": "Colored ink on tinted/colored paper with low luminance contrast but high chroma contrast",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Pending joint RGB/Lab background estimation and chromatic separation"
+    },
+    {
+      "id": "COLOR-005",
+      "category": "Ink Color, Polarity & Printing",
+      "defect": "Halftone screening and CMYK channel misregistration / color fringing on stems, beams, and staff lines",
+      "status": "gap",
+      "code_ref": null,
+      "test_ref": null,
+      "verification": "Pending chroma-preserving despeckle/re-alignment before binarization"
+    }
+  ]
+}
