@@ -1505,13 +1505,18 @@ function pitchFromStaffY(cy, staff, clef) {
 
 export function symbolsToUrtextDsl(stavesWithDetections, opts = {}) {
   const beatsPerBar = opts.beatsPerBar || 4;
-  const title = opts.title || 'OMR Imported Score';
-  const lines = [`title "${title.replace(/"/g, "'")}"`, `time ${beatsPerBar}/4`, ''];
+  const title = String(opts.title || 'OMR Imported Score').replace(/[\r\n]+/g, ' ').trim();
+  const maxVoices = 4; // Urtext Studio parser supports V1..V4
+  const voiceTokens = [[], [], [], []];
+  const voiceClefs = ['treble', 'treble', 'treble', 'bass'];
   let totalNotes = 0;
   let totalRests = 0;
 
+  // Group staves into V1..V4 (e.g. 2 systems of 4-part SATB wrap cleanly across V1..V4)
+  const useWrap4 = stavesWithDetections.length > maxVoices && stavesWithDetections.length % 4 === 0;
   for (let si = 0; si < stavesWithDetections.length; si++) {
     const { staff, detections } = stavesWithDetections[si];
+    const vi = useWrap4 ? (si % 4) : Math.min(maxVoices - 1, si);
     let clef = 'treble';
     let pendingAcc = '';
     const tokens = [];
@@ -1539,41 +1544,67 @@ export function symbolsToUrtextDsl(stavesWithDetections, opts = {}) {
       } else if (cls === 'rest_1_2' || cls === 'rest_4' || cls === 'rest_8' || cls === 'rest_16_plus') {
         const dur = cls === 'rest_1_2' ? '2' : cls === 'rest_8' ? '8' : cls === 'rest_16_plus' ? '16' : '4';
         const beats = cls === 'rest_1_2' ? 2 : cls === 'rest_8' ? 0.5 : cls === 'rest_16_plus' ? 0.25 : 1;
-        tokens.push({ text: `R:${dur}`, beats });
+        tokens.push({ text: `r:${dur}`, beats });
         totalRests++;
       }
     }
+    if (tokens.length > 0) {
+      if (voiceTokens[vi].length === 0) voiceClefs[vi] = clef;
+      voiceTokens[vi].push(...tokens);
+    }
+  }
 
-    if (tokens.length === 0) continue;
-    lines.push(`part "Staff ${si + 1}" clef=${clef}`);
-    let barNum = 1;
+  if (totalNotes === 0 && totalRests === 0) {
+    return { ok: false, dsl: '', totalNotes: 0, totalRests: 0, reason: 'No notes or rests detected on this page above confidence threshold.' };
+  }
+
+  const activeIndices = [];
+  for (let vi = 0; vi < maxVoices; vi++) {
+    if (voiceTokens[vi].length > 0) activeIndices.push(vi);
+  }
+  const headerClef = activeIndices.length === 1 ? voiceClefs[activeIndices[0]] : (activeIndices.length === 2 ? 'grand' : 'grand');
+  const lines = [
+    `title: ${title}`,
+    `subtitle: Imported via Neural OMR v2 (${stavesWithDetections.length} staves, ${totalNotes} notes)`,
+    `composer: OMR Draft`,
+    `tempo: 100`,
+    `time: ${beatsPerBar}/4`,
+    `key: C`,
+    `clef: ${headerClef}`,
+  ];
+  if (activeIndices.length > 2) {
+    lines.push(`clefs: ${activeIndices.map((i) => voiceClefs[i]).join(',')}`);
+  }
+  lines.push('');
+
+  for (let outIdx = 0; outIdx < activeIndices.length; outIdx++) {
+    const vi = activeIndices[outIdx];
+    const tokens = voiceTokens[vi];
+    lines.push(`V${outIdx + 1}:`);
     let barBeats = 0;
     let barToks = [];
+    const bars = [];
     for (const tok of tokens) {
       if (barBeats > 0 && barBeats + tok.beats > beatsPerBar + 1e-6) {
-        lines.push(`  m${barNum}: ${barToks.join(' ')}`);
-        barNum++;
+        bars.push(barToks.join(' '));
         barBeats = 0;
         barToks = [];
       }
       barToks.push(tok.text);
       barBeats += tok.beats;
       if (Math.abs(barBeats - beatsPerBar) < 1e-6) {
-        lines.push(`  m${barNum}: ${barToks.join(' ')}`);
-        barNum++;
+        bars.push(barToks.join(' '));
         barBeats = 0;
         barToks = [];
       }
     }
-    if (barToks.length > 0) {
-      lines.push(`  m${barNum}: ${barToks.join(' ')}`);
+    if (barToks.length > 0) bars.push(barToks.join(' '));
+    for (let bi = 0; bi < bars.length; bi += 4) {
+      lines.push(bars.slice(bi, bi + 4).join(' | ') + ' |');
     }
     lines.push('');
   }
 
-  if (totalNotes === 0 && totalRests === 0) {
-    return { ok: false, dsl: '', totalNotes: 0, totalRests: 0, reason: 'No notes or rests detected on this page above confidence threshold.' };
-  }
   return { ok: true, dsl: lines.join('\n').trim() + '\n', totalNotes, totalRests };
 }
 

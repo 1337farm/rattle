@@ -799,21 +799,11 @@
       loadDslBtn.addEventListener('click', () => {
         if (!_omrLastDsl) return;
         try {
-          if (typeof state !== 'undefined') {
-            state.activePart = 'all';
-            state.fullDsl = _omrLastDsl;
-            state.selectedNote = null;
+          if (typeof window.__urtextLoadDsl !== 'function') {
+            throw new Error('Editor loader (__urtextLoadDsl) unavailable.');
           }
-          if (typeof applyDslWithUndo === 'function') {
-            applyDslWithUndo(_omrLastDsl, 'Neural OMR v2 Import');
-          }
-          if (typeof syncPartDropdown === 'function') {
-            syncPartDropdown(_omrLastDsl);
-          }
+          window.__urtextLoadDsl(_omrLastDsl, 'Neural OMR v2 Import');
           omrClosePanel();
-          if (typeof showToast === 'function') {
-            showToast('Loaded Neural OMR v2 scan into editor.');
-          }
         } catch (err) {
           omrSetText('omr-honest-note', `Failed to load into editor: ${err && err.message ? err.message : err}`);
         }

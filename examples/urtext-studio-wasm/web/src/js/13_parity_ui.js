@@ -169,5 +169,13 @@
   renderParityMatrix();
   loadParityMatrixLive();
 
+  window.__urtextLoadDsl = (nextDsl, toastMsg) => {
+    state.activePart = 'all';
+    state.fullDsl = nextDsl;
+    state.selectedNote = null;
+    applyDslWithUndo(nextDsl, toastMsg);
+    if (typeof syncPartDropdown === 'function') syncPartDropdown(nextDsl);
+  };
+
 })();
 
