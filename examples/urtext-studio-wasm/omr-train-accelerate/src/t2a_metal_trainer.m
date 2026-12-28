@@ -955,7 +955,6 @@ static void fill_batch_from_umc1(const UmcDataset *ds, int B, _Float16 *img_p, u
 }
 
 /* TCH2 = { magic=0x32484354 ("TCH2" LE), count=u32, adam_step=u64 } + per-tensor (n, w32, m32, v32). */
-/* Backward-compatible load for legacy TCH1 (0x31484354, w32 only). */
 static int save_teacher_f32(const char *path, ParamTensor **all_params, int np, uint64_t adam_step) {
     FILE *f = fopen(path, "wb");
     if (!f) return -1;
@@ -977,13 +976,8 @@ static int load_teacher_f32(const char *path, ParamTensor **all_params, int np, 
     FILE *f = fopen(path, "rb");
     if (!f) return -1;
     uint32_t magic = 0, count = 0;
-    if (fread(&magic, 4, 1, f) != 1 || fread(&count, 4, 1, f) != 1 || (int)count != np) { fclose(f); return -2; }
     uint64_t saved_step = 0;
-    int has_opt = 0;
-    if (magic == 0x32484354u) {
-        if (fread(&saved_step, 8, 1, f) != 1) { fclose(f); return -2; }
-        has_opt = 1;
-    } else if (magic != 0x31484354u) {
+    if (fread(&magic, 4, 1, f) != 1 || fread(&count, 4, 1, f) != 1 || fread(&saved_step, 8, 1, f) != 1 || magic != 0x32484354u || (int)count != np) {
         fclose(f); return -2;
     }
     for (int i = 0; i < np; i++) {
@@ -993,15 +987,12 @@ static int load_teacher_f32(const char *path, ParamTensor **all_params, int np, 
         float *m32 = (float *)[all_params[i]->m32 contents];
         float *v32 = (float *)[all_params[i]->v32 contents];
         _Float16 *w16 = (_Float16 *)[all_params[i]->w16 contents];
-        if (fread(w32, 4, n, f) != n) { fclose(f); return -4; }
-        if (has_opt) {
-            if (fread(m32, 4, n, f) != n || fread(v32, 4, n, f) != n) { fclose(f); return -5; }
-            if (reset_opt) { memset(m32, 0, n * 4); memset(v32, 0, n * 4); }
-        }
+        if (fread(w32, 4, n, f) != n || fread(m32, 4, n, f) != n || fread(v32, 4, n, f) != n) { fclose(f); return -4; }
+        if (reset_opt) { memset(m32, 0, n * 4); memset(v32, 0, n * 4); }
         for (uint32_t j = 0; j < n; j++) w16[j] = (_Float16)w32[j];
     }
     fclose(f);
-    if (out_adam_step) *out_adam_step = (has_opt && !reset_opt) ? saved_step : 0ULL;
+    if (out_adam_step) *out_adam_step = reset_opt ? 0ULL : saved_step;
     return 0;
 }
 static void free_umc1(UmcDataset *ds) {
