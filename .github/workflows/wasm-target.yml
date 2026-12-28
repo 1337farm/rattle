@@ -217,6 +217,9 @@ jobs:
           elif command -v rustc >/dev/null 2>&1; then
             OUT_DIR="$PWD/_site/urtext" sh examples/urtext-studio-wasm/omr-wasm/build.sh
           fi
+          if [ -f _site/urtext/omr_engine.wasm ]; then
+            OMR_WASM_PATH="$PWD/_site/urtext/omr_engine.wasm" node examples/urtext-studio-wasm/omr/test_shared_crop_parity.mjs
+          fi
           mkdir -p _site/urtext/omr
           python3 examples/urtext-studio-wasm/omr/render_conformance_html.py --check
           python3 examples/urtext-studio-wasm/omr/generate_conformance_datasets.py --check-docs --check-html

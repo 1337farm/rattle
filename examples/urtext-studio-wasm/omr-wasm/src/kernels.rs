@@ -2292,3 +2292,130 @@ pub fn mpbd_matvec_popcnt_f32(
     }
     0
 }
+
+/// Canonical `#![no_std]` 64x48x2 HWC crop extractor shared across training & browser inference.
+/// - Channel 0: inverted bilinearly sampled grayscale (or levels-normalized when `span > 0.0`).
+/// - Channel 1: staff-line proximity map (255 on primary row `ry`, 128 on `ry + 1`, 0 elsewhere).
+/// - `out_crop`: interleaved HWC buffer of length `>= 64 * 48 * 2` (`6144` bytes).
+/// - Pass `span <= 0.0` to disable levels normalization (raw `255 - val`).
+/// Returns `0` on success, `-1` on invalid dimensions, non-finite params, or undersized buffers.
+#[inline(always)]
+fn floor_f32_i32(x: f32) -> i32 {
+    let t = x as i32;
+    if (t as f32) > x { t - 1 } else { t }
+}
+
+pub fn extract_crop_64x48x2_u8(
+    h: usize,
+    w: usize,
+    gray: &[u8],
+    cx: f32,
+    cy: f32,
+    staff_y_lines: &[f32],
+    sp: f32,
+    paper_white: f32,
+    span: f32,
+    out_crop: &mut [u8],
+) -> i32 {
+    const CROP_H: usize = 64;
+    const CROP_W: usize = 48;
+    const CROP_BYTES: usize = CROP_H * CROP_W * 2;
+    if h == 0 || w == 0 || !cx.is_finite() || !cy.is_finite() || !sp.is_finite() || sp <= 0.0 {
+        return -1;
+    }
+    let Some(page_len) = h.checked_mul(w) else { return -1; };
+    if gray.len() < page_len || out_crop.len() < CROP_BYTES {
+        return -1;
+    }
+    let use_levels = paper_white.is_finite() && span.is_finite() && span > 0.0;
+
+    let half_h = 4.0_f32 * sp;
+    let half_w = 3.0_f32 * sp;
+    let x0 = cx - half_w;
+    let y0 = cy - half_h;
+    let scale_x = (2.0_f32 * half_w) / (CROP_W as f32);
+    let scale_y = (2.0_f32 * half_h) / (CROP_H as f32);
+    let wi = w as i32;
+    let hi = h as i32;
+
+    let mut ry = 0usize;
+    while ry < CROP_H {
+        let sy = y0 + ((ry as f32) + 0.5_f32) * scale_y;
+        let y_int = floor_f32_i32(sy);
+        let fy = sy - (y_int as f32);
+        let row_out = ry * CROP_W * 2;
+
+        let mut rx = 0usize;
+        while rx < CROP_W {
+            let sx = x0 + ((rx as f32) + 0.5_f32) * scale_x;
+            let x_int = floor_f32_i32(sx);
+            let fx = sx - (x_int as f32);
+
+            let val: f32 = if x_int >= 0 && x_int < wi && y_int >= 0 && y_int < hi {
+                let xi0 = x_int as usize;
+                let yi0 = y_int as usize;
+                let xi1 = if x_int + 1 < wi { xi0 + 1 } else { xi0 };
+                let yi1 = if y_int + 1 < hi { yi0 + 1 } else { yi0 };
+                let p00 = gray[yi0 * w + xi0] as f32;
+                let p10 = gray[yi0 * w + xi1] as f32;
+                let p01 = gray[yi1 * w + xi0] as f32;
+                let p11 = gray[yi1 * w + xi1] as f32;
+                (p00 * (1.0_f32 - fx) + p10 * fx) * (1.0_f32 - fy)
+                    + (p01 * (1.0_f32 - fx) + p11 * fx) * fy
+            } else {
+                255.0_f32
+            };
+
+            let ink_f = if use_levels {
+                ((paper_white - val) / span) * 255.0_f32
+            } else {
+                255.0_f32 - val
+            };
+            let rounded = floor_f32_i32(ink_f + 0.5_f32) as f32;
+            let ch0 = if rounded <= 0.0_f32 {
+                0u8
+            } else if rounded >= 255.0_f32 {
+                255u8
+            } else {
+                rounded as u8
+            };
+            let dst = row_out + rx * 2;
+            out_crop[dst] = ch0;
+            out_crop[dst + 1] = 0u8;
+            rx += 1;
+        }
+        ry += 1;
+    }
+
+    // Channel 1: staff-line proximity map (255 on primary row, 128 on ry+1)
+    let denom = if 2.0_f32 * half_h > 1e-6_f32 { 2.0_f32 * half_h } else { 1e-6_f32 };
+    let mut li = 0usize;
+    while li < staff_y_lines.len() {
+        let ly = staff_y_lines[li];
+        if ly.is_finite() {
+            let rf = ((ly - y0) / denom) * (CROP_H as f32);
+            let r_line = floor_f32_i32(rf + 0.5_f32);
+            if r_line >= 0 && r_line < (CROP_H as i32) {
+                let ru = r_line as usize;
+                let base0 = ru * CROP_W * 2;
+                let mut rx = 0usize;
+                while rx < CROP_W {
+                    out_crop[base0 + rx * 2 + 1] = 255u8;
+                    rx += 1;
+                }
+                if ru + 1 < CROP_H {
+                    let base1 = (ru + 1) * CROP_W * 2;
+                    let mut rx2 = 0usize;
+                    while rx2 < CROP_W {
+                        if out_crop[base1 + rx2 * 2 + 1] < 128u8 {
+                            out_crop[base1 + rx2 * 2 + 1] = 128u8;
+                        }
+                        rx2 += 1;
+                    }
+                }
+            }
+        }
+        li += 1;
+    }
+    0
+}

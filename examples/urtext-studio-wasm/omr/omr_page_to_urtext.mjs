@@ -1370,6 +1370,44 @@ function estimateBandLevels(gray, w, h, yTop, yBot) {
   return { paperWhite: p75, inkBlack: p01, span };
 }
 
+export function createWasmCropExtractor(wasmExports) {
+  if (!wasmExports || typeof wasmExports.omr_extract_crop_64x48x2_u8 !== 'function' || !wasmExports.memory) {
+    return null;
+  }
+  const CROP_BYTES = L2_H * L2_W * 2;
+  let lastGrayRef = null;
+  let lastGrayLen = 0;
+  let grayPtr = 0;
+  let staffPtr = 0;
+  let outPtr = 0;
+  const ensureBufs = (grayLen, staffLen) => {
+    const base = 16384;
+    const gPtr = base;
+    const sPtr = (gPtr + grayLen + 15) & ~15;
+    const oPtr = (sPtr + Math.max(32, staffLen * 4) + 15) & ~15;
+    const needed = oPtr + CROP_BYTES;
+    if (needed > wasmExports.memory.buffer.byteLength) {
+      wasmExports.memory.grow(Math.ceil((needed - wasmExports.memory.buffer.byteLength) / 65536));
+    }
+    grayPtr = gPtr; staffPtr = sPtr; outPtr = oPtr;
+  };
+  return function extractCropWasm(gray, w, h, cx, cy, staffYLines, sp, levels = null) {
+    const syl = staffYLines || [];
+    ensureBufs(gray.length, syl.length);
+    if (gray !== lastGrayRef || gray.length !== lastGrayLen) {
+      new Uint8Array(wasmExports.memory.buffer).set(gray, grayPtr);
+      lastGrayRef = gray; lastGrayLen = gray.length;
+    }
+    const f32 = new Float32Array(wasmExports.memory.buffer, staffPtr, syl.length);
+    for (let i = 0; i < syl.length; i++) f32[i] = syl[i];
+    const pw = levels ? levels.paperWhite : 255.0;
+    const spn = levels ? levels.span : 0.0;
+    const rc = wasmExports.omr_extract_crop_64x48x2_u8(h, w, grayPtr, cx, cy, staffPtr, syl.length, sp, pw, spn, outPtr);
+    if (rc !== 0) throw new Error(`omr_extract_crop_64x48x2_u8 failed rc=${rc}`);
+    return new Uint8Array(wasmExports.memory.buffer.slice(outPtr, outPtr + CROP_BYTES));
+  };
+}
+
 export function extractCrop64x48x2(gray, w, h, cx, cy, staffYLines, sp, levels = null) {
   const halfH = 4.0 * sp;
   const halfW = 3.0 * sp;
@@ -1614,7 +1652,7 @@ export function extractStaffSymbolWindows(gray, w, h, staff, opts = {}) {
     if (mass < 1) return null;
     const cx = 0.5 * (sx0 + sx1);
     const cy = ySum / mass;
-    const crop = extractCrop64x48x2(gray, w, h, cx, cy, staff.yLines, sp, levels);
+    const crop = (opts.wasmCropFn || extractCrop64x48x2)(gray, w, h, cx, cy, staff.yLines, sp, levels);
     return { cx, cy, x0: sx0, x1: sx1, splitMethod, parentSpanWidth, crop };
   }
 
@@ -2131,10 +2169,12 @@ export async function decodeSinglePageToUrtext(gray, w, h, runner, opts = {}) {
   const classCounts = {};
   const splitMethods = {};
 
+  const wasmCropFn = opts.wasmCropFn || createWasmCropExtractor(opts.wasmExports || (runner && runner.wasmExports));
   for (let si = 0; si < staves.length; si++) {
     const staff = staves[si];
     const windows = extractStaffSymbolWindows(workGray, w, h, staff, {
       ...opts,
+      wasmCropFn,
       prevStaff: si > 0 ? staves[si - 1] : null,
       nextStaff: si + 1 < staves.length ? staves[si + 1] : null,
       deskewSaturated,

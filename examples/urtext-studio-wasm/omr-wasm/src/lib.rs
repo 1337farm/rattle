@@ -1308,6 +1308,102 @@ pub unsafe extern "C" fn omr_l2_conv_stem_f32(
     kernels::l2_conv_stem_f32(crop, w0, b0, w1, b1, w2, b2, scratch, out_768)
 }
 
+/// Zero-alloc `#![no_std]` C-ABI export for canonical 64x48x2 HWC crop extraction
+/// shared between training data generation and browser/Node inference.
+/// Pass `span <= 0.0` to disable levels normalization (raw `255 - gray`).
+/// Returns `0` on success, `-1` on invalid pointer/dims, or `-2` on overlapping buffers.
+#[no_mangle]
+pub unsafe extern "C" fn omr_extract_crop_64x48x2_u8(
+    h: u32,
+    w: u32,
+    gray_ptr: *const u8,
+    cx: f32,
+    cy: f32,
+    staff_y_ptr: *const f32,
+    staff_y_len: u32,
+    sp: f32,
+    paper_white: f32,
+    span: f32,
+    out_crop_ptr: *mut u8,
+) -> i32 {
+    let hu = h as usize;
+    let wu = w as usize;
+    let Some(page_len) = hu.checked_mul(wu) else { return -1; };
+    if page_len == 0 {
+        return -1;
+    }
+    let syl = staff_y_len as usize;
+    let out_len = 64usize * 48usize * 2usize;
+    let Some(gr) = validate_slice_range(gray_ptr, page_len) else { return -1; };
+    let Some(or) = validate_slice_range(out_crop_ptr as *const u8, out_len) else { return -1; };
+    if ranges_overlap(gr, or) {
+        return -2;
+    }
+    let staff_slice: &[f32] = if syl == 0 {
+        &[]
+    } else {
+        let Some(sr) = validate_slice_range(staff_y_ptr, syl) else { return -1; };
+        if ranges_overlap(sr, or) {
+            return -2;
+        }
+        core::slice::from_raw_parts(staff_y_ptr, syl)
+    };
+    let gray = core::slice::from_raw_parts(gray_ptr, page_len);
+    let out_crop = core::slice::from_raw_parts_mut(out_crop_ptr, out_len);
+    kernels::extract_crop_64x48x2_u8(hu, wu, gray, cx, cy, staff_slice, sp, paper_white, span, out_crop)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_detect_polarity_inverted_u8(
+    h: u32,
+    w: u32,
+    gray_ptr: *const u8,
+) -> i32 {
+    let Some(n) = (h as usize).checked_mul(w as usize) else { return -1; };
+    let Some(_) = validate_slice_range(gray_ptr, n) else { return -1; };
+    stage0::detect_polarity_inverted_u8(h as usize, w as usize, core::slice::from_raw_parts(gray_ptr, n))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_detect_active_page_bounds_u8(
+    h: u32,
+    w: u32,
+    gray_ptr: *const u8,
+    thr: u32,
+    out_xywh_ptr: *mut i32,
+) -> i32 {
+    let Some(n) = (h as usize).checked_mul(w as usize) else { return -1; };
+    let Some(gr) = validate_slice_range(gray_ptr, n) else { return -1; };
+    let Some(or) = validate_slice_range(out_xywh_ptr as *const i32, 4) else { return -1; };
+    if ranges_overlap(gr, or) { return -2; }
+    stage0::detect_active_page_bounds_u8(
+        h as usize,
+        w as usize,
+        core::slice::from_raw_parts(gray_ptr, n),
+        thr.min(255) as u8,
+        core::slice::from_raw_parts_mut(out_xywh_ptr, 4),
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_suppress_fold_creases_u8(
+    h: u32,
+    w: u32,
+    gray_ptr: *const u8,
+    out_gray_ptr: *mut u8,
+) -> i32 {
+    let Some(n) = (h as usize).checked_mul(w as usize) else { return -1; };
+    let Some(gr) = validate_slice_range(gray_ptr, n) else { return -1; };
+    let Some(or) = validate_slice_range(out_gray_ptr as *const u8, n) else { return -1; };
+    if ranges_overlap(gr, or) { return -2; }
+    stage0::suppress_fold_creases_u8(
+        h as usize,
+        w as usize,
+        core::slice::from_raw_parts(gray_ptr, n),
+        core::slice::from_raw_parts_mut(out_gray_ptr, n),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2439,6 +2535,49 @@ mod tests {
     }
 
     #[test]
+    fn test_extract_crop_64x48x2_raw_and_ch1() {
+        let w = 120usize;
+        let h = 120usize;
+        let mut gray = vec![250u8; w * h];
+        let staff_y = [40.0_f32, 50.0, 60.0, 70.0, 80.0];
+        for &ly in &staff_y {
+            let yi = ly as usize;
+            for x in 0..w {
+                gray[yi * w + x] = 20;
+            }
+        }
+        let mut out = vec![0u8; 64 * 48 * 2];
+        let rc = kernels::extract_crop_64x48x2_u8(h, w, &gray, 60.0, 60.0, &staff_y, 10.0, 255.0, 0.0, &mut out);
+        assert_eq!(rc, 0);
+        // Middle staff line (y=60) lands at row 32 with ch1=255 and row 33 with ch1=128
+        assert_eq!(out[32 * 48 * 2 + 1], 255);
+        assert_eq!(out[33 * 48 * 2 + 1], 128);
+        // Top blank margin (row 0) should have ch1=0 and low ink
+        assert_eq!(out[1], 0);
+        assert!(out[0] <= 10);
+        // Ink present near middle staff line
+        let max_ch0 = out.iter().step_by(2).copied().max().unwrap_or(0);
+        assert_eq!(max_ch0, 91, "exact bilinear 1px line blend expected 91, got {}", max_ch0);
+    }
+
+    #[test]
+    fn test_extract_crop_64x48x2_levels_and_oob() {
+        let w = 40usize;
+        let h = 40usize;
+        let gray = vec![180u8; w * h];
+        let mut out = vec![0u8; 64 * 48 * 2];
+        // Center at (0,0) forces top-left quadrant out of bounds -> ch0 == 0
+        let rc = kernels::extract_crop_64x48x2_u8(h, w, &gray, 0.0, 0.0, &[], 10.0, 200.0, 100.0, &mut out);
+        assert_eq!(rc, 0);
+        assert_eq!(out[0], 0); // OOB white (255) -> (200-255)/100 clamped to 0
+        // Bottom-right corner inside image (val=180) -> (200-180)/100 * 255 = 51
+        let br = out[(63 * 48 + 47) * 2];
+        assert_eq!(br, 51, "expected levels-normalized 51, got {}", br);
+        // Invalid sp rejected
+        assert_eq!(kernels::extract_crop_64x48x2_u8(h, w, &gray, 0.0, 0.0, &[], 0.0, 200.0, 100.0, &mut out), -1);
+    }
+
+    #[test]
     fn test_mpbd_matvec_popcnt_parity_and_abi() {
         let out_f = 4usize;
         let in_f = 128usize;
@@ -2513,5 +2652,33 @@ mod tests {
                 scratch.as_mut_ptr() as *mut u8, (scratch.len() * 8) as u32,
             )
         }, -1);
+    }
+
+    #[test]
+    fn test_stage0_polarity_bounds_and_crease() {
+        let w = 80usize;
+        let h = 64usize;
+        let mut dark_page = vec![20u8; w * h];
+        for x in 10..70 { dark_page[30 * w + x] = 240; }
+        assert_eq!(stage0::detect_polarity_inverted_u8(h, w, &dark_page), 1);
+
+        let mut light_page = vec![245u8; w * h];
+        for y in 0..h { light_page[y * w + 40] = 180; } // vertical crease
+        for x in 0..w { light_page[32 * w + x] = 25; }  // horizontal staff line
+        assert_eq!(stage0::detect_polarity_inverted_u8(h, w, &light_page), 0);
+
+        let mut out_gray = vec![0u8; w * h];
+        let cols = stage0::suppress_fold_creases_u8(h, w, &light_page, &mut out_gray);
+        assert!(cols >= 1, "expected crease suppressed");
+        assert!(out_gray[10 * w + 40] > 230, "crease on blank paper must lift");
+        assert!(out_gray[32 * w + 40] < 60, "staff line crossing crease must stay dark");
+
+        let mut frame = vec![10u8; w * h];
+        for y in 8..56 {
+            for x in 12..68 { frame[y * w + x] = 240; }
+        }
+        let mut xywh = [0i32; 4];
+        assert_eq!(stage0::detect_active_page_bounds_u8(h, w, &frame, 140, &mut xywh), 0);
+        assert_eq!(xywh, [12, 8, 56, 48]);
     }
 }

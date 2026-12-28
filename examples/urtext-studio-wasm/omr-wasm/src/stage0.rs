@@ -526,3 +526,144 @@ pub fn warp_affine_curl_lanczos3_u8(
     }
     0
 }
+
+/// Canonical `#![no_std]` interior polarity check (white ink on dark/colored paper).
+/// Returns `1` if inverted, `0` otherwise, `-1` on invalid input.
+pub fn detect_polarity_inverted_u8(h: usize, w: usize, gray: &[u8]) -> i32 {
+    if h < 16 || w < 16 {
+        return -1;
+    }
+    let Some(n) = h.checked_mul(w) else { return -1; };
+    if gray.len() < n {
+        return -1;
+    }
+    let y0 = h / 10;
+    let y1 = (h * 9) / 10;
+    let x0 = w / 10;
+    let x1 = (w * 9) / 10;
+    let mut sum = 0u64;
+    let mut cnt = 0u64;
+    let mut dark = 0u64;
+    let mut bright = 0u64;
+    let sy = if (y1 - y0) > 64 { (y1 - y0) / 64 } else { 1 };
+    let sx = if (x1 - x0) > 64 { (x1 - x0) / 64 } else { 1 };
+    let mut y = y0;
+    while y < y1 {
+        let row = y * w;
+        let mut x = x0;
+        while x < x1 {
+            let v = gray[row + x];
+            sum += v as u64;
+            cnt += 1;
+            if v < 110 { dark += 1; }
+            if v > 180 { bright += 1; }
+            x += sx;
+        }
+        y += sy;
+    }
+    if cnt == 0 {
+        return 0;
+    }
+    let mean = (sum as f32) / (cnt as f32);
+    let dark_frac = (dark as f32) / (cnt as f32);
+    let bright_frac = (bright as f32) / (cnt as f32);
+    if mean < 105.0 && dark_frac > 0.60 && bright_frac < 0.25 { 1 } else { 0 }
+}
+
+/// Canonical `#![no_std]` active bright-page bounding box detector (`[x0, y0, w, h]`).
+/// Returns `0` on success, `-1` on invalid input.
+pub fn detect_active_page_bounds_u8(h: usize, w: usize, gray: &[u8], thr: u8, out_xywh: &mut [i32]) -> i32 {
+    if h == 0 || w == 0 || out_xywh.len() < 4 {
+        return -1;
+    }
+    let Some(n) = h.checked_mul(w) else { return -1; };
+    if gray.len() < n {
+        return -1;
+    }
+    let mut min_x = w;
+    let mut max_x = 0usize;
+    let mut min_y = h;
+    let mut max_y = 0usize;
+    let mut found = false;
+    let mut y = 0usize;
+    while y < h {
+        let row = y * w;
+        let mut x = 0usize;
+        while x < w {
+            if gray[row + x] >= thr {
+                if !found {
+                    min_x = x; max_x = x; min_y = y; max_y = y;
+                    found = true;
+                } else {
+                    if x < min_x { min_x = x; }
+                    if x > max_x { max_x = x; }
+                    if y < min_y { min_y = y; }
+                    if y > max_y { max_y = y; }
+                }
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    if !found {
+        out_xywh[0] = 0; out_xywh[1] = 0; out_xywh[2] = w as i32; out_xywh[3] = h as i32;
+    } else {
+        out_xywh[0] = min_x as i32;
+        out_xywh[1] = min_y as i32;
+        out_xywh[2] = (max_x - min_x + 1) as i32;
+        out_xywh[3] = (max_y - min_y + 1) as i32;
+    }
+    0
+}
+
+/// Canonical `#![no_std]` vertical fold/crease suppressor preserving horizontal staff lines.
+/// Returns count of suppressed columns (`>= 0`) on success, or `-1` on invalid input.
+pub fn suppress_fold_creases_u8(h: usize, w: usize, gray: &[u8], out_gray: &mut [u8]) -> i32 {
+    if h < 16 || w < 8 {
+        return -1;
+    }
+    let Some(n) = h.checked_mul(w) else { return -1; };
+    if gray.len() < n || out_gray.len() < n {
+        return -1;
+    }
+    out_gray[..n].copy_from_slice(&gray[..n]);
+    let step = if h > 32 { h / 32 } else { 1 };
+    let mut suppressed = 0i32;
+    let mut x = 3usize;
+    while x + 3 < w {
+        let mut sum_nb = 0i32;
+        let mut sum_c = 0i32;
+        let mut consistent = 0i32;
+        let mut total = 0i32;
+        let mut y = 0usize;
+        while y < h {
+            let row = y * w;
+            let p_nb = ((gray[row + x - 3] as i32) + (gray[row + x + 3] as i32)) / 2;
+            let p_c = gray[row + x] as i32;
+            sum_nb += p_nb;
+            sum_c += p_c;
+            if p_nb - p_c >= 12 {
+                consistent += 1;
+            }
+            total += 1;
+            y += step;
+        }
+        if total > 0 {
+            let dip = (sum_nb - sum_c) / total;
+            if dip >= 18 && dip <= 120 && consistent * 100 >= total * 65 {
+                suppressed += 1;
+                let mut y2 = 0usize;
+                while y2 < h {
+                    let row = y2 * w;
+                    let p_nb = ((gray[row + x - 3] as i32) + (gray[row + x + 3] as i32)) / 2;
+                    if p_nb >= 160 {
+                        out_gray[row + x] = p_nb as u8;
+                    }
+                    y2 += 1;
+                }
+            }
+        }
+        x += 1;
+    }
+    suppressed
+}

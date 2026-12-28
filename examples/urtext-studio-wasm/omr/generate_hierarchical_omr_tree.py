@@ -1360,6 +1360,66 @@ def _init_parallel_worker(
     _WORKER_TK = tk
 
 
+def extract_crops_via_wasm_batch(
+    gray_page: np.ndarray,
+    crop_specs: Sequence[Mapping[str, object]],
+    *,
+    wasm_path: Optional[str] = None,
+) -> np.ndarray:
+    """Execute compiled `omr_engine.wasm` `omr_extract_crop_64x48x2_u8` via `omr_crop_cli.mjs`.
+
+    Guarantees byte-for-byte parity between Python training slice generation and browser WASM.
+    """
+    import base64
+    import subprocess
+    if len(crop_specs) == 0:
+        return np.zeros((0, L2_H, L2_W, 2), dtype=np.uint8)
+    cli_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "omr_crop_cli.mjs")
+    arr = np.ascontiguousarray(gray_page, dtype=np.uint8)
+    h_px, w_px = int(arr.shape[0]), int(arr.shape[1])
+    payload = {
+        "wasm_path": wasm_path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "omr-wasm", ".build", "omr_engine.wasm"),
+        "w": w_px,
+        "h": h_px,
+        "gray_b64": base64.b64encode(arr.tobytes()).decode("ascii"),
+        "crops": list(crop_specs),
+    }
+    proc = subprocess.run(
+        ["node", cli_path],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    res = json.loads(proc.stdout)
+    if not res.get("ok"):
+        raise RuntimeError(f"omr_crop_cli.mjs failed: {res}")
+    raw = base64.b64decode(res["crops_b64"])
+    return np.frombuffer(raw, dtype=np.uint8).reshape(len(crop_specs), L2_H, L2_W, 2).copy()
+
+
+def validate_rendered_page_contract(
+    gray_deg: np.ndarray,
+    boxes: Sequence[SvgBox],
+    meta: Mapping[str, object],
+    l0_m: Optional[np.ndarray],
+    l2_pack: Optional[Tuple[np.ndarray, np.ndarray]],
+) -> None:
+    """Stage-B post-render contract: hard-fail on blank pages or missing expected multi-part staves."""
+    if gray_deg.size == 0 or float(np.std(gray_deg)) < 1.0:
+        raise RuntimeError("STAGE_B_CONTRACT_FAIL: rendered page is blank or near-constant")
+    expected_staves = int(meta.get("staves", 1) or 1)
+    rendered_staves = sum(1 for b in boxes if b.cls == "staff")
+    if rendered_staves < expected_staves:
+        raise RuntimeError(
+            f"STAGE_B_CONTRACT_FAIL: bucket={meta.get('bucket')} expected >= {expected_staves} staves, got {rendered_staves}"
+        )
+    if l0_m is not None and not bool(np.any(l0_m == 0)):
+        raise RuntimeError(f"STAGE_B_CONTRACT_FAIL: bucket={meta.get('bucket')} L0 mask has zero music cells")
+    if l2_pack is not None and len(l2_pack[0]) == 0:
+        raise RuntimeError(f"STAGE_B_CONTRACT_FAIL: bucket={meta.get('bucket')} produced 0 L2 crops")
+
+
 def _build_page_payload(
     *,
     svg_clean_or_ext: str,
@@ -1391,6 +1451,7 @@ def _build_page_payload(
         cx, cy = extract_l2_leaf_crops(gray_deg, page_size, boxes, staff_lines_svg, rng)
         if len(cx) > 0:
             l2_pack = (cx, cy)
+        validate_rendered_page_contract(gray_deg, boxes, meta, l0_m, l2_pack)
     rec = build_tree_manifest_for_page(
         page_id=pid,
         font_name=font_name,

@@ -255,12 +255,35 @@ def audit_dataset_npz(npz_path: str, *, min_per_class: int = 1) -> Dict[str, obj
     return {"ok": len(failures) == 0, "failures": failures, "class_counts": counts, "total_crops": int(len(y))}
 
 
+def audit_manifest_buckets(manifest_path: str, *, min_pages_per_bucket: int = 1) -> Dict[str, object]:
+    """Deterministically prove every STRESS_BUCKETS entry landed in the generated manifest JSONL."""
+    counts: collections.Counter[str] = collections.Counter()
+    total = 0
+    with open(manifest_path, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            rec = json.loads(line)
+            total += 1
+            b = str(rec.get("bucket", ""))
+            if b:
+                counts[b] += 1
+    failures = []
+    for b in STRESS_BUCKETS:
+        if counts[b] < min_pages_per_bucket:
+            failures.append(f"BUCKET_COUNT_DROP: '{b}' has {counts[b]} pages (< min {min_pages_per_bucket})")
+    return {"ok": len(failures) == 0, "total_pages": total, "bucket_counts": dict(counts), "failures": failures}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Anti-cheat OMR_CONFORMANCE audit guardian")
     ap.add_argument("--conformance-json", default=str(CONFORMANCE_JSON))
     ap.add_argument("--npz", default=None, help="Optional packed training NPZ to census-check")
     ap.add_argument("--min-per-class", type=int, default=1, help="Minimum samples per required class in --npz")
     ap.add_argument("--strict-json", action="store_true", help="Fail if any status=='gap' item claims training_gen=='implemented'")
+    ap.add_argument("--manifest-jsonl", default=None, help="Optional generation manifest JSONL for per-bucket count proof")
+    ap.add_argument("--min-pages-per-bucket", type=int, default=1, help="Minimum rendered pages required per STRESS_BUCKETS entry")
     ap.add_argument("--report-json", default=None, help="Optional path to write full JSON audit report")
     args = ap.parse_args(argv)
 
@@ -281,6 +304,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         npz_rep = audit_dataset_npz(args.npz, min_per_class=args.min_per_class)
         report["npz_census"] = npz_rep
         if not npz_rep["ok"]:
+            ok = False
+    if args.manifest_jsonl:
+        mf_rep = audit_manifest_buckets(args.manifest_jsonl, min_pages_per_bucket=args.min_pages_per_bucket)
+        report["manifest_bucket_census"] = mf_rep
+        if not mf_rep["ok"]:
             ok = False
 
     if args.report_json:
