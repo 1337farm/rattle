@@ -13,7 +13,7 @@ REPO_ROOT="$(CDPATH= cd -- "$SCRIPT_DIR/../../.." && pwd)"
 OUT_DIR="${OUT_DIR:-$SCRIPT_DIR/.build}"
 mkdir -p "$OUT_DIR"
 
-TOOLS="audit_conformance_guardian render_conformance_html build_holdout_spotcheck triage_review_queue check_conformance_docs generate_lilypond_source generate_abc_source generate_musicxml_source extract_svg_boxes check_oss_interchange_manifest verify_omr64m_spec no_new_python_guard gen_umc1_music_crops metal_worker_ipc train_driver"
+TOOLS="audit_conformance_guardian render_conformance_html build_holdout_spotcheck triage_review_queue check_conformance_docs generate_lilypond_source generate_abc_source generate_musicxml_source extract_svg_boxes check_oss_interchange_manifest verify_omr64m_spec no_new_python_guard gen_umc1_music_crops metal_worker_ipc train_driver check_lp226_ledger"
 for name in $TOOLS; do
   echo "[omr-tools] Testing $name (-D warnings)..."
   rustc --edition 2021 --test -D warnings "$SCRIPT_DIR/${name}.rs" -o "$OUT_DIR/${name}_test"
@@ -36,5 +36,6 @@ if [ "${RUN_CHECKS:-1}" = "1" ]; then
   "$OUT_DIR/gen_umc1_music_crops" --self-check
   "$OUT_DIR/metal_worker_ipc"
   "$OUT_DIR/train_driver" --self-test
+  "$OUT_DIR/check_lp226_ledger" --web-dir "$REPO_ROOT/examples/urtext-studio-wasm/web"
   "$OUT_DIR/no_new_python_guard" --root "$REPO_ROOT" --workflows-dir "$REPO_ROOT/.github/workflows"
 fi
