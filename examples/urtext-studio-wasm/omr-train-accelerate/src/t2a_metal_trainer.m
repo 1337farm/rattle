@@ -374,6 +374,7 @@ static NSString *const kMSLSource = @
 "    device float* losses [[buffer(3)]],\n"
 "    constant uint& B [[buffer(4)]],\n"
 "    constant uint& K [[buffer(5)]],\n"
+"    constant float& ls [[buffer(6)]],\n"
 "    uint b [[thread_position_in_grid]]) {\n"
 "    if (b >= B) return;\n"
 "    uint off = b * K;\n"
@@ -383,13 +384,16 @@ static NSString *const kMSLSource = @
 "    for (uint k = 0; k < K; k++) s += exp(float(logits[off + k]) - mx);\n"
 "    float log_s = mx + log(s + 1e-12f);\n"
 "    uint tgt = labels[b];\n"
-"    losses[b] = log_s - float(logits[off + tgt]);\n"
+"    float smooth_off = ls / float(K);\n"
+"    float ce_loss = 0.0f;\n"
 "    float inv_b = 1.0f / float(B);\n"
 "    for (uint k = 0; k < K; k++) {\n"
 "        float prob = exp(float(logits[off + k]) - log_s);\n"
-"        float g = (prob - ((k == tgt) ? 1.0f : 0.0f)) * inv_b;\n"
-"        dlogits[off + k] = half(g);\n"
+"        float yk = ((k == tgt) ? (1.0f - ls) : 0.0f) + smooth_off;\n"
+"        ce_loss -= yk * (float(logits[off + k]) - log_s);\n"
+"        dlogits[off + k] = half((prob - yk) * inv_b);\n"
 "    }\n"
+"    losses[b] = ce_loss;\n"
 "}\n"
 "\n"
 "// Simdgroup-shuffled FWHT64 + MPBD QAT (32 threads/block, 2 elems/thread, zero float[64] spill!)\n"
@@ -989,6 +993,8 @@ int main(int argc, char **argv) {
     const char *load_teacher = NULL;
     int ipc_worker = 0;
     int uniform_sampling = 0;
+    const char *val_path = NULL;
+    float label_smooth = 0.0f;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--batch") == 0 && i + 1 < argc) B = atoi(argv[++i]);
         else if (strcmp(argv[i], "--iters") == 0 && i + 1 < argc) iters = atoi(argv[++i]);
@@ -1005,6 +1011,9 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--load-teacher") == 0 && i + 1 < argc) load_teacher = argv[++i];
         else if (strcmp(argv[i], "--ipc-worker") == 0) ipc_worker = 1;
         else if (strcmp(argv[i], "--uniform") == 0) uniform_sampling = 1;
+        else if (strcmp(argv[i], "--val") == 0 && i + 1 < argc) val_path = argv[++i];
+        else if (strcmp(argv[i], "--label-smooth") == 0 && i + 1 < argc) label_smooth = (float)atof(argv[++i]);
+        else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) { uint64_t sd = strtoull(argv[++i], NULL, 10); rng_state = sd ? sd ^ 0x9E3779B97F4A7C15ULL : 0x9E3779B97F4A7C15ULL; }
     }
     FILE *ipc_out = NULL;
     if (ipc_worker) {
@@ -1266,7 +1275,8 @@ int main(int argc, char **argv) {
                 dispatch_1d(enc, psoAddBias, nLog);
                 [enc setBuffer:bufLogits offset:0 atIndex:0]; [enc setBuffer:bufLabels offset:0 atIndex:1];
                 [enc setBuffer:d_logits offset:0 atIndex:2]; [enc setBuffer:bufLosses offset:0 atIndex:3];
-                [enc setBytes:&uB length:4 atIndex:4]; [enc setBytes:&uK length:4 atIndex:5];
+                float uLS = label_smooth;
+                [enc setBytes:&uB length:4 atIndex:4]; [enc setBytes:&uK length:4 atIndex:5]; [enc setBytes:&uLS length:4 atIndex:6];
                 dispatch_1d(enc, psoCE, uB);
                 // Head bwd bias + linear
                 [enc setBuffer:d_logits offset:0 atIndex:0]; [enc setBuffer:head_b.g32 offset:0 atIndex:1]; [enc setBytes:&uB length:4 atIndex:2]; [enc setBytes:&uK length:4 atIndex:3];
@@ -1555,7 +1565,140 @@ int main(int argc, char **argv) {
                     fflush(ipc_out);
                 }
             }
-            if (use_real_data) free_umc1(&train_ds);
+            // Optional held-out validation evaluation (sequential forward-only, zero weight updates)
+        if (val_path != NULL) {
+            UmcDataset val_ds = {0};
+            if (load_umc1(val_path, (uint32_t)NUM_CLASSES, &val_ds, 1) == 0) {
+                uint32_t v_total = 0, v_correct = 0;
+                uint32_t cls_tot[64] = {0}, cls_ok[64] = {0};
+                int n_batches = (int)(val_ds.count / (uint32_t)B);
+                for (int bi = 0; bi < n_batches; bi++) {
+                    fill_batch_from_umc1(&val_ds, B, img_p, lbl_p, bi * B);
+                    @autoreleasepool {
+                        id<MTLCommandBuffer> cb = [q commandBuffer];
+                        if (use_mpbd) {
+                            id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+                            [enc setComputePipelineState:psoMpbd];
+                            for (int pi = 0; pi < np; pi++) {
+                                ParamTensor *pt = params_ptr[pi];
+                                if (!pt->use_mpbd) continue;
+                                uint32_t nb = pt->n / 64;
+                                [enc setBuffer:pt->w32 offset:0 atIndex:0];
+                                [enc setBuffer:pt->wq16 offset:0 atIndex:1];
+                                [enc setBytes:&nb length:4 atIndex:2];
+                                [enc setBytes:&uPlanes length:4 atIndex:3];
+                                [enc dispatchThreadgroups:MTLSizeMake(nb, 1, 1) threadsPerThreadgroup:MTLSizeMake(32, 1, 1)];
+                            }
+                            [enc endEncoding];
+                        }
+                        PatchParams ppS = {(uint32_t)B, 64, 48, 2, 4};
+                        uint32_t nS = (uint32_t)B * 192 * 32, nSO = (uint32_t)B * 192 * 64, c64 = 64;
+                        id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+                        [enc setBuffer:bufImg offset:0 atIndex:0]; [enc setBuffer:bufStemPatch offset:0 atIndex:1]; [enc setBytes:&ppS length:sizeof(ppS) atIndex:2];
+                        dispatch_1d(enc, psoPatch, nS); [enc endEncoding];
+                        [mmStemF encodeToCommandBuffer:cb leftMatrix:mStemP rightMatrix:mStemW resultMatrix:mStemOut];
+                        enc = [cb computeCommandEncoder];
+                        [enc setBuffer:blk_ptr[0].x_in offset:0 atIndex:0]; [enc setBuffer:stem_b.w16 offset:0 atIndex:1]; [enc setBytes:&nSO length:4 atIndex:2]; [enc setBytes:&c64 length:4 atIndex:3];
+                        dispatch_1d(enc, psoAddBias, nSO); [enc endEncoding];
+                        for (int i = 0; i < 7; i++) {
+                            Block *b = &blk_ptr[i];
+                            ConvParams cp = {(uint32_t)B, (uint32_t)b->C, (uint32_t)b->H, (uint32_t)b->W};
+                            uint32_t nX = (uint32_t)b->tokens * (uint32_t)b->C;
+                            uint32_t nE = (uint32_t)b->tokens * (uint32_t)b->expC;
+                            uint32_t uC = (uint32_t)b->C, uE = (uint32_t)b->expC;
+                            enc = [cb computeCommandEncoder];
+                            [enc setBuffer:b->x_in offset:0 atIndex:0]; [enc setBuffer:b->w_dw.w16 offset:0 atIndex:1];
+                            [enc setBuffer:b->b_dw.w16 offset:0 atIndex:2]; [enc setBuffer:b->dw_out offset:0 atIndex:3];
+                            [enc setBytes:&cp length:sizeof(cp) atIndex:4];
+                            dispatch_1d(enc, psoDwFwd, nX); [enc endEncoding];
+                            [b->mm_pw1_fwd encodeToCommandBuffer:cb leftMatrix:b->m_dw_out rightMatrix:b->m_w_pw1 resultMatrix:b->m_pw1_out];
+                            enc = [cb computeCommandEncoder];
+                            [enc setBuffer:b->z1_out offset:0 atIndex:0]; [enc setBuffer:b->b_pw1.w16 offset:0 atIndex:1];
+                            [enc setBuffer:b->z1_out offset:0 atIndex:2]; [enc setBuffer:b->gelu_out offset:0 atIndex:3];
+                            [enc setBytes:&nE length:4 atIndex:4]; [enc setBytes:&uE length:4 atIndex:5];
+                            dispatch_1d(enc, psoGeluFwd, nE); [enc endEncoding];
+                            [b->mm_pw2_fwd encodeToCommandBuffer:cb leftMatrix:b->m_gelu_out rightMatrix:b->m_w_pw2 resultMatrix:b->m_pw2_out];
+                            enc = [cb computeCommandEncoder];
+                            [enc setBuffer:b->y_out offset:0 atIndex:0]; [enc setBuffer:b->b_pw2.w16 offset:0 atIndex:1];
+                            [enc setBuffer:b->x_in offset:0 atIndex:2]; [enc setBuffer:b->y_out offset:0 atIndex:3];
+                            [enc setBytes:&nX length:4 atIndex:4]; [enc setBytes:&uC length:4 atIndex:5];
+                            dispatch_1d(enc, psoAddBR, nX); [enc endEncoding];
+                            if (i == 0 || i == 2 || i == 4 || i == 5) {
+                                id<MTLBlitCommandEncoder> bl = [cb blitCommandEncoder];
+                                [bl copyFromBuffer:b->y_out sourceOffset:0 toBuffer:blk_ptr[i + 1].x_in destinationOffset:0 size:(size_t)nX * 2];
+                                [bl endEncoding];
+                            } else if (i == 1) {
+                                PatchParams pp = {(uint32_t)B, 16, 12, 64, 2};
+                                uint32_t nP = (uint32_t)B * 48 * 256, nO = (uint32_t)B * 48 * 128, c128 = 128;
+                                enc = [cb computeCommandEncoder];
+                                [enc setBuffer:b->y_out offset:0 atIndex:0]; [enc setBuffer:bufDs0Patch offset:0 atIndex:1]; [enc setBytes:&pp length:sizeof(pp) atIndex:2];
+                                dispatch_1d(enc, psoPatch, nP); [enc endEncoding];
+                                [mmDs0F encodeToCommandBuffer:cb leftMatrix:mDs0P rightMatrix:mDs0W resultMatrix:mDs0Out];
+                                enc = [cb computeCommandEncoder];
+                                [enc setBuffer:blk_ptr[2].x_in offset:0 atIndex:0]; [enc setBuffer:ds0_b.w16 offset:0 atIndex:1]; [enc setBytes:&nO length:4 atIndex:2]; [enc setBytes:&c128 length:4 atIndex:3];
+                                dispatch_1d(enc, psoAddBias, nO); [enc endEncoding];
+                            } else if (i == 3) {
+                                PatchParams pp = {(uint32_t)B, 8, 6, 128, 2};
+                                uint32_t nP = (uint32_t)B * 12 * 512, nO = (uint32_t)B * 12 * 256, c256 = 256;
+                                enc = [cb computeCommandEncoder];
+                                [enc setBuffer:b->y_out offset:0 atIndex:0]; [enc setBuffer:bufDs1Patch offset:0 atIndex:1]; [enc setBytes:&pp length:sizeof(pp) atIndex:2];
+                                dispatch_1d(enc, psoPatch, nP); [enc endEncoding];
+                                [mmDs1F encodeToCommandBuffer:cb leftMatrix:mDs1P rightMatrix:mDs1W resultMatrix:mDs1Out];
+                                enc = [cb computeCommandEncoder];
+                                [enc setBuffer:blk_ptr[4].x_in offset:0 atIndex:0]; [enc setBuffer:ds1_b.w16 offset:0 atIndex:1]; [enc setBytes:&nO length:4 atIndex:2]; [enc setBytes:&c256 length:4 atIndex:3];
+                                dispatch_1d(enc, psoAddBias, nO); [enc endEncoding];
+                            }
+                        }
+                        uint32_t uB = (uint32_t)B, uHW = 12, uC256 = 256, uK = NUM_CLASSES;
+                        enc = [cb computeCommandEncoder];
+                        [enc setBuffer:blk_ptr[6].y_out offset:0 atIndex:0]; [enc setBuffer:bufPooled offset:0 atIndex:1];
+                        [enc setBytes:&uB length:4 atIndex:2]; [enc setBytes:&uHW length:4 atIndex:3]; [enc setBytes:&uC256 length:4 atIndex:4];
+                        dispatch_1d(enc, psoGapFwd, uB * uC256); [enc endEncoding];
+                        [mmHeadF encodeToCommandBuffer:cb leftMatrix:mPool rightMatrix:mHeadW resultMatrix:mLogits];
+                        uint32_t nLog = uB * uK;
+                        enc = [cb computeCommandEncoder];
+                        [enc setBuffer:bufLogits offset:0 atIndex:0]; [enc setBuffer:head_b.w16 offset:0 atIndex:1]; [enc setBytes:&nLog length:4 atIndex:2]; [enc setBytes:&uK length:4 atIndex:3];
+                        dispatch_1d(enc, psoAddBias, nLog); [enc endEncoding];
+                        [cb commit];
+                        [cb waitUntilCompleted];
+                        const _Float16 *lg = (const _Float16 *)[bufLogits contents];
+                        const uint32_t *lb = (const uint32_t *)[bufLabels contents];
+                        for (int b = 0; b < B; b++) {
+                            int best_c = 0;
+                            float best_v = (float)lg[b * NUM_CLASSES];
+                            for (int c = 1; c < NUM_CLASSES; c++) {
+                                float v = (float)lg[b * NUM_CLASSES + c];
+                                if (v > best_v) { best_v = v; best_c = c; }
+                            }
+                            uint32_t tgt = lb[b];
+                            v_total++;
+                            if (tgt < 64) {
+                                cls_tot[tgt]++;
+                                if ((uint32_t)best_c == tgt) { v_correct++; cls_ok[tgt]++; }
+                            }
+                        }
+                    }
+                }
+                double top1 = v_total ? 100.0 * (double)v_correct / (double)v_total : 0.0;
+                double macro_sum = 0.0, worst_acc = 100.0;
+                int n_seen = 0, worst_cls = 0;
+                for (int c = 0; c < NUM_CLASSES && c < 64; c++) {
+                    if (cls_tot[c] > 0) {
+                        double ca = 100.0 * (double)cls_ok[c] / (double)cls_tot[c];
+                        macro_sum += ca; n_seen++;
+                        if (ca < worst_acc) { worst_acc = ca; worst_cls = c; }
+                    }
+                }
+                double macro = n_seen ? macro_sum / (double)n_seen : 0.0;
+                printf("VAL_OK samples=%u top1_acc=%.2f%% macro_acc=%.2f%% worst_cls=%d worst_acc=%.2f%% mpbd=%d\n",
+                       v_total, top1, macro, worst_cls, worst_acc, use_mpbd);
+                free_umc1(&val_ds);
+            } else {
+                fprintf(stderr, "VAL_LOAD_ERR path=%s\n", val_path);
+            }
+        }
+
+        if (use_real_data) free_umc1(&train_ds);
             fclose(ipc_out);
             return ipc_rc;
         }
