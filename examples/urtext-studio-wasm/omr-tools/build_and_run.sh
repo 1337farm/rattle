@@ -13,7 +13,7 @@ REPO_ROOT="$(CDPATH= cd -- "$SCRIPT_DIR/../../.." && pwd)"
 OUT_DIR="${OUT_DIR:-$SCRIPT_DIR/.build}"
 mkdir -p "$OUT_DIR"
 
-TOOLS="audit_conformance_guardian render_conformance_html build_holdout_spotcheck triage_review_queue"
+TOOLS="audit_conformance_guardian render_conformance_html build_holdout_spotcheck triage_review_queue check_conformance_docs"
 for name in $TOOLS; do
   echo "[omr-tools] Testing $name (-D warnings)..."
   rustc --edition 2021 --test -D warnings "$SCRIPT_DIR/${name}.rs" -o "$OUT_DIR/${name}_test"
@@ -26,4 +26,5 @@ if [ "${RUN_CHECKS:-1}" = "1" ]; then
   CONF_JSON="$REPO_ROOT/examples/urtext-studio-wasm/omr/OMR_CONFORMANCE.json"
   "$OUT_DIR/audit_conformance_guardian" --conformance-json "$CONF_JSON" --strict-json
   "$OUT_DIR/render_conformance_html" --json "$CONF_JSON" --check
+  "$OUT_DIR/check_conformance_docs" --md "$REPO_ROOT/examples/urtext-studio-wasm/omr/CONFORMANCE_GENERATORS.md" --html "$REPO_ROOT/examples/urtext-studio-wasm/omr/CONFORMANCE_GENERATORS.html"
 fi

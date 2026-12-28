@@ -223,7 +223,7 @@ jobs:
           fi
           mkdir -p _site/urtext/omr
           ./examples/urtext-studio-wasm/omr-tools/.build/render_conformance_html --check
-          python3 examples/urtext-studio-wasm/omr/generate_conformance_datasets.py --check-docs --check-html
+          ./examples/urtext-studio-wasm/omr-tools/.build/check_conformance_docs
           cp examples/urtext-studio-wasm/omr/CONFORMANCE_GENERATORS.html _site/urtext/omr/tooling.html
           cp examples/urtext-studio-wasm/omr/CONFORMANCE_GENERATORS.html _site/urtext/omr/index.html
           cp examples/urtext-studio-wasm/omr/OMR_CONFORMANCE.html _site/urtext/omr/conformance.html
@@ -236,7 +236,7 @@ jobs:
               --pattern "model_manifest.json" \
               --pattern "*.safetensors" \
               --clobber
-            python3 -c 'import hashlib,json,os,sys; d="_site/urtext/models"; m=json.load(open(os.path.join(d,"model_manifest.json"))); p=os.path.join(d,m["model_file"]); assert os.path.isfile(p), f"Missing {p}"; h=hashlib.sha256(open(p,"rb").read()).hexdigest(); e=str(m.get("sha256","")).lower(); assert e and h==e, f"SHA-256 mismatch: {h} != {e}"; print(f"Verified Pages model asset: {p} ({os.path.getsize(p):,} B, sha256={h[:16]}...)")'
+            node --input-type=module -e 'import crypto from "node:crypto"; import fs from "node:fs"; import path from "node:path"; const d="_site/urtext/models"; const m=JSON.parse(fs.readFileSync(path.join(d,"model_manifest.json"),"utf8")); const p=path.join(d,m.model_file); if(!fs.existsSync(p)) throw new Error("Missing "+p); const b=fs.readFileSync(p); const h=crypto.createHash("sha256").update(b).digest("hex"); const e=String(m.sha256||"").toLowerCase(); if(!e||h!==e) throw new Error("SHA-256 mismatch: "+h+" != "+e); console.log("Verified Pages model asset: "+p+" ("+b.length.toLocaleString()+" B, sha256="+h.slice(0,16)+"...)");'
           else
             echo "::warning::Release ${OMR_MODEL_TAG} not found in ${{ github.repository }}; skipping _site/urtext/models staging."
           fi
