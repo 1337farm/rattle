@@ -574,7 +574,13 @@
     if (loadBtn) loadBtn.disabled = true;
 
     if (hiResDecoded && hiResDecoded.gray) {
-      _omrLastHiRes = { gray: hiResDecoded.gray, w: hiResDecoded.w, h: hiResDecoded.h, fileName: meta.fileName };
+      _omrLastHiRes = {
+        gray: hiResDecoded.gray,
+        rgba: hiResDecoded.rgba || null,
+        w: hiResDecoded.w,
+        h: hiResDecoded.h,
+        fileName: meta.fileName,
+      };
     }
     syncDecodeButton();
     _omrLastContext = ctx;
@@ -606,14 +612,19 @@
         runner,
         {
           title: _omrLastHiRes.fileName.replace(/\.[^.]+$/, ''),
+          rgba: _omrLastHiRes.rgba || undefined,
+          detectGutter: true,
+          detectTear: true,
           onProgress: (msg) => omrSetText('omr-status-badge', msg),
         },
       );
       const summary = [
         buildStatusSummaryText(_omrLastContext || { fileName: _omrLastHiRes.fileName, kind: 'image', srcW: _omrLastHiRes.w, srcH: _omrLastHiRes.h, w: _omrLastHiRes.w, h: _omrLastHiRes.h }),
         `--- Single-Page Neural Decode ---`,
+        `Preprocess: ${_omrLastHiRes.rgba ? 'RGB opponent-color' : 'gray luma'} | deskew=${res.deskewDeg ?? 0}°${res.deskewSaturated ? ' (saturated)' : ''} | inverted=${res.polarityInverted ? 'yes' : 'no'} | glare=${((res.glareClippedFrac || 0) * 100).toFixed(2)}%`,
+        `Geometry: gutter=${res.gutter && res.gutter.isSplit ? `split@${res.gutter.gutterX}px` : 'no'} | tear=${res.tearOffset && res.tearOffset.detected ? `offsetY=${res.tearOffset.offsetY}px@${res.tearOffset.seamX}px` : 'no'} | damage=${(res.damageRegions || []).length}`,
         `Staves detected: ${res.staves}`,
-        `Symbol windows classified: ${res.totalSymbols}`,
+        `Symbol windows classified: ${res.totalSymbols}${res.splitMethods ? ` | splits=${JSON.stringify(res.splitMethods)}` : ''}`,
         `Notes: ${res.totalNotes} | Rests: ${res.totalRests}`,
         res.classCounts ? `Classes: ${JSON.stringify(res.classCounts)}` : '',
         res.ok ? `\n--- Generated Urtext DSL ---\n${res.dsl}` : `Status: ${res.reason || 'No notes decoded'}`,

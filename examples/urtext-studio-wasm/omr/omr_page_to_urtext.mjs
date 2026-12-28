@@ -1582,22 +1582,48 @@ export async function decodeSinglePageToUrtext(gray, w, h, runner, opts = {}) {
   let workGray = gray;
   let deskewDeg = 0;
   let deskewSaturated = false;
+  let polarityInverted = 0;
+  let glareClippedFrac = 0;
+  let gutter = null;
+  let tearOffset = null;
   if (opts.skipPreprocess !== true) {
-    if (onProgress) onProgress('Flattening lighting & deskewing page...');
+    if (onProgress) onProgress(opts.rgba ? 'Normalizing RGB/polarity & deskewing page...' : 'Flattening lighting & deskewing page...');
     const prep = opts.rgba
       ? prepareScorePageRgba(opts.rgba, w, h, opts)
       : prepareScorePageGray(gray, w, h, opts);
     workGray = prep.gray;
     deskewDeg = prep.deskewDeg;
     deskewSaturated = prep.deskewSaturated;
+    polarityInverted = prep.polarityInverted || 0;
+    glareClippedFrac = prep.glareClippedFrac || 0;
+    gutter = prep.gutter || null;
+    tearOffset = prep.tearOffset || null;
   }
   const staves = detectStavesFromGray(workGray, w, h, opts);
   if (staves.length === 0) {
-    return { ok: false, dsl: '', staves: 0, totalSymbols: 0, totalNotes: 0, totalRests: 0, reason: 'No 5-line staves detected in image.' };
+    return {
+      ok: false,
+      dsl: '',
+      staves: 0,
+      deskewDeg: Number(deskewDeg.toFixed(2)),
+      deskewSaturated,
+      polarityInverted,
+      glareClippedFrac: Number(glareClippedFrac.toFixed(4)),
+      gutter,
+      tearOffset,
+      damageRegions: [],
+      splitMethods: {},
+      totalSymbols: 0,
+      totalNotes: 0,
+      totalRests: 0,
+      reason: 'No 5-line staves detected in image.',
+    };
   }
+  const damageRegions = detectPageDamage(workGray, w, h, staves);
   const stavesWithDetections = [];
   let totalSymbols = 0;
   const classCounts = {};
+  const splitMethods = {};
 
   for (let si = 0; si < staves.length; si++) {
     const staff = staves[si];
@@ -1616,6 +1642,8 @@ export async function decodeSinglePageToUrtext(gray, w, h, runner, opts = {}) {
       const res = runner.classifyCrop64x48x2(win.crop);
       totalSymbols++;
       classCounts[res.className] = (classCounts[res.className] || 0) + 1;
+      const sm = win.splitMethod || 'none';
+      splitMethods[sm] = (splitMethods[sm] || 0) + 1;
       detections.push({ ...win, ...res });
     }
     stavesWithDetections.push({ staff, detections });
@@ -1627,6 +1655,12 @@ export async function decodeSinglePageToUrtext(gray, w, h, runner, opts = {}) {
     staves: staves.length,
     deskewDeg: Number(deskewDeg.toFixed(2)),
     deskewSaturated,
+    polarityInverted,
+    glareClippedFrac: Number(glareClippedFrac.toFixed(4)),
+    gutter,
+    tearOffset,
+    damageRegions,
+    splitMethods,
     totalSymbols,
     classCounts,
   };
