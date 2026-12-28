@@ -150,11 +150,22 @@ static NSString *const kMSLSource = @
 "    device float* db [[buffer(1)]],\n"
 "    constant uint& tokens [[buffer(2)]],\n"
 "    constant uint& C [[buffer(3)]],\n"
-"    uint c [[thread_position_in_grid]]) {\n"
+"    uint c [[threadgroup_position_in_grid]],\n"
+"    uint tid [[thread_index_in_threadgroup]],\n"
+"    uint tg_sz [[threads_per_threadgroup]]) {\n"
 "    if (c >= C) return;\n"
 "    float acc = 0.0f;\n"
-"    for (uint t = 0; t < tokens; t++) acc += float(dy[t * C + c]);\n"
-"    db[c] += acc;\n"
+"    for (uint t = tid; t < tokens; t += tg_sz) acc += float(dy[t * C + c]);\n"
+"    threadgroup float sh[8];\n"
+"    float s = simd_sum(acc);\n"
+"    uint lane = tid & 31, sg = tid >> 5;\n"
+"    if (lane == 0) sh[sg] = s;\n"
+"    threadgroup_barrier(mem_flags::mem_threadgroup);\n"
+"    if (tid == 0) {\n"
+"        float tot = 0.0f;\n"
+"        for (uint i = 0; i < (tg_sz >> 5); i++) tot += sh[i];\n"
+"        db[c] += tot;\n"
+"    }\n"
 "}\n"
 "\n"
 "kernel void dwconv7x7_fwd_f16(\n"
@@ -215,7 +226,9 @@ static NSString *const kMSLSource = @
 "    device const half* dy [[buffer(1)]],\n"
 "    device float* dw [[buffer(2)]],\n"
 "    constant ConvParams& p [[buffer(3)]],\n"
-"    uint gid [[thread_position_in_grid]]) {\n"
+"    uint gid [[threadgroup_position_in_grid]],\n"
+"    uint tid [[thread_index_in_threadgroup]],\n"
+"    uint tg_sz [[threads_per_threadgroup]]) {\n"
 "    uint total = p.C * 49;\n"
 "    if (gid >= total) return;\n"
 "    uint c = gid / 49;\n"
@@ -223,21 +236,31 @@ static NSString *const kMSLSource = @
 "    int kh = int(k / 7) - 3;\n"
 "    int kw = int(k % 7) - 3;\n"
 "    uint hw = p.H * p.W;\n"
+"    uint n_tok = p.B * hw;\n"
 "    float acc = 0.0f;\n"
-"    for (uint b = 0; b < p.B; b++) {\n"
-"        for (uint oh = 0; oh < p.H; oh++) {\n"
-"            int ih = int(oh) + kh;\n"
-"            if (ih < 0 || ih >= int(p.H)) continue;\n"
-"            for (uint ow = 0; ow < p.W; ow++) {\n"
-"                int iw = int(ow) + kw;\n"
-"                if (iw < 0 || iw >= int(p.W)) continue;\n"
-"                uint xi = ((b * hw + uint(ih) * p.W + uint(iw)) * p.C) + c;\n"
-"                uint yi = ((b * hw + oh * p.W + ow) * p.C) + c;\n"
-"                acc += float(x[xi]) * float(dy[yi]);\n"
-"            }\n"
+"    for (uint idx = tid; idx < n_tok; idx += tg_sz) {\n"
+"        uint b = idx / hw;\n"
+"        uint rem = idx % hw;\n"
+"        uint oh = rem / p.W;\n"
+"        uint ow = rem % p.W;\n"
+"        int ih = int(oh) + kh;\n"
+"        int iw = int(ow) + kw;\n"
+"        if (ih >= 0 && ih < int(p.H) && iw >= 0 && iw < int(p.W)) {\n"
+"            uint xi = ((b * hw + uint(ih) * p.W + uint(iw)) * p.C) + c;\n"
+"            uint yi = (idx * p.C) + c;\n"
+"            acc += float(x[xi]) * float(dy[yi]);\n"
 "        }\n"
 "    }\n"
-"    dw[gid] += acc;\n"
+"    threadgroup float sh[4];\n"
+"    float s = simd_sum(acc);\n"
+"    uint lane = tid & 31, sg = tid >> 5;\n"
+"    if (lane == 0) sh[sg] = s;\n"
+"    threadgroup_barrier(mem_flags::mem_threadgroup);\n"
+"    if (tid == 0) {\n"
+"        float tot = 0.0f;\n"
+"        for (uint i = 0; i < (tg_sz >> 5); i++) tot += sh[i];\n"
+"        dw[gid] += tot;\n"
+"    }\n"
 "}\n"
 "\n"
 "// Saves z1 = pw1_out + b_pw1 so gelu_bwd computes derivative at the EXACT forward input!\n"
@@ -787,6 +810,10 @@ static Block make_block(id<MTLDevice> dev, int B, int C, int H, int W, int use_m
     return blk;
 }
 
+static void dispatch_tg(id<MTLComputeCommandEncoder> enc, id<MTLComputePipelineState> pso, uint32_t groups, uint32_t tg) {
+    [enc setComputePipelineState:pso];
+    [enc dispatchThreadgroups:MTLSizeMake(groups, 1, 1) threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
+}
 static void dispatch_1d(id<MTLComputeCommandEncoder> enc, id<MTLComputePipelineState> pso, uint32_t n) {
     [enc setComputePipelineState:pso];
     NSUInteger tg = pso.maxTotalThreadsPerThreadgroup;
@@ -1044,7 +1071,7 @@ int main(int argc, char **argv) {
                 dispatch_1d(enc, psoCE, uB);
                 // Head bwd bias + linear
                 [enc setBuffer:d_logits offset:0 atIndex:0]; [enc setBuffer:head_b.g32 offset:0 atIndex:1]; [enc setBytes:&uB length:4 atIndex:2]; [enc setBytes:&uK length:4 atIndex:3];
-                dispatch_1d(enc, psoBiasGrad, uK); [enc endEncoding];
+                dispatch_tg(enc, psoBiasGrad, uK, 128); [enc endEncoding];
                 [mmHeadDW encodeToCommandBuffer:cb leftMatrix:mPool rightMatrix:mdLog resultMatrix:mdHeadW];
                 [mmHeadDX encodeToCommandBuffer:cb leftMatrix:mdLog rightMatrix:mHeadW resultMatrix:mdPool];
 
@@ -1068,7 +1095,7 @@ int main(int argc, char **argv) {
 
                     enc = [cb computeCommandEncoder];
                     [enc setBuffer:dy_cur offset:0 atIndex:0]; [enc setBuffer:b->b_pw2.g32 offset:0 atIndex:1]; [enc setBytes:&uT length:4 atIndex:2]; [enc setBytes:&uC length:4 atIndex:3];
-                    dispatch_1d(enc, psoBiasGrad, uC); [enc endEncoding];
+                    dispatch_tg(enc, psoBiasGrad, uC, 128); [enc endEncoding];
                     [b->mm_pw2_dw encodeToCommandBuffer:cb leftMatrix:b->m_gelu_out rightMatrix:mDy resultMatrix:b->m_dw_pw2_f32];
                     [b->mm_pw2_dx encodeToCommandBuffer:cb leftMatrix:mDy rightMatrix:b->m_w_pw2 resultMatrix:mDG];
 
@@ -1077,16 +1104,16 @@ int main(int argc, char **argv) {
                     [enc setBuffer:b->z1_out offset:0 atIndex:0]; [enc setBuffer:d_gelu offset:0 atIndex:1]; [enc setBuffer:d_pw1 offset:0 atIndex:2]; [enc setBytes:&nE length:4 atIndex:3];
                     dispatch_1d(enc, psoGeluBwd, nE);
                     [enc setBuffer:d_pw1 offset:0 atIndex:0]; [enc setBuffer:b->b_pw1.g32 offset:0 atIndex:1]; [enc setBytes:&uT length:4 atIndex:2]; [enc setBytes:&uE length:4 atIndex:3];
-                    dispatch_1d(enc, psoBiasGrad, uE); [enc endEncoding];
+                    dispatch_tg(enc, psoBiasGrad, uE, 128); [enc endEncoding];
 
                     [b->mm_pw1_dw encodeToCommandBuffer:cb leftMatrix:b->m_dw_out rightMatrix:mDP resultMatrix:b->m_dw_pw1_f32];
                     [b->mm_pw1_dx encodeToCommandBuffer:cb leftMatrix:mDP rightMatrix:b->m_w_pw1 resultMatrix:mDD];
 
                     enc = [cb computeCommandEncoder];
                     [enc setBuffer:d_dw offset:0 atIndex:0]; [enc setBuffer:b->b_dw.g32 offset:0 atIndex:1]; [enc setBytes:&uT length:4 atIndex:2]; [enc setBytes:&uC length:4 atIndex:3];
-                    dispatch_1d(enc, psoBiasGrad, uC);
+                    dispatch_tg(enc, psoBiasGrad, uC, 128);
                     [enc setBuffer:b->x_in offset:0 atIndex:0]; [enc setBuffer:d_dw offset:0 atIndex:1]; [enc setBuffer:b->w_dw.g32 offset:0 atIndex:2]; [enc setBytes:&cp length:sizeof(cp) atIndex:3];
-                    dispatch_1d(enc, psoDwBwdW, uC * 49);
+                    dispatch_tg(enc, psoDwBwdW, uC * 49, 128);
                     [enc setBuffer:d_dw offset:0 atIndex:0]; [enc setBuffer:b->w_dw.w16 offset:0 atIndex:1]; [enc setBuffer:dx_nxt offset:0 atIndex:2]; [enc setBytes:&cp length:sizeof(cp) atIndex:3];
                     dispatch_1d(enc, psoDwBwdX, nX);
                     // Residual: dx_nxt += dy_cur
@@ -1099,7 +1126,7 @@ int main(int argc, char **argv) {
                         MPSMatrix *mDyDs = wrap_f16(dy_cur, B * 12, 256), *mDxP = wrap_f16(bufDs1Patch, B * 12, 512);
                         enc = [cb computeCommandEncoder];
                         [enc setBuffer:dy_cur offset:0 atIndex:0]; [enc setBuffer:ds1_b.g32 offset:0 atIndex:1]; [enc setBytes:&t12 length:4 atIndex:2]; [enc setBytes:&c256 length:4 atIndex:3];
-                        dispatch_1d(enc, psoBiasGrad, c256); [enc endEncoding];
+                        dispatch_tg(enc, psoBiasGrad, c256, 128); [enc endEncoding];
                         [mmDs1DW encodeToCommandBuffer:cb leftMatrix:mDs1P rightMatrix:mDyDs resultMatrix:mdDs1W];
                         [mmDs1DX encodeToCommandBuffer:cb leftMatrix:mDyDs rightMatrix:mDs1W resultMatrix:mDxP];
                         PatchParams pp = {(uint32_t)B, 8, 6, 128, 2};
@@ -1112,7 +1139,7 @@ int main(int argc, char **argv) {
                         MPSMatrix *mDyDs = wrap_f16(dy_cur, B * 48, 128), *mDxP = wrap_f16(bufDs0Patch, B * 48, 256);
                         enc = [cb computeCommandEncoder];
                         [enc setBuffer:dy_cur offset:0 atIndex:0]; [enc setBuffer:ds0_b.g32 offset:0 atIndex:1]; [enc setBytes:&t48 length:4 atIndex:2]; [enc setBytes:&c128 length:4 atIndex:3];
-                        dispatch_1d(enc, psoBiasGrad, c128); [enc endEncoding];
+                        dispatch_tg(enc, psoBiasGrad, c128, 128); [enc endEncoding];
                         [mmDs0DW encodeToCommandBuffer:cb leftMatrix:mDs0P rightMatrix:mDyDs resultMatrix:mdDs0W];
                         [mmDs0DX encodeToCommandBuffer:cb leftMatrix:mDyDs rightMatrix:mDs0W resultMatrix:mDxP];
                         PatchParams pp = {(uint32_t)B, 16, 12, 64, 2};
@@ -1127,7 +1154,7 @@ int main(int argc, char **argv) {
                 MPSMatrix *mDyS = wrap_f16(dy_cur, B * 192, 64);
                 enc = [cb computeCommandEncoder];
                 [enc setBuffer:dy_cur offset:0 atIndex:0]; [enc setBuffer:stem_b.g32 offset:0 atIndex:1]; [enc setBytes:&t192 length:4 atIndex:2]; [enc setBytes:&c64 length:4 atIndex:3];
-                dispatch_1d(enc, psoBiasGrad, c64); [enc endEncoding];
+                dispatch_tg(enc, psoBiasGrad, c64, 128); [enc endEncoding];
                 [mmStemDW encodeToCommandBuffer:cb leftMatrix:mStemP rightMatrix:mDyS resultMatrix:mdStemW];
 
                 // 6) FP32-master AdamW step (single compute encoder for all 50 tensors)
