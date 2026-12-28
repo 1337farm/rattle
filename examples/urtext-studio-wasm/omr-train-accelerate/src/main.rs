@@ -4,6 +4,7 @@
 //
 // Zero-dependency pure Rust ConvNeXt-Tiny-T2a trainer tuned for Apple Silicon (Accelerate AMX +
 // multithreaded vecLib vvtanhf via std::thread::scope). Zero Python. Zero external crates.
+// Zero hardcoded core counts: queries OS topology dynamically at startup.
 //
 // Exact architecture matching omr-wasm/src/kernels.rs & omr-wasm/src/safetensors.rs:
 //   Input: 64x48x2 (NHWC) -> 4x4/s4 stem (K=32 -> 64, 16x12)
@@ -48,6 +49,72 @@ extern "C" {
         ldc: i32,
     );
     fn vvtanhf(out: *mut f32, x: *const f32, n: *const i32);
+}
+
+#[cfg(target_os = "macos")]
+extern "C" {
+    fn sysctlbyname(
+        name: *const std::ffi::c_char,
+        oldp: *mut std::ffi::c_void,
+        oldlenp: *mut usize,
+        newp: *const std::ffi::c_void,
+        newlen: usize,
+    ) -> i32;
+}
+
+#[cfg(target_os = "macos")]
+fn sysctl_u64(key: &str) -> Option<u64> {
+    let c_key = std::ffi::CString::new(key).ok()?;
+    let mut val: u64 = 0;
+    let mut len = std::mem::size_of::<u64>();
+    let rc = unsafe {
+        sysctlbyname(
+            c_key.as_ptr(),
+            (&mut val as *mut u64).cast(),
+            &mut len,
+            std::ptr::null(),
+            0,
+        )
+    };
+    if rc == 0 { Some(val) } else { None }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct OsTopology {
+    logical_cores: usize,
+    perf_cores: Option<usize>,
+    eff_cores: Option<usize>,
+    l1d_bytes: Option<u64>,
+    l2_bytes: Option<u64>,
+}
+
+impl OsTopology {
+    fn detect() -> Self {
+        let logical_cores = thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1)
+            .max(1);
+        #[cfg(target_os = "macos")]
+        {
+            Self {
+                logical_cores,
+                perf_cores: sysctl_u64("hw.perflevel0.logicalcpu").map(|v| v as usize),
+                eff_cores: sysctl_u64("hw.perflevel1.logicalcpu").map(|v| v as usize),
+                l1d_bytes: sysctl_u64("hw.l1dcachesize"),
+                l2_bytes: sysctl_u64("hw.l2cachesize"),
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            Self {
+                logical_cores,
+                perf_cores: None,
+                eff_cores: None,
+                l1d_bytes: None,
+                l2_bytes: None,
+            }
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -138,7 +205,7 @@ fn vec_tanh(x: &[f32], out: &mut [f32]) {
 fn gelu_fwd_par(z: &[f32], a: &mut [f32], tanh_buf: &mut [f32], threads: usize) {
     let n = z.len();
     let k = 0.797_884_6_f32;
-    if threads <= 1 || n < 8192 {
+    if threads <= 1 || n < 16_384 {
         for i in 0..n {
             let v = z[i];
             a[i] = k * (v + 0.044_715 * v * v * v);
@@ -173,7 +240,7 @@ fn gelu_fwd_par(z: &[f32], a: &mut [f32], tanh_buf: &mut [f32], threads: usize) 
 fn gelu_bwd_par(z: &[f32], tanh_buf: &[f32], da: &[f32], dz: &mut [f32], threads: usize) {
     let n = z.len();
     let k = 0.797_884_6_f32;
-    if threads <= 1 || n < 8192 {
+    if threads <= 1 || n < 16_384 {
         for i in 0..n {
             let v = z[i];
             let t = tanh_buf[i];
@@ -202,6 +269,37 @@ fn gelu_bwd_par(z: &[f32], tanh_buf: &[f32], da: &[f32], dz: &mut [f32], threads
     });
 }
 
+#[inline]
+fn add_bias_par(mat: &mut [f32], bias: &[f32], cols: usize, threads: usize) {
+    if cols == 0 { return; }
+    let rows = mat.len() / cols;
+    if threads <= 1 || mat.len() < 32_768 {
+        for r in mat.chunks_exact_mut(cols) {
+            for c in 0..cols { r[c] += bias[c]; }
+        }
+        return;
+    }
+    let rows_per_chunk = (rows + threads - 1) / threads;
+    let chunk_elems = rows_per_chunk * cols;
+    thread::scope(|s| {
+        for chunk in mat.chunks_mut(chunk_elems) {
+            s.spawn(move || {
+                for r in chunk.chunks_exact_mut(cols) {
+                    for c in 0..cols { r[c] += bias[c]; }
+                }
+            });
+        }
+    });
+}
+
+#[inline]
+fn sum_cols(mat: &[f32], out: &mut [f32], cols: usize) {
+    out.fill(0.0);
+    for r in mat.chunks_exact(cols) {
+        for c in 0..cols { out[c] += r[c]; }
+    }
+}
+
 struct Rng(u64);
 impl Rng {
     fn next_f32(&mut self, scale: f32) -> f32 {
@@ -215,17 +313,13 @@ impl Rng {
     }
 }
 
-#[allow(dead_code)]
 struct BlockParams {
-    c: usize,
-    exp: usize,
-    dw_w: Vec<f32>, // [49, C] exact omr-wasm layout
-    dw_b: Vec<f32>, // [C]
+    dw_w: Vec<f32>,  // [49, C] exact omr-wasm layout
+    dw_b: Vec<f32>,  // [C]
     pw1_w: Vec<f32>, // [C, exp*C] row-major for sgemm
     pw1_b: Vec<f32>, // [exp*C]
     pw2_w: Vec<f32>, // [exp*C, C]
     pw2_b: Vec<f32>, // [C]
-    // grads
     d_dw_w: Vec<f32>,
     d_dw_b: Vec<f32>,
     d_pw1_w: Vec<f32>,
@@ -240,8 +334,6 @@ impl BlockParams {
         let pw1_std = (2.0 / c as f32).sqrt();
         let pw2_std = (2.0 / h as f32).sqrt();
         Self {
-            c,
-            exp,
             dw_w: (0..49 * c).map(|_| rng.next_f32(0.08)).collect(),
             dw_b: vec![0.0; c],
             pw1_w: (0..c * h).map(|_| rng.next_f32(pw1_std)).collect(),
@@ -268,16 +360,16 @@ impl BlockParams {
 }
 
 struct Model {
-    stem_w: Vec<f32>, // [32, 64]
-    stem_b: Vec<f32>, // [64]
+    stem_w: Vec<f32>,
+    stem_b: Vec<f32>,
     d_stem_w: Vec<f32>,
     d_stem_b: Vec<f32>,
-    ds_w: [Vec<f32>; 2], // [256,128], [512,256]
+    ds_w: [Vec<f32>; 2],
     ds_b: [Vec<f32>; 2],
     d_ds_w: [Vec<f32>; 2],
     d_ds_b: [Vec<f32>; 2],
     blocks: Vec<BlockParams>,
-    head_w: Vec<f32>, // [256, num_classes]
+    head_w: Vec<f32>,
     head_b: Vec<f32>,
     d_head_w: Vec<f32>,
     d_head_b: Vec<f32>,
@@ -316,8 +408,13 @@ impl Model {
     }
 
     fn export_safetensors_int8(&self, path: &str) -> Result<usize, String> {
-        // Export header + symmetric per-channel INT8 tensors (matching omr-wasm/src/safetensors.rs).
-        fn quant_tensor(name: &str, w: &[f32], out_c: usize, in_c: usize, entries: &mut Vec<(String, Vec<i8>, Vec<f32>, [usize; 2])>) {
+        fn quant_tensor(
+            name: &str,
+            w: &[f32],
+            out_c: usize,
+            in_c: usize,
+            entries: &mut Vec<(String, Vec<i8>, Vec<f32>, [usize; 2])>,
+        ) {
             let mut q = vec![0i8; w.len()];
             let mut sc = vec![0f32; out_c];
             for o in 0..out_c {
@@ -329,8 +426,7 @@ impl Model {
                 sc[o] = s;
                 let inv = 1.0 / s;
                 for i in 0..in_c {
-                    let v = (w[i * out_c + o] * inv).round().clamp(-127.0, 127.0) as i8;
-                    q[o * in_c + i] = v;
+                    q[o * in_c + i] = (w[i * out_c + o] * inv).round().clamp(-127.0, 127.0) as i8;
                 }
             }
             entries.push((name.to_string(), q, sc, [out_c, in_c]));
@@ -381,34 +477,130 @@ impl Model {
     }
 }
 
-fn dwconv7x7_fwd(
+/// Pre-allocated per-run workspace — ZERO heap allocations inside the training step loop.
+struct Workspace {
+    stem_in: Vec<f32>,
+    ds_in: [Vec<f32>; 2],
+    block_in: Vec<Vec<f32>>,
+    block_dw: Vec<Vec<f32>>,
+    block_z1: Vec<Vec<f32>>,
+    block_th: Vec<Vec<f32>>,
+    block_a1: Vec<Vec<f32>>,
+    block_out: Vec<Vec<f32>>,
+    // Shared backward scratch (sized to largest stage)
+    da1: Vec<f32>,
+    dz1: Vec<f32>,
+    ddw: Vec<f32>,
+    dskip: Vec<f32>,
+    ddin: Vec<f32>,
+    dact_a: Vec<f32>,
+    dact_b: Vec<f32>,
+    pooled: Vec<f32>,
+    dpooled: Vec<f32>,
+    logits: Vec<f32>,
+    dlogits: Vec<f32>,
+    // Pre-allocated per-worker DWConv grad reduction buffers (sized to max C=256)
+    workers: usize,
+    partial_dw: Vec<Vec<f32>>,
+    partial_db: Vec<Vec<f32>>,
+}
+
+impl Workspace {
+    fn new(batch: usize, num_classes: usize, threads: usize) -> Self {
+        let workers = threads.min(batch).max(1);
+        let mut block_in = Vec::new();
+        let mut block_dw = Vec::new();
+        let mut block_z1 = Vec::new();
+        let mut block_th = Vec::new();
+        let mut block_a1 = Vec::new();
+        let mut block_out = Vec::new();
+        let mut max_toks_c = batch * 192 * 64;
+        let mut max_toks_hid = 0usize;
+        for &(nb, c, exp, h, w) in &STAGE_SPECS {
+            let tc = batch * h * w * c;
+            let th = batch * h * w * c * exp;
+            max_toks_c = max_toks_c.max(tc);
+            max_toks_hid = max_toks_hid.max(th);
+            for _ in 0..nb {
+                block_in.push(vec![0.0; tc]);
+                block_dw.push(vec![0.0; tc]);
+                block_z1.push(vec![0.0; th]);
+                block_th.push(vec![0.0; th]);
+                block_a1.push(vec![0.0; th]);
+                block_out.push(vec![0.0; tc]);
+            }
+        }
+        let max_ds_k = batch * 8 * 6 * 256;
+        let max_ds_k1 = batch * 4 * 3 * 512;
+        Self {
+            stem_in: vec![0.0; batch * 192 * 32],
+            ds_in: [vec![0.0; max_ds_k], vec![0.0; max_ds_k1]],
+            block_in,
+            block_dw,
+            block_z1,
+            block_th,
+            block_a1,
+            block_out,
+            da1: vec![0.0; max_toks_hid],
+            dz1: vec![0.0; max_toks_hid],
+            ddw: vec![0.0; max_toks_c],
+            dskip: vec![0.0; max_toks_c],
+            ddin: vec![0.0; max_ds_k.max(max_ds_k1)],
+            dact_a: vec![0.0; max_toks_c],
+            dact_b: vec![0.0; max_toks_c],
+            pooled: vec![0.0; batch * 256],
+            dpooled: vec![0.0; batch * 256],
+            logits: vec![0.0; batch * num_classes],
+            dlogits: vec![0.0; batch * num_classes],
+            workers,
+            partial_dw: (0..workers).map(|_| vec![0.0; 49 * 256]).collect(),
+            partial_db: (0..workers).map(|_| vec![0.0; 256]).collect(),
+        }
+    }
+}
+
+/// Chunked, zero-allocation parallel 7x7 depthwise convolution forward (strictly <= os_threads workers).
+fn dwconv7x7_fwd_chunked(
     x: &[f32],
     w: &[f32], // [49, C]
     b: &[f32], // [C]
     out: &mut [f32],
-    _batch: usize,
+    batch: usize,
     h: usize,
     w_dim: usize,
     c: usize,
+    workers: usize,
 ) {
-    let hw = h * w_dim;
-    let sample_len = hw * c;
+    let sample_len = h * w_dim * c;
+    let w_cnt = workers.min(batch).max(1);
+    let per_worker = (batch + w_cnt - 1) / w_cnt;
+    let chunk_len = per_worker * sample_len;
     thread::scope(|s| {
-        for (bx, bo) in x.chunks(sample_len).zip(out.chunks_mut(sample_len)) {
+        for (xc, oc) in x.chunks(chunk_len).zip(out.chunks_mut(chunk_len)) {
             s.spawn(move || {
-                for y in 0..h {
-                    for xx in 0..w_dim {
-                        let dst = &mut bo[(y * w_dim + xx) * c..(y * w_dim + xx + 1) * c];
-                        dst.copy_from_slice(b);
-                        for ky in 0..7usize {
-                            let iy = y as isize + ky as isize - 3;
-                            if iy < 0 || iy >= h as isize { continue; }
-                            for kx in 0..7usize {
-                                let ix = xx as isize + kx as isize - 3;
-                                if ix < 0 || ix >= w_dim as isize { continue; }
-                                let src = &bx[(iy as usize * w_dim + ix as usize) * c..(iy as usize * w_dim + ix as usize + 1) * c];
-                                let kw = &w[(ky * 7 + kx) * c..(ky * 7 + kx + 1) * c];
-                                for ch in 0..c { dst[ch] += src[ch] * kw[ch]; }
+                for (bx, bo) in xc.chunks_exact(sample_len).zip(oc.chunks_exact_mut(sample_len)) {
+                    for y in 0..h {
+                        let ky_lo = if y < 3 { 3 - y } else { 0 };
+                        let ky_hi = (h + 3 - y).min(7);
+                        for xx in 0..w_dim {
+                            let kx_lo = if xx < 3 { 3 - xx } else { 0 };
+                            let kx_hi = (w_dim + 3 - xx).min(7);
+                            let dst = &mut bo[(y * w_dim + xx) * c..(y * w_dim + xx + 1) * c];
+                            dst.copy_from_slice(b);
+                            for ky in ky_lo..ky_hi {
+                                let iy = (y as isize + ky as isize - 3) as usize;
+                                let row_off = iy * w_dim;
+                                let k_row = ky * 7;
+                                for kx in kx_lo..kx_hi {
+                                    let ix = (xx as isize + kx as isize - 3) as usize;
+                                    let s_off = (row_off + ix) * c;
+                                    let k_off = (k_row + kx) * c;
+                                    let src = &bx[s_off..s_off + c];
+                                    let kw = &w[k_off..k_off + c];
+                                    for ch in 0..c {
+                                        dst[ch] += src[ch] * kw[ch];
+                                    }
+                                }
                             }
                         }
                     }
@@ -417,62 +609,95 @@ fn dwconv7x7_fwd(
         }
     });
 }
-fn dwconv7x7_bwd(
+
+/// Chunked, zero-allocation parallel 7x7 depthwise convolution backward (strictly <= os_threads workers).
+#[allow(clippy::too_many_arguments)]
+fn dwconv7x7_bwd_chunked(
     x: &[f32],
     w: &[f32],
     dout: &[f32],
     dx: &mut [f32],
     dw: &mut [f32],
     db: &mut [f32],
-    _batch: usize,
+    partial_dw: &mut [Vec<f32>],
+    partial_db: &mut [Vec<f32>],
+    batch: usize,
     h: usize,
     w_dim: usize,
     c: usize,
+    workers: usize,
 ) {
     let sample_len = h * w_dim * c;
-    let dw_len = dw.len();
-    let db_len = db.len();
-    let partials: Vec<(Vec<f32>, Vec<f32>)> = thread::scope(|s| {
-        let mut handles = Vec::new();
-        for ((bx, bdout), bdx) in x.chunks(sample_len).zip(dout.chunks(sample_len)).zip(dx.chunks_mut(sample_len)) {
-            handles.push(s.spawn(move || {
-                bdx.fill(0.0);
-                let mut ldw = vec![0.0f32; dw_len];
-                let mut ldb = vec![0.0f32; db_len];
-                for y in 0..h {
-                    for xx in 0..w_dim {
-                        let g = &bdout[(y * w_dim + xx) * c..(y * w_dim + xx + 1) * c];
-                        for ch in 0..c { ldb[ch] += g[ch]; }
-                        for ky in 0..7usize {
-                            let iy = y as isize + ky as isize - 3;
-                            if iy < 0 || iy >= h as isize { continue; }
-                            for kx in 0..7usize {
-                                let ix = xx as isize + kx as isize - 3;
-                                if ix < 0 || ix >= w_dim as isize { continue; }
-                                let s_off = (iy as usize * w_dim + ix as usize) * c;
-                                let k_off = (ky * 7 + kx) * c;
-                                for ch in 0..c {
-                                    ldw[k_off + ch] += bx[s_off + ch] * g[ch];
-                                    bdx[s_off + ch] += w[k_off + ch] * g[ch];
+    let dw_len = 49 * c;
+    let w_cnt = workers.min(batch).max(1);
+    let per_worker = (batch + w_cnt - 1) / w_cnt;
+    let chunk_len = per_worker * sample_len;
+    let mut used = 0usize;
+    thread::scope(|s| {
+        for ((((xc, dc), dxc), pdw), pdb) in x
+            .chunks(chunk_len)
+            .zip(dout.chunks(chunk_len))
+            .zip(dx.chunks_mut(chunk_len))
+            .zip(partial_dw.iter_mut())
+            .zip(partial_db.iter_mut())
+        {
+            used += 1;
+            let ldw = &mut pdw[..dw_len];
+            let ldb = &mut pdb[..c];
+            s.spawn(move || {
+                dxc.fill(0.0);
+                ldw.fill(0.0);
+                ldb.fill(0.0);
+                for ((bx, bdout), bdx) in xc
+                    .chunks_exact(sample_len)
+                    .zip(dc.chunks_exact(sample_len))
+                    .zip(dxc.chunks_exact_mut(sample_len))
+                {
+                    for y in 0..h {
+                        let ky_lo = if y < 3 { 3 - y } else { 0 };
+                        let ky_hi = (h + 3 - y).min(7);
+                        for xx in 0..w_dim {
+                            let kx_lo = if xx < 3 { 3 - xx } else { 0 };
+                            let kx_hi = (w_dim + 3 - xx).min(7);
+                            let g_off = (y * w_dim + xx) * c;
+                            let g = &bdout[g_off..g_off + c];
+                            for ch in 0..c { ldb[ch] += g[ch]; }
+                            for ky in ky_lo..ky_hi {
+                                let iy = (y as isize + ky as isize - 3) as usize;
+                                let row_off = iy * w_dim;
+                                let k_row = ky * 7;
+                                for kx in kx_lo..kx_hi {
+                                    let ix = (xx as isize + kx as isize - 3) as usize;
+                                    let s_off = (row_off + ix) * c;
+                                    let k_off = (k_row + kx) * c;
+                                    let sx = &bx[s_off..s_off + c];
+                                    let kw = &w[k_off..k_off + c];
+                                    let dwp = &mut ldw[k_off..k_off + c];
+                                    let dxp = &mut bdx[s_off..s_off + c];
+                                    for ch in 0..c {
+                                        let gv = g[ch];
+                                        dwp[ch] += sx[ch] * gv;
+                                        dxp[ch] += kw[ch] * gv;
+                                    }
                                 }
                             }
                         }
                     }
                 }
-                (ldw, ldb)
-            }));
+            });
         }
-        handles.into_iter().map(|h| h.join().unwrap()).collect()
     });
     dw.fill(0.0);
     db.fill(0.0);
-    for (ldw, ldb) in partials {
-        for (d, v) in dw.iter_mut().zip(ldw) { *d += v; }
-        for (d, v) in db.iter_mut().zip(ldb) { *d += v; }
+    for wi in 0..used {
+        let pdw = &partial_dw[wi][..dw_len];
+        for (d, &v) in dw.iter_mut().zip(pdw) { *d += v; }
+        let pdb = &partial_db[wi][..c];
+        for (d, &v) in db.iter_mut().zip(pdb) { *d += v; }
     }
 }
+
 fn patchify_4x4(inp: &[f32], out: &mut [f32], batch: usize) {
-    // [B, 64, 48, 2] -> [B*16*12, 32]
     let mut tok = 0usize;
     for b in 0..batch {
         let base = b * IN_H * IN_W * IN_C;
@@ -554,231 +779,191 @@ struct Phases {
 
 fn run_step(
     model: &mut Model,
+    ws: &mut Workspace,
     x_img: &[f32],
     labels: &[usize],
     batch: usize,
     lr: f32,
-    threads: usize,
     ph: &mut Phases,
 ) -> f32 {
     let nc = model.num_classes;
+    let workers = ws.workers;
 
-    // 1) Stem 4x4/s4: [B,64,48,2] -> [B*192, 64]
+    // 1) Stem 4x4/s4: [B,64,48,2] -> block_in[0]
     let t0 = Instant::now();
-    let mut stem_in = vec![0.0f32; batch * 192 * 32];
-    patchify_4x4(x_img, &mut stem_in, batch);
-    let mut act = vec![0.0f32; batch * 192 * 64];
-    sgemm_rm(false, false, batch * 192, 64, 32, 1.0, &stem_in, &model.stem_w, 0.0, &mut act);
-    for t in 0..(batch * 192) {
-        let r = &mut act[t * 64..(t + 1) * 64];
-        for c in 0..64 { r[c] += model.stem_b[c]; }
-    }
+    patchify_4x4(x_img, &mut ws.stem_in, batch);
+    let stem_len = batch * 192 * 64;
+    sgemm_rm(false, false, batch * 192, 64, 32, 1.0, &ws.stem_in, &model.stem_w, 0.0, &mut ws.block_in[0][..stem_len]);
+    add_bias_par(&mut ws.block_in[0][..stem_len], &model.stem_b, 64, workers);
     ph.stem_ds += t0.elapsed().as_secs_f64() * 1000.0;
-
-    // Save activations for backward
-    let mut block_in: Vec<Vec<f32>> = Vec::with_capacity(model.blocks.len());
-    let mut block_dw: Vec<Vec<f32>> = Vec::with_capacity(model.blocks.len());
-    let mut block_z1: Vec<Vec<f32>> = Vec::with_capacity(model.blocks.len());
-    let mut block_th: Vec<Vec<f32>> = Vec::with_capacity(model.blocks.len());
-    let mut block_a1: Vec<Vec<f32>> = Vec::with_capacity(model.blocks.len());
-    let mut ds_in: Vec<Vec<f32>> = Vec::with_capacity(2);
 
     let mut bi = 0usize;
     for (si, &(nb, c, exp, h, w)) in STAGE_SPECS.iter().enumerate() {
+        let toks = batch * h * w;
+        let tc = toks * c;
+        let hid = c * exp;
+        let th = toks * hid;
         if si > 0 {
             let td = Instant::now();
             let (prev_c, prev_h, prev_w) = (STAGE_SPECS[si - 1].1, STAGE_SPECS[si - 1].3, STAGE_SPECS[si - 1].4);
-            let toks = batch * h * w;
             let k = 4 * prev_c;
-            let mut din = vec![0.0f32; toks * k];
-            patchify_2x2(&act, &mut din, batch, prev_h, prev_w, prev_c);
-            let mut next_act = vec![0.0f32; toks * c];
-            sgemm_rm(false, false, toks, c, k, 1.0, &din, &model.ds_w[si - 1], 0.0, &mut next_act);
-            for t in 0..toks {
-                let r = &mut next_act[t * c..(t + 1) * c];
-                for ch in 0..c { r[ch] += model.ds_b[si - 1][ch]; }
-            }
-            ds_in.push(din);
-            act = next_act;
+            let prev_len = batch * prev_h * prev_w * prev_c;
+            patchify_2x2(&ws.block_out[bi - 1][..prev_len], &mut ws.ds_in[si - 1][..toks * k], batch, prev_h, prev_w, prev_c);
+            sgemm_rm(false, false, toks, c, k, 1.0, &ws.ds_in[si - 1][..toks * k], &model.ds_w[si - 1], 0.0, &mut ws.block_in[bi][..tc]);
+            add_bias_par(&mut ws.block_in[bi][..tc], &model.ds_b[si - 1], c, workers);
             ph.stem_ds += td.elapsed().as_secs_f64() * 1000.0;
         }
-        let toks = batch * h * w;
-        let hid = c * exp;
-        for _ in 0..nb {
+        for b_idx in 0..nb {
+            if b_idx > 0 {
+                ws.block_in[bi][..tc].copy_from_slice(&ws.block_out[bi - 1][..tc]);
+            }
             let p = &model.blocks[bi];
+
             let tdw = Instant::now();
-            let mut dw = vec![0.0f32; toks * c];
-            dwconv7x7_fwd(&act, &p.dw_w, &p.dw_b, &mut dw, batch, h, w, c);
+            dwconv7x7_fwd_chunked(&ws.block_in[bi][..tc], &p.dw_w, &p.dw_b, &mut ws.block_dw[bi][..tc], batch, h, w, c, workers);
             ph.dwconv += tdw.elapsed().as_secs_f64() * 1000.0;
 
             let tp1 = Instant::now();
-            let mut z1 = vec![0.0f32; toks * hid];
-            sgemm_rm(false, false, toks, hid, c, 1.0, &dw, &p.pw1_w, 0.0, &mut z1);
-            for t in 0..toks {
-                let r = &mut z1[t * hid..(t + 1) * hid];
-                for j in 0..hid { r[j] += p.pw1_b[j]; }
-            }
+            sgemm_rm(false, false, toks, hid, c, 1.0, &ws.block_dw[bi][..tc], &p.pw1_w, 0.0, &mut ws.block_z1[bi][..th]);
+            add_bias_par(&mut ws.block_z1[bi][..th], &p.pw1_b, hid, workers);
             ph.pw_gemm += tp1.elapsed().as_secs_f64() * 1000.0;
 
             let tg = Instant::now();
-            let mut a1 = vec![0.0f32; toks * hid];
-            let mut th = vec![0.0f32; toks * hid];
-            gelu_fwd_par(&z1, &mut a1, &mut th, threads);
+            gelu_fwd_par(&ws.block_z1[bi][..th], &mut ws.block_a1[bi][..th], &mut ws.block_th[bi][..th], workers);
             ph.gelu += tg.elapsed().as_secs_f64() * 1000.0;
 
             let tp2 = Instant::now();
-            let mut out = act.clone();
-            sgemm_rm(false, false, toks, c, hid, 1.0, &a1, &p.pw2_w, 1.0, &mut out);
-            for t in 0..toks {
-                let r = &mut out[t * c..(t + 1) * c];
-                for ch in 0..c { r[ch] += p.pw2_b[ch]; }
-            }
+            ws.block_out[bi][..tc].copy_from_slice(&ws.block_in[bi][..tc]);
+            sgemm_rm(false, false, toks, c, hid, 1.0, &ws.block_a1[bi][..th], &p.pw2_w, 1.0, &mut ws.block_out[bi][..tc]);
+            add_bias_par(&mut ws.block_out[bi][..tc], &p.pw2_b, c, workers);
             ph.pw_gemm += tp2.elapsed().as_secs_f64() * 1000.0;
 
-            block_in.push(act);
-            block_dw.push(dw);
-            block_z1.push(z1);
-            block_th.push(th);
-            block_a1.push(a1);
-            act = out;
             bi += 1;
         }
     }
 
     // 2) GAP + Linear head + Softmax CE loss
     let thd = Instant::now();
-    let mut pooled = vec![0.0f32; batch * 256];
+    let last_act = &ws.block_out[bi - 1];
     let hw2 = 4 * 3;
+    let inv_hw = 1.0 / (hw2 as f32);
+    ws.pooled.fill(0.0);
     for b in 0..batch {
-        let pd = &mut pooled[b * 256..(b + 1) * 256];
+        let pd = &mut ws.pooled[b * 256..(b + 1) * 256];
         for t in 0..hw2 {
-            let src = &act[(b * hw2 + t) * 256..(b * hw2 + t + 1) * 256];
+            let src = &last_act[(b * hw2 + t) * 256..(b * hw2 + t + 1) * 256];
             for ch in 0..256 { pd[ch] += src[ch]; }
         }
-        let inv = 1.0 / (hw2 as f32);
-        for ch in 0..256 { pd[ch] *= inv; }
+        for ch in 0..256 { pd[ch] *= inv_hw; }
     }
-    let mut logits = vec![0.0f32; batch * nc];
-    sgemm_rm(false, false, batch, nc, 256, 1.0, &pooled, &model.head_w, 0.0, &mut logits);
-    for b in 0..batch {
-        let r = &mut logits[b * nc..(b + 1) * nc];
-        for j in 0..nc { r[j] += model.head_b[j]; }
-    }
-    let mut dlogits = vec![0.0f32; batch * nc];
+    sgemm_rm(false, false, batch, nc, 256, 1.0, &ws.pooled, &model.head_w, 0.0, &mut ws.logits);
+    add_bias_par(&mut ws.logits, &model.head_b, nc, 1);
+
     let mut loss = 0.0f32;
     let inv_b = 1.0 / (batch as f32);
     for b in 0..batch {
-        let r = &logits[b * nc..(b + 1) * nc];
+        let r = &ws.logits[b * nc..(b + 1) * nc];
         let mx = r.iter().copied().fold(f32::NEG_INFINITY, f32::max);
         let mut sum = 0.0f32;
-        let dr = &mut dlogits[b * nc..(b + 1) * nc];
+        let dr = &mut ws.dlogits[b * nc..(b + 1) * nc];
         for j in 0..nc {
             let e = (r[j] - mx).exp();
             dr[j] = e;
             sum += e;
         }
-        let p_y = dr[labels[b]] / sum;
-        loss -= p_y.max(1e-7).ln();
+        loss -= (dr[labels[b]] / sum).max(1e-7).ln();
         for j in 0..nc {
-            let prob = dr[j] / sum;
-            dr[j] = (prob - if j == labels[b] { 1.0 } else { 0.0 }) * inv_b;
+            dr[j] = (dr[j] / sum - if j == labels[b] { 1.0 } else { 0.0 }) * inv_b;
         }
     }
     loss *= inv_b;
 
-    sgemm_rm(true, false, 256, nc, batch, 1.0, &pooled, &dlogits, 0.0, &mut model.d_head_w);
-    model.d_head_b.fill(0.0);
-    for b in 0..batch {
-        for j in 0..nc { model.d_head_b[j] += dlogits[b * nc + j]; }
-    }
-    let mut dpooled = vec![0.0f32; batch * 256];
-    sgemm_rm(false, true, batch, 256, nc, 1.0, &dlogits, &model.head_w, 0.0, &mut dpooled);
-    let mut dact = vec![0.0f32; batch * hw2 * 256];
-    let inv_hw = 1.0 / (hw2 as f32);
+    sgemm_rm(true, false, 256, nc, batch, 1.0, &ws.pooled, &ws.dlogits, 0.0, &mut model.d_head_w);
+    sum_cols(&ws.dlogits, &mut model.d_head_b, nc);
+    sgemm_rm(false, true, batch, 256, nc, 1.0, &ws.dlogits, &model.head_w, 0.0, &mut ws.dpooled);
+    let last_len = batch * hw2 * 256;
     for b in 0..batch {
         for t in 0..hw2 {
-            let dst = &mut dact[(b * hw2 + t) * 256..(b * hw2 + t + 1) * 256];
-            for ch in 0..256 { dst[ch] = dpooled[b * 256 + ch] * inv_hw; }
+            let dst = &mut ws.dact_a[(b * hw2 + t) * 256..(b * hw2 + t + 1) * 256];
+            for ch in 0..256 { dst[ch] = ws.dpooled[b * 256 + ch] * inv_hw; }
         }
     }
     ph.head += thd.elapsed().as_secs_f64() * 1000.0;
 
-    // 3) Backward through stages
+    // 3) Backward through stages (ping-pong dact_a / dact_b)
+    let mut use_a = true;
+    let _ = last_len;
     bi = model.blocks.len();
     for si in (0..STAGE_SPECS.len()).rev() {
         let (nb, c, exp, h, w) = STAGE_SPECS[si];
         let toks = batch * h * w;
+        let tc = toks * c;
         let hid = c * exp;
+        let th = toks * hid;
         for _ in 0..nb {
             bi -= 1;
             let p = &mut model.blocks[bi];
+            let dact = if use_a { &mut ws.dact_a[..tc] } else { &mut ws.dact_b[..tc] };
+
             let tp = Instant::now();
-            sgemm_rm(true, false, hid, c, toks, 1.0, &block_a1[bi], &dact, 0.0, &mut p.d_pw2_w);
-            p.d_pw2_b.fill(0.0);
-            for t in 0..toks {
-                for ch in 0..c { p.d_pw2_b[ch] += dact[t * c + ch]; }
-            }
-            let mut da1 = vec![0.0f32; toks * hid];
-            sgemm_rm(false, true, toks, hid, c, 1.0, &dact, &p.pw2_w, 0.0, &mut da1);
+            sgemm_rm(true, false, hid, c, toks, 1.0, &ws.block_a1[bi][..th], dact, 0.0, &mut p.d_pw2_w);
+            sum_cols(dact, &mut p.d_pw2_b, c);
+            sgemm_rm(false, true, toks, hid, c, 1.0, dact, &p.pw2_w, 0.0, &mut ws.da1[..th]);
             ph.pw_gemm += tp.elapsed().as_secs_f64() * 1000.0;
 
             let tg = Instant::now();
-            let mut dz1 = vec![0.0f32; toks * hid];
-            gelu_bwd_par(&block_z1[bi], &block_th[bi], &da1, &mut dz1, threads);
+            gelu_bwd_par(&ws.block_z1[bi][..th], &ws.block_th[bi][..th], &ws.da1[..th], &mut ws.dz1[..th], workers);
             ph.gelu += tg.elapsed().as_secs_f64() * 1000.0;
 
             let tp1 = Instant::now();
-            sgemm_rm(true, false, c, hid, toks, 1.0, &block_dw[bi], &dz1, 0.0, &mut p.d_pw1_w);
-            p.d_pw1_b.fill(0.0);
-            for t in 0..toks {
-                for j in 0..hid { p.d_pw1_b[j] += dz1[t * hid + j]; }
-            }
-            let mut ddw = vec![0.0f32; toks * c];
-            sgemm_rm(false, true, toks, c, hid, 1.0, &dz1, &p.pw1_w, 0.0, &mut ddw);
+            sgemm_rm(true, false, c, hid, toks, 1.0, &ws.block_dw[bi][..tc], &ws.dz1[..th], 0.0, &mut p.d_pw1_w);
+            sum_cols(&ws.dz1[..th], &mut p.d_pw1_b, hid);
+            sgemm_rm(false, true, toks, c, hid, 1.0, &ws.dz1[..th], &p.pw1_w, 0.0, &mut ws.ddw[..tc]);
             ph.pw_gemm += tp1.elapsed().as_secs_f64() * 1000.0;
 
             let tdw = Instant::now();
-            let mut dskip = vec![0.0f32; toks * c];
-            dwconv7x7_bwd(
-                &block_in[bi],
+            dwconv7x7_bwd_chunked(
+                &ws.block_in[bi][..tc],
                 &p.dw_w,
-                &ddw,
-                &mut dskip,
+                &ws.ddw[..tc],
+                &mut ws.dskip[..tc],
                 &mut p.d_dw_w,
                 &mut p.d_dw_b,
+                &mut ws.partial_dw,
+                &mut ws.partial_db,
                 batch,
                 h,
                 w,
                 c,
+                workers,
             );
-            for i in 0..toks * c { dact[i] += dskip[i]; }
+            for i in 0..tc { dact[i] += ws.dskip[i]; }
             ph.dwconv += tdw.elapsed().as_secs_f64() * 1000.0;
         }
         if si > 0 {
             let td = Instant::now();
             let (prev_c, prev_h, prev_w) = (STAGE_SPECS[si - 1].1, STAGE_SPECS[si - 1].3, STAGE_SPECS[si - 1].4);
             let k = 4 * prev_c;
-            sgemm_rm(true, false, k, c, toks, 1.0, &ds_in[si - 1], &dact, 0.0, &mut model.d_ds_w[si - 1]);
-            model.d_ds_b[si - 1].fill(0.0);
-            for t in 0..toks {
-                for ch in 0..c { model.d_ds_b[si - 1][ch] += dact[t * c + ch]; }
-            }
-            let mut ddin = vec![0.0f32; toks * k];
-            sgemm_rm(false, true, toks, k, c, 1.0, &dact, &model.ds_w[si - 1], 0.0, &mut ddin);
-            let mut prev_dact = vec![0.0f32; batch * prev_h * prev_w * prev_c];
-            unpatchify_2x2(&ddin, &mut prev_dact, batch, prev_h, prev_w, prev_c);
-            dact = prev_dact;
+            let prev_len = batch * prev_h * prev_w * prev_c;
+            let (cur_dact, next_dact) = if use_a {
+                (&ws.dact_a[..tc], &mut ws.dact_b[..prev_len])
+            } else {
+                (&ws.dact_b[..tc], &mut ws.dact_a[..prev_len])
+            };
+            sgemm_rm(true, false, k, c, toks, 1.0, &ws.ds_in[si - 1][..toks * k], cur_dact, 0.0, &mut model.d_ds_w[si - 1]);
+            sum_cols(cur_dact, &mut model.d_ds_b[si - 1], c);
+            sgemm_rm(false, true, toks, k, c, 1.0, cur_dact, &model.ds_w[si - 1], 0.0, &mut ws.ddin[..toks * k]);
+            unpatchify_2x2(&ws.ddin[..toks * k], next_dact, batch, prev_h, prev_w, prev_c);
+            use_a = !use_a;
             ph.stem_ds += td.elapsed().as_secs_f64() * 1000.0;
         }
     }
 
     // Stem backward
     let ts = Instant::now();
-    sgemm_rm(true, false, 32, 64, batch * 192, 1.0, &stem_in, &dact, 0.0, &mut model.d_stem_w);
-    model.d_stem_b.fill(0.0);
-    for t in 0..(batch * 192) {
-        for ch in 0..64 { model.d_stem_b[ch] += dact[t * 64 + ch]; }
-    }
+    let dact_stem = if use_a { &ws.dact_a[..stem_len] } else { &ws.dact_b[..stem_len] };
+    sgemm_rm(true, false, 32, 64, batch * 192, 1.0, &ws.stem_in, dact_stem, 0.0, &mut model.d_stem_w);
+    sum_cols(dact_stem, &mut model.d_stem_b, 64);
     ph.stem_ds += ts.elapsed().as_secs_f64() * 1000.0;
 
     // 4) SGD update
@@ -798,32 +983,58 @@ fn run_step(
 }
 
 fn main() {
+    let topo = OsTopology::detect();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let smoke = args.iter().any(|a| a == "--smoke");
-    let batch = if smoke { 2 } else { 32 };
-    let iters = if smoke { 3 } else { 15 };
-    let warmup = if smoke { 1 } else { 3 };
-    let num_classes = 64usize;
-    let threads = thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
-    let lr = 0.05f32;
 
+    let mut batch: usize = if smoke { 2 } else { 32 };
+    let mut iters: usize = if smoke { 3 } else { 15 };
+    let mut warmup: usize = if smoke { 1 } else { 3 };
+    let mut threads: usize = topo.logical_cores;
+    let mut export_path: Option<String> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--batch" if i + 1 < args.len() => { batch = args[i + 1].parse().unwrap_or(batch).max(1); i += 2; }
+            "--iters" if i + 1 < args.len() => { iters = args[i + 1].parse().unwrap_or(iters).max(1); i += 2; }
+            "--warmup" if i + 1 < args.len() => { warmup = args[i + 1].parse().unwrap_or(warmup); i += 2; }
+            "--threads" if i + 1 < args.len() => { threads = args[i + 1].parse().unwrap_or(threads).max(1); i += 2; }
+            "--export" if i + 1 < args.len() => { export_path = Some(args[i + 1].clone()); i += 2; }
+            _ => { i += 1; }
+        }
+    }
+
+    let num_classes = 64usize;
+    let lr = 0.05f32;
     let mut model = Model::new(num_classes, 42);
+    let mut ws = Workspace::new(batch, num_classes, threads);
     let mut rng = Rng(12345);
     let x_img: Vec<f32> = (0..batch * IN_H * IN_W * IN_C).map(|_| rng.next_f32(1.0)).collect();
-    let labels: Vec<usize> = (0..batch).map(|i| i % num_classes).collect();
+    let labels: Vec<usize> = (0..batch).map(|idx| idx % num_classes).collect();
+
+    println!(
+        "OS_TOPOLOGY logical={} perf={} eff={} l1d_kb={} l2_kb={} selected_threads={}",
+        topo.logical_cores,
+        topo.perf_cores.map(|v| v.to_string()).unwrap_or_else(|| "na".into()),
+        topo.eff_cores.map(|v| v.to_string()).unwrap_or_else(|| "na".into()),
+        topo.l1d_bytes.map(|v| (v / 1024).to_string()).unwrap_or_else(|| "na".into()),
+        topo.l2_bytes.map(|v| (v / 1024).to_string()).unwrap_or_else(|| "na".into()),
+        threads
+    );
 
     let mut discard = Phases::default();
     for _ in 0..warmup {
-        let _ = run_step(&mut model, &x_img, &labels, batch, lr, threads, &mut discard);
+        let _ = run_step(&mut model, &mut ws, &x_img, &labels, batch, lr, &mut discard);
     }
 
     let mut ph = Phases::default();
     let t0 = Instant::now();
     let mut first_loss = 0.0f32;
     let mut last_loss = 0.0f32;
-    for i in 0..iters {
-        let l = run_step(&mut model, &x_img, &labels, batch, lr, threads, &mut ph);
-        if i == 0 { first_loss = l; }
+    for step in 0..iters {
+        let l = run_step(&mut model, &mut ws, &x_img, &labels, batch, lr, &mut ph);
+        if step == 0 { first_loss = l; }
         last_loss = l;
     }
     let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -831,11 +1042,9 @@ fn main() {
     let img_per_sec = batch as f64 * 1000.0 / ms_per_step;
 
     let mut export_note = String::new();
-    if let Some(pos) = args.iter().position(|a| a == "--export") {
-        if let Some(path) = args.get(pos + 1) {
-            let bytes = model.export_safetensors_int8(path).expect("export safetensors");
-            export_note = format!(" export_bytes={bytes}");
-        }
+    if let Some(path) = export_path {
+        let bytes = model.export_safetensors_int8(&path).expect("export safetensors");
+        export_note = format!(" export_bytes={bytes}");
     }
 
     println!(
@@ -857,20 +1066,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn full_convnext_t2a_reduces_loss_and_exports_aligned_safetensors() {
+    fn full_convnext_t2a_zero_alloc_reduces_loss_and_exports_safetensors() {
+        let topo = OsTopology::detect();
+        assert!(topo.logical_cores >= 1);
         let mut model = Model::new(32, 7);
-        let mut rng = Rng(99);
         let batch = 2;
+        let mut ws = Workspace::new(batch, 32, topo.logical_cores);
+        let mut rng = Rng(99);
         let x: Vec<f32> = (0..batch * IN_H * IN_W * IN_C).map(|_| rng.next_f32(1.0)).collect();
         let labels = vec![3usize, 17usize];
         let mut ph = Phases::default();
-        let l0 = run_step(&mut model, &x, &labels, batch, 0.08, 2, &mut ph);
+        let l0 = run_step(&mut model, &mut ws, &x, &labels, batch, 0.08, &mut ph);
         let mut l_last = l0;
         for _ in 0..4 {
-            l_last = run_step(&mut model, &x, &labels, batch, 0.08, 2, &mut ph);
+            l_last = run_step(&mut model, &mut ws, &x, &labels, batch, 0.08, &mut ph);
         }
         assert!(l_last < l0, "expected full ConvNeXt-Tiny-T2a loss drop: {l0} -> {l_last}");
-        let tmp = std::env::temp_dir().join("t2a_test.safetensors");
+        let tmp = std::env::temp_dir().join("t2a_ws_test.safetensors");
         let sz = model.export_safetensors_int8(tmp.to_str().unwrap()).unwrap();
         assert!(sz > 100_000, "unexpected tiny safetensors size: {sz}");
         let _ = fs::remove_file(tmp);
