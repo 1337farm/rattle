@@ -157,6 +157,31 @@ impl Ack {
 }
 
 /// Linear warmup + cosine LR decay schedule matching `t2a_metal_trainer.m`.
+pub fn validate_run_params(
+    total_steps: u32,
+    batch_k: u8,
+    batch_size: u32,
+    base_lr: f32,
+    min_lr: f32,
+) -> Result<(), &'static str> {
+    if total_steps == 0 {
+        return Err("steps must be >= 1");
+    }
+    if batch_k == 0 {
+        return Err("batch_k must be >= 1");
+    }
+    if batch_size == 0 {
+        return Err("batch_size must be >= 1");
+    }
+    if !base_lr.is_finite() || base_lr <= 0.0 || !min_lr.is_finite() || min_lr < 0.0 {
+        return Err("learning rates must be finite and positive");
+    }
+    if min_lr > base_lr {
+        return Err("min_lr must be <= base_lr");
+    }
+    Ok(())
+}
+
 pub fn schedule_lr(step: u32, warmup: u32, total: u32, base_lr: f32, min_lr: f32) -> f32 {
     if total == 0 {
         return min_lr;
@@ -423,6 +448,10 @@ fn main() {
         eprintln!("Usage: train_driver --self-test | --worker <path> [options]");
         process::exit(2);
     }
+    if let Err(msg) = validate_run_params(total_steps, batch_k, batch_size, base_lr, min_lr) {
+        eprintln!("invalid parameter: {msg}");
+        process::exit(2);
+    }
     let (ack, cmd_frames, sync_acks) = drive_worker(
         &worker,
         &[String::from("--ipc-worker")],
@@ -462,6 +491,12 @@ mod tests {
         assert!((peak - base).abs() < 1e-6);
         assert!((end - floor).abs() < 1e-6);
         assert!(w < peak && end < peak);
+        assert!(validate_run_params(128, 32, 256, 2e-3, 1e-4).is_ok());
+        assert!(validate_run_params(0, 32, 256, 2e-3, 1e-4).is_err());
+        assert!(validate_run_params(128, 0, 256, 2e-3, 1e-4).is_err());
+        assert!(validate_run_params(128, 32, 0, 2e-3, 1e-4).is_err());
+        assert!(validate_run_params(128, 32, 256, f32::NAN, 1e-4).is_err());
+        assert!(validate_run_params(128, 32, 256, 1e-4, 2e-3).is_err());
     }
 
     #[test]

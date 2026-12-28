@@ -68,9 +68,13 @@ fn draw_line(img: &mut [f32; PIX_COUNT], x0: f32, y0: f32, x1: f32, y1: f32, thi
     let dx = x1 - x0;
     let dy = y1 - y0;
     let len2 = dx * dx + dy * dy + 1e-6;
-    for y in 0..H {
+    let y_min = ((y0.min(y1) - thick).floor().max(0.0) as usize).min(H);
+    let y_max = ((y0.max(y1) + thick).ceil().max(0.0) as usize).min(H);
+    let x_min = ((x0.min(x1) - thick).floor().max(0.0) as usize).min(W);
+    let x_max = ((x0.max(x1) + thick).ceil().max(0.0) as usize).min(W);
+    for y in y_min..y_max {
         let yf = y as f32;
-        for x in 0..W {
+        for x in x_min..x_max {
             let xf = x as f32;
             let mut t = ((xf - x0) * dx + (yf - y0) * dy) / len2;
             if t < 0.0 {
@@ -107,9 +111,15 @@ fn draw_ellipse(
 ) {
     let ca = ang.cos();
     let sa = ang.sin();
-    for y in 0..H {
+    let pad = if filled { 1.05 } else { 1.0 + thick };
+    let reach = rx.max(ry) * pad + 1.0;
+    let y_min = ((cy - reach).floor().max(0.0) as usize).min(H);
+    let y_max = ((cy + reach).ceil().max(0.0) as usize).min(H);
+    let x_min = ((cx - reach).floor().max(0.0) as usize).min(W);
+    let x_max = ((cx + reach).ceil().max(0.0) as usize).min(W);
+    for y in y_min..y_max {
         let dy = y as f32 - cy;
-        for x in 0..W {
+        for x in x_min..x_max {
             let dx = x as f32 - cx;
             let u = (dx * ca + dy * sa) / rx;
             let v = (-dx * sa + dy * ca) / ry;
@@ -479,18 +489,15 @@ fn apply_artifacts(ink: &mut [f32; PIX_COUNT], staff: &mut [f32; PIX_COUNT], art
     }
 }
 
-pub fn generate_shard_bytes(count: u32, seed: u64, art_rate: f32) -> Vec<u8> {
-    let mut out = Vec::with_capacity(HDR_BYTES + (count as usize) * REC_BYTES);
+pub fn generate_shard_to_writer<W: Write>(out: &mut W, count: u32, seed: u64, art_rate: f32) -> std::io::Result<usize> {
     let hdr: [u32; 8] = [UMC1_MAGIC, 1, count, H as u32, W as u32, C as u32, NUM_CLASSES as u32, 0];
     for word in hdr {
-        out.extend_from_slice(&word.to_le_bytes());
+        out.write_all(&word.to_le_bytes())?;
     }
-
     let mut rng = Rng::new(seed);
     let mut ink = [0.0f32; PIX_COUNT];
     let mut staff = [0.0f32; PIX_COUNT];
     let mut pix = [0u8; PIX_BYTES];
-
     for i in 0..count {
         let cls = (i as usize % NUM_CLASSES) as u8;
         ink.fill(0.0);
@@ -501,9 +508,15 @@ pub fn generate_shard_bytes(count: u32, seed: u64, art_rate: f32) -> Vec<u8> {
             pix[p * 2] = (clamp01(ink[p]) * 255.0 + 0.5) as u8;
             pix[p * 2 + 1] = (clamp01(staff[p]) * 255.0 + 0.5) as u8;
         }
-        out.extend_from_slice(&[cls, 0, 0, 0]);
-        out.extend_from_slice(&pix);
+        out.write_all(&[cls, 0, 0, 0])?;
+        out.write_all(&pix)?;
     }
+    Ok(HDR_BYTES + (count as usize) * REC_BYTES)
+}
+
+pub fn generate_shard_bytes(count: u32, seed: u64, art_rate: f32) -> Vec<u8> {
+    let mut out = Vec::with_capacity(HDR_BYTES + (count as usize) * REC_BYTES);
+    generate_shard_to_writer(&mut out, count, seed, art_rate).expect("vec write cannot fail");
     out
 }
 
@@ -537,6 +550,9 @@ pub fn verify_shard_bytes(buf: &[u8]) -> Result<(u32, u32), String> {
     for i in 0..(count as usize) {
         let base = HDR_BYTES + i * REC_BYTES;
         let cls = buf[base] as usize;
+        if buf[base + 1] != 0 || buf[base + 2] != 0 || buf[base + 3] != 0 {
+            return Err(format!("non-zero reserved bytes at record {i}"));
+        }
         if cls >= NUM_CLASSES {
             return Err(format!("out-of-range class {cls} at record {i}"));
         }
@@ -558,6 +574,11 @@ pub fn verify_shard_bytes(buf: &[u8]) -> Result<(u32, u32), String> {
             }
         }
         return Ok((count, per_cls));
+    }
+    for cls in 0..NUM_CLASSES {
+        if hist[cls] > 0 && (ink_sum[cls] == 0 || staff_sum[cls] == 0) {
+            return Err(format!("class {cls} blank plane"));
+        }
     }
     Ok((count, count / NUM_CLASSES as u32))
 }
@@ -654,19 +675,25 @@ fn main() {
         return;
     }
 
-    let bytes = generate_shard_bytes(count, seed, art_rate);
+    if !art_rate.is_finite() || !(0.0..=1.0).contains(&art_rate) {
+        eprintln!("invalid --artifact-rate: must be in [0.0, 1.0]");
+        process::exit(2);
+    }
     let f = File::create(&out_path).unwrap_or_else(|e| {
         eprintln!("FAIL create {out_path}: {e}");
         process::exit(1);
     });
-    let mut w = BufWriter::new(f);
-    w.write_all(&bytes).unwrap_or_else(|e| {
+    let mut w = BufWriter::with_capacity(64 * 1024, f);
+    let total_bytes = generate_shard_to_writer(&mut w, count, seed, art_rate).unwrap_or_else(|e| {
         eprintln!("FAIL write {out_path}: {e}");
         process::exit(1);
     });
+    w.flush().unwrap_or_else(|e| {
+        eprintln!("FAIL flush {out_path}: {e}");
+        process::exit(1);
+    });
     println!(
-        "UMC1_GEN_RS_OK path={out_path} count={count} bytes={} classes={NUM_CLASSES} shape={H}x{W}x{C} artifact_rate={art_rate:.2}",
-        bytes.len()
+        "UMC1_GEN_RS_OK path={out_path} count={count} bytes={total_bytes} classes={NUM_CLASSES} shape={H}x{W}x{C} artifact_rate={art_rate:.2}"
     );
 }
 
@@ -694,5 +721,8 @@ mod tests {
         assert!(verify_shard_bytes(&a).is_err());
         let b = generate_shard_bytes(32, 42, 0.85);
         assert!(verify_shard_bytes(&b[..b.len() - 1]).is_err());
+        let mut c = generate_shard_bytes(32, 42, 0.85);
+        c[HDR_BYTES + 1] = 1;
+        assert!(verify_shard_bytes(&c).is_err(), "non-zero reserved byte must fail");
     }
 }
