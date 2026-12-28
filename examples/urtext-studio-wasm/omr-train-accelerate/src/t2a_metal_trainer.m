@@ -1108,7 +1108,7 @@ int main(int argc, char **argv) {
         id<MTLBuffer> bufDs0Patch  = [dev newBufferWithLength:(size_t)B * 48 * 256 * 2 options:MTLResourceStorageModePrivate];
         id<MTLBuffer> bufDs1Patch  = [dev newBufferWithLength:(size_t)B * 12 * 512 * 2 options:MTLResourceStorageModePrivate];
         id<MTLBuffer> bufPooled    = [dev newBufferWithLength:(size_t)B * 256 * 2 options:MTLResourceStorageModePrivate];
-        id<MTLBuffer> bufLogits    = [dev newBufferWithLength:(size_t)B * NUM_CLASSES * 2 options:MTLResourceStorageModePrivate];
+        id<MTLBuffer> bufLogits    = [dev newBufferWithLength:(size_t)B * NUM_CLASSES * 2 options:MTLResourceStorageModeShared];
 
         // Backward ping-pong scratch sized to Stage-0 max
         size_t maxX = (size_t)B * 192 * 64 * 2;
@@ -1377,8 +1377,10 @@ int main(int argc, char **argv) {
                 for (int b = 0; b < B; b++) avg += lp[b];
                 avg /= (float)B;
                 if (out_acc) {
+                    *out_acc = 0.0f;
                     const _Float16 *lg = (const _Float16 *)[bufLogits contents];
                     const uint32_t *lb = (const uint32_t *)[bufLabels contents];
+                    if (lg && lb) {
                     int correct = 0;
                     for (int b = 0; b < B; b++) {
                         int best_c = 0;
@@ -1390,6 +1392,7 @@ int main(int argc, char **argv) {
                         if ((uint32_t)best_c == lb[b]) correct++;
                     }
                     *out_acc = 100.0f * (float)correct / (float)B;
+                    }
                 }
             }
             return avg;
