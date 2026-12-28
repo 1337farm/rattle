@@ -2072,6 +2072,15 @@ mod tests {
         assert!(a.alloc_persistent(0, 16).is_some());
         assert!(a.alloc_persistent(32, 24).is_none());
         assert!(arena::TwoZoneArena::new(64, 64 + arena::CANARY_BYTES - 1).is_none());
+        assert!(arena::TwoZoneArena::new(usize::MAX, usize::MAX).is_none());
+        assert!(a.alloc_transient(mem.len(), 16).is_none());
+        assert!(a.alloc_transient(32, 24).is_none());
+        let mut short_mem = [0u8; 32];
+        assert!(!a.begin_frame(&mut short_mem));
+        assert!(a.begin_frame(&mut mem));
+        assert!(!a.reset_persistent());
+        assert!(!a.end_frame(&short_mem));
+        assert!(a.is_poisoned());
     }
 
     #[test]

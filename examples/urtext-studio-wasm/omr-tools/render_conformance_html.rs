@@ -323,11 +323,21 @@ fn main() {
     }
     let (html, total, by_status, score) = render_html(&doc);
     if let Some(op) = out_html {
-        if !check_only {
-            if let Err(e) = fs::write(&op, html) {
-                eprintln!("FAIL: cannot write {}: {}", op, e);
-                process::exit(1);
+        if check_only {
+            match fs::read_to_string(&op) {
+                Ok(existing) if existing == html => {}
+                Ok(_) => {
+                    eprintln!("FAIL: {} is out of sync with {} (regenerate without --check)", op, json_path);
+                    process::exit(1);
+                }
+                Err(e) => {
+                    eprintln!("FAIL: cannot read {} for --check: {}", op, e);
+                    process::exit(1);
+                }
             }
+        } else if let Err(e) = fs::write(&op, html) {
+            eprintln!("FAIL: cannot write {}: {}", op, e);
+            process::exit(1);
         }
     }
     println!(

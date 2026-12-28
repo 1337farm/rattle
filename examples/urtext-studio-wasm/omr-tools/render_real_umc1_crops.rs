@@ -34,7 +34,7 @@ pub const CLASS_LY_SPECS: [(u8, &str, &str); NUM_CLASSES] = [
     (3, "clef_tenor", "\\clef tenor s4"),
     (4, "acc_sharp", "\\clef treble cis'4"),
     (5, "acc_flat", "\\clef treble ces'4"),
-    (6, "acc_natural", "\\clef treble cis'4 c'!4"),
+    (6, "acc_natural", "\\clef treble \\key g \\major f'4"),
     (7, "acc_double_sharp", "\\clef treble cisis'4"),
     (8, "acc_double_flat", "\\clef treble ceses'4"),
     (9, "nh_solid", "\\clef treble c'4"),
@@ -361,7 +361,7 @@ fn load_pgm_pools(dir: &Path) -> Result<[Vec<GrayImage>; NUM_CLASSES], String> {
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.iter().any(|a| a == "--probe") {
-        let tools = ["lilypond", "musescore", "mscore", "abcm2ps", "rsvg-convert", "pdftoppm", "gs", "magick"];
+        let tools = ["node", "chromium", "google-chrome", "chromium-browser", "verovio", "lilypond", "musescore3", "mscore3", "musescore4", "mscore", "musescore", "abcm2ps", "abc2svg", "rsvg-convert", "pdftoppm", "gs", "magick", "convert"];
         for t in tools {
             println!("TOOL {t}={}", if tool_exists(t) { "yes" } else { "no" });
         }

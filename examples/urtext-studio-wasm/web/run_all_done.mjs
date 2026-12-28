@@ -43,18 +43,25 @@ function runStep(name, cmd, args, cwd = REPO_ROOT) {
 function runStaticGate() {
   const t0 = performance.now();
   const issues = [];
-  const rafRe = new RegExp("\\b" + "requestAnimation" + "Frame" + "\\b|\\b" + "redraw" + "Raf" + "\\b");
+  const rafRe = new RegExp("\\b" + "requestAnimation" + "Frame" + "\\b|\\b" + "cancelAnimation" + "Frame" + "\\b|\\b" + "redraw" + "Raf" + "\\b");
 
   let rafOk = true;
-  for (const name of fs.readdirSync(__dirname)) {
-    if (name.endsWith(".html") || name.endsWith(".js") || name.endsWith(".mjs")) {
-      const txt = fs.readFileSync(path.join(__dirname, name), "utf8");
-      if (rafRe.test(txt)) {
-        rafOk = false;
-        issues.push(`Forbidden rAF found in ${name}`);
+  function scanRafDir(dir) {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        if (ent.name === "node_modules" || ent.name === "dual_suite") continue;
+        scanRafDir(full);
+      } else if (ent.name.endsWith(".html") || ent.name.endsWith(".js") || ent.name.endsWith(".mjs")) {
+        const txt = fs.readFileSync(full, "utf8");
+        if (rafRe.test(txt)) {
+          rafOk = false;
+          issues.push(`Forbidden rAF found in ${path.relative(__dirname, full)}`);
+        }
       }
     }
   }
+  scanRafDir(__dirname);
 
   const src = fs.readFileSync(INDEX_HTML, "utf8");
   const scripts = [...src.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
@@ -121,6 +128,12 @@ function main() {
 
   gates.push(runStaticGate());
   gates.push(runStep("layer1b_html_manifest_sync_and_io", "node", [path.join(__dirname, "test_urtext_io_and_html_sync_anticheat.mjs")]));
+  gates.push(runStep("layer1c_wasm_bridge_anticheat", "node", [path.join(__dirname, "test_wasm_bridge_anticheat.mjs")]));
+  gates.push(runStep("layer1d_urtext_wasm_live_anticheat", "node", [path.join(__dirname, "test_urtext_wasm_live_anticheat.mjs")]));
+  gates.push(runStep("layer1e_parser_anticheat", "node", [path.join(__dirname, "test_parser_anticheat.mjs")]));
+  gates.push(runStep("layer1f_pixel_guard_anticheat", "node", [path.join(__dirname, "test_pixel_guard_anticheat.mjs")]));
+  gates.push(runStep("layer1g_interchange_anticheat", "node", [path.join(__dirname, "test_interchange_anticheat.mjs")]));
+  gates.push(runStep("layer1h_update_poller", "node", [path.join(__dirname, "test_update_poller.mjs")]));
 
   const cdpArgs = [path.join(__dirname, "run_audit_cdp.mjs")];
   if (shots) cdpArgs.push("--shots", shots);

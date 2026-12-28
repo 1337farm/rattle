@@ -88,6 +88,7 @@ jobs:
               - "examples/wasm-apps/**"
               - "examples/urtext-studio-wasm/src/**"
               - "examples/urtext-studio-wasm/omr-wasm/**"
+              - "examples/urtext-studio-wasm/omr-tools/**"
               - "scripts/build-wasm-target.sh"
             runtime:
               - "plugins/wasm-backend/runtime/**"
@@ -216,6 +217,7 @@ jobs:
           cp examples/urtext-studio-wasm/omr/omr_tree_v2_runner.mjs _site/urtext/omr_tree_v2_runner.mjs
           cp examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs _site/urtext/omr_page_to_urtext.mjs
           node examples/urtext-studio-wasm/omr/test_omr_preprocess_conformance.mjs
+          sh -n examples/urtext-studio-wasm/omr-tools/run_engravers_smolvm.sh examples/urtext-studio-wasm/omr-tools/render_all_engravers.sh examples/urtext-studio-wasm/omr-tools/run_distill_scale.sh examples/urtext-studio-wasm/omr-tools/mac_git_bridge.sh examples/urtext-studio-wasm/omr-train-accelerate/train_music_teacher.sh
           sh examples/urtext-studio-wasm/omr-tools/build_and_run.sh
           cp plugins/wasm-backend/runtime/arena_packer.mjs _site/urtext/arena_packer.mjs
           sed 's|\.\./\.\./\.\./plugins/wasm-backend/runtime/arena_packer\.mjs|./arena_packer.mjs|g'             examples/urtext-studio-wasm/omr/omr_wasm_bridge.mjs > _site/urtext/omr_wasm_bridge.mjs

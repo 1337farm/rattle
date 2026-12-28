@@ -10,7 +10,7 @@
 #   1) Stage-1 FP16 Teacher (32 classes, saves FP32 master checkpoint):
 #        MODE=teacher STEPS=1152 BATCH=256 DATA_PATH=train.umc1 ./train_music_teacher.sh
 #   2) Stage-2 MPBD P=3 Student QAT (loads teacher checkpoint, exports U64 .safetensors):
-#        MODE=mpbd PLANES=3 LOAD_TEACHER=.build/runs/teacher_t2a_32c.tch1 DATA_PATH=train.umc1 ./train_music_teacher.sh
+#        MODE=mpbd PLANES=3 LOAD_TEACHER=.build/runs/teacher_t2a_32c.tch2 DATA_PATH=train.umc1 ./train_music_teacher.sh
 
 set -eu
 
@@ -43,7 +43,7 @@ case "$MODE" in
   teacher)
     MPBD=0
     EXPORT_DEFAULT=""
-    SAVE_TEACHER="${SAVE_TEACHER:-$OUT_DIR/teacher_t2a_${CLASSES}c.tch1}"
+    SAVE_TEACHER="${SAVE_TEACHER:-$OUT_DIR/teacher_t2a_${CLASSES}c.tch2}"
     ;;
   mpbd)
     MPBD=1
@@ -73,7 +73,10 @@ set -- --classes "$CLASSES" --batch "$BATCH" --iters "$STEPS" --warmup "$WARMUP"
 [ -n "$EXPORT_PATH" ]  && set -- "$@" --export "$EXPORT_PATH"
 
 T0="$(date +%s)"
-"$BIN" "$@" | tee "$OUT_DIR/${MODE}_last.log"
+BIN_RC=0
+"$BIN" "$@" > "$OUT_DIR/${MODE}_last.log" 2>&1 || BIN_RC=$?
+cat "$OUT_DIR/${MODE}_last.log"
+[ "$BIN_RC" -eq 0 ] || exit "$BIN_RC"
 T1="$(date +%s)"
 ELAPSED=$((T1 - T0))
 

@@ -104,7 +104,7 @@ RUN_LOG="$OUT_DIR/last_trainer.log"
 TEACHER_CKPT="$OUT_DIR/teacher_t2a_32c.tch2"
 STUDENT_CKPT="$OUT_DIR/student_mpbd_p3.tch2"
 EXPORT_PATH="$OUT_DIR/ConvNeXt-Tiny-T2a_music_p3.safetensors"
-trap 'rm -f "$CUR_SHARD" "$RUN_LOG"' EXIT INT TERM
+trap 'rc=$?; if [ "$rc" -ne 0 ] && [ -f "$RUN_LOG" ]; then echo "=== last_trainer.log (tail 20 on exit $rc) ===" >&2; tail -n 20 "$RUN_LOG" >&2; fi; rm -f "$CUR_SHARD"; [ "$rc" -eq 0 ] && rm -f "$RUN_LOG" || true' EXIT INT TERM
 
 AVAIL_MB="$(df -Pm "$OUT_DIR" | awk 'NR==2 {print $4}')"
 if [ -n "$AVAIL_MB" ] && [ "$AVAIL_MB" -lt 750 ]; then

@@ -121,35 +121,57 @@ node "$TOOLS/render_urtext_crops.mjs" \
   --in-dir "$SNIP_DIR/urtext_studio" \
   --out-dir "$PGM_DIR" \
   --svg-dir "$SVG_DIR"
-echo "PROGRESS engraver=urtext_studio done=32/32"
+urtext_cnt="$(find "$PGM_DIR" -maxdepth 1 -name '*_urtext_*.pgm' | wc -l | tr -d ' ')"
+[ "$urtext_cnt" -eq 32 ] || { echo "ERROR: expected 32 urtext PGMs, found $urtext_cnt" >&2; exit 1; }
+echo "PROGRESS engraver=urtext_studio done=${urtext_cnt}/32"
 
 render_total=32
 
 if [ "$URTEXT_ONLY" != "1" ]; then
+  TMP_CLEAN=""
+  trap '[ -n "$TMP_CLEAN" ] && rm -f "$TMP_CLEAN"' EXIT INT TERM
   strip_svg_meta() {
-    # Multiline-safe removal of <title> and <desc> metadata elements (anti-leakage §4)
+    # Non-greedy multiline-safe removal of <title> and <desc> metadata elements (anti-leakage §4)
+    TMP_CLEAN="$1.clean"
     awk '
-      BEGIN { skip=0 }
-      /<(title|desc)([[:space:]>]|$)/ {
-        if ($0 !~ /<\/(title|desc)>/) skip=1
-        gsub(/<(title|desc)[^>]*>.*<\/(title|desc)>/, "")
+      BEGIN { in_tag="" }
+      {
+        line = $0; out = ""
+        while (length(line) > 0) {
+          if (in_tag != "") {
+            close_pat = "</" in_tag ">"
+            ci = index(line, close_pat)
+            if (ci == 0) { line = "" }
+            else { line = substr(line, ci + length(close_pat)); in_tag = "" }
+          } else {
+            ti = match(line, /<(title|desc)([[:space:]>]|$)/)
+            if (ti == 0) { out = out line; line = "" }
+            else {
+              out = out substr(line, 1, ti - 1)
+              rest = substr(line, ti)
+              tag = (substr(rest, 2, 5) == "title") ? "title" : "desc"
+              gt = index(rest, ">")
+              if (gt == 0) { in_tag = tag; line = "" }
+              else if (substr(rest, gt - 1, 1) == "/") { line = substr(rest, gt + 1) }
+              else { in_tag = tag; line = substr(rest, gt + 1) }
+            }
+          }
+        }
+        if (length(out) > 0 || in_tag == "") print out
       }
-      skip==1 {
-        if ($0 ~ /<\/(title|desc)>/) { sub(/^.*<\/(title|desc)>/, ""); skip=0 }
-        else next
-      }
-      { print }
-    ' "$1" > "$1.clean" && mv "$1.clean" "$1"
+    ' "$1" > "$1.clean" && mv "$1.clean" "$1" && TMP_CLEAN=""
   }
 
   raster_svg_to_pgm() {
     SRC="$1"
     DST="$2"
     strip_svg_meta "$SRC"
+    TMP_CLEAN="$DST.png"
     "$RSVG_BIN" -f png -o "$DST.png" "$SRC"
     "$MAGICK_BIN" "$DST.png" -colorspace Gray -trim +repage -bordercolor white -border 6 \
       -resize 48x64 -gravity center -background white -extent 48x64 "$DST"
     rm -f "$DST.png"
+    TMP_CLEAN=""
   }
 
   for f in "$SNIP_DIR"/verovio_mei/*.mei; do
@@ -192,7 +214,10 @@ if [ "$URTEXT_ONLY" != "1" ]; then
     cls_prefix="$(echo "$base" | cut -c1-3)"
     name="$(echo "$base" | cut -c5-)"
     svg_stem="$SVG_DIR/abc_${base}"
-    "$ABC_BIN" -g -O "$svg_stem" "$f" >/dev/null
+    case "$ABC_BIN" in
+      *abc2svg*) "$ABC_BIN" "$f" > "${svg_stem}.svg" ;;
+      *) "$ABC_BIN" -g -O "$svg_stem" "$f" >/dev/null ;;
+    esac
     svg_actual=""; for s in "${svg_stem}"*.svg; do [ -f "$s" ] && svg_actual="$s" && break; done; [ -n "$svg_actual" ] || { echo "ERROR: no SVG produced for $f" >&2; exit 1; }
     raster_svg_to_pgm "$svg_actual" "$PGM_DIR/${cls_prefix}_abc_${name}.pgm"
     render_total=$((render_total + 1))

@@ -19,15 +19,16 @@ SMOLFILE="$REPO_ROOT/examples/urtext-studio-wasm/omr/Smolfile"
 OUT_SHARD=""
 COUNT="100032"
 SEED="1337"
-EXTRA_ARGS=""
+PROBE_ONLY="0"
+URTEXT_ONLY="0"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --out) [ "$#" -ge 2 ] || { echo "error: --out requires a value" >&2; exit 2; }; OUT_SHARD="$2"; shift 2 ;;
     --count) [ "$#" -ge 2 ] || { echo "error: --count requires a value" >&2; exit 2; }; COUNT="$2"; shift 2 ;;
     --seed) [ "$#" -ge 2 ] || { echo "error: --seed requires a value" >&2; exit 2; }; SEED="$2"; shift 2 ;;
-    --probe-only) EXTRA_ARGS="$EXTRA_ARGS --probe-only"; shift ;;
-    --urtext-only) EXTRA_ARGS="$EXTRA_ARGS --urtext-only"; shift ;;
+    --probe-only) PROBE_ONLY="1"; shift ;;
+    --urtext-only) URTEXT_ONLY="1"; shift ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -39,11 +40,11 @@ if ! command -v smolvm >/dev/null 2>&1; then
   exit 1
 fi
 
-VM_ARGS="--install-missing --count $COUNT --seed $SEED $EXTRA_ARGS"
-if [ -n "$OUT_SHARD" ]; then
-  VM_ARGS="$VM_ARGS --out $OUT_SHARD"
-fi
+set -- --count "$COUNT" --seed "$SEED"
+[ "$PROBE_ONLY" = "1" ] && set -- --probe-only "$@" || set -- --install-missing "$@"
+[ "$URTEXT_ONLY" = "1" ] && set -- --urtext-only "$@"
+[ -n "$OUT_SHARD" ] && set -- "$@" --out "$OUT_SHARD"
 
 echo "SMOLVM_LAUNCH smolfile=$SMOLFILE"
 exec smolvm machine run --smolfile "$SMOLFILE" --volume "$REPO_ROOT:/workspace" \
-  -- sh -lc "cd /workspace && sh examples/urtext-studio-wasm/omr-tools/render_all_engravers.sh $VM_ARGS"
+  -- sh -lc 'cd /workspace && exec sh examples/urtext-studio-wasm/omr-tools/render_all_engravers.sh "$@"' _ "$@"

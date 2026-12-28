@@ -126,7 +126,7 @@ case "$CMD" in
     [ -n "$JOB_CMD" ] || { echo "error: --cmd is required" >&2; exit 2; }
     SEQ="$(date -u +%Y%m%dT%H%M%SZ)"
     TMP="$(mktemp -d /tmp/mac_bridge_disp_XXXXXX)"
-    trap 'rm -rf "$TMP"' EXIT
+    trap 'rm -rf "$TMP"' EXIT INT TERM
     init_or_fetch_signal_dir "$TMP/sig"
     printf '{"seq":"%s","target_branch":"%s","target_sha":"%s"}\n' \
       "$(json_escape "$SEQ")" "$(json_escape "$TARGET_BRANCH")" "$(json_escape "$TARGET_SHA")" > "$TMP/sig/request.json"
@@ -140,7 +140,7 @@ case "$CMD" in
 
   status)
     TMP="$(mktemp -d /tmp/mac_bridge_stat_XXXXXX)"
-    trap 'rm -rf "$TMP"' EXIT
+    trap 'rm -rf "$TMP"' EXIT INT TERM
     init_or_fetch_signal_dir "$TMP/sig"
     REQ_SEQ=""
     RES_SEQ=""
@@ -187,7 +187,8 @@ case "$CMD" in
       if [ -n "$CUR_REMOTE_SHA" ] && [ "$CUR_REMOTE_SHA" != "$LAST_REMOTE_SHA" ]; then
         LAST_REMOTE_SHA="$CUR_REMOTE_SHA"
         TMP="$(mktemp -d /tmp/mac_bridge_run_XXXXXX)"
-        trap 'git -C "$REPO_ROOT" worktree remove --force "$TMP/job" >/dev/null 2>&1 || true; rm -rf "$TMP"' EXIT INT TERM
+        JOB_PID=""
+        trap '[ -n "$JOB_PID" ] && kill "$JOB_PID" 2>/dev/null || true; git -C "$REPO_ROOT" worktree remove --force "$TMP/job" >/dev/null 2>&1 || true; rm -rf "$TMP"' EXIT INT TERM
         init_or_fetch_signal_dir "$TMP/sig"
         if [ -f "$TMP/sig/request.json" ] && [ -f "$TMP/sig/cmd.sh" ]; then
           REQ_SEQ="$(json_get "$TMP/sig/request.json" "seq")"
@@ -200,9 +201,22 @@ case "$CMD" in
             T0="$(date +%s)"
             HOST="$(hostname -s 2>/dev/null || hostname)"
             set +e
-            git -C "$REPO_ROOT" fetch "$REMOTE" "${REQ_BRANCH:-$TARGET_BRANCH}" >/dev/null 2>&1
-            git -C "$REPO_ROOT" worktree add --detach "$TMP/job" "$REQ_SHA" >/dev/null 2>&1
-            WORK_RC=$?
+            case "$REQ_SHA" in
+              ''|*[!0-9a-fA-F]*) WORK_RC=2 ;;
+              *)
+                if [ "${#REQ_SHA}" -ge 7 ] && [ "${#REQ_SHA}" -le 40 ]; then
+                  FETCH_BR="${REQ_BRANCH:-$TARGET_BRANCH}"
+                  case "$FETCH_BR" in
+                    -*|*..*|*[[:space:]]*) WORK_RC=2 ;;
+                    *) git -C "$REPO_ROOT" fetch "$REMOTE" -- "$FETCH_BR" >/dev/null 2>&1 ;;
+                  esac
+                  git -C "$REPO_ROOT" worktree add --detach "$TMP/job" "$REQ_SHA" >/dev/null 2>&1
+                  WORK_RC=$?
+                else
+                  WORK_RC=2
+                fi
+                ;;
+            esac
             if [ "$WORK_RC" -eq 0 ]; then
               : > "$TMP/sig/result.log"
               push_progress "$TMP/sig" "$REQ_SEQ" "$REQ_SHA" "$T0" "$HOST"
@@ -216,6 +230,7 @@ case "$CMD" in
               done
               wait "$JOB_PID"
               JOB_RC=$?
+              JOB_PID=""
             else
               echo "failed to checkout target_sha=$REQ_SHA in worktree" > "$TMP/sig/result.log"
               JOB_RC=$WORK_RC
@@ -239,7 +254,7 @@ case "$CMD" in
           fi
         fi
         rm -rf "$TMP"
-        trap - EXIT INT TERM
+        trap '[ -n "$TMP" ] && rm -rf "$TMP"' EXIT INT TERM
       fi
       [ "$ONCE" = "1" ] && break
       sleep "$INTERVAL"

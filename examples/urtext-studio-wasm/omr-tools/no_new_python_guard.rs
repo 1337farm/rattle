@@ -108,33 +108,43 @@ fn check_runtime_python_calls(dir: &Path, errs: &mut Vec<String>) {
 }
 
 fn check_workflows_no_python(wf_dir: &Path) -> Result<(), Vec<String>> {
-    if !wf_dir.is_dir() {
-        return Ok(());
-    }
-    let mut errs = Vec::new();
-    let entries = match fs::read_dir(wf_dir) {
-        Ok(e) => e,
-        Err(e) => return Err(vec![format!("cannot read {:?}: {}", wf_dir, e)]),
-    };
-    for entry in entries {
-        let Ok(ent) = entry else { continue };
-        let path = ent.path();
-        let ext = path.extension().and_then(|s| s.to_str());
-        if ext != Some("yml") && ext != Some("yaml") {
-            continue;
+    fn walk(dir: &Path, errs: &mut Vec<String>) {
+        if !dir.is_dir() {
+            return;
         }
-        let Ok(content) = fs::read_to_string(&path) else { continue };
-        for (idx, line) in content.lines().enumerate() {
-            if line.to_ascii_lowercase().contains("python") {
-                errs.push(format!(
-                    "CI_PYTHON_FORBIDDEN: {:?}:{} -> {}",
-                    path,
-                    idx + 1,
-                    line.trim()
-                ));
+        let entries = match fs::read_dir(dir) {
+            Ok(e) => e,
+            Err(e) => {
+                errs.push(format!("cannot read {:?}: {}", dir, e));
+                return;
+            }
+        };
+        for entry in entries {
+            let Ok(ent) = entry else { continue };
+            let path = ent.path();
+            if path.is_dir() {
+                walk(&path, errs);
+                continue;
+            }
+            let ext = path.extension().and_then(|s| s.to_str());
+            if ext != Some("yml") && ext != Some("yaml") {
+                continue;
+            }
+            let Ok(content) = fs::read_to_string(&path) else { continue };
+            for (idx, line) in content.lines().enumerate() {
+                if line.to_ascii_lowercase().contains("python") {
+                    errs.push(format!(
+                        "CI_PYTHON_FORBIDDEN: {:?}:{} -> {}",
+                        path,
+                        idx + 1,
+                        line.trim()
+                    ));
+                }
             }
         }
     }
+    let mut errs = Vec::new();
+    walk(wf_dir, &mut errs);
     if errs.is_empty() { Ok(()) } else { Err(errs) }
 }
 
@@ -180,6 +190,12 @@ fn main() {
     }
     if root_path.join("scripts").is_dir() {
         check_runtime_python_calls(&root_path.join("scripts"), &mut rt_errs);
+    }
+    if root_path.join("plugins").is_dir() {
+        check_runtime_python_calls(&root_path.join("plugins"), &mut rt_errs);
+    }
+    if root_path.join("examples/wasm-dom-showcase").is_dir() {
+        check_runtime_python_calls(&root_path.join("examples/wasm-dom-showcase"), &mut rt_errs);
     }
     if !rt_errs.is_empty() {
         failed = true;

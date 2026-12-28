@@ -51,9 +51,9 @@ const CLASSES: [ClassSpec; NUM_CLASSES] = [
     ClassSpec {
         cls: 0, name: "clef_treble",
         ly: "\\clef treble s4",
-        abc_header: "M:4/4\nL:1/4\nK:C clef=treble", abc_body: "z4 |",
+        abc_header: "M:none\nL:1/4\nK:C clef=treble", abc_body: "z4 |",
         mei_staff_def: "lines=\"5\" clef.shape=\"G\" clef.line=\"2\"", mei_content: "<mRest/>",
-        mxml_attrs: "<clef><sign>G</sign><line>2</line></clef>", mxml_content: "<note><rest measure=\"yes\"/><duration>4</duration></note>",
+        mxml_attrs: "<clef><sign>G</sign><line>2</line></clef>", mxml_content: "<note><rest measure=\"yes\"/><duration>16</duration></note>",
         vf_clef: "treble", vf_time: "", vf_key: "C", vf_token: "clef:G2",
     },
     ClassSpec {
@@ -61,7 +61,7 @@ const CLASSES: [ClassSpec; NUM_CLASSES] = [
         ly: "\\clef bass s4",
         abc_header: "M:4/4\nL:1/4\nK:C clef=bass", abc_body: "z4 |",
         mei_staff_def: "lines=\"5\" clef.shape=\"F\" clef.line=\"4\"", mei_content: "<mRest/>",
-        mxml_attrs: "<clef><sign>F</sign><line>4</line></clef>", mxml_content: "<note><rest measure=\"yes\"/><duration>4</duration></note>",
+        mxml_attrs: "<clef><sign>F</sign><line>4</line></clef>", mxml_content: "<note><rest measure=\"yes\"/><duration>16</duration></note>",
         vf_clef: "bass", vf_time: "", vf_key: "C", vf_token: "clef:F4",
     },
     ClassSpec {
@@ -69,7 +69,7 @@ const CLASSES: [ClassSpec; NUM_CLASSES] = [
         ly: "\\clef alto s4",
         abc_header: "M:4/4\nL:1/4\nK:C clef=alto", abc_body: "z4 |",
         mei_staff_def: "lines=\"5\" clef.shape=\"C\" clef.line=\"3\"", mei_content: "<mRest/>",
-        mxml_attrs: "<clef><sign>C</sign><line>3</line></clef>", mxml_content: "<note><rest measure=\"yes\"/><duration>4</duration></note>",
+        mxml_attrs: "<clef><sign>C</sign><line>3</line></clef>", mxml_content: "<note><rest measure=\"yes\"/><duration>16</duration></note>",
         vf_clef: "alto", vf_time: "", vf_key: "C", vf_token: "clef:C3",
     },
     ClassSpec {
@@ -77,7 +77,7 @@ const CLASSES: [ClassSpec; NUM_CLASSES] = [
         ly: "\\clef tenor s4",
         abc_header: "M:4/4\nL:1/4\nK:C clef=tenor", abc_body: "z4 |",
         mei_staff_def: "lines=\"5\" clef.shape=\"C\" clef.line=\"4\"", mei_content: "<mRest/>",
-        mxml_attrs: "<clef><sign>C</sign><line>4</line></clef>", mxml_content: "<note><rest measure=\"yes\"/><duration>4</duration></note>",
+        mxml_attrs: "<clef><sign>C</sign><line>4</line></clef>", mxml_content: "<note><rest measure=\"yes\"/><duration>16</duration></note>",
         vf_clef: "tenor", vf_time: "", vf_key: "C", vf_token: "clef:C4",
     },
     ClassSpec {
@@ -98,7 +98,7 @@ const CLASSES: [ClassSpec; NUM_CLASSES] = [
     },
     ClassSpec {
         cls: 6, name: "acc_natural",
-        ly: "\\clef treble cis'4 c'!4",
+        ly: "\\clef treble \\key g \\major f'4",
         abc_header: "M:4/4\nL:1/4\nK:G", abc_body: "=f z3 |",
         mei_staff_def: "lines=\"5\" clef.shape=\"G\" clef.line=\"2\"", mei_content: "<note pname=\"f\" oct=\"5\" dur=\"4\" accid=\"n\"/>",
         mxml_attrs: "<clef><sign>G</sign><line>2</line></clef>", mxml_content: "<note><pitch><step>F</step><alter>0</alter><octave>5</octave></pitch><duration>4</duration><type>quarter</type><accidental>natural</accidental></note>",
@@ -155,7 +155,7 @@ const CLASSES: [ClassSpec; NUM_CLASSES] = [
     ClassSpec {
         cls: 13, name: "rest_4",
         ly: "\\clef treble r4",
-        abc_header: "M:4/4\nL:1/4\nK:C", abc_body: "z4 |",
+        abc_header: "M:4/4\nL:1/4\nK:C", abc_body: "z g z2 |",
         mei_staff_def: "lines=\"5\" clef.shape=\"G\" clef.line=\"2\"", mei_content: "<rest dur=\"4\"/>",
         mxml_attrs: "<clef><sign>G</sign><line>2</line></clef>", mxml_content: "<note><rest/><duration>4</duration><type>quarter</type></note>",
         vf_clef: "treble", vf_time: "", vf_key: "C", vf_token: "rest:q",
@@ -283,7 +283,7 @@ const CLASSES: [ClassSpec; NUM_CLASSES] = [
     ClassSpec {
         cls: 29, name: "NONE_DUST_STAFF",
         ly: "\\omit Staff.Clef \\omit Staff.TimeSignature s1",
-        abc_header: "M:4/4\nL:1/4\nK:C", abc_body: "x4 |",
+        abc_header: "M:none\nL:1/4\nK:none", abc_body: "x4 |",
         mei_staff_def: "lines=\"5\"", mei_content: "<space dur=\"1\"/>",
         mxml_attrs: "", mxml_content: "<forward><duration>16</duration></forward>",
         vf_clef: "", vf_time: "", vf_key: "", vf_token: "staff:blank",
@@ -351,17 +351,21 @@ pub fn emit_lilypond(c: &ClassSpec) -> String {
 }
 
 pub fn emit_musicxml(c: &ClassSpec) -> String {
+    let divs = if c.cls == 18 { 8 } else { 4 };
+    let key_xml = if c.cls == 29 { "" } else { "<key><fifths>0</fifths></key>" };
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
 <score-partwise version=\"4.0\">\n\
   <part-list><score-part id=\"P1\"><part-name/></score-part></part-list>\n\
   <part id=\"P1\">\n\
     <measure number=\"1\">\n\
-      <attributes><divisions>4</divisions><key><fifths>0</fifths></key>{attrs}</attributes>\n\
+      <attributes><divisions>{divs}</divisions>{key_xml}{attrs}</attributes>\n\
       {content}\n\
     </measure>\n\
   </part>\n\
 </score-partwise>\n",
+        divs = divs,
+        key_xml = key_xml,
         attrs = c.mxml_attrs,
         content = c.mxml_content,
     )
@@ -396,7 +400,7 @@ pub fn emit_urtext_dsl(c: &ClassSpec) -> String {
         18 => ("treble", "4/4", "C", "G4:32 r:32 r:16 r:8 r:4 r:2"),
         19 => ("treble", "2/4", "C", "r:2"),
         20 => ("treble", "3/4", "C", "r:2 r:4"),
-        21 => ("treble", "4/4", "C", "r:1"),
+        21 => ("treble", "4/4", "C", "r:2 r:4 r:4"),
         22 => ("treble", "6/8", "C", "r:4. r:4."),
         23 => ("treble", "8/8", "C", "r:1"),
         24 => ("treble", "C", "C", "r:1"),
@@ -404,9 +408,9 @@ pub fn emit_urtext_dsl(c: &ClassSpec) -> String {
         26 => ("treble", "4/4", "C", "@f G4:4 r:4 r:2"),
         27 => ("treble", "4/4", "C", "@mf G4:4 r:4 r:2"),
         28 => ("treble", "4/4", "C", "@ff G4:4 r:4 r:2"),
-        29 => ("treble", "4/4", "C", "r:1"),
+        29 => ("none", "none", "none", "r:1"),
         30 => ("treble", "4/4", "C", "@lyr:La G4:4 r:4 r:2"),
-        _ => ("treble", "4/4", "C", "G4:1!ferm"),
+        _ => ("treble", "4/4", "C", "G4:4!ferm r:4 r:2"),
     };
     format!("time: {time}\nkey: {key}\nclef: {clef}\n\nV1:\n{body}\n")
 }

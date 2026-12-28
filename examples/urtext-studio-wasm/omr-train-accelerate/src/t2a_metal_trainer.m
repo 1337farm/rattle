@@ -751,43 +751,61 @@ static int write_safetensors_mpbd(const char *path, int P, ExportTensor *tensors
         tensors[i].end_off = cursor + tensors[i].byte_len;
         cursor = tensors[i].end_off;
     }
-    char *json = (char *)malloc(262144);
+    const size_t cap = 262144;
+    char *json = (char *)malloc(cap);
     if (!json) return -1;
-    int pos = snprintf(json, 262144,
+    size_t pos = 0;
+    int nw = snprintf(json + pos, cap - pos,
         "{\"__metadata__\":{\"model_version\":\"urtext-omr-t2a-v2.1\",\"quant_format\":\"mpbd_v5_p%d\"}",
         P);
+    if (nw < 0 || (size_t)nw >= cap - pos) { free(json); return -2; }
+    pos += (size_t)nw;
     for (int i = 0; i < n_tensors; i++) {
         ExportTensor *t = &tensors[i];
-        pos += snprintf(json + pos, 262144 - (size_t)pos,
+        nw = snprintf(json + pos, cap - pos,
             ",\"%s\":{\"dtype\":\"%s\",\"shape\":[", t->name, t->dtype);
+        if (nw < 0 || (size_t)nw >= cap - pos) { free(json); return -2; }
+        pos += (size_t)nw;
         for (int r = 0; r < t->rank; r++) {
-            pos += snprintf(json + pos, 262144 - (size_t)pos, "%s%zu", (r > 0 ? "," : ""), t->shape[r]);
+            nw = snprintf(json + pos, cap - pos, "%s%zu", (r > 0 ? "," : ""), t->shape[r]);
+            if (nw < 0 || (size_t)nw >= cap - pos) { free(json); return -2; }
+            pos += (size_t)nw;
         }
-        pos += snprintf(json + pos, 262144 - (size_t)pos,
+        nw = snprintf(json + pos, cap - pos,
             "],\"data_offsets\":[%zu,%zu]}", t->start_off, t->end_off);
+        if (nw < 0 || (size_t)nw >= cap - pos) { free(json); return -2; }
+        pos += (size_t)nw;
     }
-    pos += snprintf(json + pos, 262144 - (size_t)pos, "}");
+    nw = snprintf(json + pos, cap - pos, "}");
+    if (nw < 0 || (size_t)nw >= cap - pos) { free(json); return -2; }
+    pos += (size_t)nw;
     // Pad header so (8 + header_len) % 16 == 0 (mandatory for omr-wasm U64 alignment!)
-    size_t header_len = (size_t)pos;
+    size_t header_len = pos;
     size_t pad = (16 - ((8 + header_len) % 16)) % 16;
+    if (header_len + pad > cap) { free(json); return -2; }
     for (size_t i = 0; i < pad; i++) json[header_len++] = ' ';
-    if (header_len > 524288) { free(json); return -2; }
 
-    FILE *f = fopen(path, "wb");
+    char tmp_path[1024];
+    int np_len = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp.%ld", path, (long)getpid());
+    if (np_len < 0 || (size_t)np_len >= sizeof(tmp_path)) { free(json); return -5; }
+    FILE *f = fopen(tmp_path, "wb");
     if (!f) { free(json); return -3; }
     uint64_t hl_le = (uint64_t)header_len;
-    fwrite(&hl_le, 8, 1, f);
-    fwrite(json, 1, header_len, f);
+    int io_err = 0;
+    if (fwrite(&hl_le, 8, 1, f) != 1 || fwrite(json, 1, header_len, f) != header_len) io_err = 1;
     size_t file_cursor = 0;
     uint8_t zeros[16] = {0};
-    for (int i = 0; i < n_tensors; i++) {
+    for (int i = 0; !io_err && i < n_tensors; i++) {
         size_t need_pad = tensors[i].start_off - file_cursor;
-        if (need_pad > 0) fwrite(zeros, 1, need_pad, f);
-        fwrite(tensors[i].data, 1, tensors[i].byte_len, f);
+        if (need_pad > 0 && fwrite(zeros, 1, need_pad, f) != need_pad) { io_err = 1; break; }
+        if (fwrite(tensors[i].data, 1, tensors[i].byte_len, f) != tensors[i].byte_len) { io_err = 1; break; }
         file_cursor = tensors[i].end_off;
     }
-    fclose(f);
+    if (fflush(f) != 0 || fsync(fileno(f)) != 0) io_err = 1;
+    if (fclose(f) != 0) io_err = 1;
     free(json);
+    if (io_err) { unlink(tmp_path); return -4; }
+    if (rename(tmp_path, path) != 0) { unlink(tmp_path); return -6; }
     return 0;
 }
 
@@ -919,6 +937,7 @@ static int load_umc1(const char *path, uint32_t expected_classes, UmcDataset *ds
         boost[6] = 2.5;  boost[10] = 2.5;  boost[12] = 2.5;
     }
     ds->cdf = (double *)malloc((size_t)ds->count * sizeof(double));
+    if (!ds->cdf) { free(ds->labels); free(ds->pixels); return -5; }
     double total = 0.0;
     for (uint32_t i = 0; i < ds->count; i++) {
         uint8_t c = ds->labels[i];
@@ -956,19 +975,27 @@ static void fill_batch_from_umc1(const UmcDataset *ds, int B, _Float16 *img_p, u
 
 /* TCH2 = { magic=0x32484354 ("TCH2" LE), count=u32, adam_step=u64 } + per-tensor (n, w32, m32, v32). */
 static int save_teacher_f32(const char *path, ParamTensor **all_params, int np, uint64_t adam_step) {
-    FILE *f = fopen(path, "wb");
+    char tmp_path[1024];
+    int n_path = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp.%ld", path, (long)getpid());
+    if (n_path < 0 || (size_t)n_path >= sizeof(tmp_path)) return -5;
+    FILE *f = fopen(tmp_path, "wb");
     if (!f) return -1;
     uint32_t magic = 0x32484354u; /* "TCH2" LE */
     uint32_t count = (uint32_t)np;
-    if (fwrite(&magic, 4, 1, f) != 1 || fwrite(&count, 4, 1, f) != 1 || fwrite(&adam_step, 8, 1, f) != 1) { fclose(f); return -2; }
+    if (fwrite(&magic, 4, 1, f) != 1 || fwrite(&count, 4, 1, f) != 1 || fwrite(&adam_step, 8, 1, f) != 1) {
+        fclose(f); unlink(tmp_path); return -2;
+    }
     for (int i = 0; i < np; i++) {
         uint32_t n = all_params[i]->n;
         if (fwrite(&n, 4, 1, f) != 1 ||
             fwrite([all_params[i]->w32 contents], 4, n, f) != n ||
             fwrite([all_params[i]->m32 contents], 4, n, f) != n ||
-            fwrite([all_params[i]->v32 contents], 4, n, f) != n) { fclose(f); return -3; }
+            fwrite([all_params[i]->v32 contents], 4, n, f) != n) {
+            fclose(f); unlink(tmp_path); return -3;
+        }
     }
-    if (fclose(f) != 0) return -4;
+    if (fflush(f) != 0 || fsync(fileno(f)) != 0 || fclose(f) != 0) { unlink(tmp_path); return -4; }
+    if (rename(tmp_path, path) != 0) { unlink(tmp_path); return -6; }
     return 0;
 }
 
@@ -989,8 +1016,9 @@ static int load_teacher_f32(const char *path, ParamTensor **all_params, int np, 
         _Float16 *w16 = (_Float16 *)[all_params[i]->w16 contents];
         if (fread(w32, 4, n, f) != n || fread(m32, 4, n, f) != n || fread(v32, 4, n, f) != n) { fclose(f); return -4; }
         if (reset_opt) { memset(m32, 0, n * 4); memset(v32, 0, n * 4); }
-        for (uint32_t j = 0; j < n; j++) w16[j] = (_Float16)w32[j];
+        for (uint32_t j = 0; j < n; j++) { if (!isfinite(w32[j]) || !isfinite(m32[j]) || !isfinite(v32[j])) { fclose(f); return -6; } w16[j] = (_Float16)w32[j]; }
     }
+    if (fgetc(f) != EOF) { fclose(f); return -5; }
     fclose(f);
     if (out_adam_step) *out_adam_step = reset_opt ? 0ULL : saved_step;
     return 0;
@@ -1035,8 +1063,12 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) { uint64_t sd = strtoull(argv[++i], NULL, 10); rng_state = sd ? sd ^ 0x9E3779B97F4A7C15ULL : 0x9E3779B97F4A7C15ULL; }
         else { fprintf(stderr, "ERROR: unknown or incomplete arg: %s\n", argv[i]); return 2; }
     }
-    if (B < 1 || iters < 1 || warmup < 0 || num_classes < 1 || num_classes > 64) {
-        fprintf(stderr, "ERROR: invalid dims B=%d iters=%d warmup=%d classes=%d\n", B, iters, warmup, num_classes);
+    if (B < 1 || B > 4096 || iters < 1 || warmup < 0 || num_classes < 1 || num_classes > 64) {
+        fprintf(stderr, "ERROR: invalid dims B=%d (1..4096) iters=%d warmup=%d classes=%d\n", B, iters, warmup, num_classes);
+        return 2;
+    }
+    if (export_path != NULL && export_P != 3 && export_P != 4) {
+        fprintf(stderr, "ERROR: --export requires --planes 3 or 4 (got %d)\n", export_P);
         return 2;
     }
     if (!isfinite(label_smooth) || label_smooth < 0.0f || label_smooth >= 1.0f) {
@@ -1414,6 +1446,10 @@ int main(int argc, char **argv) {
 
                 [cb commit];
                 [cb waitUntilCompleted];
+                if (cb.status != MTLCommandBufferStatusCompleted) {
+                    fprintf(stderr, "METAL_CMD_ERR status=%ld err=%s\n", (long)cb.status, [[cb.error description] UTF8String]);
+                    exit(5);
+                }
 
                 float *lp = (float *)[bufLosses contents];
                 for (int b = 0; b < B; b++) avg += lp[b];
@@ -1486,6 +1522,12 @@ int main(int argc, char **argv) {
                     uint64_t *planes_buf = (uint64_t *)calloc(out_f * nb * (size_t)export_P, 8);
                     float *scales_buf = (float *)calloc(out_f * nb * (size_t)export_P, 4);
                     float *offs_buf = (float *)calloc(out_f * nb, 4);
+                    if (!planes_buf || !scales_buf || !offs_buf) {
+                        free(planes_buf); free(scales_buf); free(offs_buf);
+                        for (int i = 0; i < nu; i++) free(owned_u64[i]);
+                        for (int i = 0; i < nf; i++) free(owned_f32[i]);
+                        return -5;
+                    }
                     owned_u64[nu++] = planes_buf;
                     owned_f32[nf++] = scales_buf;
                     owned_f32[nf++] = offs_buf;
@@ -1562,11 +1604,12 @@ int main(int argc, char **argv) {
                     double bt0 = now_ms();
                     for (uint32_t si = 0; si < n_steps; si++) {
                         uint32_t cur = cmd.step + si;
-                        float step_acc = 0.0f; float avg = run_one_step((int)cur, cmd.lr, &step_acc); (void)step_acc;
+                        float step_acc = 0.0f; float avg = run_one_step((int)si, cmd.lr, &step_acc); (void)step_acc;
                         if (cur == 0) first_loss = avg;
                         last_loss = avg;
                         last_step = cur;
                     }
+                    global_adam_step += (uint64_t)n_steps;
                     double elapsed_ms = now_ms() - bt0;
                     ack.step = last_step;
                     ack.loss = last_loss;
@@ -1621,12 +1664,14 @@ int main(int argc, char **argv) {
             last_acc = step_acc;
         }
         double ms_per_step = (now_ms() - tStart) / (double)iters;
-        double img_per_sec = (double)B * 1000.0 / ms_per_step;
+        double img_per_sec = (ms_per_step >= 1e-9) ? ((double)B * 1000.0 / ms_per_step) : 0.0;
+        double epoch_100k_s = (img_per_sec >= 1e-9) ? (100000.0 / img_per_sec) : 0.0;
         printf("METAL_TRAINER_OK layout=2+2+3 classes=%d batch=%d mpbd=%d planes=%d uniform=%d iters=%d ms_per_step=%.3f img_per_sec=%.1f epoch_100k_s=%.2f loss=%.4f->%.4f acc=%.2f%%->%.2f%%\n",
-               NUM_CLASSES, B, use_mpbd, export_P, uniform_sampling, iters, ms_per_step, img_per_sec, 100000.0 / img_per_sec, first_loss, last_loss, first_acc, last_acc);
+               NUM_CLASSES, B, use_mpbd, export_P, uniform_sampling, iters, ms_per_step, img_per_sec, epoch_100k_s, first_loss, last_loss, first_acc, last_acc);
         if (save_teacher) {
-            int src_rc = save_teacher_f32(save_teacher, all_params, np, global_adam_step + (uint64_t)iters);
-            if (src_rc == 0) printf("TEACHER_SAVED path=%s tensors=%d adam_step=%llu\n", save_teacher, np, (unsigned long long)(global_adam_step + (uint64_t)iters));
+            uint64_t next_adam_step = global_adam_step + (uint64_t)total_steps;
+            int src_rc = save_teacher_f32(save_teacher, all_params, np, next_adam_step);
+            if (src_rc == 0) printf("TEACHER_SAVED path=%s tensors=%d adam_step=%llu\n", save_teacher, np, (unsigned long long)next_adam_step);
             else { fprintf(stderr, "TEACHER_SAVE_ERR path=%s rc=%d\n", save_teacher, src_rc); return 4; }
         }
         int val_rc = 0;
@@ -1637,6 +1682,11 @@ int main(int argc, char **argv) {
                 uint32_t v_total = 0, v_correct = 0;
                 uint32_t cls_tot[64] = {0}, cls_ok[64] = {0};
                 int n_batches = (int)(val_ds.count / (uint32_t)B);
+                if (n_batches == 0) {
+                    fprintf(stderr, "VAL_ERR samples=0 count=%u batch=%d (dropped=%u)\n", val_ds.count, B, val_ds.count);
+                    free_umc1(&val_ds);
+                    val_rc = 1;
+                } else {
                 if (use_mpbd) {
                     id<MTLCommandBuffer> cbQ = [q commandBuffer];
                     id<MTLComputeCommandEncoder> encQ = [cbQ computeCommandEncoder];
@@ -1760,6 +1810,7 @@ int main(int argc, char **argv) {
                 printf("VAL_OK samples=%u top1_acc=%.2f%% macro_acc=%.2f%% worst_cls=%d worst_acc=%.2f%% mpbd=%d\n",
                        v_total, top1, macro, worst_cls, worst_acc, use_mpbd);
                 free_umc1(&val_ds);
+                }
             } else {
                 fprintf(stderr, "VAL_LOAD_ERR path=%s\n", val_path);
                 val_rc = 1;
@@ -1770,6 +1821,7 @@ int main(int argc, char **argv) {
         if (use_real_data) free_umc1(&train_ds);
 
         // Optional canonical uniform MPBD DType::U64 .safetensors export (incl. ALL biases & DWConv)
+        if (val_rc != 0) return val_rc;
         if (export_path != NULL) {
             if (export_P != 3 && export_P != 4) {
                 fprintf(stderr, "ERROR: --export requires --planes 3 or 4 (got %d)\n", export_P);
@@ -1780,7 +1832,6 @@ int main(int argc, char **argv) {
                 return 1;
             }
         }
-        if (val_rc != 0) return val_rc;
 
         // Canonical CALS SQNR study (exact corrected bpp = P + 0.25*(P+1))
         run_cals_sqnr_study();
