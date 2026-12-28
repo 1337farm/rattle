@@ -6,7 +6,8 @@ edition = "2021"
 [features]
 default = ["wgpu"]
 wgpu = ["burn/wgpu"]
-ndarray = ["burn/ndarray"]
+flex = ["burn/flex"]
 
 [dependencies]
-burn = { version = "0.22", default-features = false, features = ["autodiff", "std"] }
+# Burn 0.22 default features include std, optim, and autodiff (no execution backend).
+burn = { version = "0.22" }
