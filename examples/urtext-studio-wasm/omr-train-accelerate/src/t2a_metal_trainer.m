@@ -28,6 +28,27 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
+
+/* Wire-exact 32-byte UMW1/UAK1 IPC frames matching omr-tools/metal_worker_ipc.rs */
+#define UMW_FRAME_BYTES 32u
+#define UMW_CMD_MAGIC   0x31574D55u
+#define UMW_ACK_MAGIC   0x314B4155u
+#define UMW_FLAG_NO_ACK 1u
+
+enum {
+    UMW_OP_PING = 0u, UMW_OP_TRAIN_STEP = 1u, UMW_OP_SAVE_TEACHER = 2u,
+    UMW_OP_EXPORT_MPBD = 3u, UMW_OP_SHUTDOWN = 4u, UMW_OP_TRAIN_BATCH = 5u
+};
+typedef struct {
+    uint32_t magic; uint16_t op; uint16_t flags;
+    uint32_t step; float lr; uint32_t batch_size; uint32_t planes; uint64_t seed;
+} umw_cmd_t;
+typedef struct {
+    uint32_t magic; uint32_t status; uint32_t step; float loss; float step_ms; uint8_t reserved[12];
+} umw_ack_t;
+_Static_assert(sizeof(umw_cmd_t) == UMW_FRAME_BYTES, "umw_cmd_t must be 32 bytes");
+_Static_assert(sizeof(umw_ack_t) == UMW_FRAME_BYTES, "umw_ack_t must be 32 bytes");
 #include <math.h>
 #include <stdint.h>
 #include <mach/mach_time.h>
