@@ -57,3 +57,4 @@
 - **`omr-tools/render_conformance_html.rs`** (zero-dependency Rust, `rustc --edition 2021 -O -D warnings`): schema validator & HTML renderer (`1/1` unit test, `894 items | implemented=15 partial=81 gap=798 | score=6.2%`).
 - **`omr-tools/build_holdout_spotcheck.rs`** (zero-dependency Rust, `rustc --edition 2021 -O -D warnings`): offline Canvas holdout spot-check HTML generator with `</script` escaping (`1/1` unit test).
 - **`omr-tools/triage_review_queue.rs`** (zero-dependency Rust, `rustc --edition 2021 -O -D warnings`): lowest-confidence diverse selector & offline triage queue HTML generator (`1/1` unit test).
+- **`omr-tools/build_and_run.sh` + CI switch (`.github/workflows/wasm-target.yml`)**: replaced Python `audit_conformance_guardian.py --strict-json` and `render_conformance_html.py --check` CI gates with pure Rust `omr-tools` binaries (`5/5` unit tests, `-O -D warnings`).
