@@ -80,6 +80,7 @@ jobs:
               - "antt/**"
               - "plugins/wasm-backend/specs/**"
               - "examples/specs/**"
+              - "examples/urtext-studio-wasm/omr-train-accelerate/**"
             rust:
               - "verifier-rust/**"
               - "buildop-registry/**"
@@ -128,7 +129,10 @@ jobs:
 
       - name: Check application-specific example proofs (zero holes, zero axioms)
         working-directory: examples/specs
-        run: '"$GITHUB_WORKSPACE/antt/target/release/antt" check --no-cache src'
+        run: |
+          "$GITHUB_WORKSPACE/antt/target/release/antt" check --no-cache src
+          "$GITHUB_WORKSPACE/antt/target/release/antt" report --no-cache src > /tmp/antt_examples_report.json
+          node --input-type=module -e 'import fs from "node:fs"; const r = JSON.parse(fs.readFileSync("/tmp/antt_examples_report.json", "utf8")); if (r.exit_status !== 0 || r.verdict !== "accepted") throw new Error("AnTT verdict failed: " + r.verdict); if (r.sums.not_admitted !== 0) throw new Error("not_admitted=" + r.sums.not_admitted); if (r.trust.assumed.length || r.trust.native_warnings.length || r.trust.on_trust_by_module.length) throw new Error("trust gate failed"); for (const m of r.modules) { if (m.verdict !== "accepted" || m.counts.rejected !== 0 || m.counts.with_holes !== 0 || m.unused_use.length !== 0) throw new Error("Module failed gate: " + m.name); } console.log("AnTT CI gate PASSED: " + r.sums.modules + " modules, " + r.sums.admitted + " admitted, 0 rejected, 0 holes, 0 warnings, verdict=accepted");'
 
   verify-and-build-pages:
     name: Verify Changed WASM/Runtime & Stage Pages Artifact
