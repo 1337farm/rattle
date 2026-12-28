@@ -309,7 +309,7 @@ fn main() {
                 i += 2;
             }
             "--seed" if i + 1 < args.len() => {
-                seed = args[i + 1].parse().unwrap_or(42);
+                seed = args[i + 1].parse().unwrap_or_else(|e| { eprintln!("invalid --seed '{}': {e}", args[i + 1]); process::exit(2); });
                 i += 2;
             }
             "--out" if i + 1 < args.len() => {

@@ -10,7 +10,7 @@
 # lines picked up by `mac_git_bridge.sh` live heartbeats.
 #
 # Real-data policy: requires `--real-pgm-dir <dir>` (from real engravers via
-# `render_all_engravers.sh`) unless `--allow-mock-smoke` is explicitly passed.
+# `render_all_engravers.sh`). No mock/synthetic fallback exists.
 #
 # Usage:
 #   sh examples/urtext-studio-wasm/omr-tools/run_distill_scale.sh --scale <1m|10m> --real-pgm-dir <dir> [--out-dir <dir>]
@@ -21,17 +21,13 @@ SCALE="1m"
 OUT_DIR="examples/urtext-studio-wasm/omr-train-accelerate/.build/scale_run"
 REAL_PGM_DIR=""
 VAL_PGM_DIR=""
-ALLOW_MOCK="0"
-ALLOW_SAME_VAL_SMOKE="0"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --scale)                [ "$#" -ge 2 ] || { echo "error: --scale requires value" >&2; exit 2; }; SCALE="$2"; shift 2 ;;
-    --out-dir)              [ "$#" -ge 2 ] || { echo "error: --out-dir requires value" >&2; exit 2; }; OUT_DIR="$2"; shift 2 ;;
-    --real-pgm-dir)         [ "$#" -ge 2 ] || { echo "error: --real-pgm-dir requires value" >&2; exit 2; }; REAL_PGM_DIR="$2"; shift 2 ;;
-    --val-pgm-dir)          [ "$#" -ge 2 ] || { echo "error: --val-pgm-dir requires value" >&2; exit 2; }; VAL_PGM_DIR="$2"; shift 2 ;;
-    --allow-mock-smoke)     ALLOW_MOCK="1"; shift ;;
-    --allow-same-val-smoke) ALLOW_SAME_VAL_SMOKE="1"; shift ;;
+    --scale)        [ "$#" -ge 2 ] || { echo "error: --scale requires value" >&2; exit 2; }; SCALE="$2"; shift 2 ;;
+    --out-dir)      [ "$#" -ge 2 ] || { echo "error: --out-dir requires value" >&2; exit 2; }; OUT_DIR="$2"; shift 2 ;;
+    --real-pgm-dir) [ "$#" -ge 2 ] || { echo "error: --real-pgm-dir requires value" >&2; exit 2; }; REAL_PGM_DIR="$2"; shift 2 ;;
+    --val-pgm-dir)  [ "$#" -ge 2 ] || { echo "error: --val-pgm-dir requires value" >&2; exit 2; }; VAL_PGM_DIR="$2"; shift 2 ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -42,20 +38,25 @@ case "$SCALE" in
   *)   echo "error: --scale must be 1m or 10m" >&2; exit 2 ;;
 esac
 
-if [ -z "$REAL_PGM_DIR" ] && [ "$ALLOW_MOCK" != "1" ]; then
-  echo "ERROR: refusing to train on mock/generated primitives. Pass --real-pgm-dir <dir> from render_all_engravers.sh (or --allow-mock-smoke for throughput-only tests)." >&2
-  exit 1
+if [ -z "$REAL_PGM_DIR" ]; then
+  echo "ERROR: --real-pgm-dir <dir> is required (from render_all_engravers.sh)." >&2
+  exit 2
 fi
-if [ -n "$REAL_PGM_DIR" ] && [ -z "$VAL_PGM_DIR" ]; then
-  if [ "$ALLOW_SAME_VAL_SMOKE" = "1" ]; then
-    VAL_PGM_DIR="$REAL_PGM_DIR"
-  else
-    echo "ERROR: refusing train/val leakage on identical --real-pgm-dir. Pass a held-out --val-pgm-dir <dir> (or --allow-same-val-smoke for smoke tests)." >&2
-    exit 1
-  fi
-elif [ -n "$REAL_PGM_DIR" ] && [ "$VAL_PGM_DIR" = "$REAL_PGM_DIR" ] && [ "$ALLOW_SAME_VAL_SMOKE" != "1" ]; then
-  echo "ERROR: --val-pgm-dir matches --real-pgm-dir (zero-leakage violation). Pass a held-out dir or --allow-same-val-smoke." >&2
-  exit 1
+if [ ! -d "$REAL_PGM_DIR" ]; then
+  echo "ERROR: --real-pgm-dir does not exist: $REAL_PGM_DIR" >&2
+  exit 2
+fi
+if [ -z "$VAL_PGM_DIR" ]; then
+  echo "ERROR: --val-pgm-dir <dir> is required (strictly disjoint held-out validation pool)." >&2
+  exit 2
+fi
+if [ ! -d "$VAL_PGM_DIR" ]; then
+  echo "ERROR: --val-pgm-dir does not exist: $VAL_PGM_DIR" >&2
+  exit 2
+fi
+if [ "$VAL_PGM_DIR" = "$REAL_PGM_DIR" ]; then
+  echo "ERROR: --val-pgm-dir matches --real-pgm-dir (zero-leakage violation)." >&2
+  exit 2
 fi
 
 SHARD_COUNT=100032  # exact multiple of 32 (3,126/class, ~615 MB per shard)
@@ -68,11 +69,7 @@ ACCEL_BUILD="examples/urtext-studio-wasm/omr-train-accelerate/.build"
 mkdir -p "$BUILD" "$ACCEL_BUILD" "$OUT_DIR"
 
 echo "=== Building safe-Rust UMC1 packer + Metal/MPS trainer ==="
-if [ -n "$REAL_PGM_DIR" ]; then
-  rustc --edition 2021 -O -D warnings "$TOOLS/render_real_umc1_crops.rs" -o "$BUILD/render_real_umc1_crops"
-else
-  rustc -O -D warnings "$TOOLS/gen_umc1_music_crops.rs" -o "$BUILD/gen_umc1_music_crops"
-fi
+rustc --edition 2021 -O -D warnings "$TOOLS/render_real_umc1_crops.rs" -o "$BUILD/render_real_umc1_crops"
 clang -O3 -fobjc-arc -Wall -Wextra -Werror \
   -framework Metal -framework MetalPerformanceShaders -framework Foundation \
   examples/urtext-studio-wasm/omr-train-accelerate/src/t2a_metal_trainer.m \
@@ -83,11 +80,7 @@ pack_shard() {
   P_COUNT="$2"
   P_SEED="$3"
   P_PGM_DIR="${4:-$REAL_PGM_DIR}"
-  if [ -n "$P_PGM_DIR" ]; then
-    "$BUILD/render_real_umc1_crops" --import-pgm-dir "$P_PGM_DIR" --out "$P_OUT" --count "$P_COUNT" --seed "$P_SEED" --artifact-rate 0.85 >/dev/null
-  else
-    "$BUILD/gen_umc1_music_crops" --out "$P_OUT" --count "$P_COUNT" --seed "$P_SEED" --artifact-rate 0.85 >/dev/null
-  fi
+  "$BUILD/render_real_umc1_crops" --import-pgm-dir "$P_PGM_DIR" --out "$P_OUT" --count "$P_COUNT" --seed "$P_SEED" --artifact-rate 0.85 >/dev/null
 }
 
 emit_progress() {
@@ -108,8 +101,8 @@ emit_progress() {
 VAL_SHARD="$OUT_DIR/val_16k.umc1"
 CUR_SHARD="$OUT_DIR/current_shard.umc1"
 RUN_LOG="$OUT_DIR/last_trainer.log"
-TEACHER_CKPT="$OUT_DIR/teacher_t2a_32c.tch1"
-STUDENT_CKPT="$OUT_DIR/student_mpbd_p3.tch1"
+TEACHER_CKPT="$OUT_DIR/teacher_t2a_32c.tch2"
+STUDENT_CKPT="$OUT_DIR/student_mpbd_p3.tch2"
 EXPORT_PATH="$OUT_DIR/ConvNeXt-Tiny-T2a_music_p3.safetensors"
 trap 'rm -f "$CUR_SHARD" "$RUN_LOG"' EXIT INT TERM
 
@@ -120,7 +113,7 @@ if [ -n "$AVAIL_MB" ] && [ "$AVAIL_MB" -lt 750 ]; then
 fi
 
 T0="$(date +%s)"
-echo "=== Building disjoint held-out validation shard (count=$VAL_COUNT seed=999999 source=${REAL_PGM_DIR:-MOCK_SMOKE}) ==="
+echo "=== Building disjoint held-out validation shard (count=$VAL_COUNT seed=999999 source=$VAL_PGM_DIR) ==="
 pack_shard "$VAL_SHARD" "$VAL_COUNT" 999999 "$VAL_PGM_DIR"
 
 echo "=== Stage 1: Teacher ($NUM_SHARDS shards x $SHARD_COUNT = $((NUM_SHARDS * SHARD_COUNT)) unique samples) ==="
@@ -194,5 +187,5 @@ done
 
 T1="$(date +%s)"
 [ -f "$OUT_DIR/val_history.log" ] && { echo "=== VAL_HISTORY ==="; tail -n 5 "$OUT_DIR/val_history.log"; }
-echo "DISTILL_SCALE_COMPLETE scale=$SCALE source=${REAL_PGM_DIR:-MOCK_SMOKE} elapsed_s=$((T1 - T0)) sha=$(git rev-parse --short HEAD)"
+echo "DISTILL_SCALE_COMPLETE scale=$SCALE source=$REAL_PGM_DIR elapsed_s=$((T1 - T0)) sha=$(git rev-parse --short HEAD)"
 ls -lh "$OUT_DIR"

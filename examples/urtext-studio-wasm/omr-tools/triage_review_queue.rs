@@ -199,9 +199,8 @@ fn main() {
             "--out" => { i += 1; out_path = args.get(i).cloned(); }
             "--max-items" => {
                 i += 1;
-                if let Some(v) = args.get(i) {
-                    max_items = v.parse().unwrap_or(60);
-                }
+                let v = args.get(i).unwrap_or_else(|| { eprintln!("--max-items requires a value"); process::exit(2); });
+                max_items = v.parse().unwrap_or_else(|e| { eprintln!("invalid --max-items '{v}': {e}"); process::exit(2); });
             }
             other => { eprintln!("Unknown flag: {}", other); process::exit(2); }
         }

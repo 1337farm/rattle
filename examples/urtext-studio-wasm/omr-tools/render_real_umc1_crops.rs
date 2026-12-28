@@ -406,9 +406,18 @@ fn main() {
             "--emit-ly-manifest" if i + 1 < args.len() => { emit_dir = Some(PathBuf::from(&args[i + 1])); i += 2; }
             "--import-pgm-dir" if i + 1 < args.len() => { pgm_dir = Some(PathBuf::from(&args[i + 1])); i += 2; }
             "--out" if i + 1 < args.len() => { out_path = PathBuf::from(&args[i + 1]); i += 2; }
-            "--count" if i + 1 < args.len() => { count = args[i + 1].parse().unwrap_or(100_032); i += 2; }
-            "--seed" if i + 1 < args.len() => { seed = args[i + 1].parse().unwrap_or(1337); i += 2; }
-            "--artifact-rate" if i + 1 < args.len() => { art_rate = args[i + 1].parse().unwrap_or(0.85); i += 2; }
+            "--count" if i + 1 < args.len() => {
+                count = args[i + 1].parse().unwrap_or_else(|e| { eprintln!("invalid --count '{}': {e}", args[i + 1]); process::exit(2); });
+                i += 2;
+            }
+            "--seed" if i + 1 < args.len() => {
+                seed = args[i + 1].parse().unwrap_or_else(|e| { eprintln!("invalid --seed '{}': {e}", args[i + 1]); process::exit(2); });
+                i += 2;
+            }
+            "--artifact-rate" if i + 1 < args.len() => {
+                art_rate = args[i + 1].parse().unwrap_or_else(|e| { eprintln!("invalid --artifact-rate '{}': {e}", args[i + 1]); process::exit(2); });
+                i += 2;
+            }
             other => { eprintln!("unknown arg: {other}"); process::exit(2); }
         }
     }

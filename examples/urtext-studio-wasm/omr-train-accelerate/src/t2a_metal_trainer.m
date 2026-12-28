@@ -1441,7 +1441,8 @@ int main(int argc, char **argv) {
         };
 
         ParamTensor *p_stem_w = &stem_w, *p_stem_b = &stem_b;
-        ParamTensor *p_ds0_b = &ds0_b, *p_ds1_b = &ds1_b;
+        ParamTensor *p_ds0_w = &ds0_w, *p_ds0_b = &ds0_b;
+        ParamTensor *p_ds1_w = &ds1_w, *p_ds1_b = &ds1_b;
         ParamTensor *p_head_w = &head_w, *p_head_b = &head_b;
         int (^do_export_mpbd)(const char *) = ^int(const char *path) {
             if (!path || (export_P != 3 && export_P != 4)) return -1;
@@ -1452,10 +1453,11 @@ int main(int argc, char **argv) {
             const char *names[7] = {"s0.b0","s0.b1","s1.b0","s1.b1","s2.b0","s2.b1","s2.b2"};
             struct { const char *k; ParamTensor *pt; int r; size_t s0, s1; } f32_items[] = {
                 {"stem.w", p_stem_w, 2, 64, 32}, {"stem.b", p_stem_b, 1, 64, 0},
-                {"ds0.b",  p_ds0_b,  1, 128, 0}, {"ds1.b",  p_ds1_b,  1, 256, 0},
+                {"ds0.w",  p_ds0_w,  2, 128, 256}, {"ds0.b",  p_ds0_b,  1, 128, 0},
+                {"ds1.w",  p_ds1_w,  2, 256, 512}, {"ds1.b",  p_ds1_b,  1, 256, 0},
                 {"head.w", p_head_w, 2, NUM_CLASSES, 256}, {"head.b", p_head_b, 1, NUM_CLASSES, 0},
             };
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < 8; i++) {
                 ExportTensor *t = &exp[ne++];
                 snprintf(t->name, sizeof(t->name), "%s", f32_items[i].k);
                 snprintf(t->dtype, sizeof(t->dtype), "F32");
@@ -1574,7 +1576,7 @@ int main(int argc, char **argv) {
                         fflush(ipc_out);
                     }
                 } else if (cmd.op == UMW_OP_SAVE_TEACHER) {
-                    const char *sp = save_teacher ? save_teacher : "teacher_ipc.tch1";
+                    const char *sp = save_teacher ? save_teacher : "teacher_ipc.tch2";
                     int src_rc = save_teacher_f32(sp, all_params, np, global_adam_step);
                     ack.status = (src_rc == 0) ? 0u : 3u;
                     fprintf(stderr, "IPC_TEACHER_SAVE path=%s rc=%d\n", sp, src_rc);

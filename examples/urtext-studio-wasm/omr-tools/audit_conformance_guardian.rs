@@ -336,9 +336,8 @@ fn main() {
             }
             "--min-pages-per-bucket" => {
                 i += 1;
-                if let Some(v) = args.get(i) {
-                    min_pages_per_bucket = v.parse().unwrap_or(1);
-                }
+                let v = args.get(i).unwrap_or_else(|| { eprintln!("--min-pages-per-bucket requires a value"); process::exit(2); });
+                min_pages_per_bucket = v.parse().unwrap_or_else(|e| { eprintln!("invalid --min-pages-per-bucket '{v}': {e}"); process::exit(2); });
             }
             other => {
                 eprintln!("Unknown flag: {}", other);

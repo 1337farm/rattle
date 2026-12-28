@@ -62,10 +62,7 @@ auto_install_deps() {
   fi
   $SUDO apt-get update -qq
   DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq \
-    lilypond abcm2ps librsvg2-bin imagemagick poppler-utils ghostscript \
-    musescore3 verovio || \
-  DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq \
-    lilypond abcm2ps librsvg2-bin imagemagick poppler-utils ghostscript musescore3 || true
+    lilypond abcm2ps librsvg2-bin imagemagick musescore3
   echo "INSTALL_MISSING_DONE os=$OS_NAME"
 }
 
@@ -76,12 +73,14 @@ fi
 MISSING=""
 VEROVIO_BIN="$(command -v verovio || true)"
 LILYPOND_BIN="$(command -v lilypond || true)"
-# Prefer musescore3 on Ubuntu 24.04 (unversioned musescore is v2.3.2)
-MUSESCORE_BIN="$(command -v musescore3 || command -v mscore3 || command -v musescore4 || command -v mscore || command -v musescore || true)"
-ABC_BIN="$(command -v abcm2ps || command -v abc2svg || true)"
+# Canonical Ubuntu 24.04 binaries (no silent fallback chains)
+MUSESCORE_BIN="$(command -v musescore3 || true)"
+ABC_BIN="$(command -v abcm2ps || true)"
 NODE_BIN="$(command -v node || true)"
-CHROME_BIN="$(command -v chromium || command -v google-chrome || command -v chromium-browser || true)"
-RASTER_BIN="$(command -v magick || command -v convert || true)"
+CHROME_BIN="$(command -v chromium || command -v google-chrome || true)"
+RSVG_BIN="$(command -v rsvg-convert || true)"
+MAGICK_BIN="$(command -v magick || command -v convert || true)"
+RASTER_BIN="$RSVG_BIN"
 
 [ -n "$NODE_BIN" ]      || MISSING="$MISSING node(urtext/vexflow)"
 [ -n "$CHROME_BIN" ]    || MISSING="$MISSING chromium/chrome(urtext)"
@@ -89,8 +88,9 @@ if [ "$URTEXT_ONLY" != "1" ]; then
   [ -n "$VEROVIO_BIN" ]   || MISSING="$MISSING verovio(apt-absent-on-noble;use-npm-wasm-or-release-binary)"
   [ -n "$LILYPOND_BIN" ]  || MISSING="$MISSING lilypond"
   [ -n "$MUSESCORE_BIN" ] || MISSING="$MISSING musescore3"
-  [ -n "$ABC_BIN" ]       || MISSING="$MISSING abcm2ps/abc2svg"
-  [ -n "$RASTER_BIN" ]    || MISSING="$MISSING rasterizer(magick/convert)"
+  [ -n "$ABC_BIN" ]       || MISSING="$MISSING abcm2ps"
+  [ -n "$RSVG_BIN" ]      || MISSING="$MISSING rsvg-convert"
+  [ -n "$MAGICK_BIN" ]    || MISSING="$MISSING imagemagick(magick/convert)"
 fi
 
 echo "ENGRAVER_PROBE urtext_node=${NODE_BIN:-MISSING} chrome=${CHROME_BIN:-MISSING} verovio=${VEROVIO_BIN:-MISSING} lilypond=${LILYPOND_BIN:-MISSING} musescore=${MUSESCORE_BIN:-MISSING} abc=${ABC_BIN:-MISSING} raster=${RASTER_BIN:-MISSING}"
@@ -146,26 +146,10 @@ if [ "$URTEXT_ONLY" != "1" ]; then
     SRC="$1"
     DST="$2"
     strip_svg_meta "$SRC"
-    if have rsvg-convert && have magick; then
-      rsvg-convert -f png -o "$DST.png" "$SRC"
-      magick "$DST.png" -colorspace Gray -trim +repage -bordercolor white -border 6 \
-        -resize 48x64 -gravity center -background white -extent 48x64 "$DST"
-      rm -f "$DST.png"
-    elif have rsvg-convert && have convert; then
-      rsvg-convert -f png -o "$DST.png" "$SRC"
-      convert "$DST.png" -colorspace Gray -trim +repage -bordercolor white -border 6 \
-        -resize 48x64 -gravity center -background white -extent 48x64 "$DST"
-      rm -f "$DST.png"
-    elif have magick; then
-      magick "$SRC" -colorspace Gray -trim +repage -bordercolor white -border 6 \
-        -resize 48x64 -gravity center -background white -extent 48x64 "$DST"
-    elif have convert; then
-      convert "$SRC" -colorspace Gray -trim +repage -bordercolor white -border 6 \
-        -resize 48x64 -gravity center -background white -extent 48x64 "$DST"
-    else
-      echo "ERROR: SVG->P5 PGM rasterization requires magick/convert (pass --install-missing inside the Linux VM)" >&2
-      exit 1
-    fi
+    "$RSVG_BIN" -f png -o "$DST.png" "$SRC"
+    "$MAGICK_BIN" "$DST.png" -colorspace Gray -trim +repage -bordercolor white -border 6 \
+      -resize 48x64 -gravity center -background white -extent 48x64 "$DST"
+    rm -f "$DST.png"
   }
 
   for f in "$SNIP_DIR"/verovio_mei/*.mei; do

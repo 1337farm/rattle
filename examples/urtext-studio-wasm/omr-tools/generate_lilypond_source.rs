@@ -94,7 +94,11 @@ fn main() {
     while i < args.len() {
         match args[i].as_str() {
             "--bucket" => { i += 1; if let Some(v) = args.get(i) { bucket = v.clone(); } }
-            "--seed" => { i += 1; if let Some(v) = args.get(i) { seed = v.parse().unwrap_or(40); } }
+            "--seed" => {
+                i += 1;
+                let v = args.get(i).unwrap_or_else(|| { eprintln!("--seed requires a value"); process::exit(2); });
+                seed = v.parse().unwrap_or_else(|e| { eprintln!("invalid --seed '{v}': {e}"); process::exit(2); });
+            }
             "--out" => { i += 1; out_path = args.get(i).cloned(); }
             "--check-all" => list_all = true,
             other => { eprintln!("Unknown flag: {}", other); process::exit(2); }

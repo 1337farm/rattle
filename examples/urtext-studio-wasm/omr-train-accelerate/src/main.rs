@@ -996,10 +996,10 @@ fn main() {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--batch" if i + 1 < args.len() => { batch = args[i + 1].parse().unwrap_or(batch).max(1); i += 2; }
-            "--iters" if i + 1 < args.len() => { iters = args[i + 1].parse().unwrap_or(iters).max(1); i += 2; }
-            "--warmup" if i + 1 < args.len() => { warmup = args[i + 1].parse().unwrap_or(warmup); i += 2; }
-            "--threads" if i + 1 < args.len() => { threads = args[i + 1].parse().unwrap_or(threads).max(1); i += 2; }
+            "--batch" if i + 1 < args.len() => { batch = args[i + 1].parse::<usize>().unwrap_or_else(|e| { eprintln!("invalid --batch '{}': {e}", args[i + 1]); std::process::exit(2); }).max(1); i += 2; }
+            "--iters" if i + 1 < args.len() => { iters = args[i + 1].parse::<usize>().unwrap_or_else(|e| { eprintln!("invalid --iters '{}': {e}", args[i + 1]); std::process::exit(2); }).max(1); i += 2; }
+            "--warmup" if i + 1 < args.len() => { warmup = args[i + 1].parse::<usize>().unwrap_or_else(|e| { eprintln!("invalid --warmup '{}': {e}", args[i + 1]); std::process::exit(2); }); i += 2; }
+            "--threads" if i + 1 < args.len() => { threads = args[i + 1].parse::<usize>().unwrap_or_else(|e| { eprintln!("invalid --threads '{}': {e}", args[i + 1]); std::process::exit(2); }).max(1); i += 2; }
             "--export" if i + 1 < args.len() => { export_path = Some(args[i + 1].clone()); i += 2; }
             _ => { i += 1; }
         }
