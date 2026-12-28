@@ -17,3 +17,4 @@ pub mod UrtextMemory
 pub mod OmrMemory
 pub mod AppSimdBounds
 pub mod OmrTrainingData
+pub mod OmrTrainingLogic
