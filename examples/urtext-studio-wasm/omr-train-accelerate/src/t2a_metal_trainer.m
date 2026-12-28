@@ -532,10 +532,6 @@ static MPSMatrix *wrap_f16(id<MTLBuffer> b, int rows, int cols) {
     MPSMatrixDescriptor *d = [MPSMatrixDescriptor matrixDescriptorWithRows:rows columns:cols rowBytes:(size_t)cols * 2 dataType:MPSDataTypeFloat16];
     return [[MPSMatrix alloc] initWithBuffer:b descriptor:d];
 }
-static MPSMatrix *wrap_f32(id<MTLBuffer> b, int rows, int cols) {
-    MPSMatrixDescriptor *d = [MPSMatrixDescriptor matrixDescriptorWithRows:rows columns:cols rowBytes:(size_t)cols * 4 dataType:MPSDataTypeFloat32];
-    return [[MPSMatrix alloc] initWithBuffer:b descriptor:d];
-}
 
 // ---------- Canonical MPBD v5.0 CALS Encoder (FP64 ridge-stabilized LS) ----------
 static void fwht64_f64(double v[64]) {
