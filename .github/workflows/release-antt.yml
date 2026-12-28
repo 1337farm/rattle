@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to create or update (e.g. rattle-compiler-20261228)"
+        description: "Release tag to create or update (e.g. antt-musl-20261228)"
         required: true
         type: string
   push:
@@ -15,10 +15,14 @@ on:
       - "antt/**"
       - ".github/workflows/release-antt.yml"
     tags:
-      - "rattle-compiler-*"
+      - "antt-musl-*"
 
 permissions:
   contents: write
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 jobs:
   build-antt-musl:
@@ -43,8 +47,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             antt/target
-          key: ${{ runner.os }}-antt-musl-${{ hashFiles('antt/Cargo.lock', 'antt/rust-toolchain.toml') }}
-          restore-keys: ${{ runner.os }}-antt-musl-
+          key: antt-musl-bin-${{ runner.os }}-${{ hashFiles('antt/Cargo.lock', 'antt/rust-toolchain.toml', 'antt/crates/**') }}
+          restore-keys: |
+            antt-musl-bin-${{ runner.os }}-
 
       - name: Build static antt binary
         working-directory: antt
@@ -57,9 +62,9 @@ jobs:
           mkdir -p dist
           cp antt/target/x86_64-unknown-linux-musl/release/antt dist/antt-linux-x86_64
           chmod +x dist/antt-linux-x86_64
+          file dist/antt-linux-x86_64 | tee /dev/stderr | grep -qi 'static'
           (cd dist && sha256sum antt-linux-x86_64 > antt-linux-x86_64.sha256)
           cat dist/antt-linux-x86_64.sha256
-          file dist/antt-linux-x86_64
 
       - name: Upload release asset
         uses: softprops/action-gh-release@v2
@@ -68,4 +73,4 @@ jobs:
           files: |
             dist/antt-linux-x86_64
             dist/antt-linux-x86_64.sha256
-          generate_release_notes: true
+          generate_release_notes: false

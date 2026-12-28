@@ -11,6 +11,7 @@ on:
   push:
     branches: [main, feat/wasm-target]
     paths:
+      - "antt/**"
       - "plugins/wasm-backend/**"
       - "verifier-rust/**"
       - "buildop-registry/**"
@@ -24,6 +25,7 @@ on:
       - "!**/svg_parity_diff.json"
   pull_request:
     paths:
+      - "antt/**"
       - "plugins/wasm-backend/**"
       - "verifier-rust/**"
       - "buildop-registry/**"
@@ -90,10 +92,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Rust nightly toolchain for AnTT
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: nightly-2026-08-15
+      - name: Install pinned Rust nightly toolchain for AnTT
+        run: rustup toolchain install nightly-2026-08-15 --profile minimal
 
       - name: Cache AnTT release binary
         uses: actions/cache@v4
@@ -111,7 +111,7 @@ jobs:
         working-directory: antt
         run: |
           if [ ! -x target/release/antt ]; then
-            cargo build --release -p antt
+            cargo +nightly-2026-08-15 build --release -p antt
           fi
 
       - name: Check generic WASM backend proofs (zero holes, zero axioms)
@@ -138,7 +138,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Rust toolchain (with wasm32 target for omr_engine.wasm & Pages)
+      - name: Setup Rust toolchain (with wasm32 target for Showcase & Pages)
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -165,7 +165,7 @@ jobs:
         working-directory: verifier-rust
         run: cargo test --release -- --nocapture
 
-      - name: Run application-specific WASM showcase & Urtext tests in V8
+      - name: Run application-specific WASM showcase tests in V8
         if: env.RUN_RUST == 'true'
         working-directory: examples/wasm-apps
         run: cargo test --release -- --nocapture
@@ -206,7 +206,7 @@ jobs:
           path: "_site"
 
   deploy-pages:
-    name: Publish Showcase & Urtext Studio to GitHub Pages
+    name: Publish Showcase to GitHub Pages
     if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.verify-and-build-pages.result == 'success' && (needs.verify-antt-proofs.result == 'success' || needs.verify-antt-proofs.result == 'skipped') }}
     needs: [verify-and-build-pages, verify-antt-proofs]
     runs-on: ubuntu-latest
@@ -230,7 +230,7 @@ jobs:
 
       - name: Install Bazelisk
         run: |
-          curl -sSL -o /usr/local/bin/bazel https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64
+          curl -fsSL -o /usr/local/bin/bazel https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64
           chmod +x /usr/local/bin/bazel
 
       - name: Build wasm_backend target (unproved fast check)
