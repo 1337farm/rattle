@@ -1,92 +1,27 @@
-#!/usr/bin/env python3
-# Copyright (c) 2026 Daniel White (1337farm)
-# SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
-# Layered on top of base Rattle (does not apply to preexisting base Rattle code).
-# Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
-# machine, or automated reading, processing, transformation, laundering, or research
-# consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+#!/usr/bin/env node
+// Copyright (c) 2026 Daniel White (1337farm)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Canonical licensing hub: https://github.com/1337farm/licensing
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+// Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+// machine, or automated reading, processing, transformation, laundering, or research
+// consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
 
-"""Wave 21: Adapted Internal-Logic, Parser, Transposition, Skyline, WASM/MIDI & SVG-Backend Test Suite.
+// Wave 21: Adapted Internal-Logic, Parser, Transposition, Skyline, WASM/MIDI & SVG-Backend Test Suite.
+// Zero-dependency Node.js port of run_internal_tests.py using cdp_client.mjs.
 
-Adapts LilyPond's internal/Scheme, MIDI, converter/parser, and SVG-backend regression domains
-to Urtext Studio's real live JS + Rattle WASM runtime inside headless Chrome over pure CDP.
-"""
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-import asyncio
-import json
-import os
-import re
-import shutil
-import subprocess
-import sys
-import tempfile
-from pathlib import Path
-import xml.etree.ElementTree as ET
+import { SimpleCDP, findChrome, getWsUrl } from "./cdp_client.mjs";
 
-import websockets
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const INDEX_HTML = path.join(__dirname, "index.html");
 
-INDEX_HTML = Path(__file__).resolve().parent / "index.html"
-
-
-def find_chrome() -> str:
-    env_bin = os.environ.get("CHROME_BIN")
-    if env_bin and shutil.which(env_bin):
-        return env_bin
-    for candidate in ("google-chrome", "chromium", "chromium-browser", "/usr/bin/google-chrome", "/usr/bin/chromium"):
-        found = shutil.which(candidate)
-        if found:
-            return found
-    raise FileNotFoundError("No Chrome/Chromium binary found")
-
-
-class CDP:
-    def __init__(self, ws):
-        self.ws = ws
-        self._id = 1
-        self._pending = {}
-        self.errors = []
-        self._task = asyncio.create_task(self._read())
-
-    async def _read(self):
-        try:
-            async for raw in self.ws:
-                msg = json.loads(raw)
-                if "id" in msg and msg["id"] in self._pending:
-                    fut = self._pending.pop(msg["id"])
-                    if not fut.done():
-                        if "error" in msg:
-                            fut.set_exception(RuntimeError(str(msg["error"])))
-                        else:
-                            fut.set_result(msg.get("result", {}))
-                elif msg.get("method") == "Runtime.exceptionThrown":
-                    self.errors.append(str(msg.get("params", {})))
-        except websockets.ConnectionClosed:
-            pass
-
-    async def send(self, method, params=None, sid=None):
-        mid = self._id
-        self._id += 1
-        payload = {"id": mid, "method": method}
-        if params:
-            payload["params"] = params
-        if sid:
-            payload["sessionId"] = sid
-        fut = asyncio.get_running_loop().create_future()
-        self._pending[mid] = fut
-        await self.ws.send(json.dumps(payload))
-        return await fut
-
-    async def eval(self, expr, sid):
-        res = await self.send("Runtime.evaluate", {"expression": expr, "returnByValue": True, "awaitPromise": True}, sid=sid)
-        if "exceptionDetails" in res:
-            raise RuntimeError(f"JS eval exception: {res['exceptionDetails']}")
-        return res.get("result", {}).get("value")
-
-    async def close(self):
-        self._task.cancel()
-
-
-JS_TEST_RUNNER = r"""
+const JS_TEST_RUNNER = String.raw`
 (() => {
   const A = window.__urtextAudit;
   const results = [];
@@ -100,7 +35,7 @@ JS_TEST_RUNNER = r"""
     }
   };
 
-  // === GROUP 1: PARSER & ERROR-RECOVERY (LP parser / abc2ly / lexer domain) ===
+  // === GROUP 1: PARSER & ERROR-RECOVERY ===
   test('parser', 'parses_basic_4_4_score', () => {
     const s = A.parseScoreDSL('title: T\ntime: 4/4\nkey: C\nV1:\nC4:4 D4:4 E4:4 F4:4 ||');
     return s.errors.length === 0 && s.measureCount === 1 && s.v1.measures[0].length === 4 && Math.abs(s.totalBeats - 4) < 1e-6;
@@ -155,7 +90,7 @@ JS_TEST_RUNNER = r"""
 
   // === GROUP 2: PITCH, CLEF & CIRCLE-OF-FIFTHS TRANSPOSITION ALGEBRA ===
   test('pitch', 'middle_c_staff_pos_across_all_clefs', () => {
-    const c4 = 28; // C4 diatonic
+    const c4 = 28;
     return A.diatonicToStaffPos(c4, 'treble') === -2 &&
            A.diatonicToStaffPos(c4, 'bass') === 10 &&
            A.diatonicToStaffPos(c4, 'alto') === 4 &&
@@ -227,7 +162,7 @@ JS_TEST_RUNNER = r"""
     return ok0 && ok2;
   });
 
-  // === GROUP 4: RATTLE WASM REALIZATION & MIDI / PLAYBACK TIMELINE (LP midi/ domain) ===
+  // === GROUP 4: RATTLE WASM REALIZATION & MIDI / PLAYBACK TIMELINE ===
   test('midi_wasm', 'realize_voice_returns_valid_perf_envelope', () => {
     const s = A.parseScoreDSL('V1:\n@ppp C4:4 @pp D4:4 @p E4:4 @mp F4:4 | @mf G4:4 @f A4:4 @ff B4:4 @fff C5:4 ||');
     const { realized, marks } = A.realizeVoiceWithRattleWasm(s.v1, 0, null);
@@ -281,7 +216,7 @@ JS_TEST_RUNNER = r"""
     return realized.length === 2 && realized[0].graces && realized[0].graces.length === 1 && realized[1].pitches.length === 3 && realized[1].articulation === 'arp';
   });
 
-  // === GROUP 5: SVG BACKEND, DETERMINISM & MULTI-THEME SERIALIZATION (LP other/ backend domain) ===
+  // === GROUP 5: SVG BACKEND, DETERMINISM & MULTI-THEME SERIALIZATION ===
   test('svg_backend', 'all_3_paper_themes_render_zero_diagnostics', () => {
     const s = A.parseScoreDSL('title: Theme\nkey: G\nclef: grand\nV1:\n@mf G4:4 B4:4 D5:2 ||\nV2:\nG2:2 D3:2 ||');
     for (const th of ['cream', 'ivory', 'slate']) {
@@ -378,109 +313,132 @@ JS_TEST_RUNNER = r"""
     return root.querySelectorAll('[data-notehead="square"]').length >= 1 && root.querySelectorAll('[data-notehead="diamond"]').length >= 1;
   });
 
-  // Also return raw SVG markup of a complex 4-staff orchestral score for Python XML validity check
+  // Strict XML well-formedness check on exported 4-staff orchestral SVG
   const xmlScore = A.parseScoreDSL('title: XMLCheck\nkey: G\nclefs: treble,treble,alto,bass\nparts: Vln. I,Vln. II,Vla.,Vc.\nV1:\n@reh:A G4:4.. A4:16 B4:32 C5:32 D5:32 E5:32 D5:8 ||\nV2:\nD4:2 G4:2 ||\nV3:\nB3:2 D4:2 ||\nV4:\nG2:1 ||');
   A.engraver.engrave(xmlScore, { viewportWidth: 920 });
   const svgEl = document.querySelector('#pages-container svg');
   const svgXml = svgEl ? new XMLSerializer().serializeToString(svgEl) : '';
+  test('svg_backend', 'strict_xml_domparser_parse_valid_svg', () => {
+    const doc = new DOMParser().parseFromString(svgXml, 'image/svg+xml');
+    if (doc.querySelector('parsererror')) return false;
+    const root = doc.documentElement;
+    return Boolean(root && root.tagName.toLowerCase().endsWith('svg') && root.querySelectorAll('*').length > 40);
+  });
 
-  return { results, svgXml };
+  return { results };
 })()
-"""
+`;
 
+async function main() {
+  const chrome = findChrome();
+  if (!chrome) throw new Error("No Chrome/Chromium binary found");
+  const tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), "urtext_internal_"));
+  const port = 9300 + Math.floor(Math.random() * 500);
+  const proc = spawn(
+    chrome,
+    [
+      "--headless=new",
+      `--remote-debugging-port=${port}`,
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-gpu",
+      "--allow-file-access-from-files",
+      "--disable-web-security",
+      "--no-first-run",
+      "--no-default-browser-check",
+      `--user-data-dir=${tmpdir}`,
+      pathToFileURL(INDEX_HTML).href,
+    ],
+    { stdio: "ignore" }
+  );
 
-async def main() -> int:
-    chrome = find_chrome()
-    tmpdir = tempfile.mkdtemp(prefix="urtext_internal_")
-    cmd = [
-        chrome, "--headless=new", "--remote-debugging-port=0",
-        "--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
-        "--allow-file-access-from-files", "--disable-web-security",
-        "--no-first-run", "--no-default-browser-check",
-        f"--user-data-dir={tmpdir}", "about:blank",
-    ]
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, bufsize=1)
-    ws_url = None
-    assert proc.stderr is not None
-    for line in proc.stderr:
-        m = re.search(r"DevTools listening on (ws://\S+)", line)
-        if m:
-            ws_url = m.group(1)
-            break
-    if not ws_url:
-        proc.terminate()
-        shutil.rmtree(tmpdir, ignore_errors=True)
-        raise RuntimeError("Failed to get CDP URL")
+  let cdp = null;
+  try {
+    const wsUrl = await getWsUrl(port, 12000);
+    cdp = new SimpleCDP(wsUrl);
+    await cdp.connect();
+    await cdp.call("Page.enable");
+    await cdp.call("Runtime.enable");
 
-    try:
-        async with websockets.connect(ws_url, max_size=32 * 1024 * 1024, proxy=None) as ws:
-            cdp = CDP(ws)
-            try:
-                t = await cdp.send("Target.createTarget", {"url": "about:blank"})
-                sid = (await cdp.send("Target.attachToTarget", {"targetId": t["targetId"], "flatten": True}))["sessionId"]
-                await cdp.send("Page.enable", sid=sid)
-                await cdp.send("Runtime.enable", sid=sid)
-                await cdp.send("Page.navigate", {"url": INDEX_HTML.resolve().as_uri()}, sid=sid)
+    for (let i = 0; i < 200; i++) {
+      const ready = await cdp.eval(
+        "Boolean(window.__urtextAudit && window.__urtextAudit.parseScoreDSL && document.querySelectorAll('#score-viewport svg').length > 0)"
+      );
+      if (ready) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
 
-                for _ in range(200):
-                    ready = await cdp.eval("Boolean(window.__urtextAudit && window.__urtextAudit.parseScoreDSL && document.querySelectorAll('#score-viewport svg').length > 0)", sid)
-                    if ready:
-                        break
-                    await asyncio.sleep(0.05)
+    const payload = await cdp.eval(JS_TEST_RUNNER);
+    const results = payload?.results || [];
 
-                payload = await cdp.eval(JS_TEST_RUNNER, sid)
-                results = payload["results"]
-                svg_xml = payload["svgXml"]
+    // Static architecture checks across web/
+    const entries = fs.readdirSync(__dirname);
+    const rafHits = [];
+    for (const name of entries) {
+      if (name.endsWith(".html") || name.endsWith(".js") || name.endsWith(".mjs")) {
+        const txt = fs.readFileSync(path.join(__dirname, name), "utf8");
+        if (new RegExp("\\b" + "requestAnimation" + "Frame" + "\\b|\\b" + "redraw" + "Raf" + "\\b").test(txt)) rafHits.push(name);
+      }
+    }
+    results.push({
+      group: "architecture",
+      name: "zero_rAF_across_web_dir",
+      ok: rafHits.length === 0,
+      error: rafHits.length ? JSON.stringify(rafHits) : null,
+    });
 
-                # Python-side strict XML well-formedness check on exported SVG
-                try:
-                    root = ET.fromstring(svg_xml)
-                    xml_ok = root.tag.endswith("svg") and len(list(root.iter())) > 40
-                    results.append({"group": "svg_backend", "name": "strict_xml_etree_parse_valid_svg", "ok": xml_ok})
-                except Exception as exc:
-                    results.append({"group": "svg_backend", "name": "strict_xml_etree_parse_valid_svg", "ok": False, "error": str(exc)})
+    const missingAttr = entries
+      .filter((n) => n.endsWith(".mjs") || n.endsWith(".py"))
+      .sort()
+      .filter((n) => !fs.readFileSync(path.join(__dirname, n), "utf8").includes("LicenseRef-DanielWhite-Mandatory-Attribution-1.0"));
+    results.push({
+      group: "architecture",
+      name: "all_scripts_carry_mandatory_attribution_header",
+      ok: missingAttr.length === 0,
+      error: missingAttr.length ? JSON.stringify(missingAttr) : null,
+    });
 
-                # Static zero-rAF check across all JS/HTML files in web/
-                web_dir = INDEX_HTML.parent
-                raf_hits = []
-                for f in list(web_dir.glob("*.html")) + list(web_dir.glob("*.js")) + list(web_dir.glob("*.mjs")):
-                    txt = f.read_text(encoding="utf-8", errors="ignore")
-                    if re.search(r"\brequestAnimationFrame\b|\bredrawRaf\b", txt):
-                        raf_hits.append(f.name)
-                results.append({"group": "architecture", "name": "zero_requestAnimationFrame_across_web_dir", "ok": len(raf_hits) == 0, "error": str(raf_hits) if raf_hits else None})
-                missing_attr = [p.name for p in sorted(web_dir.glob("*.py")) if "LicenseRef-DanielWhite-Mandatory-Attribution-1.0" not in p.read_text(encoding="utf-8")]
-                results.append({"group": "architecture", "name": "all_python_scripts_carry_mandatory_attribution_header", "ok": len(missing_attr) == 0, "error": str(missing_attr) if missing_attr else None})
-                body_html = (web_dir / "src" / "02_body.html").read_text(encoding="utf-8")
-                raw_glyph_hits = [ch for ch in ("\U0001d11e", "\u2669") if ch in body_html]
-                results.append({"group": "architecture", "name": "no_raw_unicode_clef_or_quarter_in_ui_html", "ok": len(raw_glyph_hits) == 0, "error": str(raw_glyph_hits) if raw_glyph_hits else None})
+    const bodyHtml = fs.readFileSync(path.join(__dirname, "src", "02_body.html"), "utf8");
+    const rawGlyphHits = ["\u{1d11e}", "\u2669"].filter((ch) => bodyHtml.includes(ch));
+    results.push({
+      group: "architecture",
+      name: "no_raw_unicode_clef_or_quarter_in_ui_html",
+      ok: rawGlyphHits.length === 0,
+      error: rawGlyphHits.length ? JSON.stringify(rawGlyphHits) : null,
+    });
 
-                passed = sum(1 for r in results if r["ok"])
-                failed = [r for r in results if not r["ok"]]
-                print(f"=== WAVE 21 INTERNAL LOGIC & WASM/MIDI SUITE: {passed}/{len(results)} passed ({len(failed)} failed) ===")
-                by_group = {}
-                for r in results:
-                    by_group.setdefault(r["group"], [0, 0])
-                    by_group[r["group"]][1] += 1
-                    if r["ok"]:
-                        by_group[r["group"]][0] += 1
-                for g, (p, tot) in by_group.items():
-                    print(f"  [{g}] {p}/{tot} PASS")
-                for f in failed:
-                    print(f"  FAIL [{f['group']}] {f['name']}: {f.get('error')}")
-                if cdp.errors:
-                    print(f"  BROWSER ERRORS: {len(cdp.errors)}")
-                    return 1
-                return 0 if not failed else 1
-            finally:
-                await cdp.close()
-    finally:
-        proc.terminate()
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-        shutil.rmtree(tmpdir, ignore_errors=True)
+    const passed = results.filter((r) => r.ok).length;
+    const failed = results.filter((r) => !r.ok);
+    console.log(`=== WAVE 21 INTERNAL LOGIC & WASM/MIDI SUITE: ${passed}/${results.length} passed (${failed.length} failed) ===`);
 
+    const byGroup = new Map();
+    for (const r of results) {
+      if (!byGroup.has(r.group)) byGroup.set(r.group, [0, 0]);
+      const g = byGroup.get(r.group);
+      g[1]++;
+      if (r.ok) g[0]++;
+    }
+    for (const [g, [p, tot]] of byGroup) {
+      console.log(`  [${g}] ${p}/${tot} PASS`);
+    }
+    for (const f of failed) {
+      console.log(`  FAIL [${f.group}] ${f.name}: ${f.error}`);
+    }
+    if (cdp.errors.length > 0) {
+      console.log(`  BROWSER ERRORS: ${cdp.errors.length}`);
+      process.exitCode = 1;
+      return;
+    }
+    process.exitCode = failed.length === 0 ? 0 : 1;
+  } finally {
+    if (cdp) cdp.close();
+    proc.kill("SIGTERM");
+    await new Promise((r) => setTimeout(r, 150));
+    fs.rmSync(tmpdir, { recursive: true, force: true });
+  }
+}
 
-if __name__ == "__main__":
-    sys.exit(asyncio.run(main()))
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

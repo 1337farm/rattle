@@ -1,4 +1,8 @@
 #!/usr/bin/env node
+// Copyright (c) 2026 Daniel White (1337farm)
+// SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+// Canonical licensing hub: https://github.com/1337farm/licensing
+// Layered on top of base Rattle (does not apply to preexisting base Rattle code).
 /**
  * Wave 2 Anti-Cheat Suite: web/index.html build sync, urtext_io.js pickup/MIDI/LilyPond,
  * mic_worklet.js seqlock try/finally, and NaN guards in glyphs/synth.
