@@ -22,7 +22,8 @@ use std::process;
 
 pub const NUM_CLASSES: usize = 32;
 
-pub const ENGRAVERS: [&str; 5] = [
+pub const ENGRAVERS: [&str; 6] = [
+    "urtext_studio",
     "verovio_mei",
     "lilypond",
     "musicxml_musescore",
@@ -371,6 +372,45 @@ pub fn emit_abc(c: &ClassSpec) -> String {
     format!("X:{}\n{}\n{}\n", (c.cls as usize) + 1, c.abc_header, c.abc_body)
 }
 
+pub fn emit_urtext_dsl(c: &ClassSpec) -> String {
+    // Zero-leakage Urtext DSL (no title:/subtitle:/composer:).
+    let (clef, time, key, body) = match c.cls {
+        0 => ("treble", "4/4", "C", "r:1"),
+        1 => ("bass", "4/4", "C", "r:1"),
+        2 => ("alto", "4/4", "C", "r:1"),
+        3 => ("tenor", "4/4", "C", "r:1"),
+        4 => ("treble", "4/4", "C", "F#4:4 r:4 r:2"),
+        5 => ("treble", "4/4", "C", "Bb4:4 r:4 r:2"),
+        6 => ("treble", "4/4", "G", "F=4:4 r:4 r:2"),
+        7 => ("treble", "4/4", "C", "F##4:4 r:4 r:2"),
+        8 => ("treble", "4/4", "C", "Ebb4:4 r:4 r:2"),
+        9 => ("treble", "4/4", "C", "G4:4 r:4 r:2"),
+        10 => ("treble", "4/4", "C", "G4:2 r:2"),
+        11 => ("treble", "4/4", "C", "G4:1"),
+        12 => ("treble", "4/4", "C", "r:2 r:2"),
+        13 => ("treble", "4/4", "C", "r:4 r:4 r:2"),
+        14 => ("treble", "4/4", "C", "r:8 G4:8 r:4 r:2"),
+        15 => ("treble", "4/4", "C", "r:16 G4:16 r:8 r:4 r:2"),
+        16 => ("treble", "4/4", "C", "G4:8 r:8 r:4 r:2"),
+        17 => ("treble", "4/4", "C", "G4:16 r:16 r:8 r:4 r:2"),
+        18 => ("treble", "4/4", "C", "G4:32 r:32 r:16 r:8 r:4 r:2"),
+        19 => ("treble", "2/4", "C", "r:2"),
+        20 => ("treble", "3/4", "C", "r:2 r:4"),
+        21 => ("treble", "4/4", "C", "r:1"),
+        22 => ("treble", "6/8", "C", "r:4. r:4."),
+        23 => ("treble", "8/8", "C", "r:1"),
+        24 => ("treble", "4/4", "C", "r:1"),
+        25 => ("treble", "4/4", "C", "@p G4:4 r:4 r:2"),
+        26 => ("treble", "4/4", "C", "@f G4:4 r:4 r:2"),
+        27 => ("treble", "4/4", "C", "@mf G4:4 r:4 r:2"),
+        28 => ("treble", "4/4", "C", "@ff G4:4 r:4 r:2"),
+        29 => ("treble", "4/4", "C", "r:1"),
+        30 => ("treble", "4/4", "C", "G4:4 r:4 r:2"),
+        _ => ("treble", "4/4", "C", "G4:1!ferm"),
+    };
+    format!("time: {time}\nkey: {key}\nclef: {clef}\n\nV1:\n{body}\n")
+}
+
 pub fn emit_vexflow_json(c: &ClassSpec) -> String {
     format!(
         "{{\"schema\":\"vexflow-spec-v1\",\"data-urtext-cls\":{},\"label\":\"{}\",\"clef\":\"{}\",\"time\":\"{}\",\"key\":\"{}\",\"token\":\"{}\",\"staveWidth\":180,\"stripLabelsOnRaster\":true}}\n",
@@ -385,6 +425,7 @@ fn emit_all(out_dir: &Path) -> Result<(), String> {
         fs::create_dir_all(&dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
         for c in &CLASSES {
             let (ext, content) = match eng {
+                "urtext_studio" => ("urtext", emit_urtext_dsl(c)),
                 "verovio_mei" => ("mei", emit_verovio_mei(c)),
                 "lilypond" => ("ly", emit_lilypond(c)),
                 "musicxml_musescore" => ("musicxml", emit_musicxml(c)),
