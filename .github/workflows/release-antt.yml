@@ -1,0 +1,65 @@
+name: Release AnTT (static musl)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create or update (e.g. rattle-compiler-20261228)"
+        required: true
+        type: string
+  push:
+    tags:
+      - "rattle-compiler-*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-antt-musl:
+    name: Build static antt (x86_64-unknown-linux-musl)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install musl tools
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - name: Install pinned Rust nightly toolchain with musl target
+        run: |
+          rustup toolchain install nightly-2026-08-15 --profile minimal
+          rustup target add --toolchain nightly-2026-08-15 x86_64-unknown-linux-musl
+
+      - name: Cache Cargo artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            antt/target
+          key: ${{ runner.os }}-antt-musl-${{ hashFiles('antt/Cargo.lock', 'antt/rust-toolchain.toml') }}
+          restore-keys: ${{ runner.os }}-antt-musl-
+
+      - name: Build static antt binary
+        working-directory: antt
+        env:
+          RUSTFLAGS: "-C target-feature=+crt-static"
+        run: cargo +nightly-2026-08-15 build --release --target x86_64-unknown-linux-musl -p antt
+
+      - name: Package binary and SHA-256 checksum
+        run: |
+          mkdir -p dist
+          cp antt/target/x86_64-unknown-linux-musl/release/antt dist/antt-linux-x86_64
+          chmod +x dist/antt-linux-x86_64
+          (cd dist && sha256sum antt-linux-x86_64 > antt-linux-x86_64.sha256)
+          cat dist/antt-linux-x86_64.sha256
+          file dist/antt-linux-x86_64
+
+      - name: Upload release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          files: |
+            dist/antt-linux-x86_64
+            dist/antt-linux-x86_64.sha256
+          generate_release_notes: true
