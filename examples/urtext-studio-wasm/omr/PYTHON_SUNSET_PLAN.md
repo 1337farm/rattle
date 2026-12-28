@@ -51,3 +51,6 @@
 | `train_tier2a_streaming_1gb.py` | 478 | GPU Training / Model (external PyTorch/MPS boundary) | Burn/Candle Rust (future) or retain thin MPS trainer |
 | `train_tier2a_torch.py` | 681 | GPU Training / Model (external PyTorch/MPS boundary) | Burn/Candle Rust (future) or retain thin MPS trainer |
 | `triage_review_queue.py` | 318 | Tooling / Audit (portable to pure Rust binary) | Rust CLI (`omr-tools`) |
+
+## Sunset Progress Log
+- **`omr-tools/audit_conformance_guardian.rs`** (zero-dependency Rust, `rustc --edition 2021 -O -D warnings`): replaces Python `--strict-json` and `--manifest-jsonl` census gates (`2/2` unit tests, `894 items | implemented=15 partial=81 gap=798 | rubber_stamped_gap=0 | rubber_stamped_partial=0`).
