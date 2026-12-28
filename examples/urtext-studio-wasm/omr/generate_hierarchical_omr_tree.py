@@ -713,6 +713,8 @@ def extract_l2_leaf_crops(
     boxes: Sequence[SvgBox],
     staff_lines_svg: Sequence[Sequence[float]],
     rng: random.Random,
+    *,
+    use_wasm_crop: Optional[bool] = None,
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Extract exact 64x48x2 (ch0=inverted ink, ch1=staff_pos) L2 leaf tensors + provable hard negatives."""
     import cv2
@@ -734,11 +736,20 @@ def extract_l2_leaf_crops(
         sp = max(4.0, (best[-1] - best[0]) / 4.0)
         return best, sp
 
+    _use_wasm = (os.environ.get("OMR_USE_WASM_CROP") == "1") if use_wasm_crop is None else bool(use_wasm_crop)
+
     def _crop_64x48x2(cx_px: float, cy_px: float, jitter_sp: float = 0.2) -> np.ndarray:
         sl, sp = _nearest_staff(cy_px)
         jx = rng.uniform(-jitter_sp, jitter_sp) * sp
         jy = rng.uniform(-jitter_sp, jitter_sp) * sp
         cx, cy = cx_px + jx, cy_px + jy
+        if _use_wasm:
+            raw = extract_crops_via_wasm_batch(
+                gray_page,
+                [{"cx": float(cx), "cy": float(cy), "sp": float(sp), "staff_y": [float(y) for y in sl]}],
+            )[0]
+            ch0, ch1 = apply_training_crop_augmentation(raw[:, :, 0].copy(), raw[:, :, 1].copy(), rng)
+            return np.stack([ch0, ch1], axis=-1)
         # Canonical 64x48 at 1 sp = 8 px -> 8.0 sp tall x 6.0 sp wide
         half_h = 4.0 * sp
         half_w = 3.0 * sp
@@ -759,12 +770,7 @@ def extract_l2_leaf_crops(
                 ch1[ry, :] = 255
                 if ry + 1 < L2_H:
                     ch1[ry + 1, :] = 128
-        if rng.random() < 0.40:
-            angle = rng.uniform(-3.5, 3.5)
-            scale = rng.uniform(0.90, 1.10)
-            M = cv2.getRotationMatrix2D((L2_W * 0.5, L2_H * 0.5), angle, scale)
-            ch0 = cv2.warpAffine(ch0, M, (L2_W, L2_H), flags=cv2.INTER_LINEAR, borderValue=0)
-            ch1 = cv2.warpAffine(ch1, M, (L2_W, L2_H), flags=cv2.INTER_LINEAR, borderValue=0)
+        ch0, ch1 = apply_training_crop_augmentation(ch0, ch1, rng)
         return np.stack([ch0, ch1], axis=-1)
 
     crops: List[np.ndarray] = []

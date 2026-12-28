@@ -1370,18 +1370,19 @@ function estimateBandLevels(gray, w, h, yTop, yBot) {
   return { paperWhite: p75, inkBlack: p01, span };
 }
 
-export function createWasmCropExtractor(wasmExports) {
+export function createWasmCropExtractor(wasmExports, basePtrOverride = 0) {
   if (!wasmExports || typeof wasmExports.omr_extract_crop_64x48x2_u8 !== 'function' || !wasmExports.memory) {
     return null;
   }
   const CROP_BYTES = L2_H * L2_W * 2;
+  const defaultBase = wasmExports.__heap_base ? ((wasmExports.__heap_base.value >>> 0) + 15) & ~15 : 65536;
+  const base = basePtrOverride > 0 ? ((basePtrOverride + 15) & ~15) : defaultBase;
   let lastGrayRef = null;
   let lastGrayLen = 0;
   let grayPtr = 0;
   let staffPtr = 0;
   let outPtr = 0;
   const ensureBufs = (grayLen, staffLen) => {
-    const base = 16384;
     const gPtr = base;
     const sPtr = (gPtr + grayLen + 15) & ~15;
     const oPtr = (sPtr + Math.max(32, staffLen * 4) + 15) & ~15;
@@ -1405,6 +1406,155 @@ export function createWasmCropExtractor(wasmExports) {
     const rc = wasmExports.omr_extract_crop_64x48x2_u8(h, w, grayPtr, cx, cy, staffPtr, syl.length, sp, pw, spn, outPtr);
     if (rc !== 0) throw new Error(`omr_extract_crop_64x48x2_u8 failed rc=${rc}`);
     return new Uint8Array(wasmExports.memory.buffer.slice(outPtr, outPtr + CROP_BYTES));
+  };
+}
+
+export function createWasmStage0Bridge(wasmExports, basePtrOverride = 0) {
+  if (!wasmExports || !wasmExports.memory) return null;
+  const defaultBase = wasmExports.__heap_base ? ((wasmExports.__heap_base.value >>> 0) + 15) & ~15 : 65536;
+  const base = basePtrOverride > 0 ? ((basePtrOverride + 15) & ~15) : defaultBase;
+  const growTo = (end) => {
+    if (end > wasmExports.memory.buffer.byteLength) {
+      wasmExports.memory.grow(Math.ceil((end - wasmExports.memory.buffer.byteLength) / 65536));
+    }
+  };
+  const allocSeq = (cursor, bytes, align = 16) => {
+    const p = (cursor + (align - 1)) & ~(align - 1);
+    growTo(p + bytes);
+    return [p, p + bytes];
+  };
+  return {
+    detectPolarityInverted(gray, w, h) {
+      const [gp] = allocSeq(base, gray.length);
+      new Uint8Array(wasmExports.memory.buffer).set(gray, gp);
+      return wasmExports.omr_stage0_detect_polarity_inverted_u8(h, w, gp);
+    },
+    detectActivePageBounds(gray, w, h, thr = 140) {
+      const [gp, c1] = allocSeq(base, gray.length);
+      const [op] = allocSeq(c1, 16);
+      new Uint8Array(wasmExports.memory.buffer).set(gray, gp);
+      const rc = wasmExports.omr_stage0_detect_active_page_bounds_u8(h, w, gp, thr, op);
+      if (rc !== 0) throw new Error(`detect_active_page_bounds failed rc=${rc}`);
+      const a = new Int32Array(wasmExports.memory.buffer, op, 4);
+      return { x: a[0], y: a[1], w: a[2], h: a[3] };
+    },
+    suppressFoldCreases(gray, w, h) {
+      const [gp, c1] = allocSeq(base, gray.length);
+      const [op] = allocSeq(c1, gray.length);
+      new Uint8Array(wasmExports.memory.buffer).set(gray, gp);
+      const cols = wasmExports.omr_stage0_suppress_fold_creases_u8(h, w, gp, op);
+      if (cols < 0) throw new Error(`suppress_fold_creases failed rc=${cols}`);
+      return { gray: new Uint8Array(wasmExports.memory.buffer.slice(op, op + gray.length)), suppressedCols: cols };
+    },
+    flattenIllumination(gray, w, h, radius = 16) {
+      const [gp, c1] = allocSeq(base, gray.length);
+      const [op] = allocSeq(c1, gray.length);
+      new Uint8Array(wasmExports.memory.buffer).set(gray, gp);
+      const rc = wasmExports.omr_stage0_flatten_illumination_u8(h, w, gp, radius, op);
+      if (rc !== 0) throw new Error(`flatten_illumination failed rc=${rc}`);
+      return new Uint8Array(wasmExports.memory.buffer.slice(op, op + gray.length));
+    },
+    flattenOpponentColorRgba(rgba, w, h) {
+      const [rp, c1] = allocSeq(base, rgba.length);
+      const [op] = allocSeq(c1, w * h);
+      new Uint8Array(wasmExports.memory.buffer).set(rgba, rp);
+      const inverted = wasmExports.omr_stage0_flatten_opponent_color_rgba_u8(h, w, rp, op);
+      if (inverted < 0) throw new Error(`flatten_opponent_color failed rc=${inverted}`);
+      return { gray: new Uint8Array(wasmExports.memory.buffer.slice(op, op + w * h)), inverted };
+    },
+    compensateYellowTapeRgba(rgba, w, h) {
+      const [rp, c1] = allocSeq(base, rgba.length);
+      const [op] = allocSeq(c1, rgba.length);
+      new Uint8Array(wasmExports.memory.buffer).set(rgba, rp);
+      const tapePixels = wasmExports.omr_stage0_compensate_yellow_tape_rgba_u8(h, w, rp, op);
+      if (tapePixels < 0) throw new Error(`compensate_yellow_tape failed rc=${tapePixels}`);
+      return { rgba: new Uint8ClampedArray(wasmExports.memory.buffer.slice(op, op + rgba.length)), tapePixels };
+    },
+    suppressColoredAnnotationsRgba(rgba, w, h, chromaThr = 42, minLuma = 75) {
+      const [rp, c1] = allocSeq(base, rgba.length);
+      const [op] = allocSeq(c1, rgba.length);
+      new Uint8Array(wasmExports.memory.buffer).set(rgba, rp);
+      const suppressedPixels = wasmExports.omr_stage0_suppress_colored_annotations_rgba_u8(h, w, rp, chromaThr, minLuma, op);
+      if (suppressedPixels < 0) throw new Error(`suppress_colored_annotations failed rc=${suppressedPixels}`);
+      return { rgba: new Uint8ClampedArray(wasmExports.memory.buffer.slice(op, op + rgba.length)), suppressedPixels };
+    },
+    rotateGray(gray, w, h, angleRad) {
+      const [gp, c1] = allocSeq(base, gray.length);
+      const [op] = allocSeq(c1, gray.length);
+      new Uint8Array(wasmExports.memory.buffer).set(gray, gp);
+      const rc = wasmExports.omr_stage0_rotate_gray_bilinear_u8(h, w, gp, Math.cos(angleRad), Math.sin(angleRad), op);
+      if (rc !== 0) throw new Error(`rotate_gray failed rc=${rc}`);
+      return new Uint8Array(wasmExports.memory.buffer.slice(op, op + gray.length));
+    },
+    detectPageQuadCorners(gray, w, h, thr = 140) {
+      const [gp, c1] = allocSeq(base, gray.length);
+      const [qp] = allocSeq(c1, 32);
+      new Uint8Array(wasmExports.memory.buffer).set(gray, gp);
+      const rc = wasmExports.omr_stage0_detect_page_quad_corners_u8(h, w, gp, thr, qp);
+      if (rc < 0) throw new Error(`detect_page_quad_corners failed rc=${rc}`);
+      const q = new Float32Array(wasmExports.memory.buffer.slice(qp, qp + 32));
+      return { detected: rc === 1, quad: q };
+    },
+    rectifyPerspectiveQuad(gray, w, h, quad8) {
+      const [gp, c1] = allocSeq(base, gray.length);
+      const [qp, c2] = allocSeq(c1, 32);
+      const [op] = allocSeq(c2, gray.length);
+      new Uint8Array(wasmExports.memory.buffer).set(gray, gp);
+      new Float32Array(wasmExports.memory.buffer, qp, 8).set(quad8);
+      const rc = wasmExports.omr_stage0_rectify_perspective_quad_u8(h, w, gp, qp, op);
+      if (rc !== 0) throw new Error(`rectify_perspective_quad failed rc=${rc}`);
+      return new Uint8Array(wasmExports.memory.buffer.slice(op, op + gray.length));
+    },
+    detectPageGutter(gray, w, h) {
+      const [gp] = allocSeq(base, gray.length);
+      new Uint8Array(wasmExports.memory.buffer).set(gray, gp);
+      return wasmExports.omr_stage0_detect_page_gutter_u8(h, w, gp);
+    },
+    detectTearOffset(gray, w, h, maxShift = 24) {
+      const [gp] = allocSeq(base, gray.length);
+      new Uint8Array(wasmExports.memory.buffer).set(gray, gp);
+      return wasmExports.omr_stage0_detect_tear_offset_u8(h, w, gp, maxShift);
+    },
+    detectPageDamageStrips(gray, w, h, y0, y1) {
+      const [gp] = allocSeq(base, gray.length);
+      new Uint8Array(wasmExports.memory.buffer).set(gray, gp);
+      return wasmExports.omr_stage0_detect_page_damage_strips_u8(h, w, gp, y0, y1);
+    },
+    estimateAnisotropicStretch(gray, w, h, y0, y4, sp) {
+      const [gp, c1] = allocSeq(base, gray.length);
+      const [op] = allocSeq(c1, 8);
+      new Uint8Array(wasmExports.memory.buffer).set(gray, gp);
+      const rc = wasmExports.omr_stage0_estimate_anisotropic_stretch_f32(h, w, gp, y0, y4, sp, op);
+      if (rc < 0) throw new Error(`estimate_anisotropic_stretch failed rc=${rc}`);
+      const a = new Float32Array(wasmExports.memory.buffer, op, 2);
+      return { detected: rc === 1, scaleX: a[0], ratio: a[1] };
+    },
+    detectStaves(gray, w, h, maxStaves = 16) {
+      const [gp, c1] = allocSeq(base, gray.length);
+      const [op] = allocSeq(c1, maxStaves * 6 * 4);
+      new Uint8Array(wasmExports.memory.buffer).set(gray, gp);
+      const n = wasmExports.omr_stage0_detect_staves_from_gray_u8(h, w, gp, maxStaves, op);
+      if (n < 0) throw new Error(`detect_staves failed rc=${n}`);
+      const raw = new Float32Array(wasmExports.memory.buffer, op, n * 6);
+      const staves = [];
+      for (let i = 0; i < n; i++) {
+        const b = i * 6;
+        staves.push({ yLines: [raw[b], raw[b+1], raw[b+2], raw[b+3], raw[b+4]], sp: raw[b+5] });
+      }
+      return staves;
+    },
+    inferHeaderSig(classIds, confs) {
+      const n = classIds.length;
+      const [cp, c1] = allocSeq(base, n);
+      const [fp, c2] = allocSeq(c1, n * 4);
+      const [op] = allocSeq(c2, 12);
+      new Uint8Array(wasmExports.memory.buffer).set(classIds, cp);
+      new Float32Array(wasmExports.memory.buffer, fp, n).set(confs);
+      const rc = wasmExports.omr_infer_header_sig(n, cp, fp, op);
+      if (rc !== 0) throw new Error(`infer_header_sig failed rc=${rc}`);
+      const a = new Int32Array(wasmExports.memory.buffer, op, 3);
+      return { timeNum: a[0], timeDen: a[1], keyFifths: a[2] };
+    },
   };
 }
 
@@ -2169,7 +2319,9 @@ export async function decodeSinglePageToUrtext(gray, w, h, runner, opts = {}) {
   const classCounts = {};
   const splitMethods = {};
 
-  const wasmCropFn = opts.wasmCropFn || createWasmCropExtractor(opts.wasmExports || (runner && runner.wasmExports));
+  const transientBase = opts.transientBasePtr || (runner && runner.transientBasePtr) || 0;
+  const wasmCropFn = opts.wasmCropFn || createWasmCropExtractor(opts.wasmExports || (runner && runner.wasmExports), transientBase);
+  const cropEngine = wasmCropFn ? 'wasm' : 'js-fallback';
   for (let si = 0; si < staves.length; si++) {
     const staff = staves[si];
     const windows = extractStaffSymbolWindows(workGray, w, h, staff, {
@@ -2207,6 +2359,8 @@ export async function decodeSinglePageToUrtext(gray, w, h, runner, opts = {}) {
     tearOffset,
     damageRegions,
     splitMethods,
+    cropEngine,
+    canaryOk: runner && typeof runner.verifyCanary === 'function' ? runner.verifyCanary() : null,
     totalSymbols,
     classCounts,
   };

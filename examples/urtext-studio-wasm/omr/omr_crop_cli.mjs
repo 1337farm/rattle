@@ -44,7 +44,7 @@ if (gray.length !== w * h) {
 
 const CROP_BYTES = 64 * 48 * 2;
 const crops = req.crops || [];
-const grayPtr = 16384;
+const grayPtr = ex.__heap_base ? ((ex.__heap_base.value >>> 0) + 15) & ~15 : 65536;
 const staffPtr = (grayPtr + gray.length + 15) & ~15;
 const maxStaffLen = crops.reduce((m, c) => Math.max(m, (c.staff_y || []).length), 0);
 const outPtr = (staffPtr + Math.max(16, maxStaffLen * 4) + 15) & ~15;

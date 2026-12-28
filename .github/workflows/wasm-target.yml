@@ -219,6 +219,7 @@ jobs:
           fi
           if [ -f _site/urtext/omr_engine.wasm ]; then
             OMR_WASM_PATH="$PWD/_site/urtext/omr_engine.wasm" node examples/urtext-studio-wasm/omr/test_shared_crop_parity.mjs
+            OMR_WASM_PATH="$PWD/_site/urtext/omr_engine.wasm" node examples/urtext-studio-wasm/omr/test_shared_stage0_wasm_e2e.mjs
           fi
           mkdir -p _site/urtext/omr
           python3 examples/urtext-studio-wasm/omr/render_conformance_html.py --check

@@ -624,7 +624,7 @@
         `Preprocess: ${_omrLastHiRes.rgba ? 'RGB opponent-color' : 'gray luma'} | deskew=${res.deskewDeg ?? 0}°${res.deskewSaturated ? ' (saturated)' : ''} | inverted=${res.polarityInverted ? 'yes' : 'no'} | glare=${((res.glareClippedFrac || 0) * 100).toFixed(2)}%`,
         `Geometry: gutter=${res.gutter && res.gutter.isSplit ? `split@${res.gutter.gutterX}px` : 'no'} | tear=${res.tearOffset && res.tearOffset.detected ? `offsetY=${res.tearOffset.offsetY}px@${res.tearOffset.seamX}px` : 'no'} | damage=${(res.damageRegions || []).length}`,
         `Staves detected: ${res.staves}`,
-        `Symbol windows classified: ${res.totalSymbols}${res.splitMethods ? ` | splits=${JSON.stringify(res.splitMethods)}` : ''}`,
+        `Symbol windows classified: ${res.totalSymbols} | cropEngine=${res.cropEngine || 'n/a'} | canary=${res.canaryOk === true ? '0xDEADBEEF (OK)' : res.canaryOk === false ? 'CORRUPTED' : 'n/a'}${res.splitMethods ? ` | splits=${JSON.stringify(res.splitMethods)}` : ''}`,
         `Header: time=${res.timeSig || '4/4'} (${res.timeSource || 'default'}) | key=${res.keySig || 'C'} (${res.keySource || 'default'}) | clefs=${(res.clefs || []).join(',') || 'n/a'}`,
         `Notes: ${res.totalNotes} | Rests: ${res.totalRests}`,
         res.classCounts ? `Classes: ${JSON.stringify(res.classCounts)}` : '',

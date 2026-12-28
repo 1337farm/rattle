@@ -41,3 +41,12 @@ External tools permitted only where unavoidable: Verovio / LilyPond / WeasyPrint
 - Two-zone WASM bump arena (`PersistentZone` + 64-byte `0xDEADBEEF` canary + `TransientFrameZone`)
 - Pickup measure `0`, first full measure `1`
 - Zero force-push, zero PAT leakage, zero silent fallbacks
+
+## Phase 4 — End-to-End Arena Canary, Bridge Wiring & CI Gate
+- [x] Eliminate hardcoded `base = 16384` in `createWasmCropExtractor` (`omr_page_to_urtext.mjs`) and `omr_crop_cli.mjs` in favor of dynamic `__heap_base` / `transientBasePtr`
+- [x] Reserve 64-byte `0xDEADBEEF` canary redzone between `PersistentZone` and `TransientFrameZone` in `omr_tree_v2_runner.mjs` and expose `wasmExports`, `transientBasePtr`, and `verifyCanary()`
+- [x] Add `createWasmStage0Bridge(wasmExports, basePtrOverride)` wrapping all 16 Stage-0 / header exports in `omr_page_to_urtext.mjs` and surface `cropEngine` + `canaryOk` in `decodeSinglePageToUrtext`
+- [x] Surface `cropEngine` and `canary=0xDEADBEEF (OK)` telemetry in `14_omr_import.js` and rebuild `web/index.html` (`981,278` B, 19 files)
+- [x] Add `test_shared_stage0_wasm_e2e.mjs` verifying all `17/17` shared WASM exports live with intact `0xDEADBEEF` canary (`STAGE0_WASM_E2E_OK`)
+- [x] Wire optional `use_wasm_crop` / `OMR_USE_WASM_CROP=1` directly into `extract_l2_leaf_crops` in `generate_hierarchical_omr_tree.py` (`PYTHON_USE_WASM_CROP_OK`)
+- [x] Wire `test_shared_stage0_wasm_e2e.mjs` into `.github/workflows/wasm-target.yml` (`yaml.safe_load` PASS)

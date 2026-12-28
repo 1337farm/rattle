@@ -249,12 +249,29 @@ export function createMpbdL2Runner(wasmExports, modelBytes, opts = {}) {
     };
   }
 
+  // Reserve 64-byte 0xDEADBEEF canary redzone between PersistentZone and TransientFrameZone
+  const canaryPtr = alloc(64, 16);
+  const canaryView = new Uint32Array(mem.buffer, canaryPtr, 16);
+  canaryView.fill(0xDEADBEEF);
+  const transientBasePtr = (heapPtr + 15) & ~15;
+
+  function verifyCanary() {
+    const view = new Uint32Array(mem.buffer, canaryPtr, 16);
+    for (let i = 0; i < 16; i++) {
+      if ((view[i] >>> 0) !== 0xDEADBEEF) return false;
+    }
+    return true;
+  }
+
   return {
     meta,
     l2Depth,
     numClasses,
     classNames,
     hasConvStem,
+    wasmExports,
+    transientBasePtr,
+    verifyCanary,
     classifyCrop64x48x2,
     runMpbdLinear,
   };
