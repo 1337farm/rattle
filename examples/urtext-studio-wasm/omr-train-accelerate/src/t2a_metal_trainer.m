@@ -1651,7 +1651,6 @@ int main(int argc, char **argv) {
                     fill_batch_from_umc1(&val_ds, B, img_p, lbl_p, bi * B);
                     @autoreleasepool {
                         id<MTLCommandBuffer> cb = [q commandBuffer];
-                        }
                         PatchParams ppS = {(uint32_t)B, 64, 48, 2, 4};
                         uint32_t nS = (uint32_t)B * 192 * 32, nSO = (uint32_t)B * 192 * 64, c64 = 64;
                         id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
