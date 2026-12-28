@@ -6,12 +6,13 @@
 // protocol for driving an out-of-process Apple Metal/MPS GPU worker from
 // pure safe Rust.
 //
-// Design:
+// Design (same fixed 32-byte frame):
 //   - Zero tensor copying over pipes: the worker maps the UMC1 shard and
 //     model buffers once in unified RAM at startup.
-//   - Each training step exchanges a single fixed 32-byte command frame and
-//     a single fixed 32-byte reply frame over stdin/stdout (~1-2 us pipe RTT
-//     vs ~67,000 us Apple M6 step time = <0.003% overhead).
+//   - Multi-step batching (`OpCode::TrainBatch`): one UMW1 command runs
+//     1..=255 steps and emits one UAK1 summary (cuts syscalls 16x-64x).
+//   - Async coalesced acks (`FLAG_NO_ACK = 1`): lets the GPU queue keep
+//     executing without stalling on stdout reads between batches.
 
 #![forbid(unsafe_code)]
 
@@ -22,6 +23,10 @@ pub const FRAME_BYTES: usize = 32;
 pub const CMD_MAGIC: u32 = 0x3157_4D55; // "UMW1" LE
 pub const ACK_MAGIC: u32 = 0x314B_4155; // "UAK1" LE
 
+/// When set in `WorkerCmd::flags`, the worker omits the `UAK1` reply so the
+/// GPU command queue never stalls waiting for a host read.
+pub const FLAG_NO_ACK: u16 = 1 << 0;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u16)]
 pub enum OpCode {
@@ -30,6 +35,7 @@ pub enum OpCode {
     SaveTeacher = 2,
     ExportMpbd = 3,
     Shutdown = 4,
+    TrainBatch = 5,
 }
 
 impl OpCode {
@@ -40,11 +46,21 @@ impl OpCode {
             2 => Ok(Self::SaveTeacher),
             3 => Ok(Self::ExportMpbd),
             4 => Ok(Self::Shutdown),
+            5 => Ok(Self::TrainBatch),
             _ => Err("invalid opcode"),
         }
     }
 }
 
+/// Wire layout (32 bytes LE):
+///   [0..4]   magic       "UMW1"
+///   [4..6]   op          OpCode (u16)
+///   [6..8]   flags       bit 0 = FLAG_NO_ACK; bits 8..15 = batch_steps (1..=255 for TrainBatch)
+///   [8..12]  step        starting step index (u32)
+///   [12..16] lr          learning rate (f32)
+///   [16..20] batch_size  samples per step (u32)
+///   [20..24] planes      MPBD bit planes (u32)
+///   [24..32] seed        PRNG seed (u64)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WorkerCmd {
     pub op: OpCode,
@@ -57,6 +73,45 @@ pub struct WorkerCmd {
 }
 
 impl WorkerCmd {
+    pub fn train_batch(
+        step: u32,
+        steps: u8,
+        lr: f32,
+        batch_size: u32,
+        planes: u32,
+        seed: u64,
+        no_ack: bool,
+    ) -> Result<Self, &'static str> {
+        if steps == 0 {
+            return Err("train_batch requires steps >= 1");
+        }
+        let mut flags = (steps as u16) << 8;
+        if no_ack {
+            flags |= FLAG_NO_ACK;
+        }
+        Ok(Self {
+            op: OpCode::TrainBatch,
+            flags,
+            step,
+            lr,
+            batch_size,
+            planes,
+            seed,
+        })
+    }
+
+    pub fn is_no_ack(self) -> bool {
+        (self.flags & FLAG_NO_ACK) != 0
+    }
+
+    pub fn step_count(self) -> u32 {
+        match self.op {
+            OpCode::TrainStep => 1,
+            OpCode::TrainBatch => ((self.flags >> 8) & 0xFF) as u32,
+            _ => 0,
+        }
+    }
+
     pub fn encode(self) -> [u8; FRAME_BYTES] {
         let mut buf = [0u8; FRAME_BYTES];
         buf[0..4].copy_from_slice(&CMD_MAGIC.to_le_bytes());
@@ -77,6 +132,9 @@ impl WorkerCmd {
         }
         let op = OpCode::from_u16(u16::from_le_bytes([buf[4], buf[5]]))?;
         let flags = u16::from_le_bytes([buf[6], buf[7]]);
+        if op == OpCode::TrainBatch && ((flags >> 8) & 0xFF) == 0 {
+            return Err("TrainBatch with 0 steps");
+        }
         let step = u32::from_le_bytes([buf[8], buf[9], buf[10], buf[11]]);
         let lr = f32::from_le_bytes([buf[12], buf[13], buf[14], buf[15]]);
         let batch_size = u32::from_le_bytes([buf[16], buf[17], buf[18], buf[19]]);
@@ -94,6 +152,13 @@ impl WorkerCmd {
     }
 }
 
+/// Wire layout (32 bytes LE):
+///   [0..4]   magic     "UAK1"
+///   [4..8]   status    0 = ok (u32)
+///   [8..12]  step      last completed step index (u32)
+///   [12..16] loss      last step loss (f32)
+///   [16..20] step_ms   mean ms per step across command (f32)
+///   [20..32] reserved  zeroed (12 bytes)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WorkerAck {
     pub status: u32,
@@ -148,39 +213,47 @@ pub fn recv_ack<R: Read>(r: &mut R) -> io::Result<Result<WorkerAck, &'static str
 }
 
 fn main() {
-    // Self-check / protocol micro-benchmark (1000 round-trips in memory).
-    let rounds = 1000u32;
+    // Self-check / protocol micro-benchmark (1024 steps batched at K=64 -> 16 frames).
+    let steps_per_batch: u8 = 64;
+    let total_batches = 16u32;
+    let total_steps = total_batches * (steps_per_batch as u32);
     let t0 = Instant::now();
     let mut acc = 0.0f32;
-    for step in 0..rounds {
-        let cmd = WorkerCmd {
-            op: OpCode::TrainStep,
-            flags: 0,
-            step,
-            lr: 2e-3,
-            batch_size: 256,
-            planes: 3,
-            seed: 1337,
-        };
+    for b in 0..total_batches {
+        let is_last = b + 1 == total_batches;
+        let cmd = WorkerCmd::train_batch(
+            b * (steps_per_batch as u32),
+            steps_per_batch,
+            2e-3,
+            256,
+            3,
+            1337,
+            !is_last, // Async no-ack until final sync batch
+        )
+        .expect("valid batch cmd");
         let raw_cmd = cmd.encode();
         let dec_cmd = WorkerCmd::decode(&raw_cmd).expect("decode cmd");
         assert_eq!(dec_cmd, cmd);
-        let ack = WorkerAck {
-            status: 0,
-            step: dec_cmd.step,
-            loss: 1.0,
-            step_ms: 0.0,
-            reserved: [0u8; 12],
-        };
-        let raw_ack = ack.encode();
-        let dec_ack = WorkerAck::decode(&raw_ack).expect("decode ack");
-        assert_eq!(dec_ack, ack);
-        acc += dec_ack.loss;
+        assert_eq!(dec_cmd.step_count(), steps_per_batch as u32);
+        if !dec_cmd.is_no_ack() {
+            let ack = WorkerAck {
+                status: 0,
+                step: dec_cmd.step + dec_cmd.step_count() - 1,
+                loss: 1.0,
+                step_ms: 0.0,
+                reserved: [0u8; 12],
+            };
+            let raw_ack = ack.encode();
+            let dec_ack = WorkerAck::decode(&raw_ack).expect("decode ack");
+            assert_eq!(dec_ack, ack);
+            acc += dec_ack.loss;
+        }
     }
-    let ns_per_rt = t0.elapsed().as_nanos() / (rounds as u128);
+    let ns_total = t0.elapsed().as_nanos();
     assert!(acc > 0.0);
     println!(
-        "METAL_WORKER_IPC_OK frame_bytes={FRAME_BYTES} rounds={rounds} codec_ns_per_rt={ns_per_rt} unsafe=forbidden"
+        "METAL_WORKER_IPC_OK frame_bytes={FRAME_BYTES} total_steps={total_steps} cmd_frames={total_batches} sync_acks=1 syscall_reduction={}x ns_total={ns_total} unsafe=forbidden",
+        total_steps / total_batches
     );
 }
 
@@ -217,12 +290,31 @@ mod tests {
     }
 
     #[test]
+    fn test_train_batch_and_no_ack_flags() {
+        let async_cmd = WorkerCmd::train_batch(64, 64, 2e-3, 256, 3, 1337, true).unwrap();
+        assert!(async_cmd.is_no_ack());
+        assert_eq!(async_cmd.step_count(), 64);
+        assert_eq!(WorkerCmd::decode(&async_cmd.encode()).unwrap(), async_cmd);
+
+        let sync_cmd = WorkerCmd::train_batch(128, 16, 1e-4, 256, 3, 1337, false).unwrap();
+        assert!(!sync_cmd.is_no_ack());
+        assert_eq!(sync_cmd.step_count(), 16);
+        assert_eq!(WorkerCmd::decode(&sync_cmd.encode()).unwrap(), sync_cmd);
+
+        assert!(WorkerCmd::train_batch(0, 0, 1e-3, 256, 3, 1, false).is_err());
+    }
+
+    #[test]
     fn test_bad_magic_and_opcode_rejected() {
         let mut bad = [0u8; FRAME_BYTES];
         assert!(WorkerCmd::decode(&bad).is_err());
         assert!(WorkerAck::decode(&bad).is_err());
         bad[0..4].copy_from_slice(&CMD_MAGIC.to_le_bytes());
         bad[4..6].copy_from_slice(&99u16.to_le_bytes());
+        assert!(WorkerCmd::decode(&bad).is_err());
+        // TrainBatch with 0 steps must fail decode
+        bad[4..6].copy_from_slice(&(OpCode::TrainBatch as u16).to_le_bytes());
+        bad[6..8].copy_from_slice(&0u16.to_le_bytes());
         assert!(WorkerCmd::decode(&bad).is_err());
     }
 }
