@@ -54,3 +54,6 @@
 
 ## Sunset Progress Log
 - **`omr-tools/audit_conformance_guardian.rs`** (zero-dependency Rust, `rustc --edition 2021 -O -D warnings`): replaces Python `--strict-json` and `--manifest-jsonl` census gates (`2/2` unit tests, `894 items | implemented=15 partial=81 gap=798 | rubber_stamped_gap=0 | rubber_stamped_partial=0`).
+- **`omr-tools/render_conformance_html.rs`** (zero-dependency Rust, `rustc --edition 2021 -O -D warnings`): schema validator & HTML renderer (`1/1` unit test, `894 items | implemented=15 partial=81 gap=798 | score=6.2%`).
+- **`omr-tools/build_holdout_spotcheck.rs`** (zero-dependency Rust, `rustc --edition 2021 -O -D warnings`): offline Canvas holdout spot-check HTML generator with `</script` escaping (`1/1` unit test).
+- **`omr-tools/triage_review_queue.rs`** (zero-dependency Rust, `rustc --edition 2021 -O -D warnings`): lowest-confidence diverse selector & offline triage queue HTML generator (`1/1` unit test).
