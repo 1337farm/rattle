@@ -217,4 +217,43 @@ assert.ok(maxCh0 > 100, `expected ink on crop ch0, got max=${maxCh0}`);
 assert.equal(maxCh1, 255, `expected staff line on crop ch1=255, got max=${maxCh1}`);
 assertCanaryIntact('extractCrop');
 
-console.log('STAGE0_WASM_E2E_OK: 17/17 shared exports verified | 0xDEADBEEF canary intact');
+// 18. computePageLevels
+const lvls = bridge.computePageLevels(normalStaff);
+assert.ok(lvls.paperWhite >= 240, `unexpected paperWhite=${lvls.paperWhite}`);
+assert.ok(lvls.span >= 32, `unexpected span=${lvls.span}`);
+assertCanaryIntact('computePageLevels');
+
+// 19. buildL0GridMask (text label 1 overwrites music label 0)
+const l0Mask = bridge.buildL0GridMask(
+  44, 32, 100.0, 100.0,
+  new Float32Array([0, 0, 50, 50, 10, 10, 20, 20]),
+  new Uint8Array([0, 1]),
+);
+assert.equal(l0Mask.length, 44 * 32);
+assert.equal(l0Mask[0], 0);
+assert.equal(l0Mask[5 * 32 + 5], 1);
+assert.equal(l0Mask[43 * 32 + 31], 2);
+assertCanaryIntact('buildL0GridMask');
+
+// 20. letterboxResize
+const lbSrc = new Uint8Array(40 * 20).fill(250);
+for (let x = 10; x < 30; x++) lbSrc[10 * 40 + x] = 0;
+const lbOut = bridge.letterboxResize(lbSrc, 40, 20, 64, 255, 4);
+assert.equal(lbOut.length, 64 * 64);
+assert.equal(lbOut[0], 255);
+assert.ok(lbOut.some((v) => v < 80), 'expected dark stroke in letterboxed tile');
+assertCanaryIntact('letterboxResize');
+
+// 21. rectifyStaffCurvature
+const curved = new Uint8Array(90 * 60).fill(250);
+for (let x = 0; x < 90; x++) {
+  const y = x < 30 ? 26 : x < 60 ? 34 : 26;
+  curved[y * 90 + x] = 10;
+  curved[(y + 1) * 90 + x] = 10;
+}
+const curvRes = bridge.rectifyStaffCurvature(curved, 90, 60, 30.0, 12.0);
+assert.equal(curvRes.rectified, true);
+assert.equal(curvRes.gray.length, 90 * 60);
+assertCanaryIntact('rectifyStaffCurvature');
+
+console.log('STAGE0_WASM_E2E_OK: 21/21 shared exports verified | 0xDEADBEEF canary intact');

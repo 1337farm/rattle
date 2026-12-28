@@ -1578,6 +1578,98 @@ pub unsafe extern "C" fn omr_infer_header_sig(
     )
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_compute_page_levels_u8(
+    len: u32, gray_ptr: *const u8, out_3_ptr: *mut f32,
+) -> i32 {
+    let n = len as usize;
+    let Some(gr) = validate_slice_range(gray_ptr, n) else { return -1; };
+    let Some(or) = validate_slice_range(out_3_ptr as *const f32, 3) else { return -1; };
+    if ranges_overlap(gr, or) { return -2; }
+    stage0_full::compute_page_levels_u8(
+        core::slice::from_raw_parts(gray_ptr, n),
+        core::slice::from_raw_parts_mut(out_3_ptr, 3),
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_build_l0_grid_mask_u8(
+    grid_h: u32,
+    grid_w: u32,
+    vb_w: f32,
+    vb_h: f32,
+    n_boxes: u32,
+    boxes_xywh_ptr: *const f32,
+    labels_ptr: *const u8,
+    out_mask_ptr: *mut u8,
+) -> i32 {
+    let Some(total) = (grid_h as usize).checked_mul(grid_w as usize) else { return -1; };
+    let nb = n_boxes as usize;
+    let Some(bf_len) = nb.checked_mul(4) else { return -1; };
+    let Some(br) = validate_slice_range(boxes_xywh_ptr, bf_len) else { return -1; };
+    let Some(lr) = validate_slice_range(labels_ptr, nb) else { return -1; };
+    let Some(or) = validate_slice_range(out_mask_ptr as *const u8, total) else { return -1; };
+    if ranges_overlap(br, or) || ranges_overlap(lr, or) { return -2; }
+    stage0_full::build_l0_grid_mask_u8(
+        grid_h as usize,
+        grid_w as usize,
+        vb_w,
+        vb_h,
+        core::slice::from_raw_parts(boxes_xywh_ptr, bf_len),
+        core::slice::from_raw_parts(labels_ptr, nb),
+        core::slice::from_raw_parts_mut(out_mask_ptr, total),
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_letterbox_resize_u8(
+    src_h: u32,
+    src_w: u32,
+    src_ptr: *const u8,
+    dst_size: u32,
+    pad_val: u32,
+    margin: u32,
+    out_ptr: *mut u8,
+) -> i32 {
+    let Some(sn) = (src_h as usize).checked_mul(src_w as usize) else { return -1; };
+    let Some(dn) = (dst_size as usize).checked_mul(dst_size as usize) else { return -1; };
+    let Some(sr) = validate_slice_range(src_ptr, sn) else { return -1; };
+    let Some(or) = validate_slice_range(out_ptr as *const u8, dn) else { return -1; };
+    if ranges_overlap(sr, or) { return -2; }
+    stage0_full::letterbox_resize_u8(
+        src_h as usize,
+        src_w as usize,
+        core::slice::from_raw_parts(src_ptr, sn),
+        dst_size as usize,
+        pad_val.min(255) as u8,
+        margin as usize,
+        core::slice::from_raw_parts_mut(out_ptr, dn),
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_rectify_staff_curvature_u8(
+    h: u32,
+    w: u32,
+    gray_ptr: *const u8,
+    y_center: f32,
+    band_half_h: f32,
+    out_ptr: *mut u8,
+) -> i32 {
+    let Some(n) = (h as usize).checked_mul(w as usize) else { return -1; };
+    let Some(gr) = validate_slice_range(gray_ptr, n) else { return -1; };
+    let Some(or) = validate_slice_range(out_ptr as *const u8, n) else { return -1; };
+    if ranges_overlap(gr, or) { return -2; }
+    stage0_full::rectify_staff_curvature_gray_u8(
+        h as usize,
+        w as usize,
+        core::slice::from_raw_parts(gray_ptr, n),
+        y_center,
+        band_half_h,
+        core::slice::from_raw_parts_mut(out_ptr, n),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2921,5 +3013,45 @@ mod tests {
         let mut sig = [0i32; 3];
         assert_eq!(stage0_full::infer_header_sig_from_detections(&cids, &confs, &mut sig), 0);
         assert_eq!(sig, [3, 4, 2]);
+    }
+
+    #[test]
+    fn test_stage0_full_wave2_kernels() {
+        // 1. compute_page_levels_u8
+        let mut g = vec![240u8; 100];
+        g[0] = 10;
+        g[1] = 20;
+        let mut lvl = [0.0f32; 3];
+        assert_eq!(stage0_full::compute_page_levels_u8(&g, &mut lvl), 0);
+        assert_eq!(lvl[0] as i32, 240);
+        assert_eq!(lvl[1] as i32, 10);
+        assert!((lvl[2] - 230.0).abs() < 0.01);
+
+        // 2. build_l0_grid_mask_u8 (text box paints 1 over music box 0)
+        let boxes = [0.0f32, 0.0, 50.0, 50.0, 10.0, 10.0, 20.0, 20.0];
+        let labels = [0u8, 1u8];
+        let mut mask = vec![9u8; 44 * 32];
+        assert_eq!(stage0_full::build_l0_grid_mask_u8(44, 32, 100.0, 100.0, &boxes, &labels, &mut mask), 0);
+        assert_eq!(mask[0], 0);
+        assert_eq!(mask[5 * 32 + 5], 1);
+        assert_eq!(mask[43 * 32 + 31], 2);
+
+        // 3. letterbox_resize_u8
+        let mut src = vec![250u8; 40 * 20];
+        for x in 10..30 { src[10 * 40 + x] = 0; }
+        let mut dst = vec![0u8; 64 * 64];
+        assert_eq!(stage0_full::letterbox_resize_u8(20, 40, &src, 64, 255, 4, &mut dst), 0);
+        assert_eq!(dst[0], 255);
+        assert!(dst.iter().any(|&v| v < 80));
+
+        // 4. rectify_staff_curvature_gray_u8 (curved horizontal line bows down 6px in middle)
+        let mut curved = vec![250u8; 90 * 60];
+        for x in 0..90 {
+            let y = if x < 30 { 26 } else if x < 60 { 34 } else { 26 };
+            curved[y * 90 + x] = 10;
+            curved[(y + 1) * 90 + x] = 10;
+        }
+        let mut out = vec![0u8; 90 * 60];
+        assert_eq!(stage0_full::rectify_staff_curvature_gray_u8(60, 90, &curved, 30.0, 12.0, &mut out), 1);
     }
 }

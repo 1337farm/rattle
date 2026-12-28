@@ -50,3 +50,10 @@ External tools permitted only where unavoidable: Verovio / LilyPond / WeasyPrint
 - [x] Add `test_shared_stage0_wasm_e2e.mjs` verifying all `17/17` shared WASM exports live with intact `0xDEADBEEF` canary (`STAGE0_WASM_E2E_OK`)
 - [x] Wire optional `use_wasm_crop` / `OMR_USE_WASM_CROP=1` directly into `extract_l2_leaf_crops` in `generate_hierarchical_omr_tree.py` (`PYTHON_USE_WASM_CROP_OK`)
 - [x] Wire `test_shared_stage0_wasm_e2e.mjs` into `.github/workflows/wasm-target.yml` (`yaml.safe_load` PASS)
+
+## Phase 5 — Wave 2 Python→Rust/WASM Shared Kernel Migration (`21/21` exports)
+- [x] Port `compute_page_levels_u8` (`p75` paper white, `p01` ink black, `span`) into `omr-wasm/src/stage0_full.rs` + C-ABI export `omr_stage0_compute_page_levels_u8`
+- [x] Port `build_l0_grid_mask_u8` (`44×32` 3-class L0 routing mask rasterizer) into `omr-wasm/src/stage0_full.rs` + C-ABI export `omr_build_l0_grid_mask_u8`
+- [x] Port `letterbox_resize_u8` (aspect-preserving bilinear L1 `64×64` text/lyric tile resize) into `omr-wasm/src/stage0_full.rs` + C-ABI export `omr_letterbox_resize_u8`
+- [x] Port `rectify_staff_curvature_gray_u8` (`GEOM-005` 3-band ink-centroid curvature deskew) into `omr-wasm/src/stage0_full.rs` + C-ABI export `omr_stage0_rectify_staff_curvature_u8`
+- [x] Wire all 4 into `createWasmStage0Bridge` (`omr_page_to_urtext.mjs`) and verify `21/21` shared WASM exports live in `test_shared_stage0_wasm_e2e.mjs` (`STAGE0_WASM_E2E_OK`)

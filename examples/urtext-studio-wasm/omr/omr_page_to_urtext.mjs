@@ -1555,6 +1555,43 @@ export function createWasmStage0Bridge(wasmExports, basePtrOverride = 0) {
       const a = new Int32Array(wasmExports.memory.buffer, op, 3);
       return { timeNum: a[0], timeDen: a[1], keyFifths: a[2] };
     },
+    computePageLevels(gray) {
+      const [gp, c1] = allocSeq(base, gray.length);
+      const [op] = allocSeq(c1, 12);
+      new Uint8Array(wasmExports.memory.buffer).set(gray, gp);
+      const rc = wasmExports.omr_stage0_compute_page_levels_u8(gray.length, gp, op);
+      if (rc !== 0) throw new Error(`compute_page_levels failed rc=${rc}`);
+      const a = new Float32Array(wasmExports.memory.buffer, op, 3);
+      return { paperWhite: a[0], inkBlack: a[1], span: a[2] };
+    },
+    buildL0GridMask(gridH, gridW, vbW, vbH, boxesXywh, labels) {
+      const total = gridH * gridW;
+      const nb = labels.length;
+      const [bp, c1] = allocSeq(base, boxesXywh.length * 4);
+      const [lp, c2] = allocSeq(c1, nb);
+      const [op] = allocSeq(c2, total);
+      new Float32Array(wasmExports.memory.buffer, bp, boxesXywh.length).set(boxesXywh);
+      new Uint8Array(wasmExports.memory.buffer).set(labels, lp);
+      const rc = wasmExports.omr_build_l0_grid_mask_u8(gridH, gridW, vbW, vbH, nb, bp, lp, op);
+      if (rc !== 0) throw new Error(`build_l0_grid_mask failed rc=${rc}`);
+      return new Uint8Array(wasmExports.memory.buffer.slice(op, op + total));
+    },
+    letterboxResize(src, srcW, srcH, dstSize = 64, padVal = 255, margin = 4) {
+      const [sp, c1] = allocSeq(base, src.length);
+      const [op] = allocSeq(c1, dstSize * dstSize);
+      new Uint8Array(wasmExports.memory.buffer).set(src, sp);
+      const rc = wasmExports.omr_letterbox_resize_u8(srcH, srcW, sp, dstSize, padVal, margin, op);
+      if (rc !== 0) throw new Error(`letterbox_resize failed rc=${rc}`);
+      return new Uint8Array(wasmExports.memory.buffer.slice(op, op + dstSize * dstSize));
+    },
+    rectifyStaffCurvature(gray, w, h, yCenter, bandHalfH) {
+      const [gp, c1] = allocSeq(base, gray.length);
+      const [op] = allocSeq(c1, gray.length);
+      new Uint8Array(wasmExports.memory.buffer).set(gray, gp);
+      const rc = wasmExports.omr_stage0_rectify_staff_curvature_u8(h, w, gp, yCenter, bandHalfH, op);
+      if (rc < 0) throw new Error(`rectify_staff_curvature failed rc=${rc}`);
+      return { rectified: rc === 1, gray: new Uint8Array(wasmExports.memory.buffer.slice(op, op + gray.length)) };
+    },
   };
 }
 

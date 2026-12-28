@@ -711,3 +711,295 @@ pub fn infer_header_sig_from_detections(
     out_sig_3[2] = key_fifths;
     0
 }
+
+/// Compute page ink/paper contrast levels via a 256-bin histogram.
+/// Writes `[paper_white (p75), ink_black (p01), span = max(32.0, p75 - p01)]`.
+pub fn compute_page_levels_u8(gray: &[u8], out_3: &mut [f32]) -> i32 {
+    if out_3.len() < 3 || gray.is_empty() {
+        return -1;
+    }
+    let mut hist = [0u32; 256];
+    let mut i = 0usize;
+    while i < gray.len() {
+        hist[gray[i] as usize] += 1;
+        i += 1;
+    }
+    let n = gray.len() as u64;
+    let t01 = (n + 99) / 100;
+    let t75 = (n * 3 + 3) / 4;
+    let mut cum = 0u64;
+    let mut p01 = 0f32;
+    let mut p75 = 255f32;
+    let mut got01 = false;
+    let mut got75 = false;
+    let mut b = 0usize;
+    while b < 256 {
+        cum += hist[b] as u64;
+        if !got01 && cum >= t01 {
+            p01 = b as f32;
+            got01 = true;
+        }
+        if !got75 && cum >= t75 {
+            p75 = b as f32;
+            got75 = true;
+        }
+        b += 1;
+    }
+    let diff = p75 - p01;
+    let span = if diff > 32.0 { diff } else { 32.0 };
+    out_3[0] = p75;
+    out_3[1] = p01;
+    out_3[2] = span;
+    0
+}
+
+#[inline]
+fn floor_f32_i32_local(v: f32) -> i32 {
+    let i = v as i32;
+    if (i as f32) > v { i - 1 } else { i }
+}
+
+#[inline]
+fn ceil_f32_i32_local(v: f32) -> i32 {
+    let i = v as i32;
+    if (i as f32) < v { i + 1 } else { i }
+}
+
+/// Rasterize ground-truth 3-class L0 routing grid (`0=staff_music`, `1=text_lyric`, `2=blank_bg`).
+/// `boxes_xywh` has length `4 * n_boxes` (`[x, y, w, h]` in SVG/page viewbox coords).
+/// Paints label `0` first, then label `1` on top so text boxes take precedence over staff bands.
+pub fn build_l0_grid_mask_u8(
+    grid_h: usize,
+    grid_w: usize,
+    vb_w: f32,
+    vb_h: f32,
+    boxes_xywh: &[f32],
+    labels: &[u8],
+    out_mask: &mut [u8],
+) -> i32 {
+    let Some(total) = grid_h.checked_mul(grid_w) else { return -1; };
+    if out_mask.len() < total || boxes_xywh.len() < labels.len().saturating_mul(4) {
+        return -1;
+    }
+    let mut k = 0usize;
+    while k < total {
+        out_mask[k] = 2;
+        k += 1;
+    }
+    if vb_w <= 0.0 || vb_h <= 0.0 || grid_h == 0 || grid_w == 0 {
+        return 0;
+    }
+    let gw_f = grid_w as f32;
+    let gh_f = grid_h as f32;
+    let max_gx = (grid_w - 1) as i32;
+    let max_gy = (grid_h - 1) as i32;
+
+    let mut pass = 0u8;
+    while pass <= 1 {
+        let mut bi = 0usize;
+        while bi < labels.len() {
+            if labels[bi] == pass {
+                let off = bi * 4;
+                let bx = boxes_xywh[off];
+                let by = boxes_xywh[off + 1];
+                let bw = boxes_xywh[off + 2];
+                let bh = boxes_xywh[off + 3];
+                let mut gx0 = floor_f32_i32_local((bx / vb_w) * gw_f);
+                if gx0 < 0 { gx0 = 0; }
+                if gx0 > max_gx { gx0 = max_gx; }
+                let mut gx1 = ceil_f32_i32_local(((bx + bw) / vb_w) * gw_f);
+                if gx1 < gx0 + 1 { gx1 = gx0 + 1; }
+                if gx1 > grid_w as i32 { gx1 = grid_w as i32; }
+
+                let mut gy0 = floor_f32_i32_local((by / vb_h) * gh_f);
+                if gy0 < 0 { gy0 = 0; }
+                if gy0 > max_gy { gy0 = max_gy; }
+                let mut gy1 = ceil_f32_i32_local(((by + bh) / vb_h) * gh_f);
+                if gy1 < gy0 + 1 { gy1 = gy0 + 1; }
+                if gy1 > grid_h as i32 { gy1 = grid_h as i32; }
+
+                let mut gy = gy0;
+                while gy < gy1 {
+                    let row = (gy as usize) * grid_w;
+                    let mut gx = gx0;
+                    while gx < gx1 {
+                        out_mask[row + (gx as usize)] = pass;
+                        gx += 1;
+                    }
+                    gy += 1;
+                }
+            }
+            bi += 1;
+        }
+        pass += 1;
+    }
+    0
+}
+
+/// Aspect-preserving letterbox bilinear resize into a square `dst_size x dst_size` tile.
+/// Matches L1 text/lyric/tempo/dynamic tile preparation in `extract_l1_supervised_tiles`.
+pub fn letterbox_resize_u8(
+    src_h: usize,
+    src_w: usize,
+    src: &[u8],
+    dst_size: usize,
+    pad_val: u8,
+    margin: usize,
+    out: &mut [u8],
+) -> i32 {
+    let Some(sn) = src_h.checked_mul(src_w) else { return -1; };
+    let Some(dn) = dst_size.checked_mul(dst_size) else { return -1; };
+    if src.len() < sn || out.len() < dn || src_h == 0 || src_w == 0 || dst_size == 0 {
+        return -1;
+    }
+    let mut k = 0usize;
+    while k < dn {
+        out[k] = pad_val;
+        k += 1;
+    }
+    let avail = if dst_size > margin { (dst_size - margin) as f32 } else { dst_size as f32 };
+    let sx_scale = avail / (src_w as f32);
+    let sy_scale = avail / (src_h as f32);
+    let scale = if sx_scale < sy_scale { sx_scale } else { sy_scale };
+    let mut nw = (src_w as f32 * scale + 0.5) as usize;
+    let mut nh = (src_h as f32 * scale + 0.5) as usize;
+    if nw < 1 { nw = 1; }
+    if nw > dst_size { nw = dst_size; }
+    if nh < 1 { nh = 1; }
+    if nh > dst_size { nh = dst_size; }
+    let ox = (dst_size - nw) / 2;
+    let oy = (dst_size - nh) / 2;
+    let rx_scale = (src_w as f32) / (nw as f32);
+    let ry_scale = (src_h as f32) / (nh as f32);
+
+    let mut dy = 0usize;
+    while dy < nh {
+        let mut sy = (dy as f32 + 0.5) * ry_scale - 0.5;
+        if sy < 0.0 { sy = 0.0; }
+        let y0 = sy as usize;
+        let y1 = if y0 + 1 < src_h { y0 + 1 } else { src_h - 1 };
+        let y0c = if y0 < src_h { y0 } else { src_h - 1 };
+        let fy = sy - (y0 as f32);
+        let fy_c = if fy < 0.0 { 0.0 } else if fy > 1.0 { 1.0 } else { fy };
+        let row_dst = (oy + dy) * dst_size + ox;
+        let row0 = y0c * src_w;
+        let row1 = y1 * src_w;
+
+        let mut dx = 0usize;
+        while dx < nw {
+            let mut sx = (dx as f32 + 0.5) * rx_scale - 0.5;
+            if sx < 0.0 { sx = 0.0; }
+            let x0 = sx as usize;
+            let x1 = if x0 + 1 < src_w { x0 + 1 } else { src_w - 1 };
+            let x0c = if x0 < src_w { x0 } else { src_w - 1 };
+            let fx = sx - (x0 as f32);
+            let fx_c = if fx < 0.0 { 0.0 } else if fx > 1.0 { 1.0 } else { fx };
+            let p00 = src[row0 + x0c] as f32;
+            let p10 = src[row0 + x1] as f32;
+            let p01 = src[row1 + x0c] as f32;
+            let p11 = src[row1 + x1] as f32;
+            let top = p00 + (p10 - p00) * fx_c;
+            let bot = p01 + (p11 - p01) * fx_c;
+            let val = top + (bot - top) * fy_c + 0.5;
+            out[row_dst + dx] = if val <= 0.0 { 0 } else if val >= 255.0 { 255 } else { val as u8 };
+            dx += 1;
+        }
+        dy += 1;
+    }
+    0
+}
+
+/// GEOM-005: Rectify gentle vertical staff curvature across columns using 3-band
+/// vertical ink-centroid tracking and linear shift interpolation.
+/// Returns `1` if non-trivial curvature (> 1.0 px) was rectified, `0` if copied unchanged.
+pub fn rectify_staff_curvature_gray_u8(
+    h: usize,
+    w: usize,
+    gray: &[u8],
+    y_center: f32,
+    band_half_h: f32,
+    out: &mut [u8],
+) -> i32 {
+    let Some(n) = h.checked_mul(w) else { return -1; };
+    if gray.len() < n || out.len() < n || h < 8 || w < 12 {
+        return -1;
+    }
+    let y0 = if (y_center - band_half_h) > 0.0 { (y_center - band_half_h) as usize } else { 0 };
+    let y1_raw = (y_center + band_half_h) as usize;
+    let y1 = if y1_raw < h { y1_raw } else { h - 1 };
+    if y1 <= y0 {
+        out[..n].copy_from_slice(&gray[..n]);
+        return 0;
+    }
+    let third = w / 3;
+    let mut cent = [0f32; 3];
+    let mut valid = [false; 3];
+    let mut b = 0usize;
+    while b < 3 {
+        let x0 = b * third;
+        let x1 = if b == 2 { w } else { x0 + third };
+        let mut wsum = 0f32;
+        let mut ysum = 0f32;
+        let mut y = y0;
+        while y <= y1 {
+            let row = y * w;
+            let mut x = x0;
+            while x < x1 {
+                let ink = (255u8.saturating_sub(gray[row + x])) as f32;
+                if ink > 60.0 {
+                    wsum += ink;
+                    ysum += ink * (y as f32);
+                }
+                x += 1;
+            }
+            y += 1;
+        }
+        if wsum > 100.0 {
+            cent[b] = ysum / wsum;
+            valid[b] = true;
+        }
+        b += 1;
+    }
+    if !(valid[0] && valid[1] && valid[2]) {
+        out[..n].copy_from_slice(&gray[..n]);
+        return 0;
+    }
+    let target = (cent[0] + cent[1] + cent[2]) / 3.0;
+    let d0 = cent[0] - target;
+    let d1 = cent[1] - target;
+    let d2 = cent[2] - target;
+    let max_abs = d0.abs().max(d1.abs()).max(d2.abs());
+    if max_abs <= 1.0 {
+        out[..n].copy_from_slice(&gray[..n]);
+        return 0;
+    }
+    let wf = w as f32;
+    let mut x = 0usize;
+    while x < w {
+        let t = (x as f32) / wf;
+        let shift = if t < 0.5 {
+            d0 + (d1 - d0) * (t * 2.0)
+        } else {
+            d1 + (d2 - d1) * ((t - 0.5) * 2.0)
+        };
+        let mut y = 0usize;
+        while y < h {
+            let sy = (y as f32) + shift;
+            let out_val = if sy < 0.0 || sy >= (h as f32) {
+                255u8
+            } else {
+                let sy0 = sy as usize;
+                let sy1 = if sy0 + 1 < h { sy0 + 1 } else { h - 1 };
+                let fy = sy - (sy0 as f32);
+                let p0 = gray[sy0 * w + x] as f32;
+                let p1 = gray[sy1 * w + x] as f32;
+                let v = p0 + (p1 - p0) * fy + 0.5;
+                if v <= 0.0 { 0 } else if v >= 255.0 { 255 } else { v as u8 }
+            };
+            out[y * w + x] = out_val;
+            y += 1;
+        }
+        x += 1;
+    }
+    1
+}
