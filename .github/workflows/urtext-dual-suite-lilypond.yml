@@ -99,9 +99,9 @@ jobs:
       - name: Run 13-layer Urtext Studio verification gate & Zero-rAF W2 benchmark
         run: |
           python3 examples/urtext-studio-wasm/web/run_all_done.py
-          python3 examples/urtext-studio-wasm/web/check_visual_quality.py --all
+          node examples/urtext-studio-wasm/web/check_visual_quality.mjs --all
           rustc --edition 2021 -O -D warnings examples/urtext-studio-wasm/omr-tools/check_lp226_ledger.rs -o /tmp/check_lp226_ledger && rustc --edition 2021 -O -D warnings examples/urtext-studio-wasm/omr-tools/check_oss_interchange_manifest.rs -o /tmp/check_oss_interchange_manifest && rustc --edition 2021 -O -D warnings examples/urtext-studio-wasm/omr-tools/check_parity_diff.rs -o /tmp/check_parity_diff && /tmp/check_parity_diff --web-dir examples/urtext-studio-wasm/web
-          python3 examples/urtext-studio-wasm/web/bench_zero_raf_browser.py
+          node examples/urtext-studio-wasm/web/bench_zero_raf_browser.mjs
 
       - name: Upload dual-suite SVG & parity diff artifacts
         if: always()
