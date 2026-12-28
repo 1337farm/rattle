@@ -863,7 +863,7 @@ typedef struct {
     uint32_t per_cls[64];
 } UmcDataset;
 
-static int load_umc1(const char *path, uint32_t expected_classes, UmcDataset *ds) {
+static int load_umc1(const char *path, uint32_t expected_classes, UmcDataset *ds, int uniform_sampling) {
     memset(ds, 0, sizeof(*ds));
     FILE *f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "UMC1 open failed: %s\n", path); return -1; }
@@ -898,7 +898,7 @@ static int load_umc1(const char *path, uint32_t expected_classes, UmcDataset *ds
     fclose(f);
     double boost[64];
     for (int c = 0; c < 64; c++) boost[c] = 1.0;
-    if (ds->num_classes == 32) {
+    if (ds->num_classes == 32 && !uniform_sampling) {
         // Exact Urtext Studio music-score hard-class boosts (tier2a_train_report.json)
         // acc_#=4, acc_n=6, nh_half=10, nh_whole=11, rest_1_2=12, rest_4=13
         boost[4] = 10.0; boost[11] = 10.0; boost[13] = 10.0;
@@ -988,6 +988,7 @@ int main(int argc, char **argv) {
     const char *save_teacher = NULL;
     const char *load_teacher = NULL;
     int ipc_worker = 0;
+    int uniform_sampling = 0;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--batch") == 0 && i + 1 < argc) B = atoi(argv[++i]);
         else if (strcmp(argv[i], "--iters") == 0 && i + 1 < argc) iters = atoi(argv[++i]);
@@ -1003,6 +1004,7 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--save-teacher") == 0 && i + 1 < argc) save_teacher = argv[++i];
         else if (strcmp(argv[i], "--load-teacher") == 0 && i + 1 < argc) load_teacher = argv[++i];
         else if (strcmp(argv[i], "--ipc-worker") == 0) ipc_worker = 1;
+        else if (strcmp(argv[i], "--uniform") == 0) uniform_sampling = 1;
     }
     FILE *ipc_out = NULL;
     if (ipc_worker) {
@@ -1048,7 +1050,7 @@ int main(int argc, char **argv) {
         UmcDataset train_ds = {0};
         int use_real_data = 0;
         if (data_path) {
-            if (load_umc1(data_path, (uint32_t)NUM_CLASSES, &train_ds) == 0) {
+            if (load_umc1(data_path, (uint32_t)NUM_CLASSES, &train_ds, uniform_sampling) == 0) {
                 use_real_data = 1;
                 printf("UMC1_LOADED path=%s count=%u classes=%u\n", data_path, train_ds.count, train_ds.num_classes);
             } else {
@@ -1151,7 +1153,7 @@ int main(int argc, char **argv) {
             all_params[np++] = &blk[i].w_pw2; all_params[np++] = &blk[i].b_pw2;
         }
 
-        float first_loss = 0.0f, last_loss = 0.0f;
+        float first_loss = 0.0f, last_loss = 0.0f, first_acc = 0.0f, last_acc = 0.0f;
         double tStart = 0.0;
         int total_steps = warmup + iters;
         uint32_t uPlanes = (uint32_t)export_P;
@@ -1163,7 +1165,7 @@ int main(int argc, char **argv) {
         }
         ParamTensor **params_ptr = all_params;
         Block *blk_ptr = blk;
-        float (^run_one_step)(int, float) = ^float(int step, float step_lr) {
+        float (^run_one_step)(int, float, float *) = ^float(int step, float step_lr, float *out_acc) {
             if (use_real_data) {
                 fill_batch_from_umc1(&train_ds, B, img_p, lbl_p, -1);
             }
@@ -1374,6 +1376,21 @@ int main(int argc, char **argv) {
                 float *lp = (float *)[bufLosses contents];
                 for (int b = 0; b < B; b++) avg += lp[b];
                 avg /= (float)B;
+                if (out_acc) {
+                    const _Float16 *lg = (const _Float16 *)[bufLogits contents];
+                    const uint32_t *lb = (const uint32_t *)[bufLabels contents];
+                    int correct = 0;
+                    for (int b = 0; b < B; b++) {
+                        int best_c = 0;
+                        float best_v = (float)lg[b * NUM_CLASSES];
+                        for (int c = 1; c < NUM_CLASSES; c++) {
+                            float v = (float)lg[b * NUM_CLASSES + c];
+                            if (v > best_v) { best_v = v; best_c = c; }
+                        }
+                        if ((uint32_t)best_c == lb[b]) correct++;
+                    }
+                    *out_acc = 100.0f * (float)correct / (float)B;
+                }
             }
             return avg;
         };
@@ -1498,7 +1515,7 @@ int main(int argc, char **argv) {
                     double bt0 = now_ms();
                     for (uint32_t si = 0; si < n_steps; si++) {
                         uint32_t cur = cmd.step + si;
-                        float avg = run_one_step((int)cur, cmd.lr);
+                        float step_acc = 0.0f; float avg = run_one_step((int)cur, cmd.lr, &step_acc); (void)step_acc;
                         if (cur == 0) first_loss = avg;
                         last_loss = avg;
                         last_step = cur;
@@ -1550,14 +1567,16 @@ int main(int argc, char **argv) {
                 if (prog > 1.0f) prog = 1.0f;
                 step_lr = min_lr + 0.5f * (base_lr - min_lr) * (1.0f + cosf(3.14159265359f * prog));
             }
-            float avg = run_one_step(step, step_lr);
-            if (step == 0) first_loss = avg;
+            float step_acc = 0.0f;
+            float avg = run_one_step(step, step_lr, &step_acc);
+            if (step == 0) { first_loss = avg; first_acc = step_acc; }
             last_loss = avg;
+            last_acc = step_acc;
         }
         double ms_per_step = (now_ms() - tStart) / (double)iters;
         double img_per_sec = (double)B * 1000.0 / ms_per_step;
-        printf("METAL_TRAINER_OK layout=2+2+3 classes=%d batch=%d mpbd=%d planes=%d iters=%d ms_per_step=%.3f img_per_sec=%.1f epoch_100k_s=%.2f loss=%.4f->%.4f\n",
-               NUM_CLASSES, B, use_mpbd, export_P, iters, ms_per_step, img_per_sec, 100000.0 / img_per_sec, first_loss, last_loss);
+        printf("METAL_TRAINER_OK layout=2+2+3 classes=%d batch=%d mpbd=%d planes=%d uniform=%d iters=%d ms_per_step=%.3f img_per_sec=%.1f epoch_100k_s=%.2f loss=%.4f->%.4f acc=%.2f%%->%.2f%%\n",
+               NUM_CLASSES, B, use_mpbd, export_P, uniform_sampling, iters, ms_per_step, img_per_sec, 100000.0 / img_per_sec, first_loss, last_loss, first_acc, last_acc);
         if (save_teacher) {
             int src_rc = save_teacher_f32(save_teacher, all_params, np);
             if (src_rc == 0) printf("TEACHER_SAVED path=%s tensors=%d\n", save_teacher, np);

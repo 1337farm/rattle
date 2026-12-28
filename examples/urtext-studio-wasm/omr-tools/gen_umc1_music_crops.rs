@@ -225,20 +225,45 @@ fn render_symbol(ink: &mut [f32; PIX_COUNT], cls: u8, rng: &mut Rng) {
             draw_ellipse(ink, cx + 4.5 * sc, cy + 3.0 * sc, 3.5 * sc, 4.5 * sc, -0.25, false, 0.35, 1.0);
         }
         9 => {
-            // nh_solid
+            // nh_solid: stem-up, stem-down, stemless, ledger-line & dot edge cases
             draw_ellipse(ink, cx, cy, 6.2 * sc, 4.5 * sc, -0.35, true, 0.0, 1.0);
-            if rng.next_u() < 0.7 {
+            let sv = rng.next_u();
+            if sv < 0.45 {
                 draw_line(ink, cx + 5.0 * sc, cy, cx + 5.0 * sc, cy - 22.0 * sc, 1.1 * sc, 1.0);
+            } else if sv < 0.80 {
+                draw_line(ink, cx - 5.0 * sc, cy, cx - 5.0 * sc, cy + 22.0 * sc, 1.1 * sc, 1.0);
+            }
+            if rng.next_u() < 0.25 {
+                draw_line(ink, cx - 10.0 * sc, cy, cx + 10.0 * sc, cy, 0.9 * sc, 0.95);
+            }
+            if rng.next_u() < 0.20 {
+                draw_ellipse(ink, cx + 10.0 * sc, cy - 1.0 * sc, 1.4 * sc, 1.4 * sc, 0.0, true, 0.0, 1.0);
             }
         }
         10 => {
-            // nh_half
+            // nh_half: stem-up or stem-down + optional ledger line / dot
             draw_ellipse(ink, cx, cy, 6.5 * sc, 4.7 * sc, -0.35, false, 0.38, 1.0);
-            draw_line(ink, cx + 5.5 * sc, cy, cx + 5.5 * sc, cy - 22.0 * sc, 1.1 * sc, 1.0);
+            if rng.next_u() < 0.55 {
+                draw_line(ink, cx + 5.5 * sc, cy, cx + 5.5 * sc, cy - 22.0 * sc, 1.1 * sc, 1.0);
+            } else {
+                draw_line(ink, cx - 5.5 * sc, cy, cx - 5.5 * sc, cy + 22.0 * sc, 1.1 * sc, 1.0);
+            }
+            if rng.next_u() < 0.20 {
+                draw_line(ink, cx - 10.5 * sc, cy, cx + 10.5 * sc, cy, 0.9 * sc, 0.95);
+            }
+            if rng.next_u() < 0.20 {
+                draw_ellipse(ink, cx + 10.5 * sc, cy - 1.0 * sc, 1.4 * sc, 1.4 * sc, 0.0, true, 0.0, 1.0);
+            }
         }
         11 => {
-            // nh_whole
+            // nh_whole: oval with optional ledger line & augmentation dot
             draw_ellipse(ink, cx, cy, 7.2 * sc, 4.8 * sc, 0.0, false, 0.42, 1.0);
+            if rng.next_u() < 0.25 {
+                draw_line(ink, cx - 11.5 * sc, cy, cx + 11.5 * sc, cy, 0.9 * sc, 0.95);
+            }
+            if rng.next_u() < 0.15 {
+                draw_ellipse(ink, cx + 11.0 * sc, cy - 1.0 * sc, 1.4 * sc, 1.4 * sc, 0.0, true, 0.0, 1.0);
+            }
         }
         12 => {
             // rest_1_2
@@ -289,48 +314,96 @@ fn render_symbol(ink: &mut [f32; PIX_COUNT], cls: u8, rng: &mut Rng) {
             draw_line(ink, cx - 4.0 * sc, cy - 10.0 * sc, cx + 6.0 * sc, cy - 2.0 * sc, 1.4 * sc, 1.0);
             draw_line(ink, cx - 4.0 * sc, cy - 4.0 * sc, cx + 6.0 * sc, cy + 4.0 * sc, 1.4 * sc, 1.0);
         }
-        19..=23 => {
-            // digits 2,3,4,6,8
-            let d = (cls - 19) as u8;
-            draw_ellipse(ink, cx, cy - 5.0 * sc, 5.2 * sc, 5.0 * sc, 0.0, false, 0.35, 1.0);
-            if d >= 1 {
-                draw_ellipse(ink, cx, cy + 5.0 * sc, 5.5 * sc, 5.2 * sc, 0.0, false, 0.35, 1.0);
+        19 => {
+            // digit_2: top arch, diagonal stroke, flat base
+            draw_ellipse(ink, cx, cy - 5.5 * sc, 5.5 * sc, 4.5 * sc, 0.0, false, 0.36, 1.0);
+            draw_line(ink, cx - 5.5 * sc, cy + 8.5 * sc, cx + 5.5 * sc, cy - 3.5 * sc, 1.5 * sc, 1.0);
+            draw_line(ink, cx - 6.0 * sc, cy + 9.0 * sc, cx + 6.5 * sc, cy + 9.0 * sc, 1.8 * sc, 1.0);
+        }
+        20 => {
+            // digit_3: two right-opening half-bowls (left side cleared)
+            draw_ellipse(ink, cx - 0.5 * sc, cy - 5.0 * sc, 5.2 * sc, 4.6 * sc, 0.0, false, 0.36, 1.0);
+            draw_ellipse(ink, cx, cy + 4.8 * sc, 5.8 * sc, 5.0 * sc, 0.0, false, 0.36, 1.0);
+            let x_end = ((cx - 1.5 * sc) as i32).clamp(0, W as i32) as usize;
+            let y0 = ((cy - 10.5 * sc) as i32).clamp(0, H as i32) as usize;
+            let y1 = ((cy + 10.5 * sc) as i32).clamp(0, H as i32) as usize;
+            for y in y0..y1 {
+                for x in 0..x_end {
+                    ink[y * W + x] *= 0.05;
+                }
             }
-            if d == 0 || d == 2 {
-                draw_line(ink, cx - 5.0 * sc, cy + 9.0 * sc, cx + 6.0 * sc, cy + 9.0 * sc, 1.5 * sc, 1.0);
-            }
-            if d == 2 {
-                draw_line(ink, cx + 4.0 * sc, cy - 10.0 * sc, cx + 4.0 * sc, cy + 10.0 * sc, 1.4 * sc, 1.0);
-            }
-            if d == 3 {
-                draw_line(ink, cx - 5.0 * sc, cy - 10.0 * sc, cx - 5.0 * sc, cy + 6.0 * sc, 1.4 * sc, 1.0);
-            }
+            draw_ellipse(ink, cx - 4.0 * sc, cy - 6.5 * sc, 1.5 * sc, 1.5 * sc, 0.0, true, 0.0, 0.9);
+            draw_ellipse(ink, cx - 4.2 * sc, cy + 6.5 * sc, 1.7 * sc, 1.7 * sc, 0.0, true, 0.0, 0.9);
+        }
+        21 => {
+            // digit_4: diagonal left, horizontal crossbar, tall vertical stem
+            draw_line(ink, cx + 2.5 * sc, cy - 10.0 * sc, cx - 6.5 * sc, cy + 3.0 * sc, 1.5 * sc, 1.0);
+            draw_line(ink, cx - 7.0 * sc, cy + 3.0 * sc, cx + 6.5 * sc, cy + 3.0 * sc, 1.7 * sc, 1.0);
+            draw_line(ink, cx + 2.5 * sc, cy - 10.0 * sc, cx + 2.5 * sc, cy + 10.0 * sc, 1.8 * sc, 1.0);
+        }
+        22 => {
+            // digit_6: curved left spine + solid/open lower loop
+            draw_line(ink, cx + 3.0 * sc, cy - 10.0 * sc, cx - 5.0 * sc, cy - 2.0 * sc, 1.5 * sc, 1.0);
+            draw_line(ink, cx - 5.0 * sc, cy - 2.0 * sc, cx - 5.0 * sc, cy + 5.5 * sc, 1.7 * sc, 1.0);
+            draw_ellipse(ink, cx, cy + 4.5 * sc, 5.5 * sc, 5.2 * sc, 0.0, false, 0.38, 1.0);
+            draw_ellipse(ink, cx + 3.0 * sc, cy - 9.0 * sc, 1.5 * sc, 1.5 * sc, 0.0, true, 0.0, 0.9);
+        }
+        23 => {
+            // digit_8: symmetric full closed figure-8 with pinched waist
+            draw_ellipse(ink, cx, cy - 5.2 * sc, 4.9 * sc, 4.6 * sc, 0.0, false, 0.38, 1.0);
+            draw_ellipse(ink, cx, cy + 4.8 * sc, 5.8 * sc, 5.2 * sc, 0.0, false, 0.40, 1.0);
         }
         24 => {
-            // time_C
-            draw_ellipse(ink, cx, cy, 7.5 * sc, 8.5 * sc, 0.0, false, 0.35, 1.0);
+            // time_C (common time + cut-time alla breve variant)
+            draw_ellipse(ink, cx, cy, 7.5 * sc, 8.5 * sc, 0.0, false, 0.36, 1.0);
             let x_start = ((cx + 2.0 * sc) as i32).max(0) as usize;
             for y in 0..H {
                 for x in x_start..W {
                     ink[y * W + x] *= 0.1;
                 }
             }
+            if rng.next_u() < 0.35 {
+                // Cut-time vertical slash
+                draw_line(ink, cx - 1.0 * sc, cy - 12.0 * sc, cx - 1.0 * sc, cy + 12.0 * sc, 1.2 * sc, 1.0);
+            }
         }
-        25..=28 => {
-            // dynamics p, f, mp/mf, pp/ff
-            let nbars = if cls == 28 { 2 } else { 1 };
-            for k in 0..nbars {
-                let ox = if nbars == 2 {
-                    if k == 0 { -5.0 * sc } else { 5.0 * sc }
+        25 => {
+            // dynamic p: descender stem + right bowl
+            draw_line(ink, cx - 3.0 * sc, cy - 6.0 * sc, cx - 5.0 * sc, cy + 13.0 * sc, 1.6 * sc, 1.0);
+            draw_ellipse(ink, cx + 1.5 * sc, cy - 1.5 * sc, 4.5 * sc, 5.2 * sc, -0.2, false, 0.38, 1.0);
+        }
+        26 => {
+            // dynamic f: tall italic hook + crossbar
+            draw_line(ink, cx + 3.0 * sc, cy - 12.0 * sc, cx - 2.5 * sc, cy + 12.0 * sc, 1.7 * sc, 1.0);
+            draw_line(ink, cx - 5.0 * sc, cy - 1.5 * sc, cx + 4.5 * sc, cy - 2.5 * sc, 1.4 * sc, 1.0);
+            draw_ellipse(ink, cx + 4.5 * sc, cy - 11.5 * sc, 1.7 * sc, 1.7 * sc, 0.0, true, 0.0, 0.9);
+        }
+        27 => {
+            // dynamic mp / mf: three-arch 'm' followed by 'p' or 'f'
+            let mx = cx - 6.0 * sc;
+            draw_line(ink, mx - 4.5 * sc, cy - 4.0 * sc, mx - 5.5 * sc, cy + 4.0 * sc, 1.3 * sc, 1.0);
+            draw_line(ink, mx - 1.0 * sc, cy - 4.0 * sc, mx - 2.0 * sc, cy + 4.0 * sc, 1.3 * sc, 1.0);
+            draw_line(ink, mx + 2.5 * sc, cy - 4.0 * sc, mx + 1.5 * sc, cy + 4.0 * sc, 1.3 * sc, 1.0);
+            draw_line(ink, mx - 4.5 * sc, cy - 4.0 * sc, mx + 2.5 * sc, cy - 4.0 * sc, 1.2 * sc, 1.0);
+            let rx = cx + 6.5 * sc;
+            draw_line(ink, rx + 0.5 * sc, cy - 9.0 * sc, rx - 1.5 * sc, cy + 10.0 * sc, 1.4 * sc, 1.0);
+            if rng.next_u() < 0.5 {
+                draw_ellipse(ink, rx + 3.0 * sc, cy - 1.5 * sc, 3.2 * sc, 4.0 * sc, -0.2, false, 0.36, 1.0);
+            } else {
+                draw_line(ink, rx - 3.5 * sc, cy - 1.0 * sc, rx + 3.5 * sc, cy - 2.0 * sc, 1.3 * sc, 1.0);
+            }
+        }
+        28 => {
+            // dynamic pp / ff: double glyph
+            let is_ff = rng.next_u() < 0.5;
+            for k in 0..2 {
+                let ox = if k == 0 { -6.0 * sc } else { 5.5 * sc };
+                if is_ff {
+                    draw_line(ink, cx + ox + 2.0 * sc, cy - 11.0 * sc, cx + ox - 2.5 * sc, cy + 11.0 * sc, 1.5 * sc, 1.0);
+                    draw_line(ink, cx + ox - 4.0 * sc, cy - 1.5 * sc, cx + ox + 3.5 * sc, cy - 2.5 * sc, 1.3 * sc, 1.0);
                 } else {
-                    0.0
-                };
-                draw_line(ink, cx + ox, cy - 10.0 * sc, cx + ox - 2.0 * sc, cy + 11.0 * sc, 1.6 * sc, 1.0);
-                if cls == 25 || cls == 27 {
-                    draw_ellipse(ink, cx + ox + 2.0 * sc, cy - 2.0 * sc, 4.0 * sc, 5.0 * sc, -0.2, false, 0.38, 1.0);
-                }
-                if cls == 26 || cls == 28 {
-                    draw_line(ink, cx + ox - 4.0 * sc, cy - sc, cx + ox + 4.0 * sc, cy - 2.0 * sc, 1.4 * sc, 1.0);
+                    draw_line(ink, cx + ox - 2.0 * sc, cy - 5.0 * sc, cx + ox - 3.5 * sc, cy + 11.0 * sc, 1.4 * sc, 1.0);
+                    draw_ellipse(ink, cx + ox + 1.5 * sc, cy - 1.0 * sc, 3.2 * sc, 4.0 * sc, -0.2, false, 0.36, 1.0);
                 }
             }
         }
@@ -354,9 +427,36 @@ fn render_symbol(ink: &mut [f32; PIX_COUNT], cls: u8, rng: &mut Rng) {
             }
         }
         _ => {
-            // OTHER_SYMBOL
-            draw_line(ink, cx - 10.0 * sc, cy - 8.0 * sc, cx + 10.0 * sc, cy - 2.0 * sc, 1.8 * sc, 1.0);
-            draw_line(ink, cx - 10.0 * sc, cy + 2.0 * sc, cx + 10.0 * sc, cy + 8.0 * sc, 1.8 * sc, 1.0);
+            // OTHER_SYMBOL: hairpin, fermata, accent/tenuto, or vertical barline
+            let variant = (rng.next_u() * 4.0) as u32;
+            match variant {
+                0 => {
+                    // crescendo/decrescendo hairpin
+                    draw_line(ink, cx - 11.0 * sc, cy - 5.0 * sc, cx + 11.0 * sc, cy, 1.3 * sc, 1.0);
+                    draw_line(ink, cx - 11.0 * sc, cy + 5.0 * sc, cx + 11.0 * sc, cy, 1.3 * sc, 1.0);
+                }
+                1 => {
+                    // fermata (upper arc + center dot)
+                    draw_ellipse(ink, cx, cy + 2.0 * sc, 9.0 * sc, 6.5 * sc, 0.0, false, 0.30, 1.0);
+                    let y_cut = ((cy + 2.0 * sc) as i32).clamp(0, H as i32) as usize;
+                    for y in y_cut..H {
+                        for x in 0..W {
+                            ink[y * W + x] *= 0.05;
+                        }
+                    }
+                    draw_ellipse(ink, cx, cy, 1.8 * sc, 1.8 * sc, 0.0, true, 0.0, 1.0);
+                }
+                2 => {
+                    // marcato / accent pair
+                    draw_line(ink, cx - 8.0 * sc, cy - 6.0 * sc, cx + 8.0 * sc, cy - 1.0 * sc, 1.5 * sc, 1.0);
+                    draw_line(ink, cx - 8.0 * sc, cy + 4.0 * sc, cx + 8.0 * sc, cy - 1.0 * sc, 1.5 * sc, 1.0);
+                }
+                _ => {
+                    // double barline / repeat dots
+                    draw_line(ink, cx - 3.0 * sc, cy - 18.0 * sc, cx - 3.0 * sc, cy + 18.0 * sc, 1.1 * sc, 1.0);
+                    draw_line(ink, cx + 3.0 * sc, cy - 18.0 * sc, cx + 3.0 * sc, cy + 18.0 * sc, 2.2 * sc, 1.0);
+                }
+            }
         }
     }
 }
