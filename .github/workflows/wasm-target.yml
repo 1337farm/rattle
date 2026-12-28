@@ -18,8 +18,6 @@ on:
       - "examples/wasm-apps/**"
       - "examples/wasm-dom-showcase/**"
       - "scripts/build-wasm-target.sh"
-      - "scripts/stage-omr-pages.sh"
-      - "netlify.toml"
       - ".github/workflows/wasm-target.yml"
       - "!**/*.md"
       - "!**/parity_report.json"
@@ -33,8 +31,6 @@ on:
       - "examples/wasm-apps/**"
       - "examples/wasm-dom-showcase/**"
       - "scripts/build-wasm-target.sh"
-      - "scripts/stage-omr-pages.sh"
-      - "netlify.toml"
       - ".github/workflows/wasm-target.yml"
       - "!**/*.md"
       - "!**/parity_report.json"
@@ -196,18 +192,6 @@ jobs:
           cp examples/wasm-dom-showcase/web/coi-serviceworker.js _site/coi-serviceworker.js
           cp examples/wasm-dom-showcase/src/app.rt _site/app.rt
           ls -lh _site/
-
-      - name: Deploy _site to Netlify (when NETLIFY_AUTH_TOKEN & NETLIFY_SITE_ID secrets are set)
-        if: github.event_name != 'pull_request'
-        env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
-        run: |
-          if [ -n "$NETLIFY_AUTH_TOKEN" ] && [ -n "$NETLIFY_SITE_ID" ]; then
-            npx --yes netlify-cli deploy --prod --dir=_site --message "Rattle OMR Tooling & Urtext Pages (${GITHUB_SHA::8})"
-          else
-            echo "Netlify CLI secrets not configured; relying on netlify.toml Git integration & GitHub Pages."
-          fi
 
       - name: Configure GitHub Pages
         if: github.event_name != 'pull_request'

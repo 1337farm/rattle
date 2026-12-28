@@ -7,13 +7,12 @@
 
 --
 -- Application-specific AnTT formal proofs for Rattle WASM showcases
--- (DOM/Boids Showcase & Urtext Studio), strictly decoupled from the generic
+-- (DOM/Boids Showcase), strictly decoupled from the generic
 -- Rattle WASM compiler & optimizer proofs in `plugins/wasm-backend/specs/`.
 
 pub mod SabMemory
 pub mod PhysicsBounds
 pub mod SpatialGrid
-pub mod UrtextMemory
 pub mod OmrMemory
 pub mod AppSimdBounds
 pub mod OmrTrainingData

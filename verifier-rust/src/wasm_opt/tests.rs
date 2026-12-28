@@ -1575,15 +1575,6 @@ fn test_work_op_static_size_and_counts() {
     w.domain = [1, 2, 3, 4];
     assert_eq!(w.to_words(), [5, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4]);
 
-    let urtext_wasm = std::fs::read("../examples/urtext-studio-wasm/web/urtext_engine.wasm").unwrap();
-    let op = analyze_wasm_work_op(&urtext_wasm).unwrap();
-    assert_eq!(op.branches, 59);
-    assert_eq!(op.mem_ops, 92);
-    assert_eq!(op.int_divs, 0);
-    assert_eq!(op.fp_ops, 138);
-    assert_eq!(op.fp_trans, 10);
-    assert_eq!(op.calls, 0);
-    assert_eq!(op.alloc_ops, 0);
 }
 
 #[test]
@@ -1692,19 +1683,11 @@ fn test_work_op_extended_and_browser_work_op_256b_and_static_web() {
         analyze_wasm_work_op_extended, analyze_web_static, BrowserWorkOp, WorkOp, WorkOpVerdict,
     };
 
-    // Extended scan on urtext_engine.wasm keeps scalar WorkOp identical & captures SIMD/loops
-    let urtext_wasm =
-        std::fs::read("../examples/urtext-studio-wasm/web/urtext_engine.wasm").unwrap();
-    let (op, ext) = analyze_wasm_work_op_extended(&urtext_wasm).unwrap();
-    assert_eq!(op.branches, 59);
-    assert_eq!(op.mem_ops, 92);
-    assert_eq!(op.fp_ops, 138);
-    assert_eq!(op.fp_trans, 10);
-    assert_eq!(ext.total_insns, 2390);
-    assert_eq!(ext.local_ops + ext.global_ops, 999);
-    assert!(ext.simd_ops > 0);
-    assert!(ext.loop_blocks > 0);
-    assert!(ext.max_loop_depth >= 1);
+    // Extended scan on rattle_dom_showcase.wasm captures scalar WorkOp + loops/metrics
+    let showcase_wasm =
+        std::fs::read("../examples/wasm-dom-showcase/web/rattle_dom_showcase.wasm").unwrap();
+    let (op, ext) = analyze_wasm_work_op_extended(&showcase_wasm).unwrap();
+    assert!(ext.total_insns > 0);
     assert!(ext.weighted_mem_ops >= op.mem_ops);
 
     // BrowserWorkOp frozen 256-byte #[repr(C)] layout + Pareto verdicts + projection + JSON
