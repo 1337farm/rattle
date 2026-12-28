@@ -4,6 +4,9 @@
 # Copyright (c) 2026 Daniel White
 #
 # Zero-Python multi-engraver real rendering pipeline for Urtext Studio OMR.
+# Designed to run inside the isolated `ubuntu:24.04` smolvm container defined by
+# `examples/urtext-studio-wasm/omr/Smolfile` (via `run_engravers_smolvm.sh`).
+#
 # Drives ALL 5 external engraving applications in omr/CONFORMANCE_GENERATORS.html
 # PLUS Urtext Studio's own WASM/SVG engraver (6 real engravers total):
 #   1. urtext_studio      (.urtext -> .svg -> P5 PGM via headless Chromium)
@@ -13,8 +16,8 @@
 #   5. abc                (.abc -> .svg -> P5 PGM)
 #   6. vexflow            (.vexflow.json -> .svg -> P5 PGM via node+vexflow)
 #
-# Pass `--install-missing` to auto-install missing engravers/rasterizers on the
-# host (Homebrew on macOS, apt-get on Debian/Ubuntu Linux).
+# Pass `--install-missing` INSIDE the Linux VM (apt-get only). Refuses to
+# install engravers directly onto macOS host — use `run_engravers_smolvm.sh`.
 # NEVER falls back to mock/synthetic geometric primitives.
 
 set -eu
@@ -44,42 +47,25 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 auto_install_deps() {
   OS_NAME="$(uname -s)"
-  echo "INSTALL_MISSING_START os=$OS_NAME"
-  if [ "$OS_NAME" = "Darwin" ]; then
-    if ! have brew; then
-      echo "ERROR: Homebrew (brew) not found on macOS; install brew first." >&2
-      exit 1
-    fi
-    have lilypond || brew install lilypond
-    have abcm2ps || brew install abcm2ps
-    have rsvg-convert || brew install librsvg
-    have magick || brew install imagemagick
-    have pdftoppm || brew install poppler
-    have gs || brew install ghostscript
-    have verovio || brew install verovio || true
-    if ! have mscore && ! have musescore && ! have musescore4 && [ ! -x "/Applications/MuseScore 4.app/Contents/MacOS/mscore" ]; then
-      brew install --cask musescore || true
-    fi
-  elif [ "$OS_NAME" = "Linux" ]; then
-    SUDO=""
-    if [ "$(id -u)" -ne 0 ] && have sudo; then
-      SUDO="sudo"
-    fi
-    if have apt-get; then
-      $SUDO apt-get update -qq
-      DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq \
-        lilypond abcm2ps librsvg2-bin imagemagick poppler-utils ghostscript \
-        musescore3 verovio || \
-      DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq \
-        lilypond abcm2ps librsvg2-bin imagemagick poppler-utils ghostscript || true
-    else
-      echo "ERROR: unsupported Linux package manager (expected apt-get)." >&2
-      exit 1
-    fi
-  else
-    echo "ERROR: unsupported OS for auto-install: $OS_NAME" >&2
+  if [ "$OS_NAME" != "Linux" ]; then
+    echo "ERROR: refusing to install engravers directly on host OS ($OS_NAME). Run via sh examples/urtext-studio-wasm/omr-tools/run_engravers_smolvm.sh so dependencies stay inside the ubuntu:24.04 smolvm." >&2
     exit 1
   fi
+  echo "INSTALL_MISSING_START os=$OS_NAME"
+  SUDO=""
+  if [ "$(id -u)" -ne 0 ] && have sudo; then
+    SUDO="sudo"
+  fi
+  if ! have apt-get; then
+    echo "ERROR: unsupported Linux package manager (expected apt-get inside ubuntu:24.04 smolvm)." >&2
+    exit 1
+  fi
+  $SUDO apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq \
+    lilypond abcm2ps librsvg2-bin imagemagick poppler-utils ghostscript \
+    musescore3 verovio || \
+  DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq \
+    lilypond abcm2ps librsvg2-bin imagemagick poppler-utils ghostscript || true
   echo "INSTALL_MISSING_DONE os=$OS_NAME"
 }
 
@@ -90,10 +76,10 @@ fi
 MISSING=""
 VEROVIO_BIN="$(command -v verovio || true)"
 LILYPOND_BIN="$(command -v lilypond || true)"
-MUSESCORE_BIN="$(command -v mscore || command -v musescore || command -v musescore3 || command -v musescore4 || command -v "/Applications/MuseScore 4.app/Contents/MacOS/mscore" || true)"
+MUSESCORE_BIN="$(command -v mscore || command -v musescore || command -v musescore3 || command -v musescore4 || true)"
 ABC_BIN="$(command -v abcm2ps || command -v abc2svg || true)"
 NODE_BIN="$(command -v node || true)"
-CHROME_BIN="$(command -v chromium || command -v google-chrome || command -v chromium-browser || ([ -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ] && echo "chrome") || true)"
+CHROME_BIN="$(command -v chromium || command -v google-chrome || command -v chromium-browser || true)"
 RASTER_BIN="$(command -v rsvg-convert || command -v pdftoppm || command -v gs || command -v magick || true)"
 
 [ -n "$NODE_BIN" ]      || MISSING="$MISSING node(urtext/vexflow)"
@@ -113,7 +99,7 @@ if [ "$PROBE_ONLY" = "1" ]; then
 fi
 
 if [ -n "$MISSING" ]; then
-  echo "ERROR: refusing to fall back to mock data. Re-run with --install-missing or install:$MISSING" >&2
+  echo "ERROR: refusing to fall back to mock data. Run via run_engravers_smolvm.sh (or pass --install-missing inside the Linux VM). Missing:$MISSING" >&2
   exit 1
 fi
 
@@ -155,7 +141,7 @@ if [ "$URTEXT_ONLY" != "1" ]; then
     elif have convert; then
       convert "$SRC" -colorspace Gray -resize 48x64\! "$DST"
     else
-      echo "ERROR: SVG->P5 PGM rasterization requires magick/convert (pass --install-missing)" >&2
+      echo "ERROR: SVG->P5 PGM rasterization requires magick/convert (pass --install-missing inside the Linux VM)" >&2
       exit 1
     fi
   }
