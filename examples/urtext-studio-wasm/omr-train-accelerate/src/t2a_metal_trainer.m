@@ -1161,6 +1161,8 @@ int main(int argc, char **argv) {
             if (lrc == 0) printf("TEACHER_LOADED path=%s tensors=%d\n", load_teacher, np);
             else { fprintf(stderr, "TEACHER_LOAD_ERR path=%s rc=%d\n", load_teacher, lrc); return 3; }
         }
+        ParamTensor **params_ptr = all_params;
+        Block *blk_ptr = blk;
         float (^run_one_step)(int, float) = ^float(int step, float step_lr) {
             if (use_real_data) {
                 fill_batch_from_umc1(&train_ds, B, img_p, lbl_p, -1);
@@ -1173,7 +1175,7 @@ int main(int argc, char **argv) {
                     id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
                     [enc setComputePipelineState:psoMpbd];
                     for (int pi = 0; pi < np; pi++) {
-                        ParamTensor *pt = all_params[pi];
+                        ParamTensor *pt = params_ptr[pi];
                         if (!pt->use_mpbd) continue;
                         uint32_t nb = pt->n / 64;
                         [enc setBuffer:pt->w32 offset:0 atIndex:0];
@@ -1193,12 +1195,12 @@ int main(int argc, char **argv) {
                 dispatch_1d(enc, psoPatch, nS); [enc endEncoding];
                 [mmStemF encodeToCommandBuffer:cb leftMatrix:mStemP rightMatrix:mStemW resultMatrix:mStemOut];
                 enc = [cb computeCommandEncoder];
-                [enc setBuffer:blk[0].x_in offset:0 atIndex:0]; [enc setBuffer:stem_b.w16 offset:0 atIndex:1]; [enc setBytes:&nSO length:4 atIndex:2]; [enc setBytes:&c64 length:4 atIndex:3];
+                [enc setBuffer:blk_ptr[0].x_in offset:0 atIndex:0]; [enc setBuffer:stem_b.w16 offset:0 atIndex:1]; [enc setBytes:&nSO length:4 atIndex:2]; [enc setBytes:&c64 length:4 atIndex:3];
                 dispatch_1d(enc, psoAddBias, nSO); [enc endEncoding];
 
                 // 3) Forward 7 blocks (2+2+3) with downsamples DS0/DS1
                 for (int i = 0; i < 7; i++) {
-                    Block *b = &blk[i];
+                    Block *b = &blk_ptr[i];
                     ConvParams cp = {(uint32_t)B, (uint32_t)b->C, (uint32_t)b->H, (uint32_t)b->W};
                     uint32_t nX = (uint32_t)b->tokens * (uint32_t)b->C;
                     uint32_t nE = (uint32_t)b->tokens * (uint32_t)b->expC;
@@ -1224,7 +1226,7 @@ int main(int argc, char **argv) {
                     // Route y_out -> next block x_in (or downsample)
                     if (i == 0 || i == 2 || i == 4 || i == 5) {
                         id<MTLBlitCommandEncoder> bl = [cb blitCommandEncoder];
-                        [bl copyFromBuffer:b->y_out sourceOffset:0 toBuffer:blk[i + 1].x_in destinationOffset:0 size:(size_t)nX * 2];
+                        [bl copyFromBuffer:b->y_out sourceOffset:0 toBuffer:blk_ptr[i + 1].x_in destinationOffset:0 size:(size_t)nX * 2];
                         [bl endEncoding];
                     } else if (i == 1) {
                         PatchParams pp = {(uint32_t)B, 16, 12, 64, 2};
@@ -1234,7 +1236,7 @@ int main(int argc, char **argv) {
                         dispatch_1d(enc, psoPatch, nP); [enc endEncoding];
                         [mmDs0F encodeToCommandBuffer:cb leftMatrix:mDs0P rightMatrix:mDs0W resultMatrix:mDs0Out];
                         enc = [cb computeCommandEncoder];
-                        [enc setBuffer:blk[2].x_in offset:0 atIndex:0]; [enc setBuffer:ds0_b.w16 offset:0 atIndex:1]; [enc setBytes:&nO length:4 atIndex:2]; [enc setBytes:&c128 length:4 atIndex:3];
+                        [enc setBuffer:blk_ptr[2].x_in offset:0 atIndex:0]; [enc setBuffer:ds0_b.w16 offset:0 atIndex:1]; [enc setBytes:&nO length:4 atIndex:2]; [enc setBytes:&c128 length:4 atIndex:3];
                         dispatch_1d(enc, psoAddBias, nO); [enc endEncoding];
                     } else if (i == 3) {
                         PatchParams pp = {(uint32_t)B, 8, 6, 128, 2};
@@ -1244,7 +1246,7 @@ int main(int argc, char **argv) {
                         dispatch_1d(enc, psoPatch, nP); [enc endEncoding];
                         [mmDs1F encodeToCommandBuffer:cb leftMatrix:mDs1P rightMatrix:mDs1W resultMatrix:mDs1Out];
                         enc = [cb computeCommandEncoder];
-                        [enc setBuffer:blk[4].x_in offset:0 atIndex:0]; [enc setBuffer:ds1_b.w16 offset:0 atIndex:1]; [enc setBytes:&nO length:4 atIndex:2]; [enc setBytes:&c256 length:4 atIndex:3];
+                        [enc setBuffer:blk_ptr[4].x_in offset:0 atIndex:0]; [enc setBuffer:ds1_b.w16 offset:0 atIndex:1]; [enc setBytes:&nO length:4 atIndex:2]; [enc setBytes:&c256 length:4 atIndex:3];
                         dispatch_1d(enc, psoAddBias, nO); [enc endEncoding];
                     }
                 }
@@ -1252,7 +1254,7 @@ int main(int argc, char **argv) {
                 // 4) GAP -> Head -> Softmax Cross-Entropy
                 uint32_t uB = (uint32_t)B, uHW = 12, uC256 = 256, uK = NUM_CLASSES;
                 enc = [cb computeCommandEncoder];
-                [enc setBuffer:blk[6].y_out offset:0 atIndex:0]; [enc setBuffer:bufPooled offset:0 atIndex:1];
+                [enc setBuffer:blk_ptr[6].y_out offset:0 atIndex:0]; [enc setBuffer:bufPooled offset:0 atIndex:1];
                 [enc setBytes:&uB length:4 atIndex:2]; [enc setBytes:&uHW length:4 atIndex:3]; [enc setBytes:&uC256 length:4 atIndex:4];
                 dispatch_1d(enc, psoGapFwd, uB * uC256); [enc endEncoding];
                 [mmHeadF encodeToCommandBuffer:cb leftMatrix:mPool rightMatrix:mHeadW resultMatrix:mLogits];
@@ -1279,7 +1281,7 @@ int main(int argc, char **argv) {
                 // 5) Backward 7 blocks (ping-pong dact_a <-> dact_b)
                 id<MTLBuffer> dy_cur = dact_a, dx_nxt = dact_b;
                 for (int i = 6; i >= 0; i--) {
-                    Block *b = &blk[i];
+                    Block *b = &blk_ptr[i];
                     ConvParams cp = {(uint32_t)B, (uint32_t)b->C, (uint32_t)b->H, (uint32_t)b->W};
                     uint32_t uT = (uint32_t)b->tokens, uC = (uint32_t)b->C, uE = (uint32_t)b->expC;
                     uint32_t nX = uT * uC, nE = uT * uE;
@@ -1357,7 +1359,7 @@ int main(int argc, char **argv) {
                 AdamParams ap = {step_lr, 0.9f, 0.999f, 1e-8f, wd, 1.0f - powf(0.9f, t_f), 1.0f - powf(0.999f, t_f), 1.0f, 0};
                 enc = [cb computeCommandEncoder];
                 for (int pi = 0; pi < np; pi++) {
-                    ParamTensor *pt = all_params[pi];
+                    ParamTensor *pt = params_ptr[pi];
                     ap.n = pt->n;
                     [enc setBuffer:pt->w32 offset:0 atIndex:0]; [enc setBuffer:pt->m32 offset:0 atIndex:1];
                     [enc setBuffer:pt->v32 offset:0 atIndex:2]; [enc setBuffer:pt->g32 offset:0 atIndex:3];
