@@ -9,6 +9,7 @@ pub mod kernels;
 pub mod safetensors;
 pub mod slice_cast;
 pub mod stage0;
+mod stage0_full;
 pub mod tier2a;
 pub mod wfst;
 
@@ -1404,6 +1405,179 @@ pub unsafe extern "C" fn omr_stage0_suppress_fold_creases_u8(
     )
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_flatten_illumination_u8(
+    h: u32, w: u32, gray_ptr: *const u8, radius: u32, out_ptr: *mut u8,
+) -> i32 {
+    let Some(n) = (h as usize).checked_mul(w as usize) else { return -1; };
+    let Some(gr) = validate_slice_range(gray_ptr, n) else { return -1; };
+    let Some(or) = validate_slice_range(out_ptr as *const u8, n) else { return -1; };
+    if ranges_overlap(gr, or) { return -2; }
+    stage0_full::flatten_illumination_gray_u8(
+        h as usize, w as usize, core::slice::from_raw_parts(gray_ptr, n),
+        radius as usize, core::slice::from_raw_parts_mut(out_ptr, n),
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_flatten_opponent_color_rgba_u8(
+    h: u32, w: u32, rgba_ptr: *const u8, out_gray_ptr: *mut u8,
+) -> i32 {
+    let Some(px) = (h as usize).checked_mul(w as usize) else { return -1; };
+    let Some(rlen) = px.checked_mul(4) else { return -1; };
+    let Some(rr) = validate_slice_range(rgba_ptr, rlen) else { return -1; };
+    let Some(or) = validate_slice_range(out_gray_ptr as *const u8, px) else { return -1; };
+    if ranges_overlap(rr, or) { return -2; }
+    stage0_full::flatten_opponent_color_rgba_u8(
+        h as usize, w as usize, core::slice::from_raw_parts(rgba_ptr, rlen),
+        core::slice::from_raw_parts_mut(out_gray_ptr, px),
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_compensate_yellow_tape_rgba_u8(
+    h: u32, w: u32, rgba_ptr: *const u8, out_rgba_ptr: *mut u8,
+) -> i32 {
+    let Some(len) = (h as usize).checked_mul(w as usize).and_then(|p| p.checked_mul(4)) else { return -1; };
+    let Some(rr) = validate_slice_range(rgba_ptr, len) else { return -1; };
+    let Some(or) = validate_slice_range(out_rgba_ptr as *const u8, len) else { return -1; };
+    if ranges_overlap(rr, or) { return -2; }
+    stage0_full::compensate_yellow_tape_rgba_u8(
+        h as usize, w as usize, core::slice::from_raw_parts(rgba_ptr, len),
+        core::slice::from_raw_parts_mut(out_rgba_ptr, len),
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_suppress_colored_annotations_rgba_u8(
+    h: u32, w: u32, rgba_ptr: *const u8, chroma_thr: i32, min_luma: i32, out_rgba_ptr: *mut u8,
+) -> i32 {
+    let Some(len) = (h as usize).checked_mul(w as usize).and_then(|p| p.checked_mul(4)) else { return -1; };
+    let Some(rr) = validate_slice_range(rgba_ptr, len) else { return -1; };
+    let Some(or) = validate_slice_range(out_rgba_ptr as *const u8, len) else { return -1; };
+    if ranges_overlap(rr, or) { return -2; }
+    stage0_full::suppress_colored_annotations_rgba_u8(
+        h as usize, w as usize, core::slice::from_raw_parts(rgba_ptr, len),
+        chroma_thr, min_luma, core::slice::from_raw_parts_mut(out_rgba_ptr, len),
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_rotate_gray_bilinear_u8(
+    h: u32, w: u32, gray_ptr: *const u8, cos_a: f32, sin_a: f32, out_ptr: *mut u8,
+) -> i32 {
+    let Some(n) = (h as usize).checked_mul(w as usize) else { return -1; };
+    let Some(gr) = validate_slice_range(gray_ptr, n) else { return -1; };
+    let Some(or) = validate_slice_range(out_ptr as *const u8, n) else { return -1; };
+    if ranges_overlap(gr, or) { return -2; }
+    stage0_full::rotate_gray_bilinear_u8(
+        h as usize, w as usize, core::slice::from_raw_parts(gray_ptr, n),
+        cos_a, sin_a, core::slice::from_raw_parts_mut(out_ptr, n),
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_detect_page_quad_corners_u8(
+    h: u32, w: u32, gray_ptr: *const u8, thr: u32, out_quad_8_ptr: *mut f32,
+) -> i32 {
+    let Some(n) = (h as usize).checked_mul(w as usize) else { return -1; };
+    let Some(gr) = validate_slice_range(gray_ptr, n) else { return -1; };
+    let Some(or) = validate_slice_range(out_quad_8_ptr as *const f32, 8) else { return -1; };
+    if ranges_overlap(gr, or) { return -2; }
+    stage0_full::detect_page_quad_corners_u8(
+        h as usize, w as usize, core::slice::from_raw_parts(gray_ptr, n),
+        thr.min(255) as u8, core::slice::from_raw_parts_mut(out_quad_8_ptr, 8),
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_rectify_perspective_quad_u8(
+    h: u32, w: u32, gray_ptr: *const u8, quad_8_ptr: *const f32, out_ptr: *mut u8,
+) -> i32 {
+    let Some(n) = (h as usize).checked_mul(w as usize) else { return -1; };
+    let Some(gr) = validate_slice_range(gray_ptr, n) else { return -1; };
+    let Some(qr) = validate_slice_range(quad_8_ptr, 8) else { return -1; };
+    let Some(or) = validate_slice_range(out_ptr as *const u8, n) else { return -1; };
+    if ranges_overlap(gr, or) || ranges_overlap(qr, or) { return -2; }
+    stage0_full::rectify_perspective_quad_u8(
+        h as usize, w as usize, core::slice::from_raw_parts(gray_ptr, n),
+        core::slice::from_raw_parts(quad_8_ptr, 8),
+        core::slice::from_raw_parts_mut(out_ptr, n),
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_detect_page_gutter_u8(
+    h: u32, w: u32, gray_ptr: *const u8,
+) -> i32 {
+    let Some(n) = (h as usize).checked_mul(w as usize) else { return -2; };
+    let Some(_) = validate_slice_range(gray_ptr, n) else { return -2; };
+    stage0_full::detect_page_gutter_u8(h as usize, w as usize, core::slice::from_raw_parts(gray_ptr, n))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_detect_tear_offset_u8(
+    h: u32, w: u32, gray_ptr: *const u8, max_shift: u32,
+) -> i32 {
+    let Some(n) = (h as usize).checked_mul(w as usize) else { return 0; };
+    let Some(_) = validate_slice_range(gray_ptr, n) else { return 0; };
+    stage0_full::detect_tear_offset_u8(h as usize, w as usize, core::slice::from_raw_parts(gray_ptr, n), max_shift as usize)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_detect_page_damage_strips_u8(
+    h: u32, w: u32, gray_ptr: *const u8, y0: u32, y1: u32,
+) -> i32 {
+    let Some(n) = (h as usize).checked_mul(w as usize) else { return -1; };
+    let Some(_) = validate_slice_range(gray_ptr, n) else { return -1; };
+    stage0_full::detect_page_damage_strips_u8(h as usize, w as usize, core::slice::from_raw_parts(gray_ptr, n), y0 as usize, y1 as usize)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_estimate_anisotropic_stretch_f32(
+    h: u32, w: u32, gray_ptr: *const u8, y0: f32, y4: f32, sp: f32, out_2_ptr: *mut f32,
+) -> i32 {
+    let Some(n) = (h as usize).checked_mul(w as usize) else { return -1; };
+    let Some(gr) = validate_slice_range(gray_ptr, n) else { return -1; };
+    let Some(or) = validate_slice_range(out_2_ptr as *const f32, 2) else { return -1; };
+    if ranges_overlap(gr, or) { return -2; }
+    stage0_full::estimate_anisotropic_stretch_f32(
+        h as usize, w as usize, core::slice::from_raw_parts(gray_ptr, n),
+        y0, y4, sp, core::slice::from_raw_parts_mut(out_2_ptr, 2),
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_detect_staves_from_gray_u8(
+    h: u32, w: u32, gray_ptr: *const u8, max_staves: u32, out_staves_ptr: *mut f32,
+) -> i32 {
+    let Some(n) = (h as usize).checked_mul(w as usize) else { return -1; };
+    let Some(ms) = (max_staves as usize).checked_mul(6) else { return -1; };
+    let Some(gr) = validate_slice_range(gray_ptr, n) else { return -1; };
+    let Some(or) = validate_slice_range(out_staves_ptr as *const f32, ms) else { return -1; };
+    if ranges_overlap(gr, or) { return -2; }
+    stage0_full::detect_staves_from_gray_u8(
+        h as usize, w as usize, core::slice::from_raw_parts(gray_ptr, n),
+        max_staves as usize, core::slice::from_raw_parts_mut(out_staves_ptr, ms),
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_infer_header_sig(
+    len: u32, class_ids_ptr: *const u8, confs_ptr: *const f32, out_sig_3_ptr: *mut i32,
+) -> i32 {
+    let n = len as usize;
+    let Some(cr) = validate_slice_range(class_ids_ptr, n) else { return -1; };
+    let Some(fr) = validate_slice_range(confs_ptr, n) else { return -1; };
+    let Some(or) = validate_slice_range(out_sig_3_ptr as *const i32, 3) else { return -1; };
+    if ranges_overlap(cr, or) || ranges_overlap(fr, or) { return -2; }
+    stage0_full::infer_header_sig_from_detections(
+        core::slice::from_raw_parts(class_ids_ptr, n),
+        core::slice::from_raw_parts(confs_ptr, n),
+        core::slice::from_raw_parts_mut(out_sig_3_ptr, 3),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2680,5 +2854,72 @@ mod tests {
         let mut xywh = [0i32; 4];
         assert_eq!(stage0::detect_active_page_bounds_u8(h, w, &frame, 140, &mut xywh), 0);
         assert_eq!(xywh, [12, 8, 56, 48]);
+    }
+
+    #[test]
+    fn test_stage0_full_suite() {
+        let w = 120usize;
+        let h = 100usize;
+        // 1. Illumination flatten
+        let mut grad = vec![0u8; w * h];
+        for y in 0..h {
+            for x in 0..w { grad[y * w + x] = (100 + x) as u8; }
+        }
+        let mut flat = vec![0u8; w * h];
+        assert_eq!(stage0_full::flatten_illumination_gray_u8(h, w, &grad, 12, &mut flat), 0);
+        assert!((flat[50 * w + 20] as i32 - flat[50 * w + 100] as i32).abs() <= 10);
+
+        // 2. Yellow tape & colored annotations
+        let mut rgba = vec![250u8; 20 * 20 * 4];
+        rgba[0] = 225; rgba[1] = 210; rgba[2] = 155; rgba[3] = 255; // yellow tape
+        rgba[4] = 220; rgba[5] = 40; rgba[6] = 40; rgba[7] = 255;    // red mark
+        let mut out_rgba = vec![0u8; 20 * 20 * 4];
+        assert_eq!(stage0_full::compensate_yellow_tape_rgba_u8(20, 20, &rgba, &mut out_rgba), 1);
+        assert_eq!(out_rgba[0], out_rgba[2]);
+        assert_eq!(stage0_full::suppress_colored_annotations_rgba_u8(20, 20, &rgba, 90, 75, &mut out_rgba), 1);
+        assert!(out_rgba[4] >= 245);
+
+        // 3. Opponent color + white-on-dark polarity inversion
+        let inv_rgba = vec![20u8; 40 * 40 * 4];
+        let mut inv_gray = vec![0u8; 40 * 40];
+        assert_eq!(stage0_full::flatten_opponent_color_rgba_u8(40, 40, &inv_rgba, &mut inv_gray), 1);
+
+        // 4. Quad corners + perspective rectification
+        let mut trap = vec![20u8; 160 * 120];
+        for y in 10..110 {
+            let t = (y - 10) as f32 / 100.0;
+            let lx = (30.0 - 18.0 * t) as usize;
+            let rx = (130.0 + 18.0 * t) as usize;
+            for x in lx..=rx { trap[y * 160 + x] = 245; }
+        }
+        let mut q = [0.0f32; 8];
+        assert_eq!(stage0_full::detect_page_quad_corners_u8(120, 160, &trap, 140, &mut q), 1);
+        let mut rect = vec![0u8; 160 * 120];
+        assert_eq!(stage0_full::rectify_perspective_quad_u8(120, 160, &trap, &q, &mut rect), 0);
+        assert!(rect[15 * 160 + 10] > 200);
+
+        // 5. Gutter + tear + damage
+        let mut gut = vec![245u8; 100 * 64];
+        for y in 0..64 { gut[y * 100 + 50] = 20; gut[y * 100 + 51] = 20; }
+        let gx = stage0_full::detect_page_gutter_u8(64, 100, &gut);
+        assert!(gx == 50 || gx == 51, "got gx={}", gx);
+
+        // 6. Staff detection (5 horizontal lines, sp=10)
+        let mut st_img = vec![250u8; 120 * 100];
+        for li in 0..5 {
+            let yy = 30 + li * 10;
+            for x in 10..110 { st_img[yy * 120 + x] = 15; }
+        }
+        let mut staves = [0.0f32; 24];
+        let ns = stage0_full::detect_staves_from_gray_u8(100, 120, &st_img, 4, &mut staves);
+        assert_eq!(ns, 1);
+        assert_eq!(staves[5] as i32, 10);
+
+        // 7. Header inference (3/4 + 2 sharps)
+        let cids = [4u8, 4, 20, 21];
+        let confs = [0.9f32, 0.85, 0.9, 0.9];
+        let mut sig = [0i32; 3];
+        assert_eq!(stage0_full::infer_header_sig_from_detections(&cids, &confs, &mut sig), 0);
+        assert_eq!(sig, [3, 4, 2]);
     }
 }

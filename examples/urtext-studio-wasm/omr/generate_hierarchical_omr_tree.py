@@ -1360,6 +1360,23 @@ def _init_parallel_worker(
     _WORKER_TK = tk
 
 
+def apply_training_crop_augmentation(
+    ch0: np.ndarray,
+    ch1: np.ndarray,
+    rng: random.Random,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Training-only affine jitter (`±3.5°`, `0.90–1.10`) applied strictly after raw crop extraction."""
+    import cv2
+    if rng.random() >= 0.40:
+        return ch0, ch1
+    angle = rng.uniform(-3.5, 3.5)
+    scale = rng.uniform(0.90, 1.10)
+    M = cv2.getRotationMatrix2D((L2_W * 0.5, L2_H * 0.5), angle, scale)
+    ch0_out = cv2.warpAffine(ch0, M, (L2_W, L2_H), flags=cv2.INTER_LINEAR, borderValue=0)
+    ch1_out = cv2.warpAffine(ch1, M, (L2_W, L2_H), flags=cv2.INTER_LINEAR, borderValue=0)
+    return ch0_out, ch1_out
+
+
 def extract_crops_via_wasm_batch(
     gray_page: np.ndarray,
     crop_specs: Sequence[Mapping[str, object]],
