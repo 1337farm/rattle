@@ -49,7 +49,7 @@ pub fn build_abc_source(bucket: &str, seed: u64) -> Result<String, String> {
         "trio_organ_mixed" => "%%score [1 {2 | 3}]\nM:4/4\nL:1/4\nK:C\nV:1 clef=treble\nE | F G A2 |\nV:2 clef=treble\nC | D E F2 |\nV:3 clef=bass\nC, | B,, C, F,,2 |]".to_string(),
         other => return Err(format!("Unknown stress bucket: {}", other)),
     };
-    Ok(format!("X:{seed}\nT:Urtext Stress {bucket}\n{body}\n"))
+    Ok(format!("X:{seed}\n{body}\n"))
 }
 
 fn main() {

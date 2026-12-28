@@ -6,10 +6,11 @@
 # Two-way headless Mac <-> dev git signal bridge over a dedicated branch (default: mac-signal).
 # Zero Python. Zero GitHub REST API credits (polls via `git ls-remote`).
 # Stores commands verbatim in `cmd.sh` (no JSON quote-escaping bugs).
+# Streams live `progress.json` + `progress.tail` heartbeats while long jobs run.
 #
 # Subcommands:
 #   dispatch --target-sha <sha> --cmd "<command>" [--remote origin] [--signal-branch mac-signal] [--target-branch feat/wasm-target]
-#   daemon   [--remote origin] [--signal-branch mac-signal] [--interval 30] [--once]
+#   daemon   [--remote origin] [--signal-branch mac-signal] [--interval 30] [--progress-interval 30] [--once]
 #   status   [--remote origin] [--signal-branch mac-signal]
 
 set -eu
@@ -23,6 +24,7 @@ TARGET_BRANCH="feat/wasm-target"
 TARGET_SHA=""
 JOB_CMD=""
 INTERVAL="30"
+PROGRESS_INTERVAL="30"
 ONCE="0"
 STATE_FILE=".mac_bridge_last_seq"
 
@@ -34,10 +36,11 @@ while [ "$#" -gt 0 ]; do
     --target-sha) TARGET_SHA="$2"; shift 2 ;;
     --cmd) JOB_CMD="$2"; shift 2 ;;
     --interval) INTERVAL="$2"; shift 2 ;;
+    --progress-interval) PROGRESS_INTERVAL="$2"; shift 2 ;;
     --state-file) STATE_FILE="$2"; shift 2 ;;
     --once) ONCE="1"; shift ;;
     -h|--help)
-      sed -n '6,14p' "$0"
+      sed -n '6,15p' "$0"
       exit 0
       ;;
     *)
@@ -48,7 +51,6 @@ while [ "$#" -gt 0 ]; do
 done
 
 json_get() {
-  # Extract flat string field from our own single-line request.json / result.json
   sed -n "s/.*\"$2\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$1" | head -n 1
 }
 
@@ -64,6 +66,34 @@ init_or_fetch_signal_dir() {
     git -C "$SIG_DIR" checkout -B "$SIGNAL_BRANCH" FETCH_HEAD >/dev/null 2>&1
   else
     git -C "$SIG_DIR" checkout --orphan "$SIGNAL_BRANCH" >/dev/null 2>&1
+  fi
+}
+
+push_progress() {
+  SIG_DIR="$1"
+  P_SEQ="$2"
+  P_SHA="$3"
+  P_T0="$4"
+  P_HOST="$5"
+  P_NOW="$(date +%s)"
+  P_ELAPSED="$((P_NOW - P_T0))"
+  P_TS="$(date -u +%Y%m%dT%H%M%SZ)"
+  P_STAGE="running"
+  if [ -f "$SIG_DIR/result.log" ]; then
+    tail -n 30 "$SIG_DIR/result.log" > "$SIG_DIR/progress.tail"
+    LAST_PROG="$(grep '^PROGRESS ' "$SIG_DIR/result.log" | tail -n 1 || true)"
+    if [ -n "$LAST_PROG" ]; then
+      P_STAGE="$(printf '%s' "$LAST_PROG" | tr -d '"' | tr -s ' ')"
+    fi
+  else
+    : > "$SIG_DIR/progress.tail"
+  fi
+  printf '{"seq":"%s","target_sha":"%s","status":"running","elapsed_s":"%s","host":"%s","heartbeat_at":"%s","last_progress":"%s"}\n' \
+    "$P_SEQ" "$P_SHA" "$P_ELAPSED" "$P_HOST" "$P_TS" "$P_STAGE" > "$SIG_DIR/progress.json"
+  git -C "$SIG_DIR" add progress.json progress.tail
+  if ! git -C "$SIG_DIR" diff --cached --quiet; then
+    git -C "$SIG_DIR" commit -m "progress: $P_SEQ (${P_ELAPSED}s)" >/dev/null 2>&1 || true
+    git -C "$SIG_DIR" push origin "HEAD:refs/heads/$SIGNAL_BRANCH" >/dev/null 2>&1 || true
   fi
 }
 
@@ -89,10 +119,34 @@ case "$CMD" in
     TMP="$(mktemp -d /tmp/mac_bridge_stat_XXXXXX)"
     trap 'rm -rf "$TMP"' EXIT
     init_or_fetch_signal_dir "$TMP/sig"
+    REQ_SEQ=""
+    RES_SEQ=""
+    PROG_SEQ=""
     echo "=== request.json ==="
-    [ -f "$TMP/sig/request.json" ] && cat "$TMP/sig/request.json" || echo "(none)"
+    if [ -f "$TMP/sig/request.json" ]; then
+      cat "$TMP/sig/request.json"
+      REQ_SEQ="$(json_get "$TMP/sig/request.json" "seq")"
+    else
+      echo "(none)"
+    fi
     echo "=== result.json ==="
-    [ -f "$TMP/sig/result.json" ] && cat "$TMP/sig/result.json" || echo "(none)"
+    if [ -f "$TMP/sig/result.json" ]; then
+      cat "$TMP/sig/result.json"
+      RES_SEQ="$(json_get "$TMP/sig/result.json" "seq")"
+    else
+      echo "(none)"
+    fi
+    if [ -f "$TMP/sig/progress.json" ]; then
+      PROG_SEQ="$(json_get "$TMP/sig/progress.json" "seq")"
+      if [ -n "$REQ_SEQ" ] && [ "$PROG_SEQ" = "$REQ_SEQ" ] && [ "$RES_SEQ" != "$REQ_SEQ" ]; then
+        echo "=== progress.json (LIVE) ==="
+        cat "$TMP/sig/progress.json"
+        if [ -f "$TMP/sig/progress.tail" ]; then
+          echo "=== progress.tail (last 30) ==="
+          cat "$TMP/sig/progress.tail"
+        fi
+      fi
+    fi
     if [ -f "$TMP/sig/result.log" ]; then
       echo "=== result.log (tail 40) ==="
       tail -n 40 "$TMP/sig/result.log"
@@ -101,7 +155,7 @@ case "$CMD" in
 
   daemon)
     REPO_ROOT="$(git rev-parse --show-toplevel)"
-    echo "MAC_BRIDGE_DAEMON listening remote=$REMOTE signal_branch=$SIGNAL_BRANCH interval=${INTERVAL}s"
+    echo "MAC_BRIDGE_DAEMON listening remote=$REMOTE signal_branch=$SIGNAL_BRANCH interval=${INTERVAL}s progress_interval=${PROGRESS_INTERVAL}s"
     LAST_REMOTE_SHA=""
     while :; do
       CUR_REMOTE_SHA="$(git ls-remote "$REMOTE" "refs/heads/$SIGNAL_BRANCH" | awk '{print $1}' | head -n 1 || true)"
@@ -118,12 +172,23 @@ case "$CMD" in
           if [ -n "$REQ_SEQ" ] && [ "$REQ_SEQ" != "$LAST_SEQ" ]; then
             echo "[bridge] Running seq=$REQ_SEQ target_sha=$REQ_SHA"
             T0="$(date +%s)"
+            HOST="$(hostname -s 2>/dev/null || hostname)"
             set +e
             git -C "$REPO_ROOT" fetch "$REMOTE" "${REQ_BRANCH:-$TARGET_BRANCH}" >/dev/null 2>&1
             git -C "$REPO_ROOT" worktree add --detach "$TMP/job" "$REQ_SHA" >/dev/null 2>&1
             WORK_RC=$?
             if [ "$WORK_RC" -eq 0 ]; then
-              (cd "$TMP/job" && sh "$TMP/sig/cmd.sh") > "$TMP/sig/result.log" 2>&1
+              : > "$TMP/sig/result.log"
+              push_progress "$TMP/sig" "$REQ_SEQ" "$REQ_SHA" "$T0" "$HOST"
+              (cd "$TMP/job" && sh "$TMP/sig/cmd.sh") > "$TMP/sig/result.log" 2>&1 &
+              JOB_PID=$!
+              while kill -0 "$JOB_PID" 2>/dev/null; do
+                sleep "$PROGRESS_INTERVAL"
+                if kill -0 "$JOB_PID" 2>/dev/null; then
+                  push_progress "$TMP/sig" "$REQ_SEQ" "$REQ_SHA" "$T0" "$HOST"
+                fi
+              done
+              wait "$JOB_PID"
               JOB_RC=$?
               git -C "$REPO_ROOT" worktree remove --force "$TMP/job" >/dev/null 2>&1 || true
             else
@@ -134,7 +199,6 @@ case "$CMD" in
             T1="$(date +%s)"
             ELAPSED="$((T1 - T0))"
             FIN="$(date -u +%Y%m%dT%H%M%SZ)"
-            HOST="$(hostname -s 2>/dev/null || hostname)"
             printf '{"seq":"%s","target_sha":"%s","exit_code":"%s","elapsed_s":"%s","host":"%s","finished_at":"%s"}\n' \
               "$REQ_SEQ" "$REQ_SHA" "$JOB_RC" "$ELAPSED" "$HOST" "$FIN" > "$TMP/sig/result.json"
             git -C "$TMP/sig" add result.json result.log

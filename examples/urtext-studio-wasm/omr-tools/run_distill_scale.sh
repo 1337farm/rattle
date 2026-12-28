@@ -6,18 +6,28 @@
 # Zero-Python streaming multi-shard 1M / 10M training orchestrator for
 # Urtext Studio OMR (ConvNeXt-Tiny-T2a, 32 classes, MPBD P=3).
 # Keeps peak RAM/disk constant (~615 MB) by rotating disjoint-seed UMC1 shards.
+# Emits machine-readable `PROGRESS stage=... shard=K/N pct=... elapsed_s=... eta_s=...`
+# lines picked up by `mac_git_bridge.sh` live heartbeats.
+#
+# Real-data policy: requires `--real-pgm-dir <dir>` (from real engravers via
+# `render_all_engravers.sh`) unless `--allow-mock-smoke` is explicitly passed.
 #
 # Usage:
-#   sh examples/urtext-studio-wasm/omr-tools/run_distill_scale.sh --scale <1m|10m> [--out-dir <dir>]
+#   sh examples/urtext-studio-wasm/omr-tools/run_distill_scale.sh --scale <1m|10m> --real-pgm-dir <dir> [--out-dir <dir>]
 
 set -eu
 
 SCALE="1m"
 OUT_DIR="examples/urtext-studio-wasm/omr-train-accelerate/.build/scale_run"
+REAL_PGM_DIR=""
+ALLOW_MOCK="0"
+
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --scale) SCALE="$2"; shift 2 ;;
     --out-dir) OUT_DIR="$2"; shift 2 ;;
+    --real-pgm-dir) REAL_PGM_DIR="$2"; shift 2 ;;
+    --allow-mock-smoke) ALLOW_MOCK="1"; shift ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -28,20 +38,56 @@ case "$SCALE" in
   *)   echo "error: --scale must be 1m or 10m" >&2; exit 2 ;;
 esac
 
+if [ -z "$REAL_PGM_DIR" ] && [ "$ALLOW_MOCK" != "1" ]; then
+  echo "ERROR: refusing to train on mock/generated primitives. Pass --real-pgm-dir <dir> from render_all_engravers.sh (or --allow-mock-smoke for throughput-only tests)." >&2
+  exit 1
+fi
+
 SHARD_COUNT=100032  # exact multiple of 32 (3,126/class, ~615 MB per shard)
 VAL_COUNT=16384     # disjoint held-out validation shard (512/class)
+TOTAL_SHARDS="$((NUM_SHARDS + STUDENT_SHARDS))"
 
 TOOLS="examples/urtext-studio-wasm/omr-tools"
 BUILD="$TOOLS/.build"
 ACCEL_BUILD="examples/urtext-studio-wasm/omr-train-accelerate/.build"
 mkdir -p "$BUILD" "$ACCEL_BUILD" "$OUT_DIR"
 
-echo "=== Building safe-Rust UMC1 generator + Metal/MPS trainer ==="
-rustc -O -D warnings "$TOOLS/gen_umc1_music_crops.rs" -o "$BUILD/gen_umc1_music_crops"
+echo "=== Building safe-Rust UMC1 packer + Metal/MPS trainer ==="
+if [ -n "$REAL_PGM_DIR" ]; then
+  rustc --edition 2021 -O -D warnings "$TOOLS/render_real_umc1_crops.rs" -o "$BUILD/render_real_umc1_crops"
+else
+  rustc -O -D warnings "$TOOLS/gen_umc1_music_crops.rs" -o "$BUILD/gen_umc1_music_crops"
+fi
 clang -O3 -fobjc-arc -Wall -Wextra -Werror \
   -framework Metal -framework MetalPerformanceShaders -framework Foundation \
   examples/urtext-studio-wasm/omr-train-accelerate/src/t2a_metal_trainer.m \
   -o "$ACCEL_BUILD/t2a_metal_trainer"
+
+pack_shard() {
+  P_OUT="$1"
+  P_COUNT="$2"
+  P_SEED="$3"
+  if [ -n "$REAL_PGM_DIR" ]; then
+    "$BUILD/render_real_umc1_crops" --import-pgm-dir "$REAL_PGM_DIR" --out "$P_OUT" --count "$P_COUNT" --seed "$P_SEED" --artifact-rate 0.85 >/dev/null
+  else
+    "$BUILD/gen_umc1_music_crops" --out "$P_OUT" --count "$P_COUNT" --seed "$P_SEED" --artifact-rate 0.85 >/dev/null
+  fi
+}
+
+emit_progress() {
+  E_STAGE="$1"
+  E_DONE="$2"
+  E_STAGE_IDX="$3"
+  E_STAGE_TOT="$4"
+  E_NOW="$(date +%s)"
+  E_ELAP="$((E_NOW - T0))"
+  E_PCT="$((E_DONE * 100 / TOTAL_SHARDS))"
+  E_ETA=0
+  if [ "$E_DONE" -gt 0 ]; then
+    E_ETA="$((E_ELAP * (TOTAL_SHARDS - E_DONE) / E_DONE))"
+  fi
+  echo "PROGRESS stage=$E_STAGE shard=$E_STAGE_IDX/$E_STAGE_TOT total=$E_DONE/$TOTAL_SHARDS pct=${E_PCT}% elapsed_s=${E_ELAP} eta_s=${E_ETA}"
+}
 
 VAL_SHARD="$OUT_DIR/val_16k.umc1"
 CUR_SHARD="$OUT_DIR/current_shard.umc1"
@@ -49,15 +95,16 @@ TEACHER_CKPT="$OUT_DIR/teacher_t2a_32c.tch1"
 STUDENT_CKPT="$OUT_DIR/student_mpbd_p3.tch1"
 EXPORT_PATH="$OUT_DIR/ConvNeXt-Tiny-T2a_music_p3.safetensors"
 
-echo "=== Generating disjoint held-out validation shard (count=$VAL_COUNT seed=999999) ==="
-"$BUILD/gen_umc1_music_crops" --out "$VAL_SHARD" --count "$VAL_COUNT" --seed 999999 --artifact-rate 0.85
-
 T0="$(date +%s)"
+echo "=== Building disjoint held-out validation shard (count=$VAL_COUNT seed=999999 source=${REAL_PGM_DIR:-MOCK_SMOKE}) ==="
+pack_shard "$VAL_SHARD" "$VAL_COUNT" 999999
+
 echo "=== Stage 1: Teacher ($NUM_SHARDS shards x $SHARD_COUNT = $((NUM_SHARDS * SHARD_COUNT)) unique samples) ==="
 s=0
 while [ "$s" -lt "$NUM_SHARDS" ]; do
   SEED="$((10000 + s * 7919))"
-  "$BUILD/gen_umc1_music_crops" --out "$CUR_SHARD" --count "$SHARD_COUNT" --seed "$SEED" --artifact-rate 0.85 >/dev/null
+  emit_progress "teacher_pack" "$s" "$((s+1))" "$NUM_SHARDS"
+  pack_shard "$CUR_SHARD" "$SHARD_COUNT" "$SEED"
   LOAD_ARG=""
   [ "$s" -gt 0 ] && LOAD_ARG="--load-teacher $TEACHER_CKPT"
   LR="$(awk -v s="$s" -v n="$NUM_SHARDS" 'BEGIN { p=s/n; printf "%.6f", 0.0001 + 0.0019 * 0.5 * (1 + cos(3.14159265 * p)) }')"
@@ -78,13 +125,16 @@ while [ "$s" -lt "$NUM_SHARDS" ]; do
     | grep -E "METAL_TRAINER_OK|VAL_OK|TEACHER_SAVED|TEACHER_LOADED"
   rm -f "$CUR_SHARD"
   s="$((s + 1))"
+  emit_progress "teacher_done" "$s" "$s" "$NUM_SHARDS"
 done
 
 echo "=== Stage 2: MPBD P=3 Student ($STUDENT_SHARDS shards x $SHARD_COUNT = $((STUDENT_SHARDS * SHARD_COUNT)) unique samples) ==="
 s=0
 while [ "$s" -lt "$STUDENT_SHARDS" ]; do
+  DONE_TOT="$((NUM_SHARDS + s))"
   SEED="$((500000 + s * 7919))"
-  "$BUILD/gen_umc1_music_crops" --out "$CUR_SHARD" --count "$SHARD_COUNT" --seed "$SEED" --artifact-rate 0.85 >/dev/null
+  emit_progress "student_pack" "$DONE_TOT" "$((s+1))" "$STUDENT_SHARDS"
+  pack_shard "$CUR_SHARD" "$SHARD_COUNT" "$SEED"
   LOAD_PATH="$TEACHER_CKPT"
   [ "$s" -gt 0 ] && LOAD_PATH="$STUDENT_CKPT"
   LR="$(awk -v s="$s" -v n="$STUDENT_SHARDS" 'BEGIN { p=s/n; printf "%.6f", 0.00004 + 0.00076 * 0.5 * (1 + cos(3.14159265 * p)) }')"
@@ -109,8 +159,9 @@ while [ "$s" -lt "$STUDENT_SHARDS" ]; do
     | grep -E "METAL_TRAINER_OK|VAL_OK|MPBD_SAFETENSORS_EXPORT_OK|TEACHER_SAVED"
   rm -f "$CUR_SHARD"
   s="$((s + 1))"
+  emit_progress "student_done" "$((NUM_SHARDS + s))" "$s" "$STUDENT_SHARDS"
 done
 
 T1="$(date +%s)"
-echo "DISTILL_SCALE_COMPLETE scale=$SCALE elapsed_s=$((T1 - T0)) sha=$(git rev-parse --short HEAD)"
+echo "DISTILL_SCALE_COMPLETE scale=$SCALE source=${REAL_PGM_DIR:-MOCK_SMOKE} elapsed_s=$((T1 - T0)) sha=$(git rev-parse --short HEAD)"
 ls -lh "$OUT_DIR"
