@@ -251,7 +251,7 @@ static NSString *const kMSLSource = @
 "            acc += float(x[xi]) * float(dy[yi]);\n"
 "        }\n"
 "    }\n"
-"    threadgroup float sh[4];\n"
+"    threadgroup float sh[8];\n"
 "    float s = simd_sum(acc);\n"
 "    uint lane = tid & 31, sg = tid >> 5;\n"
 "    if (lane == 0) sh[sg] = s;\n"
@@ -1113,7 +1113,7 @@ int main(int argc, char **argv) {
                     [enc setBuffer:d_dw offset:0 atIndex:0]; [enc setBuffer:b->b_dw.g32 offset:0 atIndex:1]; [enc setBytes:&uT length:4 atIndex:2]; [enc setBytes:&uC length:4 atIndex:3];
                     dispatch_tg(enc, psoBiasGrad, uC, 128);
                     [enc setBuffer:b->x_in offset:0 atIndex:0]; [enc setBuffer:d_dw offset:0 atIndex:1]; [enc setBuffer:b->w_dw.g32 offset:0 atIndex:2]; [enc setBytes:&cp length:sizeof(cp) atIndex:3];
-                    dispatch_tg(enc, psoDwBwdW, uC * 49, 128);
+                    dispatch_tg(enc, psoDwBwdW, uC * 49, 256);
                     [enc setBuffer:d_dw offset:0 atIndex:0]; [enc setBuffer:b->w_dw.w16 offset:0 atIndex:1]; [enc setBuffer:dx_nxt offset:0 atIndex:2]; [enc setBytes:&cp length:sizeof(cp) atIndex:3];
                     dispatch_1d(enc, psoDwBwdX, nX);
                     // Residual: dx_nxt += dy_cur
@@ -1171,8 +1171,11 @@ int main(int argc, char **argv) {
                 }
                 [enc endEncoding];
 
+                double tp0 = now_ms();
                 [cb commit];
                 [cb waitUntilCompleted];
+                double tp1 = now_ms();
+                if (step == warmup + iters - 1) printf("LAST_STEP_GPU_MS=%.3f (gpuStart=%.3f gpuEnd=%.3f)\n", (cb.GPUEndTime - cb.GPUStartTime)*1000.0, tp0, tp1);
 
                 float *lp = (float *)[bufLosses contents];
                 float avg = 0.0f;
