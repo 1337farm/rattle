@@ -29,6 +29,9 @@
   let _omrPublishedManifest = null;
   let _omrLastContext = null;
   let _omrLastDsl = '';
+  let _omrWeightsBytes = null;
+  let _omrLastHiRes = null;
+  let _omrDecodeInFlight = false;
 
   function omrEl(id) {
     return typeof document !== 'undefined' ? document.getElementById(id) : null;
@@ -266,6 +269,7 @@
         }));
         await pruneStaleCachedModels(cacheKey);
       }
+      _omrWeightsBytes = bytes;
       _omrWeightsInfo = {
         name: manifest.model_file,
         bytes: bytes.byteLength,
@@ -280,12 +284,13 @@
       omrSetText('omr-status-badge', `Verified (${fromCache ? 'Cache' : 'Cached'}): ${manifest.model_file}`);
       omrSetText(
         'omr-honest-note',
-        `${fromCache ? 'Loaded from browser Cache API' : 'Downloaded & cached in browser Cache API'} · SHA-256 verified (${actualSha.slice(0, 12)}...) · ${_omrWeightsInfo.tensorSummary}, ${_omrWeightsInfo.classes || '?'} classes${_omrWeightsInfo.sqnrDb ? `, SQNR ${_omrWeightsInfo.sqnrDb} dB` : ''}. Full L0/L1/L2 WASM MPBD decode loop is next.`
+        `${fromCache ? 'Loaded from browser Cache API' : 'Downloaded & cached in browser Cache API'} · SHA-256 verified (${actualSha.slice(0, 12)}...) · ${_omrWeightsInfo.tensorSummary}, ${_omrWeightsInfo.classes || '?'} classes${_omrWeightsInfo.sqnrDb ? `, SQNR ${_omrWeightsInfo.sqnrDb} dB` : ''}. Import a 1-page score image and click Decode Page to run on-device MPBD v5 inference.`
       );
       if (_omrLastContext) {
         omrSetText('omr-diagnostics', buildStatusSummaryText(_omrLastContext));
       }
       updateDownloadButtonLabel(manifest, isCacheApiAvailable());
+      syncDecodeButton();
     } catch (err) {
       omrSetText('omr-status-badge', 'Model download failed');
       omrSetText('omr-honest-note', `Failed to download/cache model: ${err && err.message ? err.message : err}`);
@@ -568,8 +573,69 @@
     const loadBtn = omrEl('omr-btn-load-dsl');
     if (loadBtn) loadBtn.disabled = true;
 
+    if (hiResDecoded && hiResDecoded.gray) {
+      _omrLastHiRes = { gray: hiResDecoded.gray, w: hiResDecoded.w, h: hiResDecoded.h, fileName: meta.fileName };
+    }
+    syncDecodeButton();
     _omrLastContext = ctx;
     omrSetText('omr-diagnostics', buildStatusSummaryText(ctx));
+  }
+
+  function syncDecodeButton() {
+    const btn = omrEl('omr-btn-decode');
+    if (!btn) return;
+    btn.disabled = _omrDecodeInFlight || !_omrWeightsBytes || !_omrLastHiRes;
+  }
+
+  async function runSinglePageMpbdDecode() {
+    if (_omrDecodeInFlight || !_omrWeightsBytes || !_omrLastHiRes) return;
+    _omrDecodeInFlight = true;
+    syncDecodeButton();
+    const loadBtn = omrEl('omr-btn-load-dsl');
+    if (loadBtn) loadBtn.disabled = true;
+    try {
+      omrSetText('omr-status-badge', 'Initializing MPBD v5 WASM runner...');
+      const session = await ensureOmrSession();
+      const runnerMod = await import('./omr_tree_v2_runner.mjs');
+      const pageMod = await import('./omr_page_to_urtext.mjs');
+      const runner = runnerMod.createMpbdL2Runner(session.exports, _omrWeightsBytes);
+      const res = await pageMod.decodeSinglePageToUrtext(
+        _omrLastHiRes.gray,
+        _omrLastHiRes.w,
+        _omrLastHiRes.h,
+        runner,
+        {
+          title: _omrLastHiRes.fileName.replace(/\.[^.]+$/, ''),
+          onProgress: (msg) => omrSetText('omr-status-badge', msg),
+        },
+      );
+      const summary = [
+        buildStatusSummaryText(_omrLastContext || { fileName: _omrLastHiRes.fileName, kind: 'image', srcW: _omrLastHiRes.w, srcH: _omrLastHiRes.h, w: _omrLastHiRes.w, h: _omrLastHiRes.h }),
+        `--- Single-Page Neural Decode ---`,
+        `Staves detected: ${res.staves}`,
+        `Symbol windows classified: ${res.totalSymbols}`,
+        `Notes: ${res.totalNotes} | Rests: ${res.totalRests}`,
+        res.classCounts ? `Classes: ${JSON.stringify(res.classCounts)}` : '',
+        res.ok ? `\n--- Generated Urtext DSL ---\n${res.dsl}` : `Status: ${res.reason || 'No notes decoded'}`,
+      ].filter(Boolean).join('\n');
+      omrSetText('omr-diagnostics', summary);
+      if (res.ok && res.dsl) {
+        _omrLastDsl = res.dsl;
+        if (loadBtn) loadBtn.disabled = false;
+        omrSetText('omr-status-badge', `Decoded ${res.totalNotes} notes, ${res.totalRests} rests`);
+        omrSetText('omr-honest-note', `Single-page MPBD decode complete (${res.staves} staves, ${res.totalSymbols} crops). Draft Urtext DSL ready — click Load into Editor to inspect and refine.`);
+      } else {
+        _omrLastDsl = '';
+        omrSetText('omr-status-badge', 'Decode finished · 0 notes');
+        omrSetText('omr-honest-note', res.reason || 'No notes decoded above confidence threshold.');
+      }
+    } catch (err) {
+      omrSetText('omr-status-badge', 'Decode failed');
+      omrSetText('omr-honest-note', `Single-page MPBD decode error: ${err && err.message ? err.message : err}`);
+    } finally {
+      _omrDecodeInFlight = false;
+      syncDecodeButton();
+    }
   }
 
   async function handleOmrImport(file) {
@@ -666,7 +732,9 @@
           info.wasmBound = true;
         }
       }
+      _omrWeightsBytes = bytes;
       _omrWeightsInfo = info;
+      syncDecodeButton();
       omrSetText('omr-status-badge', `Weights Verified: ${file.name}`);
       omrSetText(
         'omr-honest-note',
@@ -689,6 +757,8 @@
     if (panel) {
       panel.addEventListener('click', (e) => { if (e.target === panel) omrClosePanel(); });
     }
+    const decBtn = omrEl('omr-btn-decode');
+    if (decBtn) decBtn.addEventListener('click', () => { runSinglePageMpbdDecode(); });
     const dlBtn = omrEl('omr-btn-download-model');
     if (dlBtn) dlBtn.addEventListener('click', () => { downloadAndCachePublishedModel(); });
     const wBtn = omrEl('omr-btn-weights');
