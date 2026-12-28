@@ -829,16 +829,157 @@ static id<MTLComputePipelineState> make_pso(id<MTLDevice> dev, id<MTLLibrary> li
     return pso;
 }
 
+
+typedef struct {
+    uint32_t count;
+    uint32_t H;
+    uint32_t W;
+    uint32_t C;
+    uint32_t num_classes;
+    uint8_t *labels;
+    uint8_t *pixels;
+    double *cdf;
+    uint32_t per_cls[64];
+} UmcDataset;
+
+static int load_umc1(const char *path, uint32_t expected_classes, UmcDataset *ds) {
+    memset(ds, 0, sizeof(*ds));
+    FILE *f = fopen(path, "rb");
+    if (!f) { fprintf(stderr, "UMC1 open failed: %s\n", path); return -1; }
+    uint32_t hdr[8];
+    if (fread(hdr, 4, 8, f) != 8) { fclose(f); return -2; }
+    if (hdr[0] != 0x31434D55u /* "UMC1" LE */ || hdr[1] != 1u) {
+        fprintf(stderr, "UMC1 bad magic/version in %s\n", path);
+        fclose(f); return -3;
+    }
+    ds->count = hdr[2]; ds->H = hdr[3]; ds->W = hdr[4]; ds->C = hdr[5]; ds->num_classes = hdr[6];
+    if (ds->count == 0 || ds->H != 64 || ds->W != 48 || ds->C != 2 || ds->num_classes > 64 ||
+        (expected_classes > 0 && ds->num_classes != expected_classes)) {
+        fprintf(stderr, "UMC1 shape mismatch: count=%u %ux%ux%u classes=%u\n",
+                ds->count, ds->H, ds->W, ds->C, ds->num_classes);
+        fclose(f); return -4;
+    }
+    size_t img_bytes = (size_t)ds->H * ds->W * ds->C;
+    ds->labels = (uint8_t *)malloc((size_t)ds->count);
+    ds->pixels = (uint8_t *)malloc((size_t)ds->count * img_bytes);
+    if (!ds->labels || !ds->pixels) { free(ds->labels); free(ds->pixels); fclose(f); return -5; }
+    uint8_t rec_hdr[4];
+    for (uint32_t i = 0; i < ds->count; i++) {
+        if (fread(rec_hdr, 1, 4, f) != 4 || fread(ds->pixels + (size_t)i * img_bytes, 1, img_bytes, f) != img_bytes) {
+            fprintf(stderr, "UMC1 truncated at record %u\n", i);
+            free(ds->labels); free(ds->pixels); fclose(f); return -6;
+        }
+        uint8_t lbl = rec_hdr[0];
+        if (lbl >= ds->num_classes) lbl = 0;
+        ds->labels[i] = lbl;
+        ds->per_cls[lbl]++;
+    }
+    fclose(f);
+    double boost[64];
+    for (int c = 0; c < 64; c++) boost[c] = 1.0;
+    if (ds->num_classes == 32) {
+        // Exact Urtext Studio music-score hard-class boosts (tier2a_train_report.json)
+        // acc_#=4, acc_n=6, nh_half=10, nh_whole=11, rest_1_2=12, rest_4=13
+        boost[4] = 10.0; boost[11] = 10.0; boost[13] = 10.0;
+        boost[6] = 2.5;  boost[10] = 2.5;  boost[12] = 2.5;
+    }
+    ds->cdf = (double *)malloc((size_t)ds->count * sizeof(double));
+    double total = 0.0;
+    for (uint32_t i = 0; i < ds->count; i++) {
+        uint8_t c = ds->labels[i];
+        double w = boost[c] / (double)(ds->per_cls[c] > 0 ? ds->per_cls[c] : 1);
+        total += w;
+        ds->cdf[i] = total;
+    }
+    if (total > 0.0) {
+        for (uint32_t i = 0; i < ds->count; i++) ds->cdf[i] /= total;
+    }
+    return 0;
+}
+
+static uint32_t sample_umc1(const UmcDataset *ds) {
+    double u = (double)rand_uniform();
+    uint32_t lo = 0, hi = ds->count - 1;
+    while (lo < hi) {
+        uint32_t mid = lo + ((hi - lo) >> 1);
+        if (ds->cdf[mid] < u) lo = mid + 1; else hi = mid;
+    }
+    return lo;
+}
+
+static void fill_batch_from_umc1(const UmcDataset *ds, int B, _Float16 *img_p, uint32_t *lbl_p, int sequential_offset) {
+    const size_t img_bytes = 64u * 48u * 2u;
+    const float inv = 1.0f / 255.0f;
+    for (int b = 0; b < B; b++) {
+        uint32_t idx = (sequential_offset >= 0) ? (uint32_t)((sequential_offset + b) % (int)ds->count) : sample_umc1(ds);
+        lbl_p[b] = (uint32_t)ds->labels[idx];
+        const uint8_t *src = ds->pixels + (size_t)idx * img_bytes;
+        _Float16 *dst = img_p + (size_t)b * img_bytes;
+        for (size_t p = 0; p < img_bytes; p++) dst[p] = (_Float16)((float)src[p] * inv);
+    }
+}
+
+static int save_teacher_f32(const char *path, ParamTensor **all_params, int np) {
+    FILE *f = fopen(path, "wb");
+    if (!f) return -1;
+    uint32_t magic = 0x31484354u; /* "TCH1" LE */
+    uint32_t count = (uint32_t)np;
+    fwrite(&magic, 4, 1, f);
+    fwrite(&count, 4, 1, f);
+    for (int i = 0; i < np; i++) {
+        uint32_t n = all_params[i]->n;
+        fwrite(&n, 4, 1, f);
+        fwrite([all_params[i]->w32 contents], 4, n, f);
+    }
+    fclose(f);
+    return 0;
+}
+
+static int load_teacher_f32(const char *path, ParamTensor **all_params, int np) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    uint32_t magic = 0, count = 0;
+    if (fread(&magic, 4, 1, f) != 1 || fread(&count, 4, 1, f) != 1 || magic != 0x31484354u || (int)count != np) {
+        fclose(f); return -2;
+    }
+    for (int i = 0; i < np; i++) {
+        uint32_t n = 0;
+        if (fread(&n, 4, 1, f) != 1 || n != all_params[i]->n) { fclose(f); return -3; }
+        float *w32 = (float *)[all_params[i]->w32 contents];
+        _Float16 *w16 = (_Float16 *)[all_params[i]->w16 contents];
+        if (fread(w32, 4, n, f) != n) { fclose(f); return -4; }
+        for (uint32_t j = 0; j < n; j++) w16[j] = (_Float16)w32[j];
+    }
+    fclose(f);
+    return 0;
+}
+
+static void free_umc1(UmcDataset *ds) {
+    free(ds->labels); free(ds->pixels); free(ds->cdf);
+    memset(ds, 0, sizeof(*ds));
+}
+
 int main(int argc, char **argv) {
-    int B = 256, iters = 20, warmup = 3, use_mpbd = 1, export_P = 3;
+    int B = 256, iters = 20, warmup = 3, use_mpbd = 1, export_P = 3, num_classes = 32;
+    float base_lr = 2e-3f, min_lr = 1e-4f, wd = 1e-2f;
     const char *export_path = NULL;
+    const char *data_path = NULL;
+    const char *save_teacher = NULL;
+    const char *load_teacher = NULL;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--batch") == 0 && i + 1 < argc) B = atoi(argv[++i]);
         else if (strcmp(argv[i], "--iters") == 0 && i + 1 < argc) iters = atoi(argv[++i]);
         else if (strcmp(argv[i], "--warmup") == 0 && i + 1 < argc) warmup = atoi(argv[++i]);
         else if (strcmp(argv[i], "--mpbd") == 0 && i + 1 < argc) use_mpbd = atoi(argv[++i]);
         else if (strcmp(argv[i], "--planes") == 0 && i + 1 < argc) export_P = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--classes") == 0 && i + 1 < argc) num_classes = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--lr") == 0 && i + 1 < argc) base_lr = (float)atof(argv[++i]);
+        else if (strcmp(argv[i], "--min-lr") == 0 && i + 1 < argc) min_lr = (float)atof(argv[++i]);
+        else if (strcmp(argv[i], "--wd") == 0 && i + 1 < argc) wd = (float)atof(argv[++i]);
+        else if (strcmp(argv[i], "--data") == 0 && i + 1 < argc) data_path = argv[++i];
         else if (strcmp(argv[i], "--export") == 0 && i + 1 < argc) export_path = argv[++i];
+        else if (strcmp(argv[i], "--save-teacher") == 0 && i + 1 < argc) save_teacher = argv[++i];
+        else if (strcmp(argv[i], "--load-teacher") == 0 && i + 1 < argc) load_teacher = argv[++i];
     }
 
     @autoreleasepool {
@@ -868,28 +1009,43 @@ int main(int argc, char **argv) {
         id<MTLComputePipelineState> psoAdamW    = make_pso(dev, lib, @"adamw_update_f32_to_f16");
         id<MTLComputePipelineState> psoAdamB    = make_pso(dev, lib, @"adamw_bias_update_f32_to_f16");
 
-        printf("METAL_DEVICE name=\"%s\" unified_mem=%d layout=2+2+3 params=1670400 batch=%d mpbd=%d planes=%d\n",
-               [[dev name] UTF8String], [dev hasUnifiedMemory], B, use_mpbd, export_P);
+        const int NUM_CLASSES = num_classes;
+        printf("METAL_DEVICE name=\"%s\" unified_mem=%d layout=2+2+3 classes=%d batch=%d mpbd=%d planes=%d lr=%.5f->%.5f data=%s\n",
+               [[dev name] UTF8String], [dev hasUnifiedMemory], NUM_CLASSES, B, use_mpbd, export_P, base_lr, min_lr,
+               data_path ? data_path : "synthetic_music_32");
 
-        // Fixed synthetic dataset (deterministic pattern tied to class label so loss MUST decrease!)
-        const int NUM_CLASSES = 64;
+        UmcDataset train_ds = {0};
+        int use_real_data = 0;
+        if (data_path) {
+            if (load_umc1(data_path, (uint32_t)NUM_CLASSES, &train_ds) == 0) {
+                use_real_data = 1;
+                printf("UMC1_LOADED path=%s count=%u classes=%u\n", data_path, train_ds.count, train_ds.num_classes);
+            } else {
+                fprintf(stderr, "Fatal: failed to load UMC1 dataset %s\n", data_path);
+                return 2;
+            }
+        }
         id<MTLBuffer> bufImg    = [dev newBufferWithLength:(size_t)B * 64 * 48 * 2 * 2 options:MTLResourceStorageModeShared];
         id<MTLBuffer> bufLabels = [dev newBufferWithLength:(size_t)B * 4 options:MTLResourceStorageModeShared];
         id<MTLBuffer> bufLosses = [dev newBufferWithLength:(size_t)B * 4 options:MTLResourceStorageModeShared];
         _Float16 *img_p = (_Float16 *)[bufImg contents];
         uint32_t *lbl_p = (uint32_t *)[bufLabels contents];
-        for (int b = 0; b < B; b++) {
-            uint32_t cls = (uint32_t)(b % NUM_CLASSES);
-            lbl_p[b] = cls;
-            float cx = (float)(cls % 8) * 6.0f + 3.0f;
-            float cy = (float)(cls / 8) * 8.0f + 4.0f;
-            for (int r = 0; r < 64; r++) {
-                for (int c = 0; c < 48; c++) {
-                    float d2 = ((float)r - cy) * ((float)r - cy) + ((float)c - cx) * ((float)c - cx);
-                    float v = expf(-d2 / 64.0f);
-                    size_t idx = ((size_t)(b * 64 + r) * 48 + (size_t)c) * 2;
-                    img_p[idx]     = (_Float16)v;
-                    img_p[idx + 1] = (_Float16)((r % 16 == 0) ? 0.5f : 0.0f);
+        if (use_real_data) {
+            fill_batch_from_umc1(&train_ds, B, img_p, lbl_p, -1);
+        } else {
+            for (int b = 0; b < B; b++) {
+                uint32_t cls = (uint32_t)(b % NUM_CLASSES);
+                lbl_p[b] = cls;
+                float cx = (float)(cls % 8) * 6.0f + 3.0f;
+                float cy = (float)(cls / 4) * 8.0f + 4.0f;
+                for (int r = 0; r < 64; r++) {
+                    for (int c = 0; c < 48; c++) {
+                        float d2 = ((float)r - cy) * ((float)r - cy) + ((float)c - cx) * ((float)c - cx);
+                        float v = expf(-d2 / 64.0f);
+                        size_t idx = ((size_t)(b * 64 + r) * 48 + (size_t)c) * 2;
+                        img_p[idx]     = (_Float16)v;
+                        img_p[idx + 1] = (_Float16)((r % 12 == 0 && r >= 8 && r <= 56) ? 0.5f : 0.0f);
+                    }
                 }
             }
         }
@@ -969,8 +1125,16 @@ int main(int argc, char **argv) {
         int total_steps = warmup + iters;
         uint32_t uPlanes = (uint32_t)export_P;
 
+        if (load_teacher) {
+            int lrc = load_teacher_f32(load_teacher, all_params, np);
+            if (lrc == 0) printf("TEACHER_LOADED path=%s tensors=%d\n", load_teacher, np);
+            else { fprintf(stderr, "TEACHER_LOAD_ERR path=%s rc=%d\n", load_teacher, lrc); return 3; }
+        }
         for (int step = 0; step < total_steps; step++) {
             if (step == warmup) tStart = now_ms();
+            if (use_real_data) {
+                fill_batch_from_umc1(&train_ds, B, img_p, lbl_p, -1);
+            }
             @autoreleasepool {
                 id<MTLCommandBuffer> cb = [q commandBuffer];
                 // 1) Optional single-encoder MPBD simdgroup-shuffled FWHT64 QAT pre-pass
@@ -1157,9 +1321,17 @@ int main(int argc, char **argv) {
                 dispatch_tg(enc, psoBiasGrad, c64, 128); [enc endEncoding];
                 [mmStemDW encodeToCommandBuffer:cb leftMatrix:mStemP rightMatrix:mDyS resultMatrix:mdStemW];
 
-                // 6) FP32-master AdamW step (single compute encoder for all 50 tensors)
+                // 6) FP32-master AdamW step with linear warmup + cosine LR decay
+                float step_lr = base_lr;
+                if (step < warmup) {
+                    step_lr = base_lr * (float)(step + 1) / (float)(warmup > 0 ? warmup : 1);
+                } else if (iters > 1) {
+                    float prog = (float)(step - warmup) / (float)(iters - 1);
+                    if (prog > 1.0f) prog = 1.0f;
+                    step_lr = min_lr + 0.5f * (base_lr - min_lr) * (1.0f + cosf(3.14159265359f * prog));
+                }
                 float t_f = (float)(step + 1);
-                AdamParams ap = {3e-3f, 0.9f, 0.999f, 1e-8f, 1e-2f, 1.0f - powf(0.9f, t_f), 1.0f - powf(0.999f, t_f), 1.0f, 0};
+                AdamParams ap = {step_lr, 0.9f, 0.999f, 1e-8f, wd, 1.0f - powf(0.9f, t_f), 1.0f - powf(0.999f, t_f), 1.0f, 0};
                 enc = [cb computeCommandEncoder];
                 for (int pi = 0; pi < np; pi++) {
                     ParamTensor *pt = all_params[pi];
@@ -1184,8 +1356,14 @@ int main(int argc, char **argv) {
         }
         double ms_per_step = (now_ms() - tStart) / (double)iters;
         double img_per_sec = (double)B * 1000.0 / ms_per_step;
-        printf("METAL_TRAINER_OK layout=2+2+3 batch=%d mpbd=%d planes=%d iters=%d ms_per_step=%.3f img_per_sec=%.1f epoch_100k_s=%.2f loss=%.4f->%.4f\n",
-               B, use_mpbd, export_P, iters, ms_per_step, img_per_sec, 100000.0 / img_per_sec, first_loss, last_loss);
+        printf("METAL_TRAINER_OK layout=2+2+3 classes=%d batch=%d mpbd=%d planes=%d iters=%d ms_per_step=%.3f img_per_sec=%.1f epoch_100k_s=%.2f loss=%.4f->%.4f\n",
+               NUM_CLASSES, B, use_mpbd, export_P, iters, ms_per_step, img_per_sec, 100000.0 / img_per_sec, first_loss, last_loss);
+        if (save_teacher) {
+            int src_rc = save_teacher_f32(save_teacher, all_params, np);
+            if (src_rc == 0) printf("TEACHER_SAVED path=%s tensors=%d\n", save_teacher, np);
+            else printf("TEACHER_SAVE_ERR path=%s rc=%d\n", save_teacher, src_rc);
+        }
+        if (use_real_data) free_umc1(&train_ds);
 
         // Optional canonical uniform MPBD DType::U64 .safetensors export (incl. ALL biases & DWConv)
         if (export_path != NULL && (export_P == 3 || export_P == 4)) {
