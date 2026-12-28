@@ -256,4 +256,25 @@ assert.equal(curvRes.rectified, true);
 assert.equal(curvRes.gray.length, 90 * 60);
 assertCanaryIntact('rectifyStaffCurvature');
 
-console.log('STAGE0_WASM_E2E_OK: 21/21 shared exports verified | 0xDEADBEEF canary intact');
+// 22. encodeScoreTextTokens
+const tokRes = bridge.encodeScoreTextTokens('mf dolce', 16);
+assert.ok(tokRes.length >= 3, `expected >= 3 tokens, got ${tokRes.length}`);
+assert.equal(tokRes.ids[1], 2, 'expected space token ID=2');
+for (let k = 0; k < tokRes.length; k++) {
+  assert.ok(tokRes.ids[k] > 0, `unexpected blank=0 token at ${k}`);
+}
+assertCanaryIntact('encodeScoreTextTokens');
+
+// 23. estimateSkewDeg
+const skewDeg = bridge.estimateSkewDeg(normalStaff, W, H, 10.0, 0.5);
+assert.ok(Math.abs(skewDeg) <= 1.5, `expected near-zero skew on straight staff, got ${skewDeg}`);
+assertCanaryIntact('estimateSkewDeg');
+
+// 24. extractL1TileFromBox
+const boxTile = bridge.extractL1TileFromBox(normalStaff, W, H, 16, 24, 96, 68, 64, 255, 4);
+assert.equal(boxTile.length, 64 * 64);
+assert.equal(boxTile[0], 255);
+assert.ok(boxTile.some((v) => v < 80), 'expected ink inside L1 box tile');
+assertCanaryIntact('extractL1TileFromBox');
+
+console.log('STAGE0_WASM_E2E_OK: 24/24 shared exports verified | 0xDEADBEEF canary intact');

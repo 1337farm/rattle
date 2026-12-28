@@ -1003,3 +1003,161 @@ pub fn rectify_staff_curvature_gray_u8(
     }
     1
 }
+
+#[inline]
+fn sin_cos_small_rad(rad: f32) -> (f32, f32) {
+    // 7th-order Taylor approximation accurate to < 1e-6 on [-0.35, +0.35] rad (~ +/-20 deg)
+    let x2 = rad * rad;
+    let s = rad * (1.0 - x2 * (1.0 / 6.0 - x2 * (1.0 / 120.0 - x2 * (1.0 / 5040.0))));
+    let c = 1.0 - x2 * (0.5 - x2 * (1.0 / 24.0 - x2 * (1.0 / 720.0)));
+    (s, c)
+}
+
+/// Estimate page skew angle (degrees in `[-max_abs_deg, +max_abs_deg]`) by maximizing
+/// horizontal row-ink projection variance (O(W*H / step^2) downsampled coarse sweep).
+pub fn estimate_skew_angle_deg_f32(
+    h: usize,
+    w: usize,
+    gray: &[u8],
+    max_abs_deg: f32,
+    step_deg: f32,
+) -> f32 {
+    let Some(n) = h.checked_mul(w) else { return 0.0; };
+    if gray.len() < n || h < 16 || w < 16 || max_abs_deg <= 0.0 || step_deg <= 0.0 {
+        return 0.0;
+    }
+    let stride = if h.min(w) >= 256 { 4usize } else if h.min(w) >= 128 { 2usize } else { 1usize };
+    let cx = (w as f32) * 0.5;
+    let cy = (h as f32) * 0.5;
+    let mut best_deg = 0.0f32;
+    let mut best_var = -1.0f32;
+    let mut row_sums = [0f32; 512];
+    let deg_to_rad = core::f32::consts::PI / 180.0;
+
+    let max_d = if max_abs_deg > 18.0 { 18.0 } else { max_abs_deg };
+    let step = if step_deg < 0.1 { 0.1 } else { step_deg };
+    let mut deg = -max_d;
+    while deg <= max_d + 1e-4 {
+        let (sa, ca) = sin_cos_small_rad(deg * deg_to_rad);
+        for v in row_sums.iter_mut() { *v = 0.0; }
+        let mut y = 0usize;
+        while y < h {
+            let dy = (y as f32) - cy;
+            let row = y * w;
+            let mut x = 0usize;
+            while x < w {
+                let ink = (255u8.saturating_sub(gray[row + x])) as f32;
+                if ink > 64.0 {
+                    let dx = (x as f32) - cx;
+                    let ry = (-dx * sa + dy * ca + cy) as i32;
+                    let bin = ry / (stride as i32);
+                    if bin >= 0 && (bin as usize) < row_sums.len() {
+                        row_sums[bin as usize] += ink;
+                    }
+                }
+                x += stride;
+            }
+            y += stride;
+        }
+        let n_bins = (h / stride).min(row_sums.len()).max(1);
+        let mut sum = 0.0f32;
+        let mut sq = 0.0f32;
+        let mut bi = 0usize;
+        while bi < n_bins {
+            let v = row_sums[bi];
+            sum += v;
+            sq += v * v;
+            bi += 1;
+        }
+        let mean = sum / (n_bins as f32);
+        let var = sq / (n_bins as f32) - mean * mean;
+        if var > best_var {
+            best_var = var;
+            best_deg = deg;
+        }
+        deg += step;
+    }
+    best_deg
+}
+
+/// Crop an axis-aligned box `[x0..x1, y0..y1]` from a grayscale page (padding OOB with `pad_val`)
+/// and letterbox-resize into a square `dst_size x dst_size` L1 tile.
+#[allow(clippy::too_many_arguments)]
+pub fn extract_l1_tile_from_box_u8(
+    h: usize,
+    w: usize,
+    gray: &[u8],
+    x0_in: i32,
+    y0_in: i32,
+    x1_in: i32,
+    y1_in: i32,
+    dst_size: usize,
+    pad_val: u8,
+    margin: usize,
+    out: &mut [u8],
+) -> i32 {
+    let Some(n) = h.checked_mul(w) else { return -1; };
+    let Some(dn) = dst_size.checked_mul(dst_size) else { return -1; };
+    if gray.len() < n || out.len() < dn || dst_size == 0 || h == 0 || w == 0 {
+        return -1;
+    }
+    let bx0 = x0_in.max(0).min(w as i32) as usize;
+    let by0 = y0_in.max(0).min(h as i32) as usize;
+    let bx1 = x1_in.max(0).min(w as i32) as usize;
+    let by1 = y1_in.max(0).min(h as i32) as usize;
+    if bx1 <= bx0 || by1 <= by0 {
+        for v in out[..dn].iter_mut() { *v = pad_val; }
+        return 0;
+    }
+    // Direct cropped bilinear letterbox without allocating an intermediate patch buffer
+    for v in out[..dn].iter_mut() { *v = pad_val; }
+    let src_w = bx1 - bx0;
+    let src_h = by1 - by0;
+    let avail = if dst_size > margin { (dst_size - margin) as f32 } else { dst_size as f32 };
+    let sx_scale = avail / (src_w as f32);
+    let sy_scale = avail / (src_h as f32);
+    let scale = if sx_scale < sy_scale { sx_scale } else { sy_scale };
+    let mut nw = (src_w as f32 * scale + 0.5) as usize;
+    let mut nh = (src_h as f32 * scale + 0.5) as usize;
+    if nw < 1 { nw = 1; }
+    if nw > dst_size { nw = dst_size; }
+    if nh < 1 { nh = 1; }
+    if nh > dst_size { nh = dst_size; }
+    let ox = (dst_size - nw) / 2;
+    let oy = (dst_size - nh) / 2;
+    let rx_scale = (src_w as f32) / (nw as f32);
+    let ry_scale = (src_h as f32) / (nh as f32);
+
+    let mut dy = 0usize;
+    while dy < nh {
+        let mut sy = (dy as f32 + 0.5) * ry_scale - 0.5;
+        if sy < 0.0 { sy = 0.0; }
+        let ly0 = sy as usize;
+        let ly1 = if ly0 + 1 < src_h { ly0 + 1 } else { src_h - 1 };
+        let ly0c = if ly0 < src_h { ly0 } else { src_h - 1 };
+        let fy = (sy - ly0 as f32).clamp(0.0, 1.0);
+        let row_dst = (oy + dy) * dst_size + ox;
+        let row0 = (by0 + ly0c) * w;
+        let row1 = (by0 + ly1) * w;
+        let mut dx = 0usize;
+        while dx < nw {
+            let mut sx = (dx as f32 + 0.5) * rx_scale - 0.5;
+            if sx < 0.0 { sx = 0.0; }
+            let lx0 = sx as usize;
+            let lx1 = if lx0 + 1 < src_w { lx0 + 1 } else { src_w - 1 };
+            let lx0c = if lx0 < src_w { lx0 } else { src_w - 1 };
+            let fx = (sx - lx0 as f32).clamp(0.0, 1.0);
+            let p00 = gray[row0 + bx0 + lx0c] as f32;
+            let p10 = gray[row0 + bx0 + lx1] as f32;
+            let p01 = gray[row1 + bx0 + lx0c] as f32;
+            let p11 = gray[row1 + bx0 + lx1] as f32;
+            let top = p00 + (p10 - p00) * fx;
+            let bot = p01 + (p11 - p01) * fx;
+            let val = top + (bot - top) * fy + 0.5;
+            out[row_dst + dx] = if val <= 0.0 { 0 } else if val >= 255.0 { 255 } else { val as u8 };
+            dx += 1;
+        }
+        dy += 1;
+    }
+    0
+}

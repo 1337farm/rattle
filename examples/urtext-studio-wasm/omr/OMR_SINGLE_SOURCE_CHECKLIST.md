@@ -57,3 +57,13 @@ External tools permitted only where unavoidable: Verovio / LilyPond / WeasyPrint
 - [x] Port `letterbox_resize_u8` (aspect-preserving bilinear L1 `64×64` text/lyric tile resize) into `omr-wasm/src/stage0_full.rs` + C-ABI export `omr_letterbox_resize_u8`
 - [x] Port `rectify_staff_curvature_gray_u8` (`GEOM-005` 3-band ink-centroid curvature deskew) into `omr-wasm/src/stage0_full.rs` + C-ABI export `omr_stage0_rectify_staff_curvature_u8`
 - [x] Wire all 4 into `createWasmStage0Bridge` (`omr_page_to_urtext.mjs`) and verify `21/21` shared WASM exports live in `test_shared_stage0_wasm_e2e.mjs` (`STAGE0_WASM_E2E_OK`)
+
+## Phase 6 — Wave 3 Final Portable Kernels (`24/24` exports)
+- [x] Auto-generate `#![no_std]` `omr-wasm/src/text_vocab.rs` verbatim from `SCORE_TEXT_VOCAB_192` & `_SPECIAL_TEXT_TOKENS` + export `omr_encode_score_text_tokens` (`TEXT_VOCAB_PARITY_OK: 9/9 bit-exact`)
+- [x] Port `estimate_skew_angle_deg_f32` (horizontal projection variance maximizer with `#![no_std]` Taylor sin/cos) into `omr-wasm/src/stage0_full.rs` + export `omr_stage0_estimate_skew_deg`
+- [x] Port zero-alloc `extract_l1_tile_from_box_u8` (direct bbox crop + aspect-preserving bilinear letterbox) into `omr-wasm/src/stage0_full.rs` + export `omr_extract_l1_tile_from_box_u8`
+- [x] Wire all 3 into `createWasmStage0Bridge` (`omr_page_to_urtext.mjs`) and verify `24/24` shared WASM exports live in `test_shared_stage0_wasm_e2e.mjs` (`STAGE0_WASM_E2E_OK`)
+
+## External-Tool Boundary (Not Portable to `#![no_std]` Rust/WASM)
+- PyTorch/MPS GPU training & `.safetensors` serialization (`train_*.py`, `omr_tree_v2_model.py`, `tier2a_model.py`)
+- External engraving & PDF rasterization subprocesses (Verovio, LilyPond, MuseScore, WeasyPrint/PDFium)

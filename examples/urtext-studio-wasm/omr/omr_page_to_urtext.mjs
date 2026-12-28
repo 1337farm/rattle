@@ -1592,6 +1592,31 @@ export function createWasmStage0Bridge(wasmExports, basePtrOverride = 0) {
       if (rc < 0) throw new Error(`rectify_staff_curvature failed rc=${rc}`);
       return { rectified: rc === 1, gray: new Uint8Array(wasmExports.memory.buffer.slice(op, op + gray.length)) };
     },
+    encodeScoreTextTokens(text, maxTokens = 16) {
+      const utf8 = new TextEncoder().encode(String(text || ''));
+      const [tp, c1] = allocSeq(base, utf8.length);
+      const [op] = allocSeq(c1, maxTokens * 2);
+      new Uint8Array(wasmExports.memory.buffer).set(utf8, tp);
+      const n = wasmExports.omr_encode_score_text_tokens(utf8.length, tp, maxTokens, op);
+      if (n < 0) throw new Error(`encode_score_text_tokens failed rc=${n}`);
+      return {
+        length: n,
+        ids: new Uint16Array(wasmExports.memory.buffer.slice(op, op + maxTokens * 2)),
+      };
+    },
+    estimateSkewDeg(gray, w, h, maxAbsDeg = 12.0, stepDeg = 0.5) {
+      const [gp] = allocSeq(base, gray.length);
+      new Uint8Array(wasmExports.memory.buffer).set(gray, gp);
+      return wasmExports.omr_stage0_estimate_skew_deg(h, w, gp, maxAbsDeg, stepDeg);
+    },
+    extractL1TileFromBox(gray, w, h, x0, y0, x1, y1, dstSize = 64, padVal = 255, margin = 4) {
+      const [gp, c1] = allocSeq(base, gray.length);
+      const [op] = allocSeq(c1, dstSize * dstSize);
+      new Uint8Array(wasmExports.memory.buffer).set(gray, gp);
+      const rc = wasmExports.omr_extract_l1_tile_from_box_u8(h, w, gp, x0, y0, x1, y1, dstSize, padVal, margin, op);
+      if (rc !== 0) throw new Error(`extract_l1_tile_from_box failed rc=${rc}`);
+      return new Uint8Array(wasmExports.memory.buffer.slice(op, op + dstSize * dstSize));
+    },
   };
 }
 

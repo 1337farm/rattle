@@ -10,6 +10,7 @@ pub mod safetensors;
 pub mod slice_cast;
 pub mod stage0;
 mod stage0_full;
+mod text_vocab;
 pub mod tier2a;
 pub mod wfst;
 
@@ -1670,6 +1671,77 @@ pub unsafe extern "C" fn omr_stage0_rectify_staff_curvature_u8(
     )
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn omr_encode_score_text_tokens(
+    text_len: u32,
+    text_ptr: *const u8,
+    max_tokens: u32,
+    out_ids_ptr: *mut u16,
+) -> i32 {
+    let tl = text_len as usize;
+    let mt = max_tokens as usize;
+    let Some(tr) = validate_slice_range(text_ptr, tl) else { return -1; };
+    let Some(or) = validate_slice_range(out_ids_ptr as *const u16, mt) else { return -1; };
+    if ranges_overlap(tr, or) { return -2; }
+    text_vocab::encode_score_text_tokens(
+        core::slice::from_raw_parts(text_ptr, tl),
+        core::slice::from_raw_parts_mut(out_ids_ptr, mt),
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_stage0_estimate_skew_deg(
+    h: u32,
+    w: u32,
+    gray_ptr: *const u8,
+    max_abs_deg: f32,
+    step_deg: f32,
+) -> f32 {
+    let Some(n) = (h as usize).checked_mul(w as usize) else { return 0.0; };
+    if validate_slice_range(gray_ptr, n).is_none() { return 0.0; }
+    stage0_full::estimate_skew_angle_deg_f32(
+        h as usize,
+        w as usize,
+        core::slice::from_raw_parts(gray_ptr, n),
+        max_abs_deg,
+        step_deg,
+    )
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn omr_extract_l1_tile_from_box_u8(
+    h: u32,
+    w: u32,
+    gray_ptr: *const u8,
+    x0: i32,
+    y0: i32,
+    x1: i32,
+    y1: i32,
+    dst_size: u32,
+    pad_val: u32,
+    margin: u32,
+    out_ptr: *mut u8,
+) -> i32 {
+    let Some(n) = (h as usize).checked_mul(w as usize) else { return -1; };
+    let Some(dn) = (dst_size as usize).checked_mul(dst_size as usize) else { return -1; };
+    let Some(gr) = validate_slice_range(gray_ptr, n) else { return -1; };
+    let Some(or) = validate_slice_range(out_ptr as *const u8, dn) else { return -1; };
+    if ranges_overlap(gr, or) { return -2; }
+    stage0_full::extract_l1_tile_from_box_u8(
+        h as usize,
+        w as usize,
+        core::slice::from_raw_parts(gray_ptr, n),
+        x0,
+        y0,
+        x1,
+        y1,
+        dst_size as usize,
+        pad_val.min(255) as u8,
+        margin as usize,
+        core::slice::from_raw_parts_mut(out_ptr, dn),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3053,5 +3125,36 @@ mod tests {
         }
         let mut out = vec![0u8; 90 * 60];
         assert_eq!(stage0_full::rectify_staff_curvature_gray_u8(60, 90, &curved, 30.0, 12.0, &mut out), 1);
+    }
+
+    #[test]
+    fn test_wave3_text_vocab_skew_and_l1_box_tile() {
+        // 1. encode_score_text_tokens: special token + multi-word + non-zero IDs
+        let mut ids = [0u16; 16];
+        let n_sp = text_vocab::encode_score_text_tokens(b"Allegro", &mut ids);
+        assert_eq!(n_sp, 1);
+        assert!(ids[0] > 0);
+
+        let n_mw = text_vocab::encode_score_text_tokens(b"mf dolce", &mut ids);
+        assert!(n_mw >= 3);
+        assert_eq!(ids[1], 2); // space
+        for k in 0..(n_mw as usize) {
+            assert!(ids[k] > 0, "blank=0 emitted at {}", k);
+        }
+
+        // 2. estimate_skew_angle_deg_f32: straight horizontal staff -> near 0 deg
+        let mut img = vec![245u8; 160 * 120];
+        for li in 0..5 {
+            let y = 36 + li * 10;
+            for x in 12..148 { img[y * 160 + x] = 15; }
+        }
+        let skew = stage0_full::estimate_skew_angle_deg_f32(120, 160, &img, 10.0, 0.5);
+        assert!(skew.abs() <= 1.0, "expected near-zero skew, got {}", skew);
+
+        // 3. extract_l1_tile_from_box_u8
+        let mut tile = vec![0u8; 64 * 64];
+        assert_eq!(stage0_full::extract_l1_tile_from_box_u8(120, 160, &img, 20, 32, 100, 80, 64, 255, 4, &mut tile), 0);
+        assert_eq!(tile[0], 255);
+        assert!(tile.iter().any(|&v| v < 80));
     }
 }
