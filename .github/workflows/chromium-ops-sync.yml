@@ -166,7 +166,6 @@ jobs:
 
           "$BIN" --registry-check buildop-registry
           "$BIN" --conformance-check /tmp/chromium_sync/generated
-          "$BIN" --css-envelope-audit examples/urtext-studio-wasm/web /tmp/chromium_sync/generated/cross-engine-envelope.json --min-severity high --sarif --out /tmp/chromium_sync/generated/urtext-css-envelope.sarif --fail-on-hit
           "$BIN" --css-envelope-audit examples/wasm-dom-showcase/web /tmp/chromium_sync/generated/cross-engine-envelope.json --min-severity high --sarif --out /tmp/chromium_sync/generated/dom-showcase-css-envelope.sarif || true
 
       - name: Stage updated snapshots when drift is detected

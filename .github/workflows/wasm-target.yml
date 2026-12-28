@@ -17,7 +17,6 @@ on:
       - "examples/specs/**"
       - "examples/wasm-apps/**"
       - "examples/wasm-dom-showcase/**"
-      - "examples/urtext-studio-wasm/**"
       - "scripts/build-wasm-target.sh"
       - "scripts/stage-omr-pages.sh"
       - "netlify.toml"
@@ -33,7 +32,6 @@ on:
       - "examples/specs/**"
       - "examples/wasm-apps/**"
       - "examples/wasm-dom-showcase/**"
-      - "examples/urtext-studio-wasm/**"
       - "scripts/build-wasm-target.sh"
       - "scripts/stage-omr-pages.sh"
       - "netlify.toml"
@@ -80,15 +78,10 @@ jobs:
               - "antt/**"
               - "plugins/wasm-backend/specs/**"
               - "examples/specs/**"
-              - "examples/urtext-studio-wasm/omr-train-accelerate/**"
-              - "examples/urtext-studio-wasm/omr-tools/**"
             rust:
               - "verifier-rust/**"
               - "buildop-registry/**"
               - "examples/wasm-apps/**"
-              - "examples/urtext-studio-wasm/src/**"
-              - "examples/urtext-studio-wasm/omr-wasm/**"
-              - "examples/urtext-studio-wasm/omr-tools/**"
               - "scripts/build-wasm-target.sh"
             runtime:
               - "plugins/wasm-backend/runtime/**"
@@ -188,68 +181,21 @@ jobs:
           ./verifier-rust/target/release/rattle_wasm_opt --registry-check buildop-registry
           ./verifier-rust/target/release/rattle_wasm_opt --antt-insights plugins/wasm-backend/specs
           ./verifier-rust/target/release/rattle_wasm_opt --buildop plugins/wasm-backend/rattle-src
-          ./verifier-rust/target/release/rattle_wasm_opt --buildop examples/urtext-studio-wasm/web
 
       - name: Stage GitHub Pages artifact (rebuild WASM only when Rust sources changed)
         run: |
-          mkdir -p _site/urtext
+          mkdir -p _site
           if [ "$RUN_RUST" = "true" ]; then
             (cd examples/wasm-apps && cargo run --release --bin build_showcase -- ../../_site/rattle_dom_showcase.wasm)
-            (cd examples/wasm-apps && cargo run --release --bin build_urtext -- ../../_site/urtext/urtext_engine.wasm)
           else
             cp examples/wasm-dom-showcase/web/rattle_dom_showcase.wasm _site/rattle_dom_showcase.wasm
-            cp examples/urtext-studio-wasm/web/urtext_engine.wasm _site/urtext/urtext_engine.wasm
           fi
           cp examples/wasm-dom-showcase/web/index.html _site/index.html
           cp plugins/wasm-backend/runtime/dom_runtime.mjs _site/dom_runtime.mjs
           cp examples/wasm-dom-showcase/web/webgpu_boids.mjs _site/webgpu_boids.mjs
           cp examples/wasm-dom-showcase/web/coi-serviceworker.js _site/coi-serviceworker.js
           cp examples/wasm-dom-showcase/src/app.rt _site/app.rt
-          cp examples/urtext-studio-wasm/web/index.html _site/urtext/index.html
-          cp examples/urtext-studio-wasm/web/urtext_wasm_bridge.mjs _site/urtext/urtext_wasm_bridge.mjs
-          cp examples/urtext-studio-wasm/web/urtext_worker.mjs _site/urtext/urtext_worker.mjs
-          cp examples/urtext-studio-wasm/web/urtext_io.js _site/urtext/urtext_io.js
-          cp examples/urtext-studio-wasm/web/urtext_synth_plugin.js _site/urtext/urtext_synth_plugin.js
-          cp examples/urtext-studio-wasm/web/mic_worklet.js _site/urtext/mic_worklet.js
-          cp examples/urtext-studio-wasm/web/coi-serviceworker.js _site/urtext/coi-serviceworker.js
-          cp examples/urtext-studio-wasm/src/urtext.rt _site/urtext/urtext.rt
-          cp examples/urtext-studio-wasm/omr/omr_worker_rsab.mjs _site/urtext/omr_worker_rsab.mjs
-          cp examples/urtext-studio-wasm/omr/omr_tree_v2_runner.mjs _site/urtext/omr_tree_v2_runner.mjs
-          cp examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs _site/urtext/omr_page_to_urtext.mjs
-          node examples/urtext-studio-wasm/omr/test_omr_preprocess_conformance.mjs
-          sh -n examples/urtext-studio-wasm/omr-tools/run_engravers_smolvm.sh examples/urtext-studio-wasm/omr-tools/render_all_engravers.sh examples/urtext-studio-wasm/omr-tools/run_distill_scale.sh examples/urtext-studio-wasm/omr-tools/mac_git_bridge.sh examples/urtext-studio-wasm/omr-train-accelerate/train_music_teacher.sh
-          sh examples/urtext-studio-wasm/omr-tools/build_and_run.sh
-          cp plugins/wasm-backend/runtime/arena_packer.mjs _site/urtext/arena_packer.mjs
-          sed 's|\.\./\.\./\.\./plugins/wasm-backend/runtime/arena_packer\.mjs|./arena_packer.mjs|g'             examples/urtext-studio-wasm/omr/omr_wasm_bridge.mjs > _site/urtext/omr_wasm_bridge.mjs
-          if [ -f ${{ runner.temp }}/omr_engine.wasm ]; then
-            cp ${{ runner.temp }}/omr_engine.wasm _site/urtext/omr_engine.wasm
-          elif command -v rustc >/dev/null 2>&1; then
-            OUT_DIR="$PWD/_site/urtext" sh examples/urtext-studio-wasm/omr-wasm/build.sh
-          fi
-          if [ -f _site/urtext/omr_engine.wasm ]; then
-            OMR_WASM_PATH="$PWD/_site/urtext/omr_engine.wasm" node examples/urtext-studio-wasm/omr/test_shared_crop_parity.mjs
-            OMR_WASM_PATH="$PWD/_site/urtext/omr_engine.wasm" node examples/urtext-studio-wasm/omr/test_shared_stage0_wasm_e2e.mjs
-          fi
-          mkdir -p _site/urtext/omr
-          ./examples/urtext-studio-wasm/omr-tools/.build/render_conformance_html --check
-          ./examples/urtext-studio-wasm/omr-tools/.build/check_conformance_docs
-          cp examples/urtext-studio-wasm/omr/CONFORMANCE_GENERATORS.html _site/urtext/omr/tooling.html
-          cp examples/urtext-studio-wasm/omr/CONFORMANCE_GENERATORS.html _site/urtext/omr/index.html
-          cp examples/urtext-studio-wasm/omr/OMR_CONFORMANCE.html _site/urtext/omr/conformance.html
-          mkdir -p _site/urtext/models
-          OMR_MODEL_TAG="omr-v2.1-100mb"
-          if command -v gh >/dev/null 2>&1 && GH_TOKEN="${{ github.token }}" gh release view "$OMR_MODEL_TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            GH_TOKEN="${{ github.token }}" gh release download "$OMR_MODEL_TAG" \
-              --repo "${{ github.repository }}" \
-              --dir _site/urtext/models \
-              --pattern "model_manifest.json" \
-              --pattern "*.safetensors" \
-              --clobber
-            node --input-type=module -e 'import crypto from "node:crypto"; import fs from "node:fs"; import path from "node:path"; const d="_site/urtext/models"; const m=JSON.parse(fs.readFileSync(path.join(d,"model_manifest.json"),"utf8")); const p=path.join(d,m.model_file); if(!fs.existsSync(p)) throw new Error("Missing "+p); const b=fs.readFileSync(p); const h=crypto.createHash("sha256").update(b).digest("hex"); const e=String(m.sha256||"").toLowerCase(); if(!e||h!==e) throw new Error("SHA-256 mismatch: "+h+" != "+e); console.log("Verified Pages model asset: "+p+" ("+b.length.toLocaleString()+" B, sha256="+h.slice(0,16)+"...)");'
-          else
-            echo "::warning::Release ${OMR_MODEL_TAG} not found in ${{ github.repository }}; skipping _site/urtext/models staging."
-          fi
-          ls -lh _site/ _site/urtext/ _site/urtext/omr/ _site/urtext/models/
+          ls -lh _site/
 
       - name: Deploy _site to Netlify (when NETLIFY_AUTH_TOKEN & NETLIFY_SITE_ID secrets are set)
         if: github.event_name != 'pull_request'
