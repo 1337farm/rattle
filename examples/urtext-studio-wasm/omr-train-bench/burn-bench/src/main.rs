@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use burn::module::Module;
 use burn::nn::{Linear, LinearConfig};
-use burn::optim::{GradientsParams, Optimizer, SgdConfig};
+use burn::optim::{GradientsParams, SgdConfig};
 use burn::prelude::*;
 use burn::tensor::activation::gelu;
 use burn::tensor::{Device, Distribution};
@@ -39,11 +39,11 @@ impl ConvNeXtMlpBlock {
 fn main() {
     #[cfg(feature = "wgpu")]
     let (device, backend_name) = (
-        Device::wgpu(Default::default()),
+        Device::wgpu(Default::default()).autodiff(),
         "burn-wgpu (Metal/Vulkan CubeCL)",
     );
     #[cfg(all(feature = "flex", not(feature = "wgpu")))]
-    let (device, backend_name) = (Device::flex(), "burn-flex (CPU)");
+    let (device, backend_name) = (Device::flex().autodiff(), "burn-flex (CPU)");
 
     let batch: usize = 64;
     let h: usize = 16;
@@ -75,7 +75,7 @@ fn main() {
         let y = model.forward(x.clone());
         let diff = y - target.clone();
         let loss = (diff.clone() * diff).mean();
-        last_loss = loss.clone().into_data().to_vec::<f32>().unwrap()[0];
+        last_loss = loss.clone().into_data().try_to_vec::<f32>().unwrap()[0];
         let grads = GradientsParams::from_grads(loss.backward(), &model);
         model = optim.step(lr, model, grads);
     }
