@@ -69,7 +69,7 @@ init_or_fetch_signal_dir() {
   git -C "$SIG_DIR" remote add origin "$REMOTE_URL"
   git -C "$SIG_DIR" config user.name "mac-git-bridge"
   git -C "$SIG_DIR" config user.email "mac-git-bridge@users.noreply.github.com"
-  if git -C "$SIG_DIR" ls-remote --heads origin "$SIGNAL_BRANCH" | grep -q "$SIGNAL_BRANCH"; then
+  if git -C "$SIG_DIR" ls-remote --heads origin "$SIGNAL_BRANCH" | grep -Fq "refs/heads/$SIGNAL_BRANCH"; then
     git -C "$SIG_DIR" fetch --depth 1 origin "$SIGNAL_BRANCH" >/dev/null 2>&1
     git -C "$SIG_DIR" checkout -B "$SIGNAL_BRANCH" FETCH_HEAD >/dev/null 2>&1
   else
@@ -180,6 +180,8 @@ case "$CMD" in
     REPO_ROOT="$(git rev-parse --show-toplevel)"
     echo "MAC_BRIDGE_DAEMON listening remote=$REMOTE signal_branch=$SIGNAL_BRANCH interval=${INTERVAL}s progress_interval=${PROGRESS_INTERVAL}s"
     LAST_REMOTE_SHA=""
+    TMP=""
+    trap '[ -n "$TMP" ] && rm -rf "$TMP"' EXIT INT TERM
     while :; do
       CUR_REMOTE_SHA="$(git ls-remote "$REMOTE" "refs/heads/$SIGNAL_BRANCH" | awk '{print $1}' | head -n 1 || true)"
       if [ -n "$CUR_REMOTE_SHA" ] && [ "$CUR_REMOTE_SHA" != "$LAST_REMOTE_SHA" ]; then

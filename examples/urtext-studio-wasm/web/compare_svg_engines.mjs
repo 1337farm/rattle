@@ -345,6 +345,14 @@ async function main() {
   console.log(`LilyPond SVG diff: ${comparedWithLp}/${report.total_cases} compared (${report.lilypond_missing} not present locally)`);
   console.log(`Verovio SVG diff:  ${comparedWithVrv}/${report.total_cases} compared (${report.verovio_missing} not present locally)`);
   console.log(`MuseScore SVG diff:${comparedWithMs}/${report.total_cases} compared (${report.musescore_missing} not present locally)`);
+  const reqMissing = [];
+  if (process.argv.includes("--require-lilypond") && report.lilypond_missing > 0) reqMissing.push(`lilypond:${report.lilypond_missing}`);
+  if (process.argv.includes("--require-verovio") && report.verovio_missing > 0) reqMissing.push(`verovio:${report.verovio_missing}`);
+  if (process.argv.includes("--require-musescore") && report.musescore_missing > 0) reqMissing.push(`musescore:${report.musescore_missing}`);
+  if (reqMissing.length > 0) {
+    console.error(`ERROR: required SVG references missing: ${reqMissing.join(", ")}`);
+    process.exit(1);
+  }
   console.log(`Wrote ${args.out}`);
   process.exit(errors === 0 ? 0 : 1);
 }

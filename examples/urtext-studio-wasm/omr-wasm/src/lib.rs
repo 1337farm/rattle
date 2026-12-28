@@ -2048,13 +2048,30 @@ mod tests {
         assert!(a.end_frame(&mem));
         assert_eq!(a.transient_cursor(), a.transient_base());
 
-        // Canary tamper detection must fail closed on end_frame
+        // Canary tamper detection must fail closed AND latch poisoned state
         assert!(a.begin_frame(&mut mem));
-        mem[a.canary_base() + 12] ^= 0xFF;
-        assert!(!a.end_frame(&mem), "tampered canary must fail end_frame");
+        mem[a.canary_base()] ^= 0x01; // word 0 tamper
+        assert!(!a.end_frame(&mem), "word 0 tamper must fail end_frame");
+        assert!(a.is_poisoned(), "failed end_frame must latch poisoned");
+        assert!(a.alloc_persistent(16, 16).is_none());
+        assert!(!a.begin_frame(&mut mem));
+        assert!(a.alloc_transient(16, 16).is_none());
 
         assert!(a.reset_persistent());
+        assert!(!a.is_poisoned(), "reset_persistent must clear poisoned");
         assert_eq!(a.persistent_cursor(), 64);
+
+        // Word 15 (last byte of 64-byte redzone) tamper
+        assert!(a.begin_frame(&mut mem));
+        mem[a.canary_base() + arena::CANARY_BYTES - 1] ^= 0x80;
+        assert!(!a.end_frame(&mem), "word 15 tamper must fail end_frame");
+        assert!(a.is_poisoned());
+        assert!(a.reset_persistent());
+
+        // Zero-byte alloc & non-power-of-two >16 align rejection & mem_limit boundary
+        assert!(a.alloc_persistent(0, 16).is_some());
+        assert!(a.alloc_persistent(32, 24).is_none());
+        assert!(arena::TwoZoneArena::new(64, 64 + arena::CANARY_BYTES - 1).is_none());
     }
 
     #[test]

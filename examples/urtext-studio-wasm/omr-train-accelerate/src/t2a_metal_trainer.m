@@ -1033,6 +1033,19 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--val") == 0 && i + 1 < argc) val_path = argv[++i];
         else if (strcmp(argv[i], "--label-smooth") == 0 && i + 1 < argc) label_smooth = (float)atof(argv[++i]);
         else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) { uint64_t sd = strtoull(argv[++i], NULL, 10); rng_state = sd ? sd ^ 0x9E3779B97F4A7C15ULL : 0x9E3779B97F4A7C15ULL; }
+        else { fprintf(stderr, "ERROR: unknown or incomplete arg: %s\n", argv[i]); return 2; }
+    }
+    if (B < 1 || iters < 1 || warmup < 0 || num_classes < 1 || num_classes > 64) {
+        fprintf(stderr, "ERROR: invalid dims B=%d iters=%d warmup=%d classes=%d\n", B, iters, warmup, num_classes);
+        return 2;
+    }
+    if (!isfinite(label_smooth) || label_smooth < 0.0f || label_smooth >= 1.0f) {
+        fprintf(stderr, "ERROR: --label-smooth must be in [0, 1), got %g\n", label_smooth);
+        return 2;
+    }
+    if (!isfinite(base_lr) || base_lr <= 0.0f || !isfinite(min_lr) || min_lr < 0.0f || !isfinite(wd) || wd < 0.0f) {
+        fprintf(stderr, "ERROR: invalid optimizer hyperparams lr=%g min_lr=%g wd=%g\n", base_lr, min_lr, wd);
+        return 2;
     }
     FILE *ipc_out = NULL;
     if (ipc_worker) {
@@ -1755,8 +1768,15 @@ int main(int argc, char **argv) {
         if (use_real_data) free_umc1(&train_ds);
 
         // Optional canonical uniform MPBD DType::U64 .safetensors export (incl. ALL biases & DWConv)
-        if (export_path != NULL && (export_P == 3 || export_P == 4)) {
-            (void)do_export_mpbd(export_path);
+        if (export_path != NULL) {
+            if (export_P != 3 && export_P != 4) {
+                fprintf(stderr, "ERROR: --export requires --planes 3 or 4 (got %d)\n", export_P);
+                return 2;
+            }
+            if (do_export_mpbd(export_path) != 0) {
+                fprintf(stderr, "ERROR: MPBD export failed path=%s\n", export_path);
+                return 1;
+            }
         }
         if (val_rc != 0) return val_rc;
 

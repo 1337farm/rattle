@@ -9,7 +9,7 @@
   "external_engines": {
     "lilypond": null,
     "musescore": null,
-    "verovio": "python:verovio"
+    "verovio": null
   },
   "cases": [
     {

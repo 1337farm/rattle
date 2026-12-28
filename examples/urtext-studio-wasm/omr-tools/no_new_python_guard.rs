@@ -74,12 +74,23 @@ fn check_runtime_python_calls(dir: &Path, errs: &mut Vec<String>) {
         let Ok(content) = fs::read_to_string(&path) else { continue };
         for (idx, line) in content.lines().enumerate() {
             let trimmed = line.trim();
+            let lower = trimmed.to_ascii_lowercase();
+            if idx == 0 && lower.starts_with("#!") && lower.contains("python") {
+                errs.push(format!("RUNTIME_PYTHON_SHEBANG: {:?}:1 -> {}", path, trimmed));
+                continue;
+            }
             if trimmed.starts_with('#') || trimmed.starts_with("//") {
                 continue;
             }
-            let lower = trimmed.to_ascii_lowercase();
             let has_py_exec = lower.contains("python3 -")
                 || lower.contains("python3 ")
+                || lower.contains("python2 ")
+                || lower.contains("python -c")
+                || lower.contains("python -m")
+                || lower.contains("pip install")
+                || lower.contains("pip3 install")
+                || lower.contains("sys.executable")
+                || lower.contains("command::new(\"python")
                 || lower.contains("execfilesync(\"python")
                 || lower.contains("execfilesync('python")
                 || lower.contains("spawnsync(\"python")
@@ -202,6 +213,16 @@ mod tests {
         collect_py_files(&d, &mut found).unwrap();
         let _ = fs::remove_dir_all(&d);
         assert!(found.is_empty());
+    }
+
+    #[test]
+    fn blocks_python_shebang_and_runtime_calls() {
+        let d = mk_tmp("shebang");
+        fs::write(d.join("bad.sh"), "#!/usr/bin/env python3\nprint(1)\n").unwrap();
+        let mut errs = Vec::new();
+        check_runtime_python_calls(&d, &mut errs);
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(errs.len(), 1);
     }
 
     #[test]

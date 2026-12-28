@@ -20,14 +20,18 @@ set -eu
 SCALE="1m"
 OUT_DIR="examples/urtext-studio-wasm/omr-train-accelerate/.build/scale_run"
 REAL_PGM_DIR=""
+VAL_PGM_DIR=""
 ALLOW_MOCK="0"
+ALLOW_SAME_VAL_SMOKE="0"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --scale)            [ "$#" -ge 2 ] || { echo "error: --scale requires value" >&2; exit 2; }; SCALE="$2"; shift 2 ;;
-    --out-dir)          [ "$#" -ge 2 ] || { echo "error: --out-dir requires value" >&2; exit 2; }; OUT_DIR="$2"; shift 2 ;;
-    --real-pgm-dir)     [ "$#" -ge 2 ] || { echo "error: --real-pgm-dir requires value" >&2; exit 2; }; REAL_PGM_DIR="$2"; shift 2 ;;
-    --allow-mock-smoke) ALLOW_MOCK="1"; shift ;;
+    --scale)                [ "$#" -ge 2 ] || { echo "error: --scale requires value" >&2; exit 2; }; SCALE="$2"; shift 2 ;;
+    --out-dir)              [ "$#" -ge 2 ] || { echo "error: --out-dir requires value" >&2; exit 2; }; OUT_DIR="$2"; shift 2 ;;
+    --real-pgm-dir)         [ "$#" -ge 2 ] || { echo "error: --real-pgm-dir requires value" >&2; exit 2; }; REAL_PGM_DIR="$2"; shift 2 ;;
+    --val-pgm-dir)          [ "$#" -ge 2 ] || { echo "error: --val-pgm-dir requires value" >&2; exit 2; }; VAL_PGM_DIR="$2"; shift 2 ;;
+    --allow-mock-smoke)     ALLOW_MOCK="1"; shift ;;
+    --allow-same-val-smoke) ALLOW_SAME_VAL_SMOKE="1"; shift ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -40,6 +44,17 @@ esac
 
 if [ -z "$REAL_PGM_DIR" ] && [ "$ALLOW_MOCK" != "1" ]; then
   echo "ERROR: refusing to train on mock/generated primitives. Pass --real-pgm-dir <dir> from render_all_engravers.sh (or --allow-mock-smoke for throughput-only tests)." >&2
+  exit 1
+fi
+if [ -n "$REAL_PGM_DIR" ] && [ -z "$VAL_PGM_DIR" ]; then
+  if [ "$ALLOW_SAME_VAL_SMOKE" = "1" ]; then
+    VAL_PGM_DIR="$REAL_PGM_DIR"
+  else
+    echo "ERROR: refusing train/val leakage on identical --real-pgm-dir. Pass a held-out --val-pgm-dir <dir> (or --allow-same-val-smoke for smoke tests)." >&2
+    exit 1
+  fi
+elif [ -n "$REAL_PGM_DIR" ] && [ "$VAL_PGM_DIR" = "$REAL_PGM_DIR" ] && [ "$ALLOW_SAME_VAL_SMOKE" != "1" ]; then
+  echo "ERROR: --val-pgm-dir matches --real-pgm-dir (zero-leakage violation). Pass a held-out dir or --allow-same-val-smoke." >&2
   exit 1
 fi
 
@@ -67,8 +82,9 @@ pack_shard() {
   P_OUT="$1"
   P_COUNT="$2"
   P_SEED="$3"
-  if [ -n "$REAL_PGM_DIR" ]; then
-    "$BUILD/render_real_umc1_crops" --import-pgm-dir "$REAL_PGM_DIR" --out "$P_OUT" --count "$P_COUNT" --seed "$P_SEED" --artifact-rate 0.85 >/dev/null
+  P_PGM_DIR="${4:-$REAL_PGM_DIR}"
+  if [ -n "$P_PGM_DIR" ]; then
+    "$BUILD/render_real_umc1_crops" --import-pgm-dir "$P_PGM_DIR" --out "$P_OUT" --count "$P_COUNT" --seed "$P_SEED" --artifact-rate 0.85 >/dev/null
   else
     "$BUILD/gen_umc1_music_crops" --out "$P_OUT" --count "$P_COUNT" --seed "$P_SEED" --artifact-rate 0.85 >/dev/null
   fi
@@ -105,7 +121,7 @@ fi
 
 T0="$(date +%s)"
 echo "=== Building disjoint held-out validation shard (count=$VAL_COUNT seed=999999 source=${REAL_PGM_DIR:-MOCK_SMOKE}) ==="
-pack_shard "$VAL_SHARD" "$VAL_COUNT" 999999
+pack_shard "$VAL_SHARD" "$VAL_COUNT" 999999 "$VAL_PGM_DIR"
 
 echo "=== Stage 1: Teacher ($NUM_SHARDS shards x $SHARD_COUNT = $((NUM_SHARDS * SHARD_COUNT)) unique samples) ==="
 s=0
@@ -130,7 +146,8 @@ while [ "$s" -lt "$NUM_SHARDS" ]; do
     --uniform --label-smooth 0.05 --seed "$SEED" \
     --lr "$LR" --min-lr "$MIN_LR" \
     --data "$CUR_SHARD" $LOAD_ARG $VAL_ARG --save-teacher "$TEACHER_CKPT" > "$RUN_LOG"
-  grep -E "METAL_TRAINER_OK|VAL_OK|TEACHER_SAVED|TEACHER_LOADED" "$RUN_LOG" || true
+  grep -E "METAL_TRAINER_OK|VAL_OK|TEACHER_SAVED|TEACHER_LOADED" "$RUN_LOG"
+  grep -q "METAL_TRAINER_OK" "$RUN_LOG" || { echo "ERROR: missing METAL_TRAINER_OK on teacher shard $((s+1))" >&2; exit 1; }
   rm -f "$CUR_SHARD"
   s="$((s + 1))"
   emit_progress "teacher_done" "$s" "$s" "$NUM_SHARDS"
@@ -165,7 +182,11 @@ while [ "$s" -lt "$STUDENT_SHARDS" ]; do
     --uniform --label-smooth 0.10 --seed "$SEED" \
     --lr "$LR" --min-lr "$MIN_LR" \
     --data "$CUR_SHARD" --load-teacher "$LOAD_PATH" $RESET_OPT $VAL_ARG --save-teacher "$STUDENT_CKPT" $EXP_ARG > "$RUN_LOG"
-  grep -E "METAL_TRAINER_OK|VAL_OK|MPBD_SAFETENSORS_EXPORT_OK|TEACHER_SAVED" "$RUN_LOG" || true
+  grep -E "METAL_TRAINER_OK|VAL_OK|MPBD_SAFETENSORS_EXPORT_OK|TEACHER_SAVED" "$RUN_LOG"
+  grep -q "METAL_TRAINER_OK" "$RUN_LOG" || { echo "ERROR: missing METAL_TRAINER_OK on student shard $((s+1))" >&2; exit 1; }
+  if [ -n "$EXP_ARG" ]; then
+    grep -q "MPBD_SAFETENSORS_EXPORT_OK" "$RUN_LOG" || { echo "ERROR: missing MPBD_SAFETENSORS_EXPORT_OK on final student shard" >&2; exit 1; }
+  fi
   rm -f "$CUR_SHARD"
   s="$((s + 1))"
   emit_progress "student_done" "$((NUM_SHARDS + s))" "$s" "$STUDENT_SHARDS"

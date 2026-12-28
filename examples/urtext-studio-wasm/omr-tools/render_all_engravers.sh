@@ -8,7 +8,7 @@
 # `examples/urtext-studio-wasm/omr/Smolfile` (via `run_engravers_smolvm.sh`).
 #
 # Drives ALL 5 external engraving applications in omr/CONFORMANCE_GENERATORS.html
-# PLUS Urtext Studio's own WASM/SVG engraver (6 real engravers total):
+# PLUS Urtext Studio's own WASM/SVG engraver (5 active below; vexflow renderer pending):
 #   1. urtext_studio      (.urtext -> .svg -> P5 PGM via headless Chromium)
 #   2. verovio_mei        (.mei -> .svg -> P5 PGM, stripping <title>/<desc>)
 #   3. lilypond           (.ly -> .svg/.pdf -> P5 PGM, -dno-point-and-click)
@@ -81,7 +81,7 @@ MUSESCORE_BIN="$(command -v musescore3 || command -v mscore3 || command -v muses
 ABC_BIN="$(command -v abcm2ps || command -v abc2svg || true)"
 NODE_BIN="$(command -v node || true)"
 CHROME_BIN="$(command -v chromium || command -v google-chrome || command -v chromium-browser || true)"
-RASTER_BIN="$(command -v rsvg-convert || command -v magick || command -v convert || command -v pdftoppm || command -v gs || true)"
+RASTER_BIN="$(command -v magick || command -v convert || true)"
 
 [ -n "$NODE_BIN" ]      || MISSING="$MISSING node(urtext/vexflow)"
 [ -n "$CHROME_BIN" ]    || MISSING="$MISSING chromium/chrome(urtext)"
@@ -90,7 +90,7 @@ if [ "$URTEXT_ONLY" != "1" ]; then
   [ -n "$LILYPOND_BIN" ]  || MISSING="$MISSING lilypond"
   [ -n "$MUSESCORE_BIN" ] || MISSING="$MISSING musescore3"
   [ -n "$ABC_BIN" ]       || MISSING="$MISSING abcm2ps/abc2svg"
-  [ -n "$RASTER_BIN" ]    || MISSING="$MISSING rasterizer(rsvg-convert/magick/convert)"
+  [ -n "$RASTER_BIN" ]    || MISSING="$MISSING rasterizer(magick/convert)"
 fi
 
 echo "ENGRAVER_PROBE urtext_node=${NODE_BIN:-MISSING} chrome=${CHROME_BIN:-MISSING} verovio=${VEROVIO_BIN:-MISSING} lilypond=${LILYPOND_BIN:-MISSING} musescore=${MUSESCORE_BIN:-MISSING} abc=${ABC_BIN:-MISSING} raster=${RASTER_BIN:-MISSING}"
@@ -185,7 +185,7 @@ if [ "$URTEXT_ONLY" != "1" ]; then
     name="$(echo "$base" | cut -c5-)"
     stem="$SVG_DIR/lilypond_${base}"
     "$LILYPOND_BIN" -dbackend=svg -dno-point-and-click --output="$stem" "$f" >/dev/null
-    svg="$(ls "${stem}"*.svg | head -n 1)"
+    svg=""; for s in "${stem}"*.svg; do [ -f "$s" ] && svg="$s" && break; done; [ -n "$svg" ] || { echo "ERROR: no SVG produced for $f" >&2; exit 1; }
     raster_svg_to_pgm "$svg" "$PGM_DIR/${cls_prefix}_lilypond_${name}.pgm"
     render_total=$((render_total + 1))
   done
@@ -197,7 +197,7 @@ if [ "$URTEXT_ONLY" != "1" ]; then
     name="$(echo "$base" | cut -c5-)"
     svg="$SVG_DIR/musescore_${base}.svg"
     QT_QPA_PLATFORM=offscreen "$MUSESCORE_BIN" -o "$svg" "$f" >/dev/null
-    svg_actual="$(ls "$SVG_DIR/musescore_${base}"*.svg | head -n 1)"
+    svg_actual=""; for s in "$SVG_DIR/musescore_${base}"*.svg; do [ -f "$s" ] && svg_actual="$s" && break; done; [ -n "$svg_actual" ] || { echo "ERROR: no SVG produced for $f" >&2; exit 1; }
     raster_svg_to_pgm "$svg_actual" "$PGM_DIR/${cls_prefix}_musescore_${name}.pgm"
     render_total=$((render_total + 1))
   done
@@ -209,7 +209,7 @@ if [ "$URTEXT_ONLY" != "1" ]; then
     name="$(echo "$base" | cut -c5-)"
     svg_stem="$SVG_DIR/abc_${base}"
     "$ABC_BIN" -g -O "$svg_stem" "$f" >/dev/null
-    svg_actual="$(ls "${svg_stem}"*.svg | head -n 1)"
+    svg_actual=""; for s in "${svg_stem}"*.svg; do [ -f "$s" ] && svg_actual="$s" && break; done; [ -n "$svg_actual" ] || { echo "ERROR: no SVG produced for $f" >&2; exit 1; }
     raster_svg_to_pgm "$svg_actual" "$PGM_DIR/${cls_prefix}_abc_${name}.pgm"
     render_total=$((render_total + 1))
   done

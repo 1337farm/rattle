@@ -268,12 +268,11 @@ fn augment_real_crop(ink: &mut [f32; PIX_COUNT], art_rate: f32, rng: &mut Rng) {
 }
 
 fn tool_exists(bin: &str) -> bool {
-    if let Some(paths) = env::var_os("PATH") {
-        for dir in env::split_paths(&paths) {
-            if dir.join(bin).is_file() { return true; }
-        }
+    if bin.is_empty() || bin.contains('/') {
+        return Path::new(bin).is_file();
     }
-    false
+    let Some(path_var) = std::env::var_os("PATH") else { return false };
+    std::env::split_paths(&path_var).any(|dir| dir.join(bin).is_file())
 }
 
 fn emit_ly_manifest(dir: &Path) -> Result<(), String> {

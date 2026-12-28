@@ -109,15 +109,18 @@ function main() {
   const argv = process.argv.slice(2);
   let shots = null;
   let fuzzCount = 150;
+  let reportOut = path.join(os.tmpdir(), "urtext_parity_report.json");
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--shots" && argv[i + 1]) shots = argv[++i];
     else if (argv[i] === "--fuzz-count" && argv[i + 1]) fuzzCount = Number(argv[++i]);
+    else if (argv[i] === "--out" && argv[i + 1]) reportOut = argv[++i];
   }
 
   const tStart = performance.now();
   const gates = [];
 
   gates.push(runStaticGate());
+  gates.push(runStep("layer1b_html_manifest_sync_and_io", "node", [path.join(__dirname, "test_urtext_io_and_html_sync_anticheat.mjs")]));
 
   const cdpArgs = [path.join(__dirname, "run_audit_cdp.mjs")];
   if (shots) cdpArgs.push("--shots", shots);
@@ -182,10 +185,10 @@ function main() {
     all_gates_passed: allOk,
     gates,
   };
-  fs.writeFileSync(REPORT_PATH, JSON.stringify(report, null, 2) + "\n", "utf8");
+  fs.writeFileSync(reportOut, JSON.stringify(report, null, 2) + "\n", "utf8");
 
   console.log("\n" + "=".repeat(68));
-  if (allOk) console.log(`=== ALL DONE: 100% PARITY GATES PASSED (${totalS}s, report: ${path.basename(REPORT_PATH)}) ===`);
+  if (allOk) console.log(`=== ALL DONE: 100% PARITY GATES PASSED (${totalS}s, report: ${reportOut}) ===`);
   else {
     const failed = gates.filter((g) => !g.ok).map((g) => g.gate);
     console.log(`=== FAILED GATES: ${JSON.stringify(failed)} (${totalS}s) ===`);
