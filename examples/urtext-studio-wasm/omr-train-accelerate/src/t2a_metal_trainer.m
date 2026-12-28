@@ -453,6 +453,26 @@ static NSString *const kMSLSource = @
 "    w_f16[gid] = half(clamp(wi, -65000.0f, 65000.0f));\n"
 "}\n"
 "\n"
+"kernel void adamw_update_g16_f32_to_f16(\n"
+"    device float* w [[buffer(0)]],\n"
+"    device float* m [[buffer(1)]],\n"
+"    device float* v [[buffer(2)]],\n"
+"    device const half* g [[buffer(3)]],\n"
+"    device half* w_f16 [[buffer(4)]],\n"
+"    constant AdamParams& p [[buffer(5)]],\n"
+"    uint gid [[thread_position_in_grid]]) {\n"
+"    if (gid >= p.n) return;\n"
+"    float grad = clamp(float(g[gid]) * p.grad_scale, -5.0f, 5.0f);\n"
+"    float wi = w[gid];\n"
+"    wi *= (1.0f - p.lr * p.wd);\n"
+"    float mi = p.beta1 * m[gid] + (1.0f - p.beta1) * grad;\n"
+"    float vi = p.beta2 * v[gid] + (1.0f - p.beta2) * grad * grad;\n"
+"    m[gid] = mi; v[gid] = vi;\n"
+"    wi -= p.lr * (mi / p.bc1) / (sqrt(vi / p.bc2) + p.eps);\n"
+"    w[gid] = wi;\n"
+"    w_f16[gid] = half(clamp(wi, -65000.0f, 65000.0f));\n"
+"}\n"
+"\n"
 "kernel void adamw_bias_update_f32_to_f16(\n"
 "    device float* w [[buffer(0)]],\n"
 "    device float* m [[buffer(1)]],\n"
@@ -477,7 +497,7 @@ typedef struct { uint32_t B, H_in, W_in, C_in, P; } PatchParams;
 typedef struct { float lr, beta1, beta2, eps, wd, bc1, bc2, grad_scale; uint32_t n; } AdamParams;
 
 typedef struct {
-    id<MTLBuffer> w32, m32, v32, g32, w16, wq16;
+    id<MTLBuffer> w32, m32, v32, g32, g16, w16, wq16;
     uint32_t n;
     int is_bias;
     int use_mpbd;
@@ -490,6 +510,7 @@ static ParamTensor make_param(id<MTLDevice> dev, uint32_t n, float init_std, int
     pt.m32  = [dev newBufferWithLength:n * 4 options:MTLResourceStorageModeShared];
     pt.v32  = [dev newBufferWithLength:n * 4 options:MTLResourceStorageModeShared];
     pt.g32  = [dev newBufferWithLength:n * 4 options:MTLResourceStorageModeShared];
+    pt.g16  = [dev newBufferWithLength:n * 2 options:MTLResourceStorageModePrivate];
     pt.w16  = [dev newBufferWithLength:n * 2 options:MTLResourceStorageModeShared];
     pt.wq16 = use_mpbd ? [dev newBufferWithLength:n * 2 options:MTLResourceStorageModeShared] : pt.w16;
     float *pw = (float *)[pt.w32 contents];
@@ -779,9 +800,9 @@ static Block make_block(id<MTLDevice> dev, int B, int C, int H, int W, int use_m
     float s = sqrtf(2.0f / (float)C) * 0.25f;
     blk.w_dw  = make_param(dev, (uint32_t)(C * 49), 0.05f, 0, 0);
     blk.b_dw  = make_param(dev, (uint32_t)C, 0.0f, 1, 0);
-    blk.w_pw1 = make_param(dev, (uint32_t)(C * E), s, 0, use_mpbd);
+    blk.w_pw1 = make_param(dev, (uint32_t)(C * E), s, 2, use_mpbd);
     blk.b_pw1 = make_param(dev, (uint32_t)E, 0.0f, 1, 0);
-    blk.w_pw2 = make_param(dev, (uint32_t)(E * C), s, 0, use_mpbd);
+    blk.w_pw2 = make_param(dev, (uint32_t)(E * C), s, 2, use_mpbd);
     blk.b_pw2 = make_param(dev, (uint32_t)C, 0.0f, 1, 0);
 
     size_t bX = (size_t)blk.tokens * (size_t)C * 2;
@@ -798,15 +819,15 @@ static Block make_block(id<MTLDevice> dev, int B, int C, int H, int W, int use_m
     blk.m_pw2_out  = wrap_f16(blk.y_out, blk.tokens, C);
     blk.m_w_pw1    = wrap_f16(blk.w_pw1.wq16, C, E);
     blk.m_w_pw2    = wrap_f16(blk.w_pw2.wq16, E, C);
-    blk.m_dw_pw1_f32 = wrap_f32(blk.w_pw1.g32, C, E);
-    blk.m_dw_pw2_f32 = wrap_f32(blk.w_pw2.g32, E, C);
+    blk.m_dw_pw1_f32 = wrap_f16(blk.w_pw1.g16, C, E);
+    blk.m_dw_pw2_f32 = wrap_f16(blk.w_pw2.g16, E, C);
 
     blk.mm_pw1_fwd = [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:NO transposeRight:NO resultRows:blk.tokens resultColumns:E interiorColumns:C alpha:1.0 beta:0.0];
     blk.mm_pw2_fwd = [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:NO transposeRight:NO resultRows:blk.tokens resultColumns:C interiorColumns:E alpha:1.0 beta:0.0];
     blk.mm_pw2_dx  = [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:NO transposeRight:YES resultRows:blk.tokens resultColumns:E interiorColumns:C alpha:1.0 beta:0.0];
-    blk.mm_pw2_dw  = [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:YES transposeRight:NO resultRows:E resultColumns:C interiorColumns:blk.tokens alpha:1.0 beta:1.0];
+    blk.mm_pw2_dw  = [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:YES transposeRight:NO resultRows:E resultColumns:C interiorColumns:blk.tokens alpha:1.0 beta:0.0];
     blk.mm_pw1_dx  = [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:NO transposeRight:YES resultRows:blk.tokens resultColumns:C interiorColumns:E alpha:1.0 beta:0.0];
-    blk.mm_pw1_dw  = [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:YES transposeRight:NO resultRows:C resultColumns:E interiorColumns:blk.tokens alpha:1.0 beta:1.0];
+    blk.mm_pw1_dw  = [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:YES transposeRight:NO resultRows:C resultColumns:E interiorColumns:blk.tokens alpha:1.0 beta:0.0];
     return blk;
 }
 
@@ -866,6 +887,7 @@ int main(int argc, char **argv) {
         id<MTLComputePipelineState> psoCE       = make_pso(dev, lib, @"softmax_ce_f16");
         id<MTLComputePipelineState> psoMpbd     = make_pso(dev, lib, @"mpbd_fwht64_simd_f16");
         id<MTLComputePipelineState> psoAdamW    = make_pso(dev, lib, @"adamw_update_f32_to_f16");
+        id<MTLComputePipelineState> psoAdamWG16 = make_pso(dev, lib, @"adamw_update_g16_f32_to_f16");
         id<MTLComputePipelineState> psoAdamB    = make_pso(dev, lib, @"adamw_bias_update_f32_to_f16");
 
         printf("METAL_DEVICE name=\"%s\" unified_mem=%d layout=2+2+3 params=1670400 batch=%d mpbd=%d planes=%d\n",
@@ -895,13 +917,13 @@ int main(int argc, char **argv) {
         }
 
         // Stem (4x4/s4: [B*192, 32] x [32, 64]) & Downsamples (2x2/s2)
-        ParamTensor stem_w = make_param(dev, 32 * 64, 0.08f, 0, 0);
+        ParamTensor stem_w = make_param(dev, 32 * 64, 0.08f, 2, 0);
         ParamTensor stem_b = make_param(dev, 64, 0.0f, 1, 0);
-        ParamTensor ds0_w  = make_param(dev, 256 * 128, 0.04f, 0, use_mpbd);
+        ParamTensor ds0_w  = make_param(dev, 256 * 128, 0.04f, 2, use_mpbd);
         ParamTensor ds0_b  = make_param(dev, 128, 0.0f, 1, 0);
-        ParamTensor ds1_w  = make_param(dev, 512 * 256, 0.03f, 0, use_mpbd);
+        ParamTensor ds1_w  = make_param(dev, 512 * 256, 0.03f, 2, use_mpbd);
         ParamTensor ds1_b  = make_param(dev, 256, 0.0f, 1, 0);
-        ParamTensor head_w = make_param(dev, 256 * NUM_CLASSES, 0.04f, 0, 0);
+        ParamTensor head_w = make_param(dev, 256 * NUM_CLASSES, 0.04f, 2, 0);
         ParamTensor head_b = make_param(dev, NUM_CLASSES, 0.0f, 1, 0);
 
         // Exact 2+2+3 ConvNeXt-Tiny-T2a layout matching main.rs STAGE_SPECS
@@ -933,23 +955,23 @@ int main(int argc, char **argv) {
         id<MTLBuffer> d_logits = [dev newBufferWithLength:(size_t)B * NUM_CLASSES * 2 options:MTLResourceStorageModePrivate];
 
         // Stem / DS / Head MPS descriptors
-        MPSMatrix *mStemP = wrap_f16(bufStemPatch, B * 192, 32), *mStemW = wrap_f16(stem_w.w16, 32, 64), *mStemOut = wrap_f16(blk[0].x_in, B * 192, 64), *mdStemW = wrap_f32(stem_w.g32, 32, 64);
-        MPSMatrix *mDs0P  = wrap_f16(bufDs0Patch, B * 48, 256),  *mDs0W  = wrap_f16(ds0_w.wq16, 256, 128), *mDs0Out = wrap_f16(blk[2].x_in, B * 48, 128), *mdDs0W = wrap_f32(ds0_w.g32, 256, 128);
-        MPSMatrix *mDs1P  = wrap_f16(bufDs1Patch, B * 12, 512),  *mDs1W  = wrap_f16(ds1_w.wq16, 512, 256), *mDs1Out = wrap_f16(blk[4].x_in, B * 12, 256), *mdDs1W = wrap_f32(ds1_w.g32, 512, 256);
+        MPSMatrix *mStemP = wrap_f16(bufStemPatch, B * 192, 32), *mStemW = wrap_f16(stem_w.w16, 32, 64), *mStemOut = wrap_f16(blk[0].x_in, B * 192, 64), *mdStemW = wrap_f16(stem_w.g16, 32, 64);
+        MPSMatrix *mDs0P  = wrap_f16(bufDs0Patch, B * 48, 256),  *mDs0W  = wrap_f16(ds0_w.wq16, 256, 128), *mDs0Out = wrap_f16(blk[2].x_in, B * 48, 128), *mdDs0W = wrap_f16(ds0_w.g16, 256, 128);
+        MPSMatrix *mDs1P  = wrap_f16(bufDs1Patch, B * 12, 512),  *mDs1W  = wrap_f16(ds1_w.wq16, 512, 256), *mDs1Out = wrap_f16(blk[4].x_in, B * 12, 256), *mdDs1W = wrap_f16(ds1_w.g16, 512, 256);
         MPSMatrix *mPool  = wrap_f16(bufPooled, B, 256), *mHeadW = wrap_f16(head_w.w16, 256, NUM_CLASSES), *mLogits = wrap_f16(bufLogits, B, NUM_CLASSES);
-        MPSMatrix *mdLog  = wrap_f16(d_logits, B, NUM_CLASSES), *mdPool = wrap_f16(d_pooled, B, 256), *mdHeadW = wrap_f32(head_w.g32, 256, NUM_CLASSES);
+        MPSMatrix *mdLog  = wrap_f16(d_logits, B, NUM_CLASSES), *mdPool = wrap_f16(d_pooled, B, 256), *mdHeadW = wrap_f16(head_w.g16, 256, NUM_CLASSES);
 
         MPSMatrixMultiplication *mmStemF = [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:NO transposeRight:NO resultRows:B*192 resultColumns:64 interiorColumns:32 alpha:1.0 beta:0.0];
-        MPSMatrixMultiplication *mmStemDW= [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:YES transposeRight:NO resultRows:32 resultColumns:64 interiorColumns:B*192 alpha:1.0 beta:1.0];
+        MPSMatrixMultiplication *mmStemDW= [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:YES transposeRight:NO resultRows:32 resultColumns:64 interiorColumns:B*192 alpha:1.0 beta:0.0];
         MPSMatrixMultiplication *mmDs0F  = [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:NO transposeRight:NO resultRows:B*48 resultColumns:128 interiorColumns:256 alpha:1.0 beta:0.0];
         MPSMatrixMultiplication *mmDs0DX = [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:NO transposeRight:YES resultRows:B*48 resultColumns:256 interiorColumns:128 alpha:1.0 beta:0.0];
-        MPSMatrixMultiplication *mmDs0DW = [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:YES transposeRight:NO resultRows:256 resultColumns:128 interiorColumns:B*48 alpha:1.0 beta:1.0];
+        MPSMatrixMultiplication *mmDs0DW = [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:YES transposeRight:NO resultRows:256 resultColumns:128 interiorColumns:B*48 alpha:1.0 beta:0.0];
         MPSMatrixMultiplication *mmDs1F  = [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:NO transposeRight:NO resultRows:B*12 resultColumns:256 interiorColumns:512 alpha:1.0 beta:0.0];
         MPSMatrixMultiplication *mmDs1DX = [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:NO transposeRight:YES resultRows:B*12 resultColumns:512 interiorColumns:256 alpha:1.0 beta:0.0];
-        MPSMatrixMultiplication *mmDs1DW = [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:YES transposeRight:NO resultRows:512 resultColumns:256 interiorColumns:B*12 alpha:1.0 beta:1.0];
+        MPSMatrixMultiplication *mmDs1DW = [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:YES transposeRight:NO resultRows:512 resultColumns:256 interiorColumns:B*12 alpha:1.0 beta:0.0];
         MPSMatrixMultiplication *mmHeadF = [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:NO transposeRight:NO resultRows:B resultColumns:NUM_CLASSES interiorColumns:256 alpha:1.0 beta:0.0];
         MPSMatrixMultiplication *mmHeadDX= [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:NO transposeRight:YES resultRows:B resultColumns:256 interiorColumns:NUM_CLASSES alpha:1.0 beta:0.0];
-        MPSMatrixMultiplication *mmHeadDW= [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:YES transposeRight:NO resultRows:256 resultColumns:NUM_CLASSES interiorColumns:B alpha:1.0 beta:1.0];
+        MPSMatrixMultiplication *mmHeadDW= [[MPSMatrixMultiplication alloc] initWithDevice:dev transposeLeft:YES transposeRight:NO resultRows:256 resultColumns:NUM_CLASSES interiorColumns:B alpha:1.0 beta:0.0];
 
         // Collect all 50 trainable tensors for AdamW
         ParamTensor *all_params[50];
@@ -1113,7 +1135,7 @@ int main(int argc, char **argv) {
                     [enc setBuffer:d_dw offset:0 atIndex:0]; [enc setBuffer:b->b_dw.g32 offset:0 atIndex:1]; [enc setBytes:&uT length:4 atIndex:2]; [enc setBytes:&uC length:4 atIndex:3];
                     dispatch_tg(enc, psoBiasGrad, uC, 128);
                     [enc setBuffer:b->x_in offset:0 atIndex:0]; [enc setBuffer:d_dw offset:0 atIndex:1]; [enc setBuffer:b->w_dw.g32 offset:0 atIndex:2]; [enc setBytes:&cp length:sizeof(cp) atIndex:3];
-                    dispatch_tg(enc, psoDwBwdW, uC * 49, 256);
+                    dispatch_tg(enc, psoDwBwdW, uC * 49, 128);
                     [enc setBuffer:d_dw offset:0 atIndex:0]; [enc setBuffer:b->w_dw.w16 offset:0 atIndex:1]; [enc setBuffer:dx_nxt offset:0 atIndex:2]; [enc setBytes:&cp length:sizeof(cp) atIndex:3];
                     dispatch_1d(enc, psoDwBwdX, nX);
                     // Residual: dx_nxt += dy_cur
@@ -1165,9 +1187,10 @@ int main(int argc, char **argv) {
                     ParamTensor *pt = all_params[pi];
                     ap.n = pt->n;
                     [enc setBuffer:pt->w32 offset:0 atIndex:0]; [enc setBuffer:pt->m32 offset:0 atIndex:1];
-                    [enc setBuffer:pt->v32 offset:0 atIndex:2]; [enc setBuffer:pt->g32 offset:0 atIndex:3];
+                    [enc setBuffer:pt->v32 offset:0 atIndex:2];
+                    [enc setBuffer:(pt->is_bias == 2 ? pt->g16 : pt->g32) offset:0 atIndex:3];
                     [enc setBuffer:pt->w16 offset:0 atIndex:4]; [enc setBytes:&ap length:sizeof(ap) atIndex:5];
-                    dispatch_1d(enc, pt->is_bias ? psoAdamB : psoAdamW, pt->n);
+                    dispatch_1d(enc, pt->is_bias == 1 ? psoAdamB : (pt->is_bias == 2 ? psoAdamWG16 : psoAdamW), pt->n);
                 }
                 [enc endEncoding];
 
