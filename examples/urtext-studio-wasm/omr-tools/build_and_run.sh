@@ -28,5 +28,5 @@ if [ "${RUN_CHECKS:-1}" = "1" ]; then
   "$OUT_DIR/render_conformance_html" --json "$CONF_JSON" --check
   "$OUT_DIR/check_conformance_docs" --md "$REPO_ROOT/examples/urtext-studio-wasm/omr/CONFORMANCE_GENERATORS.md" --html "$REPO_ROOT/examples/urtext-studio-wasm/omr/CONFORMANCE_GENERATORS.html"
   "$OUT_DIR/generate_lilypond_source" --check-all
-  "$OUT_DIR/no_new_python_guard" --omr-dir "$REPO_ROOT/examples/urtext-studio-wasm/omr" --workflow "$REPO_ROOT/.github/workflows/wasm-target.yml"
+  "$OUT_DIR/no_new_python_guard" --root "$REPO_ROOT" --workflows-dir "$REPO_ROOT/.github/workflows"
 fi
