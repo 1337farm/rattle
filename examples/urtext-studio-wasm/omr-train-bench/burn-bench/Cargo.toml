@@ -1,0 +1,12 @@
+[package]
+name = "burn-bench"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+default = ["wgpu"]
+wgpu = ["burn/wgpu"]
+ndarray = ["burn/ndarray"]
+
+[dependencies]
+burn = { version = "0.22", default-features = false, features = ["autodiff", "std"] }
