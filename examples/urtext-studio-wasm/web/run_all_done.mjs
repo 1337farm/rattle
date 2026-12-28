@@ -66,7 +66,7 @@ function runStaticGate() {
 
   const missingAttr = fs
     .readdirSync(__dirname)
-    .filter((n) => n.endsWith(".mjs") || n.endsWith(".py"))
+    .filter((n) => n.endsWith(".mjs"))
     .sort()
     .filter((n) => !fs.readFileSync(path.join(__dirname, n), "utf8").includes("LicenseRef-DanielWhite-Mandatory-Attribution-1.0"));
   if (missingAttr.length > 0) issues.push(`Missing mandatory attribution header in: ${JSON.stringify(missingAttr)}`);
@@ -98,8 +98,9 @@ function runStaticGate() {
 function ensureRustBin(name) {
   const outBin = path.join(os.tmpdir(), `urtext_${name}`);
   const srcRs = path.join(OMR_TOOLS_DIR, `${name}.rs`);
-  if (!fs.existsSync(outBin)) {
-    spawnSync("rustc", ["--edition", "2021", "-O", "-D", "warnings", srcRs, "-o", outBin], { stdio: "inherit" });
+  const res = spawnSync("rustc", ["--edition", "2021", "-O", "-D", "warnings", srcRs, "-o", outBin], { stdio: "inherit" });
+  if (res.status !== 0) {
+    throw new Error(`rustc failed compiling ${name}.rs (exit ${res.status})`);
   }
   return outBin;
 }

@@ -388,7 +388,7 @@ async function main() {
     });
 
     const missingAttr = entries
-      .filter((n) => n.endsWith(".mjs") || n.endsWith(".py"))
+      .filter((n) => n.endsWith(".mjs"))
       .sort()
       .filter((n) => !fs.readFileSync(path.join(__dirname, n), "utf8").includes("LicenseRef-DanielWhite-Mandatory-Attribution-1.0"));
     results.push({

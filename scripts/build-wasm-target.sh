@@ -52,21 +52,7 @@ fi
 
 if [[ "${1:-}" == "--serve" ]]; then
   echo "==> [4/4] Starting COOP/COEP local dev server on http://127.0.0.1:8080 ..."
-  python3 - << 'PY'
-import http.server, socketserver
-
-class CoopCoepHandler(http.server.SimpleHTTPRequestHandler):
-    def end_headers(self):
-        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
-        self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
-        self.send_header("Cross-Origin-Resource-Policy", "cross-origin")
-        super().end_headers()
-
-socketserver.TCPServer.allow_reuse_address = True
-with socketserver.TCPServer(("127.0.0.1", 8080), CoopCoepHandler) as httpd:
-    print("Serving with COOP/COEP headers at http://127.0.0.1:8080")
-    httpd.serve_forever()
-PY
+  node "$ROOT_DIR/examples/urtext-studio-wasm/web/serve_coi.mjs" --port 8080
 else
   echo "==> [4/4] Done. Pass --serve to launch a COOP/COEP SharedArrayBuffer dev server."
 fi

@@ -6,10 +6,16 @@ set -eu
 SITE_DIR="${1:-_site}"
 mkdir -p "$SITE_DIR/urtext/omr"
 
-# Verify OMR conformance & tooling HTML reports are fresh when python3 is available
-if command -v python3 >/dev/null 2>&1; then
-  python3 examples/urtext-studio-wasm/omr/render_conformance_html.py --check
-  python3 examples/urtext-studio-wasm/omr/generate_conformance_datasets.py --check-docs --check-html
+# Verify OMR conformance HTML report is fresh via pure-Rust render_conformance_html
+RENDER_HTML_BIN="${RENDER_HTML_BIN:-/tmp/render_conformance_html}"
+if [ -x "$RENDER_HTML_BIN" ]; then
+  "$RENDER_HTML_BIN" --check
+elif command -v rustc >/dev/null 2>&1 && [ -f examples/urtext-studio-wasm/omr-tools/render_conformance_html.rs ]; then
+  rustc --edition 2021 -O -D warnings examples/urtext-studio-wasm/omr-tools/render_conformance_html.rs -o "$RENDER_HTML_BIN"
+  "$RENDER_HTML_BIN" --check
+else
+  echo "ERROR: render_conformance_html binary/rustc unavailable for freshness check" >&2
+  exit 1
 fi
 
 # Stage OMR Tooling & Conformance HTML reports

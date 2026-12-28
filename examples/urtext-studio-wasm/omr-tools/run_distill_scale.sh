@@ -24,9 +24,9 @@ ALLOW_MOCK="0"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --scale) SCALE="$2"; shift 2 ;;
-    --out-dir) OUT_DIR="$2"; shift 2 ;;
-    --real-pgm-dir) REAL_PGM_DIR="$2"; shift 2 ;;
+    --scale)            [ "$#" -ge 2 ] || { echo "error: --scale requires value" >&2; exit 2; }; SCALE="$2"; shift 2 ;;
+    --out-dir)          [ "$#" -ge 2 ] || { echo "error: --out-dir requires value" >&2; exit 2; }; OUT_DIR="$2"; shift 2 ;;
+    --real-pgm-dir)     [ "$#" -ge 2 ] || { echo "error: --real-pgm-dir requires value" >&2; exit 2; }; REAL_PGM_DIR="$2"; shift 2 ;;
     --allow-mock-smoke) ALLOW_MOCK="1"; shift ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
@@ -91,9 +91,17 @@ emit_progress() {
 
 VAL_SHARD="$OUT_DIR/val_16k.umc1"
 CUR_SHARD="$OUT_DIR/current_shard.umc1"
+RUN_LOG="$OUT_DIR/last_trainer.log"
 TEACHER_CKPT="$OUT_DIR/teacher_t2a_32c.tch1"
 STUDENT_CKPT="$OUT_DIR/student_mpbd_p3.tch1"
 EXPORT_PATH="$OUT_DIR/ConvNeXt-Tiny-T2a_music_p3.safetensors"
+trap 'rm -f "$CUR_SHARD" "$RUN_LOG"' EXIT INT TERM
+
+AVAIL_MB="$(df -Pm "$OUT_DIR" | awk 'NR==2 {print $4}')"
+if [ -n "$AVAIL_MB" ] && [ "$AVAIL_MB" -lt 750 ]; then
+  echo "error: need >= 750 MB free in $OUT_DIR (found ${AVAIL_MB} MB)" >&2
+  exit 1
+fi
 
 T0="$(date +%s)"
 echo "=== Building disjoint held-out validation shard (count=$VAL_COUNT seed=999999 source=${REAL_PGM_DIR:-MOCK_SMOKE}) ==="
@@ -121,8 +129,8 @@ while [ "$s" -lt "$NUM_SHARDS" ]; do
     --batch 256 --iters "$STEPS_PER_SHARD" --warmup "$WARM" --mpbd 0 --classes 32 \
     --uniform --label-smooth 0.05 --seed "$SEED" \
     --lr "$LR" --min-lr "$MIN_LR" \
-    --data "$CUR_SHARD" $LOAD_ARG $VAL_ARG --save-teacher "$TEACHER_CKPT" \
-    | grep -E "METAL_TRAINER_OK|VAL_OK|TEACHER_SAVED|TEACHER_LOADED"
+    --data "$CUR_SHARD" $LOAD_ARG $VAL_ARG --save-teacher "$TEACHER_CKPT" > "$RUN_LOG"
+  grep -E "METAL_TRAINER_OK|VAL_OK|TEACHER_SAVED|TEACHER_LOADED" "$RUN_LOG" || true
   rm -f "$CUR_SHARD"
   s="$((s + 1))"
   emit_progress "teacher_done" "$s" "$s" "$NUM_SHARDS"
@@ -155,8 +163,8 @@ while [ "$s" -lt "$STUDENT_SHARDS" ]; do
     --batch 256 --iters "$STUDENT_STEPS" --warmup "$WARM" --mpbd 1 --planes 3 --classes 32 \
     --uniform --label-smooth 0.10 --seed "$SEED" \
     --lr "$LR" --min-lr "$MIN_LR" \
-    --data "$CUR_SHARD" --load-teacher "$LOAD_PATH" $VAL_ARG --save-teacher "$STUDENT_CKPT" $EXP_ARG \
-    | grep -E "METAL_TRAINER_OK|VAL_OK|MPBD_SAFETENSORS_EXPORT_OK|TEACHER_SAVED"
+    --data "$CUR_SHARD" --load-teacher "$LOAD_PATH" $VAL_ARG --save-teacher "$STUDENT_CKPT" $EXP_ARG > "$RUN_LOG"
+  grep -E "METAL_TRAINER_OK|VAL_OK|MPBD_SAFETENSORS_EXPORT_OK|TEACHER_SAVED" "$RUN_LOG" || true
   rm -f "$CUR_SHARD"
   s="$((s + 1))"
   emit_progress "student_done" "$((NUM_SHARDS + s))" "$s" "$STUDENT_SHARDS"

@@ -95,6 +95,7 @@ pub struct TwoZoneArena {
     transient_base: usize,
     transient_cursor: usize,
     frame_active: bool,
+    poisoned: bool,
 }
 
 impl TwoZoneArena {
@@ -114,6 +115,7 @@ impl TwoZoneArena {
             transient_base: t_base,
             transient_cursor: t_base,
             frame_active: false,
+            poisoned: false,
         })
     }
 
@@ -127,10 +129,12 @@ impl TwoZoneArena {
     pub const fn transient_cursor(&self) -> usize { self.transient_cursor }
     #[inline]
     pub const fn is_frame_active(&self) -> bool { self.frame_active }
+    #[inline]
+    pub const fn is_poisoned(&self) -> bool { self.poisoned }
 
-    /// Allocate in PersistentZone (forbidden while a transient frame is active).
+    /// Allocate in PersistentZone (forbidden while a transient frame is active or arena is poisoned).
     pub fn alloc_persistent(&mut self, bytes: usize, align: usize) -> Option<usize> {
-        if self.frame_active {
+        if self.frame_active || self.poisoned {
             return None;
         }
         let eff_align = if align < SIMD_ALIGN { SIMD_ALIGN } else { align };
@@ -185,7 +189,7 @@ impl TwoZoneArena {
 
     /// Begin a transient frame, arming the 64-byte canary redzone.
     pub fn begin_frame(&mut self, mem: &mut [u8]) -> bool {
-        if self.frame_active {
+        if self.frame_active || self.poisoned {
             return false;
         }
         if !self.write_canary(mem) {
@@ -198,7 +202,7 @@ impl TwoZoneArena {
 
     /// Allocate in TransientFrameZone (16-byte SIMD128 aligned).
     pub fn alloc_transient(&mut self, bytes: usize, align: usize) -> Option<usize> {
-        if !self.frame_active {
+        if !self.frame_active || self.poisoned {
             return None;
         }
         let eff_align = if align < SIMD_ALIGN { SIMD_ALIGN } else { align };
@@ -217,6 +221,9 @@ impl TwoZoneArena {
             return false;
         }
         let ok = self.verify_canary(mem);
+        if !ok {
+            self.poisoned = true;
+        }
         self.transient_cursor = self.transient_base;
         self.frame_active = false;
         ok
@@ -233,6 +240,7 @@ impl TwoZoneArena {
         self.canary_base = self.arena_base;
         self.transient_base = t_base;
         self.transient_cursor = t_base;
+        self.poisoned = false;
         true
     }
 }

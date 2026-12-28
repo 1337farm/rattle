@@ -19,6 +19,13 @@ on:
       - "examples/urtext-studio-wasm/web/test_edge_case_stress.mjs"
       - "examples/urtext-studio-wasm/web/test_interchange_corpus.mjs"
       - "examples/urtext-studio-wasm/web/test_visual_regression_png.mjs"
+      - "examples/urtext-studio-wasm/web/run_all_done.mjs"
+      - "examples/urtext-studio-wasm/web/check_visual_quality.mjs"
+      - "examples/urtext-studio-wasm/web/bench_zero_raf_browser.mjs"
+      - "examples/urtext-studio-wasm/web/cdp_client.mjs"
+      - "examples/urtext-studio-wasm/web/serve_coi.mjs"
+      - "examples/urtext-studio-wasm/omr-tools/check_parity_diff.rs"
+      - "examples/urtext-studio-wasm/omr-tools/check_lp226_ledger.rs"
       - "examples/urtext-studio-wasm/web/visual_baselines/**"
       - ".github/workflows/urtext-dual-suite-lilypond.yml"
   pull_request:
@@ -45,15 +52,21 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js 20
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
-      - name: Install LilyPond & Chromium
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install LilyPond & Fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends lilypond chromium-browser fonts-liberation
+          sudo apt-get install -y --no-install-recommends lilypond fonts-liberation
+
+      - name: Setup Chrome for headless CDP verification
+        uses: browser-actions/setup-chrome@v1
 
       - name: Verify paired dual-suite (Urtext + LilyPond v2.26 + MusicXML 4.0 + MEI 5.0)
         run: |
@@ -72,7 +85,7 @@ jobs:
         run: |
           node examples/urtext-studio-wasm/web/run_all_done.mjs
           node examples/urtext-studio-wasm/web/check_visual_quality.mjs --all
-          rustc --edition 2021 -O -D warnings examples/urtext-studio-wasm/omr-tools/check_lp226_ledger.rs -o /tmp/check_lp226_ledger && rustc --edition 2021 -O -D warnings examples/urtext-studio-wasm/omr-tools/check_oss_interchange_manifest.rs -o /tmp/check_oss_interchange_manifest && rustc --edition 2021 -O -D warnings examples/urtext-studio-wasm/omr-tools/check_parity_diff.rs -o /tmp/check_parity_diff && /tmp/check_parity_diff --web-dir examples/urtext-studio-wasm/web
+          rustc --edition 2021 -O -D warnings examples/urtext-studio-wasm/omr-tools/check_lp226_ledger.rs -o /tmp/check_lp226_ledger && /tmp/check_lp226_ledger && rustc --edition 2021 -O -D warnings examples/urtext-studio-wasm/omr-tools/check_oss_interchange_manifest.rs -o /tmp/check_oss_interchange_manifest && /tmp/check_oss_interchange_manifest && rustc --edition 2021 -O -D warnings examples/urtext-studio-wasm/omr-tools/check_parity_diff.rs -o /tmp/check_parity_diff && /tmp/check_parity_diff --web-dir examples/urtext-studio-wasm/web
           node examples/urtext-studio-wasm/web/bench_zero_raf_browser.mjs
 
       - name: Upload dual-suite SVG & parity diff artifacts

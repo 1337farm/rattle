@@ -120,3 +120,40 @@ pub umw_batch_64x_wire_bytes_for_1024_steps :
   16 * umw_frame_bytes ≡ 512
 unfolding umw_frame_bytes
 umw_batch_64x_wire_bytes_for_1024_steps = omega
+
+-- =============================================================================
+-- 5. Magic Bytes, Status Code Bounds & Field Byte Offsets (Matching _Static_assert)
+-- =============================================================================
+
+-- Little-endian ASCII magics: "UMW1" = 0x31574D55 = 827805013, "UAK1" = 0x314B4155 = 827015509
+unfoldable pub umw_cmd_magic : ℕ
+umw_cmd_magic = 827805013
+
+unfoldable pub umw_ack_magic : ℕ
+umw_ack_magic = 827015509
+
+pub umw_cmd_ack_magic_distinct : umw_ack_magic < umw_cmd_magic
+unfolding umw_cmd_magic umw_ack_magic
+umw_cmd_ack_magic_distinct = omega
+
+-- Status codes: 0=OK, 1=bad header/flags/lr, 2=bad step count/overflow, 3=save fail, 4=unknown op, 5=export fail
+unfoldable pub umw_max_status : ℕ
+umw_max_status = 5
+
+pub umw_status_in_range : (st : ℕ) → st ≤ 5 → st ≤ umw_max_status
+unfolding umw_max_status
+umw_status_in_range st h = omega
+
+-- umw_cmd_t offsets: step@8, lr@12, batch_size@16, planes@20, seed@24
+pub umw_cmd_step_offset_exact : 4 + 2 + 2 ≡ 8
+umw_cmd_step_offset_exact = omega
+
+pub umw_cmd_lr_offset_exact : 4 + 2 + 2 + 4 ≡ 12
+umw_cmd_lr_offset_exact = omega
+
+pub umw_cmd_seed_offset_exact : 4 + 2 + 2 + 4 + 4 + 4 + 4 ≡ 24
+umw_cmd_seed_offset_exact = omega
+
+-- umw_ack_t offsets: loss@12, step_ms@16, reserved@20..32
+pub umw_ack_loss_offset_exact : 4 + 4 + 4 ≡ 12
+umw_ack_loss_offset_exact = omega

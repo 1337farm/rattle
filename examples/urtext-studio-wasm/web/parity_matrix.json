@@ -29,9 +29,9 @@
     "total_matrix_runs": 1818,
     "dom_assertions": 66,
     "internal_logic_tests": 44,
-    "anti_cheat_verifier": "check_anti_cheat.py (static + 150 fuzz across 16 families w/ getBBox overflow check + 24 metamorphic + deterministic idempotency)",
-    "master_runner": "run_all_done.py (14-layer certification gate emitting parity_report.json)",
-    "visual_quality_gate": "check_visual_quality.py (35 live headless Chrome SVG getBBox scenarios)"
+    "anti_cheat_verifier": "check_anti_cheat.mjs (static + 150 fuzz across 16 families w/ getBBox overflow check + 24 metamorphic + deterministic idempotency)",
+    "master_runner": "run_all_done.mjs (14-layer certification gate emitting parity_report.json)",
+    "visual_quality_gate": "check_visual_quality.mjs (35 live headless Chrome SVG getBBox scenarios)"
   },
   "categories": [
     {
@@ -402,7 +402,7 @@
       "gould": "Engine & playback invariants",
       "status": "covered",
       "tests": [
-        "run_internal_tests.py (44/44 tests across parser, pitch, geometry, midi_wasm, svg_backend, architecture)"
+        "run_internal_tests.mjs (44/44 tests across parser, pitch, geometry, midi_wasm, svg_backend, architecture)"
       ]
     },
     {

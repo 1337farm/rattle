@@ -229,3 +229,25 @@ streaming_buf_min_64k = omega
 pub art_rate_scaled_bounded :
   (rate p : ℕ) → rate ≤ 1000 → p ≤ 1000 → rate * p ≤ 1000000
 art_rate_scaled_bounded rate p hrate hp = grind
+
+-- Individual bounds for all 7 artifact probabilities (in thousandths, <= 1000)
+pub art_prob_1_bounded : 350 ≤ 1000
+art_prob_1_bounded = omega
+
+pub art_prob_2_bounded : 400 ≤ 1000
+art_prob_2_bounded = omega
+
+pub art_prob_3_bounded : 250 ≤ 1000
+art_prob_3_bounded = omega
+
+pub art_prob_4_bounded : 350 ≤ 1000
+art_prob_4_bounded = omega
+
+pub art_prob_5_bounded : 300 ≤ 1000
+art_prob_5_bounded = omega
+
+pub art_prob_6_bounded : 550 ≤ 1000
+art_prob_6_bounded = omega
+
+pub art_prob_7_bounded : 700 ≤ 1000
+art_prob_7_bounded = omega

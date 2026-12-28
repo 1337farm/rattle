@@ -28,6 +28,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* Wire-exact 32-byte UMW1/UAK1 IPC frames matching omr-tools/metal_worker_ipc.rs */
@@ -35,6 +36,8 @@
 #define UMW_CMD_MAGIC   0x31574D55u
 #define UMW_ACK_MAGIC   0x314B4155u
 #define UMW_FLAG_NO_ACK 1u
+#define UMW_RESERVED_FLAGS_MASK 0x00FEu
+#define UMW_BATCH_STEPS_SHIFT   8u
 
 enum {
     UMW_OP_PING = 0u, UMW_OP_TRAIN_STEP = 1u, UMW_OP_SAVE_TEACHER = 2u,
@@ -49,6 +52,10 @@ typedef struct {
 } umw_ack_t;
 _Static_assert(sizeof(umw_cmd_t) == UMW_FRAME_BYTES, "umw_cmd_t must be 32 bytes");
 _Static_assert(sizeof(umw_ack_t) == UMW_FRAME_BYTES, "umw_ack_t must be 32 bytes");
+_Static_assert(offsetof(umw_cmd_t, step) == 8u, "umw_cmd_t.step offset");
+_Static_assert(offsetof(umw_cmd_t, lr) == 12u, "umw_cmd_t.lr offset");
+_Static_assert(offsetof(umw_cmd_t, seed) == 24u, "umw_cmd_t.seed offset");
+_Static_assert(offsetof(umw_ack_t, loss) == 12u, "umw_ack_t.loss offset");
 #include <math.h>
 #include <unistd.h>
 #include <mach/mach_time.h>
@@ -390,7 +397,7 @@ static NSString *const kMSLSource = @
 "    for (uint k = 0; k < K; k++) {\n"
 "        float prob = exp(float(logits[off + k]) - log_s);\n"
 "        float yk = ((k == tgt) ? (1.0f - ls) : 0.0f) + smooth_off;\n"
-"        ce_loss -= yk * (float(logits[off + k]) - log_s);\n"
+"        if (yk > 0.0f) ce_loss -= yk * (float(logits[off + k]) - log_s);\n"
 "        dlogits[off + k] = half((prob - yk) * inv_b);\n"
 "    }\n"
 "    losses[b] = ce_loss;\n"
@@ -895,7 +902,10 @@ static int load_umc1(const char *path, uint32_t expected_classes, UmcDataset *ds
             free(ds->labels); free(ds->pixels); fclose(f); return -6;
         }
         uint8_t lbl = rec_hdr[0];
-        if (lbl >= ds->num_classes) lbl = 0;
+        if (lbl >= ds->num_classes) {
+            fprintf(stderr, "UMC1 out-of-range label %u (num_classes=%u) at record %u\n", lbl, ds->num_classes, i);
+            free(ds->labels); free(ds->pixels); fclose(f); return -7;
+        }
         ds->labels[i] = lbl;
         ds->per_cls[lbl]++;
     }
@@ -1508,7 +1518,7 @@ int main(int argc, char **argv) {
                 ack.magic = UMW_ACK_MAGIC;
                 ack.step = last_step;
                 ack.loss = last_loss;
-                if (cmd.magic != UMW_CMD_MAGIC || (cmd.flags & 0x00FEu) != 0 || !isfinite(cmd.lr)) {
+                if (cmd.magic != UMW_CMD_MAGIC || (cmd.flags & UMW_RESERVED_FLAGS_MASK) != 0 || !isfinite(cmd.lr) || cmd.lr < 0.0f) {
                     ack.status = 1u;
                     fwrite(&ack, sizeof(ack), 1, ipc_out);
                     fflush(ipc_out);
@@ -1518,8 +1528,8 @@ int main(int argc, char **argv) {
                     fwrite(&ack, sizeof(ack), 1, ipc_out);
                     fflush(ipc_out);
                 } else if (cmd.op == UMW_OP_TRAIN_STEP || cmd.op == UMW_OP_TRAIN_BATCH) {
-                    uint32_t n_steps = (cmd.op == UMW_OP_TRAIN_BATCH) ? ((uint32_t)(cmd.flags >> 8) & 0xFFu) : 1u;
-                    if (n_steps == 0) {
+                    uint32_t n_steps = (cmd.op == UMW_OP_TRAIN_BATCH) ? ((uint32_t)(cmd.flags >> UMW_BATCH_STEPS_SHIFT) & 0xFFu) : 1u;
+                    if (n_steps == 0 || cmd.step > UINT32_MAX - (n_steps - 1u)) {
                         ack.status = 2u;
                         fwrite(&ack, sizeof(ack), 1, ipc_out);
                         fflush(ipc_out);
@@ -1565,6 +1575,37 @@ int main(int argc, char **argv) {
                     fflush(ipc_out);
                 }
             }
+            if (use_real_data) free_umc1(&train_ds);
+            fclose(ipc_out);
+            return ipc_rc;
+        }
+
+        for (int step = 0; step < total_steps; step++) {
+            if (step == warmup) tStart = now_ms();
+            float step_lr = base_lr;
+            if (step < warmup) {
+                step_lr = base_lr * (float)(step + 1) / (float)(warmup > 0 ? warmup : 1);
+            } else if (iters > 1) {
+                float prog = (float)(step - warmup) / (float)(iters - 1);
+                if (prog > 1.0f) prog = 1.0f;
+                step_lr = min_lr + 0.5f * (base_lr - min_lr) * (1.0f + cosf(3.14159265359f * prog));
+            }
+            float step_acc = 0.0f;
+            float avg = run_one_step(step, step_lr, &step_acc);
+            if (step == 0) { first_loss = avg; first_acc = step_acc; }
+            last_loss = avg;
+            last_acc = step_acc;
+        }
+        double ms_per_step = (now_ms() - tStart) / (double)iters;
+        double img_per_sec = (double)B * 1000.0 / ms_per_step;
+        printf("METAL_TRAINER_OK layout=2+2+3 classes=%d batch=%d mpbd=%d planes=%d uniform=%d iters=%d ms_per_step=%.3f img_per_sec=%.1f epoch_100k_s=%.2f loss=%.4f->%.4f acc=%.2f%%->%.2f%%\n",
+               NUM_CLASSES, B, use_mpbd, export_P, uniform_sampling, iters, ms_per_step, img_per_sec, 100000.0 / img_per_sec, first_loss, last_loss, first_acc, last_acc);
+        if (save_teacher) {
+            int src_rc = save_teacher_f32(save_teacher, all_params, np);
+            if (src_rc == 0) printf("TEACHER_SAVED path=%s tensors=%d\n", save_teacher, np);
+            else printf("TEACHER_SAVE_ERR path=%s rc=%d\n", save_teacher, src_rc);
+        }
+        int val_rc = 0;
             // Optional held-out validation evaluation (sequential forward-only, zero weight updates)
         if (val_path != NULL) {
             UmcDataset val_ds = {0};
@@ -1690,50 +1731,24 @@ int main(int argc, char **argv) {
                     }
                 }
                 double macro = n_seen ? macro_sum / (double)n_seen : 0.0;
+                if (n_seen == 0) worst_acc = 0.0;
                 printf("VAL_OK samples=%u top1_acc=%.2f%% macro_acc=%.2f%% worst_cls=%d worst_acc=%.2f%% mpbd=%d\n",
                        v_total, top1, macro, worst_cls, worst_acc, use_mpbd);
                 free_umc1(&val_ds);
             } else {
                 fprintf(stderr, "VAL_LOAD_ERR path=%s\n", val_path);
+                val_rc = 1;
             }
         }
 
-        if (use_real_data) free_umc1(&train_ds);
-            fclose(ipc_out);
-            return ipc_rc;
-        }
 
-        for (int step = 0; step < total_steps; step++) {
-            if (step == warmup) tStart = now_ms();
-            float step_lr = base_lr;
-            if (step < warmup) {
-                step_lr = base_lr * (float)(step + 1) / (float)(warmup > 0 ? warmup : 1);
-            } else if (iters > 1) {
-                float prog = (float)(step - warmup) / (float)(iters - 1);
-                if (prog > 1.0f) prog = 1.0f;
-                step_lr = min_lr + 0.5f * (base_lr - min_lr) * (1.0f + cosf(3.14159265359f * prog));
-            }
-            float step_acc = 0.0f;
-            float avg = run_one_step(step, step_lr, &step_acc);
-            if (step == 0) { first_loss = avg; first_acc = step_acc; }
-            last_loss = avg;
-            last_acc = step_acc;
-        }
-        double ms_per_step = (now_ms() - tStart) / (double)iters;
-        double img_per_sec = (double)B * 1000.0 / ms_per_step;
-        printf("METAL_TRAINER_OK layout=2+2+3 classes=%d batch=%d mpbd=%d planes=%d uniform=%d iters=%d ms_per_step=%.3f img_per_sec=%.1f epoch_100k_s=%.2f loss=%.4f->%.4f acc=%.2f%%->%.2f%%\n",
-               NUM_CLASSES, B, use_mpbd, export_P, uniform_sampling, iters, ms_per_step, img_per_sec, 100000.0 / img_per_sec, first_loss, last_loss, first_acc, last_acc);
-        if (save_teacher) {
-            int src_rc = save_teacher_f32(save_teacher, all_params, np);
-            if (src_rc == 0) printf("TEACHER_SAVED path=%s tensors=%d\n", save_teacher, np);
-            else printf("TEACHER_SAVE_ERR path=%s rc=%d\n", save_teacher, src_rc);
-        }
         if (use_real_data) free_umc1(&train_ds);
 
         // Optional canonical uniform MPBD DType::U64 .safetensors export (incl. ALL biases & DWConv)
         if (export_path != NULL && (export_P == 3 || export_P == 4)) {
             (void)do_export_mpbd(export_path);
         }
+        if (val_rc != 0) return val_rc;
 
         // Canonical CALS SQNR study (exact corrected bpp = P + 0.25*(P+1))
         run_cals_sqnr_study();

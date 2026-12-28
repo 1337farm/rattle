@@ -18,8 +18,38 @@ fn should_skip_dir(name: &str) -> bool {
     matches!(name, ".git" | "target" | ".build" | "node_modules" | "__pycache__")
 }
 
-fn collect_py_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+fn is_upstream_top_dir(name: &str) -> bool {
+    matches!(name, "antt" | "x86-model" | "rattle")
+}
+
+fn collect_py_files_inner(dir: &Path, skip_upstream_roots: bool, out: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = fs::read_dir(dir).map_err(|e| format!("cannot read {:?}: {}", dir, e))?;
+    for entry in entries {
+        let Ok(ent) = entry else { continue };
+        let path = ent.path();
+        if path.is_dir() {
+            if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
+                if should_skip_dir(name) || (skip_upstream_roots && is_upstream_top_dir(name)) {
+                    continue;
+                }
+            }
+            collect_py_files_inner(&path, false, out)?;
+        } else if path.extension().and_then(|s| s.to_str()) == Some("py") {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn collect_py_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+    collect_py_files_inner(dir, true, out)
+}
+
+fn check_runtime_python_calls(dir: &Path, errs: &mut Vec<String>) {
+    if !dir.is_dir() {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else { return };
     for entry in entries {
         let Ok(ent) = entry else { continue };
         let path = ent.path();
@@ -29,12 +59,39 @@ fn collect_py_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
                     continue;
                 }
             }
-            collect_py_files(&path, out)?;
-        } else if path.extension().and_then(|s| s.to_str()) == Some("py") {
-            out.push(path);
+            check_runtime_python_calls(&path, errs);
+            continue;
+        }
+        let ext = path.extension().and_then(|s| s.to_str());
+        if !matches!(ext, Some("sh") | Some("mjs")) {
+            continue;
+        }
+        if path.file_name().and_then(|s| s.to_str()) == Some("no_new_python_guard.rs") {
+            continue;
+        }
+        let Ok(content) = fs::read_to_string(&path) else { continue };
+        for (idx, line) in content.lines().enumerate() {
+            let trimmed = line.trim();
+            if trimmed.starts_with('#') || trimmed.starts_with("//") {
+                continue;
+            }
+            let lower = trimmed.to_ascii_lowercase();
+            let has_py_exec = lower.contains("python3 -")
+                || lower.contains("python3 ")
+                || lower.contains("execfilesync(\"python")
+                || lower.contains("execfilesync('python")
+                || lower.contains("spawnsync(\"python")
+                || lower.contains("spawnsync('python");
+            if has_py_exec {
+                errs.push(format!(
+                    "RUNTIME_PYTHON_FORBIDDEN: {:?}:{} -> {}",
+                    path,
+                    idx + 1,
+                    trimmed
+                ));
+            }
         }
     }
-    Ok(())
 }
 
 fn check_workflows_no_python(wf_dir: &Path) -> Result<(), Vec<String>> {
@@ -103,10 +160,24 @@ fn main() {
             eprintln!("FAIL: {}", e);
         }
     }
+    let mut rt_errs = Vec::new();
+    let root_path = Path::new(&root);
+    if root_path.join("examples/urtext-studio-wasm").is_dir() {
+        check_runtime_python_calls(&root_path.join("examples/urtext-studio-wasm"), &mut rt_errs);
+    }
+    if root_path.join("scripts").is_dir() {
+        check_runtime_python_calls(&root_path.join("scripts"), &mut rt_errs);
+    }
+    if !rt_errs.is_empty() {
+        failed = true;
+        for e in rt_errs {
+            eprintln!("FAIL: {}", e);
+        }
+    }
     if failed {
         process::exit(1);
     }
-    println!("NO_PYTHON_GUARD_OK: 0 .py files in repo | 0 python refs in workflows");
+    println!("NO_PYTHON_GUARD_OK: 0 .py files in layered repo | 0 python refs in workflows | 0 runtime python calls");
 }
 
 #[cfg(test)]

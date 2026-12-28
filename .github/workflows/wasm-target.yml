@@ -126,7 +126,10 @@ jobs:
 
       - name: Check generic WASM backend proofs (zero holes, zero axioms)
         working-directory: plugins/wasm-backend/specs
-        run: '"$GITHUB_WORKSPACE/antt/target/release/antt" check --no-cache src'
+        run: |
+          "$GITHUB_WORKSPACE/antt/target/release/antt" check --no-cache src
+          "$GITHUB_WORKSPACE/antt/target/release/antt" report --no-cache src > ${{ runner.temp }}/antt_wasm_backend_report.json
+          node --input-type=module -e 'import fs from "node:fs"; const r = JSON.parse(fs.readFileSync("${{ runner.temp }}/antt_wasm_backend_report.json", "utf8")); if (r.exit_status !== 0 || r.verdict !== "accepted") throw new Error("AnTT verdict failed: " + r.verdict); if (r.sums.not_admitted !== 0) throw new Error("not_admitted=" + r.sums.not_admitted); if (r.trust.assumed.length || r.trust.native_warnings.length || r.trust.on_trust_by_module.length) throw new Error("trust gate failed"); for (const m of r.modules) { if (m.verdict !== "accepted" || m.counts.rejected !== 0 || m.counts.with_holes !== 0 || m.unused_use.length !== 0) throw new Error("Module failed gate: " + m.name); } console.log("AnTT wasm-backend CI gate PASSED: " + r.sums.modules + " modules, " + r.sums.admitted + " admitted, 0 rejected, 0 holes, 0 warnings, verdict=accepted");'
 
       - name: Check application-specific example proofs (zero holes, zero axioms)
         working-directory: examples/specs
@@ -159,7 +162,6 @@ jobs:
             examples/wasm-apps
 
       - name: Setup Node.js 22 (Memory64 + SharedArrayBuffer + Atomics)
-        if: env.RUN_RUNTIME == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"

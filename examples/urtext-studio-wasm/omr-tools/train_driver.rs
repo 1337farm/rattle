@@ -164,7 +164,9 @@ fn drive_worker(
     let mut last_ack = ping;
 
     while step < total_steps {
-        let rem = (total_steps - step).min(batch_k as u32) as u8;
+        // Avoid staircase LR during linear warmup: step one-at-a-time while step < warmup.
+        let chunk_cap = if step < warmup { 1u32 } else { batch_k as u32 };
+        let rem = (total_steps - step).min(chunk_cap) as u8;
         let is_last = step + (rem as u32) >= total_steps;
         let lr = schedule_lr(step, warmup, total_steps, base_lr, min_lr);
         let cmd = WorkerCmd::train_batch(step, rem, lr, batch_size, planes, seed, !is_last)
@@ -255,7 +257,7 @@ fn main() {
             process::exit(1);
         });
         assert_eq!(ack.step, 127);
-        assert_eq!(cmd_frames, 4);
+        assert_eq!(cmd_frames, 12); // 8 single-step linear warmup frames + ceil(120/32)=4 batched cosine frames
         assert!(ack.loss < 2.0, "expected loss decay, got {}", ack.loss);
         println!(
             "TRAIN_DRIVER_PIPE_OK steps=128 batch_k=32 cmd_frames={cmd_frames} sync_acks={sync_acks} last_step={} loss={:.4} syscall_reduction={}x unsafe=forbidden",

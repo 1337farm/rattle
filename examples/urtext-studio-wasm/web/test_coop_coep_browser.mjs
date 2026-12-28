@@ -138,8 +138,13 @@ async function main() {
           await new Promise((r) => setTimeout(r, 150));
         }
 
+        const expectedWasmBytes = fs.statSync(path.join(WEB_DIR, "urtext_engine.wasm")).size;
+        const allowPolicySkip = process.argv.includes("--allow-policy-skip");
         if (probe && probe.href.includes("chrome-error://") && probe.body.toLowerCase().includes("organization")) {
           browserBlockedByPolicy = true;
+          if (!allowPolicySkip) {
+            checks.push({ name: "browser_policy_block", ok: false, detail: "chrome-error:// blocked by organization policy (pass --allow-policy-skip for managed VMs)" });
+          }
         } else if (probe && probe.ready) {
           const res = await cdp.eval(`(async () => {
             const w = window.UrtextWasm;
@@ -147,11 +152,21 @@ async function main() {
             const add = (name, ok, detail = '') => out.push({ name, ok: Boolean(ok), detail: String(detail) });
             add('cross_origin_isolated', window.crossOriginIsolated === true, 'coi=' + window.crossOriginIsolated);
             add('sab_available', typeof SharedArrayBuffer === 'function' && w && w.memory && (w.memory.buffer instanceof SharedArrayBuffer), 'shared=' + (w && w.shared));
-            add('wasm_ready_5549b', Boolean(w && w.ready && w.wasmBytes === 5549), 'ready=' + (w && w.ready) + ' bytes=' + (w && w.wasmBytes));
+            add('wasm_ready_size_match', Boolean(w && w.ready && w.wasmBytes === ${expectedWasmBytes}), 'ready=' + (w && w.ready) + ' bytes=' + (w && w.wasmBytes) + ' expected=${expectedWasmBytes}');
             add('wasm_worker_active', Boolean(w && w.workerActive), 'workerActive=' + (w && w.workerActive));
             return out;
           })()`);
-          if (Array.isArray(res)) checks.push(...res);
+          if (Array.isArray(res)) {
+            checks.push(...res);
+          } else {
+            checks.push({ name: "probe_eval_result", ok: false, detail: "expected array from CDP eval" });
+          }
+        } else {
+          checks.push({
+            name: "page_ready",
+            ok: false,
+            detail: probe ? `href=${probe.href} ready=${probe.ready}` : "probe=null (timeout)",
+          });
         }
         browserErrors = [...cdp.errors];
       } finally {
@@ -172,6 +187,10 @@ async function main() {
   }
   if (browserBlockedByPolicy) {
     console.log("  [INFO] CHROME_HTTP_BLOCKED_BY_SANDBOX_POLICY (managed Chrome URLBlocklist blocks localhost HTTP in this VM)");
+  }
+  if (checks.length === 0 && !browserBlockedByPolicy) {
+    console.log("  [FAIL] no_checks_executed");
+    process.exit(1);
   }
   if (browserErrors.length > 0) {
     console.log(`  BROWSER ERRORS: ${browserErrors.length} -> ${browserErrors.slice(0, 3)}`);

@@ -266,7 +266,7 @@ test("RSAB v1 Zero-rAF session.runOmrV2PageTreeOnRsab end-to-end (L0 prune + L1 
 });
 
 
-test("live omr_engine.wasm (+simd128): MPBD v5.0 arena bridge, 4-arg ABI, guards & Python parity", async () => {
+test("live omr_engine.wasm (+simd128): MPBD v5.0 arena bridge, 4-arg ABI, guards & JS reference parity", async () => {
   const bytes = fs.readFileSync("/tmp/omr_engine.wasm");
   const { instance } = await WebAssembly.instantiate(bytes, {});
   const bridge = createOmrV2Bridge(instance);
@@ -330,24 +330,24 @@ test("live omr_engine.wasm (+simd128): MPBD v5.0 arena bridge, 4-arg ABI, guards
   assert.equal(exp.omr_mpbd_dot_u64_popcnt(wOff, aOff, 3, wOff), -2); // overlap w_ptr & out_ptr
   assert.equal(exp.omr_mpbd_dot_u64_popcnt(wOff, aOff, 3, aOff), -2); // overlap a_ptr & out_ptr
 
-  // 4. Cross-language Python (omr_mpbd.fwht64) <-> live WASM SIMD128 (omr_fwht64_f32) exact parity
-  const { execFileSync } = await import("node:child_process");
-  const pyOut = execFileSync(
-    "python3",
-    [
-      "-c",
-      "import json, sys, numpy as np; sys.path.insert(0, 'examples/urtext-studio-wasm/omr'); import omr_mpbd as m; "
-      + "x = np.array([(i - 31) * 0.25 * (20.0 if i == 5 else 1.0) for i in range(64)], dtype=np.float32); "
-      + "print(json.dumps(m.fwht64(x).tolist()))",
-    ],
-    { encoding: "utf8" },
-  );
-  const pyFwht = JSON.parse(pyOut);
-  assert.equal(pyFwht.length, 64);
+  // 4. Pure-JS analytical FWHT64 <-> live WASM SIMD128 (omr_fwht64_f32) exact parity (zero Python)
+  const refFwht = new Float32Array(orig);
+  for (let h = 1; h < 64; h <<= 1) {
+    for (let i = 0; i < 64; i += h << 1) {
+      for (let j = i; j < i + h; j++) {
+        const a = refFwht[j];
+        const b = refFwht[j + h];
+        refFwht[j] = a + b;
+        refFwht[j + h] = a - b;
+      }
+    }
+  }
+  const invSqrt64 = 1.0 / 8.0;
   for (let i = 0; i < 64; i++) {
+    refFwht[i] *= invSqrt64;
     assert.ok(
-      Math.abs(transformed[i] - pyFwht[i]) < 1e-4,
-      `Python vs WASM fwht64 mismatch at ${i}: wasm=${transformed[i]} py=${pyFwht[i]}`,
+      Math.abs(transformed[i] - refFwht[i]) < 1e-4,
+      `JS ref vs WASM fwht64 mismatch at ${i}: wasm=${transformed[i]} ref=${refFwht[i]}`,
     );
   }
 });
