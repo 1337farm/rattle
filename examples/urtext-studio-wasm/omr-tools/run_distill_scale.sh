@@ -101,8 +101,8 @@ emit_progress() {
 VAL_SHARD="$OUT_DIR/val_16k.umc1"
 CUR_SHARD="$OUT_DIR/current_shard.umc1"
 RUN_LOG="$OUT_DIR/last_trainer.log"
-TEACHER_CKPT="$OUT_DIR/teacher_t2a_32c.tch2"
-STUDENT_CKPT="$OUT_DIR/student_mpbd_p3.tch2"
+TEACHER_CKPT="$OUT_DIR/teacher_t2a_32c.tch"
+STUDENT_CKPT="$OUT_DIR/student_mpbd_p3.tch"
 EXPORT_PATH="$OUT_DIR/ConvNeXt-Tiny-T2a_music_p3.safetensors"
 trap 'rc=$?; if [ "$rc" -ne 0 ] && [ -f "$RUN_LOG" ]; then echo "=== last_trainer.log (tail 20 on exit $rc) ===" >&2; tail -n 20 "$RUN_LOG" >&2; fi; rm -f "$CUR_SHARD"; [ "$rc" -eq 0 ] && rm -f "$RUN_LOG" || true' EXIT INT TERM
 

@@ -973,14 +973,14 @@ static void fill_batch_from_umc1(const UmcDataset *ds, int B, _Float16 *img_p, u
     }
 }
 
-/* TCH2 = { magic=0x32484354 ("TCH2" LE), count=u32, adam_step=u64 } + per-tensor (n, w32, m32, v32). */
+/* TCH = { magic=0x00484354 ("TCH\0" LE), count=u32, adam_step=u64 } + per-tensor (n, w32, m32, v32). */
 static int save_teacher_f32(const char *path, ParamTensor **all_params, int np, uint64_t adam_step) {
     char tmp_path[1024];
     int n_path = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp.%ld", path, (long)getpid());
     if (n_path < 0 || (size_t)n_path >= sizeof(tmp_path)) return -5;
     FILE *f = fopen(tmp_path, "wb");
     if (!f) return -1;
-    uint32_t magic = 0x32484354u; /* "TCH2" LE */
+    uint32_t magic = 0x00484354u; /* "TCH\0" LE */
     uint32_t count = (uint32_t)np;
     if (fwrite(&magic, 4, 1, f) != 1 || fwrite(&count, 4, 1, f) != 1 || fwrite(&adam_step, 8, 1, f) != 1) {
         fclose(f); unlink(tmp_path); return -2;
@@ -1004,7 +1004,7 @@ static int load_teacher_f32(const char *path, ParamTensor **all_params, int np, 
     if (!f) return -1;
     uint32_t magic = 0, count = 0;
     uint64_t saved_step = 0;
-    if (fread(&magic, 4, 1, f) != 1 || fread(&count, 4, 1, f) != 1 || fread(&saved_step, 8, 1, f) != 1 || magic != 0x32484354u || (int)count != np) {
+    if (fread(&magic, 4, 1, f) != 1 || fread(&count, 4, 1, f) != 1 || fread(&saved_step, 8, 1, f) != 1 || magic != 0x00484354u || (int)count != np) {
         fclose(f); return -2;
     }
     for (int i = 0; i < np; i++) {
@@ -1619,7 +1619,7 @@ int main(int argc, char **argv) {
                         fflush(ipc_out);
                     }
                 } else if (cmd.op == UMW_OP_SAVE_TEACHER) {
-                    const char *sp = save_teacher ? save_teacher : "teacher_ipc.tch2";
+                    const char *sp = save_teacher ? save_teacher : "teacher_ipc.tch";
                     int src_rc = save_teacher_f32(sp, all_params, np, global_adam_step);
                     ack.status = (src_rc == 0) ? 0u : 3u;
                     fprintf(stderr, "IPC_TEACHER_SAVE path=%s rc=%d\n", sp, src_rc);
