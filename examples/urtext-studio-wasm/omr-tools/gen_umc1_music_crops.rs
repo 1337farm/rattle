@@ -31,11 +31,13 @@ struct Rng {
 
 impl Rng {
     fn new(seed: u64) -> Self {
+        let state = seed ^ 0x9E37_79B9_7F4A_7C15;
         Self {
-            state: seed ^ 0x9E37_79B9_7F4A_7C15,
+            state: if state == 0 { 0x9E37_79B9_7F4A_7C15 } else { state },
         }
     }
 
+    #[inline]
     fn next_u(&mut self) -> f32 {
         let mut x = self.state;
         x ^= x >> 12;
@@ -43,7 +45,8 @@ impl Rng {
         x ^= x >> 27;
         self.state = x;
         let scaled = x.wrapping_mul(2_685_821_657_736_338_717) >> 40;
-        (scaled as f32) / ((1u64 << 24) as f32)
+        // Exact IEEE-754 power-of-two reciprocal: bit-identical to dividing by 2^24.
+        (scaled as f32) * (1.0 / ((1u64 << 24) as f32))
     }
 
     fn range(&mut self, lo: f32, hi: f32) -> f32 {
@@ -109,20 +112,26 @@ fn draw_ellipse(
     thick: f32,
     val: f32,
 ) {
-    let ca = ang.cos();
-    let sa = ang.sin();
     let pad = if filled { 1.05 } else { 1.0 + thick };
-    let reach = rx.max(ry) * pad + 1.0;
-    let y_min = ((cy - reach).floor().max(0.0) as usize).min(H);
-    let y_max = ((cy + reach).ceil().max(0.0) as usize).min(H);
-    let x_min = ((cx - reach).floor().max(0.0) as usize).min(W);
-    let x_max = ((cx + reach).ceil().max(0.0) as usize).min(W);
+    let axis_aligned = ang == 0.0;
+    let reach_y = if axis_aligned { ry * pad + 1.0 } else { rx.max(ry) * pad + 1.0 };
+    let reach_x = if axis_aligned { rx * pad + 1.0 } else { rx.max(ry) * pad + 1.0 };
+    let ca = if axis_aligned { 1.0 } else { ang.cos() };
+    let sa = if axis_aligned { 0.0 } else { ang.sin() };
+    let y_min = ((cy - reach_y).floor().max(0.0) as usize).min(H);
+    let y_max = ((cy + reach_y).ceil().max(0.0) as usize).min(H);
+    let x_min = ((cx - reach_x).floor().max(0.0) as usize).min(W);
+    let x_max = ((cx + reach_x).ceil().max(0.0) as usize).min(W);
     for y in y_min..y_max {
         let dy = y as f32 - cy;
+        let v_const = dy / ry;
         for x in x_min..x_max {
             let dx = x as f32 - cx;
-            let u = (dx * ca + dy * sa) / rx;
-            let v = (-dx * sa + dy * ca) / ry;
+            let (u, v) = if axis_aligned {
+                (dx / rx, v_const)
+            } else {
+                ((dx * ca + dy * sa) / rx, (-dx * sa + dy * ca) / ry)
+            };
             let r = (u * u + v * v).sqrt();
             let hit = if filled {
                 if r < 1.05 {
@@ -365,7 +374,9 @@ fn apply_artifacts(ink: &mut [f32; PIX_COUNT], staff: &mut [f32; PIX_COUNT], art
                 continue;
             }
             let ly = y_base + (l as f32) * spacing + (x as f32 - 24.0) * tilt;
-            for y in 0..H {
+            let y_min = ((ly - sthick).floor().max(0.0) as usize).min(H);
+            let y_max = ((ly + sthick).ceil().max(0.0) as usize).min(H);
+            for y in y_min..y_max {
                 let d = (y as f32 - ly).abs();
                 if d < sthick {
                     let a = clamp01(1.0 - d / sthick);
@@ -446,15 +457,22 @@ fn apply_artifacts(ink: &mut [f32; PIX_COUNT], staff: &mut [f32; PIX_COUNT], art
         let sy = rng.range(4.0, (H - 4) as f32);
         let sr = rng.range(6.0, 18.0);
         let sstr = rng.range(0.18, 0.52);
-        for y in 0..H {
-            for x in 0..W {
+        let reach = sr * 1.1 + 1.0;
+        let y_min = ((sy - reach).floor().max(0.0) as usize).min(H);
+        let y_max = ((sy + reach).ceil().max(0.0) as usize).min(H);
+        let x_min = ((sx - reach).floor().max(0.0) as usize).min(W);
+        let x_max = ((sx + reach).ceil().max(0.0) as usize).min(W);
+        for y in y_min..y_max {
+            let dy = y as f32 - sy;
+            let dy2 = dy * dy;
+            let row = y * W;
+            for x in x_min..x_max {
                 let dx = x as f32 - sx;
-                let dy = y as f32 - sy;
-                let r = (dx * dx + dy * dy).sqrt() / sr;
+                let r = (dx * dx + dy2).sqrt() / sr;
                 if r < 1.1 {
                     let rim = (-((r - 0.92) * (r - 0.92)) / 0.015).exp() * 1.4;
                     let fill = if r < 0.92 { 0.55 } else { 0.0 };
-                    let idx = y * W + x;
+                    let idx = row + x;
                     ink[idx] = clamp01(ink[idx] + sstr * (fill + rim));
                 }
             }
@@ -465,11 +483,16 @@ fn apply_artifacts(ink: &mut [f32; PIX_COUNT], staff: &mut [f32; PIX_COUNT], art
     if rng.next_u() < art_rate * 0.55 {
         let gx = rng.range(-0.22, 0.22);
         let gy = rng.range(-0.22, 0.22);
+        let mut sx_term = [0.0f32; W];
+        for x in 0..W {
+            sx_term[x] = gx * ((x as f32) / (W as f32) - 0.5);
+        }
         for y in 0..H {
+            let sy_term = gy * ((y as f32) / (H as f32) - 0.5);
+            let row = y * W;
             for x in 0..W {
-                let shade = gx * ((x as f32) / (W as f32) - 0.5) + gy * ((y as f32) / (H as f32) - 0.5);
-                let idx = y * W + x;
-                ink[idx] = clamp01(ink[idx] + shade);
+                let idx = row + x;
+                ink[idx] = clamp01(ink[idx] + (sx_term[x] + sy_term));
             }
         }
     }
@@ -489,7 +512,26 @@ fn apply_artifacts(ink: &mut [f32; PIX_COUNT], staff: &mut [f32; PIX_COUNT], art
     }
 }
 
+pub fn validate_art_rate(art_rate: f32) -> Result<(), String> {
+    if !art_rate.is_finite() || !(0.0..=1.0).contains(&art_rate) {
+        return Err(format!("invalid artifact_rate={art_rate}: must be finite and in [0.0, 1.0]"));
+    }
+    Ok(())
+}
+
+pub fn expected_shard_bytes(count: u32) -> Result<usize, String> {
+    (count as usize)
+        .checked_mul(REC_BYTES)
+        .and_then(|n| n.checked_add(HDR_BYTES))
+        .ok_or_else(|| format!("shard size overflow for count={count}"))
+}
+
 pub fn generate_shard_to_writer<W: Write>(out: &mut W, count: u32, seed: u64, art_rate: f32) -> std::io::Result<usize> {
+    if let Err(e) = validate_art_rate(art_rate) {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, e));
+    }
+    let total = expected_shard_bytes(count)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
     let hdr: [u32; 8] = [UMC1_MAGIC, 1, count, H as u32, W as u32, C as u32, NUM_CLASSES as u32, 0];
     for word in hdr {
         out.write_all(&word.to_le_bytes())?;
@@ -504,28 +546,29 @@ pub fn generate_shard_to_writer<W: Write>(out: &mut W, count: u32, seed: u64, ar
         staff.fill(0.0);
         render_symbol(&mut ink, cls, &mut rng);
         apply_artifacts(&mut ink, &mut staff, art_rate, &mut rng);
-        for p in 0..PIX_COUNT {
-            pix[p * 2] = (clamp01(ink[p]) * 255.0 + 0.5) as u8;
-            pix[p * 2 + 1] = (clamp01(staff[p]) * 255.0 + 0.5) as u8;
+        for (dst, (&ink_v, &staff_v)) in pix.chunks_exact_mut(2).zip(ink.iter().zip(staff.iter())) {
+            dst[0] = (clamp01(ink_v) * 255.0 + 0.5) as u8;
+            dst[1] = (clamp01(staff_v) * 255.0 + 0.5) as u8;
         }
         out.write_all(&[cls, 0, 0, 0])?;
         out.write_all(&pix)?;
     }
-    Ok(HDR_BYTES + (count as usize) * REC_BYTES)
+    Ok(total)
 }
 
 pub fn generate_shard_bytes(count: u32, seed: u64, art_rate: f32) -> Vec<u8> {
-    let mut out = Vec::with_capacity(HDR_BYTES + (count as usize) * REC_BYTES);
+    validate_art_rate(art_rate).expect("valid art_rate");
+    let total = expected_shard_bytes(count).expect("shard size fits usize");
+    let mut out = Vec::with_capacity(total);
     generate_shard_to_writer(&mut out, count, seed, art_rate).expect("vec write cannot fail");
     out
 }
 
-pub fn verify_shard_bytes(buf: &[u8]) -> Result<(u32, u32), String> {
-    if buf.len() < HDR_BYTES {
-        return Err(format!("shard too short: {} bytes", buf.len()));
-    }
+pub fn verify_shard_reader<R: Read>(reader: &mut R) -> Result<(u32, u32, usize), String> {
+    let mut hdr = [0u8; HDR_BYTES];
+    reader.read_exact(&mut hdr).map_err(|e| format!("shard header read failed: {e}"))?;
     let read_u32 = |off: usize| -> u32 {
-        u32::from_le_bytes([buf[off], buf[off + 1], buf[off + 2], buf[off + 3]])
+        u32::from_le_bytes([hdr[off], hdr[off + 1], hdr[off + 2], hdr[off + 3]])
     };
     let magic = read_u32(0);
     let ver = read_u32(4);
@@ -540,28 +583,29 @@ pub fn verify_shard_bytes(buf: &[u8]) -> Result<(u32, u32), String> {
             "bad header magic=0x{magic:x} ver={ver} h={h} w={w} c={c} classes={classes} res={reserved}"
         ));
     }
-    let expected_len = HDR_BYTES + (count as usize) * REC_BYTES;
-    if buf.len() != expected_len {
-        return Err(format!("size {} != expected {}", buf.len(), expected_len));
-    }
+    let expected_len = expected_shard_bytes(count)?;
     let mut hist = [0u32; NUM_CLASSES];
     let mut ink_sum = [0u64; NUM_CLASSES];
     let mut staff_sum = [0u64; NUM_CLASSES];
+    let mut rec = [0u8; REC_BYTES];
     for i in 0..(count as usize) {
-        let base = HDR_BYTES + i * REC_BYTES;
-        let cls = buf[base] as usize;
-        if buf[base + 1] != 0 || buf[base + 2] != 0 || buf[base + 3] != 0 {
+        reader.read_exact(&mut rec).map_err(|e| format!("truncated record {i}: {e}"))?;
+        let cls = rec[0] as usize;
+        if rec[1] != 0 || rec[2] != 0 || rec[3] != 0 {
             return Err(format!("non-zero reserved bytes at record {i}"));
         }
         if cls >= NUM_CLASSES {
             return Err(format!("out-of-range class {cls} at record {i}"));
         }
         hist[cls] += 1;
-        let pix = &buf[base + 4..base + REC_BYTES];
-        for p in 0..PIX_COUNT {
-            ink_sum[cls] += pix[p * 2] as u64;
-            staff_sum[cls] += pix[p * 2 + 1] as u64;
+        for pair in rec[4..].chunks_exact(2) {
+            ink_sum[cls] += pair[0] as u64;
+            staff_sum[cls] += pair[1] as u64;
         }
+    }
+    let mut trailing = [0u8; 1];
+    if reader.read(&mut trailing).map_err(|e| format!("trailing read error: {e}"))? != 0 {
+        return Err(format!("shard larger than expected {expected_len} bytes"));
     }
     if count >= NUM_CLASSES as u32 && count % NUM_CLASSES as u32 == 0 {
         let per_cls = count / NUM_CLASSES as u32;
@@ -573,14 +617,19 @@ pub fn verify_shard_bytes(buf: &[u8]) -> Result<(u32, u32), String> {
                 return Err(format!("class {cls} blank plane"));
             }
         }
-        return Ok((count, per_cls));
+        return Ok((count, per_cls, expected_len));
     }
     for cls in 0..NUM_CLASSES {
         if hist[cls] > 0 && (ink_sum[cls] == 0 || staff_sum[cls] == 0) {
             return Err(format!("class {cls} blank plane"));
         }
     }
-    Ok((count, count / NUM_CLASSES as u32))
+    Ok((count, count / NUM_CLASSES as u32, expected_len))
+}
+
+pub fn verify_shard_bytes(buf: &[u8]) -> Result<(u32, u32), String> {
+    let mut cursor = std::io::Cursor::new(buf);
+    verify_shard_reader(&mut cursor).map(|(cnt, per_cls, _)| (cnt, per_cls))
 }
 
 fn main() {
@@ -595,33 +644,36 @@ fn main() {
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
-            "--out" if i + 1 < args.len() => {
-                out_path = args[i + 1].clone();
-                i += 2;
-            }
-            "--verify" if i + 1 < args.len() => {
-                verify_path = Some(args[i + 1].clone());
-                i += 2;
-            }
-            "--count" if i + 1 < args.len() => {
-                count = args[i + 1].parse().unwrap_or_else(|_| {
-                    eprintln!("invalid --count");
+            "--out" | "--verify" | "--count" | "--seed" | "--artifact-rate" => {
+                let flag = args[i].as_str();
+                if i + 1 >= args.len() {
+                    eprintln!("missing value for {flag}");
                     process::exit(2);
-                });
-                i += 2;
-            }
-            "--seed" if i + 1 < args.len() => {
-                seed = args[i + 1].parse().unwrap_or_else(|_| {
-                    eprintln!("invalid --seed");
-                    process::exit(2);
-                });
-                i += 2;
-            }
-            "--artifact-rate" if i + 1 < args.len() => {
-                art_rate = args[i + 1].parse().unwrap_or_else(|_| {
-                    eprintln!("invalid --artifact-rate");
-                    process::exit(2);
-                });
+                }
+                let val = &args[i + 1];
+                match flag {
+                    "--out" => out_path = val.clone(),
+                    "--verify" => verify_path = Some(val.clone()),
+                    "--count" => {
+                        count = val.parse().unwrap_or_else(|_| {
+                            eprintln!("invalid --count: {val}");
+                            process::exit(2);
+                        });
+                    }
+                    "--seed" => {
+                        seed = val.parse().unwrap_or_else(|_| {
+                            eprintln!("invalid --seed: {val}");
+                            process::exit(2);
+                        });
+                    }
+                    "--artifact-rate" => {
+                        art_rate = val.parse().unwrap_or_else(|_| {
+                            eprintln!("invalid --artifact-rate: {val}");
+                            process::exit(2);
+                        });
+                    }
+                    _ => unreachable!(),
+                }
                 i += 2;
             }
             "--self-check" => {
@@ -655,35 +707,29 @@ fn main() {
     }
 
     if let Some(vp) = verify_path {
-        let mut f = File::open(&vp).unwrap_or_else(|e| {
+        let mut f = std::io::BufReader::with_capacity(1024 * 1024, File::open(&vp).unwrap_or_else(|e| {
             eprintln!("FAIL open {vp}: {e}");
             process::exit(1);
-        });
-        let mut buf = Vec::new();
-        f.read_to_end(&mut buf).unwrap_or_else(|e| {
-            eprintln!("FAIL read {vp}: {e}");
-            process::exit(1);
-        });
-        let (cnt, per_cls) = verify_shard_bytes(&buf).unwrap_or_else(|e| {
+        }));
+        let (cnt, per_cls, total_bytes) = verify_shard_reader(&mut f).unwrap_or_else(|e| {
             eprintln!("FAIL verify {vp}: {e}");
             process::exit(1);
         });
         println!(
-            "UMC1_VERIFY_OK path={vp} count={cnt} bytes={} classes={NUM_CLASSES} per_class={per_cls}",
-            buf.len()
+            "UMC1_VERIFY_OK path={vp} count={cnt} bytes={total_bytes} classes={NUM_CLASSES} per_class={per_cls}"
         );
         return;
     }
 
-    if !art_rate.is_finite() || !(0.0..=1.0).contains(&art_rate) {
-        eprintln!("invalid --artifact-rate: must be in [0.0, 1.0]");
+    if let Err(e) = validate_art_rate(art_rate) {
+        eprintln!("{e}");
         process::exit(2);
     }
     let f = File::create(&out_path).unwrap_or_else(|e| {
         eprintln!("FAIL create {out_path}: {e}");
         process::exit(1);
     });
-    let mut w = BufWriter::with_capacity(64 * 1024, f);
+    let mut w = BufWriter::with_capacity(1024 * 1024, f);
     let total_bytes = generate_shard_to_writer(&mut w, count, seed, art_rate).unwrap_or_else(|e| {
         eprintln!("FAIL write {out_path}: {e}");
         process::exit(1);

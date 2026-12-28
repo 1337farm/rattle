@@ -19,3 +19,4 @@ pub mod AppSimdBounds
 pub mod OmrTrainingData
 pub mod OmrTrainingLogic
 pub mod OmrDataGenProofs
+pub mod MetalWorkerIpc

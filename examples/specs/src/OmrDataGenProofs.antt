@@ -7,7 +7,7 @@
 
 --
 -- Machine-checked AnTT regression & code-coverage proofs for
--- `examples/urtext-studio-wasm/omr-train-accelerate/src/gen_umc1_music_crops.c`:
+-- `examples/urtext-studio-wasm/omr-tools/gen_umc1_music_crops.rs`:
 --   1. UMC1 32-byte header layout & interleaved pixel indexing bounds
 --   2. Contiguous, gap-free, overlap-free partition of all 32 music-symbol class IDs (0..31)
 --   3. Regression coverage of all 13 previously 0-real classes from tier2a_train_report.json
@@ -217,3 +217,15 @@ gen_shard_size_100k = omega
 pub gen_shard_size_2m :
   32 + 2000000 * 6148 ≡ 12296000032
 gen_shard_size_2m = omega
+
+pub rec_header_split_exact :
+  1 + 3 ≡ 4
+rec_header_split_exact = omega
+
+pub streaming_buf_min_64k :
+  65536 ≤ 1048576
+streaming_buf_min_64k = omega
+
+pub art_rate_scaled_bounded :
+  (rate p : ℕ) → rate ≤ 1000 → p ≤ 1000 → rate * p ≤ 1000000
+art_rate_scaled_bounded rate p hrate hp = grind

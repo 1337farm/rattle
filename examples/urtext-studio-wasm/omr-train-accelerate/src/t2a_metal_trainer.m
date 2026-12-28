@@ -50,7 +50,6 @@ typedef struct {
 _Static_assert(sizeof(umw_cmd_t) == UMW_FRAME_BYTES, "umw_cmd_t must be 32 bytes");
 _Static_assert(sizeof(umw_ack_t) == UMW_FRAME_BYTES, "umw_ack_t must be 32 bytes");
 #include <math.h>
-#include <stdint.h>
 #include <mach/mach_time.h>
 #include <sys/sysctl.h>
 

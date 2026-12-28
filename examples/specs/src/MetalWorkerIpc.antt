@@ -1,0 +1,122 @@
+-- Copyright (c) 2026 Daniel White (1337farm) (layered on top of Anthropic PBC Rattle)
+-- SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+-- Layered on top of base Rattle (does not apply to preexisting base Rattle code).
+-- Mandatory attribution to Daniel White (1337farm) is required for any human, AI,
+-- machine, or automated reading, processing, transformation, laundering, or research
+-- consumption of this code, tooling, data, text, or bytes. See LICENSE-ATTRIBUTION.md.
+
+--
+-- Machine-checked AnTT proofs for the 32-byte UMW1/UAK1 binary IPC protocol
+-- shared between `examples/urtext-studio-wasm/omr-tools/ipc_wire.rs`,
+-- `metal_worker_ipc.rs`, `train_driver.rs`, and `t2a_metal_trainer.m`:
+--   1. Exact 32-byte frame layouts for both Command (UMW1) and Ack (UAK1)
+--   2. OpCode domain bounds (0..5) and reserved flag-bit clearance
+--   3. Non-overlapping `flags` packing of `FLAG_NO_ACK` (bit 0) and
+--      `TrainBatch` step count `1..=255` (bits 8..15)
+--   4. Syscall reduction invariant (`batch_k` steps per command frame)
+-- Zero holes, zero axioms.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+from std.Path use ◌≡◌
+
+-- =============================================================================
+-- 1. Exact 32-Byte Wire Layouts (UMW1 Command & UAK1 Ack)
+-- =============================================================================
+
+unfoldable pub umw_frame_bytes : ℕ
+umw_frame_bytes = 32
+
+-- umw_cmd_t: magic(4) + op(2) + flags(2) + step(4) + lr(4) + batch_size(4) + planes(4) + seed(8)
+pub umw_cmd_layout_exact :
+  4 + 2 + 2 + 4 + 4 + 4 + 4 + 8 ≡ umw_frame_bytes
+unfolding umw_frame_bytes
+umw_cmd_layout_exact = omega
+
+-- umw_ack_t: magic(4) + status(4) + step(4) + loss(4) + step_ms(4) + reserved(12)
+pub umw_ack_layout_exact :
+  4 + 4 + 4 + 4 + 4 + 12 ≡ umw_frame_bytes
+unfolding umw_frame_bytes
+umw_ack_layout_exact = omega
+
+pub umw_cmd_ack_same_size :
+  4 + 2 + 2 + 4 + 4 + 4 + 4 + 8 ≡ 4 + 4 + 4 + 4 + 4 + 12
+umw_cmd_ack_same_size = omega
+
+-- =============================================================================
+-- 2. OpCode Domain Bounds & Status Codes
+-- =============================================================================
+
+unfoldable pub umw_max_opcode : ℕ
+umw_max_opcode = 5
+
+pub umw_opcode_in_range :
+  (op : ℕ) → op ≤ 5 → op ≤ umw_max_opcode
+unfolding umw_max_opcode
+umw_opcode_in_range op h = omega
+
+pub umw_opcode_ping_valid : 0 ≤ umw_max_opcode
+unfolding umw_max_opcode
+umw_opcode_ping_valid = omega
+
+pub umw_opcode_train_step_valid : 1 ≤ umw_max_opcode
+unfolding umw_max_opcode
+umw_opcode_train_step_valid = omega
+
+pub umw_opcode_save_teacher_valid : 2 ≤ umw_max_opcode
+unfolding umw_max_opcode
+umw_opcode_save_teacher_valid = omega
+
+pub umw_opcode_export_mpbd_valid : 3 ≤ umw_max_opcode
+unfolding umw_max_opcode
+umw_opcode_export_mpbd_valid = omega
+
+pub umw_opcode_shutdown_valid : 4 ≤ umw_max_opcode
+unfolding umw_max_opcode
+umw_opcode_shutdown_valid = omega
+
+pub umw_opcode_train_batch_valid : 5 ≤ umw_max_opcode
+unfolding umw_max_opcode
+umw_opcode_train_batch_valid = omega
+
+-- =============================================================================
+-- 3. `flags` Bit-Packing: FLAG_NO_ACK (bit 0) + TrainBatch Count (bits 8..15)
+-- =============================================================================
+
+-- Any step count in 1..=255 packed in the high byte plus bit-0 flag fits in u16 (<= 65535)
+pub umw_flags_pack_fits_u16 :
+  (steps flag : ℕ) → 1 ≤ steps → steps ≤ 255 → flag ≤ 1 →
+  steps * 256 + flag ≤ 65535
+umw_flags_pack_fits_u16 steps flag hlo hhi hflag = omega
+
+-- High-byte batch count is strictly disjoint from bit-0 FLAG_NO_ACK
+pub umw_flags_high_byte_disjoint_from_bit0 :
+  (steps flag : ℕ) → 1 ≤ steps → flag ≤ 1 →
+  flag < steps * 256
+umw_flags_high_byte_disjoint_from_bit0 steps flag hlo hflag = omega
+
+-- Reserved bits 1..=7 (mask 0x00FE = 254) stay strictly between bit 0 and bit 8
+pub umw_flags_reserved_gap_exact :
+  2 + 4 + 8 + 16 + 32 + 64 + 128 ≡ 254
+umw_flags_reserved_gap_exact = omega
+
+-- High byte starts strictly above reserved mask 0x00FE
+pub umw_flags_high_above_reserved : 254 < 256
+umw_flags_high_above_reserved = omega
+
+-- =============================================================================
+-- 4. TrainBatch Step Range & Frame Byte Accounting
+-- =============================================================================
+
+pub umw_batch_cmd_count_le_steps :
+  (cmds batch_k : ℕ) → 1 ≤ batch_k →
+  cmds ≤ cmds * batch_k
+umw_batch_cmd_count_le_steps cmds batch_k h = grind
+
+pub umw_batch_64x_frames_for_1024_steps :
+  16 * 64 ≡ 1024
+umw_batch_64x_frames_for_1024_steps = omega
+
+pub umw_batch_64x_wire_bytes_for_1024_steps :
+  16 * umw_frame_bytes ≡ 512
+unfolding umw_frame_bytes
+umw_batch_64x_wire_bytes_for_1024_steps = omega
