@@ -13,7 +13,7 @@ REPO_ROOT="$(CDPATH= cd -- "$SCRIPT_DIR/../../.." && pwd)"
 OUT_DIR="${OUT_DIR:-$SCRIPT_DIR/.build}"
 mkdir -p "$OUT_DIR"
 
-TOOLS="audit_conformance_guardian render_conformance_html build_holdout_spotcheck triage_review_queue check_conformance_docs generate_lilypond_source generate_abc_source generate_musicxml_source no_new_python_guard"
+TOOLS="audit_conformance_guardian render_conformance_html build_holdout_spotcheck triage_review_queue check_conformance_docs generate_lilypond_source generate_abc_source generate_musicxml_source extract_svg_boxes check_oss_interchange_manifest no_new_python_guard"
 for name in $TOOLS; do
   echo "[omr-tools] Testing $name (-D warnings)..."
   rustc --edition 2021 --test -D warnings "$SCRIPT_DIR/${name}.rs" -o "$OUT_DIR/${name}_test"
@@ -30,5 +30,7 @@ if [ "${RUN_CHECKS:-1}" = "1" ]; then
   "$OUT_DIR/generate_lilypond_source" --check-all
   "$OUT_DIR/generate_abc_source" --check-all
   "$OUT_DIR/generate_musicxml_source" --check-all
+  "$OUT_DIR/extract_svg_boxes" --self-check
+  "$OUT_DIR/check_oss_interchange_manifest" --manifest "$REPO_ROOT/examples/urtext-studio-wasm/web/oss_interchange_manifest.json"
   "$OUT_DIR/no_new_python_guard" --root "$REPO_ROOT" --workflows-dir "$REPO_ROOT/.github/workflows"
 fi

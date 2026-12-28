@@ -67,3 +67,5 @@
 - **Deleted `omr-wasm/test_diff_py_wasm_anticheat.py`**: `examples/urtext-studio-wasm/omr-wasm/` now has **0** `.py` files.
 - **`omr-tools/generate_abc_source.rs`** (zero-dependency Rust, `-O -D warnings`, `1/1` test): procedural ABC generator covering all **9** `STRESS_BUCKETS`.
 - **`omr-tools/generate_musicxml_source.rs`** (zero-dependency Rust, `-O -D warnings`, `1/1` test): procedural MusicXML 3.1 generator covering all **9** `STRESS_BUCKETS` (pickup measure `0` implicit, `grand_staff_piano`, `satb_choir_bracket`, `trio_organ_mixed`, 5 C-clefs).
+- **`omr-tools/extract_svg_boxes.rs`** (zero-dependency Rust, `-O -D warnings`, `2/2` tests): semantic SVG box extractor covering both VexFlow (`vf-*`) and MuseScore (`Note`, `Clef`, `StaffLines`, `NoteDot`, `Fermata`, etc.) classes.
+- **`omr-tools/check_oss_interchange_manifest.rs`** (zero-dependency Rust, `-O -D warnings`, `2/2` tests): strict zero-wildcard validator for `web/oss_interchange_manifest.json`.
