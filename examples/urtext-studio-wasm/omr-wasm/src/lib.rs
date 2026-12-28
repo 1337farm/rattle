@@ -1148,6 +1148,116 @@ pub unsafe extern "C" fn omr_mpbd_dot_u64_popcnt(
 }
 
 
+/// Perform a full MPBD v5.0 matrix-vector multiply (`out = W @ x (+ bias)`) using
+/// packed `u64` weight bit-planes with pure `AND` + `popcnt` inner loop.
+///
+/// Caller provides a single contiguous scratch buffer sized by:
+/// `num_blocks = (in_features + 63) / 64`, `padded_in = num_blocks * 64`,
+/// `need_ap = num_blocks * num_act_planes`.
+/// Returns `0` on success or negative error code on invalid pointers/sizes.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn omr_mpbd_matvec_popcnt_f32(
+    out_features: u32,
+    in_features: u32,
+    num_w_planes: u32,
+    num_act_planes: u32,
+    use_fwht: u32,
+    w_planes_ptr: *const u64,
+    w_scales_ptr: *const f32,
+    w_offsets_ptr: *const f32,
+    bias_ptr: *const f32,
+    x_ptr: *const f32,
+    out_ptr: *mut f32,
+    scratch_ptr: *mut u8,
+    scratch_bytes: u32,
+) -> i32 {
+    let of = out_features as usize;
+    let inf = in_features as usize;
+    let nwp = num_w_planes as usize;
+    let nap = num_act_planes as usize;
+    if of == 0 || inf == 0 || nwp == 0 || nap == 0 || nap > kernels::MPBD_MAX_ACT_PLANES {
+        return -1;
+    }
+    let nb = (inf + 63) / 64;
+    let padded_in = nb * 64;
+    let need_w = match of.checked_mul(nb).and_then(|v| v.checked_mul(nwp)) {
+        Some(v) => v,
+        None => return -2,
+    };
+    let need_wo = match of.checked_mul(nb) {
+        Some(v) => v,
+        None => return -2,
+    };
+    let need_ap = match nb.checked_mul(nap) {
+        Some(v) => v,
+        None => return -2,
+    };
+    // Layout inside scratch_ptr (8-byte aligned regions):
+    //   act_block_sum: [nb] f64
+    //   act_u64:       [need_ap] u64
+    //   x_rot:         [padded_in] f32
+    //   act_scales:    [need_ap] f32
+    //   act_offsets:   [nb] f32
+    let off_u64 = nb * 8;
+    let off_xrot = off_u64 + need_ap * 8;
+    let off_asc = off_xrot + padded_in * 4;
+    let off_aoff = off_asc + need_ap * 4;
+    let need_scratch = off_aoff + nb * 4;
+    if (scratch_bytes as usize) < need_scratch || scratch_ptr.is_null() {
+        return -2;
+    }
+    if (scratch_ptr as usize) % 8 != 0 {
+        return -3;
+    }
+    if validate_slice_range(w_planes_ptr, need_w).is_none()
+        || validate_slice_range(w_scales_ptr, need_w).is_none()
+        || validate_slice_range(w_offsets_ptr, need_wo).is_none()
+        || validate_slice_range(x_ptr, inf).is_none()
+        || validate_slice_range(out_ptr as *const f32, of).is_none()
+        || validate_slice_range(scratch_ptr as *const u8, need_scratch).is_none()
+    {
+        return -4;
+    }
+    let bias = if bias_ptr.is_null() {
+        None
+    } else if validate_slice_range(bias_ptr, of).is_some() {
+        Some(core::slice::from_raw_parts(bias_ptr, of))
+    } else {
+        return -4;
+    };
+    let w_planes = core::slice::from_raw_parts(w_planes_ptr, need_w);
+    let w_scales = core::slice::from_raw_parts(w_scales_ptr, need_w);
+    let w_offsets = core::slice::from_raw_parts(w_offsets_ptr, need_wo);
+    let x = core::slice::from_raw_parts(x_ptr, inf);
+    let out = core::slice::from_raw_parts_mut(out_ptr, of);
+
+    let act_block_sum_buf = core::slice::from_raw_parts_mut(scratch_ptr as *mut f64, nb);
+    let act_u64_buf = core::slice::from_raw_parts_mut(scratch_ptr.add(off_u64) as *mut u64, need_ap);
+    let x_rot_buf = core::slice::from_raw_parts_mut(scratch_ptr.add(off_xrot) as *mut f32, padded_in);
+    let act_scales_buf = core::slice::from_raw_parts_mut(scratch_ptr.add(off_asc) as *mut f32, need_ap);
+    let act_offsets_buf = core::slice::from_raw_parts_mut(scratch_ptr.add(off_aoff) as *mut f32, nb);
+
+    kernels::mpbd_matvec_popcnt_f32(
+        of,
+        inf,
+        nwp,
+        nap,
+        use_fwht != 0,
+        w_planes,
+        w_scales,
+        w_offsets,
+        bias,
+        x,
+        out,
+        x_rot_buf,
+        act_u64_buf,
+        act_scales_buf,
+        act_offsets_buf,
+        act_block_sum_buf,
+    )
+}
+
 /// Transient scratch size in bytes required by `omr_l2_conv_stem_f32` (144 KiB exact).
 #[no_mangle]
 pub extern "C" fn omr_l2_conv_stem_scratch_bytes() -> u32 {
@@ -2326,5 +2436,82 @@ mod tests {
             )
         };
         assert_eq!(rc_ov, -2);
+    }
+
+    #[test]
+    fn test_mpbd_matvec_popcnt_parity_and_abi() {
+        let out_f = 4usize;
+        let in_f = 128usize;
+        let nb = 2usize;
+        let nwp = 3usize;
+        let nap = 8usize;
+
+        let mut w_planes = vec![0u64; out_f * nb * nwp];
+        let mut w_scales = vec![0.0f32; out_f * nb * nwp];
+        let mut w_offsets = vec![0.0f32; out_f * nb];
+        let bias = [0.25f32, -0.5, 1.0, 0.0];
+        let mut x = vec![0.0f32; in_f];
+        for i in 0..in_f {
+            x[i] = ((i as f32) * 0.13).sin() * 1.5;
+        }
+        for o in 0..out_f {
+            for b in 0..nb {
+                w_offsets[o * nb + b] = -0.1 * ((o + b + 1) as f32);
+                for p in 0..nwp {
+                    let idx = (o * nb + b) * nwp + p;
+                    w_planes[idx] = 0xA5A5_5A5A_F0F0_0F0Fu64.rotate_left((idx as u32) * 7);
+                    w_scales[idx] = 0.05 * ((p + 1) as f32);
+                }
+            }
+        }
+        let mut out_rust = vec![0.0f32; out_f];
+        let mut x_rot = vec![0.0f32; in_f];
+        let mut act_u64 = vec![0u64; nb * nap];
+        let mut act_sc = vec![0.0f32; nb * nap];
+        let mut act_off = vec![0.0f32; nb];
+        let mut act_sum = vec![0.0f64; nb];
+
+        let rc = kernels::mpbd_matvec_popcnt_f32(
+            out_f, in_f, nwp, nap, true,
+            &w_planes, &w_scales, &w_offsets, Some(&bias), &x, &mut out_rust,
+            &mut x_rot, &mut act_u64, &mut act_sc, &mut act_off, &mut act_sum,
+        );
+        assert_eq!(rc, 0);
+        for v in &out_rust {
+            assert!(v.is_finite());
+        }
+
+        // Verify C-ABI matches direct kernel call bit-for-bit
+        let mut out_abi = vec![0.0f32; out_f];
+        let scratch_bytes = nb * 8 + (nb * nap) * 8 + in_f * 4 + (nb * nap) * 4 + nb * 4;
+        let mut scratch = vec![0u64; (scratch_bytes + 7) / 8];
+        let abi_rc = unsafe {
+            omr_mpbd_matvec_popcnt_f32(
+                out_f as u32, in_f as u32, nwp as u32, nap as u32, 1,
+                w_planes.as_ptr(), w_scales.as_ptr(), w_offsets.as_ptr(),
+                bias.as_ptr(), x.as_ptr(), out_abi.as_mut_ptr(),
+                scratch.as_mut_ptr() as *mut u8, (scratch.len() * 8) as u32,
+            )
+        };
+        assert_eq!(abi_rc, 0);
+        assert_eq!(out_rust, out_abi);
+
+        // Fail-closed checks
+        assert_eq!(unsafe {
+            omr_mpbd_matvec_popcnt_f32(
+                0, in_f as u32, nwp as u32, nap as u32, 1,
+                w_planes.as_ptr(), w_scales.as_ptr(), w_offsets.as_ptr(),
+                core::ptr::null(), x.as_ptr(), out_abi.as_mut_ptr(),
+                scratch.as_mut_ptr() as *mut u8, (scratch.len() * 8) as u32,
+            )
+        }, -1);
+        assert_eq!(unsafe {
+            omr_mpbd_matvec_popcnt_f32(
+                out_f as u32, in_f as u32, nwp as u32, 9, 1,
+                w_planes.as_ptr(), w_scales.as_ptr(), w_offsets.as_ptr(),
+                core::ptr::null(), x.as_ptr(), out_abi.as_mut_ptr(),
+                scratch.as_mut_ptr() as *mut u8, (scratch.len() * 8) as u32,
+            )
+        }, -1);
     }
 }

@@ -2028,3 +2028,267 @@ pub fn l2_conv_stem_f32(
     conv2d_stage2_fused_pool_f32(buf_c2, w2, b2, out_768);
     0
 }
+
+
+// ============================================================================
+// Urtext Studio OMR v2.1 — Full MPBD v5.0 Matvec (no_std, AND + popcnt)
+// Exact parity with Python `omr_mpbd.mpbd_matvec_popcnt`:
+//   1. Optional 64-element FWHT rotation (`fwht64_f32_inplace`) per block
+//   2. Per-block min/max uniform quantization into `num_act_planes` u64 bit-planes
+//   3. Pure bitwise `(w_u64 & a_u64)` + `popcnt` inner loop (zero multiplies)
+//   4. Deferred block scale & zero-point cross-terms accumulated in `f64`
+//   5. Optional FP32 bias add -> `out[out_features]`
+// ============================================================================
+
+/// Maximum activation bit-planes supported by `mpbd_quantize_vector_u64_f32`.
+pub const MPBD_MAX_ACT_PLANES: usize = 8;
+
+/// Quantize a 64-element-aligned vector into packed `u64` bit-planes (LSB-first).
+///
+/// Layouts:
+/// - `x_rot`: `[num_blocks * 64]`
+/// - `act_u64`: `[num_blocks * num_act_planes]`
+/// - `act_scales`: `[num_blocks * num_act_planes]`
+/// - `act_offsets`: `[num_blocks]`
+#[inline]
+pub fn mpbd_quantize_vector_u64_f32(
+    x_rot: &[f32],
+    num_blocks: usize,
+    num_act_planes: usize,
+    act_u64: &mut [u64],
+    act_scales: &mut [f32],
+    act_offsets: &mut [f32],
+) -> i32 {
+    if num_blocks == 0 || num_act_planes == 0 || num_act_planes > MPBD_MAX_ACT_PLANES {
+        return -1;
+    }
+    let need_x = num_blocks.saturating_mul(64);
+    let need_p = num_blocks.saturating_mul(num_act_planes);
+    if x_rot.len() < need_x
+        || act_u64.len() < need_p
+        || act_scales.len() < need_p
+        || act_offsets.len() < num_blocks
+    {
+        return -2;
+    }
+    let levels_u32 = (1u32 << num_act_planes) - 1;
+    let levels_f = levels_u32 as f32;
+
+    let mut b = 0usize;
+    while b < num_blocks {
+        let base = b * 64;
+        let mut x_min = x_rot[base];
+        let mut x_max = x_rot[base];
+        let mut i = 1usize;
+        while i < 64 {
+            let v = x_rot[base + i];
+            if v < x_min {
+                x_min = v;
+            }
+            if v > x_max {
+                x_max = v;
+            }
+            i += 1;
+        }
+        let raw_span = x_max - x_min;
+        let span = if raw_span > 1e-8f32 { raw_span } else { 1e-8f32 };
+        let inv_span_levels = levels_f / span;
+        let step = span / levels_f;
+        act_offsets[b] = x_min;
+
+        let pbase = b * num_act_planes;
+        let mut pa = 0usize;
+        while pa < num_act_planes {
+            act_u64[pbase + pa] = 0u64;
+            act_scales[pbase + pa] = step * ((1u32 << pa) as f32);
+            pa += 1;
+        }
+
+        let mut j = 0usize;
+        while j < 64 {
+            let raw_q = (x_rot[base + j] - x_min) * inv_span_levels;
+            let q_rnd = round_ties_even_f32(raw_q);
+            let q = if q_rnd < 0.0f32 {
+                0u32
+            } else if q_rnd > levels_f {
+                levels_u32
+            } else {
+                q_rnd as u32
+            };
+            let bit = 1u64 << j;
+            let mut p = 0usize;
+            while p < num_act_planes {
+                if ((q >> p) & 1u32) != 0 {
+                    act_u64[pbase + p] |= bit;
+                }
+                p += 1;
+            }
+            j += 1;
+        }
+        b += 1;
+    }
+    0
+}
+
+#[inline(always)]
+fn round_ties_even_f32(x: f32) -> f32 {
+    // IEEE 754 round-to-nearest-even without std `f32::round_ties_even`
+    let ax = if x < 0.0f32 { -x } else { x };
+    if ax >= 8_388_608.0f32 {
+        return x;
+    }
+    let shifted = if x >= 0.0f32 {
+        (x + 8_388_608.0f32) - 8_388_608.0f32
+    } else {
+        (x - 8_388_608.0f32) + 8_388_608.0f32
+    };
+    shifted
+}
+
+/// Compute `out = W @ x (+ bias)` using packed MPBD v5.0 `u64` weight bit-planes.
+///
+/// Layouts (row-major matching `omr_mpbd.py`):
+/// - `w_planes`: `[out_features, num_blocks, num_w_planes]`
+/// - `w_scales`: `[out_features, num_blocks, num_w_planes]`
+/// - `w_offsets`: `[out_features, num_blocks]`
+/// - `bias`: optional `[out_features]`
+/// - `x_rot_buf`: caller scratch `[num_blocks * 64]` (populated from `x` + optional FWHT64)
+/// - `act_u64_buf`: caller scratch `[num_blocks * num_act_planes]`
+/// - `act_scales_buf`: caller scratch `[num_blocks * num_act_planes]`
+/// - `act_offsets_buf`: caller scratch `[num_blocks]`
+/// - `act_block_sum_buf`: caller scratch `[num_blocks]`
+#[allow(clippy::too_many_arguments)]
+pub fn mpbd_matvec_popcnt_f32(
+    out_features: usize,
+    in_features: usize,
+    num_w_planes: usize,
+    num_act_planes: usize,
+    use_fwht: bool,
+    w_planes: &[u64],
+    w_scales: &[f32],
+    w_offsets: &[f32],
+    bias: Option<&[f32]>,
+    x: &[f32],
+    out: &mut [f32],
+    x_rot_buf: &mut [f32],
+    act_u64_buf: &mut [u64],
+    act_scales_buf: &mut [f32],
+    act_offsets_buf: &mut [f32],
+    act_block_sum_buf: &mut [f64],
+) -> i32 {
+    if out_features == 0
+        || in_features == 0
+        || num_w_planes == 0
+        || num_act_planes == 0
+        || num_act_planes > MPBD_MAX_ACT_PLANES
+    {
+        return -1;
+    }
+    let num_blocks = (in_features + 63) / 64;
+    let padded_in = num_blocks * 64;
+    let need_w = out_features.saturating_mul(num_blocks).saturating_mul(num_w_planes);
+    let need_wo = out_features.saturating_mul(num_blocks);
+    let need_ap = num_blocks.saturating_mul(num_act_planes);
+    if w_planes.len() < need_w
+        || w_scales.len() < need_w
+        || w_offsets.len() < need_wo
+        || x.len() < in_features
+        || out.len() < out_features
+        || x_rot_buf.len() < padded_in
+        || act_u64_buf.len() < need_ap
+        || act_scales_buf.len() < need_ap
+        || act_offsets_buf.len() < num_blocks
+        || act_block_sum_buf.len() < num_blocks
+    {
+        return -2;
+    }
+    if let Some(b) = bias {
+        if b.len() < out_features {
+            return -2;
+        }
+    }
+
+    // 1. Pad x to multiple of 64 and optionally rotate with FWHT64
+    let mut i = 0usize;
+    while i < in_features {
+        x_rot_buf[i] = x[i];
+        i += 1;
+    }
+    while i < padded_in {
+        x_rot_buf[i] = 0.0f32;
+        i += 1;
+    }
+    if use_fwht {
+        let mut b = 0usize;
+        while b < num_blocks {
+            let rc = fwht64_f32_inplace(&mut x_rot_buf[b * 64..(b + 1) * 64]);
+            if rc < 0 {
+                return rc;
+            }
+            b += 1;
+        }
+    }
+
+    // 2. Quantize rotated activation into packed u64 bit-planes
+    let qrc = mpbd_quantize_vector_u64_f32(
+        &x_rot_buf[..padded_in],
+        num_blocks,
+        num_act_planes,
+        &mut act_u64_buf[..need_ap],
+        &mut act_scales_buf[..need_ap],
+        &mut act_offsets_buf[..num_blocks],
+    );
+    if qrc != 0 {
+        return qrc;
+    }
+
+    // 3. Precompute reconstructed activation sum per block
+    let mut b = 0usize;
+    while b < num_blocks {
+        let pbase = b * num_act_planes;
+        let mut s = 64.0f64 * (act_offsets_buf[b] as f64);
+        let mut pa = 0usize;
+        while pa < num_act_planes {
+            let pop = act_u64_buf[pbase + pa].count_ones() as f64;
+            s += (act_scales_buf[pbase + pa] as f64) * pop;
+            pa += 1;
+        }
+        act_block_sum_buf[b] = s;
+        b += 1;
+    }
+
+    // 4. Outer-scaled bitwise AND + popcnt matvec
+    let mut o = 0usize;
+    while o < out_features {
+        let mut acc = 0.0f64;
+        let wo_row = o * num_blocks;
+        let wp_row = o * num_blocks * num_w_planes;
+        let mut blk = 0usize;
+        while blk < num_blocks {
+            acc += (w_offsets[wo_row + blk] as f64) * act_block_sum_buf[blk];
+            let a_off = act_offsets_buf[blk] as f64;
+            let ap_base = blk * num_act_planes;
+            let wp_base = wp_row + blk * num_w_planes;
+            let mut pw = 0usize;
+            while pw < num_w_planes {
+                let w_word = w_planes[wp_base + pw];
+                let w_sc = w_scales[wp_base + pw] as f64;
+                acc += w_sc * a_off * (w_word.count_ones() as f64);
+                let mut pa = 0usize;
+                while pa < num_act_planes {
+                    let and_pop = (w_word & act_u64_buf[ap_base + pa]).count_ones() as f64;
+                    acc += w_sc * (act_scales_buf[ap_base + pa] as f64) * and_pop;
+                    pa += 1;
+                }
+                pw += 1;
+            }
+            blk += 1;
+        }
+        if let Some(b_slice) = bias {
+            acc += b_slice[o] as f64;
+        }
+        out[o] = acc as f32;
+        o += 1;
+    }
+    0
+}
