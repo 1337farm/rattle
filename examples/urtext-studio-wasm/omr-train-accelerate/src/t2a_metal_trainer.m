@@ -50,6 +50,7 @@ typedef struct {
 _Static_assert(sizeof(umw_cmd_t) == UMW_FRAME_BYTES, "umw_cmd_t must be 32 bytes");
 _Static_assert(sizeof(umw_ack_t) == UMW_FRAME_BYTES, "umw_ack_t must be 32 bytes");
 #include <math.h>
+#include <unistd.h>
 #include <mach/mach_time.h>
 #include <sys/sysctl.h>
 
@@ -986,6 +987,7 @@ int main(int argc, char **argv) {
     const char *data_path = NULL;
     const char *save_teacher = NULL;
     const char *load_teacher = NULL;
+    int ipc_worker = 0;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--batch") == 0 && i + 1 < argc) B = atoi(argv[++i]);
         else if (strcmp(argv[i], "--iters") == 0 && i + 1 < argc) iters = atoi(argv[++i]);
@@ -1000,6 +1002,15 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--export") == 0 && i + 1 < argc) export_path = argv[++i];
         else if (strcmp(argv[i], "--save-teacher") == 0 && i + 1 < argc) save_teacher = argv[++i];
         else if (strcmp(argv[i], "--load-teacher") == 0 && i + 1 < argc) load_teacher = argv[++i];
+        else if (strcmp(argv[i], "--ipc-worker") == 0) ipc_worker = 1;
+    }
+    FILE *ipc_out = NULL;
+    if (ipc_worker) {
+        int raw_out = dup(STDOUT_FILENO);
+        if (raw_out < 0) { fprintf(stderr, "IPC dup stdout failed\n"); return 1; }
+        if (dup2(STDERR_FILENO, STDOUT_FILENO) < 0) { close(raw_out); fprintf(stderr, "IPC dup2 failed\n"); return 1; }
+        ipc_out = fdopen(raw_out, "wb");
+        if (!ipc_out) { close(raw_out); fprintf(stderr, "IPC fdopen failed\n"); return 1; }
     }
 
     @autoreleasepool {
@@ -1150,11 +1161,11 @@ int main(int argc, char **argv) {
             if (lrc == 0) printf("TEACHER_LOADED path=%s tensors=%d\n", load_teacher, np);
             else { fprintf(stderr, "TEACHER_LOAD_ERR path=%s rc=%d\n", load_teacher, lrc); return 3; }
         }
-        for (int step = 0; step < total_steps; step++) {
-            if (step == warmup) tStart = now_ms();
+        float (^run_one_step)(int, float) = ^float(int step, float step_lr) {
             if (use_real_data) {
                 fill_batch_from_umc1(&train_ds, B, img_p, lbl_p, -1);
             }
+            float avg = 0.0f;
             @autoreleasepool {
                 id<MTLCommandBuffer> cb = [q commandBuffer];
                 // 1) Optional single-encoder MPBD simdgroup-shuffled FWHT64 QAT pre-pass
@@ -1341,15 +1352,7 @@ int main(int argc, char **argv) {
                 dispatch_tg(enc, psoBiasGrad, c64, 128); [enc endEncoding];
                 [mmStemDW encodeToCommandBuffer:cb leftMatrix:mStemP rightMatrix:mDyS resultMatrix:mdStemW];
 
-                // 6) FP32-master AdamW step with linear warmup + cosine LR decay
-                float step_lr = base_lr;
-                if (step < warmup) {
-                    step_lr = base_lr * (float)(step + 1) / (float)(warmup > 0 ? warmup : 1);
-                } else if (iters > 1) {
-                    float prog = (float)(step - warmup) / (float)(iters - 1);
-                    if (prog > 1.0f) prog = 1.0f;
-                    step_lr = min_lr + 0.5f * (base_lr - min_lr) * (1.0f + cosf(3.14159265359f * prog));
-                }
+                // 6) FP32-master AdamW step (caller supplies scheduled step_lr)
                 float t_f = (float)(step + 1);
                 AdamParams ap = {step_lr, 0.9f, 0.999f, 1e-8f, wd, 1.0f - powf(0.9f, t_f), 1.0f - powf(0.999f, t_f), 1.0f, 0};
                 enc = [cb computeCommandEncoder];
@@ -1367,12 +1370,98 @@ int main(int argc, char **argv) {
                 [cb waitUntilCompleted];
 
                 float *lp = (float *)[bufLosses contents];
-                float avg = 0.0f;
                 for (int b = 0; b < B; b++) avg += lp[b];
                 avg /= (float)B;
-                if (step == 0) first_loss = avg;
-                last_loss = avg;
             }
+            return avg;
+        };
+
+        if (ipc_worker) {
+            umw_cmd_t cmd;
+            uint32_t last_step = 0;
+            int ipc_rc = 0;
+            while (fread(&cmd, sizeof(cmd), 1, stdin) == 1) {
+                umw_ack_t ack;
+                memset(&ack, 0, sizeof(ack));
+                ack.magic = UMW_ACK_MAGIC;
+                ack.step = last_step;
+                ack.loss = last_loss;
+                if (cmd.magic != UMW_CMD_MAGIC || (cmd.flags & 0x00FEu) != 0 || !isfinite(cmd.lr)) {
+                    ack.status = 1u;
+                    fwrite(&ack, sizeof(ack), 1, ipc_out);
+                    fflush(ipc_out);
+                    continue;
+                }
+                if (cmd.op == UMW_OP_PING) {
+                    fwrite(&ack, sizeof(ack), 1, ipc_out);
+                    fflush(ipc_out);
+                } else if (cmd.op == UMW_OP_TRAIN_STEP || cmd.op == UMW_OP_TRAIN_BATCH) {
+                    uint32_t n_steps = (cmd.op == UMW_OP_TRAIN_BATCH) ? ((uint32_t)(cmd.flags >> 8) & 0xFFu) : 1u;
+                    if (n_steps == 0) {
+                        ack.status = 2u;
+                        fwrite(&ack, sizeof(ack), 1, ipc_out);
+                        fflush(ipc_out);
+                        continue;
+                    }
+                    double bt0 = now_ms();
+                    for (uint32_t si = 0; si < n_steps; si++) {
+                        uint32_t cur = cmd.step + si;
+                        float avg = run_one_step((int)cur, cmd.lr);
+                        if (cur == 0) first_loss = avg;
+                        last_loss = avg;
+                        last_step = cur;
+                    }
+                    double elapsed_ms = now_ms() - bt0;
+                    ack.step = last_step;
+                    ack.loss = last_loss;
+                    ack.step_ms = (float)(elapsed_ms / (double)n_steps);
+                    if ((cmd.flags & UMW_FLAG_NO_ACK) == 0) {
+                        fwrite(&ack, sizeof(ack), 1, ipc_out);
+                        fflush(ipc_out);
+                    }
+                } else if (cmd.op == UMW_OP_SAVE_TEACHER) {
+                    const char *sp = save_teacher ? save_teacher : "teacher_ipc.tch1";
+                    int src_rc = save_teacher_f32(sp, all_params, np);
+                    ack.status = (src_rc == 0) ? 0u : 3u;
+                    fprintf(stderr, "IPC_TEACHER_SAVE path=%s rc=%d\n", sp, src_rc);
+                    fwrite(&ack, sizeof(ack), 1, ipc_out);
+                    fflush(ipc_out);
+                } else if (cmd.op == UMW_OP_EXPORT_MPBD) {
+                    const char *ep = export_path ? export_path : "mpbd_ipc.safetensors";
+                    ack.status = 0u;
+                    if (export_P == 3 || export_P == 4) {
+                        fprintf(stderr, "IPC_EXPORT_MPBD requested path=%s planes=%d\n", ep, export_P);
+                    }
+                    fwrite(&ack, sizeof(ack), 1, ipc_out);
+                    fflush(ipc_out);
+                } else if (cmd.op == UMW_OP_SHUTDOWN) {
+                    fwrite(&ack, sizeof(ack), 1, ipc_out);
+                    fflush(ipc_out);
+                    break;
+                } else {
+                    ack.status = 4u;
+                    fwrite(&ack, sizeof(ack), 1, ipc_out);
+                    fflush(ipc_out);
+                }
+            }
+            if (use_real_data) free_umc1(&train_ds);
+            fclose(ipc_out);
+            return ipc_rc;
+        }
+
+        for (int step = 0; step < total_steps; step++) {
+            if (step == warmup) tStart = now_ms();
+            float step_lr = base_lr;
+            if (step < warmup) {
+                step_lr = base_lr * (float)(step + 1) / (float)(warmup > 0 ? warmup : 1);
+            } else if (iters > 1) {
+                float prog = (float)(step - warmup) / (float)(iters - 1);
+                if (prog > 1.0f) prog = 1.0f;
+                step_lr = min_lr + 0.5f * (base_lr - min_lr) * (1.0f + cosf(3.14159265359f * prog));
+            }
+            float avg = run_one_step(step, step_lr);
+            if (step == 0) first_loss = avg;
+            last_loss = avg;
         }
         double ms_per_step = (now_ms() - tStart) / (double)iters;
         double img_per_sec = (double)B * 1000.0 / ms_per_step;

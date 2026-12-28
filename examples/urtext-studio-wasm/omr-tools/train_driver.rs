@@ -279,6 +279,7 @@ fn main() {
     let mut seed = 1337u64;
     let mut save_teacher = false;
     let mut export_mpbd = false;
+    let mut worker_args = vec![String::from("--ipc-worker")];
 
     let mut i = 1;
     while i < args.len() {
@@ -300,6 +301,14 @@ fn main() {
             "--seed" => { seed = parse_arg(&args, i + 1, "--seed"); i += 2; }
             "--save-teacher" => { save_teacher = true; i += 1; }
             "--export-mpbd" => { export_mpbd = true; i += 1; }
+            "--worker-arg" => {
+                let a = args.get(i + 1).cloned().unwrap_or_else(|| {
+                    eprintln!("missing value for --worker-arg");
+                    process::exit(2);
+                });
+                worker_args.push(a);
+                i += 2;
+            }
             other => {
                 eprintln!("unknown arg: {other}");
                 process::exit(2);
@@ -317,7 +326,7 @@ fn main() {
     }
     let (ack, cmd_frames, sync_acks) = drive_worker(
         &worker,
-        &[String::from("--ipc-worker")],
+        &worker_args,
         total_steps,
         warmup,
         batch_k,
