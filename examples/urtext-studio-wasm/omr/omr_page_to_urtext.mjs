@@ -3,7 +3,10 @@
 // Copyright (c) 2026 Daniel White
 //
 // Single-page end-to-end OMR pipeline (browser + Node):
-//   grayscale page -> detectStavesFromGray -> extractStaffSymbolWindows (64x48x2)
+//   RGBA/gray page -> prepareScorePageRgba / prepareScorePageGray
+//   (opponent-color bg, polarity, stain guard, border crop, +/-15° deskew,
+//    gutter split, tear-offset & damage detection)
+//   -> detectStavesFromGray -> extractStaffSymbolWindows (64x48x2, SEG-003/004/005)
 //   -> runner.classifyCrop64x48x2 (omr_engine.wasm MPBD v5) -> symbolsToUrtextDsl
 
 export const L2_H = 64;
@@ -20,9 +23,12 @@ const TREBLE_SCALE = [
 // treble E4 = 16, bass G2 = 4, alto/C F3 = 10
 const CLEF_BOTTOM_IDX = { treble: 16, bass: 4, alto: 10 };
 
+function clampByte(v) {
+  return v <= 0 ? 0 : v >= 255 ? 255 : Math.round(v);
+}
 
 /**
- * Illumination flattening + small-angle deskew for real phone-photo scores.
+ * Illumination flattening for grayscale uint8 pages.
  * Uses an O(W*H) integral image so shaded corners and diagonal shadows
  * become uniform white paper (245-255) with crisp dark ink (0-60).
  */
@@ -52,59 +58,589 @@ export function flattenIlluminationGray(gray, w, h, opts = {}) {
       const x1 = Math.min(w - 1, x + r);
       const area = (x1 - x0 + 1) * (y1 - y0 + 1);
       const mean = (sat[s1 + x1 + 1] - sat[s1 + x0] - sat[s0 + x1 + 1] + sat[s0 + x0]) / area;
-      // Slightly lift denominator above local mean so pure white stays crisp 255
       const ratio = gray[gOff + x] / Math.max(28, mean);
       let v;
       if (ratio >= 0.92) v = 255;
       else if (ratio <= 0.45) v = 0;
       else v = ((ratio - 0.45) / (0.92 - 0.45)) * 255;
-      out[gOff + x] = Math.max(0, Math.min(255, Math.round(v)));
+      out[gOff + x] = clampByte(v);
     }
   }
   return out;
 }
 
-export function estimateDeskewAngleRad(gray, w, h) {
-  // Downsample stride to keep deskew fast (~8-15 ms on 1083x1400)
-  const step = Math.max(2, Math.floor(Math.max(w, h) / 360));
-  const cx = w * 0.5;
-  const cy = h * 0.5;
-  const pts = [];
-  for (let y = Math.floor(h * 0.12); y < Math.floor(h * 0.88); y += step) {
-    const off = y * w;
-    for (let x = Math.floor(w * 0.05); x < Math.floor(w * 0.95); x += step) {
-      if (gray[off + x] < 140) pts.push(x - cx, y - cy);
+/**
+ * 1/4-scale robust trimmed-quantile opponent-color background normalizer.
+ * Handles COLOR-001..005, PAPER-001..003/005, and ILLUM-003 (outside clipped cores).
+ * Input: Uint8Array / Uint8ClampedArray RGBA (w*h*4).
+ * Output: { gray, isInverted, glareClippedFrac } with continuous 0=ink..255=paper.
+ */
+function boxBlurInt16Grid(src, gw, gh, radius, channels) {
+  const tmp = new Int16Array(gw * gh * channels);
+  const dst = new Int16Array(gw * gh * channels);
+  // Horizontal pass
+  for (let y = 0; y < gh; y++) {
+    for (let c = 0; c < channels; c++) {
+      let sum = 0;
+      let cnt = 0;
+      for (let x = 0; x <= Math.min(gw - 1, radius); x++) {
+        sum += src[(y * gw + x) * channels + c];
+        cnt++;
+      }
+      for (let x = 0; x < gw; x++) {
+        tmp[(y * gw + x) * channels + c] = Math.round(sum / cnt);
+        const addX = x + radius + 1;
+        const remX = x - radius;
+        if (addX < gw) { sum += src[(y * gw + addX) * channels + c]; cnt++; }
+        if (remX >= 0) { sum -= src[(y * gw + remX) * channels + c]; cnt--; }
+      }
     }
   }
-  if (pts.length < 200) return 0;
-  const bins = new Int32Array(h);
-  function scoreAngle(deg) {
+  // Vertical pass
+  for (let x = 0; x < gw; x++) {
+    for (let c = 0; c < channels; c++) {
+      let sum = 0;
+      let cnt = 0;
+      for (let y = 0; y <= Math.min(gh - 1, radius); y++) {
+        sum += tmp[(y * gw + x) * channels + c];
+        cnt++;
+      }
+      for (let y = 0; y < gh; y++) {
+        dst[(y * gw + x) * channels + c] = Math.round(sum / cnt);
+        const addY = y + radius + 1;
+        const remY = y - radius;
+        if (addY < gh) { sum += tmp[(addY * gw + x) * channels + c]; cnt++; }
+        if (remY >= 0) { sum -= tmp[(remY * gw + x) * channels + c]; cnt--; }
+      }
+    }
+  }
+  return dst;
+}
+
+function boxBlurUint8Grid(src, gw, gh, radius, channels) {
+  const tmp = new Uint8Array(gw * gh * channels);
+  const dst = new Uint8Array(gw * gh * channels);
+  for (let y = 0; y < gh; y++) {
+    for (let c = 0; c < channels; c++) {
+      let sum = 0;
+      let cnt = 0;
+      for (let x = 0; x <= Math.min(gw - 1, radius); x++) {
+        sum += src[(y * gw + x) * channels + c];
+        cnt++;
+      }
+      for (let x = 0; x < gw; x++) {
+        tmp[(y * gw + x) * channels + c] = Math.round(sum / cnt);
+        const addX = x + radius + 1;
+        const remX = x - radius;
+        if (addX < gw) { sum += src[(y * gw + addX) * channels + c]; cnt++; }
+        if (remX >= 0) { sum -= src[(y * gw + remX) * channels + c]; cnt--; }
+      }
+    }
+  }
+  for (let x = 0; x < gw; x++) {
+    for (let c = 0; c < channels; c++) {
+      let sum = 0;
+      let cnt = 0;
+      for (let y = 0; y <= Math.min(gh - 1, radius); y++) {
+        sum += tmp[(y * gw + x) * channels + c];
+        cnt++;
+      }
+      for (let y = 0; y < gh; y++) {
+        dst[(y * gw + x) * channels + c] = Math.round(sum / cnt);
+        const addY = y + radius + 1;
+        const remY = y - radius;
+        if (addY < gh) { sum += tmp[(addY * gw + x) * channels + c]; cnt++; }
+        if (remY >= 0) { sum -= tmp[(remY * gw + x) * channels + c]; cnt--; }
+      }
+    }
+  }
+  return dst;
+}
+
+function detectPolarityInverted(Y, w, h) {
+  // Interior-only 3-gate polarity detector (ignores dark tabletop borders).
+  const x0 = Math.floor(w * 0.15);
+  const x1 = Math.ceil(w * 0.85);
+  const y0 = Math.floor(h * 0.15);
+  const y1 = Math.ceil(h * 0.85);
+  const step = Math.max(1, Math.floor(Math.min(w, h) / 240));
+  const hist16 = new Uint32Array(16);
+  let total = 0;
+  for (let y = y0; y < y1; y += step) {
+    const off = y * w;
+    for (let x = x0; x < x1; x += step) {
+      hist16[Y[off + x] >> 4]++;
+      total++;
+    }
+  }
+  if (total < 100) return false;
+  // Gate 1: 3-bin smoothed interior mode < 110
+  let bestBin = 0;
+  let bestSum = -1;
+  for (let b = 0; b < 16; b++) {
+    const s = (b > 0 ? hist16[b - 1] : 0) + hist16[b] + (b < 15 ? hist16[b + 1] : 0);
+    if (s > bestSum) { bestSum = s; bestBin = b; }
+  }
+  const mBg = bestBin * 16 + 8;
+  if (mBg >= 110) return false;
+
+  // Gate 2: minority bright foreground mass > 2x dark minority and >= 1.5%
+  let nDark = 0;
+  let nLight = 0;
+  for (let y = y0; y < y1; y += step) {
+    const off = y * w;
+    for (let x = x0; x < x1; x += step) {
+      const v = Y[off + x];
+      if (v < mBg - 28) nDark++;
+      else if (v > mBg + 28) nLight++;
+    }
+  }
+  const fDark = nDark / total;
+  const fLight = nLight / total;
+  if (!(fLight > 2.0 * fDark && fLight >= 0.015)) return false;
+
+  // Gate 3: high-gradient stroke centers are brighter than 4px surround
+  const samples = [];
+  const gStep = Math.max(2, step * 2);
+  for (let y = y0 + 4; y < y1 - 4; y += gStep) {
+    const off = y * w;
+    for (let x = x0 + 4; x < x1 - 4; x += gStep) {
+      const gx = Math.abs(Y[off + x + 1] - Y[off + x - 1]);
+      const gy = Math.abs(Y[(y + 1) * w + x] - Y[(y - 1) * w + x]);
+      const grad = gx + gy;
+      if (grad > 36) {
+        const ring = [
+          Y[(y - 4) * w + x], Y[(y + 4) * w + x],
+          Y[off + x - 4], Y[off + x + 4],
+        ].sort((a, b) => a - b);
+        const med = 0.5 * (ring[1] + ring[2]);
+        samples.push(Y[off + x] - med);
+      }
+    }
+  }
+  if (samples.length < 16) {
+    // Fallback for crisp uniform inverted synthetic lines where 1-step edges straddle ring
+    return fLight >= 0.02 && mBg < 90;
+  }
+  samples.sort((a, b) => a - b);
+  const medDelta = samples[samples.length >> 1];
+  return medDelta > 10;
+}
+
+export function flattenOpponentColorRgba(rgba, w, h, opts = {}) {
+  const n = w * h;
+  const Y = new Uint8Array(n);
+  const C1 = new Int16Array(n);
+  const C2 = new Int16Array(n);
+  let glareClipped = 0;
+
+  for (let i = 0; i < n; i++) {
+    const o = i * 4;
+    const r = rgba[o];
+    const g = rgba[o + 1];
+    const b = rgba[o + 2];
+    if (r >= 253 && g >= 253 && b >= 253) glareClipped++;
+    Y[i] = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+    C1[i] = r - g;
+    C2[i] = Math.round(0.5 * (r + g) - b);
+  }
+
+  // COLOR-005: 3x3 binomial blur on chroma (C1, C2) ONLY; keep raw Y crisp
+  const C1s = new Int16Array(n);
+  const C2s = new Int16Array(n);
+  for (let y = 0; y < h; y++) {
+    const ym = y > 0 ? y - 1 : 0;
+    const yp = y + 1 < h ? y + 1 : h - 1;
+    for (let x = 0; x < w; x++) {
+      const xm = x > 0 ? x - 1 : 0;
+      const xp = x + 1 < w ? x + 1 : w - 1;
+      const i00 = ym * w + xm, i01 = ym * w + x, i02 = ym * w + xp;
+      const i10 = y * w + xm,  i11 = y * w + x,  i12 = y * w + xp;
+      const i20 = yp * w + xm, i21 = yp * w + x, i22 = yp * w + xp;
+      C1s[i11] = (C1[i00] + 2 * C1[i01] + C1[i02] + 2 * C1[i10] + 4 * C1[i11] + 2 * C1[i12] + C1[i20] + 2 * C1[i21] + C1[i22]) >> 4;
+      C2s[i11] = (C2[i00] + 2 * C2[i01] + C2[i02] + 2 * C2[i10] + 4 * C2[i11] + 2 * C2[i12] + C2[i20] + 2 * C2[i21] + C2[i22]) >> 4;
+    }
+  }
+
+  const isInverted = opts.forceInvert === true ? true : (opts.disablePolarity === true ? false : detectPolarityInverted(Y, w, h));
+
+  // Coarse tile background grid (s = 4)
+  const s = 4;
+  const gw = Math.max(1, Math.ceil(w / s));
+  const gh = Math.max(1, Math.ceil(h / s));
+  const bgGrid = new Int16Array(gw * gh * 3);
+  const madGrid = new Uint8Array(gw * gh * 2);
+  const idxBuf = new Int32Array(16);
+  const yBuf = new Int32Array(16);
+  const dyArr = new Int32Array(16);
+  const dcArr = new Int32Array(16);
+
+  for (let gy = 0; gy < gh; gy++) {
+    const py0 = gy * s;
+    const py1 = Math.min(h, py0 + s);
+    for (let gx = 0; gx < gw; gx++) {
+      const px0 = gx * s;
+      const px1 = Math.min(w, px0 + s);
+      let k = 0;
+      for (let py = py0; py < py1; py++) {
+        const off = py * w;
+        for (let px = px0; px < px1; px++) {
+          idxBuf[k] = off + px;
+          yBuf[k] = Y[off + px];
+          k++;
+        }
+      }
+      // Small insertion sort on k <= 16 pixels by Y
+      for (let a = 1; a < k; a++) {
+        const ky = yBuf[a];
+        const ki = idxBuf[a];
+        let b = a - 1;
+        while (b >= 0 && yBuf[b] > ky) {
+          yBuf[b + 1] = yBuf[b];
+          idxBuf[b + 1] = idxBuf[b];
+          b--;
+        }
+        yBuf[b + 1] = ky;
+        idxBuf[b + 1] = ki;
+      }
+      const lo = isInverted ? Math.min(k - 1, Math.floor(k * 0.12)) : Math.min(k - 1, Math.floor(k * 0.56));
+      const hi = isInverted ? Math.min(k - 1, Math.floor(k * 0.37)) : Math.min(k - 1, Math.floor(k * 0.81));
+      let sY = 0, sC1 = 0, sC2 = 0, cnt = 0;
+      for (let a = lo; a <= hi; a++) {
+        const p = idxBuf[a];
+        sY += Y[p]; sC1 += C1s[p]; sC2 += C2s[p]; cnt++;
+      }
+      const mY = Math.round(sY / cnt);
+      const mC1 = Math.round(sC1 / cnt);
+      const mC2 = Math.round(sC2 / cnt);
+      const gi = (gy * gw + gx) * 3;
+      bgGrid[gi] = mY;
+      bgGrid[gi + 1] = mC1;
+      bgGrid[gi + 2] = mC2;
+
+      // Robust MAD on trimmed neighborhood
+      for (let a = 0; a < k; a++) {
+        const p = idxBuf[a];
+        dyArr[a] = Math.abs(Y[p] - mY);
+        dcArr[a] = Math.max(Math.abs(C1s[p] - mC1), Math.abs(C2s[p] - mC2));
+      }
+      dyArr.subarray(0, k).sort();
+      dcArr.subarray(0, k).sort();
+      const mi = (gy * gw + gx) * 2;
+      // Cap MAD at paper-noise ceiling (10) so 50%-fill tiles on thin staff lines
+      // never inflate tauY/tauC and swallow low-toner gray ink (COLOR-001).
+      madGrid[mi] = Math.min(10, dyArr[Math.floor(k * 0.25)]);
+      madGrid[mi + 1] = Math.min(10, dcArr[Math.floor(k * 0.25)]);
+    }
+  }
+
+  // Separable 2-pass box filter approximates Gaussian smoothing of local background
+  const blurR = opts.bgRadiusTiles || Math.max(4, Math.min(10, Math.round(Math.min(gw, gh) / 22)));
+  const bgSmooth1 = boxBlurInt16Grid(bgGrid, gw, gh, blurR, 3);
+  const bgSmooth = boxBlurInt16Grid(bgSmooth1, gw, gh, blurR, 3);
+  const madSmooth = boxBlurUint8Grid(madGrid, gw, gh, blurR, 2);
+
+  // Full-resolution ink energy pass (bilinearly upsample coarse grid on the fly)
+  const out = new Uint8Array(n);
+  const w1 = 1.0;
+  const w2 = 0.85; // slightly down-weights parchment yellow/blue drift (PAPER-001)
+  const alpha = 1.15;
+
+  for (let y = 0; y < h; y++) {
+    const gyf = (y + 0.5) / s - 0.5;
+    const gy0 = Math.max(0, Math.min(gh - 1, Math.floor(gyf)));
+    const gy1 = Math.min(gh - 1, gy0 + 1);
+    const fy = Math.max(0, Math.min(1, gyf - gy0));
+    const off = y * w;
+    for (let x = 0; x < w; x++) {
+      const gxf = (x + 0.5) / s - 0.5;
+      const gx0 = Math.max(0, Math.min(gw - 1, Math.floor(gxf)));
+      const gx1 = Math.min(gw - 1, gx0 + 1);
+      const fx = Math.max(0, Math.min(1, gxf - gx0));
+
+      const i00 = (gy0 * gw + gx0) * 3;
+      const i10 = (gy0 * gw + gx1) * 3;
+      const i01 = (gy1 * gw + gx0) * 3;
+      const i11 = (gy1 * gw + gx1) * 3;
+      const a00 = (1 - fx) * (1 - fy);
+      const a10 = fx * (1 - fy);
+      const a01 = (1 - fx) * fy;
+      const a11 = fx * fy;
+
+      const yBg = bgSmooth[i00] * a00 + bgSmooth[i10] * a10 + bgSmooth[i01] * a01 + bgSmooth[i11] * a11;
+      const c1Bg = bgSmooth[i00 + 1] * a00 + bgSmooth[i10 + 1] * a10 + bgSmooth[i01 + 1] * a01 + bgSmooth[i11 + 1] * a11;
+      const c2Bg = bgSmooth[i00 + 2] * a00 + bgSmooth[i10 + 2] * a10 + bgSmooth[i01 + 2] * a01 + bgSmooth[i11 + 2] * a11;
+
+      const m00 = (gy0 * gw + gx0) * 2;
+      const m10 = (gy0 * gw + gx1) * 2;
+      const m01 = (gy1 * gw + gx0) * 2;
+      const m11 = (gy1 * gw + gx1) * 2;
+      const madY = madSmooth[m00] * a00 + madSmooth[m10] * a10 + madSmooth[m01] * a01 + madSmooth[m11] * a11;
+      const madC = madSmooth[m00 + 1] * a00 + madSmooth[m10 + 1] * a10 + madSmooth[m01 + 1] * a01 + madSmooth[m11 + 1] * a11;
+
+      const p = off + x;
+      const denom = isInverted ? Math.max(24, 255 - yBg + 16) : Math.max(24, yBg + 16);
+      const dY = isInverted ? (Y[p] - yBg) / denom : (yBg - Y[p]) / denom;
+      const dc1 = C1s[p] - c1Bg;
+      const dc2 = C2s[p] - c2Bg;
+      const dC = Math.hypot(w1 * dc1, w2 * dc2) / Math.max(24, yBg + 16);
+
+      const tauY = 0.04 + 1.6 * (madY / denom);
+      const tauC = 0.035 + 1.6 * (madC / Math.max(24, yBg + 16));
+      let D = Math.hypot(Math.max(0, dY - tauY), alpha * Math.max(0, dC - tauC));
+
+      // PAPER-002: warm-sepia coffee-ring guard (preserve dark sepia ink where dY >= 0.30)
+      if (!isInverted && dY > 0.01 && dY < 0.30 && dC > 0.02) {
+        const rBg = yBg + 0.5 * c1Bg + 0.33 * c2Bg;
+        const gBg = yBg - 0.5 * c1Bg + 0.33 * c2Bg;
+        const bBg = yBg - 0.67 * c2Bg;
+        const o4 = p * 4;
+        const rRes = rBg - rgba[o4];
+        const gRes = gBg - rgba[o4 + 1];
+        const bRes = bBg - rgba[o4 + 2];
+        // Removing light through a brown/sepia stain absorbs B > G > R (so bRes > gRes > rRes)
+        if (bRes > gRes && gRes > rRes && (bRes - rRes) > 8) {
+          const sepiaRatio = (gRes - rRes) / (bRes - rRes + 1);
+          if (sepiaRatio >= 0.25 && sepiaRatio <= 0.75) {
+            D *= 0.20;
+          }
+        }
+      }
+
+      const t = Math.max(0, Math.min(1, (D - 0.02) / 0.24));
+      out[p] = clampByte(255 * (1 - t * t * (3 - 2 * t)));
+    }
+  }
+
+  // PAPER-003: 3x3 isolated speckle / foxing dust removal
+  if (opts.despeckle !== false) {
+    const clean = new Uint8Array(out);
+    for (let y = 1; y < h - 1; y++) {
+      const off = y * w;
+      for (let x = 1; x < w - 1; x++) {
+        const p = off + x;
+        if (out[p] >= 165) continue;
+        let nb = 0;
+        if (out[p - w - 1] < 185) nb++;
+        if (out[p - w] < 185) nb++;
+        if (out[p - w + 1] < 185) nb++;
+        if (out[p - 1] < 185) nb++;
+        if (out[p + 1] < 185) nb++;
+        if (out[p + w - 1] < 185) nb++;
+        if (out[p + w] < 185) nb++;
+        if (out[p + w + 1] < 185) nb++;
+        if (nb <= 1) clean[p] = 255;
+      }
+    }
+    return { gray: clean, isInverted, glareClippedFrac: glareClipped / Math.max(1, n) };
+  }
+
+  return { gray: out, isInverted, glareClippedFrac: glareClipped / Math.max(1, n) };
+}
+
+/**
+ * DAMAGE-004: detect dark tabletop border frame around a white score page.
+ */
+export function detectActivePageBounds(gray, w, h) {
+  const rowDarkFrac = new Float32Array(h);
+  const colDarkFrac = new Float32Array(w);
+  for (let y = 0; y < h; y++) {
+    let d = 0;
+    const off = y * w;
+    for (let x = 0; x < w; x++) if (gray[off + x] < 95) d++;
+    rowDarkFrac[y] = d / w;
+  }
+  for (let x = 0; x < w; x++) {
+    let d = 0;
+    for (let y = 0; y < h; y++) if (gray[y * w + x] < 95) d++;
+    colDarkFrac[x] = d / h;
+  }
+  let y0 = 0;
+  let y1 = h - 1;
+  let x0 = 0;
+  let x1 = w - 1;
+  while (y0 < Math.floor(h * 0.35) && rowDarkFrac[y0] > 0.65) y0++;
+  while (y1 > Math.floor(h * 0.65) && rowDarkFrac[y1] > 0.65) y1--;
+  while (x0 < Math.floor(w * 0.35) && colDarkFrac[x0] > 0.65) x0++;
+  while (x1 > Math.floor(w * 0.65) && colDarkFrac[x1] > 0.65) x1--;
+  const cropped = (x0 > 0 || y0 > 0 || x1 < w - 1 || y1 < h - 1);
+  return { x0, y0, x1, y1, width: x1 - x0 + 1, height: y1 - y0 + 1, cropped };
+}
+
+function downsampleGrayBox(gray, w, h, factor, bounds = null) {
+  const bx0 = bounds ? bounds.x0 : 0;
+  const by0 = bounds ? bounds.y0 : 0;
+  const bw = bounds ? bounds.width : w;
+  const bh = bounds ? bounds.height : h;
+  const dw = Math.max(16, Math.floor(bw / factor));
+  const dh = Math.max(16, Math.floor(bh / factor));
+  const out = new Uint8Array(dw * dh);
+  for (let y = 0; y < dh; y++) {
+    const sy0 = by0 + y * factor;
+    const sy1 = Math.min(by0 + bh, sy0 + factor);
+    for (let x = 0; x < dw; x++) {
+      const sx0 = bx0 + x * factor;
+      const sx1 = Math.min(bx0 + bw, sx0 + factor);
+      let sum = 0, cnt = 0;
+      for (let sy = sy0; sy < sy1; sy++) {
+        const off = sy * w;
+        for (let sx = sx0; sx < sx1; sx++) { sum += gray[off + sx]; cnt++; }
+      }
+      out[y * dw + x] = Math.round(sum / Math.max(1, cnt));
+    }
+  }
+  return { gray: out, w: dw, h: dh };
+}
+
+/**
+ * GEOM-003: 3-stage coarse-to-fine deskew (+/-15°) using vertical-gradient
+ * gating (gy > 1.8*gx) across 4 vertical strips so stems, barlines, 45° shadows,
+ * and dark borders never hijack the projection peak.
+ */
+export function estimateDeskewAngleRad(gray, w, h, opts = {}) {
+  const maxDeg = opts.maxDeg || 15.0;
+  const bounds = opts.bounds || detectActivePageBounds(gray, w, h);
+  const bx0 = bounds.x0;
+  const by0 = bounds.y0;
+  const bw = bounds.width;
+  const bh = bounds.height;
+
+  // Baseline +/-3.5 deg horizontal projection variance (y step=1 avoids aliasing 1px staff lines)
+  const stepX = Math.max(2, Math.floor(bw / 160));
+  const stepY = bh > 900 ? 2 : 1;
+  const cx = bx0 + bw * 0.5;
+  const cy = by0 + bh * 0.5;
+  const basePts = [];
+  for (let y = by0 + Math.floor(bh * 0.06); y < by0 + Math.floor(bh * 0.94); y += stepY) {
+    const off = y * w;
+    for (let x = bx0 + Math.floor(bw * 0.05); x < bx0 + Math.floor(bw * 0.95); x += stepX) {
+      if (gray[off + x] < 140) basePts.push(x - cx, y - cy);
+    }
+  }
+
+  // Vertical-gradient gated feature points for wide +/-15 deg search (edge straddles 1px lines)
+  const gradPts = [];
+  const stepGX = Math.max(2, Math.floor(bw / 150));
+  const stepGY = bh > 900 ? 2 : 1;
+  for (let y = by0 + Math.max(2, Math.floor(bh * 0.05)); y < by0 + Math.floor(bh * 0.95) - 2; y += stepGY) {
+    for (let x = bx0 + Math.max(2, Math.floor(bw * 0.05)); x < bx0 + Math.floor(bw * 0.95) - 2; x += stepGX) {
+      const p = y * w + x;
+      const gy = Math.abs(gray[p + w] - gray[p - w]);
+      const gx = Math.abs(gray[p + 1] - gray[p - 1]);
+      if (gy >= 20 && gy > 1.8 * gx) {
+        // Require local dark pixel within +/-1 row (prevents latching onto background noise)
+        if (gray[p] > 175 && gray[p - w] > 175 && gray[p + w] > 175) continue;
+        const strip = Math.min(3, Math.floor(((x - bx0) / Math.max(1, bw)) * 4));
+        gradPts.push(x - cx, y - cy, strip);
+      }
+    }
+  }
+
+  if (basePts.length < 200 && gradPts.length < 300) return 0;
+
+  const binsBase = new Int32Array(h);
+  function scoreBase(deg) {
     const rad = (deg * Math.PI) / 180;
     const s = Math.sin(rad);
     const c = Math.cos(rad);
-    bins.fill(0);
-    for (let i = 0; i < pts.length; i += 2) {
-      const ry = Math.round(pts[i] * s + pts[i + 1] * c + cy);
-      if (ry >= 0 && ry < h) bins[ry]++;
+    binsBase.fill(0);
+    for (let i = 0; i < basePts.length; i += 2) {
+      const ry = Math.round(basePts[i] * s + basePts[i + 1] * c + cy);
+      if (ry >= 0 && ry < h) binsBase[ry]++;
     }
     let varSum = 0;
-    for (let y = 0; y < h; y++) varSum += bins[y] * bins[y];
+    for (let y = 0; y < h; y++) varSum += binsBase[y] * binsBase[y];
     return varSum;
   }
-  let bestDeg = 0;
-  let bestScore = -1;
-  for (let deg = -3.5; deg <= 3.5; deg += 0.25) {
-    const sc = scoreAngle(deg);
-    if (sc > bestScore) { bestScore = sc; bestDeg = deg; }
+
+  let bestBaseDeg = 0;
+  let bestBaseScore = -1;
+  if (basePts.length >= 200) {
+    for (let deg = -3.5; deg <= 3.5; deg += 0.25) {
+      const sc = scoreBase(deg);
+      if (sc > bestBaseScore) { bestBaseScore = sc; bestBaseDeg = deg; }
+    }
+    const c0 = bestBaseDeg;
+    for (let deg = c0 - 0.25; deg <= c0 + 0.25; deg += 0.05) {
+      const sc = scoreBase(deg);
+      if (sc > bestBaseScore) { bestBaseScore = sc; bestBaseDeg = deg; }
+    }
   }
-  const c0 = bestDeg;
-  for (let deg = c0 - 0.25; deg <= c0 + 0.25; deg += 0.05) {
-    const sc = scoreAngle(deg);
-    if (sc > bestScore) { bestScore = sc; bestDeg = deg; }
+
+  if (gradPts.length < 300 || maxDeg <= 3.5) {
+    return (bestBaseDeg * Math.PI) / 180;
   }
-  return (bestDeg * Math.PI) / 180;
+
+  // Strip-wise vertical-derivative energy for wide search (immune to tears & stems)
+  const strips = 4;
+  const sBins = new Int32Array(strips * h);
+  function scoreGrad(deg) {
+    const rad = (deg * Math.PI) / 180;
+    const s = Math.sin(rad);
+    const c = Math.cos(rad);
+    sBins.fill(0);
+    for (let i = 0; i < gradPts.length; i += 3) {
+      const ry = Math.round(gradPts[i] * s + gradPts[i + 1] * c + cy);
+      if (ry >= 0 && ry < h) sBins[gradPts[i + 2] * h + ry]++;
+    }
+    let energy = 0;
+    for (let st = 0; st < strips; st++) {
+      const base = st * h;
+      for (let y = 1; y < h; y++) {
+        const d = sBins[base + y] - sBins[base + y - 1];
+        energy += d * d;
+      }
+    }
+    return energy;
+  }
+
+  // Stage 1: wide coarse (+/-maxDeg, 1.0 deg step)
+  const coarse = [];
+  for (let deg = -maxDeg; deg <= maxDeg + 1e-6; deg += 1.0) {
+    coarse.push({ deg, sc: scoreGrad(deg) });
+  }
+  coarse.sort((a, b) => b.sc - a.sc);
+  const peaks = [coarse[0]];
+  for (let i = 1; i < coarse.length; i++) {
+    if (Math.abs(coarse[i].deg - peaks[0].deg) >= 2.0) {
+      peaks.push(coarse[i]);
+      break;
+    }
+  }
+
+  // Stage 2: medium refinement (0.25 deg) around top-2 peaks
+  let bestWideDeg = peaks[0].deg;
+  let bestWideScore = -1;
+  for (const pk of peaks) {
+    for (let deg = pk.deg - 1.25; deg <= pk.deg + 1.25; deg += 0.25) {
+      if (deg < -maxDeg || deg > maxDeg) continue;
+      const sc = scoreGrad(deg);
+      if (sc > bestWideScore) { bestWideScore = sc; bestWideDeg = deg; }
+    }
+  }
+
+  // Stage 3: fine refinement (0.05 deg)
+  const w0 = bestWideDeg;
+  for (let deg = w0 - 0.30; deg <= w0 + 0.30; deg += 0.05) {
+    if (deg < -maxDeg || deg > maxDeg) continue;
+    const sc = scoreGrad(deg);
+    if (sc > bestWideScore) { bestWideScore = sc; bestWideDeg = deg; }
+  }
+
+  // GEOM-002 non-regression guard
+  if (Math.abs(bestWideDeg) <= 3.5 && basePts.length >= 200) {
+    return (bestBaseDeg * Math.PI) / 180;
+  }
+  const baseGradScore = scoreGrad(bestBaseDeg);
+  if (basePts.length >= 200 && bestWideScore <= baseGradScore * 1.15) {
+    return (bestBaseDeg * Math.PI) / 180;
+  }
+  return (bestWideDeg * Math.PI) / 180;
 }
 
+/**
+ * Bilinear rotation (replaces nearest-neighbor so 1-2 px stems & staff lines stay intact).
+ */
 export function rotateGray(gray, w, h, angleRad) {
   if (Math.abs(angleRad) < 0.001) return gray;
   const out = new Uint8Array(w * h).fill(255);
@@ -117,21 +653,397 @@ export function rotateGray(gray, w, h, angleRad) {
     const off = y * w;
     for (let x = 0; x < w; x++) {
       const dx = x - cx;
-      const sx = Math.round(dx * c - dy * s + cx);
-      const sy = Math.round(dx * s + dy * c + cy);
-      if (sx >= 0 && sx < w && sy >= 0 && sy < h) {
-        out[off + x] = gray[sy * w + sx];
+      const sx = dx * c - dy * s + cx;
+      const sy = dx * s + dy * c + cy;
+      const x0 = Math.floor(sx);
+      const y0 = Math.floor(sy);
+      if (x0 >= 0 && x0 + 1 < w && y0 >= 0 && y0 + 1 < h) {
+        const fx = sx - x0;
+        const fy = sy - y0;
+        const r0 = y0 * w + x0;
+        const r1 = r0 + w;
+        const v0 = gray[r0] * (1 - fx) + gray[r0 + 1] * fx;
+        const v1 = gray[r1] * (1 - fx) + gray[r1 + 1] * fx;
+        out[off + x] = clampByte(v0 * (1 - fy) + v1 * fy);
+      } else if (x0 >= 0 && x0 < w && y0 >= 0 && y0 < h) {
+        out[off + x] = gray[y0 * w + x0];
       }
     }
   }
   return out;
 }
 
-export function prepareScorePageGray(gray, w, h) {
-  const flat = flattenIlluminationGray(gray, w, h);
-  const angleRad = estimateDeskewAngleRad(flat, w, h);
+function ncc1D(a, b, lag) {
+  const n = a.length;
+  let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, cnt = 0;
+  for (let i = 0; i < n; i++) {
+    const j = i + lag;
+    if (j < 0 || j >= n) continue;
+    const va = a[i];
+    const vb = b[j];
+    sa += va; sb += vb;
+    saa += va * va; sbb += vb * vb;
+    sab += va * vb;
+    cnt++;
+  }
+  if (cnt < 8) return 0;
+  const ma = sa / cnt;
+  const mb = sb / cnt;
+  const va = saa - cnt * ma * ma;
+  const vb = sbb - cnt * mb * mb;
+  if (va < 1e-6 || vb < 1e-6) return 0;
+  return (sab - cnt * ma * mb) / Math.sqrt(va * vb);
+}
+
+/**
+ * DAMAGE-003: split-page / two-page book spread center-gutter detector.
+ * Guards against false splits on single portrait pages with empty center measures.
+ */
+export function detectPageGutter(gray, w, h, opts = {}) {
+  const bounds = opts.bounds || detectActivePageBounds(gray, w, h);
+  const bx0 = bounds.x0;
+  const by0 = bounds.y0;
+  const bw = bounds.width;
+  const bh = bounds.height;
+  const yStart = by0 + Math.floor(bh * 0.08);
+  const yEnd = by0 + Math.floor(bh * 0.92);
+  const yLen = Math.max(1, yEnd - yStart);
+
+  const inkD = new Float32Array(bw);
+  const hCross = new Float32Array(bw);
+  const lumaM = new Float32Array(bw);
+  let totalInk = 0;
+
+  for (let x = 0; x < bw; x++) {
+    const gx = bx0 + x;
+    let inkCnt = 0;
+    let crossCnt = 0;
+    let lSum = 0;
+    for (let y = yStart; y < yEnd; y++) {
+      const p = y * w + gx;
+      const v = gray[p];
+      lSum += v;
+      if (v < 150) {
+        inkCnt++;
+        if (y > 0 && y + 1 < h) {
+          const gy = Math.abs(gray[p + w] - gray[p - w]);
+          const gxAbs = gx > 0 && gx + 1 < w ? Math.abs(gray[p + 1] - gray[p - 1]) : 0;
+          if (gy > 1.5 * gxAbs && gy > 18) crossCnt++;
+        }
+      }
+    }
+    inkD[x] = inkCnt / yLen;
+    hCross[x] = crossCnt / yLen;
+    lumaM[x] = lSum / yLen;
+    totalInk += inkD[x];
+  }
+
+  const activeCross = [];
+  const activeInk = [];
+  for (let x = 0; x < bw; x++) {
+    if (hCross[x] > 0.005) activeCross.push(hCross[x]);
+    if (inkD[x] > 0.005) activeInk.push(inkD[x]);
+  }
+  activeCross.sort((a, b) => a - b);
+  activeInk.sort((a, b) => a - b);
+  const medCross = activeCross.length ? activeCross[activeCross.length >> 1] : 0.01;
+  const medInk = activeInk.length ? activeInk[activeInk.length >> 1] : 0.01;
+
+  const s0 = Math.floor(bw * 0.35);
+  const s1 = Math.ceil(bw * 0.65);
+  const gScore = new Float32Array(bw);
+  const gapArr = new Float32Array(bw);
+  const shArr = new Float32Array(bw);
+  let bestX = -1;
+  let bestG = -1;
+
+  for (let x = s0; x < s1; x++) {
+    const gap = 1 - Math.min(1, hCross[x] / Math.max(0.005, medCross));
+    const inkLow = 1 - Math.min(1, inkD[x] / Math.max(0.005, medInk));
+    const lRef = lumaM[Math.max(0, x - Math.floor(bw * 0.06))];
+    const rRef = lumaM[Math.min(bw - 1, x + Math.floor(bw * 0.06))];
+    const localBg = 0.5 * (lRef + rRef);
+    const shadow = Math.max(0, Math.min(1, (localBg - lumaM[x]) / 30));
+    gapArr[x] = gap;
+    shArr[x] = shadow;
+    const sc = 0.55 * gap + 0.25 * inkLow + 0.20 * shadow;
+    gScore[x] = sc;
+    if (sc > bestG) { bestG = sc; bestX = x; }
+  }
+
+  if (bestX < 0 || totalInk < 1e-4) return { isSplit: false, gutterX: -1, gutterWidthPx: 0, confidence: 0, regions: [{ id: 'FULL', x0: bx0, y0: by0, x1: bounds.x1, y1: bounds.y1 }] };
+
+  // Expand contiguous gutter run with gap >= 0.80
+  let gl = bestX;
+  let gr = bestX;
+  while (gl > s0 && gapArr[gl - 1] >= 0.80) gl--;
+  while (gr < s1 - 1 && gapArr[gr + 1] >= 0.80) gr++;
+  const gutterW = gr - gl + 1;
+  const gutterCenter = bx0 + Math.round(0.5 * (gl + gr));
+
+  // Bilateral balance check
+  let leftInk = 0;
+  let rightInk = 0;
+  for (let x = 0; x < gl; x++) leftInk += inkD[x];
+  for (let x = gr + 1; x < bw; x++) rightInk += inkD[x];
+  const leftFrac = leftInk / totalInk;
+  const rightFrac = rightInk / totalInk;
+
+  // Mean spine shadow trough bonus
+  let shSum = 0;
+  for (let x = gl; x <= gr; x++) shSum += shArr[x];
+  const meanShadow = shSum / Math.max(1, gutterW);
+
+  // Horizontal projection NCC immediately left vs right of gutter
+  const profW = Math.max(16, Math.floor(bw * 0.14));
+  const pL = new Float32Array(yLen);
+  const pR = new Float32Array(yLen);
+  const lx0 = bx0 + Math.max(0, gl - profW);
+  const lx1 = bx0 + gl;
+  const rx0 = bx0 + gr + 1;
+  const rx1 = bx0 + Math.min(bw, gr + 1 + profW);
+  for (let y = 0; y < yLen; y++) {
+    const off = (yStart + y) * w;
+    let sl = 0, sr = 0;
+    for (let x = lx0; x < lx1; x++) if (gray[off + x] < 160) sl++;
+    for (let x = rx0; x < rx1; x++) if (gray[off + x] < 160) sr++;
+    pL[y] = sl;
+    pR[y] = sr;
+  }
+  const nccZero = ncc1D(pL, pR, 0);
+
+  const wideEnough = gutterW >= Math.max(12, Math.floor(bw * 0.02));
+  const balanced = leftFrac >= 0.20 && rightFrac >= 0.20 && gl >= Math.floor(bw * 0.25) && (bw - gr) >= Math.floor(bw * 0.25);
+  const corroborated = (bw / Math.max(1, bh) >= 1.15) || meanShadow >= 0.22 || nccZero < 0.55;
+  const isSplit = wideEnough && balanced && corroborated && bestG >= 0.65;
+
+  if (!isSplit) {
+    return { isSplit: false, gutterX: gutterCenter, gutterWidthPx: gutterW, confidence: Number(bestG.toFixed(3)), regions: [{ id: 'FULL', x0: bx0, y0: by0, x1: bounds.x1, y1: bounds.y1 }] };
+  }
+
+  const half = Math.ceil(gutterW * 0.5);
+  return {
+    isSplit: true,
+    gutterX: gutterCenter,
+    gutterWidthPx: gutterW,
+    confidence: Number(bestG.toFixed(3)),
+    regions: [
+      { id: 'L', x0: bx0, y0: by0, x1: gutterCenter - half, y1: bounds.y1, cropOffsetX: bx0, cropOffsetY: by0 },
+      { id: 'R', x0: gutterCenter + half, y0: by0, x1: bounds.x1, y1: bounds.y1, cropOffsetX: gutterCenter + half, cropOffsetY: by0 },
+    ],
+  };
+}
+
+/**
+ * DAMAGE-005: 8-strip NCC vertical tear-offset detector.
+ * Distinguishes a real torn/shifted half from normal multi-system whitespace or tilt.
+ */
+export function detectTearOffset(gray, w, h, opts = {}) {
+  const ds = Math.max(1, Math.round(Math.max(w, h) / 360));
+  const d = downsampleGrayBox(gray, w, h, ds, opts.bounds || null);
+  const strips = 8;
+  const stripW = Math.floor(d.w / strips);
+  if (stripW < 8 || d.h < 32) return { detected: false, seamX: -1, offsetY: 0, confidence: 0 };
+
+  const profs = Array.from({ length: strips }, () => new Float32Array(d.h));
+  for (let s = 0; s < strips; s++) {
+    const x0 = s * stripW;
+    const x1 = s === strips - 1 ? d.w : x0 + stripW;
+    for (let y = 1; y < d.h - 1; y++) {
+      let sum = 0;
+      const off = y * d.w;
+      for (let x = x0 + 1; x < x1 - 1; x++) {
+        const p = off + x;
+        const gy = Math.abs(d.gray[p + d.w] - d.gray[p - d.w]);
+        const gx = Math.abs(d.gray[p + 1] - d.gray[p - 1]);
+        if (gy > 1.5 * gx && gy > 12) sum += 1;
+      }
+      profs[s][y] = sum;
+    }
+  }
+
+  const maxLag = Math.max(8, Math.floor(d.h * 0.12));
+  const lags = [];
+  const peaks = [];
+  const zeros = [];
+  for (let s = 0; s < strips - 1; s++) {
+    let bestLag = 0;
+    let bestNcc = -1;
+    const n0 = ncc1D(profs[s], profs[s + 1], 0);
+    for (let lag = -maxLag; lag <= maxLag; lag++) {
+      const c = ncc1D(profs[s], profs[s + 1], lag);
+      if (c > bestNcc) { bestNcc = c; bestLag = lag; }
+    }
+    lags.push(bestLag);
+    peaks.push(bestNcc);
+    zeros.push(n0);
+  }
+
+  // Find dominant isolated step jump
+  let bestS = -1;
+  let bestJump = 0;
+  for (let s = 0; s < lags.length; s++) {
+    const absL = Math.abs(lags[s]);
+    if (absL > bestJump && peaks[s] >= 0.55 && (peaks[s] - zeros[s]) >= 0.22) {
+      bestJump = absL;
+      bestS = s;
+    }
+  }
+  if (bestS < 0 || bestJump < 4) return { detected: false, seamX: -1, offsetY: 0, confidence: 0 };
+
+  const others = lags.filter((_, i) => i !== bestS).map((v) => Math.abs(v)).sort((a, b) => a - b);
+  const medOther = others.length ? others[others.length >> 1] : 0;
+  if (bestJump < Math.max(4, 3.0 * medOther)) {
+    return { detected: false, seamX: -1, offsetY: 0, confidence: 0 };
+  }
+
+  const ox = opts.bounds ? opts.bounds.x0 : 0;
+  return {
+    detected: true,
+    seamX: ox + (bestS + 1) * stripW * ds,
+    offsetY: lags[bestS] * ds,
+    confidence: Number(peaks[bestS].toFixed(3)),
+  };
+}
+
+/**
+ * DAMAGE-001 (rips/missing dark wedges) & DAMAGE-002 (clipped-white erased gaps).
+ * Distinguishes real damage inside active staff bands from normal empty measures.
+ */
+export function detectPageDamage(gray, w, h, staves = null) {
+  const activeStaves = staves || detectStavesFromGray(gray, w, h);
+  if (activeStaves.length === 0) return [];
+
+  // Estimate page paper white (p75)
+  const hist = new Uint32Array(256);
+  const step = Math.max(1, Math.floor(Math.min(w, h) / 200));
+  let total = 0;
+  for (let y = 0; y < h; y += step) {
+    const off = y * w;
+    for (let x = 0; x < w; x += step) { hist[gray[off + x]]++; total++; }
+  }
+  let acc = 0, bgLuma = 240;
+  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= total * 0.75) { bgLuma = v; break; } }
+
+  const regions = [];
+  for (let si = 0; si < activeStaves.length; si++) {
+    const st = activeStaves[si];
+    const sp = st.sp;
+    const y0 = Math.max(0, Math.floor(st.yLines[0]));
+    const y1 = Math.min(h - 1, Math.ceil(st.yLines[4]));
+    const bandH = Math.max(1, y1 - y0 + 1);
+    const blkW = Math.max(8, Math.round(sp * 1.5));
+    const nCols = Math.floor(w / blkW);
+
+    const hasStaff = new Uint8Array(nCols);
+    const meanL = new Float32Array(nCols);
+    const darkFrac = new Float32Array(nCols);
+    const tol = Math.max(2, Math.min(4, Math.floor(sp * 0.4)));
+    for (let c = 0; c < nCols; c++) {
+      const x0 = c * blkW;
+      const x1 = Math.min(w, x0 + blkW);
+      let lSum = 0, darkCnt = 0, cnt = 0;
+      let lineHits = 0;
+      for (let l = 0; l < 5; l++) {
+        const ly = st.yLines[l];
+        let hit = 0;
+        for (let x = x0; x < x1; x++) {
+          let found = false;
+          for (let dy = -tol; dy <= tol; dy++) {
+            const yy = ly + dy;
+            if (yy >= 0 && yy < h && gray[yy * w + x] < 175) { found = true; break; }
+          }
+          if (found) hit++;
+        }
+        if (hit >= (x1 - x0) * 0.35) lineHits++;
+      }
+      hasStaff[c] = lineHits >= 3 ? 1 : 0;
+      for (let y = y0; y <= y1; y++) {
+        const off = y * w;
+        for (let x = x0; x < x1; x++) {
+          const v = gray[off + x];
+          lSum += v;
+          if (v < 110) darkCnt++;
+          cnt++;
+        }
+      }
+      meanL[c] = lSum / Math.max(1, cnt);
+      darkFrac[c] = darkCnt / Math.max(1, cnt);
+    }
+
+    // Find interior runs where staff lines genuinely vanish (dark void wedge vs white-out gap)
+    let c = 0;
+    while (c < nCols) {
+      const isDarkVoid = darkFrac[c] >= 0.55;
+      const isMissing = !hasStaff[c];
+      if (!isMissing && !isDarkVoid) { c++; continue; }
+      const c0 = c;
+      let lSum = 0, dSum = 0;
+      while (c < nCols && ((!hasStaff[c]) || darkFrac[c] >= 0.55)) {
+        lSum += meanL[c];
+        dSum += darkFrac[c];
+        c++;
+      }
+      const c1 = c;
+      const runLen = Math.max(1, c1 - c0);
+      const runW = runLen * blkW;
+      const avgL = lSum / runLen;
+      const avgD = dSum / runLen;
+      const boundedLeft = c0 > 0 && hasStaff[c0 - 1] === 1;
+      const boundedRight = c1 < nCols && hasStaff[c1] === 1;
+      if (runW >= sp * 3 && (boundedLeft || boundedRight)) {
+        if (avgD >= 0.55 && avgL < bgLuma - 100) {
+          regions.push({ kind: 'tear_or_wedge', staffIdx: si, bbox: { x0: c0 * blkW, y0, x1: c1 * blkW, y1 }, confidence: 0.90 });
+        } else if (boundedLeft && boundedRight && avgD < 0.015 && avgL >= bgLuma - 5 && bandH >= 4) {
+          regions.push({ kind: 'erased_gap', staffIdx: si, bbox: { x0: c0 * blkW, y0, x1: c1 * blkW, y1 }, confidence: 0.85 });
+        }
+      }
+    }
+  }
+  return regions;
+}
+
+export function prepareScorePageGray(gray, w, h, opts = {}) {
+  const bounds = detectActivePageBounds(gray, w, h);
+  const flat = flattenIlluminationGray(gray, w, h, opts);
+  const maxDeg = opts.maxDeskewDeg || 15.0;
+  const angleRad = estimateDeskewAngleRad(flat, w, h, { maxDeg, bounds });
+  const deskewDeg = (angleRad * 180) / Math.PI;
+  const deskewSaturated = Math.abs(Math.abs(deskewDeg) - maxDeg) < 0.15;
   const clean = rotateGray(flat, w, h, angleRad);
-  return { gray: clean, deskewDeg: (angleRad * 180) / Math.PI };
+  const gutter = opts.detectGutter === true ? detectPageGutter(clean, w, h, { bounds }) : null;
+  const tearOffset = opts.detectTear === true ? detectTearOffset(clean, w, h, { bounds }) : null;
+  return {
+    gray: clean,
+    deskewDeg,
+    deskewSaturated,
+    polarityInverted: 0,
+    bounds,
+    gutter,
+    tearOffset,
+  };
+}
+
+export function prepareScorePageRgba(rgba, w, h, opts = {}) {
+  const res = flattenOpponentColorRgba(rgba, w, h, opts);
+  const bounds = detectActivePageBounds(res.gray, w, h);
+  const maxDeg = opts.maxDeskewDeg || 15.0;
+  const angleRad = estimateDeskewAngleRad(res.gray, w, h, { maxDeg, bounds });
+  const deskewDeg = (angleRad * 180) / Math.PI;
+  const deskewSaturated = Math.abs(Math.abs(deskewDeg) - maxDeg) < 0.15;
+  const clean = rotateGray(res.gray, w, h, angleRad);
+  const gutter = opts.detectGutter === true ? detectPageGutter(clean, w, h, { bounds }) : null;
+  const tearOffset = opts.detectTear === true ? detectTearOffset(clean, w, h, { bounds }) : null;
+  return {
+    gray: clean,
+    deskewDeg,
+    deskewSaturated,
+    polarityInverted: res.isInverted ? 1 : 0,
+    glareClippedFrac: res.glareClippedFrac,
+    bounds,
+    gutter,
+    tearOffset,
+  };
 }
 
 export function detectStavesFromGray(gray, w, h, opts = {}) {
@@ -251,7 +1163,7 @@ export function extractCrop64x48x2(gray, w, h, cx, cy, staffYLines, sp, levels =
       const inkVal = levels
         ? ((levels.paperWhite - val) / levels.span) * 255
         : (255 - val);
-      crop[(ry * L2_W + rx) * 2] = Math.max(0, Math.min(255, Math.round(inkVal)));
+      crop[(ry * L2_W + rx) * 2] = clampByte(inkVal);
     }
   }
 
@@ -268,24 +1180,87 @@ export function extractCrop64x48x2(gray, w, h, cx, cy, staffYLines, sp, levels =
   return crop;
 }
 
+/**
+ * SEG-005: detect inter-staff lyric band in lower fringe below a staff
+ * without dropping localized dynamics (mf/p) or low ledger-line notes.
+ */
+function findLyricCutBottom(gray, w, h, staff, yBot, levels) {
+  const sp = staff.sp;
+  const invSpan = 1.0 / levels.span;
+  const fringeTop = Math.min(yBot, Math.ceil(staff.yLines[4] + 1.2 * sp));
+  if (yBot - fringeTop < Math.max(6, Math.round(sp * 0.9))) return yBot;
+
+  // Row ink density & horizontal transition rate in lower fringe
+  let inGap = false;
+  let gapRows = 0;
+  const minGap = Math.max(2, Math.round(0.25 * sp));
+  const minTransitions = Math.max(14, Math.round(w / (sp * 3.0)));
+
+  for (let y = fringeTop; y <= yBot; y++) {
+    const off = y * w;
+    let dark = 0;
+    let trans = 0;
+    let prevOn = false;
+    for (let x = Math.floor(w * 0.04); x < Math.ceil(w * 0.96); x++) {
+      const on = (levels.paperWhite - gray[off + x]) * invSpan > 0.45;
+      if (on) dark++;
+      if (on !== prevOn) { if (on) trans++; prevOn = on; }
+    }
+    const dens = dark / Math.max(1, w * 0.92);
+    if (dens < 0.025) {
+      gapRows++;
+      if (gapRows >= minGap) inGap = true;
+    } else {
+      if (inGap && trans >= minTransitions) {
+        return Math.max(fringeTop, y - 1);
+      }
+      gapRows = 0;
+    }
+  }
+  return yBot;
+}
+
+/**
+ * SEG-003/004/005: extract 64x48x2 symbol windows from one staff.
+ * - Adaptive inter-staff band preserves up to 3 ledger lines above/below (SEG-004).
+ * - Lower-fringe lyric band exclusion preserves dynamics (mf/p) & ledger notes (SEG-005).
+ * - Wide spans (> 2.4*sp, including > 8*sp) are split via valleys, stem clusters,
+ *   and notehead-stride fallback with chord veto & wide-glyph exemptions (SEG-003).
+ *   Zero silent drops of valid musical phrases!
+ */
 export function extractStaffSymbolWindows(gray, w, h, staff, opts = {}) {
   const sp = staff.sp;
-  const maxSyms = opts.maxSymbolsPerStaff || 48;
-  const yTop = Math.max(0, Math.floor(staff.yLines[0] - 2.2 * sp));
-  const yBot = Math.min(h - 1, Math.ceil(staff.yLines[4] + 2.2 * sp));
-  const lineMask = new Uint8Array(yBot - yTop + 1);
+  const maxSyms = opts.maxSymbolsPerStaff || 96;
+  const prevStaff = opts.prevStaff || null;
+  const nextStaff = opts.nextStaff || null;
+
+  // SEG-004: adaptive inter-staff vertical bounds preserving up to 3 ledger lines
+  const maxAbove = prevStaff
+    ? Math.min(3.8 * sp, Math.floor(0.55 * Math.max(0, staff.yLines[0] - prevStaff.yLines[4])))
+    : 3.8 * sp;
+  const maxBelow = nextStaff
+    ? Math.min(3.8 * sp, Math.floor(0.55 * Math.max(0, nextStaff.yLines[0] - staff.yLines[4])))
+    : 3.8 * sp;
+  const yTop = Math.max(0, Math.floor(staff.yLines[0] - Math.max(2.2 * sp, maxAbove)));
+  const rawYBot = Math.min(h - 1, Math.ceil(staff.yLines[4] + Math.max(2.2 * sp, maxBelow)));
+
+  const levels = estimateBandLevels(gray, w, h, yTop, rawYBot);
+  const invSpan = 1.0 / levels.span;
+
+  // SEG-005: exclude wide inter-staff lyric strips while keeping dynamics & low notes
+  const yBot = opts.excludeLyrics === false ? rawYBot : findLyricCutBottom(gray, w, h, staff, rawYBot, levels);
+
+  const bandH = yBot - yTop + 1;
+  const linePad = opts.deskewSaturated ? 2 : 1;
+  const lineMask = new Uint8Array(bandH);
   for (const ly of staff.yLines) {
-    for (let dy = -1; dy <= 1; dy++) {
+    for (let dy = -linePad; dy <= linePad; dy++) {
       const idx = Math.round(ly + dy) - yTop;
-      if (idx >= 0 && idx < lineMask.length) lineMask[idx] = 1;
+      if (idx >= 0 && idx < bandH) lineMask[idx] = 1;
     }
   }
 
-  // Adaptive background normalization so shaded/gray phone-photo paper maps to 0 ink
-  const levels = estimateBandLevels(gray, w, h, yTop, yBot);
-  const invSpan = 1.0 / levels.span;
-
-  // Vertical projection ignoring horizontal staff-line rows
+  // Raw ink energy (ignoring full-width staff lines only; ledger lines stay in crop ch0!)
   const colInk = new Float32Array(w);
   for (let x = 0; x < w; x++) {
     let s = 0;
@@ -298,18 +1273,94 @@ export function extractStaffSymbolWindows(gray, w, h, staff, opts = {}) {
   }
 
   const thr = Math.max(0.9, sp * 0.14);
-  const windows = [];
-  let x = Math.floor(w * 0.02);
-  const xEnd = Math.ceil(w * 0.98);
-  while (x < xEnd && windows.length < maxSyms) {
+  const xMin = Math.floor(w * 0.02);
+  const xMax = Math.ceil(w * 0.98);
+  const rawSpans = [];
+  let x = xMin;
+  while (x < xMax) {
     if (colInk[x] < thr) { x++; continue; }
     const sx0 = x;
-    while (x < xEnd && colInk[x] >= thr * 0.6) x++;
+    while (x < xMax && colInk[x] >= thr * 0.6) x++;
     const sx1 = x;
-    const width = sx1 - sx0;
-    if (width < Math.max(2, Math.floor(sp * 0.25)) || width > sp * 8) continue;
+    if (sx1 - sx0 >= Math.max(2, Math.floor(sp * 0.25))) {
+      rawSpans.push([sx0, sx1]);
+    }
+  }
 
-    // Weighted vertical centroid (ignoring staff lines) inside the symbol window
+  // Compute stem-score (longest contiguous vertical run bridging lineMask) inside a span
+  const minCoreRun = Math.max(2, Math.round(0.28 * sp));
+  function computeSpanProfiles(sx0, sx1) {
+    const sw = sx1 - sx0;
+    const core = new Float32Array(sw);
+    const stemScore = new Float32Array(sw);
+    for (let i = 0; i < sw; i++) {
+      const xx = sx0 + i;
+      let cur = 0;
+      let best = 0;
+      let bodySum = 0;
+      // Vertical run lengths ignoring thin horizontal slurs/beams/ledger fragments
+      let rStart = -1;
+      for (let yi = 0; yi < bandH; yi++) {
+        const y = yTop + yi;
+        const isLine = lineMask[yi] === 1;
+        const ink = (levels.paperWhite - gray[y * w + xx]) * invSpan;
+        const on = ink > 0.45;
+        if (on || (isLine && cur > 0)) {
+          if (rStart < 0) rStart = yi;
+          cur++;
+          if (cur > best) best = cur;
+        } else {
+          if (cur >= minCoreRun) {
+            for (let k = rStart; k < yi; k++) {
+              if (!lineMask[k]) bodySum += Math.max(0, (levels.paperWhite - gray[(yTop + k) * w + xx]) * invSpan);
+            }
+          }
+          cur = 0;
+          rStart = -1;
+        }
+      }
+      if (cur >= minCoreRun && rStart >= 0) {
+        for (let k = rStart; k < bandH; k++) {
+          if (!lineMask[k]) bodySum += Math.max(0, (levels.paperWhite - gray[(yTop + k) * w + xx]) * invSpan);
+        }
+      }
+      core[i] = bodySum;
+      stemScore[i] = best;
+    }
+
+    // Smooth core slightly so noteheads form single clean peaks
+    const r = Math.max(1, Math.round(0.18 * sp));
+    const smooth = new Float32Array(sw);
+    for (let i = 0; i < sw; i++) {
+      let s = 0, c = 0;
+      for (let j = Math.max(0, i - r); j <= Math.min(sw - 1, i + r); j++) {
+        const wt = r + 1 - Math.abs(j - i);
+        s += core[j] * wt;
+        c += wt;
+      }
+      smooth[i] = s / Math.max(1, c);
+    }
+
+    // Cluster stem columns (height >= 1.8*sp)
+    const stems = [];
+    let i = 0;
+    while (i < sw) {
+      if (stemScore[i] < 1.8 * sp) { i++; continue; }
+      const s0 = i;
+      let peakH = 0;
+      while (i < sw && stemScore[i] >= 1.6 * sp) {
+        if (stemScore[i] > peakH) peakH = stemScore[i];
+        i++;
+      }
+      const thick = i - s0;
+      if (thick <= Math.max(4, Math.ceil(0.45 * sp))) {
+        stems.push({ x: sx0 + 0.5 * (s0 + i), relX: 0.5 * (s0 + i), h: peakH, thick });
+      }
+    }
+    return { core, smooth, stems };
+  }
+
+  function emitWindow(sx0, sx1, splitMethod, parentSpanWidth) {
     let mass = 0;
     let ySum = 0;
     for (let xx = sx0; xx < sx1; xx++) {
@@ -322,11 +1373,123 @@ export function extractStaffSymbolWindows(gray, w, h, staff, opts = {}) {
         }
       }
     }
-    if (mass < 1) continue;
+    if (mass < 1) return null;
     const cx = 0.5 * (sx0 + sx1);
     const cy = ySum / mass;
     const crop = extractCrop64x48x2(gray, w, h, cx, cy, staff.yLines, sp, levels);
-    windows.push({ cx, cy, x0: sx0, x1: sx1, crop });
+    return { cx, cy, x0: sx0, x1: sx1, splitMethod, parentSpanWidth, crop };
+  }
+
+  function splitWideSpan(sx0, sx1) {
+    const sw = sx1 - sx0;
+    if (sw <= 2.4 * sp) return [{ x0: sx0, x1: sx1, splitMethod: 'none' }];
+
+    const { smooth, stems } = computeSpanProfiles(sx0, sx1);
+    let maxSmooth = 0;
+    for (let i = 0; i < sw; i++) if (smooth[i] > maxSmooth) maxSmooth = smooth[i];
+
+    // Wide-glyph exemption: clefs, time signatures, wide multi-measure rests
+    let maxStem = 0;
+    for (let i = 0; i < stems.length; i++) if (stems[i].h > maxStem) maxStem = stems[i].h;
+    const minPeakSep = Math.max(4, Math.round(1.05 * sp));
+    const peaks = [];
+    for (let i = 1; i < sw - 1; i++) {
+      if (smooth[i] >= smooth[i - 1] && smooth[i] >= smooth[i + 1] && smooth[i] >= Math.max(thr * 0.65, 0.28 * maxSmooth)) {
+        if (peaks.length === 0 || i - peaks[peaks.length - 1] >= minPeakSep) {
+          peaks.push(i);
+        } else if (smooth[i] > smooth[peaks[peaks.length - 1]]) {
+          peaks[peaks.length - 1] = i;
+        }
+      }
+    }
+
+    if (sw <= 3.6 * sp && stems.length <= 1 && peaks.length <= 1) {
+      return [{ x0: sx0, x1: sx1, splitMethod: 'none' }];
+    }
+    if (sw <= 4.0 * sp && stems.length === 0 && maxSmooth < thr * 1.4) {
+      return [{ x0: sx0, x1: sx1, splitMethod: 'none' }];
+    }
+
+    // Priority 1: valley cuts between core peaks (with SEG-004 shared-stem chord veto)
+    const cuts = [];
+    for (let p = 0; p + 1 < peaks.length; p++) {
+      const pL = peaks[p];
+      const pR = peaks[p + 1];
+      let vIdx = pL + 1;
+      let vMin = smooth[vIdx];
+      for (let k = pL + 2; k < pR; k++) {
+        if (smooth[k] < vMin) { vMin = smooth[k]; vIdx = k; }
+      }
+      const deepEnough = vMin <= 0.55 * Math.min(smooth[pL], smooth[pR]) || vMin <= thr * 0.85;
+      if (!deepEnough) continue;
+
+      // SEG-004 chord veto: do not split staggered noteheads sharing one vertical stem
+      const chordVeto = (pR - pL) < 1.35 * sp && stems.some((st) => Math.abs(st.relX - vIdx) <= 0.65 * sp || (pL < st.relX && pR > st.relX && (pR - pL) < 1.6 * sp));
+      if (chordVeto) continue;
+
+      cuts.push({ pos: vIdx, method: 'valley' });
+    }
+
+    // Priority 2: vertical stem anchoring for beamed/slurred runs where valleys stayed filled
+    if (cuts.length === 0 && stems.length >= 2) {
+      for (let k = 0; k + 1 < stems.length; k++) {
+        const sL = stems[k].relX;
+        const sR = stems[k + 1].relX;
+        if (sR - sL < 1.15 * sp) continue;
+        const lo = Math.max(1, Math.round(sL + 0.35 * sp));
+        const hi = Math.min(sw - 2, Math.round(sR - 0.35 * sp));
+        if (hi <= lo) continue;
+        let vIdx = lo;
+        let vMin = smooth[lo];
+        for (let i = lo + 1; i <= hi; i++) {
+          if (smooth[i] < vMin) { vMin = smooth[i]; vIdx = i; }
+        }
+        cuts.push({ pos: vIdx, method: 'stem' });
+      }
+    }
+
+    // Priority 3: notehead-width stride fallback (NEVER silently drop width > 8*sp!)
+    if (cuts.length === 0 && sw > 4.0 * sp) {
+      const k = Math.max(2, Math.round(sw / (2.0 * sp)));
+      for (let j = 1; j < k; j++) {
+        const target = Math.round((j * sw) / k);
+        const rad = Math.max(2, Math.round(0.35 * sp));
+        let vIdx = target;
+        let vMin = smooth[Math.min(sw - 1, Math.max(0, target))];
+        for (let i = Math.max(1, target - rad); i <= Math.min(sw - 2, target + rad); i++) {
+          if (smooth[i] < vMin) { vMin = smooth[i]; vIdx = i; }
+        }
+        cuts.push({ pos: vIdx, method: 'stride' });
+      }
+    }
+
+    if (cuts.length === 0) return [{ x0: sx0, x1: sx1, splitMethod: 'none' }];
+
+    cuts.sort((a, b) => a.pos - b.pos);
+    const out = [];
+    let prev = 0;
+    for (const c of cuts) {
+      if (c.pos - prev >= Math.max(2, Math.floor(sp * 0.25))) {
+        out.push({ x0: sx0 + prev, x1: sx0 + c.pos, splitMethod: c.method });
+        prev = c.pos;
+      }
+    }
+    if (sw - prev >= Math.max(2, Math.floor(sp * 0.25))) {
+      out.push({ x0: sx0 + prev, x1: sx1, splitMethod: cuts[cuts.length - 1].method });
+    }
+    return out;
+  }
+
+  const windows = [];
+  for (const [sx0, sx1] of rawSpans) {
+    if (windows.length >= maxSyms) break;
+    const subs = splitWideSpan(sx0, sx1);
+    const parentW = sx1 - sx0;
+    for (const sub of subs) {
+      if (windows.length >= maxSyms) break;
+      const win = emitWindow(sub.x0, sub.x1, sub.splitMethod, parentW);
+      if (win) windows.push(win);
+    }
   }
   return windows;
 }
@@ -418,11 +1581,15 @@ export async function decodeSinglePageToUrtext(gray, w, h, runner, opts = {}) {
   const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
   let workGray = gray;
   let deskewDeg = 0;
+  let deskewSaturated = false;
   if (opts.skipPreprocess !== true) {
     if (onProgress) onProgress('Flattening lighting & deskewing page...');
-    const prep = prepareScorePageGray(gray, w, h);
+    const prep = opts.rgba
+      ? prepareScorePageRgba(opts.rgba, w, h, opts)
+      : prepareScorePageGray(gray, w, h, opts);
     workGray = prep.gray;
     deskewDeg = prep.deskewDeg;
+    deskewSaturated = prep.deskewSaturated;
   }
   const staves = detectStavesFromGray(workGray, w, h, opts);
   if (staves.length === 0) {
@@ -434,7 +1601,12 @@ export async function decodeSinglePageToUrtext(gray, w, h, runner, opts = {}) {
 
   for (let si = 0; si < staves.length; si++) {
     const staff = staves[si];
-    const windows = extractStaffSymbolWindows(workGray, w, h, staff, opts);
+    const windows = extractStaffSymbolWindows(workGray, w, h, staff, {
+      ...opts,
+      prevStaff: si > 0 ? staves[si - 1] : null,
+      nextStaff: si + 1 < staves.length ? staves[si + 1] : null,
+      deskewSaturated,
+    });
     const detections = [];
     for (let wi = 0; wi < windows.length; wi++) {
       const win = windows[wi];
@@ -454,6 +1626,7 @@ export async function decodeSinglePageToUrtext(gray, w, h, runner, opts = {}) {
     ...out,
     staves: staves.length,
     deskewDeg: Number(deskewDeg.toFixed(2)),
+    deskewSaturated,
     totalSymbols,
     classCounts,
   };
