@@ -13,7 +13,7 @@ REPO_ROOT="$(CDPATH= cd -- "$SCRIPT_DIR/../../.." && pwd)"
 OUT_DIR="${OUT_DIR:-$SCRIPT_DIR/.build}"
 mkdir -p "$OUT_DIR"
 
-TOOLS="audit_conformance_guardian render_conformance_html build_holdout_spotcheck triage_review_queue check_conformance_docs generate_lilypond_source"
+TOOLS="audit_conformance_guardian render_conformance_html build_holdout_spotcheck triage_review_queue check_conformance_docs generate_lilypond_source no_new_python_guard"
 for name in $TOOLS; do
   echo "[omr-tools] Testing $name (-D warnings)..."
   rustc --edition 2021 --test -D warnings "$SCRIPT_DIR/${name}.rs" -o "$OUT_DIR/${name}_test"
@@ -28,4 +28,5 @@ if [ "${RUN_CHECKS:-1}" = "1" ]; then
   "$OUT_DIR/render_conformance_html" --json "$CONF_JSON" --check
   "$OUT_DIR/check_conformance_docs" --md "$REPO_ROOT/examples/urtext-studio-wasm/omr/CONFORMANCE_GENERATORS.md" --html "$REPO_ROOT/examples/urtext-studio-wasm/omr/CONFORMANCE_GENERATORS.html"
   "$OUT_DIR/generate_lilypond_source" --check-all
+  "$OUT_DIR/no_new_python_guard" --omr-dir "$REPO_ROOT/examples/urtext-studio-wasm/omr" --workflow "$REPO_ROOT/.github/workflows/wasm-target.yml"
 fi
