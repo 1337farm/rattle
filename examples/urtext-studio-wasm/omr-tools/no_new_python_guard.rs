@@ -9,6 +9,8 @@
 //
 // Compiles with bare `rustc --edition 2021 -O -D warnings`.
 
+#![forbid(unsafe_code)]
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};

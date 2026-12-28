@@ -10,11 +10,11 @@
 # Drives ALL 5 external engraving applications in omr/CONFORMANCE_GENERATORS.html
 # PLUS Urtext Studio's own WASM/SVG engraver (6 real engravers total):
 #   1. urtext_studio      (.urtext -> .svg -> P5 PGM via headless Chromium)
-#   2. verovio_mei        (.mei -> .svg -> P5 PGM, stripping <desc>)
-#   3. lilypond           (.ly -> .svg/.pdf -> P5 PGM)
-#   4. musicxml_musescore (.musicxml -> .svg/.pdf -> P5 PGM)
-#   5. abc                (.abc -> .svg -> P5 PGM)
-#   6. vexflow            (.vexflow.json -> .svg -> P5 PGM via node+vexflow)
+#   2. verovio_mei        (.mei -> .svg -> P5 PGM, stripping <title>/<desc>)
+#   3. lilypond           (.ly -> .svg/.pdf -> P5 PGM, -dno-point-and-click)
+#   4. musicxml_musescore (.musicxml -> .svg -> P5 PGM, QT_QPA_PLATFORM=offscreen)
+#   5. abc                (.abc -> .svg -> P5 PGM via abcm2ps)
+#   6. vexflow            (.vexflow.json -> .svg -> P5 PGM when node+vexflow present)
 #
 # Pass `--install-missing` INSIDE the Linux VM (apt-get only). Refuses to
 # install engravers directly onto macOS host — use `run_engravers_smolvm.sh`.
@@ -32,10 +32,10 @@ URTEXT_ONLY="0"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --work-dir) WORK_DIR="$2"; shift 2 ;;
-    --out) OUT_SHARD="$2"; shift 2 ;;
-    --count) COUNT="$2"; shift 2 ;;
-    --seed) SEED="$2"; shift 2 ;;
+    --work-dir) [ "$#" -ge 2 ] || { echo "error: --work-dir requires a value" >&2; exit 2; }; WORK_DIR="$2"; shift 2 ;;
+    --out) [ "$#" -ge 2 ] || { echo "error: --out requires a value" >&2; exit 2; }; OUT_SHARD="$2"; shift 2 ;;
+    --count) [ "$#" -ge 2 ] || { echo "error: --count requires a value" >&2; exit 2; }; COUNT="$2"; shift 2 ;;
+    --seed) [ "$#" -ge 2 ] || { echo "error: --seed requires a value" >&2; exit 2; }; SEED="$2"; shift 2 ;;
     --probe-only) PROBE_ONLY="1"; shift ;;
     --install-missing) INSTALL_MISSING="1"; shift ;;
     --urtext-only) URTEXT_ONLY="1"; shift ;;
@@ -65,7 +65,7 @@ auto_install_deps() {
     lilypond abcm2ps librsvg2-bin imagemagick poppler-utils ghostscript \
     musescore3 verovio || \
   DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq \
-    lilypond abcm2ps librsvg2-bin imagemagick poppler-utils ghostscript || true
+    lilypond abcm2ps librsvg2-bin imagemagick poppler-utils ghostscript musescore3 || true
   echo "INSTALL_MISSING_DONE os=$OS_NAME"
 }
 
@@ -76,20 +76,21 @@ fi
 MISSING=""
 VEROVIO_BIN="$(command -v verovio || true)"
 LILYPOND_BIN="$(command -v lilypond || true)"
-MUSESCORE_BIN="$(command -v mscore || command -v musescore || command -v musescore3 || command -v musescore4 || true)"
+# Prefer musescore3 on Ubuntu 24.04 (unversioned musescore is v2.3.2)
+MUSESCORE_BIN="$(command -v musescore3 || command -v mscore3 || command -v musescore4 || command -v mscore || command -v musescore || true)"
 ABC_BIN="$(command -v abcm2ps || command -v abc2svg || true)"
 NODE_BIN="$(command -v node || true)"
 CHROME_BIN="$(command -v chromium || command -v google-chrome || command -v chromium-browser || true)"
-RASTER_BIN="$(command -v rsvg-convert || command -v pdftoppm || command -v gs || command -v magick || true)"
+RASTER_BIN="$(command -v rsvg-convert || command -v magick || command -v convert || command -v pdftoppm || command -v gs || true)"
 
 [ -n "$NODE_BIN" ]      || MISSING="$MISSING node(urtext/vexflow)"
 [ -n "$CHROME_BIN" ]    || MISSING="$MISSING chromium/chrome(urtext)"
 if [ "$URTEXT_ONLY" != "1" ]; then
-  [ -n "$VEROVIO_BIN" ]   || MISSING="$MISSING verovio"
+  [ -n "$VEROVIO_BIN" ]   || MISSING="$MISSING verovio(apt-absent-on-noble;use-npm-wasm-or-release-binary)"
   [ -n "$LILYPOND_BIN" ]  || MISSING="$MISSING lilypond"
-  [ -n "$MUSESCORE_BIN" ] || MISSING="$MISSING musescore/mscore"
+  [ -n "$MUSESCORE_BIN" ] || MISSING="$MISSING musescore3"
   [ -n "$ABC_BIN" ]       || MISSING="$MISSING abcm2ps/abc2svg"
-  [ -n "$RASTER_BIN" ]    || MISSING="$MISSING rasterizer(rsvg-convert/pdftoppm/gs/magick)"
+  [ -n "$RASTER_BIN" ]    || MISSING="$MISSING rasterizer(rsvg-convert/magick/convert)"
 fi
 
 echo "ENGRAVER_PROBE urtext_node=${NODE_BIN:-MISSING} chrome=${CHROME_BIN:-MISSING} verovio=${VEROVIO_BIN:-MISSING} lilypond=${LILYPOND_BIN:-MISSING} musescore=${MUSESCORE_BIN:-MISSING} abc=${ABC_BIN:-MISSING} raster=${RASTER_BIN:-MISSING}"
@@ -125,21 +126,42 @@ echo "PROGRESS engraver=urtext_studio done=32/32"
 render_total=32
 
 if [ "$URTEXT_ONLY" != "1" ]; then
+  strip_svg_meta() {
+    # Multiline-safe removal of <title> and <desc> metadata elements (anti-leakage §4)
+    awk '
+      BEGIN { skip=0 }
+      /<(title|desc)([[:space:]>]|$)/ {
+        if ($0 !~ /<\/(title|desc)>/) skip=1
+        gsub(/<(title|desc)[^>]*>.*<\/(title|desc)>/, "")
+      }
+      skip==1 {
+        if ($0 ~ /<\/(title|desc)>/) { sub(/^.*<\/(title|desc)>/, ""); skip=0 }
+        else next
+      }
+      { print }
+    ' "$1" > "$1.clean" && mv "$1.clean" "$1"
+  }
+
   raster_svg_to_pgm() {
     SRC="$1"
     DST="$2"
+    strip_svg_meta "$SRC"
     if have rsvg-convert && have magick; then
       rsvg-convert -f png -o "$DST.png" "$SRC"
-      magick "$DST.png" -colorspace Gray -resize 48x64\! "$DST"
+      magick "$DST.png" -colorspace Gray -trim +repage -bordercolor white -border 6 \
+        -resize 48x64 -gravity center -background white -extent 48x64 "$DST"
       rm -f "$DST.png"
     elif have rsvg-convert && have convert; then
       rsvg-convert -f png -o "$DST.png" "$SRC"
-      convert "$DST.png" -colorspace Gray -resize 48x64\! "$DST"
+      convert "$DST.png" -colorspace Gray -trim +repage -bordercolor white -border 6 \
+        -resize 48x64 -gravity center -background white -extent 48x64 "$DST"
       rm -f "$DST.png"
     elif have magick; then
-      magick "$SRC" -colorspace Gray -resize 48x64\! "$DST"
+      magick "$SRC" -colorspace Gray -trim +repage -bordercolor white -border 6 \
+        -resize 48x64 -gravity center -background white -extent 48x64 "$DST"
     elif have convert; then
-      convert "$SRC" -colorspace Gray -resize 48x64\! "$DST"
+      convert "$SRC" -colorspace Gray -trim +repage -bordercolor white -border 6 \
+        -resize 48x64 -gravity center -background white -extent 48x64 "$DST"
     else
       echo "ERROR: SVG->P5 PGM rasterization requires magick/convert (pass --install-missing inside the Linux VM)" >&2
       exit 1
@@ -152,7 +174,6 @@ if [ "$URTEXT_ONLY" != "1" ]; then
     name="$(echo "$base" | cut -c5-)"
     svg="$SVG_DIR/verovio_${base}.svg"
     "$VEROVIO_BIN" -f mei -t svg --adjust-page-height -o "$svg" "$f" >/dev/null
-    sed -e 's/<desc>[^<]*<\/desc>//g' "$svg" > "$svg.clean" && mv "$svg.clean" "$svg"
     raster_svg_to_pgm "$svg" "$PGM_DIR/${cls_prefix}_verovio_${name}.pgm"
     render_total=$((render_total + 1))
   done
@@ -163,7 +184,7 @@ if [ "$URTEXT_ONLY" != "1" ]; then
     cls_prefix="$(echo "$base" | cut -c1-3)"
     name="$(echo "$base" | cut -c5-)"
     stem="$SVG_DIR/lilypond_${base}"
-    "$LILYPOND_BIN" -dbackend=svg --output="$stem" "$f" >/dev/null 2>&1
+    "$LILYPOND_BIN" -dbackend=svg -dno-point-and-click --output="$stem" "$f" >/dev/null
     svg="$(ls "${stem}"*.svg | head -n 1)"
     raster_svg_to_pgm "$svg" "$PGM_DIR/${cls_prefix}_lilypond_${name}.pgm"
     render_total=$((render_total + 1))
@@ -175,7 +196,7 @@ if [ "$URTEXT_ONLY" != "1" ]; then
     cls_prefix="$(echo "$base" | cut -c1-3)"
     name="$(echo "$base" | cut -c5-)"
     svg="$SVG_DIR/musescore_${base}.svg"
-    "$MUSESCORE_BIN" -o "$svg" "$f" >/dev/null 2>&1
+    QT_QPA_PLATFORM=offscreen "$MUSESCORE_BIN" -o "$svg" "$f" >/dev/null
     svg_actual="$(ls "$SVG_DIR/musescore_${base}"*.svg | head -n 1)"
     raster_svg_to_pgm "$svg_actual" "$PGM_DIR/${cls_prefix}_musescore_${name}.pgm"
     render_total=$((render_total + 1))
@@ -187,7 +208,7 @@ if [ "$URTEXT_ONLY" != "1" ]; then
     cls_prefix="$(echo "$base" | cut -c1-3)"
     name="$(echo "$base" | cut -c5-)"
     svg_stem="$SVG_DIR/abc_${base}"
-    "$ABC_BIN" -g -O "$svg_stem" "$f" >/dev/null 2>&1
+    "$ABC_BIN" -g -O "$svg_stem" "$f" >/dev/null
     svg_actual="$(ls "${svg_stem}"*.svg | head -n 1)"
     raster_svg_to_pgm "$svg_actual" "$PGM_DIR/${cls_prefix}_abc_${name}.pgm"
     render_total=$((render_total + 1))

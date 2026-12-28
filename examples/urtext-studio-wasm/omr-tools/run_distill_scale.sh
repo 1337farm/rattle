@@ -144,7 +144,8 @@ while [ "$s" -lt "$STUDENT_SHARDS" ]; do
   emit_progress "student_pack" "$DONE_TOT" "$((s+1))" "$STUDENT_SHARDS"
   pack_shard "$CUR_SHARD" "$SHARD_COUNT" "$SEED"
   LOAD_PATH="$TEACHER_CKPT"
-  [ "$s" -gt 0 ] && LOAD_PATH="$STUDENT_CKPT"
+  RESET_OPT="--reset-opt"
+  if [ "$s" -gt 0 ]; then LOAD_PATH="$STUDENT_CKPT"; RESET_OPT=""; fi
   LR="$(awk -v s="$s" -v n="$STUDENT_SHARDS" 'BEGIN { p=s/n; printf "%.6f", 0.00004 + 0.00076 * 0.5 * (1 + cos(3.14159265 * p)) }')"
   MIN_LR="$(awk -v s="$s" -v n="$STUDENT_SHARDS" 'BEGIN { p=(s+1)/n; printf "%.6f", 0.00004 + 0.00076 * 0.5 * (1 + cos(3.14159265 * p)) }')"
   WARM=0
@@ -163,7 +164,7 @@ while [ "$s" -lt "$STUDENT_SHARDS" ]; do
     --batch 256 --iters "$STUDENT_STEPS" --warmup "$WARM" --mpbd 1 --planes 3 --classes 32 \
     --uniform --label-smooth 0.10 --seed "$SEED" \
     --lr "$LR" --min-lr "$MIN_LR" \
-    --data "$CUR_SHARD" --load-teacher "$LOAD_PATH" $VAL_ARG --save-teacher "$STUDENT_CKPT" $EXP_ARG > "$RUN_LOG"
+    --data "$CUR_SHARD" --load-teacher "$LOAD_PATH" $RESET_OPT $VAL_ARG --save-teacher "$STUDENT_CKPT" $EXP_ARG > "$RUN_LOG"
   grep -E "METAL_TRAINER_OK|VAL_OK|MPBD_SAFETENSORS_EXPORT_OK|TEACHER_SAVED" "$RUN_LOG" || true
   rm -f "$CUR_SHARD"
   s="$((s + 1))"
@@ -171,5 +172,6 @@ while [ "$s" -lt "$STUDENT_SHARDS" ]; do
 done
 
 T1="$(date +%s)"
+[ -f "$OUT_DIR/val_history.log" ] && { echo "=== VAL_HISTORY ==="; tail -n 5 "$OUT_DIR/val_history.log"; }
 echo "DISTILL_SCALE_COMPLETE scale=$SCALE source=${REAL_PGM_DIR:-MOCK_SMOKE} elapsed_s=$((T1 - T0)) sha=$(git rev-parse --short HEAD)"
 ls -lh "$OUT_DIR"

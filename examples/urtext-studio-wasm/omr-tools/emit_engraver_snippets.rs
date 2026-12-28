@@ -381,7 +381,7 @@ pub fn emit_urtext_dsl(c: &ClassSpec) -> String {
         3 => ("tenor", "4/4", "C", "r:1"),
         4 => ("treble", "4/4", "C", "F#4:4 r:4 r:2"),
         5 => ("treble", "4/4", "C", "Bb4:4 r:4 r:2"),
-        6 => ("treble", "4/4", "G", "F=4:4 r:4 r:2"),
+        6 => ("treble", "4/4", "G", "Fn4:4 r:4 r:2"),
         7 => ("treble", "4/4", "C", "F##4:4 r:4 r:2"),
         8 => ("treble", "4/4", "C", "Ebb4:4 r:4 r:2"),
         9 => ("treble", "4/4", "C", "G4:4 r:4 r:2"),
@@ -399,13 +399,13 @@ pub fn emit_urtext_dsl(c: &ClassSpec) -> String {
         21 => ("treble", "4/4", "C", "r:1"),
         22 => ("treble", "6/8", "C", "r:4. r:4."),
         23 => ("treble", "8/8", "C", "r:1"),
-        24 => ("treble", "4/4", "C", "r:1"),
+        24 => ("treble", "C", "C", "r:1"),
         25 => ("treble", "4/4", "C", "@p G4:4 r:4 r:2"),
         26 => ("treble", "4/4", "C", "@f G4:4 r:4 r:2"),
         27 => ("treble", "4/4", "C", "@mf G4:4 r:4 r:2"),
         28 => ("treble", "4/4", "C", "@ff G4:4 r:4 r:2"),
         29 => ("treble", "4/4", "C", "r:1"),
-        30 => ("treble", "4/4", "C", "G4:4 r:4 r:2"),
+        30 => ("treble", "4/4", "C", "@lyr:La G4:4 r:4 r:2"),
         _ => ("treble", "4/4", "C", "G4:1!ferm"),
     };
     format!("time: {time}\nkey: {key}\nclef: {clef}\n\nV1:\n{body}\n")
@@ -458,6 +458,8 @@ fn main() {
             assert!(xml.contains("<part-name/>") && !xml.contains("<work-title>"));
             let abc = emit_abc(c);
             assert!(!abc.lines().any(|l| l.starts_with("T:")));
+            let ur = emit_urtext_dsl(c);
+            assert!(!ur.contains("title:") && !ur.contains("subtitle:") && !ur.contains("composer:"));
             let vf = emit_vexflow_json(c);
             assert!(vf.contains("\"data-urtext-cls\":"));
         }

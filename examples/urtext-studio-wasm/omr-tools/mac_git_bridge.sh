@@ -28,16 +28,20 @@ PROGRESS_INTERVAL="30"
 ONCE="0"
 STATE_FILE=".mac_bridge_last_seq"
 
+need_val() {
+  [ "$2" -ge 2 ] || { echo "error: $1 requires a value" >&2; exit 2; }
+}
+
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --remote) REMOTE="$2"; shift 2 ;;
-    --signal-branch) SIGNAL_BRANCH="$2"; shift 2 ;;
-    --target-branch) TARGET_BRANCH="$2"; shift 2 ;;
-    --target-sha) TARGET_SHA="$2"; shift 2 ;;
-    --cmd) JOB_CMD="$2"; shift 2 ;;
-    --interval) INTERVAL="$2"; shift 2 ;;
-    --progress-interval) PROGRESS_INTERVAL="$2"; shift 2 ;;
-    --state-file) STATE_FILE="$2"; shift 2 ;;
+    --remote) need_val "$1" "$#"; REMOTE="$2"; shift 2 ;;
+    --signal-branch) need_val "$1" "$#"; SIGNAL_BRANCH="$2"; shift 2 ;;
+    --target-branch) need_val "$1" "$#"; TARGET_BRANCH="$2"; shift 2 ;;
+    --target-sha) need_val "$1" "$#"; TARGET_SHA="$2"; shift 2 ;;
+    --cmd) need_val "$1" "$#"; JOB_CMD="$2"; shift 2 ;;
+    --interval) need_val "$1" "$#"; INTERVAL="$2"; shift 2 ;;
+    --progress-interval) need_val "$1" "$#"; PROGRESS_INTERVAL="$2"; shift 2 ;;
+    --state-file) need_val "$1" "$#"; STATE_FILE="$2"; shift 2 ;;
     --once) ONCE="1"; shift ;;
     -h|--help)
       sed -n '6,15p' "$0"
@@ -49,6 +53,10 @@ while [ "$#" -gt 0 ]; do
       ;;
   esac
 done
+
+json_escape() {
+  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr '\n\r\t' '   ' | tr -s ' '
+}
 
 json_get() {
   sed -n "s/.*\"$2\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$1" | head -n 1
@@ -69,6 +77,21 @@ init_or_fetch_signal_dir() {
   fi
 }
 
+push_with_retry() {
+  SIG_DIR="$1"
+  ATTEMPT=1
+  while [ "$ATTEMPT" -le 3 ]; do
+    if git -C "$SIG_DIR" push origin "HEAD:refs/heads/$SIGNAL_BRANCH" >/dev/null 2>&1; then
+      return 0
+    fi
+    git -C "$SIG_DIR" fetch --depth 1 origin "$SIGNAL_BRANCH" >/dev/null 2>&1 || true
+    git -C "$SIG_DIR" rebase FETCH_HEAD >/dev/null 2>&1 || git -C "$SIG_DIR" rebase --abort >/dev/null 2>&1 || true
+    ATTEMPT="$((ATTEMPT + 1))"
+    sleep 1
+  done
+  return 1
+}
+
 push_progress() {
   SIG_DIR="$1"
   P_SEQ="$2"
@@ -83,13 +106,13 @@ push_progress() {
     tail -n 30 "$SIG_DIR/result.log" > "$SIG_DIR/progress.tail"
     LAST_PROG="$(grep '^PROGRESS ' "$SIG_DIR/result.log" | tail -n 1 || true)"
     if [ -n "$LAST_PROG" ]; then
-      P_STAGE="$(printf '%s' "$LAST_PROG" | tr -d '"' | tr -s ' ')"
+      P_STAGE="$(json_escape "$LAST_PROG")"
     fi
   else
     : > "$SIG_DIR/progress.tail"
   fi
   printf '{"seq":"%s","target_sha":"%s","status":"running","elapsed_s":"%s","host":"%s","heartbeat_at":"%s","last_progress":"%s"}\n' \
-    "$P_SEQ" "$P_SHA" "$P_ELAPSED" "$P_HOST" "$P_TS" "$P_STAGE" > "$SIG_DIR/progress.json"
+    "$(json_escape "$P_SEQ")" "$(json_escape "$P_SHA")" "$P_ELAPSED" "$(json_escape "$P_HOST")" "$P_TS" "$P_STAGE" > "$SIG_DIR/progress.json"
   git -C "$SIG_DIR" add progress.json progress.tail
   if ! git -C "$SIG_DIR" diff --cached --quiet; then
     git -C "$SIG_DIR" commit -m "progress: $P_SEQ (${P_ELAPSED}s)" >/dev/null 2>&1 || true
@@ -106,12 +129,12 @@ case "$CMD" in
     trap 'rm -rf "$TMP"' EXIT
     init_or_fetch_signal_dir "$TMP/sig"
     printf '{"seq":"%s","target_branch":"%s","target_sha":"%s"}\n' \
-      "$SEQ" "$TARGET_BRANCH" "$TARGET_SHA" > "$TMP/sig/request.json"
+      "$(json_escape "$SEQ")" "$(json_escape "$TARGET_BRANCH")" "$(json_escape "$TARGET_SHA")" > "$TMP/sig/request.json"
     printf '#!/bin/sh\nset -eu\n%s\n' "$JOB_CMD" > "$TMP/sig/cmd.sh"
     chmod +x "$TMP/sig/cmd.sh"
     git -C "$TMP/sig" add request.json cmd.sh
     git -C "$TMP/sig" commit -m "dispatch: $SEQ ($TARGET_SHA)" >/dev/null 2>&1
-    git -C "$TMP/sig" push origin "HEAD:refs/heads/$SIGNAL_BRANCH" >/dev/null 2>&1
+    push_with_retry "$TMP/sig"
     echo "DISPATCHED seq=$SEQ branch=$SIGNAL_BRANCH target_sha=$TARGET_SHA"
     ;;
 
@@ -162,6 +185,7 @@ case "$CMD" in
       if [ -n "$CUR_REMOTE_SHA" ] && [ "$CUR_REMOTE_SHA" != "$LAST_REMOTE_SHA" ]; then
         LAST_REMOTE_SHA="$CUR_REMOTE_SHA"
         TMP="$(mktemp -d /tmp/mac_bridge_run_XXXXXX)"
+        trap 'git -C "$REPO_ROOT" worktree remove --force "$TMP/job" >/dev/null 2>&1 || true; rm -rf "$TMP"' EXIT INT TERM
         init_or_fetch_signal_dir "$TMP/sig"
         if [ -f "$TMP/sig/request.json" ] && [ -f "$TMP/sig/cmd.sh" ]; then
           REQ_SEQ="$(json_get "$TMP/sig/request.json" "seq")"
@@ -190,26 +214,30 @@ case "$CMD" in
               done
               wait "$JOB_PID"
               JOB_RC=$?
-              git -C "$REPO_ROOT" worktree remove --force "$TMP/job" >/dev/null 2>&1 || true
             else
               echo "failed to checkout target_sha=$REQ_SHA in worktree" > "$TMP/sig/result.log"
               JOB_RC=$WORK_RC
             fi
+            git -C "$REPO_ROOT" worktree remove --force "$TMP/job" >/dev/null 2>&1 || true
             set -e
             T1="$(date +%s)"
             ELAPSED="$((T1 - T0))"
             FIN="$(date -u +%Y%m%dT%H%M%SZ)"
             printf '{"seq":"%s","target_sha":"%s","exit_code":"%s","elapsed_s":"%s","host":"%s","finished_at":"%s"}\n' \
-              "$REQ_SEQ" "$REQ_SHA" "$JOB_RC" "$ELAPSED" "$HOST" "$FIN" > "$TMP/sig/result.json"
+              "$(json_escape "$REQ_SEQ")" "$(json_escape "$REQ_SHA")" "$JOB_RC" "$ELAPSED" "$(json_escape "$HOST")" "$FIN" > "$TMP/sig/result.json"
             git -C "$TMP/sig" add result.json result.log
             git -C "$TMP/sig" commit -m "result: $REQ_SEQ rc=$JOB_RC (${ELAPSED}s)" >/dev/null 2>&1
-            git -C "$TMP/sig" push origin "HEAD:refs/heads/$SIGNAL_BRANCH" >/dev/null 2>&1
-            printf '%s\n' "$REQ_SEQ" > "$STATE_FILE"
-            LAST_REMOTE_SHA="$(git -C "$TMP/sig" rev-parse HEAD)"
-            echo "[bridge] Pushed result seq=$REQ_SEQ rc=$JOB_RC elapsed=${ELAPSED}s"
+            if push_with_retry "$TMP/sig"; then
+              printf '%s\n' "$REQ_SEQ" > "$STATE_FILE"
+              LAST_REMOTE_SHA="$(git -C "$TMP/sig" rev-parse HEAD)"
+              echo "[bridge] Pushed result seq=$REQ_SEQ rc=$JOB_RC elapsed=${ELAPSED}s"
+            else
+              echo "[bridge] WARN: failed to push result seq=$REQ_SEQ after 3 retries" >&2
+            fi
           fi
         fi
         rm -rf "$TMP"
+        trap - EXIT INT TERM
       fi
       [ "$ONCE" = "1" ] && break
       sleep "$INTERVAL"

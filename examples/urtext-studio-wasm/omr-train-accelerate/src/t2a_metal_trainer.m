@@ -954,41 +954,56 @@ static void fill_batch_from_umc1(const UmcDataset *ds, int B, _Float16 *img_p, u
     }
 }
 
-static int save_teacher_f32(const char *path, ParamTensor **all_params, int np) {
+/* TCH2 = { magic=0x32484354 ("TCH2" LE), count=u32, adam_step=u64 } + per-tensor (n, w32, m32, v32). */
+/* Backward-compatible load for legacy TCH1 (0x31484354, w32 only). */
+static int save_teacher_f32(const char *path, ParamTensor **all_params, int np, uint64_t adam_step) {
     FILE *f = fopen(path, "wb");
     if (!f) return -1;
-    uint32_t magic = 0x31484354u; /* "TCH1" LE */
+    uint32_t magic = 0x32484354u; /* "TCH2" LE */
     uint32_t count = (uint32_t)np;
-    fwrite(&magic, 4, 1, f);
-    fwrite(&count, 4, 1, f);
+    if (fwrite(&magic, 4, 1, f) != 1 || fwrite(&count, 4, 1, f) != 1 || fwrite(&adam_step, 8, 1, f) != 1) { fclose(f); return -2; }
     for (int i = 0; i < np; i++) {
         uint32_t n = all_params[i]->n;
-        fwrite(&n, 4, 1, f);
-        fwrite([all_params[i]->w32 contents], 4, n, f);
+        if (fwrite(&n, 4, 1, f) != 1 ||
+            fwrite([all_params[i]->w32 contents], 4, n, f) != n ||
+            fwrite([all_params[i]->m32 contents], 4, n, f) != n ||
+            fwrite([all_params[i]->v32 contents], 4, n, f) != n) { fclose(f); return -3; }
     }
-    fclose(f);
+    if (fclose(f) != 0) return -4;
     return 0;
 }
 
-static int load_teacher_f32(const char *path, ParamTensor **all_params, int np) {
+static int load_teacher_f32(const char *path, ParamTensor **all_params, int np, uint64_t *out_adam_step, int reset_opt) {
     FILE *f = fopen(path, "rb");
     if (!f) return -1;
     uint32_t magic = 0, count = 0;
-    if (fread(&magic, 4, 1, f) != 1 || fread(&count, 4, 1, f) != 1 || magic != 0x31484354u || (int)count != np) {
+    if (fread(&magic, 4, 1, f) != 1 || fread(&count, 4, 1, f) != 1 || (int)count != np) { fclose(f); return -2; }
+    uint64_t saved_step = 0;
+    int has_opt = 0;
+    if (magic == 0x32484354u) {
+        if (fread(&saved_step, 8, 1, f) != 1) { fclose(f); return -2; }
+        has_opt = 1;
+    } else if (magic != 0x31484354u) {
         fclose(f); return -2;
     }
     for (int i = 0; i < np; i++) {
         uint32_t n = 0;
         if (fread(&n, 4, 1, f) != 1 || n != all_params[i]->n) { fclose(f); return -3; }
         float *w32 = (float *)[all_params[i]->w32 contents];
+        float *m32 = (float *)[all_params[i]->m32 contents];
+        float *v32 = (float *)[all_params[i]->v32 contents];
         _Float16 *w16 = (_Float16 *)[all_params[i]->w16 contents];
         if (fread(w32, 4, n, f) != n) { fclose(f); return -4; }
+        if (has_opt) {
+            if (fread(m32, 4, n, f) != n || fread(v32, 4, n, f) != n) { fclose(f); return -5; }
+            if (reset_opt) { memset(m32, 0, n * 4); memset(v32, 0, n * 4); }
+        }
         for (uint32_t j = 0; j < n; j++) w16[j] = (_Float16)w32[j];
     }
     fclose(f);
+    if (out_adam_step) *out_adam_step = (has_opt && !reset_opt) ? saved_step : 0ULL;
     return 0;
 }
-
 static void free_umc1(UmcDataset *ds) {
     free(ds->labels); free(ds->pixels); free(ds->cdf);
     memset(ds, 0, sizeof(*ds));
@@ -1005,6 +1020,8 @@ int main(int argc, char **argv) {
     int uniform_sampling = 0;
     const char *val_path = NULL;
     float label_smooth = 0.0f;
+    int reset_opt = 0;
+    uint64_t global_adam_step = 0;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--batch") == 0 && i + 1 < argc) B = atoi(argv[++i]);
         else if (strcmp(argv[i], "--iters") == 0 && i + 1 < argc) iters = atoi(argv[++i]);
@@ -1021,6 +1038,7 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--load-teacher") == 0 && i + 1 < argc) load_teacher = argv[++i];
         else if (strcmp(argv[i], "--ipc-worker") == 0) ipc_worker = 1;
         else if (strcmp(argv[i], "--uniform") == 0) uniform_sampling = 1;
+        else if (strcmp(argv[i], "--reset-opt") == 0) reset_opt = 1;
         else if (strcmp(argv[i], "--val") == 0 && i + 1 < argc) val_path = argv[++i];
         else if (strcmp(argv[i], "--label-smooth") == 0 && i + 1 < argc) label_smooth = (float)atof(argv[++i]);
         else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) { uint64_t sd = strtoull(argv[++i], NULL, 10); rng_state = sd ? sd ^ 0x9E3779B97F4A7C15ULL : 0x9E3779B97F4A7C15ULL; }
@@ -1178,8 +1196,8 @@ int main(int argc, char **argv) {
         uint32_t uPlanes = (uint32_t)export_P;
 
         if (load_teacher) {
-            int lrc = load_teacher_f32(load_teacher, all_params, np);
-            if (lrc == 0) printf("TEACHER_LOADED path=%s tensors=%d\n", load_teacher, np);
+            int lrc = load_teacher_f32(load_teacher, all_params, np, &global_adam_step, reset_opt);
+            if (lrc == 0) printf("TEACHER_LOADED path=%s tensors=%d adam_step=%llu reset_opt=%d\n", load_teacher, np, (unsigned long long)global_adam_step, reset_opt);
             else { fprintf(stderr, "TEACHER_LOAD_ERR path=%s rc=%d\n", load_teacher, lrc); return 3; }
         }
         ParamTensor **params_ptr = all_params;
@@ -1377,7 +1395,7 @@ int main(int argc, char **argv) {
                 [mmStemDW encodeToCommandBuffer:cb leftMatrix:mStemP rightMatrix:mDyS resultMatrix:mdStemW];
 
                 // 6) FP32-master AdamW step (caller supplies scheduled step_lr)
-                float t_f = (float)(step + 1);
+                float t_f = (float)(global_adam_step + (uint64_t)step + 1ULL);
                 AdamParams ap = {step_lr, 0.9f, 0.999f, 1e-8f, wd, 1.0f - powf(0.9f, t_f), 1.0f - powf(0.999f, t_f), 1.0f, 0};
                 enc = [cb computeCommandEncoder];
                 for (int pi = 0; pi < np; pi++) {
@@ -1553,7 +1571,7 @@ int main(int argc, char **argv) {
                     }
                 } else if (cmd.op == UMW_OP_SAVE_TEACHER) {
                     const char *sp = save_teacher ? save_teacher : "teacher_ipc.tch1";
-                    int src_rc = save_teacher_f32(sp, all_params, np);
+                    int src_rc = save_teacher_f32(sp, all_params, np, global_adam_step);
                     ack.status = (src_rc == 0) ? 0u : 3u;
                     fprintf(stderr, "IPC_TEACHER_SAVE path=%s rc=%d\n", sp, src_rc);
                     fwrite(&ack, sizeof(ack), 1, ipc_out);
@@ -1601,9 +1619,9 @@ int main(int argc, char **argv) {
         printf("METAL_TRAINER_OK layout=2+2+3 classes=%d batch=%d mpbd=%d planes=%d uniform=%d iters=%d ms_per_step=%.3f img_per_sec=%.1f epoch_100k_s=%.2f loss=%.4f->%.4f acc=%.2f%%->%.2f%%\n",
                NUM_CLASSES, B, use_mpbd, export_P, uniform_sampling, iters, ms_per_step, img_per_sec, 100000.0 / img_per_sec, first_loss, last_loss, first_acc, last_acc);
         if (save_teacher) {
-            int src_rc = save_teacher_f32(save_teacher, all_params, np);
-            if (src_rc == 0) printf("TEACHER_SAVED path=%s tensors=%d\n", save_teacher, np);
-            else printf("TEACHER_SAVE_ERR path=%s rc=%d\n", save_teacher, src_rc);
+            int src_rc = save_teacher_f32(save_teacher, all_params, np, global_adam_step + (uint64_t)iters);
+            if (src_rc == 0) printf("TEACHER_SAVED path=%s tensors=%d adam_step=%llu\n", save_teacher, np, (unsigned long long)(global_adam_step + (uint64_t)iters));
+            else { fprintf(stderr, "TEACHER_SAVE_ERR path=%s rc=%d\n", save_teacher, src_rc); return 4; }
         }
         int val_rc = 0;
             // Optional held-out validation evaluation (sequential forward-only, zero weight updates)
@@ -1613,24 +1631,26 @@ int main(int argc, char **argv) {
                 uint32_t v_total = 0, v_correct = 0;
                 uint32_t cls_tot[64] = {0}, cls_ok[64] = {0};
                 int n_batches = (int)(val_ds.count / (uint32_t)B);
+                if (use_mpbd) {
+                    id<MTLCommandBuffer> cbQ = [q commandBuffer];
+                    id<MTLComputeCommandEncoder> encQ = [cbQ computeCommandEncoder];
+                    [encQ setComputePipelineState:psoMpbd];
+                    for (int pi = 0; pi < np; pi++) {
+                        ParamTensor *pt = params_ptr[pi];
+                        if (!pt->use_mpbd) continue;
+                        uint32_t nb = pt->n / 64;
+                        [encQ setBuffer:pt->w32 offset:0 atIndex:0];
+                        [encQ setBuffer:pt->wq16 offset:0 atIndex:1];
+                        [encQ setBytes:&nb length:4 atIndex:2];
+                        [encQ setBytes:&uPlanes length:4 atIndex:3];
+                        [encQ dispatchThreadgroups:MTLSizeMake(nb, 1, 1) threadsPerThreadgroup:MTLSizeMake(32, 1, 1)];
+                    }
+                    [encQ endEncoding]; [cbQ commit]; [cbQ waitUntilCompleted];
+                }
                 for (int bi = 0; bi < n_batches; bi++) {
                     fill_batch_from_umc1(&val_ds, B, img_p, lbl_p, bi * B);
                     @autoreleasepool {
                         id<MTLCommandBuffer> cb = [q commandBuffer];
-                        if (use_mpbd) {
-                            id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
-                            [enc setComputePipelineState:psoMpbd];
-                            for (int pi = 0; pi < np; pi++) {
-                                ParamTensor *pt = params_ptr[pi];
-                                if (!pt->use_mpbd) continue;
-                                uint32_t nb = pt->n / 64;
-                                [enc setBuffer:pt->w32 offset:0 atIndex:0];
-                                [enc setBuffer:pt->wq16 offset:0 atIndex:1];
-                                [enc setBytes:&nb length:4 atIndex:2];
-                                [enc setBytes:&uPlanes length:4 atIndex:3];
-                                [enc dispatchThreadgroups:MTLSizeMake(nb, 1, 1) threadsPerThreadgroup:MTLSizeMake(32, 1, 1)];
-                            }
-                            [enc endEncoding];
                         }
                         PatchParams ppS = {(uint32_t)B, 64, 48, 2, 4};
                         uint32_t nS = (uint32_t)B * 192 * 32, nSO = (uint32_t)B * 192 * 64, c64 = 64;

@@ -14,7 +14,7 @@ use std::env;
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
-use std::process::{self, Command};
+use std::process;
 
 const UMC1_MAGIC: u32 = 0x3143_4D55; // "UMC1" LE
 const H: usize = 64;
@@ -144,7 +144,7 @@ pub fn parse_pgm(bytes: &[u8]) -> Result<GrayImage, String> {
         i += 1;
     }
     let expected = w.checked_mul(h).ok_or("PGM size overflow")?;
-    if bytes.len() < i + expected {
+    if bytes.len().saturating_sub(i) < expected {
         return Err(format!("truncated PGM pixels: got {}, need {expected}", bytes.len().saturating_sub(i)));
     }
     Ok(GrayImage {
@@ -169,13 +169,23 @@ pub fn resize_to_crop(src: &GrayImage) -> [f32; PIX_COUNT] {
     }
     let mean = sum / (src.data.len() as f64);
     let white_bg = mean > 127.5;
+    // Uniform aspect-preserving scale + centered white-paper padding (prevents glyph distortion).
+    let scale = (W as f32 / src.w as f32).min(H as f32 / src.h as f32);
+    let draw_w = (src.w as f32 * scale).max(1.0);
+    let draw_h = (src.h as f32 * scale).max(1.0);
+    let pad_x = (W as f32 - draw_w) * 0.5;
+    let pad_y = (H as f32 - draw_h) * 0.5;
     for y in 0..H {
-        let sy = ((y as f32 + 0.5) * (src.h as f32) / (H as f32) - 0.5).clamp(0.0, (src.h - 1) as f32);
+        let py = y as f32 + 0.5 - pad_y;
+        if py < 0.0 || py >= draw_h { continue; }
+        let sy = (py / scale - 0.5).clamp(0.0, (src.h - 1) as f32);
         let y0 = sy.floor() as usize;
         let y1 = (y0 + 1).min(src.h - 1);
         let wy = sy - y0 as f32;
         for x in 0..W {
-            let sx = ((x as f32 + 0.5) * (src.w as f32) / (W as f32) - 0.5).clamp(0.0, (src.w - 1) as f32);
+            let px = x as f32 + 0.5 - pad_x;
+            if px < 0.0 || px >= draw_w { continue; }
+            let sx = (px / scale - 0.5).clamp(0.0, (src.w - 1) as f32);
             let x0 = sx.floor() as usize;
             let x1 = (x0 + 1).min(src.w - 1);
             let wx = sx - x0 as f32;
@@ -258,12 +268,12 @@ fn augment_real_crop(ink: &mut [f32; PIX_COUNT], art_rate: f32, rng: &mut Rng) {
 }
 
 fn tool_exists(bin: &str) -> bool {
-    Command::new("sh")
-        .arg("-c")
-        .arg(format!("command -v {bin} >/dev/null 2>&1"))
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+    if let Some(paths) = env::var_os("PATH") {
+        for dir in env::split_paths(&paths) {
+            if dir.join(bin).is_file() { return true; }
+        }
+    }
+    false
 }
 
 fn emit_ly_manifest(dir: &Path) -> Result<(), String> {
@@ -376,7 +386,7 @@ fn main() {
             let parsed = parse_pgm(&encoded).expect("valid P5 PGM");
             pools[cls].push(parsed);
         }
-        let tmp = env::temp_dir().join("umc1_real_self_test.umc1");
+        let tmp = env::temp_dir().join(format!("umc1_real_self_test_{}.umc1", process::id()));
         let bytes = pack_balanced_from_pools(&pools, &tmp, 256, 42, 0.85).expect("pack ok");
         let _ = fs::remove_file(&tmp);
         assert_eq!(bytes, HDR_BYTES + 256 * REC_BYTES);
