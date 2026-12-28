@@ -308,8 +308,7 @@ static MPSMatrix *wrap_mat(id<MTLBuffer> b, int rows, int cols) {
 }
 
 static Block make_block(id<MTLDevice> dev, int B, int C, int H, int W, float portal_pct) {
-    Block blk;
-    memset(&blk, 0, sizeof(blk));
+    Block blk = {0};
     blk.C = C; blk.H = H; blk.W = W; blk.expC = C * 3;
     blk.tokens = B * H * W;
     int E = blk.expC;
