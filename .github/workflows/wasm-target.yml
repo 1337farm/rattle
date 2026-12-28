@@ -219,7 +219,20 @@ jobs:
           cp examples/urtext-studio-wasm/omr/CONFORMANCE_GENERATORS.html _site/urtext/omr/tooling.html
           cp examples/urtext-studio-wasm/omr/CONFORMANCE_GENERATORS.html _site/urtext/omr/index.html
           cp examples/urtext-studio-wasm/omr/OMR_CONFORMANCE.html _site/urtext/omr/conformance.html
-          ls -lh _site/ _site/urtext/ _site/urtext/omr/
+          mkdir -p _site/urtext/models
+          OMR_MODEL_TAG="omr-v2.1-100mb"
+          if command -v gh >/dev/null 2>&1 && GH_TOKEN="${{ github.token }}" gh release view "$OMR_MODEL_TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            GH_TOKEN="${{ github.token }}" gh release download "$OMR_MODEL_TAG" \
+              --repo "${{ github.repository }}" \
+              --dir _site/urtext/models \
+              --pattern "model_manifest.json" \
+              --pattern "*.safetensors" \
+              --clobber
+            python3 -c 'import hashlib,json,os,sys; d="_site/urtext/models"; m=json.load(open(os.path.join(d,"model_manifest.json"))); p=os.path.join(d,m["model_file"]); assert os.path.isfile(p), f"Missing {p}"; h=hashlib.sha256(open(p,"rb").read()).hexdigest(); e=str(m.get("sha256","")).lower(); assert e and h==e, f"SHA-256 mismatch: {h} != {e}"; print(f"Verified Pages model asset: {p} ({os.path.getsize(p):,} B, sha256={h[:16]}...)")'
+          else
+            echo "::warning::Release ${OMR_MODEL_TAG} not found in ${{ github.repository }}; skipping _site/urtext/models staging."
+          fi
+          ls -lh _site/ _site/urtext/ _site/urtext/omr/ _site/urtext/models/
 
       - name: Deploy _site to Netlify (when NETLIFY_AUTH_TOKEN & NETLIFY_SITE_ID secrets are set)
         if: github.event_name != 'pull_request'

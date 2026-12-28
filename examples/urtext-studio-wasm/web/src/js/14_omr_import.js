@@ -23,6 +23,8 @@
   let _omrLoadErr = null;
   const OMR_DEFAULT_MANIFEST_URL = './models/model_manifest.json';
   const OMR_DEFAULT_RELEASE_URL = 'https://github.com/1337farm/rattle/releases/tag/omr-v2.1-100mb';
+  const OMR_MODEL_CACHE_NAME = 'urtext-omr-models-v1';
+  let _omrDownloadInFlight = false;
   let _omrWeightsInfo = null;
   let _omrPublishedManifest = null;
   let _omrLastContext = null;
@@ -97,14 +99,74 @@
     return { dataBase, meta, u64, f32, i8, total };
   }
 
+  function isCacheApiAvailable() {
+    return typeof caches !== 'undefined' && caches && typeof caches.open === 'function';
+  }
+
+  function buildModelCacheKey(manifest) {
+    const file = String(manifest.model_file || '').replace(/^\/+/, '');
+    const sha = String(manifest.sha256 || '').toLowerCase();
+    return `./models/${encodeURIComponent(file)}?sha256=${encodeURIComponent(sha)}`;
+  }
+
+  async function computeSha256Hex(bytes) {
+    if (typeof crypto === 'undefined' || !crypto || !crypto.subtle || typeof crypto.subtle.digest !== 'function') {
+      throw new Error('Web Crypto SHA-256 unavailable (requires HTTPS or localhost).');
+    }
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    const arr = new Uint8Array(digest);
+    let hex = '';
+    for (let i = 0; i < arr.length; i++) {
+      hex += arr[i].toString(16).padStart(2, '0');
+    }
+    return hex;
+  }
+
+  async function hasCachedManifestModel(manifest) {
+    if (!isCacheApiAvailable() || !manifest || !manifest.model_file || !manifest.sha256) return false;
+    try {
+      const cache = await caches.open(OMR_MODEL_CACHE_NAME);
+      const hit = await cache.match(buildModelCacheKey(manifest));
+      return !!hit;
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  async function pruneStaleCachedModels(keepKey) {
+    if (!isCacheApiAvailable()) return;
+    try {
+      const cache = await caches.open(OMR_MODEL_CACHE_NAME);
+      const keys = await cache.keys();
+      for (const req of keys) {
+        if (!req.url.endsWith(keepKey.slice(1))) {
+          await cache.delete(req);
+        }
+      }
+    } catch (_err) {
+      // Non-fatal cleanup
+    }
+  }
+
+  function updateDownloadButtonLabel(manifest, cached) {
+    const btn = omrEl('omr-btn-download-model');
+    if (!btn || !manifest) return;
+    const mb = manifest.file_bytes ? (manifest.file_bytes / (1024 * 1024)).toFixed(1) : '?';
+    btn.style.display = 'inline-block';
+    btn.disabled = _omrDownloadInFlight;
+    btn.textContent = cached ? `Load Cached (${mb} MB)` : `Download & Cache (${mb} MB)`;
+  }
+
   async function tryLoadPublishedManifestModel() {
     if (typeof fetch !== 'function') return null;
     try {
       const resp = await fetch(OMR_DEFAULT_MANIFEST_URL, { cache: 'no-cache' });
       if (!resp || !resp.ok) return null;
       const manifest = await resp.json();
-      if (!manifest || !manifest.model_file) return null;
+      if (!manifest || !manifest.model_file || !/^[A-Za-z0-9._-]+$/.test(manifest.model_file)) return null;
       _omrPublishedManifest = manifest;
+      const cached = await hasCachedManifestModel(manifest);
+      updateDownloadButtonLabel(manifest, cached);
       if (!_omrWeightsInfo) {
         const mb = manifest.file_bytes ? (manifest.file_bytes / (1024 * 1024)).toFixed(1) : '?';
         const c2 = manifest.metrics && typeof manifest.metrics.cycle2_val_acc === 'number'
@@ -112,12 +174,124 @@
           : 'n/a';
         omrSetText(
           'omr-honest-note',
-          `Published model available: ${manifest.model_file} (${mb} MB, cycle-2 val ${c2}, ${manifest.num_leaf_classes || '?'} classes). Select it with Load Weights or host ./models/${manifest.model_file}. Release: ${OMR_DEFAULT_RELEASE_URL}`
+          cached
+            ? `Cached model ready: ${manifest.model_file} (${mb} MB, cycle-2 val ${c2}, ${manifest.num_leaf_classes || '?'} classes). Click Load Cached to verify and attach.`
+            : `Published model available: ${manifest.model_file} (${mb} MB, cycle-2 val ${c2}, ${manifest.num_leaf_classes || '?'} classes). Click Download & Cache to fetch same-origin from ./models/ and cache locally.`
         );
       }
       return manifest;
     } catch (_err) {
       return null;
+    }
+  }
+
+  async function downloadAndCachePublishedModel() {
+    if (_omrDownloadInFlight) return;
+    const manifest = _omrPublishedManifest || await tryLoadPublishedManifestModel();
+    if (!manifest) {
+      omrSetText('omr-honest-note', `No published model manifest found at ${OMR_DEFAULT_MANIFEST_URL}. Download manually from ${OMR_DEFAULT_RELEASE_URL} and use Load Weights.`);
+      return;
+    }
+    const cacheKey = buildModelCacheKey(manifest);
+    const modelUrl = `./models/${encodeURIComponent(manifest.model_file)}`;
+    const expectedSha = String(manifest.sha256 || '').toLowerCase();
+    if (!expectedSha || !/^[0-9a-f]{64}$/.test(expectedSha)) {
+      omrSetText('omr-honest-note', 'Refusing download: model_manifest.json is missing a valid 64-hex SHA-256.');
+      return;
+    }
+    _omrDownloadInFlight = true;
+    const btn = omrEl('omr-btn-download-model');
+    if (btn) btn.disabled = true;
+    try {
+      let bytes = null;
+      let fromCache = false;
+      if (isCacheApiAvailable()) {
+        const cache = await caches.open(OMR_MODEL_CACHE_NAME);
+        const hit = await cache.match(cacheKey);
+        if (hit && hit.ok) {
+          bytes = new Uint8Array(await hit.arrayBuffer());
+          fromCache = true;
+          omrSetText('omr-status-badge', `Verifying cached ${manifest.model_file}...`);
+        }
+      }
+      if (!bytes) {
+        omrSetText('omr-status-badge', `Downloading ${manifest.model_file}...`);
+        const resp = await fetch(modelUrl, { cache: 'no-store' });
+        if (!resp || !resp.ok) {
+          throw new Error(`HTTP ${resp ? resp.status : 'err'} fetching ${modelUrl}`);
+        }
+        const total = Number(resp.headers && resp.headers.get('content-length')) || Number(manifest.file_bytes) || 0;
+        if (resp.body && typeof resp.body.getReader === 'function') {
+          const reader = resp.body.getReader();
+          const chunks = [];
+          let received = 0;
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value && value.byteLength) {
+              received += value.byteLength;
+              if (received > OMR_MAX_WEIGHTS_BYTES) {
+                throw new Error(`Download exceeded ${OMR_MAX_WEIGHTS_BYTES} B safety cap.`);
+              }
+              chunks.push(value);
+              if (total > 0) {
+                const pct = Math.min(100, (received / total) * 100).toFixed(0);
+                omrSetText('omr-status-badge', `Downloading ${manifest.model_file}... ${pct}% (${(received / (1024 * 1024)).toFixed(1)} MB)`);
+              }
+            }
+          }
+          bytes = new Uint8Array(received);
+          let off = 0;
+          for (const c of chunks) {
+            bytes.set(c, off);
+            off += c.byteLength;
+          }
+        } else {
+          bytes = new Uint8Array(await resp.arrayBuffer());
+        }
+      }
+      const actualSha = await computeSha256Hex(bytes);
+      if (actualSha !== expectedSha) {
+        if (fromCache && isCacheApiAvailable()) {
+          const cache = await caches.open(OMR_MODEL_CACHE_NAME);
+          await cache.delete(cacheKey);
+        }
+        throw new Error(`SHA-256 mismatch (got ${actualSha.slice(0, 12)}..., expected ${expectedSha.slice(0, 12)}...).`);
+      }
+      const parsed = parseSafetensorsHeader(bytes);
+      if (!fromCache && isCacheApiAvailable()) {
+        const cache = await caches.open(OMR_MODEL_CACHE_NAME);
+        await cache.put(cacheKey, new Response(bytes, {
+          headers: { 'Content-Type': 'application/octet-stream', 'X-OMR-SHA256': actualSha },
+        }));
+        await pruneStaleCachedModels(cacheKey);
+      }
+      _omrWeightsInfo = {
+        name: manifest.model_file,
+        bytes: bytes.byteLength,
+        format: parsed.meta.quant_format || parsed.meta.format || manifest.quant_format || 'mpbd_v5',
+        classes: parsed.meta.num_leaf_classes || manifest.num_leaf_classes || null,
+        aligned: parsed.dataBase % 16 === 0,
+        tensorSummary: `${parsed.u64} U64, ${parsed.f32} F32, ${parsed.i8} I8`,
+        sqnrDb: parsed.meta.mpbd_avg_sqnr_db || null,
+        cached: isCacheApiAvailable(),
+        fromCache,
+      };
+      omrSetText('omr-status-badge', `Verified (${fromCache ? 'Cache' : 'Cached'}): ${manifest.model_file}`);
+      omrSetText(
+        'omr-honest-note',
+        `${fromCache ? 'Loaded from browser Cache API' : 'Downloaded & cached in browser Cache API'} · SHA-256 verified (${actualSha.slice(0, 12)}...) · ${_omrWeightsInfo.tensorSummary}, ${_omrWeightsInfo.classes || '?'} classes${_omrWeightsInfo.sqnrDb ? `, SQNR ${_omrWeightsInfo.sqnrDb} dB` : ''}. Full L0/L1/L2 WASM MPBD decode loop is next.`
+      );
+      if (_omrLastContext) {
+        omrSetText('omr-diagnostics', buildStatusSummaryText(_omrLastContext));
+      }
+      updateDownloadButtonLabel(manifest, isCacheApiAvailable());
+    } catch (err) {
+      omrSetText('omr-status-badge', 'Model download failed');
+      omrSetText('omr-honest-note', `Failed to download/cache model: ${err && err.message ? err.message : err}`);
+      if (btn) btn.disabled = false;
+    } finally {
+      _omrDownloadInFlight = false;
     }
   }
 
@@ -515,6 +689,8 @@
     if (panel) {
       panel.addEventListener('click', (e) => { if (e.target === panel) omrClosePanel(); });
     }
+    const dlBtn = omrEl('omr-btn-download-model');
+    if (dlBtn) dlBtn.addEventListener('click', () => { downloadAndCachePublishedModel(); });
     const wBtn = omrEl('omr-btn-weights');
     const wInput = omrEl('omr-weights-input');
     if (wBtn && wInput) {
