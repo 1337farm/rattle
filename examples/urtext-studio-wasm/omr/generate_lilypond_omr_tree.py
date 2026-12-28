@@ -184,6 +184,34 @@ def build_procedural_lilypond_source(bucket: str, seed: int) -> Tuple[str, Dict[
             "g'16[( a' b' c'']) d''4\\sfz r2 | }"
         )
         meta = {"bucket": bucket, "dynamic": dyn}
+    elif bucket == "grand_staff_piano":
+        t_sig = rng.choice(["3/4", "4/4", "6/8", "2/2"])
+        body = (
+            f'\\new PianoStaff << '
+            f'\\new Staff {{ \\clef treble \\time {t_sig} c\'4 e\' g\' | f\'2 d\'4 | e\'8[ f\' g\' a\'] b\'4 | c\'\'2. }} '
+            f'\\new Staff {{ \\clef bass \\time {t_sig} c4 g c\' | a2 f4 | g4 d g, | c2. }} >>'
+        )
+        meta = {"bucket": bucket, "staves": 2, "staff_grp": "brace", "meter": t_sig}
+    elif bucket == "satb_choir_bracket":
+        t_sig = rng.choice(["3/4", "4/4", "2/2"])
+        body = (
+            '\\new ChoirStaff << '
+            f'\\new Staff \\new Voice = "sop" {{ \\clef treble \\time {t_sig} d\'\'4 cis\'\' d\'\' | e\'\'2 d\'\'4 | b\'2. }} '
+            '\\new Lyrics \\lyricsto "sop" { Glo -- ry be to God on high } '
+            f'\\new Staff {{ \\clef treble \\time {t_sig} fis\'4 g\' fis\' | g\'2 fis\'4 | g\'2. }} '
+            f'\\new Staff {{ \\clef "treble_8" \\time {t_sig} a4 a a | b2 a4 | d2. }} '
+            f'\\new Staff {{ \\clef bass \\time {t_sig} d4 e d | g2 d4 | g,2. }} >>'
+        )
+        meta = {"bucket": bucket, "staves": 4, "staff_grp": "bracket", "meter": t_sig, "has_lyrics": True}
+    elif bucket == "trio_organ_mixed":
+        t_sig = rng.choice(["4/4", "3/4"])
+        body = (
+            '<< '
+            f'\\new PianoStaff << \\new Staff {{ \\clef treble \\time {t_sig} g\'2 a\'4 b\'4 | c\'\'2 g\'2 }} '
+            f'\\new Staff {{ \\clef bass \\time {t_sig} d4 g4 fis2 | e2 d2 }} >> '
+            f'\\new Staff {{ \\clef bass \\time {t_sig} g,2 d,2 | c,2 g,,2 }} >>'
+        )
+        meta = {"bucket": bucket, "staves": 3, "staff_grp": "bracket+brace", "meter": t_sig}
     else:  # lyrics_tempo_repeats
         body = (
             f'<< \\new Voice = "mel" {{ \\clef treble \\time 2/2 \\tempo "{tempo}" '

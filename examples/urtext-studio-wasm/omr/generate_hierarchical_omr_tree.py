@@ -63,6 +63,9 @@ STRESS_BUCKETS: Tuple[str, ...] = (
     "adversarial_stems_polyphony",
     "ornaments_dynamics",
     "lyrics_tempo_repeats",
+    "grand_staff_piano",
+    "satb_choir_bracket",
+    "trio_organ_mixed",
 )
 
 SAMPLE_SYLLABLES: Tuple[str, ...] = (
@@ -305,12 +308,120 @@ def build_procedural_stress_mei(bucket: str, seed: int) -> Tuple[str, Dict[str, 
             </measure>'''
         meta = {"bucket": bucket, "tempo": tempo, "syllables": syls, "c_clef_line": c_line}
 
+    staff_grp_xml = f'<staffGrp><staffDef n="1" lines="5" clef.shape="{clef_shape}" clef.line="{clef_line}"/></staffGrp>'
+
+    if bucket == "grand_staff_piano":
+        meter_count, meter_unit = rng.choice([("4", "4"), ("3", "4"), ("6", "8"), ("2", "2")])
+        key_sig = rng.choice(["0", "1s", "2s", "3s", "1f", "2f", "3f"])
+        dyn = rng.choice(SAMPLE_DYNAMICS)
+        staff_grp_xml = (
+            '<staffGrp symbol="brace" bar.thru="true">'
+            '<staffDef n="1" lines="5" clef.shape="G" clef.line="2"/>'
+            '<staffDef n="2" lines="5" clef.shape="F" clef.line="4"/>'
+            '</staffGrp>'
+        )
+        m_blocks = []
+        if seed % 2 == 0:
+            m_blocks.append(
+                '<measure n="0" metcon="false">'
+                '<staff n="1"><layer n="1"><note pname="g" oct="4" dur="4"/></layer></staff>'
+                '<staff n="2"><layer n="1"><note pname="c" oct="3" dur="4"/></layer></staff>'
+                '</measure>'
+            )
+        for m_num in range(1, 5):
+            m_blocks.append(
+                f'<measure n="{m_num}">'
+                '<staff n="1"><layer n="1">'
+                '<note pname="c" oct="5" dur="4"/><note pname="e" oct="5" dur="4" accid="n"/>'
+                '<beam><note pname="g" oct="5" dur="8"/><note pname="f" oct="5" dur="8"/></beam>'
+                '<note pname="d" oct="5" dur="4"/>'
+                '</layer></staff>'
+                '<staff n="2"><layer n="1">'
+                '<chord dur="2"><note pname="c" oct="3"/><note pname="g" oct="3"/></chord>'
+                '<note pname="b" oct="2" dur="4"/><note pname="g" oct="2" dur="4"/>'
+                '</layer></staff>'
+                f'<dynam staff="1" place="below" tstamp="1">{dyn}</dynam>'
+                '</measure>'
+            )
+        measures = "".join(m_blocks)
+        meta = {
+            "bucket": bucket, "staves": 2, "staff_grp": "brace", "bar_thru": True,
+            "meter": f"{meter_count}/{meter_unit}", "key_sig": key_sig, "has_pickup_measure_0": (seed % 2 == 0),
+        }
+
+    elif bucket == "satb_choir_bracket":
+        meter_count, meter_unit = rng.choice([("3", "4"), ("4", "4"), ("6", "8"), ("2", "2")])
+        key_sig = rng.choice(["0", "1s", "2s", "1f", "2f", "3f", "4s"])
+        tenor_clef_xml = '<staffDef n="3" lines="5" clef.shape="G" clef.line="2" clef.dis="8" clef.dis.place="below"/>' if (seed % 2 == 0) else '<staffDef n="3" lines="5" clef.shape="C" clef.line="4"/>'
+        staff_grp_xml = (
+            '<staffGrp symbol="bracket" bar.thru="true">'
+            '<staffDef n="1" lines="5" clef.shape="G" clef.line="2"/>'
+            '<staffDef n="2" lines="5" clef.shape="G" clef.line="2"/>'
+            f'{tenor_clef_xml}'
+            '<staffDef n="4" lines="5" clef.shape="F" clef.line="4"/>'
+            '</staffGrp>'
+        )
+        m_blocks = []
+        if seed % 3 == 0:
+            s0 = rng.choice(SAMPLE_SYLLABLES)
+            m_blocks.append(
+                '<measure n="0" metcon="false">'
+                f'<staff n="1"><layer n="1"><note pname="d" oct="5" dur="4"><verse n="1"><syl>{s0}</syl></verse></note></layer></staff>'
+                f'<staff n="2"><layer n="1"><note pname="a" oct="4" dur="4"><verse n="1"><syl>{s0}</syl></verse></note></layer></staff>'
+                f'<staff n="3"><layer n="1"><note pname="f" oct="4" dur="4"><verse n="1"><syl>{s0}</syl></verse></note></layer></staff>'
+                f'<staff n="4"><layer n="1"><note pname="d" oct="3" dur="4"><verse n="1"><syl>{s0}</syl></verse></note></layer></staff>'
+                '</measure>'
+            )
+        for m_num in range(1, 5):
+            syls = [rng.choice(SAMPLE_SYLLABLES) for _ in range(3)]
+            m_blocks.append(
+                f'<measure n="{m_num}">'
+                f'<staff n="1"><layer n="1"><note pname="f" oct="5" dur="4"><verse n="1"><syl>{syls[0]}</syl></verse></note><note pname="e" oct="5" dur="4"><verse n="1"><syl>{syls[1]}</syl></verse></note><note pname="d" oct="5" dur="4"><verse n="1"><syl>{syls[2]}</syl></verse></note></layer></staff>'
+                f'<staff n="2"><layer n="1"><note pname="a" oct="4" dur="4"><verse n="1"><syl>{syls[0]}</syl></verse></note><note pname="g" oct="4" dur="4"><verse n="1"><syl>{syls[1]}</syl></verse></note><note pname="f" oct="4" dur="4"><verse n="1"><syl>{syls[2]}</syl></verse></note></layer></staff>'
+                f'<staff n="3"><layer n="1"><note pname="d" oct="4" dur="4"><verse n="1"><syl>{syls[0]}</syl></verse></note><note pname="c" oct="4" dur="4"><verse n="1"><syl>{syls[1]}</syl></verse></note><note pname="a" oct="3" dur="4"><verse n="1"><syl>{syls[2]}</syl></verse></note></layer></staff>'
+                f'<staff n="4"><layer n="1"><note pname="d" oct="3" dur="4"><verse n="1"><syl>{syls[0]}</syl></verse></note><note pname="a" oct="2" dur="4"><verse n="1"><syl>{syls[1]}</syl></verse></note><note pname="d" oct="3" dur="4"><verse n="1"><syl>{syls[2]}</syl></verse></note></layer></staff>'
+                '</measure>'
+            )
+        measures = "".join(m_blocks)
+        meta = {
+            "bucket": bucket, "staves": 4, "staff_grp": "bracket", "bar_thru": True,
+            "meter": f"{meter_count}/{meter_unit}", "key_sig": key_sig, "has_lyrics": True,
+            "has_pickup_measure_0": (seed % 3 == 0),
+        }
+
+    elif bucket == "trio_organ_mixed":
+        meter_count, meter_unit = rng.choice([("4", "4"), ("3", "4"), ("5", "4")])
+        key_sig = rng.choice(["0", "1s", "2f", "3s", "4f"])
+        staff_grp_xml = (
+            '<staffGrp symbol="bracket" bar.thru="true">'
+            '<staffGrp symbol="brace" bar.thru="true">'
+            '<staffDef n="1" lines="5" clef.shape="G" clef.line="2"/>'
+            '<staffDef n="2" lines="5" clef.shape="F" clef.line="4"/>'
+            '</staffGrp>'
+            '<staffDef n="3" lines="5" clef.shape="F" clef.line="4"/>'
+            '</staffGrp>'
+        )
+        m_blocks = []
+        for m_num in range(1, 5):
+            m_blocks.append(
+                f'<measure n="{m_num}">'
+                '<staff n="1"><layer n="1"><note pname="g" oct="4" dur="2"/><note pname="a" oct="4" dur="4"/><note pname="b" oct="4" dur="4"/></layer></staff>'
+                '<staff n="2"><layer n="1"><note pname="d" oct="3" dur="4"/><note pname="g" oct="3" dur="4"/><note pname="f" oct="3" dur="2"/></layer></staff>'
+                '<staff n="3"><layer n="1"><note pname="g" oct="2" dur="2"/><note pname="d" oct="2" dur="2"/></layer></staff>'
+                '</measure>'
+            )
+        measures = "".join(m_blocks)
+        meta = {
+            "bucket": bucket, "staves": 3, "staff_grp": "bracket+brace", "bar_thru": True,
+            "meter": f"{meter_count}/{meter_unit}", "key_sig": key_sig,
+        }
+
     mei = f'''<?xml version="1.0" encoding="UTF-8"?>
 <mei xmlns="http://www.music-encoding.org/ns/mei" meiversion="5.1">
   <meiHead><fileDesc><titleStmt><title>Stress {bucket} #{seed}</title></titleStmt></fileDesc></meiHead>
   <music><body><mdiv><score>
     <scoreDef meter.count="{meter_count}" meter.unit="{meter_unit}" key.sig="{key_sig}">
-      <staffGrp><staffDef n="1" lines="5" clef.shape="{clef_shape}" clef.line="{clef_line}"/></staffGrp>
+      {staff_grp_xml}
     </scoreDef>
     <section>{measures}</section>
   </score></mdiv></body></music>

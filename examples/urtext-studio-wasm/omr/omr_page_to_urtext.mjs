@@ -1003,6 +1003,244 @@ export function detectPageDamage(gray, w, h, staves = null) {
   return regions;
 }
 
+// --- GEOM-004: Perspective trapezoid quad detection & bilinear rectification ---
+export function detectPageQuadCorners(gray, w, h, opts = {}) {
+  const thr = opts.paperThr || 140;
+  const rows = [];
+  const stepY = Math.max(2, Math.floor(h / 48));
+  for (let y = stepY; y < h - stepY; y += stepY) {
+    let lx = -1;
+    let rx = -1;
+    for (let x = 0; x < w; x++) {
+      if (gray[y * w + x] >= thr) { lx = x; break; }
+    }
+    for (let x = w - 1; x >= 0; x--) {
+      if (gray[y * w + x] >= thr) { rx = x; break; }
+    }
+    if (lx >= 0 && rx > lx + w * 0.35) rows.push({ y, lx, rx });
+  }
+  if (rows.length < 4) return { detected: false, quad: null };
+  const top = rows[0];
+  const bot = rows[rows.length - 1];
+  const widthTop = top.rx - top.lx;
+  const widthBot = bot.rx - bot.lx;
+  const skew = Math.abs(widthTop - widthBot) / Math.max(1, Math.max(widthTop, widthBot));
+  const tl = [top.lx, top.y];
+  const tr = [top.rx, top.y];
+  const br = [bot.rx, bot.y];
+  const bl = [bot.lx, bot.y];
+  return { detected: skew >= 0.04, skew: Number(skew.toFixed(4)), quad: { tl, tr, br, bl } };
+}
+
+export function rectifyPerspectiveQuadGray(gray, w, h, quad) {
+  if (!quad) return gray;
+  const { tl, tr, br, bl } = quad;
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const v = h > 1 ? y / (h - 1) : 0;
+    const xL = tl[0] + (bl[0] - tl[0]) * v;
+    const yL = tl[1] + (bl[1] - tl[1]) * v;
+    const xR = tr[0] + (br[0] - tr[0]) * v;
+    const yR = tr[1] + (br[1] - tr[1]) * v;
+    for (let x = 0; x < w; x++) {
+      const u = w > 1 ? x / (w - 1) : 0;
+      const sx = xL + (xR - xL) * u;
+      const sy = yL + (yR - yL) * u;
+      const x0 = Math.max(0, Math.min(w - 2, Math.floor(sx)));
+      const y0 = Math.max(0, Math.min(h - 2, Math.floor(sy)));
+      const fx = Math.max(0, Math.min(1, sx - x0));
+      const fy = Math.max(0, Math.min(1, sy - y0));
+      const p00 = gray[y0 * w + x0];
+      const p10 = gray[y0 * w + x0 + 1];
+      const p01 = gray[(y0 + 1) * w + x0];
+      const p11 = gray[(y0 + 1) * w + x0 + 1];
+      out[y * w + x] = Math.round((p00 * (1 - fx) + p10 * fx) * (1 - fy) + (p01 * (1 - fx) + p11 * fx) * fy);
+    }
+  }
+  return out;
+}
+
+// --- GEOM-005: Automatic curved-staff polyline tracker & vertical uncurl ---
+export function rectifyStaffCurvatureGray(gray, w, h, opts = {}) {
+  const numStrips = 8;
+  const stripW = Math.floor(w / numStrips);
+  const maxShift = Math.max(4, Math.min(opts.maxShift || 24, Math.floor(h * 0.08)));
+  if (stripW < 16 || h < 64) return { gray, maxCurlPx: 0, corrected: false };
+
+  const profs = [];
+  for (let s = 0; s < numStrips; s++) {
+    const x0 = s * stripW;
+    const x1 = s === numStrips - 1 ? w : x0 + stripW;
+    const prof = new Float32Array(h);
+    for (let y = 0; y < h; y++) {
+      let dark = 0;
+      const rowOff = y * w;
+      for (let x = x0; x < x1; x++) dark += 255 - gray[rowOff + x];
+      prof[y] = dark / Math.max(1, x1 - x0);
+    }
+    profs.push(prof);
+  }
+
+  // Reference = average of middle 2 strips
+  const ref = new Float32Array(h);
+  const mA = profs[Math.floor(numStrips / 2) - 1];
+  const mB = profs[Math.floor(numStrips / 2)];
+  for (let y = 0; y < h; y++) ref[y] = 0.5 * (mA[y] + mB[y]);
+
+  const shifts = new Float32Array(numStrips);
+  const xs = new Float32Array(numStrips);
+  let maxAbs = 0;
+  for (let s = 0; s < numStrips; s++) {
+    xs[s] = (s + 0.5) / numStrips;
+    let bestDy = 0;
+    let bestScore = -Infinity;
+    for (let dy = -maxShift; dy <= maxShift; dy++) {
+      let sc = 0;
+      const y0 = Math.max(0, -dy);
+      const y1 = Math.min(h, h - dy);
+      for (let y = y0; y < y1; y++) sc += ref[y] * profs[s][y + dy];
+      if (sc > bestScore) { bestScore = sc; bestDy = dy; }
+    }
+    shifts[s] = bestDy;
+    if (Math.abs(bestDy) > maxAbs) maxAbs = Math.abs(bestDy);
+  }
+
+  if (maxAbs < 1.5) return { gray, maxCurlPx: maxAbs, corrected: false };
+
+  const out = new Uint8Array(w * h);
+  for (let x = 0; x < w; x++) {
+    const u = w > 1 ? x / (w - 1) : 0;
+    const pos = Math.max(0, Math.min(numStrips - 1, u * numStrips - 0.5));
+    const s0 = Math.floor(pos);
+    const s1 = Math.min(numStrips - 1, s0 + 1);
+    const f = pos - s0;
+    const dy = shifts[s0] * (1 - f) + shifts[s1] * f;
+    for (let y = 0; y < h; y++) {
+      const sy = y + dy;
+      if (sy < 0 || sy >= h - 1) { out[y * w + x] = 255; continue; }
+      const y0 = Math.floor(sy);
+      const fy = sy - y0;
+      out[y * w + x] = Math.round(gray[y0 * w + x] * (1 - fy) + gray[(y0 + 1) * w + x] * fy);
+    }
+  }
+  return { gray: out, maxCurlPx: maxAbs, corrected: true, shifts: Array.from(shifts) };
+}
+
+// --- GEOM-006: Anisotropic X/Y aspect ratio estimation from notehead blobs vs sp ---
+export function estimateAnisotropicStretch(gray, w, h, staves = []) {
+  if (!staves || staves.length === 0) return { detected: false, scaleX: 1, ratio: 1.3, samples: 0 };
+  const ratios = [];
+  for (const st of staves) {
+    const ys = st.yLines || st.lines;
+    if (!ys || ys.length < 5) continue;
+    const sp = Math.max(4, st.sp || (ys[4] - ys[0]) / 4);
+    const y0 = Math.max(0, Math.floor(ys[0] - sp * 1.5));
+    const y1 = Math.min(h - 1, Math.ceil(ys[4] + sp * 1.5));
+    // Measure contiguous dark horizontal runs representing noteheads (exclude thin stems & long beams)
+    for (let y = y0; y <= y1; y += Math.max(1, Math.floor(sp * 0.25))) {
+      let run = 0;
+      for (let x = 0; x <= w; x++) {
+        const isDark = x < w && gray[y * w + x] < 130;
+        if (isDark) run++;
+        else if (run > 0) {
+          if (run >= sp * 0.65 && run <= sp * 2.6) ratios.push(run / sp);
+          run = 0;
+        }
+      }
+    }
+  }
+  if (ratios.length < 3) return { detected: false, scaleX: 1, ratio: 1.3, samples: ratios.length };
+  ratios.sort((a, b) => a - b);
+  const med = ratios[Math.floor(ratios.length / 2)];
+  const target = 1.30;
+  const scaleX = Number((target / Math.max(0.5, med)).toFixed(3));
+  return { detected: Math.abs(med - target) > 0.25, scaleX, ratio: Number(med.toFixed(3)), samples: ratios.length };
+}
+
+// --- GEOM-007: Suppress thin continuous vertical fold/crease seams without cutting staff lines ---
+export function suppressFoldCreasesGray(gray, w, h) {
+  const out = new Uint8Array(gray);
+  let suppressedCols = 0;
+  const bgEst = new Uint8Array(w);
+  for (let x = 0; x < w; x++) {
+    let sum = 0;
+    const step = Math.max(1, Math.floor(h / 32));
+    let cnt = 0;
+    for (let y = 0; y < h; y += step) { sum += gray[y * w + x]; cnt++; }
+    bgEst[x] = Math.round(sum / Math.max(1, cnt));
+  }
+  for (let x = 3; x < w - 3; x++) {
+    const nb = 0.5 * (bgEst[x - 3] + bgEst[x + 3]);
+    const dip = nb - bgEst[x];
+    // Thin vertical crease: darker than neighbors across most of page height
+    if (dip >= 18 && dip <= 120) {
+      let consistentRows = 0;
+      const step = Math.max(1, Math.floor(h / 32));
+      let totalRows = 0;
+      for (let y = 0; y < h; y += step) {
+        totalRows++;
+        const pNb = 0.5 * (gray[y * w + x - 3] + gray[y * w + x + 3]);
+        if (pNb - gray[y * w + x] >= 12) consistentRows++;
+      }
+      if (consistentRows / Math.max(1, totalRows) >= 0.65) {
+        suppressedCols++;
+        for (let y = 0; y < h; y++) {
+          const pNb = 0.5 * (gray[y * w + x - 3] + gray[y * w + x + 3]);
+          // Preserve horizontal staff lines & dark ink running continuously through the neighbors
+          if (pNb < 160) continue;
+          out[y * w + x] = Math.round(pNb);
+        }
+      }
+    }
+  }
+  return { gray: out, suppressedCols };
+}
+
+// --- DAMAGE-006: Compensate yellowed cellophane tape strips across notation ---
+export function compensateYellowTapeRgba(rgba, w, h) {
+  const out = new Uint8ClampedArray(rgba);
+  let tapePixels = 0;
+  for (let i = 0; i < w * h * 4; i += 4) {
+    const r = out[i];
+    const g = out[i + 1];
+    const b = out[i + 2];
+    const y = 0.299 * r + 0.587 * g + 0.114 * b;
+    const c2 = 0.5 * (r + g) - b; // positive = warm yellow shift
+    // Yellow tape cast on bright/mid paper (keep dark ink untouched)
+    if (y > 120 && c2 > 18 && r > b + 20 && g > b + 12) {
+      const target = Math.min(252, Math.round(y * 1.06 + 8));
+      out[i] = target;
+      out[i + 1] = target;
+      out[i + 2] = target;
+      tapePixels++;
+    }
+  }
+  return { rgba: out, tapePixels, tapeFrac: Number((tapePixels / Math.max(1, w * h)).toFixed(4)) };
+}
+
+// --- DAMAGE-007: Suppress colored pen/pencil annotations while preserving black engraving ink ---
+export function suppressColoredAnnotationsRgba(rgba, w, h, opts = {}) {
+  const chromaThr = opts.chromaThr || 42;
+  const minLuma = opts.minLuma || 75;
+  const out = new Uint8ClampedArray(rgba);
+  let suppressedPixels = 0;
+  for (let i = 0; i < w * h * 4; i += 4) {
+    const r = out[i];
+    const g = out[i + 1];
+    const b = out[i + 2];
+    const y = 0.299 * r + 0.587 * g + 0.114 * b;
+    const chroma = Math.abs(r - g) + Math.abs(0.5 * (r + g) - b);
+    // Colored annotations (red/blue/green pencil or highlighter) above pure black engraving ink
+    if (chroma >= chromaThr && y >= minLuma) {
+      out[i] = 250;
+      out[i + 1] = 250;
+      out[i + 2] = 250;
+      suppressedPixels++;
+    }
+  }
+  return { rgba: out, suppressedPixels, suppressedFrac: Number((suppressedPixels / Math.max(1, w * h)).toFixed(4)) };
+}
+
 export function prepareScorePageGray(gray, w, h, opts = {}) {
   const bounds = detectActivePageBounds(gray, w, h);
   const flat = flattenIlluminationGray(gray, w, h, opts);
@@ -1503,8 +1741,222 @@ function pitchFromStaffY(cy, staff, clef) {
   return { letter, oct };
 }
 
+const VALID_TIME_DENS = new Set([2, 4, 8, 16]);
+const SHARP_MAJOR_KEYS = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'];
+const FLAT_MAJOR_KEYS = ['C', 'F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Cb'];
+
+function parseDigitClass(className) {
+  if (!className || !className.startsWith('digit_')) return null;
+  const n = parseInt(className.slice(6), 10);
+  return Number.isFinite(n) && n >= 1 && n <= 16 ? n : null;
+}
+
+function isNoteOrRestClass(cls) {
+  return cls === 'nh_solid' || cls === 'nh_half' || cls === 'nh_whole' || cls === 'nh_breve'
+    || cls === 'rest_1_2' || cls === 'rest_4' || cls === 'rest_8' || cls === 'rest_16_plus';
+}
+
+export function inferScoreHeaderFromDetections(stavesWithDetections, opts = {}) {
+  const minConf = opts.minConf || 0.20;
+  const pairMeterVotes = new Map();
+  const numVotes = new Map();
+  const denVotes = new Map();
+  const staffKeyVotes = [];
+  const keySigIndicesByStaff = stavesWithDetections.map(() => new Set());
+  let timeEvidenceCount = 0;
+  let totalStavesWithHeader = 0;
+
+  const addVote = (map, key, weight) => {
+    map.set(key, (map.get(key) || 0) + weight);
+  };
+
+  for (let si = 0; si < stavesWithDetections.length; si++) {
+    const { staff, detections } = stavesWithDetections[si];
+    if (!detections || detections.length === 0) continue;
+    const ys = staff.yLines || staff.lines;
+    const sp = Math.max(4, staff.sp || (ys ? (ys[4] - ys[0]) / 4 : 12));
+    const yMid = ys ? (ys[0] + ys[4]) * 0.5 : 0;
+    let firstX = Infinity;
+    let lastX = -Infinity;
+    for (const d of detections) {
+      if (d.cx < firstX) firstX = d.cx;
+      if (d.cx > lastX) lastX = d.cx;
+    }
+    const headerMaxX = firstX + Math.max(12 * sp, (lastX - firstX) * 0.25);
+
+    // 1. Collect opening-region time-sig candidates
+    let seenNotes = 0;
+    const digits = [];
+    for (let di = 0; di < detections.length; di++) {
+      const d = detections[di];
+      if ((d.confidence ?? 1) < minConf) continue;
+      if (d.cx > headerMaxX && seenNotes >= 3) break;
+      const cls = d.className;
+      if (cls === 'time_C') {
+        addVote(pairMeterVotes, '4/4', 1.5 * (d.confidence ?? 1));
+        timeEvidenceCount++;
+      } else if (cls === 'time_cut') {
+        addVote(pairMeterVotes, '2/2', 1.5 * (d.confidence ?? 1));
+        timeEvidenceCount++;
+      } else {
+        const dv = parseDigitClass(cls);
+        if (dv !== null) {
+          digits.push({ di, val: dv, cx: d.cx, cy: d.cy, conf: d.confidence ?? 1 });
+        }
+      }
+      if (isNoteOrRestClass(cls)) seenNotes++;
+    }
+
+    // Pair vertically stacked digits into num/den
+    const paired = new Set();
+    for (let i = 0; i < digits.length; i++) {
+      if (paired.has(i)) continue;
+      let bestJ = -1;
+      let bestDx = 2.2 * sp;
+      for (let j = i + 1; j < digits.length; j++) {
+        if (paired.has(j)) continue;
+        const dx = Math.abs(digits[i].cx - digits[j].cx);
+        if (dx <= bestDx && Math.abs(digits[i].cy - digits[j].cy) >= 0.4 * sp) {
+          bestDx = dx;
+          bestJ = j;
+        }
+      }
+      if (bestJ >= 0) {
+        const top = digits[i].cy < digits[bestJ].cy ? digits[i] : digits[bestJ];
+        const bot = digits[i].cy < digits[bestJ].cy ? digits[bestJ] : digits[i];
+        if (VALID_TIME_DENS.has(bot.val) && top.val >= 1 && top.val <= 16) {
+          addVote(pairMeterVotes, `${top.val}/${bot.val}`, 1.5 * (top.conf + bot.conf));
+          timeEvidenceCount++;
+          paired.add(i);
+          paired.add(bestJ);
+        }
+      }
+    }
+    // Unpaired digits vote by vertical position relative to staff midline
+    for (let i = 0; i < digits.length; i++) {
+      if (paired.has(i)) continue;
+      const g = digits[i];
+      if (g.cy > yMid + 0.15 * sp && VALID_TIME_DENS.has(g.val)) {
+        addVote(denVotes, g.val, g.conf);
+        timeEvidenceCount++;
+      } else {
+        addVote(numVotes, g.val, g.conf);
+        timeEvidenceCount++;
+      }
+    }
+
+    // 2. Collect leading key-signature accidentals before the first note/rest
+    let sharpCount = 0;
+    let flatCount = 0;
+    let sharpWeight = 0;
+    let flatWeight = 0;
+    const accIndices = [];
+    for (let di = 0; di < detections.length; di++) {
+      const d = detections[di];
+      if ((d.confidence ?? 1) < minConf) continue;
+      const cls = d.className;
+      if (isNoteOrRestClass(cls)) break;
+      if (d.cx > headerMaxX) break;
+      if (cls === 'acc_#') {
+        sharpCount++;
+        sharpWeight += d.confidence ?? 1;
+        accIndices.push(di);
+      } else if (cls === 'acc_b') {
+        flatCount++;
+        flatWeight += d.confidence ?? 1;
+        accIndices.push(di);
+      }
+    }
+    if (sharpCount > 0 || flatCount > 0) {
+      totalStavesWithHeader++;
+      const kind = sharpWeight >= flatWeight ? 'sharp' : 'flat';
+      const count = Math.min(7, kind === 'sharp' ? sharpCount : flatCount);
+      const weight = kind === 'sharp' ? sharpWeight : flatWeight;
+      staffKeyVotes.push({ si, kind, count, weight, accIndices });
+    }
+  }
+
+  // Resolve time signature
+  let timeNum = 4;
+  let timeDen = 4;
+  let timeSource = 'default';
+  if (pairMeterVotes.size > 0) {
+    let bestKey = '4/4';
+    let bestW = -1;
+    for (const [k, w] of pairMeterVotes.entries()) {
+      if (w > bestW) { bestW = w; bestKey = k; }
+    }
+    const [nStr, dStr] = bestKey.split('/');
+    timeNum = parseInt(nStr, 10);
+    timeDen = parseInt(dStr, 10);
+    timeSource = 'inferred';
+  } else if (numVotes.size > 0 || denVotes.size > 0) {
+    if (numVotes.size > 0) {
+      let bestN = 4;
+      let bestW = -1;
+      for (const [n, w] of numVotes.entries()) {
+        if (w > bestW) { bestW = w; bestN = n; }
+      }
+      timeNum = bestN;
+    }
+    if (denVotes.size > 0) {
+      let bestD = 4;
+      let bestW = -1;
+      for (const [d, w] of denVotes.entries()) {
+        if (w > bestW) { bestW = w; bestD = d; }
+      }
+      timeDen = bestD;
+    }
+    timeSource = 'inferred';
+  }
+
+  // Resolve key signature (require consensus across staves when many staves exist)
+  let keySig = 'C';
+  let keySource = 'default';
+  if (staffKeyVotes.length > 0) {
+    const minAgree = stavesWithDetections.length <= 2 ? 1 : Math.max(2, Math.ceil(stavesWithDetections.length * 0.25));
+    if (staffKeyVotes.length >= minAgree) {
+      let sW = 0;
+      let fW = 0;
+      for (const v of staffKeyVotes) {
+        if (v.kind === 'sharp') sW += v.weight;
+        else fW += v.weight;
+      }
+      const winKind = sW >= fW ? 'sharp' : 'flat';
+      const matching = staffKeyVotes.filter((v) => v.kind === winKind);
+      const counts = matching.map((v) => v.count).sort((a, b) => a - b);
+      const medCount = Math.min(7, counts[Math.floor((counts.length - 1) / 2)]);
+      keySig = winKind === 'sharp' ? SHARP_MAJOR_KEYS[medCount] : FLAT_MAJOR_KEYS[medCount];
+      keySource = 'inferred';
+      for (const v of matching) {
+        for (const di of v.accIndices) keySigIndicesByStaff[v.si].add(di);
+      }
+    }
+  }
+
+  const beatsPerBar = timeNum * (4 / timeDen);
+  return {
+    timeSig: `${timeNum}/${timeDen}`,
+    timeNum,
+    timeDen,
+    beatsPerBar,
+    timeSource,
+    timeEvidenceCount,
+    keySig,
+    keySource,
+    keyStaffVotes: totalStavesWithHeader,
+    keySigIndicesByStaff,
+  };
+}
+
 export function symbolsToUrtextDsl(stavesWithDetections, opts = {}) {
-  const beatsPerBar = opts.beatsPerBar || 4;
+  const minConf = opts.minConf || 0.20;
+  const inferred = inferScoreHeaderFromDetections(stavesWithDetections, { minConf });
+  const timeSig = opts.timeSig || inferred.timeSig;
+  const [parsedNum, parsedDen] = String(timeSig).split('/').map((s) => parseInt(s, 10));
+  const beatsPerBar = opts.beatsPerBar
+    || (Number.isFinite(parsedNum) && Number.isFinite(parsedDen) && parsedDen > 0 ? parsedNum * (4 / parsedDen) : inferred.beatsPerBar);
+  const keySig = opts.keySig || inferred.keySig;
   const title = String(opts.title || 'OMR Imported Score').replace(/[\r\n]+/g, ' ').trim();
   const maxVoices = 4; // Urtext Studio parser supports V1..V4
   const voiceTokens = [[], [], [], []];
@@ -1517,12 +1969,15 @@ export function symbolsToUrtextDsl(stavesWithDetections, opts = {}) {
   for (let si = 0; si < stavesWithDetections.length; si++) {
     const { staff, detections } = stavesWithDetections[si];
     const vi = useWrap4 ? (si % 4) : Math.min(maxVoices - 1, si);
+    const keyAccSet = inferred.keySigIndicesByStaff[si];
     let clef = 'treble';
     let pendingAcc = '';
     const tokens = [];
 
-    for (const d of detections) {
-      if (d.confidence < (opts.minConf || 0.20)) continue;
+    for (let di = 0; di < detections.length; di++) {
+      const d = detections[di];
+      if (d.confidence < minConf) continue;
+      if (keyAccSet && keyAccSet.has(di)) continue;
       const cls = d.className;
       if (cls === 'clef_bass') { clef = 'bass'; continue; }
       if (cls === 'clef_c') { clef = 'alto'; continue; }
@@ -1555,21 +2010,31 @@ export function symbolsToUrtextDsl(stavesWithDetections, opts = {}) {
   }
 
   if (totalNotes === 0 && totalRests === 0) {
-    return { ok: false, dsl: '', totalNotes: 0, totalRests: 0, reason: 'No notes or rests detected on this page above confidence threshold.' };
+    return {
+      ok: false,
+      dsl: '',
+      totalNotes: 0,
+      totalRests: 0,
+      timeSig,
+      keySig,
+      timeSource: inferred.timeSource,
+      keySource: inferred.keySource,
+      reason: 'No notes or rests detected on this page above confidence threshold.',
+    };
   }
 
   const activeIndices = [];
   for (let vi = 0; vi < maxVoices; vi++) {
     if (voiceTokens[vi].length > 0) activeIndices.push(vi);
   }
-  const headerClef = activeIndices.length === 1 ? voiceClefs[activeIndices[0]] : (activeIndices.length === 2 ? 'grand' : 'grand');
+  const headerClef = activeIndices.length === 1 ? voiceClefs[activeIndices[0]] : 'grand';
   const lines = [
     `title: ${title}`,
     `subtitle: Imported via Neural OMR v2 (${stavesWithDetections.length} staves, ${totalNotes} notes)`,
     `composer: OMR Draft`,
     `tempo: 100`,
-    `time: ${beatsPerBar}/4`,
-    `key: C`,
+    `time: ${timeSig}`,
+    `key: ${keySig}`,
     `clef: ${headerClef}`,
   ];
   if (activeIndices.length > 2) {
@@ -1605,7 +2070,17 @@ export function symbolsToUrtextDsl(stavesWithDetections, opts = {}) {
     lines.push('');
   }
 
-  return { ok: true, dsl: lines.join('\n').trim() + '\n', totalNotes, totalRests };
+  return {
+    ok: true,
+    dsl: lines.join('\n').trim() + '\n',
+    totalNotes,
+    totalRests,
+    timeSig,
+    keySig,
+    timeSource: opts.timeSig ? 'override' : inferred.timeSource,
+    keySource: opts.keySig ? 'override' : inferred.keySource,
+    clefs: activeIndices.map((i) => voiceClefs[i]),
+  };
 }
 
 export async function decodeSinglePageToUrtext(gray, w, h, runner, opts = {}) {

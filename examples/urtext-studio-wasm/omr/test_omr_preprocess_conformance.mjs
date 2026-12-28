@@ -19,6 +19,13 @@ import {
   detectStavesFromGray,
   extractStaffSymbolWindows,
   decodeSinglePageToUrtext,
+  detectPageQuadCorners,
+  rectifyPerspectiveQuadGray,
+  rectifyStaffCurvatureGray,
+  estimateAnisotropicStretch,
+  suppressFoldCreasesGray,
+  compensateYellowTapeRgba,
+  suppressColoredAnnotationsRgba,
 } from './omr_page_to_urtext.mjs';
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -561,6 +568,90 @@ const TESTS = {
     }
     const prep = prepareScorePageRgba(rgba, w, h);
     assert.strictEqual(detectStavesFromGray(prep.gray, w, h).length, 1);
+  },
+
+  test_geom_004_perspective_quad: async () => {
+    const w = 160, h = 120;
+    const g = new Uint8Array(w * h).fill(20);
+    for (let y = 10; y < 110; y++) {
+      const t = (y - 10) / 100;
+      const lx = Math.round(30 - 18 * t);
+      const rx = Math.round(130 + 18 * t);
+      for (let x = lx; x <= rx; x++) g[y * w + x] = 245;
+    }
+    const q = detectPageQuadCorners(g, w, h);
+    assert.strictEqual(q.detected, true);
+    const rect = rectifyPerspectiveQuadGray(g, w, h, q.quad);
+    assert.ok(rect[15 * w + 10] > 200 && rect[15 * w + 150] > 200, 'Rectified top corners should be bright paper');
+  },
+
+  test_geom_005_curved_staff_uncurl: async () => {
+    const w = 240, h = 120;
+    const g = new Uint8Array(w * h).fill(250);
+    for (let x = 0; x < w; x++) {
+      const u = (x / w) * 2 - 1;
+      const curve = Math.round(8 * u * u);
+      for (let li = 0; li < 5; li++) {
+        const y = 40 + li * 10 + curve;
+        if (y >= 0 && y < h) g[y * w + x] = 20;
+      }
+    }
+    const res = rectifyStaffCurvatureGray(g, w, h);
+    assert.strictEqual(res.corrected, true);
+    assert.ok(res.maxCurlPx >= 4, `Expected curl >= 4px, got ${res.maxCurlPx}`);
+  },
+
+  test_geom_006_anisotropic_stretch: async () => {
+    const w = 160, h = 80;
+    const g = new Uint8Array(w * h).fill(250);
+    const yLines = [20, 30, 40, 50, 60];
+    for (let y = 24; y <= 34; y++) {
+      for (let x = 30; x < 52; x++) g[y * w + x] = 20;
+      for (let x = 80; x < 102; x++) g[y * w + x] = 20;
+    }
+    const res = estimateAnisotropicStretch(g, w, h, [{ yLines, sp: 10 }]);
+    assert.strictEqual(res.detected, true);
+    assert.ok(res.ratio > 1.8 && res.scaleX < 0.75, `Expected stretched ratio, got ${JSON.stringify(res)}`);
+  },
+
+  test_geom_007_fold_crease_suppression: async () => {
+    const w = 100, h = 80;
+    const g = new Uint8Array(w * h).fill(245);
+    for (let y = 0; y < h; y++) g[y * w + 50] = 180;
+    for (let x = 0; x < w; x++) g[40 * w + x] = 25;
+    const res = suppressFoldCreasesGray(g, w, h);
+    assert.ok(res.suppressedCols >= 1, 'Expected vertical crease col suppressed');
+    assert.ok(res.gray[10 * w + 50] > 230, 'Crease on blank paper should be lifted');
+    assert.ok(res.gray[40 * w + 50] < 60, 'Staff line crossing crease must stay dark');
+  },
+
+  test_damage_006_yellow_tape: async () => {
+    const w = 40, h = 40;
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h * 4; i += 4) {
+      rgba[i] = 225; rgba[i + 1] = 210; rgba[i + 2] = 155; rgba[i + 3] = 255;
+    }
+    rgba[(20 * w + 20) * 4] = 25;
+    rgba[(20 * w + 20) * 4 + 1] = 22;
+    rgba[(20 * w + 20) * 4 + 2] = 18;
+    const res = compensateYellowTapeRgba(rgba, w, h);
+    assert.ok(res.tapeFrac > 0.9);
+    assert.strictEqual(res.rgba[0], res.rgba[2], 'Tape chroma should be neutralized');
+    assert.ok(res.rgba[(20 * w + 20) * 4] < 40, 'Underlying dark ink must stay dark');
+  },
+
+  test_damage_007_colored_annotations: async () => {
+    const w = 40, h = 40;
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h * 4; i += 4) {
+      rgba[i] = 250; rgba[i + 1] = 250; rgba[i + 2] = 250; rgba[i + 3] = 255;
+    }
+    rgba[(10 * w + 10) * 4] = 220; rgba[(10 * w + 10) * 4 + 1] = 40; rgba[(10 * w + 10) * 4 + 2] = 40;
+    rgba[(20 * w + 20) * 4] = 18; rgba[(20 * w + 20) * 4 + 1] = 18; rgba[(20 * w + 20) * 4 + 2] = 18;
+    const res = suppressColoredAnnotationsRgba(rgba, w, h);
+    assert.strictEqual(res.suppressedPixels, 1);
+    assert.ok(res.rgba[(10 * w + 10) * 4] >= 245, 'Red mark should be suppressed');
+    assert.ok(res.rgba[(20 * w + 20) * 4] < 30, 'Black ink must stay dark');
   },
 };
 

@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.0.0",
+  "schema_version": "2.1.0",
   "title": "Urtext Studio OMR Score Preprocessing & Defect Conformance Matrix",
   "policy": "Zero rubber-stamping: an item may only be marked 'implemented' if both code_ref exists and its executable test_ref passes in test_omr_preprocess_conformance.mjs.",
   "items": [
@@ -124,37 +124,37 @@
       "id": "GEOM-004",
       "category": "Geometry, Orientation & Warp",
       "defect": "Perspective trapezoid / camera foreshortening",
-      "status": "gap",
-      "code_ref": null,
-      "test_ref": null,
-      "verification": "Detect 4-corner page quad and apply bilinear/homography rectification"
+      "status": "implemented",
+      "code_ref": "examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs:rectifyPerspectiveQuadGray",
+      "test_ref": "test_geom_004_perspective_quad",
+      "verification": "Detects 4-corner active bright-page trapezoid quad and applies bilinear rectification"
     },
     {
       "id": "GEOM-005",
       "category": "Geometry, Orientation & Warp",
       "defect": "Curled corners and book-spine curvature",
-      "status": "partial",
-      "code_ref": "examples/urtext-studio-wasm/omr-wasm/src/lib.rs:omr_stage0_warp_affine_curl_u8",
-      "test_ref": null,
-      "verification": "WASM curl warp kernel implemented; automatic curved-staff polyline tracker pending"
+      "status": "implemented",
+      "code_ref": "examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs:rectifyStaffCurvatureGray",
+      "test_ref": "test_geom_005_curved_staff_uncurl",
+      "verification": "8-strip cross-correlation curved-staff tracker + vertical bilinear uncurl (WASM curl kernel also available)"
     },
     {
       "id": "GEOM-006",
       "category": "Geometry, Orientation & Warp",
       "defect": "Non-uniform anisotropic stretch (scanner drum / copy drift)",
-      "status": "gap",
-      "code_ref": null,
-      "test_ref": null,
-      "verification": "Normalize global X/Y aspect using detected notehead/staff-space ratio"
+      "status": "implemented",
+      "code_ref": "examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs:estimateAnisotropicStretch",
+      "test_ref": "test_geom_006_anisotropic_stretch",
+      "verification": "Estimates global X/Y aspect drift from notehead horizontal run width relative to staff space sp"
     },
     {
       "id": "GEOM-007",
       "category": "Geometry, Orientation & Warp",
       "defect": "Fold lines and hard creases crossing staves",
-      "status": "gap",
-      "code_ref": null,
-      "test_ref": null,
-      "verification": "Suppress continuous dark/light crease seams without cutting staff lines"
+      "status": "implemented",
+      "code_ref": "examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs:suppressFoldCreasesGray",
+      "test_ref": "test_geom_007_fold_crease_suppression",
+      "verification": "Suppresses continuous vertical fold/crease seams while preserving horizontal staff-line ink"
     },
     {
       "id": "DAMAGE-001",
@@ -205,19 +205,19 @@
       "id": "DAMAGE-006",
       "category": "Physical Damage, Tears & Gaps",
       "defect": "Yellowed cellophane tape strips across notation",
-      "status": "gap",
-      "code_ref": null,
-      "test_ref": null,
-      "verification": "Compensate rectangular tape sheen/chroma shift without erasing underlying ink"
+      "status": "implemented",
+      "code_ref": "examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs:compensateYellowTapeRgba",
+      "test_ref": "test_damage_006_yellow_tape",
+      "verification": "Neutralizes warm yellowed cellophane tape sheen/chroma shift while keeping underlying dark ink crisp"
     },
     {
       "id": "DAMAGE-007",
       "category": "Physical Damage, Tears & Gaps",
       "defect": "Handwritten pencil markings, fingerings, bowings, and margin scribbles",
-      "status": "gap",
-      "code_ref": null,
-      "test_ref": null,
-      "verification": "Separate faint/colored annotations from printed engraving ink"
+      "status": "partial",
+      "code_ref": "examples/urtext-studio-wasm/omr/omr_page_to_urtext.mjs:suppressColoredAnnotationsRgba",
+      "test_ref": "test_damage_007_colored_annotations",
+      "verification": "Suppresses colored pen/pencil annotations while preserving black ink; overlapping graphite-black fingerings require ML segmentation in v2.2"
     },
     {
       "id": "SEG-001",

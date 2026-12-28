@@ -625,6 +625,7 @@
         `Geometry: gutter=${res.gutter && res.gutter.isSplit ? `split@${res.gutter.gutterX}px` : 'no'} | tear=${res.tearOffset && res.tearOffset.detected ? `offsetY=${res.tearOffset.offsetY}px@${res.tearOffset.seamX}px` : 'no'} | damage=${(res.damageRegions || []).length}`,
         `Staves detected: ${res.staves}`,
         `Symbol windows classified: ${res.totalSymbols}${res.splitMethods ? ` | splits=${JSON.stringify(res.splitMethods)}` : ''}`,
+        `Header: time=${res.timeSig || '4/4'} (${res.timeSource || 'default'}) | key=${res.keySig || 'C'} (${res.keySource || 'default'}) | clefs=${(res.clefs || []).join(',') || 'n/a'}`,
         `Notes: ${res.totalNotes} | Rests: ${res.totalRests}`,
         res.classCounts ? `Classes: ${JSON.stringify(res.classCounts)}` : '',
         res.ok ? `\n--- Generated Urtext DSL ---\n${res.dsl}` : `Status: ${res.reason || 'No notes decoded'}`,

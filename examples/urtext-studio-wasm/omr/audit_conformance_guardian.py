@@ -69,6 +69,15 @@ LIVE_TRAINING_PROBES: Tuple[Tuple[str, str, int, Tuple[str, ...], str, int | Non
     ("repeats_barlines", "lyrics_tempo_repeats", 40, ('left="rptstart"', 'right="rptend"'), "barLine", None, None),
     ("lyrics_syllables", "lyrics_tempo_repeats", 40, ("<verse ", "<syl>"), "syl", 1, "TEXT_LYRIC"),
     ("tempo_expression", "lyrics_tempo_repeats", 40, ("<tempo ",), "tempo", 1, "TEXT_LYRIC"),
+    ("multipart_grand_staff_brace", "grand_staff_piano", 40, ('symbol="brace"', 'bar.thru="true"', '<staffDef n="2"', '<staff n="2"'), "staff", 0, None),
+    ("multipart_satb_bracket", "satb_choir_bracket", 42, ('symbol="bracket"', 'bar.thru="true"', '<staffDef n="4"', '<staff n="4"', "<verse ", "<syl>"), "staff", 0, None),
+    ("multipart_trio_organ_nested", "trio_organ_mixed", 40, ('symbol="bracket"', 'symbol="brace"', 'bar.thru="true"', '<staffDef n="3"', '<staff n="3"'), "staff", 0, None),
+)
+
+REQUIRED_MULTIPART_TOPOLOGIES: Tuple[str, ...] = (
+    "grand_staff_piano",
+    "satb_choir_bracket",
+    "trio_organ_mixed",
 )
 
 # Minimum class counts enforced when auditing a packed training NPZ with `--npz`
@@ -158,6 +167,31 @@ def run_live_training_probes() -> Dict[str, object]:
                 continue
 
         passed += 1
+
+    # Hard-fail if any STRESS_BUCKETS entry lacks an executable probe
+    probed_buckets = {row[1] for row in LIVE_TRAINING_PROBES}
+    for b in STRESS_BUCKETS:
+        if b not in probed_buckets:
+            failures.append(f"BUCKET_UNPROBED: '{b}' in STRESS_BUCKETS has no probe in LIVE_TRAINING_PROBES")
+    for req_b in REQUIRED_MULTIPART_TOPOLOGIES:
+        if req_b not in STRESS_BUCKETS:
+            failures.append(f"MISSING_REQUIRED_TOPOLOGY: '{req_b}' is missing from STRESS_BUCKETS")
+
+    # Verify LilyPond multi-part parity
+    try:
+        from generate_lilypond_omr_tree import build_procedural_lilypond_source
+        lp_checks = (
+            ("grand_staff_piano", 40, (r"\new PianoStaff",)),
+            ("satb_choir_bracket", 42, (r"\new ChoirStaff", r"\new Lyrics")),
+            ("trio_organ_mixed", 40, (r"\new PianoStaff", r"\clef bass")),
+        )
+        for bucket, seed, reqs in lp_checks:
+            ly_src, _ = build_procedural_lilypond_source(bucket, seed)
+            for needle in reqs:
+                if needle not in ly_src:
+                    failures.append(f"lilypond_{bucket}: missing '{needle}' in generated LilyPond source")
+    except Exception as exc:
+        failures.append(f"lilypond_multipart_check_error: {exc}")
 
     return {
         "probes_passed": passed,
