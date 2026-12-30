@@ -19,18 +19,18 @@ pub record BudgetState : Type 0 where
 abbrev pub budget_safe : BudgetState → Prop
 budget_safe b = (b.used_cpus ≤ b.max_cpus) ∧ (b.used_mem_mb ≤ b.max_mem_mb)
 
--- 3. `host_facts_tier`: verification tier lattice rank (Unproved=0 .. VerifiedWasmRefinement=3).
+-- 3. `host_facts_tier`: verification tier lattice rank (Unproved=0 .. VerifiedE2e=3, matching src/target.rs).
 pub data VerificationTier : Type 0 where
   Unproved : VerificationTier
   VerifiedMirOnly : VerificationTier
-  VerifiedE2e : VerificationTier
   VerifiedWasmRefinement : VerificationTier
+  VerifiedE2e : VerificationTier
 
 abbrev pub tier_rank : VerificationTier → ℕ
 tier_rank Unproved = 0
 tier_rank VerifiedMirOnly = 1
-tier_rank VerifiedE2e = 2
-tier_rank VerifiedWasmRefinement = 3
+tier_rank VerifiedWasmRefinement = 2
+tier_rank VerifiedE2e = 3
 
 -- `weakest(a, b)` never escalates above either input's rank.
 abbrev pub weakest_rank : VerificationTier → VerificationTier → ℕ

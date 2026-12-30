@@ -225,9 +225,11 @@ pub fn verify_elf64_static_musl(bytes: &[u8], expected_e_machine: u16) -> Result
         )));
     }
 
-    let e_phoff = u64::from_le_bytes([
+    let e_phoff_u64 = u64::from_le_bytes([
         bytes[32], bytes[33], bytes[34], bytes[35], bytes[36], bytes[37], bytes[38], bytes[39],
-    ]) as usize;
+    ]);
+    let e_phoff = usize::try_from(e_phoff_u64)
+        .map_err(|_| Error::Integrity("ELF64 e_phoff overflows platform usize".to_string()))?;
     let e_phentsize = u16::from_le_bytes([bytes[54], bytes[55]]) as usize;
     let e_phnum = u16::from_le_bytes([bytes[56], bytes[57]]) as usize;
 

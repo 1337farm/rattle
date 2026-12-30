@@ -294,7 +294,6 @@ Commodity agents can execute **all Offline-Runnable waves immediately** without 
 - `src/sha256.rs:168-170`, `src/toml_codec.rs:201-241`, `src/json_codec.rs:102-118`, `src/cas.rs` hardlink mode preservation (`0o444`/`0o555`) & `gc()` live-object protection.
 
 ### UNVERIFIED / GAPS
-- `rattle/bazel/checked.sh` archive format is pinned in `docs/upstream_3237c1496_contract.md`, but pure-`std` `tar` execution for `checked_release_mode = take|record` is not yet implemented.
 - `rattle`, `antt`, `bazel`, `kani`, and `tlc` binaries are not installed on this sandbox (`W13B`, `W14B`, `W15B` gated).
 - Live macOS/Windows execution is not runnable on this Linux `x86_64` host (`W16.1` Tier 2 gated via `mac-hub`).
 
@@ -326,3 +325,23 @@ Commodity agents can execute **all Offline-Runnable waves immediately** without 
 - **Deferred / Gaps (Wave 17):**
   - `[MEDIUM 15]` intermediate filename target-triple disambiguation deferred (preserving existing `out_dir/<crate>.theorem` paths asserted by `wave5`/`wave10` tests).
   - `[ENV_GATE]` tickets `W13B.1`, `W14B.1`, `W15B.1`, `W16.1` remain open until live `antt`, `rattle`, `bazel`, and macOS/Windows runners execute.
+
+---
+
+### Wave 18 — Offline Polish, Spec-vs-Code Drift Fix & Massive Pure-`std` Fuzz Suite (`BASE_SHA=a06c7c8f83e954deeea195ad6c45a476f00aeebd`)
+
+- **3-Headed Verification Tooling Audit (AnTT + Kani + TLC — Audit Only, Not Implemented):**
+  - **Option A (Single Fused Solver/Kernel):** `NO-GO` (incompatible logics, multiplicative TCB, violates pure-`std` zero-dep rule).
+  - **Option B (Shared Spec DSL/IR transpiling to `.antt` + `#[kani::proof]` + `.tla`):** `NO-GO` (erases AnTT inductive proofs, Kani real-Rust layout/UB checking, and TLC temporal fairness `[]`/`<>`/`WF_vars`; adds an unverified meta-TCB).
+  - **Option C (Thin pure-`std` orchestration driver `rattle-build verify-formal` with 3 pluggable subprocess heads, separate per-head verdicts, CAS caching, and SHA-256 pinning):** `GO` when ready, with hard guardrails (never conflate bounded Kani/TLC checks with unbounded AnTT proof in `VerificationTier`, fail closed on missing/null `proof_holes` or `axioms`, pin checker binary SHA-256s).
+- **Offline Track Fixes Landed:**
+  - `proofs/FormalInvariants.antt`: Fixed live `VerificationTier` rank inversion (`VerifiedWasmRefinement = 2`, `VerifiedE2e = 3` now matches `src/target.rs:236-243`).
+  - `src/conformance.rs`: Upgraded `strip_cfg_test` to line-start `#[cfg(test)]` followed by `mod` (prevents self-truncation on string literals).
+  - `src/checked_tar.rs`: Tightened `parse_octal` to accept strictly ASCII octal digits `0..=7` (rejects `"+10"`).
+  - `src/logic.rs`: Tightened `parse_optional_recipe_json` `deps` array parsing to fail closed on non-string entries.
+  - `src/toolchain.rs`: Checked `usize::try_from(e_phoff_u64)` in `verify_elf64_static_musl`.
+  - `src/manifest.rs`: Checked `u32::try_from` on `build.threads` (prevents `u64 >= 2^32` wrapping to `0`).
+  - `src/main.rs`: Documented `conformance`, `debug-trace`, and `risk-report` subcommands & flags in `print_usage()`.
+  - `docs/RFC2_MASTER_EXECUTION_LEDGER.md`: Removed stale `checked_release_mode` unimplemented note and updated header.
+- **Massive Pure-`std` Fuzz Suite (`tests/wave18_massive_fuzz.rs`, ~75,000+ deterministic `SplitMix64` iterations in ~1.3s):**
+  - 11 new adversarial fuzz/property tests covering `checked_tar` binary ustar (4k), `toolchain` ELF64 + sidecar (10k), `op_debug` JSONL + lifecycle (10k), `risk` Rust lexer (10k), `manifest` structured+raw TOML (10k), `plugin` receipt + WASM LEB128 (10k), `test_runner` list/hex/signal-vs-exit (10k), `steps`/`target`/`stdlib` combinatorial (10k), `logic` hash-library + recipe (5k), `fs_safe`/`cas` traversal + delimiter smuggling (1k), and `sha256` streaming + `conformance` ledger parser (5k).

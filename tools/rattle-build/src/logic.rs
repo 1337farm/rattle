@@ -115,16 +115,26 @@ pub fn parse_optional_recipe_json(path: &Path) -> Result<Option<Vec<RecipeLogicS
                     Error::Config(format!("recipe.json logic step `{name}` missing `src_dir`"))
                 })?
                 .to_string();
-            let deps = item
-                .get("deps")
-                .and_then(Json::as_arr)
-                .map(|a| {
-                    a.iter()
-                        .filter_map(Json::as_str)
-                        .map(ToOwned::to_owned)
-                        .collect()
-                })
-                .unwrap_or_default();
+            let deps = match item.get("deps") {
+                None | Some(Json::Null) => Vec::new(),
+                Some(Json::Arr(a)) => {
+                    let mut out = Vec::with_capacity(a.len());
+                    for entry in a {
+                        let dep = entry.as_str().ok_or_else(|| {
+                            Error::Config(format!(
+                                "recipe.json logic step `{name}` has non-string entry in `deps`"
+                            ))
+                        })?;
+                        out.push(dep.to_string());
+                    }
+                    out
+                }
+                _ => {
+                    return Err(Error::Config(format!(
+                        "recipe.json logic step `{name}` field `deps` must be an array of strings"
+                    )));
+                }
+            };
             steps.push(RecipeLogicStep {
                 name,
                 src_dir,

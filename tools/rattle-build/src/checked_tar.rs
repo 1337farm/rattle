@@ -214,6 +214,11 @@ fn parse_octal(field: &[u8]) -> Result<u64> {
     if s.is_empty() {
         return Ok(0);
     }
+    if !s.bytes().all(|b| (b'0'..=b'7').contains(&b)) {
+        return Err(Error::Integrity(format!(
+            "invalid octal field in tar header: `{s}`"
+        )));
+    }
     u64::from_str_radix(s, 8)
         .map_err(|_| Error::Integrity(format!("invalid octal field in tar header: `{s}`")))
 }

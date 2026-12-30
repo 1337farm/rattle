@@ -212,8 +212,14 @@ impl Manifest {
             if let Some(v) = bt.get("proof_megabytes").and_then(TomlVal::as_u64) {
                 build.proof_megabytes = Some(v);
             }
-            if let Some(v) = bt.get("threads").and_then(TomlVal::as_u64) {
-                build.threads = v.max(1) as u32;
+            if let Some(raw_t) = bt.get("threads") {
+                let v = raw_t.as_u64().ok_or_else(|| {
+                    Error::Config("`build.threads` must be a positive integer".to_string())
+                })?;
+                let clamped = u32::try_from(v.max(1)).map_err(|_| {
+                    Error::Config(format!("`build.threads` exceeds u32::MAX: {v}"))
+                })?;
+                build.threads = clamped;
             }
             build.processor = opt_str(bt, "processor");
             build.unproved_modules = parse_str_arr(bt.get("unproved_modules"), "build.unproved_modules")?;

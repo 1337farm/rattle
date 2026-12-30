@@ -497,7 +497,7 @@ fn next_val(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<Strin
 
 fn print_usage() {
     println!(
-        "rattle-build <build|prove|test|dev|init-lock|check-lock|gc|migrate-bazel> [options]\n\
+        "rattle-build <build|prove|test|dev|init-lock|check-lock|gc|migrate-bazel|conformance|debug-trace|risk-report> [options]\n\
          Options:\n\
            --manifest-path <path>    Path to Rattle.toml (default: Rattle.toml)\n\
            --target <triple>         x86_64-linux | wasm32-unknown-unknown | wasm32-wasip1 | wasm64-unknown-unknown\n\
@@ -514,7 +514,12 @@ fn print_usage() {
            --json-receipt <path>     Write JSON receipt to file\n\
            --max-bytes <n>           GC byte target (default: 10 GiB)\n\
            --verbose                 Print executed commands\n\
-           --keep-intermediates      Preserve `<output>.cache/` after run (never reused on proved runs)"
+           --keep-intermediates      Preserve `<output>.cache/` after run (never reused on proved runs)\n\
+           --json                    Emit machine-readable JSON (conformance, debug-trace, risk-report)\n\
+           --input <path>            OpTrace JSONL file for `debug-trace`\n\
+           --check-invariants        Exit non-zero if `debug-trace` finds invariant violations\n\
+           --root <path>             Source root for `risk-report` (default: src)\n\
+           --max-risk <n>            Fail `risk-report` if any file exceeds score <n>"
     );
 }
 

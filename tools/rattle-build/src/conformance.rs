@@ -242,10 +242,23 @@ fn count_pattern_in_lines(text: &str, needle: &str) -> usize {
 }
 
 fn strip_cfg_test(text: &str) -> &str {
-    match text.find("#[cfg(test)]") {
-        Some(idx) => &text[..idx],
-        None => text,
+    let mut offset = 0usize;
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    for (idx, line) in lines.iter().enumerate() {
+        if line.trim() == "#[cfg(test)]" && line.starts_with("#[cfg(test)]") {
+            let next_non_empty = lines[idx + 1..]
+                .iter()
+                .map(|l| l.trim())
+                .find(|l| !l.is_empty());
+            if let Some(next) = next_non_empty {
+                if next.starts_with("mod ") || next.starts_with("pub mod ") {
+                    return &text[..offset];
+                }
+            }
+        }
+        offset += line.len();
     }
+    text
 }
 
 /// Evaluate live RFC `#2` conformance checks and ledger ticket completion.
