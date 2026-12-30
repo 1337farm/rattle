@@ -105,6 +105,7 @@ kind = "bin"
             logic_hashes_file: None,
             jobs: Some(2),
             max_mem_mb: Some(2048),
+        dep_digests: std::collections::BTreeMap::new(),
         },
     )
     .expect("Bin crate verdict must link against existing .theorem (not missing .typed)");

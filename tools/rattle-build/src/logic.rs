@@ -2,7 +2,7 @@
 //! and optional fork-only `prove/recipe.json` parser.
 
 use crate::error::{Error, Result};
-use crate::fs_safe::{collect_sorted_entries, copy_dir_no_symlinks, chmod_tree_user_writable};
+use crate::fs_safe::{assert_not_symlink, chmod_tree_user_writable, collect_sorted_entries, copy_dir_no_symlinks};
 use crate::json_codec::{parse_json, Json};
 use crate::sha256::Sha256;
 use std::fs;
@@ -48,8 +48,13 @@ pub fn hash_library_dir(name: &str, src_dir: &Path) -> Result<String> {
 /// Stage a `checked_logic` base directory into `dst`, enforcing no symlinks and `chmod -R u+w`
 /// (`rattle/bazel/proofs.bzl:311`).
 pub fn stage_checked_logic(src: &Path, dst: &Path) -> Result<()> {
-    if dst.exists() {
-        fs::remove_dir_all(dst)?;
+    match fs::symlink_metadata(dst) {
+        Ok(_) => {
+            assert_not_symlink(dst)?;
+            fs::remove_dir_all(dst)?;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e.into()),
     }
     copy_dir_no_symlinks(src, dst)?;
     chmod_tree_user_writable(dst)?;

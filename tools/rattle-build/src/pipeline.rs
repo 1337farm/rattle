@@ -13,8 +13,9 @@ use crate::scheduler::{
     maybe_apply_glibc_tunables, probe_available_mem_mb, ResourceBudget,
 };
 use crate::steps::{
-    emit_limit_flags, maybe_untracked_flag, select_verdict_linked_input,
-    validate_axioms_for_verdict, validate_sidecar_extension, wipe_sidecar_cache, RattleStep,
+    emit_axiom_flags, emit_limit_flags, hash_crate_lemmas, maybe_untracked_flag,
+    select_verdict_linked_input, validate_axioms_for_verdict, validate_sidecar_extension,
+    wipe_sidecar_cache, RattleStep,
 };
 use crate::target::{TargetTriple, VerificationTier};
 use crate::toolchain::ResolvedToolchain;
@@ -38,6 +39,7 @@ pub struct BuildOptions {
     pub logic_hashes_file: Option<PathBuf>,
     pub jobs: Option<u32>,
     pub max_mem_mb: Option<u64>,
+    pub dep_digests: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,6 +112,29 @@ pub fn run_crate_pipeline(
     tc: &ResolvedToolchain,
     opts: &BuildOptions,
 ) -> Result<BuildReceipt> {
+    let max_cpus = opts.jobs.unwrap_or_else(|| {
+        std::thread::available_parallelism()
+            .map(|n| n.get() as u32)
+            .unwrap_or(1)
+    });
+    let max_mem_mb = opts.max_mem_mb.unwrap_or_else(probe_available_mem_mb);
+    let budget = ResourceBudget::new(max_cpus, max_mem_mb);
+    run_crate_pipeline_with_budget(manifest, tc, opts, &budget)
+}
+
+/// Execute the build/prove pipeline for a single crate manifest using a caller-owned `ResourceBudget`.
+pub fn run_crate_pipeline_with_budget(
+    manifest: &Manifest,
+    tc: &ResolvedToolchain,
+    opts: &BuildOptions,
+    budget: &ResourceBudget,
+) -> Result<BuildReceipt> {
+    if manifest.package.kind == CrateKind::AnttOnly && tc.antt_bin.is_none() {
+        return Err(Error::Config(
+            "package.kind = antt-only requires antt binary (--antt-bin, ANTT_BIN, or PATH)"
+                .to_string(),
+        ));
+    }
     let crate_root = opts
         .manifest_path
         .parent()
@@ -163,7 +188,7 @@ pub fn run_crate_pipeline(
 
     let src_tree = hash_dir_tree(&crate_root.join("src"))?;
     let specs_tree = hash_dir_tree(&crate_root.join("specs"))?;
-    let lemmas_tree = hash_dir_tree(&crate_root.join("lemmas"))?;
+    let lemmas_tree = hash_crate_lemmas(crate_root)?;
     let proofs_tree = hash_dir_tree(&crate_root.join("proofs"))?;
     let checked_logic_sha = match &opts.checked_logic_dir {
         Some(d) => hash_dir_tree(d)?,
@@ -181,6 +206,15 @@ pub fn run_crate_pipeline(
             .collect::<Result<Vec<_>>>()?,
         None => Vec::new(),
     };
+
+    let mut dep_digests = BTreeMap::new();
+    for (dep_name, spec) in &manifest.dependencies {
+        let spec_digest = crate::sha256::sha256_hex(format!("spec:{spec}").as_bytes());
+        dep_digests.insert(dep_name.clone(), spec_digest);
+    }
+    for (dep_name, digest) in &opts.dep_digests {
+        dep_digests.insert(dep_name.clone(), digest.clone());
+    }
 
     let key_inputs = CasKeyInputs {
         step: if opts.allow_unproved {
@@ -213,13 +247,15 @@ pub fn run_crate_pipeline(
         specs_tree_sha256: specs_tree,
         lemmas_tree_sha256: lemmas_tree,
         proofs_tree_sha256: proofs_tree,
-        dep_digests: BTreeMap::new(),
+        dep_digests,
         verification_tier: tier,
     };
     let action_key = key_inputs.action_key();
     fs::create_dir_all(&opts.out_dir)?;
 
-    let out_name = if opts.allow_unproved {
+    let out_name = if manifest.package.kind == CrateKind::AnttOnly {
+        format!("{}.logic_hashes", manifest.package.crate_name)
+    } else if opts.allow_unproved {
         format!("{}.unproved", manifest.package.crate_name)
     } else if opts.target.is_wasm() {
         format!("{}.wasm", manifest.package.crate_name)
@@ -258,16 +294,36 @@ pub fn run_crate_pipeline(
         }
     }
 
-    let max_cpus = opts.jobs.unwrap_or_else(|| {
-        std::thread::available_parallelism()
-            .map(|n| n.get() as u32)
-            .unwrap_or(1)
-    });
-    let max_mem_mb = opts.max_mem_mb.unwrap_or_else(probe_available_mem_mb);
-    let budget = ResourceBudget::new(max_cpus, max_mem_mb);
-
     let mut effective_tier = tier;
-    if opts.allow_unproved {
+    if manifest.package.kind == CrateKind::AnttOnly {
+        let antt_bin = tc.antt_bin.as_ref().ok_or_else(|| {
+            Error::Config("`antt-only` crate requires `antt` binary".to_string())
+        })?;
+        if let Some(ref cl) = opts.checked_logic_dir {
+            let staged = opts
+                .out_dir
+                .join(format!("{}.checked_logic", manifest.package.crate_name));
+            crate::logic::stage_checked_logic(cl, &staged)?;
+        }
+        let logic_line = crate::logic::hash_library_dir(
+            &manifest.package.crate_name,
+            &crate_root.join("src"),
+        )?;
+        let mut cmd = Command::new(antt_bin);
+        if let Some(ref cl) = opts.checked_logic_dir {
+            cmd.arg("--checked-logic").arg(cl);
+        }
+        attach_linux_process_guardrails(&mut cmd, None);
+        let out = cmd.output()?;
+        if !out.status.success() {
+            return Err(Error::RattleStepFailed {
+                step: "antt".to_string(),
+                exit_code: out.status.code(),
+                stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+            });
+        }
+        atomic_write_bytes(&final_artifact, format!("{logic_line}\n").as_bytes())?;
+    } else if opts.allow_unproved {
         let mut args = vec![
             "build".to_string(),
             "--unproved".to_string(),
@@ -352,7 +408,7 @@ pub fn run_crate_pipeline(
             "--output".to_string(),
             contracts.to_string_lossy().into_owned(),
         ];
-        if let Some(u) = maybe_untracked_flag(RattleStep::Contracts, true) {
+        if let Some(u) = maybe_untracked_flag(RattleStep::Contracts, !opts.dev_trial) {
             c_args.push(u.to_string());
         }
         c_args.extend(emit_limit_flags(RattleStep::Contracts, &manifest.build));
@@ -432,6 +488,7 @@ pub fn run_crate_pipeline(
                 "--output".to_string(),
                 mir_out.to_string_lossy().into_owned(),
             ];
+            v_args.extend(emit_axiom_flags(&manifest.proof.axioms));
             v_args.extend(emit_limit_flags(RattleStep::Verdict, &manifest.build));
             invoke_rattle_proved_step(
                 tc,
@@ -474,6 +531,7 @@ pub fn run_crate_pipeline(
                 "--output".to_string(),
                 final_artifact.to_string_lossy().into_owned(),
             ];
+            v_args.extend(emit_axiom_flags(&manifest.proof.axioms));
             v_args.extend(emit_limit_flags(RattleStep::Verdict, &manifest.build));
             invoke_rattle_proved_step(
                 tc,
@@ -492,7 +550,7 @@ pub fn run_crate_pipeline(
 
     // Never promote `dev --trial` outputs into the authoritative CAS.
     if !opts.dev_trial {
-        let is_exec = !opts.target.is_wasm();
+        let is_exec = !opts.target.is_wasm() && manifest.package.kind != CrateKind::AnttOnly;
         cas.keep(
             &action_key,
             &[(out_name, final_artifact.clone(), is_exec)],

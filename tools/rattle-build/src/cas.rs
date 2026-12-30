@@ -246,6 +246,9 @@ impl CasStore {
         if !is_valid_sha256_hex(action_key) {
             return Err(Error::Integrity(format!("invalid action key `{action_key}`")));
         }
+        for (name, _, _) in outputs {
+            validate_artifact_name(name)?;
+        }
         let lock_path = self.locks_dir().join(format!("{action_key}.lock"));
         let _guard = LockGuard::acquire_sorted(vec![lock_path])?;
 
@@ -261,9 +264,21 @@ impl CasStore {
                 if let Some(parent) = obj_path.parent() {
                     fs::create_dir_all(parent)?;
                 }
-                fs::rename(&staged_file, &obj_path)?;
                 let mode = if *executable { 0o555 } else { 0o444 };
-                set_file_mode(&obj_path, mode)?;
+                set_file_mode(&staged_file, mode)?;
+                match fs::hard_link(&staged_file, &obj_path) {
+                    Ok(()) => {
+                        let _ = set_file_mode(&staged_file, 0o644);
+                        let _ = fs::remove_file(&staged_file);
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                        let _ = set_file_mode(&staged_file, 0o644);
+                        let _ = fs::remove_file(&staged_file);
+                    }
+                    Err(_) => {
+                        fs::rename(&staged_file, &obj_path)?;
+                    }
+                }
             } else {
                 let _ = fs::remove_file(&staged_file);
             }
@@ -303,7 +318,11 @@ impl CasStore {
         let lock_path = self.locks_dir().join(format!("{action_key}.lock"));
         let _guard = LockGuard::acquire_sorted(vec![lock_path])?;
 
-        let raw = fs::read_to_string(&action_file)?;
+        let raw = match fs::read_to_string(&action_file) {
+            Ok(s) => s,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
         let parsed = parse_json(&raw)
             .map_err(|e| Error::Integrity(format!("corrupt CAS action `{action_key}`: {e}")))?;
         let outputs = parsed
@@ -318,10 +337,16 @@ impl CasStore {
                 .get("name")
                 .and_then(Json::as_str)
                 .ok_or_else(|| Error::Integrity("CAS output missing `name`".to_string()))?;
+            validate_artifact_name(name)?;
             let expected_sha = entry
                 .get("sha256")
                 .and_then(Json::as_str)
                 .ok_or_else(|| Error::Integrity("CAS output missing `sha256`".to_string()))?;
+            if !is_valid_sha256_hex(expected_sha) {
+                return Err(Error::Integrity(format!(
+                    "invalid CAS object sha256 `{expected_sha}` in action `{action_key}`"
+                )));
+            }
             let executable = entry
                 .get("executable")
                 .and_then(Json::as_bool)
@@ -373,7 +398,7 @@ impl CasStore {
             }
         }
 
-        let mut referenced = BTreeSet::new();
+        let mut refcounts: BTreeMap<String, usize> = BTreeMap::new();
         let mut total_bytes = 0u64;
         let mut actions: Vec<(SystemTime, PathBuf, Vec<String>)> = Vec::new();
         if self.actions_dir().is_dir() {
@@ -392,18 +417,20 @@ impl CasStore {
                         .unwrap_or(SystemTime::UNIX_EPOCH);
                     if let Ok(raw) = fs::read_to_string(&act_p) {
                         if let Ok(json) = parse_json(&raw) {
-                            let shas: Vec<String> = json
+                            let unique_shas: BTreeSet<String> = json
                                 .get("outputs")
                                 .and_then(Json::as_arr)
                                 .map(|a| {
                                     a.iter()
                                         .filter_map(|i| i.get("sha256").and_then(Json::as_str))
+                                        .filter(|s| is_valid_sha256_hex(s))
                                         .map(ToOwned::to_owned)
                                         .collect()
                                 })
                                 .unwrap_or_default();
+                            let shas: Vec<String> = unique_shas.into_iter().collect();
                             for s in &shas {
-                                referenced.insert(s.clone());
+                                *refcounts.entry(s.clone()).or_insert(0) += 1;
                             }
                             actions.push((mtime, act_p, shas));
                         }
@@ -412,7 +439,7 @@ impl CasStore {
             }
         }
 
-        // Remove unreferenced objects first.
+        // Remove unreferenced objects older than `tmp_max_age` (grace period protects in-flight keep()).
         let mut live_sizes: BTreeMap<String, u64> = BTreeMap::new();
         if self.objects_dir().is_dir() {
             for shard in fs::read_dir(self.objects_dir())? {
@@ -429,11 +456,18 @@ impl CasStore {
                         .file_name()
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default();
-                    let sz = fs::metadata(&obj_p).map(|m| m.len()).unwrap_or(0);
-                    if !referenced.contains(&name) {
-                        let _ = set_file_mode(&obj_p, 0o644);
-                        let _ = fs::remove_file(&obj_p);
-                        stats.objects_removed += 1;
+                    let meta = fs::metadata(&obj_p).ok();
+                    let sz = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+                    if !refcounts.contains_key(&name) {
+                        let age_ok = meta
+                            .and_then(|m| m.modified().ok())
+                            .map(|mtime| now.duration_since(mtime).unwrap_or_default() >= tmp_max_age)
+                            .unwrap_or(true);
+                        if age_ok {
+                            let _ = set_file_mode(&obj_p, 0o644);
+                            let _ = fs::remove_file(&obj_p);
+                            stats.objects_removed += 1;
+                        }
                     } else {
                         total_bytes = total_bytes.saturating_add(sz);
                         live_sizes.insert(name, sz);
@@ -442,7 +476,7 @@ impl CasStore {
             }
         }
 
-        // Evict oldest actions until total_bytes <= max_bytes.
+        // Evict oldest actions until total_bytes <= max_bytes, preserving objects still referenced by live actions.
         actions.sort_by_key(|(mtime, _, _)| *mtime);
         for (_, act_p, shas) in actions {
             if total_bytes <= max_bytes {
@@ -451,6 +485,15 @@ impl CasStore {
             let _ = fs::remove_file(&act_p);
             stats.actions_removed += 1;
             for s in shas {
+                if let Some(rc) = refcounts.get_mut(&s) {
+                    *rc = rc.saturating_sub(1);
+                    if *rc > 0 {
+                        continue;
+                    }
+                }
+                if !is_valid_sha256_hex(&s) {
+                    continue;
+                }
                 let op = self.object_path(&s);
                 if op.exists() {
                     if let Some(sz) = live_sizes.remove(&s) {
@@ -472,4 +515,20 @@ pub struct GcStats {
     pub tmp_removed: u64,
     pub actions_removed: u64,
     pub objects_removed: u64,
+}
+
+fn validate_artifact_name(name: &str) -> Result<()> {
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.contains('/')
+        || name.contains('\\')
+        || name.contains('\0')
+        || Path::new(name).is_absolute()
+    {
+        return Err(Error::Integrity(format!(
+            "invalid CAS artifact name `{name}`"
+        )));
+    }
+    Ok(())
 }

@@ -186,8 +186,8 @@ impl Manifest {
             version: opt_str(pkg_tbl, "version").unwrap_or_else(|| "0.1.0".to_string()),
         };
 
-        let dependencies = parse_str_map(doc.get("dependencies"));
-        let dev_dependencies = parse_str_map(doc.get("dev-dependencies"));
+        let dependencies = parse_dep_map(doc.get("dependencies"))?;
+        let dev_dependencies = parse_dep_map(doc.get("dev-dependencies"))?;
 
         let mut build = BuildConfig::default();
         if let Some(bt) = doc.get("build").and_then(TomlVal::as_table) {
@@ -384,6 +384,30 @@ fn parse_str_arr(val: Option<&TomlVal>) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+fn parse_dep_map(val: Option<&TomlVal>) -> Result<BTreeMap<String, String>> {
+    let mut out = BTreeMap::new();
+    if let Some(tbl) = val.and_then(TomlVal::as_table) {
+        for (k, v) in tbl {
+            if let Some(s) = v.as_str() {
+                out.insert(k.clone(), s.to_string());
+            } else if let Some(sub) = v.as_table() {
+                if let Some(p) = sub.get("path").and_then(TomlVal::as_str) {
+                    out.insert(k.clone(), format!("path:{p}"));
+                } else {
+                    return Err(Error::Config(format!(
+                        "invalid dependency entry for `{k}`: table must include string `path`"
+                    )));
+                }
+            } else {
+                return Err(Error::Config(format!(
+                    "invalid dependency entry for `{k}`: expected string or {{ path = ... }} table"
+                )));
+            }
+        }
+    }
+    Ok(out)
 }
 
 fn parse_str_map(val: Option<&TomlVal>) -> BTreeMap<String, String> {

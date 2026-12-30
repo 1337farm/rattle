@@ -133,7 +133,7 @@ pub fn validate_transitive_contracts_before_typing(
 ) -> Result<()> {
     let present: BTreeSet<&str> = provided_contracts
         .iter()
-        .filter(|(_, p)| p.is_file())
+        .filter(|(_, p)| std::fs::symlink_metadata(p).map(|m| m.file_type().is_file()).unwrap_or(false))
         .map(|(n, _)| n.as_str())
         .collect();
     for dep in required_deps {
@@ -187,6 +187,42 @@ pub fn collect_crate_lemmas(crate_dir: &Path) -> Result<Vec<PathBuf>> {
 
 /// Identify `proofs/Impls.antt` and `proofs/Impls/**/*.antt`, which MUST remain in
 /// the crate's own `contracts` input key (never skipped as proof-only).
+/// Hash only the crate-local lemma files (excluding nested subcrates) using the canonical tree format.
+pub fn hash_crate_lemmas(crate_dir: &Path) -> Result<String> {
+    let files = collect_crate_lemmas(crate_dir)?;
+    let lemmas_root = crate_dir.join("lemmas");
+    let mut h = crate::sha256::Sha256::new();
+    if files.is_empty() {
+        h.update(b"EMPTY_DIR");
+        return Ok(h.finalize_hex());
+    }
+    h.update(b"rattle-tree-v1\0");
+    for full in files {
+        let rel = full
+            .strip_prefix(&lemmas_root)
+            .map_err(|e| Error::LocalIo(e.to_string()))?
+            .to_string_lossy()
+            .replace('\\', "/");
+        let bytes = std::fs::read(&full)?;
+        h.update(rel.as_bytes());
+        h.update(&[0u8]);
+        h.update(&(bytes.len() as u64).to_le_bytes());
+        h.update(&bytes);
+        h.update(&[0u8]);
+    }
+    Ok(h.finalize_hex())
+}
+
+/// Emit `--axiom <name>` flags for `rattle verdict`.
+pub fn emit_axiom_flags(axioms: &[String]) -> Vec<String> {
+    let mut out = Vec::with_capacity(axioms.len() * 2);
+    for ax in axioms {
+        out.push("--axiom".to_string());
+        out.push(ax.clone());
+    }
+    out
+}
+
 pub fn is_impls_proof_path(rel_path: &str) -> bool {
     let norm = rel_path.replace('\\', "/");
     norm == "proofs/Impls.antt" || norm.starts_with("proofs/Impls/")

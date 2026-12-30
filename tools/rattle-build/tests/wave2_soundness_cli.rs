@@ -181,6 +181,7 @@ unproved_modules = ["ffi_shim"]
         logic_hashes_file: None,
         jobs: None,
         max_mem_mb: None,
+        dep_digests: std::collections::BTreeMap::new(),
     };
 
     let err = run_crate_pipeline(&manifest, &tc, &opts).expect_err("must reject tainted proved DAG");

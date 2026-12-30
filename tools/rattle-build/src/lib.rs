@@ -16,3 +16,4 @@ pub mod target;
 pub mod test_runner;
 pub mod toml_codec;
 pub mod toolchain;
+pub mod workspace;

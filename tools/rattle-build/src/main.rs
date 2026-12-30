@@ -150,6 +150,7 @@ fn run() -> Result<()> {
                     logic_hashes_file: None,
                     jobs,
                     max_mem_mb,
+                    dep_digests: std::collections::BTreeMap::new(),
                 },
             )?;
             println!("{}", receipt.to_json().to_json_string());

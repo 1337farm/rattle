@@ -166,6 +166,7 @@ kind = "bin"
         logic_hashes_file: None,
         jobs: None,
         max_mem_mb: None,
+        dep_digests: std::collections::BTreeMap::new(),
     };
 
     // Seed a dirty sidecar cache to verify it gets wiped BEFORE running theorem.
@@ -224,6 +225,7 @@ strip_custom = true
         logic_hashes_file: None,
         jobs: None,
         max_mem_mb: None,
+        dep_digests: std::collections::BTreeMap::new(),
     };
     let r = run_crate_pipeline(&manifest_ok, &tc, &opts).expect("wasm build ok");
     assert_eq!(r.verification_tier, VerificationTier::VerifiedMirOnly);
@@ -269,6 +271,7 @@ fn negative_broken_proof_never_commits_to_cas() {
         logic_hashes_file: None,
         jobs: None,
         max_mem_mb: None,
+        dep_digests: std::collections::BTreeMap::new(),
     };
 
     let err = run_crate_pipeline(&manifest, &tc, &opts).expect_err("must fail");
