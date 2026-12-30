@@ -213,6 +213,85 @@ pub fn hash_crate_lemmas(crate_dir: &Path) -> Result<String> {
     Ok(h.finalize_hex())
 }
 
+/// Emit exact upstream `crate_words` condition flags (`proofs.bzl:86-99`):
+/// `--feature CRATE/NAME`, `--no-debug-assertions CRATE`, `--edition CRATE/YEAR`, `--env CRATE/NAME=VALUE`.
+pub fn emit_crate_condition_flags(
+    crate_name: &str,
+    edition: Option<&str>,
+    cfg: &BuildConfig,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for feat in &cfg.features {
+        out.push("--feature".to_string());
+        out.push(format!("{crate_name}/{feat}"));
+    }
+    if !cfg.debug_assertions {
+        out.push("--no-debug-assertions".to_string());
+        out.push(crate_name.to_string());
+    }
+    if let Some(ed) = edition {
+        out.push("--edition".to_string());
+        out.push(format!("{crate_name}/{ed}"));
+    }
+    for (k, v) in &cfg.env {
+        out.push("--env".to_string());
+        out.push(format!("{crate_name}/{k}={v}"));
+    }
+    out
+}
+
+/// Emit `--processor <NAME>` when configured (`proofs.bzl:223-224`).
+pub fn emit_processor_flag(cfg: &BuildConfig) -> Vec<String> {
+    match &cfg.processor {
+        Some(proc_name) if !proc_name.is_empty() => {
+            vec!["--processor".to_string(), proc_name.clone()]
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Emit `--unproved-module <MODULE>` flags (`proofs.bzl:196-197`).
+pub fn emit_unproved_module_flags(modules: &[String]) -> Vec<String> {
+    let mut out = Vec::with_capacity(modules.len() * 2);
+    for m in modules {
+        out.push("--unproved-module".to_string());
+        out.push(m.clone());
+    }
+    out
+}
+
+/// Emit `--if-io-tests <INTERFACE>` flags for IO test harnesses (`proofs.bzl:204-206`).
+pub fn emit_if_io_tests_flags(interfaces: &[PathBuf]) -> Vec<String> {
+    let mut out = Vec::with_capacity(interfaces.len() * 2);
+    for iface in interfaces {
+        out.push("--if-io-tests".to_string());
+        out.push(iface.to_string_lossy().into_owned());
+    }
+    out
+}
+
+/// Emit `--logic <NAME>=<FOLDER>` flag (`proofs.bzl:133-134`).
+pub fn emit_logic_flag(name: &str, dir: &Path) -> Vec<String> {
+    vec!["--logic".to_string(), format!("{name}={}", dir.display())]
+}
+
+/// Collect `proofs/Impls.antt` and `proofs/Impls/**/*.antt` relative paths and full paths
+/// using `is_impls_proof_path` (`proofs.bzl:177-183`).
+pub fn collect_impls_proof_files(crate_dir: &Path) -> Result<Vec<(String, PathBuf)>> {
+    let proofs_root = crate_dir.join("proofs");
+    if !proofs_root.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for rel in collect_sorted_entries(&proofs_root)? {
+        let pkg_rel = format!("proofs/{rel}");
+        if is_impls_proof_path(&pkg_rel) {
+            out.push((pkg_rel, proofs_root.join(&rel)));
+        }
+    }
+    Ok(out)
+}
+
 /// Emit `--axiom <name>` flags for `rattle verdict`.
 pub fn emit_axiom_flags(axioms: &[String]) -> Vec<String> {
     let mut out = Vec::with_capacity(axioms.len() * 2);

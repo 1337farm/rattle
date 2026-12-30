@@ -6,23 +6,29 @@ use crate::cas::{CasActionMeta, CasKeyInputs, CasStore};
 use crate::error::{Error, Result};
 use crate::fs_safe::{atomic_write_bytes, hash_dir_tree, hash_file, InputSnapshot};
 use crate::json_codec::Json;
-use crate::manifest::{CrateKind, Manifest};
+use crate::manifest::{CheckedReleaseMode, CrateKind, Manifest};
 use crate::plugin::run_target_plugin;
 use crate::scheduler::{
     attach_linux_process_guardrails, clamp_reservation_to_jobs, compute_step_reservation,
     maybe_apply_glibc_tunables, probe_available_mem_mb, ResourceBudget,
 };
 use crate::steps::{
-    emit_axiom_flags, emit_limit_flags, hash_crate_lemmas, maybe_untracked_flag,
-    select_verdict_linked_input, validate_axioms_for_verdict, validate_sidecar_extension,
-    wipe_sidecar_cache, RattleStep,
+    collect_impls_proof_files, emit_axiom_flags, emit_crate_condition_flags, emit_limit_flags,
+    emit_logic_flag, emit_processor_flag, emit_unproved_module_flags, hash_crate_lemmas,
+    maybe_untracked_flag, select_verdict_linked_input, validate_axioms_for_verdict,
+    validate_sidecar_extension, validate_transitive_contracts_before_typing, wipe_sidecar_cache,
+    RattleStep,
 };
 use crate::target::{TargetTriple, VerificationTier};
 use crate::toolchain::ResolvedToolchain;
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+const MAX_STDERR_CAPTURE_BYTES: usize = 1024 * 1024;
 
 #[derive(Debug, Clone)]
 pub struct BuildOptions {
@@ -147,6 +153,17 @@ pub fn run_crate_pipeline_with_budget(
         &manifest.dependencies,
         opts.target,
     )?;
+    if manifest.proof.checked_release_mode != CheckedReleaseMode::Off {
+        return Err(Error::Config(
+            "checked_release_mode take/record unsupported until bazel/checked.sh archive format is pinned"
+                .to_string(),
+        ));
+    }
+    if let Some(ref antt_bin) = tc.antt_bin {
+        if let Some(parent) = antt_bin.parent() {
+            crate::toolchain::validate_antt_stdlib_dirs(parent)?;
+        }
+    }
 
     if !opts.allow_unproved && manifest.package.kind != CrateKind::AnttOnly {
         if !manifest.build.unproved_modules.is_empty() {
@@ -306,25 +323,29 @@ pub fn run_crate_pipeline_with_budget(
 
     let mut effective_tier = tier;
     let mut effective_proof_holes: Option<u64> = None;
+    let staged_checked_logic = if let Some(ref cl) = opts.checked_logic_dir {
+        let staged = opts
+            .out_dir
+            .join(format!("{}.checked_logic", manifest.package.crate_name));
+        crate::logic::stage_checked_logic(cl, &staged)?;
+        Some(staged)
+    } else {
+        None
+    };
+
     if manifest.package.kind == CrateKind::AnttOnly {
         let antt_bin = tc.antt_bin.as_ref().ok_or_else(|| {
             Error::Config("`antt-only` crate requires `antt` binary".to_string())
         })?;
-        if let Some(ref cl) = opts.checked_logic_dir {
-            let staged = opts
-                .out_dir
-                .join(format!("{}.checked_logic", manifest.package.crate_name));
-            crate::logic::stage_checked_logic(cl, &staged)?;
-        }
         let logic_line = crate::logic::hash_library_dir(
             &manifest.package.crate_name,
             &crate_root.join("src"),
         )?;
         let mut cmd = Command::new(antt_bin);
-        if let Some(ref cl) = opts.checked_logic_dir {
-            cmd.arg("--checked-logic").arg(cl);
+        if let Some(ref staged) = staged_checked_logic {
+            cmd.arg("--checked-logic").arg(staged);
         }
-        attach_linux_process_guardrails(&mut cmd, None);
+        attach_linux_process_guardrails(&mut cmd, parse_optional_u64_env("RATTLE_BUILD_RLIMIT_AS_BYTES"));
         let out = cmd.output()?;
         if !out.status.success() {
             return Err(Error::RattleStepFailed {
@@ -343,8 +364,23 @@ pub fn run_crate_pipeline_with_budget(
             "--output".to_string(),
             final_artifact.to_string_lossy().into_owned(),
         ];
+        args.extend(emit_crate_condition_flags(
+            &manifest.package.crate_name,
+            manifest.package.edition.as_deref(),
+            &manifest.build,
+        ));
+        args.extend(emit_unproved_module_flags(&manifest.build.unproved_modules));
         args.extend(emit_limit_flags(RattleStep::Build, &manifest.build));
-        invoke_rattle(tc, RattleStep::Build, &args, manifest, opts, &budget, false)?;
+        invoke_rattle(
+            tc,
+            RattleStep::Build,
+            &args,
+            manifest,
+            opts,
+            &budget,
+            false,
+            staged_checked_logic.as_deref(),
+        )?;
     } else {
         // Proved pipeline: interface -> bodies -> contracts -> theorem -> [typing] -> verdict
         let rti = opts
@@ -380,6 +416,11 @@ pub fn run_crate_pipeline_with_budget(
             "--codegen-output".to_string(),
             rtc.to_string_lossy().into_owned(),
         ];
+        iface_args.extend(emit_crate_condition_flags(
+            &manifest.package.crate_name,
+            manifest.package.edition.as_deref(),
+            &manifest.build,
+        ));
         iface_args.extend(emit_limit_flags(RattleStep::Interface, &manifest.build));
         invoke_rattle(
             tc,
@@ -389,6 +430,7 @@ pub fn run_crate_pipeline_with_budget(
             opts,
             &budget,
             false,
+            staged_checked_logic.as_deref(),
         )?;
 
         let mut bodies_args = vec![
@@ -400,6 +442,11 @@ pub fn run_crate_pipeline_with_budget(
             "--export-output".to_string(),
             rtg.to_string_lossy().into_owned(),
         ];
+        bodies_args.extend(emit_crate_condition_flags(
+            &manifest.package.crate_name,
+            manifest.package.edition.as_deref(),
+            &manifest.build,
+        ));
         bodies_args.extend(emit_limit_flags(RattleStep::Bodies, &manifest.build));
         invoke_rattle(
             tc,
@@ -409,6 +456,7 @@ pub fn run_crate_pipeline_with_budget(
             opts,
             &budget,
             false,
+            staged_checked_logic.as_deref(),
         )?;
 
         // Always wipe `<output>.cache/` before proved steps (unless isolated `dev --trial`).
@@ -419,6 +467,18 @@ pub fn run_crate_pipeline_with_budget(
             "--output".to_string(),
             contracts.to_string_lossy().into_owned(),
         ];
+        c_args.extend(emit_crate_condition_flags(
+            &manifest.package.crate_name,
+            manifest.package.edition.as_deref(),
+            &manifest.build,
+        ));
+        for (pkg_rel, full_path) in collect_impls_proof_files(crate_root)? {
+            c_args.push("--antt".to_string());
+            c_args.push(format!("../{pkg_rel}={}", full_path.display()));
+        }
+        if let Some(ref staged) = staged_checked_logic {
+            c_args.extend(emit_logic_flag("checked", staged));
+        }
         if let Some(u) = maybe_untracked_flag(RattleStep::Contracts, !opts.dev_trial) {
             c_args.push(u.to_string());
         }
@@ -431,6 +491,7 @@ pub fn run_crate_pipeline_with_budget(
             manifest,
             opts,
             &budget,
+            staged_checked_logic.as_deref(),
         )?;
 
         let mut t_args = vec![
@@ -442,6 +503,15 @@ pub fn run_crate_pipeline_with_budget(
             "--output".to_string(),
             theorem.to_string_lossy().into_owned(),
         ];
+        t_args.extend(emit_crate_condition_flags(
+            &manifest.package.crate_name,
+            manifest.package.edition.as_deref(),
+            &manifest.build,
+        ));
+        t_args.extend(emit_processor_flag(&manifest.build));
+        if let Some(ref staged) = staged_checked_logic {
+            t_args.extend(emit_logic_flag("checked", staged));
+        }
         if opts.dev_trial {
             t_args.push("--trial".to_string());
         }
@@ -457,16 +527,31 @@ pub fn run_crate_pipeline_with_budget(
             manifest,
             opts,
             &budget,
+            staged_checked_logic.as_deref(),
         )?;
 
         if manifest.package.kind == CrateKind::Lib {
+            validate_transitive_contracts_before_typing(
+                std::slice::from_ref(&manifest.package.crate_name),
+                &[(manifest.package.crate_name.clone(), contracts.clone())],
+            )?;
             let mut ty_args = vec![
                 "typing".to_string(),
+                "--contracts".to_string(),
+                contracts.to_string_lossy().into_owned(),
                 "--theorem".to_string(),
                 theorem.to_string_lossy().into_owned(),
                 "--output".to_string(),
                 typed.to_string_lossy().into_owned(),
             ];
+            ty_args.extend(emit_crate_condition_flags(
+                &manifest.package.crate_name,
+                manifest.package.edition.as_deref(),
+                &manifest.build,
+            ));
+            if let Some(ref staged) = staged_checked_logic {
+                ty_args.extend(emit_logic_flag("checked", staged));
+            }
             if manifest.build.sliced {
                 ty_args.push("--sliced".to_string());
             }
@@ -479,6 +564,7 @@ pub fn run_crate_pipeline_with_budget(
                 manifest,
                 opts,
                 &budget,
+                staged_checked_logic.as_deref(),
             )?;
         }
 
@@ -499,6 +585,15 @@ pub fn run_crate_pipeline_with_budget(
                 "--output".to_string(),
                 mir_out.to_string_lossy().into_owned(),
             ];
+            v_args.extend(emit_crate_condition_flags(
+                &manifest.package.crate_name,
+                manifest.package.edition.as_deref(),
+                &manifest.build,
+            ));
+            v_args.extend(emit_processor_flag(&manifest.build));
+            if let Some(ref staged) = staged_checked_logic {
+                v_args.extend(emit_logic_flag("checked", staged));
+            }
             v_args.extend(emit_axiom_flags(&manifest.proof.axioms));
             v_args.extend(emit_limit_flags(RattleStep::Verdict, &manifest.build));
             invoke_rattle_proved_step(
@@ -509,6 +604,7 @@ pub fn run_crate_pipeline_with_budget(
                 manifest,
                 opts,
                 &budget,
+                staged_checked_logic.as_deref(),
             )?;
 
             let plugins = manifest
@@ -565,6 +661,15 @@ pub fn run_crate_pipeline_with_budget(
                 "--output".to_string(),
                 final_artifact.to_string_lossy().into_owned(),
             ];
+            v_args.extend(emit_crate_condition_flags(
+                &manifest.package.crate_name,
+                manifest.package.edition.as_deref(),
+                &manifest.build,
+            ));
+            v_args.extend(emit_processor_flag(&manifest.build));
+            if let Some(ref staged) = staged_checked_logic {
+                v_args.extend(emit_logic_flag("checked", staged));
+            }
             v_args.extend(emit_axiom_flags(&manifest.proof.axioms));
             v_args.extend(emit_limit_flags(RattleStep::Verdict, &manifest.build));
             invoke_rattle_proved_step(
@@ -575,6 +680,7 @@ pub fn run_crate_pipeline_with_budget(
                 manifest,
                 opts,
                 &budget,
+                staged_checked_logic.as_deref(),
             )?;
         }
     }
@@ -620,17 +726,31 @@ fn invoke_rattle_proved_step(
     manifest: &Manifest,
     opts: &BuildOptions,
     budget: &ResourceBudget,
+    staged_checked_logic: Option<&Path>,
 ) -> Result<()> {
     // Always wipe `<output>.cache/` before proved runs (even if `--keep-intermediates` was passed
     // on a previous run; `--keep-intermediates` only skips post-run cleanup).
     if !opts.dev_trial {
         let _ = wipe_sidecar_cache(output_path)?;
     }
-    let res = invoke_rattle(tc, step, args, manifest, opts, budget, true);
+    let res = invoke_rattle(
+        tc,
+        step,
+        args,
+        manifest,
+        opts,
+        budget,
+        true,
+        staged_checked_logic,
+    );
     if !opts.dev_trial && !opts.keep_intermediates {
         let _ = wipe_sidecar_cache(output_path)?;
     }
     res
+}
+
+fn parse_optional_u64_env(name: &str) -> Option<u64> {
+    std::env::var(name).ok().and_then(|v| v.trim().parse::<u64>().ok())
 }
 
 fn invoke_rattle(
@@ -641,6 +761,7 @@ fn invoke_rattle(
     opts: &BuildOptions,
     budget: &ResourceBudget,
     apply_glibc_tunables: bool,
+    staged_checked_logic: Option<&Path>,
 ) -> Result<()> {
     let mut cmd = Command::new(&tc.rattle_bin);
     cmd.args(args);
@@ -662,7 +783,9 @@ fn invoke_rattle(
     } else {
         None
     };
-    if let Some(ref cl) = opts.checked_logic_dir {
+    if let Some(staged) = staged_checked_logic {
+        cmd.arg("--checked-logic").arg(staged);
+    } else if let Some(ref cl) = opts.checked_logic_dir {
         cmd.arg("--checked-logic").arg(cl);
     }
     if let Some(ref lh) = opts.logic_hashes_file {
@@ -675,21 +798,116 @@ fn invoke_rattle(
     for (k, v) in &manifest.build.env {
         cmd.env(k, v);
     }
+    let rlimit_as_bytes = parse_optional_u64_env("RATTLE_BUILD_RLIMIT_AS_BYTES");
+    let timeout = parse_optional_u64_env("RATTLE_BUILD_STEP_TIMEOUT_SECS")
+        .filter(|&s| s > 0)
+        .map(Duration::from_secs);
     // Always attach `PR_SET_PDEATHSIG=SIGKILL` on Linux so no child outlives `rattle-build`.
-    // `RLIMIT_AS` stays opt-in (`None`) because virtual address space >> RSS under glibc arenas.
-    attach_linux_process_guardrails(&mut cmd, None);
+    // `RLIMIT_AS` stays opt-in (`RATTLE_BUILD_RLIMIT_AS_BYTES`) because virtual address space >> RSS.
+    attach_linux_process_guardrails(&mut cmd, rlimit_as_bytes);
     if opts.verbose {
         eprintln!("[rattle-build] exec: {cmd:?}");
     }
-    let out = cmd.output()?;
-    if !out.status.success() {
+    let (status, stderr) = run_command_with_optional_timeout(&mut cmd, timeout)?;
+    if !status.success() {
         return Err(Error::RattleStepFailed {
             step: step.as_str().to_string(),
-            exit_code: out.status.code(),
-            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+            exit_code: status.code(),
+            stderr,
         });
     }
     Ok(())
+}
+
+fn run_command_with_optional_timeout(
+    cmd: &mut Command,
+    timeout: Option<Duration>,
+) -> Result<(std::process::ExitStatus, String)> {
+    let Some(limit) = timeout else {
+        let out = cmd.output()?;
+        return Ok((
+            out.status,
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        ));
+    };
+
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        extern "C" {
+            fn setpgid(pid: i32, pgid: i32) -> i32;
+        }
+        // SAFETY: `setpgid(0, 0)` is async-signal-safe and isolates the child into its own
+        // process group so timeouts terminate grandchildren cleanly.
+        unsafe {
+            cmd.pre_exec(|| {
+                if setpgid(0, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    }
+    let mut child = cmd.spawn()?;
+    let stderr_handle = child.stderr.take().map(|mut err| {
+        std::thread::spawn(move || {
+            let mut captured = Vec::new();
+            let mut chunk = [0u8; 8192];
+            loop {
+                match err.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        if captured.len() < MAX_STDERR_CAPTURE_BYTES {
+                            let take = (MAX_STDERR_CAPTURE_BYTES - captured.len()).min(n);
+                            captured.extend_from_slice(&chunk[..take]);
+                        }
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Err(_) => break,
+                }
+            }
+            String::from_utf8_lossy(&captured).into_owned()
+        })
+    });
+
+    let start = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            let buf = stderr_handle
+                .and_then(|h| h.join().ok())
+                .unwrap_or_default();
+            return Ok((status, buf));
+        }
+        if start.elapsed() >= limit {
+            #[cfg(unix)]
+            {
+                extern "C" {
+                    fn killpg(pgrp: i32, sig: i32) -> i32;
+                }
+                let pgid = child.id() as i32;
+                if pgid > 0 {
+                    // SAFETY: `pgid` was placed in its own process group by `setpgid(0, 0)`.
+                    unsafe {
+                        let _ = killpg(pgid, 9);
+                    }
+                }
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+            if let Some(h) = stderr_handle {
+                let _ = h.join();
+            }
+            return Err(Error::RattleStepFailed {
+                step: "timeout".to_string(),
+                exit_code: Some(124),
+                stderr: format!("step exceeded timeout of {}s", limit.as_secs()),
+            });
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 fn write_receipt_if_requested(receipt: &BuildReceipt, path: Option<&Path>) -> Result<()> {

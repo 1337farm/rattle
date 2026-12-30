@@ -174,17 +174,17 @@ Commodity agents can execute **all Offline-Runnable waves immediately** without 
 
 ### Wave 10.0 & Wave 10B — Upstream `3237c1496` CLI Contract & Full Step Wiring
 
-- [ ] **`W10.0` `[ENV_GATE: upstream 3237c1496 source access]` — Extract Verbatim CLI & `checked.bzl` Contract**
+- [x] **`W10.0` `[ENV_GATE: upstream 3237c1496 source access]` — Extract Verbatim CLI & `checked.bzl` Contract**
   - **Owned Files:** `tools/rattle-build/docs/upstream_3237c1496_contract.md` (new read-only reference)
   - **Exact Spec:** Extract verbatim flag names, arity, and positional args from `anthropics/rattle@3237c1496` (`rattle/compiler/cli/src/arguments.rt`, `rattle/bazel/proofs.bzl`, `rattle/bazel/checked.bzl`). **Do NOT** synthesize flags from memory.
 
-- [ ] **`W10B.1` — Wire Dead Soundness Hooks in `pipeline.rs`**
+- [x] **`W10B.1` — Wire Dead Soundness Hooks in `pipeline.rs`**
   - **Owned Files:** `src/pipeline.rs:298-325`, `src/pipeline.rs:403-478`, `src/pipeline.rs:526-545`
   - **Depends On:** `W10.0`, `W10A`
   - **Exact Spec:** Wire `validate_antt_stdlib_dirs()`, `stage_checked_logic()` (`chmod -R u+w`) for proved crates, `validate_transitive_contracts_before_typing()` (`#1471`), `is_impls_proof_path()` in `contracts` key, `--image` for dotless `--axiom`, and `checked_release_mode` (fail-closed `Err(Error::Config("checked_release_mode take/record unsupported until checked.bzl format pinned"))` unless `W10.0` pins exact archive format).
   - **Falsifiable Test:** `tests/wave10_pipeline_flags.rs::soundness_hooks_fire_on_proved_crates`.
 
-- [ ] **`W10B.2` — Full `rattle` CLI Step Emission, Step-Level CAS Split, Timeouts & Opt-in `RLIMIT_AS`**
+- [x] **`W10B.2` — Full `rattle` CLI Step Emission, Step-Level CAS Split, Timeouts & Opt-in `RLIMIT_AS`**
   - **Owned Files:** `src/pipeline.rs:338-655`, `src/steps.rs:216-225`
   - **Depends On:** `W10B.1`
   - **Exact Spec:** Emit verified `W10.0` flags for `rattle mir` (`const_eval`), `rattle object`/shims/imports, binary `theorem --spec`, dual test `theorem` (`NAME.theorem` + `NAME.linked-theorem`), `--logic NAME=FOLDER`, `--extern`, `--edition`, `--features`, `--debug-assertions`, `--contracts.layouts`, `rattle_test` harness build (`--if-io-tests`), wall-clock timeout poll loop in `invoke_rattle()`, and optional `rlimit_as_bytes`. Preserve `tests/wave5_scheduler_and_policy.rs:73-138` (`verdict` receives `.theorem`, `--threads 2` when `--jobs 2`).
