@@ -179,6 +179,8 @@ unproved_modules = ["ffi_shim"]
         json_receipt: None,
         checked_logic_dir: None,
         logic_hashes_file: None,
+        jobs: None,
+        max_mem_mb: None,
     };
 
     let err = run_crate_pipeline(&manifest, &tc, &opts).expect_err("must reject tainted proved DAG");

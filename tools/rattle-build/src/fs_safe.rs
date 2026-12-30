@@ -246,11 +246,18 @@ pub fn atomic_write_bytes(dst: &Path, bytes: &[u8]) -> Result<()> {
 /// Snapshot of regular file SHA-256 digests for post-run `check_unedited()`.
 #[derive(Debug, Clone)]
 pub struct InputSnapshot {
+    roots: Vec<PathBuf>,
     digests: BTreeMap<PathBuf, String>,
 }
 
 impl InputSnapshot {
     pub fn capture(paths: &[PathBuf]) -> Result<Self> {
+        let roots = paths.to_vec();
+        let digests = Self::walk_digests(&roots)?;
+        Ok(Self { roots, digests })
+    }
+
+    fn walk_digests(paths: &[PathBuf]) -> Result<BTreeMap<PathBuf, String>> {
         let mut digests = BTreeMap::new();
         for p in paths {
             if p.is_dir() {
@@ -262,15 +269,32 @@ impl InputSnapshot {
                 digests.insert(p.clone(), hash_file(p)?);
             }
         }
-        Ok(Self { digests })
+        Ok(digests)
     }
 
     pub fn check_unedited(&self) -> Result<()> {
+        let current = Self::walk_digests(&self.roots)?;
         for (path, expected) in &self.digests {
-            let actual = hash_file(path)?;
-            if &actual != expected {
+            match current.get(path) {
+                None => {
+                    return Err(Error::Integrity(format!(
+                        "input `{}` was removed during step execution",
+                        path.display()
+                    )));
+                }
+                Some(actual) if actual != expected => {
+                    return Err(Error::Integrity(format!(
+                        "input `{}` was mutated during step execution (expected {expected}, got {actual})",
+                        path.display()
+                    )));
+                }
+                _ => {}
+            }
+        }
+        for path in current.keys() {
+            if !self.digests.contains_key(path) {
                 return Err(Error::Integrity(format!(
-                    "input `{}` was mutated during step execution (expected {expected}, got {actual})",
+                    "input `{}` was added during step execution",
                     path.display()
                 )));
             }

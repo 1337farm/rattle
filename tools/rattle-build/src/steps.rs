@@ -196,8 +196,16 @@ pub fn is_impls_proof_path(rel_path: &str) -> bool {
 /// per `rattle/bazel/proofs.bzl:165-166`.
 pub fn wipe_sidecar_cache(output_path: &Path) -> Result<PathBuf> {
     let cache_dir = PathBuf::from(format!("{}.cache", output_path.display()));
-    if cache_dir.exists() {
-        std::fs::remove_dir_all(&cache_dir)?;
+    match std::fs::symlink_metadata(&cache_dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e.into()),
+        Ok(meta) => {
+            if meta.file_type().is_dir() && !meta.file_type().is_symlink() {
+                std::fs::remove_dir_all(&cache_dir)?;
+            } else {
+                std::fs::remove_file(&cache_dir)?;
+            }
+        }
     }
     Ok(cache_dir)
 }

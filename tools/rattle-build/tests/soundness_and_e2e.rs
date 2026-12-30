@@ -164,6 +164,8 @@ kind = "bin"
         json_receipt: Some(dir.join("receipt.json")),
         checked_logic_dir: None,
         logic_hashes_file: None,
+        jobs: None,
+        max_mem_mb: None,
     };
 
     // Seed a dirty sidecar cache to verify it gets wiped BEFORE running theorem.
@@ -220,6 +222,8 @@ strip_custom = true
         json_receipt: None,
         checked_logic_dir: None,
         logic_hashes_file: None,
+        jobs: None,
+        max_mem_mb: None,
     };
     let r = run_crate_pipeline(&manifest_ok, &tc, &opts).expect("wasm build ok");
     assert_eq!(r.verification_tier, VerificationTier::VerifiedMirOnly);
@@ -263,6 +267,8 @@ fn negative_broken_proof_never_commits_to_cas() {
         json_receipt: None,
         checked_logic_dir: None,
         logic_hashes_file: None,
+        jobs: None,
+        max_mem_mb: None,
     };
 
     let err = run_crate_pipeline(&manifest, &tc, &opts).expect_err("must fail");

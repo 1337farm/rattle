@@ -2,10 +2,10 @@ use rattle_build::bazel_migrate::migrate_bazel_file;
 use rattle_build::cas::CasStore;
 use rattle_build::error::{Error, Result};
 use rattle_build::fs_safe::{atomic_write_bytes, hash_dir_tree, hash_file};
-use rattle_build::sha256::sha256_hex;
 use rattle_build::lockfile::{LockedPackage, LockedToolchain, Lockfile, LOCKFILE_SCHEMA_VERSION};
 use rattle_build::manifest::Manifest;
 use rattle_build::pipeline::{run_crate_pipeline, BuildOptions};
+use rattle_build::sha256::sha256_hex;
 use rattle_build::target::TargetTriple;
 use rattle_build::test_runner::{parse_test_list, run_single_test, TestOutcome};
 use rattle_build::toolchain::ResolvedToolchain;
@@ -35,6 +35,11 @@ fn run() -> Result<()> {
         let bazel_path = args.next().ok_or_else(|| {
             Error::Config("usage: rattle-build migrate-bazel <path/to/BUILD.bazel>".to_string())
         })?;
+        if let Some(extra) = args.next() {
+            return Err(Error::Config(format!(
+                "unexpected extra argument `{extra}` for `migrate-bazel`"
+            )));
+        }
         let rendered = migrate_bazel_file(Path::new(&bazel_path))?;
         print!("{rendered}");
         return Ok(());
@@ -104,16 +109,22 @@ fn run() -> Result<()> {
         }
     }
 
+    if allow_unproved && subcmd != "build" {
+        return Err(Error::Policy(format!(
+            "`--allow-unproved` is only permitted with `build` (rejected on `{subcmd}`)"
+        )));
+    }
+
     match subcmd.as_str() {
         "build" | "prove" | "dev" => {
             let manifest = Manifest::from_file(&manifest_path)?;
             let tc = ResolvedToolchain::resolve(rattle_bin.as_deref(), antt_bin.as_deref())?;
             if frozen {
-                let root = manifest_path.parent().unwrap_or_else(|| Path::new("."));
+                let root = manifest_root(&manifest_path);
                 let lock_path = root.join("Rattle.lock");
                 let lock = Lockfile::from_file(&lock_path)?;
                 lock.verify_toolchain(&tc.rattle_sha256, tc.antt_sha256.as_deref())?;
-                let tree_sha = hash_package_tree(root)?;
+                let tree_sha = hash_package_tree(root, &manifest_path)?;
                 lock.verify_package_tree(&manifest.package.name, &tree_sha)?;
             }
             if verbose && (jobs.is_some() || max_mem_mb.is_some() || offline) {
@@ -128,7 +139,7 @@ fn run() -> Result<()> {
                 &BuildOptions {
                     manifest_path,
                     target,
-                    allow_unproved: allow_unproved && subcmd == "build",
+                    allow_unproved,
                     dev_trial,
                     verbose,
                     keep_intermediates,
@@ -137,6 +148,8 @@ fn run() -> Result<()> {
                     json_receipt,
                     checked_logic_dir: manifest.proof.checked_logic.as_ref().map(PathBuf::from),
                     logic_hashes_file: None,
+                    jobs,
+                    max_mem_mb,
                 },
             )?;
             println!("{}", receipt.to_json().to_json_string());
@@ -144,7 +157,7 @@ fn run() -> Result<()> {
         }
         "init-lock" => {
             let manifest = Manifest::from_file(&manifest_path)?;
-            let root = manifest_path.parent().unwrap_or_else(|| Path::new("."));
+            let root = manifest_root(&manifest_path);
             let toolchain = if pin_toolchain {
                 let tc = ResolvedToolchain::resolve(rattle_bin.as_deref(), antt_bin.as_deref())?;
                 LockedToolchain {
@@ -154,7 +167,7 @@ fn run() -> Result<()> {
             } else {
                 LockedToolchain::default()
             };
-            let tree_sha = hash_package_tree(root)?;
+            let tree_sha = hash_package_tree(root, &manifest_path)?;
             let lock = Lockfile {
                 schema_version: LOCKFILE_SCHEMA_VERSION,
                 toolchain,
@@ -172,12 +185,12 @@ fn run() -> Result<()> {
         }
         "check-lock" => {
             let manifest = Manifest::from_file(&manifest_path)?;
-            let root = manifest_path.parent().unwrap_or_else(|| Path::new("."));
+            let root = manifest_root(&manifest_path);
             let lock_path = root.join("Rattle.lock");
             let lock = Lockfile::from_file(&lock_path)?;
             let tc = ResolvedToolchain::resolve(rattle_bin.as_deref(), antt_bin.as_deref())?;
             lock.verify_toolchain(&tc.rattle_sha256, tc.antt_sha256.as_deref())?;
-            let tree_sha = hash_package_tree(root)?;
+            let tree_sha = hash_package_tree(root, &manifest_path)?;
             lock.verify_package_tree(&manifest.package.name, &tree_sha)?;
             println!("ok: Rattle.lock verified");
             Ok(())
@@ -242,6 +255,13 @@ fn run() -> Result<()> {
     }
 }
 
+fn manifest_root(manifest_path: &Path) -> &Path {
+    manifest_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
+}
+
 fn next_val(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<String> {
     args.next()
         .ok_or_else(|| Error::Config(format!("missing value for `{flag}`")))
@@ -270,11 +290,14 @@ fn print_usage() {
     );
 }
 
-fn hash_package_tree(root: &Path) -> Result<String> {
+fn hash_package_tree(root: &Path, manifest_path: &Path) -> Result<String> {
     let mut parts = Vec::new();
-    let manifest = root.join("Rattle.toml");
-    if manifest.is_file() {
-        parts.push(format!("Rattle.toml:{}", hash_file(&manifest)?));
+    if manifest_path.is_file() {
+        let name = manifest_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("Rattle.toml");
+        parts.push(format!("{name}:{}", hash_file(manifest_path)?));
     }
     for sub in ["src", "specs", "lemmas", "proofs"] {
         let dir = root.join(sub);
@@ -282,6 +305,5 @@ fn hash_package_tree(root: &Path) -> Result<String> {
             parts.push(format!("{sub}:{}", hash_dir_tree(&dir)?));
         }
     }
-    Ok(sha256_hex(parts.join("
-").as_bytes()))
+    Ok(sha256_hex(parts.join("\n").as_bytes()))
 }

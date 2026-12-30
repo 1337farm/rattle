@@ -1,5 +1,6 @@
 //! Per-crate proved build/prove pipeline with strict `<output>.cache/` wipe,
-//! `--allow-unproved` gating, isolated `dev --trial` mode, and JSON build receipt.
+//! `--allow-unproved` gating, isolated `dev --trial` mode, `ResourceBudget`
+//! admission control, TOCTOU-free input snapshots, and JSON build receipt.
 
 use crate::cas::{CasKeyInputs, CasStore};
 use crate::error::{Error, Result};
@@ -8,7 +9,8 @@ use crate::json_codec::Json;
 use crate::manifest::{CrateKind, Manifest};
 use crate::plugin::run_target_plugin;
 use crate::scheduler::{
-    attach_linux_process_guardrails, compute_step_reservation, maybe_apply_glibc_tunables,
+    attach_linux_process_guardrails, clamp_reservation_to_jobs, compute_step_reservation,
+    maybe_apply_glibc_tunables, probe_available_mem_mb, ResourceBudget,
 };
 use crate::steps::{
     emit_limit_flags, maybe_untracked_flag, select_verdict_linked_input,
@@ -34,6 +36,8 @@ pub struct BuildOptions {
     pub json_receipt: Option<PathBuf>,
     pub checked_logic_dir: Option<PathBuf>,
     pub logic_hashes_file: Option<PathBuf>,
+    pub jobs: Option<u32>,
+    pub max_mem_mb: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,6 +113,7 @@ pub fn run_crate_pipeline(
     let crate_root = opts
         .manifest_path
         .parent()
+        .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let host_facts = manifest.host_facts_for(opts.target);
     host_facts.validate_requirements(&manifest.proof.host_requirements)?;
@@ -132,6 +137,30 @@ pub fn run_crate_pipeline(
         VerificationTier::VerifiedE2e
     };
 
+    // Capture the input snapshot BEFORE hashing so any edit between hashing and step
+    // completion is caught by `input_snap.check_unedited()` (no TOCTOU CAS poisoning).
+    let mut snapshot_paths = vec![
+        crate_root.join("src"),
+        crate_root.join("specs"),
+        crate_root.join("lemmas"),
+        crate_root.join("proofs"),
+    ];
+    if opts.manifest_path.exists() {
+        snapshot_paths.push(opts.manifest_path.clone());
+    }
+    if let Some(ref cl) = opts.checked_logic_dir {
+        if cl.exists() {
+            snapshot_paths.push(cl.clone());
+        }
+    }
+    if let Some(ref lh) = opts.logic_hashes_file {
+        if lh.exists() {
+            snapshot_paths.push(lh.clone());
+        }
+    }
+    let existing_inputs: Vec<PathBuf> = snapshot_paths.into_iter().filter(|p| p.exists()).collect();
+    let input_snap = InputSnapshot::capture(&existing_inputs)?;
+
     let src_tree = hash_dir_tree(&crate_root.join("src"))?;
     let specs_tree = hash_dir_tree(&crate_root.join("specs"))?;
     let lemmas_tree = hash_dir_tree(&crate_root.join("lemmas"))?;
@@ -141,19 +170,17 @@ pub fn run_crate_pipeline(
         None => "none".to_string(),
     };
     let logic_hashes_sha = match &opts.logic_hashes_file {
-        Some(f) if f.is_file() => hash_file(f)?,
-        _ => "none".to_string(),
+        Some(f) => hash_file(f)?,
+        None => "none".to_string(),
     };
-    let plugin_shas: Vec<String> = manifest
-        .targets
-        .get(&opts.target)
-        .map(|t| {
-            t.plugins
-                .iter()
-                .filter_map(|p| hash_file(Path::new(&p.executable)).ok())
-                .collect()
-        })
-        .unwrap_or_default();
+    let plugin_shas: Vec<String> = match manifest.targets.get(&opts.target) {
+        Some(t) => t
+            .plugins
+            .iter()
+            .map(|p| hash_file(Path::new(&p.executable)))
+            .collect::<Result<Vec<_>>>()?,
+        None => Vec::new(),
+    };
 
     let key_inputs = CasKeyInputs {
         step: if opts.allow_unproved {
@@ -204,34 +231,40 @@ pub fn run_crate_pipeline(
     // Check CAS first (never in `dev --trial` mode).
     if !opts.dev_trial {
         if let Some(restored) = cas.take(&action_key, &opts.out_dir)? {
-            if let Some(path) = restored.into_iter().find(|p| p.file_name() == final_artifact.file_name()) {
-                let sha = hash_file(&path)?;
-                let receipt = BuildReceipt {
-                    package: manifest.package.name.clone(),
-                    crate_name: manifest.package.crate_name.clone(),
-                    target_triple: opts.target,
-                    verification_tier: tier,
-                    artifact_path: path,
-                    artifact_sha256: sha,
-                    cas_hit: true,
-                    proof_holes: None,
-                    rattle_bin_sha256: tc.rattle_sha256.clone(),
-                    antt_bin_sha256: tc.antt_sha256.clone(),
-                    driver_bin_sha256: tc.driver_sha256.clone(),
-                };
-                write_receipt_if_requested(&receipt, opts.json_receipt.as_deref())?;
-                return Ok(receipt);
-            }
+            let path = restored
+                .into_iter()
+                .find(|p| p.file_name() == final_artifact.file_name())
+                .ok_or_else(|| {
+                    Error::Integrity(format!(
+                        "CAS entry `{action_key}` missing expected artifact `{out_name}`"
+                    ))
+                })?;
+            let sha = hash_file(&path)?;
+            let receipt = BuildReceipt {
+                package: manifest.package.name.clone(),
+                crate_name: manifest.package.crate_name.clone(),
+                target_triple: opts.target,
+                verification_tier: tier,
+                artifact_path: path,
+                artifact_sha256: sha,
+                cas_hit: true,
+                proof_holes: None,
+                rattle_bin_sha256: tc.rattle_sha256.clone(),
+                antt_bin_sha256: tc.antt_sha256.clone(),
+                driver_bin_sha256: tc.driver_sha256.clone(),
+            };
+            write_receipt_if_requested(&receipt, opts.json_receipt.as_deref())?;
+            return Ok(receipt);
         }
     }
 
-    let snapshot_paths = vec![
-        crate_root.join("src"),
-        crate_root.join("specs"),
-        crate_root.join("proofs"),
-    ];
-    let existing_inputs: Vec<PathBuf> = snapshot_paths.into_iter().filter(|p| p.exists()).collect();
-    let input_snap = InputSnapshot::capture(&existing_inputs)?;
+    let max_cpus = opts.jobs.unwrap_or_else(|| {
+        std::thread::available_parallelism()
+            .map(|n| n.get() as u32)
+            .unwrap_or(1)
+    });
+    let max_mem_mb = opts.max_mem_mb.unwrap_or_else(probe_available_mem_mb);
+    let budget = ResourceBudget::new(max_cpus, max_mem_mb);
 
     let mut effective_tier = tier;
     if opts.allow_unproved {
@@ -244,14 +277,22 @@ pub fn run_crate_pipeline(
             final_artifact.to_string_lossy().into_owned(),
         ];
         args.extend(emit_limit_flags(RattleStep::Build, &manifest.build));
-        invoke_rattle(tc, RattleStep::Build, &args, manifest, opts, false)?;
+        invoke_rattle(tc, RattleStep::Build, &args, manifest, opts, &budget, false)?;
     } else {
-        // Proved pipeline: interface -> bodies -> contracts -> theorem -> typing -> verdict
-        let rti = opts.out_dir.join(format!("{}.rti", manifest.package.crate_name));
-        let rtc = opts.out_dir.join(format!("{}.rtc", manifest.package.crate_name));
+        // Proved pipeline: interface -> bodies -> contracts -> theorem -> [typing] -> verdict
+        let rti = opts
+            .out_dir
+            .join(format!("{}.rti", manifest.package.crate_name));
+        let rtc = opts
+            .out_dir
+            .join(format!("{}.rtc", manifest.package.crate_name));
         validate_sidecar_extension(RattleStep::Interface, &rtc)?;
-        let rtb = opts.out_dir.join(format!("{}.rtb", manifest.package.crate_name));
-        let rtg = opts.out_dir.join(format!("{}.rtg", manifest.package.crate_name));
+        let rtb = opts
+            .out_dir
+            .join(format!("{}.rtb", manifest.package.crate_name));
+        let rtg = opts
+            .out_dir
+            .join(format!("{}.rtg", manifest.package.crate_name));
         validate_sidecar_extension(RattleStep::Bodies, &rtg)?;
         let contracts = opts
             .out_dir
@@ -273,7 +314,15 @@ pub fn run_crate_pipeline(
             rtc.to_string_lossy().into_owned(),
         ];
         iface_args.extend(emit_limit_flags(RattleStep::Interface, &manifest.build));
-        invoke_rattle(tc, RattleStep::Interface, &iface_args, manifest, opts, false)?;
+        invoke_rattle(
+            tc,
+            RattleStep::Interface,
+            &iface_args,
+            manifest,
+            opts,
+            &budget,
+            false,
+        )?;
 
         let mut bodies_args = vec![
             "bodies".to_string(),
@@ -285,7 +334,15 @@ pub fn run_crate_pipeline(
             rtg.to_string_lossy().into_owned(),
         ];
         bodies_args.extend(emit_limit_flags(RattleStep::Bodies, &manifest.build));
-        invoke_rattle(tc, RattleStep::Bodies, &bodies_args, manifest, opts, false)?;
+        invoke_rattle(
+            tc,
+            RattleStep::Bodies,
+            &bodies_args,
+            manifest,
+            opts,
+            &budget,
+            false,
+        )?;
 
         // Always wipe `<output>.cache/` before proved steps (unless isolated `dev --trial`).
         let mut c_args = vec![
@@ -299,7 +356,15 @@ pub fn run_crate_pipeline(
             c_args.push(u.to_string());
         }
         c_args.extend(emit_limit_flags(RattleStep::Contracts, &manifest.build));
-        invoke_rattle_proved_step(tc, RattleStep::Contracts, &c_args, &contracts, manifest, opts)?;
+        invoke_rattle_proved_step(
+            tc,
+            RattleStep::Contracts,
+            &c_args,
+            &contracts,
+            manifest,
+            opts,
+            &budget,
+        )?;
 
         let mut t_args = vec![
             "theorem".to_string(),
@@ -317,7 +382,15 @@ pub fn run_crate_pipeline(
             t_args.push(u.to_string());
         }
         t_args.extend(emit_limit_flags(RattleStep::Theorem, &manifest.build));
-        invoke_rattle_proved_step(tc, RattleStep::Theorem, &t_args, &theorem, manifest, opts)?;
+        invoke_rattle_proved_step(
+            tc,
+            RattleStep::Theorem,
+            &t_args,
+            &theorem,
+            manifest,
+            opts,
+            &budget,
+        )?;
 
         if manifest.package.kind == CrateKind::Lib {
             let mut ty_args = vec![
@@ -331,12 +404,26 @@ pub fn run_crate_pipeline(
                 ty_args.push("--sliced".to_string());
             }
             ty_args.extend(emit_limit_flags(RattleStep::Typing, &manifest.build));
-            invoke_rattle_proved_step(tc, RattleStep::Typing, &ty_args, &typed, manifest, opts)?;
+            invoke_rattle_proved_step(
+                tc,
+                RattleStep::Typing,
+                &ty_args,
+                &typed,
+                manifest,
+                opts,
+                &budget,
+            )?;
         }
 
-        let linked = select_verdict_linked_input(manifest.build.sliced, &theorem, &typed);
+        // Only `Lib` crates run `typing` (producing `.typed`); `Bin` crates and `sliced` libs
+        // link directly against `<crate>.theorem`.
+        let use_untyped_theorem =
+            manifest.package.kind != CrateKind::Lib || manifest.build.sliced;
+        let linked = select_verdict_linked_input(use_untyped_theorem, &theorem, &typed);
         if opts.target.is_wasm() {
-            let mir_out = opts.out_dir.join(format!("{}.verdict.mir", manifest.package.crate_name));
+            let mir_out = opts
+                .out_dir
+                .join(format!("{}.verdict.mir", manifest.package.crate_name));
             let mut v_args = vec![
                 "verdict".to_string(),
                 "--mir".to_string(),
@@ -346,7 +433,15 @@ pub fn run_crate_pipeline(
                 mir_out.to_string_lossy().into_owned(),
             ];
             v_args.extend(emit_limit_flags(RattleStep::Verdict, &manifest.build));
-            invoke_rattle_proved_step(tc, RattleStep::Verdict, &v_args, &mir_out, manifest, opts)?;
+            invoke_rattle_proved_step(
+                tc,
+                RattleStep::Verdict,
+                &v_args,
+                &mir_out,
+                manifest,
+                opts,
+                &budget,
+            )?;
 
             let plugins = manifest
                 .targets
@@ -387,6 +482,7 @@ pub fn run_crate_pipeline(
                 &final_artifact,
                 manifest,
                 opts,
+                &budget,
             )?;
         }
     }
@@ -427,15 +523,16 @@ fn invoke_rattle_proved_step(
     output_path: &Path,
     manifest: &Manifest,
     opts: &BuildOptions,
+    budget: &ResourceBudget,
 ) -> Result<()> {
     // Always wipe `<output>.cache/` before proved runs (even if `--keep-intermediates` was passed
     // on a previous run; `--keep-intermediates` only skips post-run cleanup).
     if !opts.dev_trial {
         let _ = wipe_sidecar_cache(output_path)?;
     }
-    let res = invoke_rattle(tc, step, args, manifest, opts, true);
+    let res = invoke_rattle(tc, step, args, manifest, opts, budget, true);
     if !opts.dev_trial && !opts.keep_intermediates {
-        let _ = wipe_sidecar_cache(output_path);
+        let _ = wipe_sidecar_cache(output_path)?;
     }
     res
 }
@@ -446,35 +543,45 @@ fn invoke_rattle(
     args: &[String],
     manifest: &Manifest,
     opts: &BuildOptions,
-    attach_guardrails: bool,
+    budget: &ResourceBudget,
+    apply_glibc_tunables: bool,
 ) -> Result<()> {
     let mut cmd = Command::new(&tc.rattle_bin);
     cmd.args(args);
-    if step.is_proving_step() {
-        let res = compute_step_reservation(
-            step,
-            manifest.package.kind == CrateKind::Lib,
-            manifest.build.large,
-            manifest.build.is_compiler_crate,
-            false,
-            manifest.build.proof_megabytes,
-            manifest.build.threads,
+    let _permit = if step.is_proving_step() {
+        let res = clamp_reservation_to_jobs(
+            compute_step_reservation(
+                step,
+                manifest.package.kind == CrateKind::Lib,
+                manifest.build.large,
+                manifest.build.is_compiler_crate,
+                false,
+                manifest.build.proof_megabytes,
+                manifest.build.threads,
+            ),
+            opts.jobs,
         );
         cmd.arg("--threads").arg(res.cli_threads.to_string());
-    }
+        Some(budget.acquire(res))
+    } else {
+        None
+    };
     if let Some(ref cl) = opts.checked_logic_dir {
         cmd.arg("--checked-logic").arg(cl);
     }
     if let Some(ref lh) = opts.logic_hashes_file {
         cmd.arg("--logic-hashes").arg(lh);
     }
+    // Apply glibc defaults first so `manifest.build.env` can override `GLIBC_TUNABLES`.
+    if apply_glibc_tunables && !manifest.build.env.contains_key("GLIBC_TUNABLES") {
+        maybe_apply_glibc_tunables(&mut cmd);
+    }
     for (k, v) in &manifest.build.env {
         cmd.env(k, v);
     }
-    if attach_guardrails {
-        maybe_apply_glibc_tunables(&mut cmd);
-        attach_linux_process_guardrails(&mut cmd, None);
-    }
+    // Always attach `PR_SET_PDEATHSIG=SIGKILL` on Linux so no child outlives `rattle-build`.
+    // `RLIMIT_AS` stays opt-in (`None`) because virtual address space >> RSS under glibc arenas.
+    attach_linux_process_guardrails(&mut cmd, None);
     if opts.verbose {
         eprintln!("[rattle-build] exec: {cmd:?}");
     }
