@@ -254,20 +254,37 @@ pub fn create_staging_dir(tmp_root: &Path, key_prefix: &str) -> Result<PathBuf> 
     Ok(dir)
 }
 
-/// Write bytes atomically via temp file + `fsync` + `rename`.
+/// Write bytes atomically via exclusive temp file + `fsync` + `rename` + parent dir sync.
 pub fn atomic_write_bytes(dst: &Path, bytes: &[u8]) -> Result<()> {
-    let parent = dst
+    let raw_parent = dst
         .parent()
         .ok_or_else(|| Error::LocalIo("destination has no parent directory".to_string()))?;
-    fs::create_dir_all(parent)?;
+    let parent = if raw_parent.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        fs::create_dir_all(raw_parent)?;
+        raw_parent
+    };
     let tmp = parent.join(format!(".tmp-{}", random_hex_16()));
-    {
-        let mut f = File::create(&tmp)?;
+    let res = (|| -> Result<()> {
+        let mut f = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
+        drop(f);
+        fs::rename(&tmp, dst)?;
+        #[cfg(unix)]
+        if let Ok(dir) = File::open(parent) {
+            let _ = dir.sync_all();
+        }
+        Ok(())
+    })();
+    if res.is_err() {
+        let _ = fs::remove_file(&tmp);
     }
-    fs::rename(&tmp, dst)?;
-    Ok(())
+    res
 }
 
 /// Snapshot of regular file SHA-256 digests for post-run `check_unedited()`.
@@ -344,7 +361,9 @@ impl LockGuard {
         let mut files = Vec::with_capacity(paths.len());
         for path in paths {
             if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent)?;
+                if !parent.as_os_str().is_empty() {
+                    fs::create_dir_all(parent)?;
+                }
             }
             let file = open_lock_file_nofollow(&path)?;
             files.push(file);
@@ -358,8 +377,52 @@ fn open_lock_file_nofollow(path: &Path) -> Result<File> {
     use std::os::unix::fs::OpenOptionsExt;
     use std::os::unix::io::AsRawFd;
 
+    #[cfg(target_os = "macos")]
+    const O_NOFOLLOW: i32 = 0x0100;
+    #[cfg(target_os = "macos")]
+    const O_NONBLOCK: i32 = 0x0004;
+    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    const O_NOFOLLOW: i32 = 0x8000;
+    #[cfg(all(
+        target_os = "linux",
+        any(
+            target_arch = "x86_64",
+            target_arch = "x86",
+            target_arch = "riscv64",
+            target_arch = "s390x",
+            target_arch = "loongarch64"
+        )
+    ))]
     const O_NOFOLLOW: i32 = 0x20000;
+    #[cfg(all(
+        target_os = "linux",
+        any(
+            target_arch = "x86_64",
+            target_arch = "x86",
+            target_arch = "aarch64",
+            target_arch = "arm",
+            target_arch = "riscv64",
+            target_arch = "s390x",
+            target_arch = "loongarch64"
+        )
+    ))]
     const O_NONBLOCK: i32 = 0x800;
+    #[cfg(not(any(
+        target_os = "macos",
+        all(
+            target_os = "linux",
+            any(
+                target_arch = "x86_64",
+                target_arch = "x86",
+                target_arch = "aarch64",
+                target_arch = "arm",
+                target_arch = "riscv64",
+                target_arch = "s390x",
+                target_arch = "loongarch64"
+            )
+        )
+    )))]
+    compile_error!("unsupported Unix target: define O_NOFOLLOW and O_NONBLOCK");
     const LOCK_EX: i32 = 2;
 
     extern "C" {

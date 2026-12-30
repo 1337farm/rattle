@@ -50,14 +50,22 @@ impl Lockfile {
         }
 
         let mut toolchain = LockedToolchain::default();
-        if let Some(tt) = doc.get("toolchain").and_then(TomlVal::as_table) {
+        if let Some(tv) = doc.get("toolchain") {
+            let tt = tv.as_table().ok_or_else(|| {
+                Error::LockMismatch("`[toolchain]` must be a table".to_string())
+            })?;
             if tt.contains_key("driver_bin_sha256") {
                 return Err(Error::LockMismatch(
                     "`driver_bin_sha256` must NOT be pinned in committed Rattle.lock (keep it in local CAS keys and receipts)"
                         .to_string(),
                 ));
             }
-            if let Some(s) = tt.get("rattle_bin_sha256").and_then(TomlVal::as_str) {
+            if let Some(v) = tt.get("rattle_bin_sha256") {
+                let s = v.as_str().ok_or_else(|| {
+                    Error::LockMismatch(
+                        "`toolchain.rattle_bin_sha256` must be a string".to_string(),
+                    )
+                })?;
                 if !is_valid_sha256_hex(s) {
                     return Err(Error::LockMismatch(
                         "invalid `toolchain.rattle_bin_sha256` hex digest".to_string(),
@@ -65,7 +73,10 @@ impl Lockfile {
                 }
                 toolchain.rattle_bin_sha256 = Some(s.to_string());
             }
-            if let Some(s) = tt.get("antt_bin_sha256").and_then(TomlVal::as_str) {
+            if let Some(v) = tt.get("antt_bin_sha256") {
+                let s = v.as_str().ok_or_else(|| {
+                    Error::LockMismatch("`toolchain.antt_bin_sha256` must be a string".to_string())
+                })?;
                 if !is_valid_sha256_hex(s) {
                     return Err(Error::LockMismatch(
                         "invalid `toolchain.antt_bin_sha256` hex digest".to_string(),
@@ -76,7 +87,10 @@ impl Lockfile {
         }
 
         let mut packages = Vec::new();
-        if let Some(arr) = doc.get("package").and_then(TomlVal::as_arr) {
+        if let Some(pv) = doc.get("package") {
+            let arr = pv.as_arr().ok_or_else(|| {
+                Error::LockMismatch("`[[package]]` must be an array of tables".to_string())
+            })?;
             for item in arr {
                 let pt = item.as_table().ok_or_else(|| {
                     Error::LockMismatch("`[[package]]` must be a table".to_string())
@@ -103,16 +117,27 @@ impl Lockfile {
                         "invalid `tree_sha256` for package `{name}`"
                     )));
                 }
-                let logic_hashes = pt
-                    .get("logic_hashes")
-                    .and_then(TomlVal::as_arr)
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(TomlVal::as_str)
-                            .map(ToOwned::to_owned)
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let mut logic_hashes = Vec::new();
+                if let Some(v) = pt.get("logic_hashes") {
+                    let larr = v.as_arr().ok_or_else(|| {
+                        Error::LockMismatch(format!(
+                            "`logic_hashes` for package `{name}` must be an array"
+                        ))
+                    })?;
+                    for elem in larr {
+                        let s = elem.as_str().ok_or_else(|| {
+                            Error::LockMismatch(format!(
+                                "non-string `logic_hashes` entry for package `{name}`"
+                            ))
+                        })?;
+                        if !is_valid_sha256_hex(s) {
+                            return Err(Error::LockMismatch(format!(
+                                "invalid `logic_hashes` digest for package `{name}`"
+                            )));
+                        }
+                        logic_hashes.push(s.to_string());
+                    }
+                }
                 packages.push(LockedPackage {
                     name,
                     crate_name,
@@ -122,6 +147,14 @@ impl Lockfile {
             }
         }
         packages.sort_by(|a, b| a.name.cmp(&b.name));
+        for pair in packages.windows(2) {
+            if pair[0].name == pair[1].name {
+                return Err(Error::LockMismatch(format!(
+                    "duplicate package `{}` in Rattle.lock",
+                    pair[0].name
+                )));
+            }
+        }
 
         Ok(Self {
             schema_version,

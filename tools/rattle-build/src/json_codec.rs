@@ -3,6 +3,8 @@
 use crate::error::{Error, Result};
 use std::collections::BTreeMap;
 
+const MAX_JSON_DEPTH: usize = 128;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Json {
     Null,
@@ -121,6 +123,7 @@ pub fn parse_json(input: &str) -> Result<Json> {
     let mut p = Parser {
         bytes: input.as_bytes(),
         pos: 0,
+        depth: 0,
     };
     let val = p.parse_value()?;
     p.skip_ws();
@@ -136,6 +139,7 @@ pub fn parse_json(input: &str) -> Result<Json> {
 struct Parser<'a> {
     bytes: &'a [u8],
     pos: usize,
+    depth: usize,
 }
 
 impl<'a> Parser<'a> {
@@ -181,6 +185,22 @@ impl<'a> Parser<'a> {
         }
     }
 
+    fn parse_hex4(&mut self) -> Result<u32> {
+        if self.pos + 4 > self.bytes.len() {
+            return Err(Error::Config("short \\u escape".to_string()));
+        }
+        let slice = &self.bytes[self.pos..self.pos + 4];
+        if !slice.iter().all(|b| b.is_ascii_hexdigit()) {
+            return Err(Error::Config("invalid \\u hex".to_string()));
+        }
+        let hex = std::str::from_utf8(slice)
+            .map_err(|_| Error::Config("invalid \\u escape".to_string()))?;
+        let code = u32::from_str_radix(hex, 16)
+            .map_err(|_| Error::Config("invalid \\u hex".to_string()))?;
+        self.pos += 4;
+        Ok(code)
+    }
+
     fn parse_string(&mut self) -> Result<String> {
         self.pos += 1; // opening '"'
         let mut s = String::new();
@@ -204,17 +224,33 @@ impl<'a> Parser<'a> {
                         b'r' => s.push('\r'),
                         b't' => s.push('\t'),
                         b'u' => {
-                            if self.pos + 4 > self.bytes.len() {
-                                return Err(Error::Config("short \\u escape".to_string()));
-                            }
-                            let hex = std::str::from_utf8(&self.bytes[self.pos..self.pos + 4])
-                                .map_err(|_| Error::Config("invalid \\u escape".to_string()))?;
-                            let code = u32::from_str_radix(hex, 16)
-                                .map_err(|_| Error::Config("invalid \\u hex".to_string()))?;
-                            let ch = char::from_u32(code)
-                                .ok_or_else(|| Error::Config("invalid scalar value".to_string()))?;
+                            let code = self.parse_hex4()?;
+                            let ch = if (0xD800..=0xDBFF).contains(&code) {
+                                if self.pos + 2 > self.bytes.len()
+                                    || &self.bytes[self.pos..self.pos + 2] != b"\\u"
+                                {
+                                    return Err(Error::Config(
+                                        "unpaired high surrogate in JSON string".to_string(),
+                                    ));
+                                }
+                                self.pos += 2;
+                                let low = self.parse_hex4()?;
+                                if !(0xDC00..=0xDFFF).contains(&low) {
+                                    return Err(Error::Config(
+                                        "invalid low surrogate value in JSON string".to_string(),
+                                    ));
+                                }
+                                let combined =
+                                    0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+                                char::from_u32(combined).ok_or_else(|| {
+                                    Error::Config("invalid scalar value".to_string())
+                                })?
+                            } else {
+                                char::from_u32(code).ok_or_else(|| {
+                                    Error::Config("invalid scalar value".to_string())
+                                })?
+                            };
                             s.push(ch);
-                            self.pos += 4;
                         }
                         _ => {
                             return Err(Error::Config(format!(
@@ -228,15 +264,26 @@ impl<'a> Parser<'a> {
                     return Err(Error::Config("unescaped control char in JSON".to_string()));
                 }
                 _ => {
-                    // Decode UTF-8 char starting at self.pos - 1
-                    let rest = std::str::from_utf8(&self.bytes[self.pos - 1..])
+                    // Decode a single UTF-8 char starting at self.pos - 1 in O(1)
+                    let start = self.pos - 1;
+                    let width = match b {
+                        0x00..=0x7F => 1,
+                        0xC2..=0xDF => 2,
+                        0xE0..=0xEF => 3,
+                        0xF0..=0xF4 => 4,
+                        _ => return Err(Error::Config("invalid UTF-8 lead byte".to_string())),
+                    };
+                    if start + width > self.bytes.len() {
+                        return Err(Error::Config("truncated UTF-8 in JSON string".to_string()));
+                    }
+                    let seq = std::str::from_utf8(&self.bytes[start..start + width])
                         .map_err(|_| Error::Config("invalid UTF-8 in JSON string".to_string()))?;
-                    let ch = rest
+                    let ch = seq
                         .chars()
                         .next()
                         .ok_or_else(|| Error::Config("empty UTF-8 slice".to_string()))?;
                     s.push(ch);
-                    self.pos += ch.len_utf8() - 1;
+                    self.pos += width - 1;
                 }
             }
         }
@@ -248,8 +295,16 @@ impl<'a> Parser<'a> {
         if self.peek() == Some(b'-') {
             self.pos += 1;
         }
+        let digits_start = self.pos;
         while matches!(self.peek(), Some(b'0'..=b'9')) {
             self.pos += 1;
+        }
+        let digits = &self.bytes[digits_start..self.pos];
+        if digits.is_empty() {
+            return Err(Error::Config("invalid JSON number".to_string()));
+        }
+        if digits.len() > 1 && digits[0] == b'0' {
+            return Err(Error::Config("leading zero in JSON number".to_string()));
         }
         let s = std::str::from_utf8(&self.bytes[start..self.pos])
             .map_err(|_| Error::Config("invalid number".to_string()))?;
@@ -267,11 +322,16 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_array(&mut self) -> Result<Json> {
+        self.depth += 1;
+        if self.depth > MAX_JSON_DEPTH {
+            return Err(Error::Config("JSON nesting depth exceeded".to_string()));
+        }
         self.pos += 1;
         let mut arr = Vec::new();
         self.skip_ws();
         if self.peek() == Some(b']') {
             self.pos += 1;
+            self.depth -= 1;
             return Ok(Json::Arr(arr));
         }
         loop {
@@ -281,6 +341,7 @@ impl<'a> Parser<'a> {
                 Some(b',') => self.pos += 1,
                 Some(b']') => {
                     self.pos += 1;
+                    self.depth -= 1;
                     return Ok(Json::Arr(arr));
                 }
                 _ => return Err(Error::Config("expected ',' or ']' in JSON array".to_string())),
@@ -289,11 +350,16 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_object(&mut self) -> Result<Json> {
+        self.depth += 1;
+        if self.depth > MAX_JSON_DEPTH {
+            return Err(Error::Config("JSON nesting depth exceeded".to_string()));
+        }
         self.pos += 1;
         let mut obj = BTreeMap::new();
         self.skip_ws();
         if self.peek() == Some(b'}') {
             self.pos += 1;
+            self.depth -= 1;
             return Ok(Json::Obj(obj));
         }
         loop {
@@ -308,12 +374,16 @@ impl<'a> Parser<'a> {
             }
             self.pos += 1;
             let val = self.parse_value()?;
+            if obj.contains_key(&key) {
+                return Err(Error::Config(format!("duplicate JSON key `{key}`")));
+            }
             obj.insert(key, val);
             self.skip_ws();
             match self.peek() {
                 Some(b',') => self.pos += 1,
                 Some(b'}') => {
                     self.pos += 1;
+                    self.depth -= 1;
                     return Ok(Json::Obj(obj));
                 }
                 _ => return Err(Error::Config("expected ',' or '}' in JSON object".to_string())),

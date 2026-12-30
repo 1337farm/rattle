@@ -1,6 +1,7 @@
 //! Pure-Rust parity with `rattle/bazel/run_tests.sh` exit-code protocol.
 
 use crate::error::{Error, Result};
+use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -11,6 +12,8 @@ pub const EXIT_NO_SUCH_TEST: i32 = 52;
 pub const EXIT_TIMEOUT: i32 = 124;
 pub const EXIT_PANIC: i32 = 132;
 pub const EXIT_STACK_OVERFLOW: i32 = 133;
+
+const MAX_STDERR_CAPTURE_BYTES: usize = 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TestEntry {
@@ -82,12 +85,18 @@ fn extract_panic_message(stderr: &str) -> &str {
 }
 
 pub fn decode_hex_utf8(hex: &str) -> Result<String> {
-    if !hex.len().is_multiple_of(2) {
+    let raw = hex.as_bytes();
+    if !raw.len().is_multiple_of(2) {
         return Err(Error::Config(format!("odd-length panic hex `{hex}`")));
     }
-    let mut bytes = Vec::with_capacity(hex.len() / 2);
-    for i in (0..hex.len()).step_by(2) {
-        let b = u8::from_str_radix(&hex[i..i + 2], 16)
+    let mut bytes = Vec::with_capacity(raw.len() / 2);
+    for pair in raw.chunks_exact(2) {
+        if !pair[0].is_ascii_hexdigit() || !pair[1].is_ascii_hexdigit() {
+            return Err(Error::Config(format!("invalid panic hex `{hex}`")));
+        }
+        let s = std::str::from_utf8(pair)
+            .map_err(|_| Error::Config(format!("invalid panic hex `{hex}`")))?;
+        let b = u8::from_str_radix(s, 16)
             .map_err(|_| Error::Config(format!("invalid panic hex `{hex}`")))?;
         bytes.push(b);
     }
@@ -148,6 +157,20 @@ fn format_failure_reason(code: i32, entry: &TestEntry) -> String {
     }
 }
 
+fn exit_status_code(status: std::process::ExitStatus) -> i32 {
+    if let Some(code) = status.code() {
+        return code;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(sig) = status.signal() {
+            return 128 + sig;
+        }
+    }
+    EXIT_ERR
+}
+
 fn exec_harness(
     bin: &Path,
     test_id: &str,
@@ -162,20 +185,42 @@ fn exec_harness(
         .stderr(Stdio::piped())
         .spawn()?;
 
+    // Drain stderr concurrently on a helper thread so >64 KiB output cannot deadlock
+    // on the OS pipe buffer; cap retained bytes to avoid OOM while still draining EOF.
+    let stderr_handle = child.stderr.take().map(|mut err| {
+        std::thread::spawn(move || {
+            let mut captured = Vec::new();
+            let mut chunk = [0u8; 8192];
+            loop {
+                match err.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        if captured.len() < MAX_STDERR_CAPTURE_BYTES {
+                            let take = (MAX_STDERR_CAPTURE_BYTES - captured.len()).min(n);
+                            captured.extend_from_slice(&chunk[..take]);
+                        }
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Err(_) => break,
+                }
+            }
+            String::from_utf8_lossy(&captured).into_owned()
+        })
+    });
+
     let start = Instant::now();
     loop {
         if let Some(status) = child.try_wait()? {
-            let mut buf = String::new();
-            if let Some(mut err) = child.stderr.take() {
-                use std::io::Read;
-                let _ = err.read_to_string(&mut buf);
-            }
-            let code = status.code().unwrap_or(EXIT_ERR);
+            let buf = stderr_handle
+                .and_then(|h| h.join().ok())
+                .unwrap_or_default();
+            let code = exit_status_code(status);
             return Ok((code, buf));
         }
         if start.elapsed() >= timeout {
             let _ = child.kill();
             let _ = child.wait();
+            drop(stderr_handle);
             return Ok((EXIT_TIMEOUT, "timed out".to_string()));
         }
         std::thread::sleep(Duration::from_millis(5));
