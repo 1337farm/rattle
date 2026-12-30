@@ -153,12 +153,7 @@ pub fn run_crate_pipeline_with_budget(
         &manifest.dependencies,
         opts.target,
     )?;
-    if manifest.proof.checked_release_mode != CheckedReleaseMode::Off {
-        return Err(Error::Config(
-            "checked_release_mode take/record archive format is pinned in docs/upstream_3237c1496_contract.md (pure-std tar support pending)"
-                .to_string(),
-        ));
-    }
+    let checked_dir = resolve_checked_dir(manifest.proof.checked_release_mode)?;
     if let Some(ref antt_bin) = tc.antt_bin {
         if let Some(parent) = antt_bin.parent() {
             crate::toolchain::validate_antt_stdlib_dirs(parent)?;
@@ -289,6 +284,48 @@ pub fn run_crate_pipeline_with_budget(
         format!("{}.verdict", manifest.package.crate_name)
     };
     let final_artifact = opts.out_dir.join(&out_name);
+    let checked_key = match &checked_dir {
+        Some(_) => Some(compute_pipeline_checked_key(tc, opts, manifest, &action_key)?),
+        None => None,
+    };
+    if manifest.proof.checked_release_mode == CheckedReleaseMode::Take {
+        if let (Some(ref cdir), Some(ref ckey)) = (&checked_dir, &checked_key) {
+            let entry = cdir.join(format!("{ckey}.tar"));
+            if !entry.is_file() {
+                return Err(Error::Integrity(format!(
+                    "build/checked has no `{out_name}` entry at `{}`",
+                    entry.display()
+                )));
+            }
+            let extracted =
+                crate::checked_tar::verify_and_extract_checked_tar(&entry, ckey, &opts.out_dir)?;
+            let path = extracted
+                .into_iter()
+                .find(|p| p.file_name() == final_artifact.file_name())
+                .ok_or_else(|| {
+                    Error::Integrity(format!(
+                        "checked tar `{}` missing expected artifact `{out_name}`",
+                        entry.display()
+                    ))
+                })?;
+            let sha = hash_file(&path)?;
+            let receipt = BuildReceipt {
+                package: manifest.package.name.clone(),
+                crate_name: manifest.package.crate_name.clone(),
+                target_triple: opts.target,
+                verification_tier: tier,
+                artifact_path: path,
+                artifact_sha256: sha,
+                cas_hit: false,
+                proof_holes: None,
+                rattle_bin_sha256: tc.rattle_sha256.clone(),
+                antt_bin_sha256: tc.antt_sha256.clone(),
+                driver_bin_sha256: tc.driver_sha256.clone(),
+            };
+            write_receipt_if_requested(&receipt, opts.json_receipt.as_deref())?;
+            return Ok(receipt);
+        }
+    }
 
     // Check CAS first (never in `dev --trial` mode).
     if !opts.dev_trial {
@@ -693,7 +730,7 @@ pub fn run_crate_pipeline_with_budget(
         let is_exec = !opts.target.is_wasm() && manifest.package.kind != CrateKind::AnttOnly;
         cas.keep_with_meta(
             &action_key,
-            &[(out_name, final_artifact.clone(), is_exec)],
+            &[(out_name.clone(), final_artifact.clone(), is_exec)],
             Some(&CasActionMeta {
                 verification_tier: Some(effective_tier),
                 proof_holes: effective_proof_holes,
@@ -701,6 +738,17 @@ pub fn run_crate_pipeline_with_budget(
         )?;
     }
 
+    if manifest.proof.checked_release_mode == CheckedReleaseMode::Record {
+        if let (Some(ref cdir), Some(ref ckey)) = (&checked_dir, &checked_key) {
+            let entry = cdir.join(format!("{ckey}.tar"));
+            crate::checked_tar::write_checked_tar(
+                &entry,
+                &opts.out_dir,
+                std::slice::from_ref(&out_name),
+                ckey,
+            )?;
+        }
+    }
     let receipt = BuildReceipt {
         package: manifest.package.name.clone(),
         crate_name: manifest.package.crate_name.clone(),
@@ -915,4 +963,29 @@ fn write_receipt_if_requested(receipt: &BuildReceipt, path: Option<&Path>) -> Re
         atomic_write_bytes(p, receipt.to_json().to_json_string().as_bytes())?;
     }
     Ok(())
+}
+fn resolve_checked_dir(mode: CheckedReleaseMode) -> Result<Option<PathBuf>> {
+    if mode == CheckedReleaseMode::Off {
+        return Ok(None);
+    }
+    match std::env::var_os("RATTLE_CHECKED_DIR") {
+        Some(v) if !v.is_empty() => Ok(Some(PathBuf::from(v))),
+        _ => Err(Error::Config(
+            "checked_release_mode take/record requires RATTLE_CHECKED_DIR to be set".to_string(),
+        )),
+    }
+}
+
+fn compute_pipeline_checked_key(
+    tc: &ResolvedToolchain,
+    opts: &BuildOptions,
+    manifest: &Manifest,
+    action_key: &str,
+) -> Result<String> {
+    let bin_dir = opts.out_dir.to_string_lossy();
+    let target_s = opts.target.as_str();
+    let crate_s = manifest.package.crate_name.as_str();
+    let args = [crate_s, target_s, action_key];
+    let inputs: [(&str, &str); 0] = [];
+    crate::checked_tar::compute_checked_key(&tc.rattle_sha256, &bin_dir, "", &args, &inputs)
 }
