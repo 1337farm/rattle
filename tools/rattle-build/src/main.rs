@@ -1,3 +1,7 @@
+use rattle_build::bare_metal::{
+    build_bootstrap_plan, host_cpu_count, host_mem_available_mib, profile_command,
+    verify_fixpoint_dirs, BootstrapPlanRequest, BootstrapProfile, ProofBudgetClass,
+};
 use rattle_build::bazel_migrate::migrate_bazel_file;
 use rattle_build::cas::CasStore;
 use rattle_build::error::{Error, Result};
@@ -5,13 +9,13 @@ use rattle_build::formal_verify::{
     run_formal_verification, FormalBackends, FormalHead, FormalRunOptions,
 };
 use rattle_build::fs_safe::{atomic_write_bytes, hash_dir_tree, hash_file};
+use rattle_build::json_codec::Json;
 use rattle_build::lockfile::{LockedPackage, LockedToolchain, Lockfile, LOCKFILE_SCHEMA_VERSION};
 use rattle_build::manifest::Manifest;
 use rattle_build::pipeline::{run_crate_pipeline, BuildOptions};
 use rattle_build::sha256::sha256_hex;
 use rattle_build::target::TargetTriple;
 use rattle_build::test_runner::{parse_test_list, run_single_test, TestOutcome};
-use rattle_build::json_codec::Json;
 use rattle_build::toml_codec::parse_toml;
 use rattle_build::toolchain::ResolvedToolchain;
 use rattle_build::workspace::{parse_workspace_members, run_workspace_pipeline, WorkspaceOptions};
@@ -37,145 +41,16 @@ fn run() -> Result<()> {
         return Ok(());
     }
 
-    if subcmd == "verify-formal" {
-        return run_verify_formal_cmd(args);
-    }
-    if subcmd == "debug-trace" {
-        let mut input_path: Option<PathBuf> = None;
-        let mut json_out = false;
-        let mut check_invariants = false;
-        let mut dargs = args.collect::<Vec<_>>().into_iter();
-        while let Some(a) = dargs.next() {
-            match a.as_str() {
-                "--input" => {
-                    input_path = Some(PathBuf::from(
-                        dargs
-                            .next()
-                            .ok_or_else(|| Error::Config("--input requires a path".to_string()))?,
-                    ));
-                }
-                "--json" => json_out = true,
-                "--check-invariants" => check_invariants = true,
-                other => {
-                    return Err(Error::Config(format!(
-                        "unknown flag `{other}` for `debug-trace`"
-                    )));
-                }
-            }
-        }
-        let path = input_path
-            .ok_or_else(|| Error::Config("`debug-trace` requires `--input <trace.jsonl>`".to_string()))?;
-        let text = std::fs::read_to_string(&path)?;
-        let trace = rattle_build::op_debug::OpTrace::from_jsonl(&text)?;
-        if json_out {
-            println!("{}", trace.to_summary_json().to_json_string());
-        } else {
-            print!("{}", trace.render_tree());
-        }
-        if check_invariants && !trace.validate_invariants().is_empty() {
-            std::process::exit(1);
-        }
-        return Ok(());
-    }
-    if subcmd == "risk-report" {
-        let mut root = PathBuf::from("src");
-        let mut json_out = false;
-        let mut max_risk: Option<u32> = None;
-        let mut rargs = args.collect::<Vec<_>>().into_iter();
-        while let Some(a) = rargs.next() {
-            match a.as_str() {
-                "--root" => {
-                    root = PathBuf::from(
-                        rargs
-                            .next()
-                            .ok_or_else(|| Error::Config("--root requires a path".to_string()))?,
-                    );
-                }
-                "--json" => json_out = true,
-                "--max-risk" => {
-                    let raw = rargs
-                        .next()
-                        .ok_or_else(|| Error::Config("--max-risk requires a number".to_string()))?;
-                    let parsed = raw
-                        .parse::<u32>()
-                        .map_err(|_| Error::Config(format!("invalid `--max-risk` value `{raw}`")))?;
-                    max_risk = Some(parsed);
-                }
-                other => {
-                    return Err(Error::Config(format!(
-                        "unknown flag `{other}` for `risk-report`"
-                    )));
-                }
-            }
-        }
-        let report = rattle_build::risk::analyze_path(&root)?;
-        if json_out {
-            println!("{}", report.to_json().to_json_string());
-        } else {
-            print!("{}", report.render_text());
-        }
-        if let Some(limit) = max_risk {
-            if report.max_risk_score > limit {
-                return Err(Error::Policy(format!(
-                    "max risk score {} exceeds threshold {limit}",
-                    report.max_risk_score
-                )));
-            }
-        }
-        return Ok(());
-    }
-    if subcmd == "conformance" {
-        let mut crate_root = PathBuf::from(".");
-        let mut ledger_path = PathBuf::from("docs/RFC2_MASTER_EXECUTION_LEDGER.md");
-        let mut json_out = false;
-        let mut cargs = args.collect::<Vec<_>>().into_iter();
-        while let Some(a) = cargs.next() {
-            match a.as_str() {
-                "--json" => json_out = true,
-                "--crate-root" => {
-                    crate_root = PathBuf::from(
-                        cargs
-                            .next()
-                            .ok_or_else(|| Error::Config("--crate-root requires a path".to_string()))?,
-                    );
-                }
-                "--ledger" => {
-                    ledger_path = PathBuf::from(
-                        cargs
-                            .next()
-                            .ok_or_else(|| Error::Config("--ledger requires a path".to_string()))?,
-                    );
-                }
-                other => {
-                    return Err(Error::Config(format!(
-                        "unknown flag `{other}` for `conformance`"
-                    )));
-                }
-            }
-        }
-        let report = rattle_build::conformance::run_conformance(&crate_root, &ledger_path)?;
-        if json_out {
-            println!("{}", report.to_json().to_json_string());
-        } else {
-            print!("{}", report.render_text());
-        }
-        if !report.all_checks_passed {
-            std::process::exit(1);
-        }
-        return Ok(());
-    }
-    if subcmd == "migrate-bazel" {
-        let bazel_path = args.next().ok_or_else(|| {
-            Error::Config("usage: rattle-build migrate-bazel <path/to/BUILD.bazel>".to_string())
-        })?;
-        if let Some(extra) = args.next() {
-            return Err(Error::Config(format!(
-                "unexpected extra argument `{extra}` for `migrate-bazel`"
-            )));
-        }
-        let rendered = migrate_bazel_file(Path::new(&bazel_path))?;
-        print!("{rendered}");
-        return Ok(());
+    match subcmd.as_str() {
+        "bootstrap-plan" => return run_bootstrap_plan_cmd(args),
+        "profile-step" => return run_profile_step_cmd(args),
+        "verify-fixpoint" => return run_verify_fixpoint_cmd(args),
+        "verify-formal" => return run_verify_formal_cmd(args),
+        "debug-trace" => return run_debug_trace_cmd(args),
+        "risk-report" => return run_risk_report_cmd(args),
+        "conformance" => return run_conformance_cmd(args),
+        "migrate-bazel" => return run_migrate_bazel_cmd(args),
+        _ => {}
     }
 
     let mut manifest_path = PathBuf::from("Rattle.toml");
@@ -483,6 +358,118 @@ fn run() -> Result<()> {
     }
 }
 
+fn run_debug_trace_cmd(mut args: impl Iterator<Item = String>) -> Result<()> {
+    let mut input_path: Option<PathBuf> = None;
+    let mut json_out = false;
+    let mut check_invariants = false;
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--input" => input_path = Some(PathBuf::from(next_val(&mut args, "--input")?)),
+            "--json" => json_out = true,
+            "--check-invariants" => check_invariants = true,
+            other => {
+                return Err(Error::Config(format!(
+                    "unknown flag `{other}` for `debug-trace`"
+                )));
+            }
+        }
+    }
+    let path = input_path
+        .ok_or_else(|| Error::Config("`debug-trace` requires `--input <trace.jsonl>`".to_string()))?;
+    let text = std::fs::read_to_string(&path)?;
+    let trace = rattle_build::op_debug::OpTrace::from_jsonl(&text)?;
+    if json_out {
+        println!("{}", trace.to_summary_json().to_json_string());
+    } else {
+        print!("{}", trace.render_tree());
+    }
+    if check_invariants && !trace.validate_invariants().is_empty() {
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+fn run_risk_report_cmd(mut args: impl Iterator<Item = String>) -> Result<()> {
+    let mut root = PathBuf::from("src");
+    let mut json_out = false;
+    let mut max_risk: Option<u32> = None;
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--root" => root = PathBuf::from(next_val(&mut args, "--root")?),
+            "--json" => json_out = true,
+            "--max-risk" => {
+                let raw = next_val(&mut args, "--max-risk")?;
+                let parsed = raw
+                    .parse::<u32>()
+                    .map_err(|_| Error::Config(format!("invalid `--max-risk` value `{raw}`")))?;
+                max_risk = Some(parsed);
+            }
+            other => {
+                return Err(Error::Config(format!(
+                    "unknown flag `{other}` for `risk-report`"
+                )));
+            }
+        }
+    }
+    let report = rattle_build::risk::analyze_path(&root)?;
+    if json_out {
+        println!("{}", report.to_json().to_json_string());
+    } else {
+        print!("{}", report.render_text());
+    }
+    if let Some(limit) = max_risk {
+        if report.max_risk_score > limit {
+            return Err(Error::Policy(format!(
+                "max risk score {} exceeds threshold {limit}",
+                report.max_risk_score
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn run_conformance_cmd(mut args: impl Iterator<Item = String>) -> Result<()> {
+    let mut crate_root = PathBuf::from(".");
+    let mut ledger_path = PathBuf::from("docs/RFC2_MASTER_EXECUTION_LEDGER.md");
+    let mut json_out = false;
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--json" => json_out = true,
+            "--crate-root" => crate_root = PathBuf::from(next_val(&mut args, "--crate-root")?),
+            "--ledger" => ledger_path = PathBuf::from(next_val(&mut args, "--ledger")?),
+            other => {
+                return Err(Error::Config(format!(
+                    "unknown flag `{other}` for `conformance`"
+                )));
+            }
+        }
+    }
+    let report = rattle_build::conformance::run_conformance(&crate_root, &ledger_path)?;
+    if json_out {
+        println!("{}", report.to_json().to_json_string());
+    } else {
+        print!("{}", report.render_text());
+    }
+    if !report.all_checks_passed {
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+fn run_migrate_bazel_cmd(mut args: impl Iterator<Item = String>) -> Result<()> {
+    let bazel_path = args.next().ok_or_else(|| {
+        Error::Config("usage: rattle-build migrate-bazel <path/to/BUILD.bazel>".to_string())
+    })?;
+    if let Some(extra) = args.next() {
+        return Err(Error::Config(format!(
+            "unexpected extra argument `{extra}` for `migrate-bazel`"
+        )));
+    }
+    let rendered = migrate_bazel_file(Path::new(&bazel_path))?;
+    print!("{rendered}");
+    Ok(())
+}
+
 fn run_verify_formal_cmd(mut args: impl Iterator<Item = String>) -> Result<()> {
     let mut crate_root = PathBuf::from(".");
     let mut manifest_path = PathBuf::from("proofs/manifest.toml");
@@ -530,6 +517,162 @@ fn run_verify_formal_cmd(mut args: impl Iterator<Item = String>) -> Result<()> {
     Ok(())
 }
 
+fn run_bootstrap_plan_cmd(mut args: impl Iterator<Item = String>) -> Result<()> {
+    let mut profile = BootstrapProfile::LowRam;
+    let mut mem_mib = host_mem_available_mib();
+    let mut cpus = host_cpu_count();
+    let mut max_jobs_override = None;
+    let mut threads_override = None;
+    let mut prebuilt_rattle = None;
+    let mut profile_txt_path = None;
+    let mut allow_oversubscribe = false;
+    let mut json_out = false;
+
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--profile" => profile = BootstrapProfile::parse(&next_val(&mut args, "--profile")?)?,
+            "--mem-mib" => {
+                let raw = next_val(&mut args, "--mem-mib")?;
+                mem_mib = raw
+                    .parse::<u64>()
+                    .map_err(|_| Error::Config(format!("invalid --mem-mib `{raw}`")))?;
+            }
+            "--cpus" => {
+                let raw = next_val(&mut args, "--cpus")?;
+                cpus = raw
+                    .parse::<u32>()
+                    .map_err(|_| Error::Config(format!("invalid --cpus `{raw}`")))?;
+            }
+            "--max-jobs" => {
+                let raw = next_val(&mut args, "--max-jobs")?;
+                max_jobs_override = Some(
+                    raw.parse::<u32>()
+                        .map_err(|_| Error::Config(format!("invalid --max-jobs `{raw}`")))?,
+                );
+            }
+            "--threads" => {
+                let raw = next_val(&mut args, "--threads")?;
+                threads_override = Some(
+                    raw.parse::<u32>()
+                        .map_err(|_| Error::Config(format!("invalid --threads `{raw}`")))?,
+                );
+            }
+            "--prebuilt-rattle" => {
+                prebuilt_rattle = Some(PathBuf::from(next_val(&mut args, "--prebuilt-rattle")?))
+            }
+            "--profile-txt" => {
+                profile_txt_path = Some(PathBuf::from(next_val(&mut args, "--profile-txt")?))
+            }
+            "--allow-oversubscribe" => allow_oversubscribe = true,
+            "--json" => json_out = true,
+            other => {
+                return Err(Error::Config(format!(
+                    "unknown flag `{other}` for `bootstrap-plan`"
+                )));
+            }
+        }
+    }
+
+    let plan = build_bootstrap_plan(&BootstrapPlanRequest {
+        profile,
+        mem_available_mib: mem_mib,
+        cpu_count: cpus,
+        max_jobs_override,
+        threads_override,
+        prebuilt_rattle,
+        profile_txt_path,
+        allow_oversubscribe,
+    })?;
+    if json_out {
+        println!("{}", plan.to_json().to_json_string());
+    } else {
+        print!("{}", plan.render_text());
+    }
+    if plan.env_gate_blocked {
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+fn run_profile_step_cmd(mut args: impl Iterator<Item = String>) -> Result<()> {
+    let mut label = "step".to_string();
+    let mut budget = ProofBudgetClass::SmallStdlibTyping;
+    let mut timeout_secs: u64 = 600;
+    let mut cmd_parts: Vec<String> = Vec::new();
+    let mut in_cmd = false;
+
+    while let Some(a) = args.next() {
+        if in_cmd {
+            cmd_parts.push(a);
+            continue;
+        }
+        match a.as_str() {
+            "--" => in_cmd = true,
+            "--label" => label = next_val(&mut args, "--label")?,
+            "--budget" => budget = ProofBudgetClass::parse(&next_val(&mut args, "--budget")?)?,
+            "--timeout-secs" => {
+                let raw = next_val(&mut args, "--timeout-secs")?;
+                timeout_secs = raw
+                    .parse::<u64>()
+                    .map_err(|_| Error::Config(format!("invalid --timeout-secs `{raw}`")))?;
+            }
+            other => {
+                return Err(Error::Config(format!(
+                    "unknown flag `{other}` for `profile-step` (use `-- <cmd> [args...]`)"
+                )));
+            }
+        }
+    }
+
+    let Some((prog, rest)) = cmd_parts.split_first() else {
+        return Err(Error::Config(
+            "`profile-step` requires `-- <program> [args...]`".to_string(),
+        ));
+    };
+    let sample = profile_command(
+        &label,
+        budget,
+        Path::new(prog),
+        rest,
+        Duration::from_secs(timeout_secs),
+    )?;
+    println!("{}", sample.to_json().to_json_string());
+    if sample.timed_out || sample.exit_code != Some(0) || sample.oom_risk == "fail" {
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+fn run_verify_fixpoint_cmd(mut args: impl Iterator<Item = String>) -> Result<()> {
+    let mut stage4: Option<PathBuf> = None;
+    let mut stage5: Option<PathBuf> = None;
+    let mut json_out = false;
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--stage4" => stage4 = Some(PathBuf::from(next_val(&mut args, "--stage4")?)),
+            "--stage5" => stage5 = Some(PathBuf::from(next_val(&mut args, "--stage5")?)),
+            "--json" => json_out = true,
+            other => {
+                return Err(Error::Config(format!(
+                    "unknown flag `{other}` for `verify-fixpoint`"
+                )));
+            }
+        }
+    }
+    let s4 = stage4.ok_or_else(|| Error::Config("`verify-fixpoint` requires `--stage4 <dir>`".to_string()))?;
+    let s5 = stage5.ok_or_else(|| Error::Config("`verify-fixpoint` requires `--stage5 <dir>`".to_string()))?;
+    let report = verify_fixpoint_dirs(&s4, &s5)?;
+    if json_out {
+        println!("{}", report.to_json().to_json_string());
+    } else {
+        print!("{}", report.render_text());
+    }
+    if !report.byte_identical {
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
 fn is_workspace_manifest(manifest_path: &Path) -> Result<bool> {
     let raw = std::fs::read_to_string(manifest_path)?;
     let doc = parse_toml(&raw)?;
@@ -550,7 +693,7 @@ fn next_val(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<Strin
 
 fn print_usage() {
     println!(
-        "rattle-build <build|prove|test|dev|init-lock|check-lock|gc|migrate-bazel|conformance|debug-trace|risk-report|verify-formal> [options]\n\
+        "rattle-build <build|prove|test|dev|init-lock|check-lock|gc|migrate-bazel|conformance|debug-trace|risk-report|verify-formal|bootstrap-plan|profile-step|verify-fixpoint> [options]\n\
          Options:\n\
            --manifest-path <path>    Path to Rattle.toml (default: Rattle.toml)\n\
            --target <triple>         x86_64-linux | wasm32-unknown-unknown | wasm32-wasip1 | wasm64-unknown-unknown\n\
@@ -568,7 +711,7 @@ fn print_usage() {
            --max-bytes <n>           GC byte target (default: 10 GiB)\n\
            --verbose                 Print executed commands\n\
            --keep-intermediates      Preserve `<output>.cache/` after run (never reused on proved runs)\n\
-           --json                    Emit machine-readable JSON (conformance, debug-trace, risk-report, verify-formal)\n\
+           --json                    Emit machine-readable JSON\n\
            --input <path>            OpTrace JSONL file for `debug-trace`\n\
            --check-invariants        Exit non-zero if `debug-trace` finds invariant violations\n\
            --root <path>             Source root for `risk-report` (default: src)\n\
@@ -576,7 +719,9 @@ fn print_usage() {
            --manifest <path>         Formal obligations manifest for `verify-formal` (default: proofs/manifest.toml)\n\
            --head <antt|kani|tlc>    Filter `verify-formal` to a single verification head\n\
            --obligation <id>         Filter `verify-formal` to a single obligation ID\n\
-           --strict                  Fail `verify-formal` if any backend is missing or any head is skipped"
+           --strict                  Fail `verify-formal` if any backend is missing or any head is skipped\n\
+           --profile <low-ram|balanced|full-prove>  Bootstrap memory profile for `bootstrap-plan`\n\
+           --stage4 <dir> --stage5 <dir>            Stage directories for `verify-fixpoint`"
     );
 }
 

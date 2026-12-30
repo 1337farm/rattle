@@ -371,3 +371,20 @@ Commodity agents can execute **all Offline-Runnable waves immediately** without 
   - `rattle-build conformance`: Offline **21/21 (100.0%)**, `ENV_GATE` **1/5**, Overall / Pure complete **22/26 (84.6%)**, structural checks **8/8 PASS**.
   - `rattle-build risk-report --root src`: 27 files, 9,744 LOC, 346 fn, **`unsafe=3`**, **`ffi=3`**, max=`59 [HIGH]` (**0 `CRITICAL` files**).
   - `rattle-build verify-formal --json`: `schema="rattle-formal-receipt-v1"`, `overall_complete=false`, `skipped_env_gate=20` (`W13B.1` remains `[ ] [ENV_GATE]` until live `antt` / `cargo-kani` / `tla2tools.jar` execute).
+
+---
+
+### Wave 20 — Bare-Metal Toolchain Spec Remediation & WP-1/WP-2/WP-6 Implementation (`BASE_SHA=d498b0c6b2c5303b7d43f50e6434d5e6d4bef93e`)
+
+- **Dueling-Agent Primary-Source Spec Audit & Remediation (`docs/BARE_METAL_TOOLCHAIN_SPEC.md`):**
+  - Audited Issues #4 (`BARE_METAL_TOOLCHAIN_SPEC.md`) and #3 (`RATTLE_SELF_HOSTING_SPEC.md`) against `rattle/bootstrap.sh`, `rattle/bootstrap/steps.sh`, `rattle/reference/stage0/stage0.sh`, `rattle/bazel/proofs.bzl`, `rattle/bootstrap/README.md`, and `rattle/compiler/cli/rattle/profile.txt` (verified present: `10,950` lines, `1,928,017` bytes).
+  - Removed bogus Bazelisk requirement (`steps.sh` parses `BUILD.bazel` via `sed`), disclosed Stage 2 Cargo `build_image()` + unverified final binary (`bootstrap/README.md:31`), replaced flat `<= 2 GB` / `< 100 MB` targets with 3-tier RAM budgets grounded in `proofs.bzl:47-64` (`Tier 1 <= 100 MB` CAS hit; `Tier 2 <= 2,048 MB` small stdlib / `4.3 GiB` Stage 1 floor; `Tier 3 >= 32 GiB` full proving `[ENV_GATE]`), vetoed `mmap` and prover-RAM `64 KB` source streaming claims, deferred upstream AnTT/compiler proof-streaming (WP-5), and enforced WASM non-regression on `feat/wasm-target`.
+- **Work Package Implementation (`src/bare_metal.rs`, `src/lib.rs`, `src/main.rs`, `tests/wave20_bare_metal.rs`):**
+  - **WP-1 (`rattle-build bootstrap-plan`):** Memory- & disk-aware Stage 0..5 planner parsing `/proc/meminfo`, enforcing `4.3 GiB` Stage 1 and `32 GiB` full-prove `[ENV_GATE]` ceilings, isolating per-stage `ANTT_CACHE_DIR`, and scrubbing `HERMETIC_UNSET_VARS`.
+  - **WP-2 (`rattle-build profile-step`):** Pure-`std` `/proc/<pid>/status` (`VmHWM`/`VmRSS`) peak RSS profiler with `ProofBudgetClass` (`proofs.bzl:47-64`) classification and JSONL output (`rattle-mem-profile-v1`).
+  - **WP-6 (`rattle-build verify-fixpoint`):** Streaming 64 KiB Stage 4 == Stage 5 directory verifier with symlink rejection and explicit `"rattle_binary_formally_verified": false` attestation.
+- **Gate Matrix (local, `tools/rattle-build`):**
+  - `RUSTFLAGS="-D warnings" cargo test --offline --locked`: **106/106 passed** (24 unit + 82 integration; +1 unit in `bare_metal.rs`, +3 integration in `tests/wave20_bare_metal.rs`).
+  - `RUSTFLAGS="-D warnings" cargo build --release --offline --locked`: **exit `0`**, zero warnings.
+  - `rattle-build conformance`: Offline **21/21 (100.0%)**, `ENV_GATE` **1/5**, Overall / Pure complete **22/26 (84.6%)**, structural checks **8/8 PASS**.
+  - `rattle-build risk-report --root src`: 28 files, 10,650 LOC, 377 fn, **`unsafe=3`**, **`ffi=3`**, max=`60 [HIGH]` (**0 `CRITICAL` files**; `bare_metal.rs` = `55 [HIGH]`, `unsafe=0`, `ffi=0`).

@@ -1,3 +1,4 @@
+pub mod bare_metal;
 pub mod bazel_migrate;
 pub mod cas;
 pub mod checked_tar;
