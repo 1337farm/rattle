@@ -1,0 +1,104 @@
+# Shared formal verification obligation manifest for `rattle-build verify-formal` (Option C).
+# Each obligation maps its `src/*.rs` code anchor to one or more independent heads:
+# - `antt` -> `unbounded-proof`
+# - `kani` -> `bounded-model-check`
+# - `tlc`  -> `finite-state-model`
+# STATUS: `[ENV_GATE]` — `W13B.1` remains `[ ]` until live checkers exit 0 with 0 proof holes.
+
+schema_version = 1
+
+[[obligation]]
+id = "cas_key_injectivity"
+source_files = ["src/cas.rs"]
+heads = ["antt", "kani"]
+antt_spec = "proofs/FormalInvariants.antt"
+kani_manifest = "proofs/kani/Cargo.toml"
+kani_harness = "verify_cas_key_injectivity"
+kani_unwind = 8
+timeout_secs = 60
+mem_mb = 512
+
+[[obligation]]
+id = "workspace_dag"
+source_files = ["src/workspace.rs"]
+heads = ["antt", "kani", "tlc"]
+antt_spec = "proofs/FormalInvariants.antt"
+kani_manifest = "proofs/kani/Cargo.toml"
+kani_harness = "verify_workspace_dag"
+kani_unwind = 8
+tla_spec = "proofs/tla/WorkspaceDag.tla"
+tla_cfg = "proofs/tla/WorkspaceDag.cfg"
+timeout_secs = 60
+mem_mb = 512
+
+[[obligation]]
+id = "resource_budget"
+source_files = ["src/scheduler.rs"]
+heads = ["tlc", "kani", "antt"]
+antt_spec = "proofs/FormalInvariants.antt"
+kani_manifest = "proofs/kani/Cargo.toml"
+kani_harness = "verify_resource_budget_arithmetic"
+kani_unwind = 8
+tla_spec = "proofs/tla/ResourceBudget.tla"
+tla_cfg = "proofs/tla/ResourceBudget.cfg"
+timeout_secs = 90
+mem_mb = 1024
+
+[[obligation]]
+id = "host_facts_tier"
+source_files = ["src/target.rs"]
+heads = ["antt", "kani"]
+antt_spec = "proofs/FormalInvariants.antt"
+kani_manifest = "proofs/kani/Cargo.toml"
+kani_harness = "verify_host_facts_tier_lattice"
+kani_unwind = 4
+timeout_secs = 60
+mem_mb = 512
+
+[[obligation]]
+id = "cutoff_noninterference"
+source_files = ["src/cas.rs", "src/workspace.rs"]
+heads = ["antt", "kani"]
+antt_spec = "proofs/FormalInvariants.antt"
+kani_manifest = "proofs/kani/Cargo.toml"
+kani_harness = "verify_cutoff_noninterference"
+kani_unwind = 6
+timeout_secs = 60
+mem_mb = 512
+
+[[obligation]]
+id = "unproved_taint_monotonicity"
+source_files = ["src/workspace.rs"]
+heads = ["antt", "tlc", "kani"]
+antt_spec = "proofs/FormalInvariants.antt"
+kani_manifest = "proofs/kani/Cargo.toml"
+kani_harness = "verify_unproved_taint_monotonicity"
+kani_unwind = 8
+tla_spec = "proofs/tla/UnprovedTaint.tla"
+tla_cfg = "proofs/tla/UnprovedTaint.cfg"
+timeout_secs = 60
+mem_mb = 512
+
+[[obligation]]
+id = "op_debug_invariants"
+source_files = ["src/op_debug.rs"]
+heads = ["tlc", "antt", "kani"]
+antt_spec = "proofs/OpDebug.antt"
+kani_manifest = "proofs/kani/Cargo.toml"
+kani_harness = "verify_op_trace_invariants"
+kani_unwind = 8
+tla_spec = "proofs/tla/OpTrace.tla"
+tla_cfg = "proofs/tla/OpTrace.cfg"
+timeout_secs = 60
+mem_mb = 512
+
+[[obligation]]
+id = "risk_model_bounds"
+source_files = ["src/risk.rs"]
+heads = ["antt", "kani"]
+antt_spec = "proofs/RiskModel.antt"
+kani_manifest = "proofs/kani/Cargo.toml"
+kani_harness = "verify_risk_score_bounds"
+kani_unwind = 8
+timeout_secs = 60
+mem_mb = 512

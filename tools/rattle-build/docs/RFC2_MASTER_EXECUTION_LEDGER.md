@@ -345,3 +345,29 @@ Commodity agents can execute **all Offline-Runnable waves immediately** without 
   - `docs/RFC2_MASTER_EXECUTION_LEDGER.md`: Removed stale `checked_release_mode` unimplemented note and updated header.
 - **Massive Pure-`std` Fuzz Suite (`tests/wave18_massive_fuzz.rs`, ~75,000+ deterministic `SplitMix64` iterations in ~1.3s):**
   - 11 new adversarial fuzz/property tests covering `checked_tar` binary ustar (4k), `toolchain` ELF64 + sidecar (10k), `op_debug` JSONL + lifecycle (10k), `risk` Rust lexer (10k), `manifest` structured+raw TOML (10k), `plugin` receipt + WASM LEB128 (10k), `test_runner` list/hex/signal-vs-exit (10k), `steps`/`target`/`stdlib` combinatorial (10k), `logic` hash-library + recipe (5k), `fs_safe`/`cas` traversal + delimiter smuggling (1k), and `sha256` streaming + `conformance` ledger parser (5k).
+
+---
+
+### Wave 19 — Option C 3-Headed Formal Verification Driver Scaffold (`BASE_SHA=9c32cc95fc4934e461ab515a36ac7d8d519b2d99`)
+
+- **Architecture (Pure-`std`, Zero External Deps):**
+  - `src/formal_verify.rs`: Implemented the Option C 3-headed formal verification orchestration driver (`FormalHead::{Antt, Kani, Tlc}`, `FormalManifest`, `FormalBackends`, `run_formal_verification`, `FormalReceipt` JSON/text rendering).
+  - Hard soundness guardrails enforced in code:
+    - Separate per-head `guarantee_level` (`antt` = `"unbounded-proof"`, `kani` = `"bounded-model-check"`, `tlc` = `"finite-state-model"`) — bounded model checks never collapse into unbounded proof or `VerificationTier::is_proved()`.
+    - Domain-separated CAS (`rattle-formal-v1\0`) pinning obligation ID, head, guarantee level, backend binary SHA-256, spec SHA-256, sorted source file SHA-256s, and bound parameters.
+    - AnTT hole rejection (`sorry` / `admit` / `unsolved hole` / `proof hole` rejected even on exit `0`).
+    - Kani invoked without `--no-unwinding-assertions`; TLC invoked deterministically with `-workers 1`.
+    - Subprocess execution routed through `proc_exec::run_command` + `attach_linux_process_guardrails` with bounded timeout and process-group kill.
+    - Missing backends report `skipped_env_gate` (`overall_complete: false`) and fail closed under `--strict`.
+- **Manifest & CLI Wiring:**
+  - `proofs/manifest.toml`: Registered all 8 formal obligations (`cas_key_injectivity`, `workspace_dag`, `resource_budget`, `host_facts_tier`, `cutoff_noninterference`, `unproved_taint_monotonicity`, `op_debug_invariants`, `risk_model_bounds`) across 20 head assignments.
+  - `src/lib.rs`: Exported `pub mod formal_verify;`.
+  - `src/main.rs`: Wired `rattle-build verify-formal` (`--manifest`, `--crate-root`, `--cache-dir`, `--head`, `--obligation`, `--json`, `--strict`) and updated `print_usage()`.
+- **Tests (`tests/wave19_formal_driver.rs`):**
+  - Verified `proofs/manifest.toml` parsing (8 obligations, 20 head entries), missing-backend `ENV_GATE` + `--strict` fail-closed behavior, and 3-head stub execution covering CAS hit, source-edit invalidation, AnTT proof-hole rejection on exit `0`, and bounded timeout kill.
+- **Gate Matrix (local, `tools/rattle-build`):**
+  - `RUSTFLAGS="-D warnings" cargo test --offline --locked`: **102/102 passed** (23 unit + 79 integration; +1 unit in `formal_verify.rs`, +3 integration in `tests/wave19_formal_driver.rs`).
+  - `RUSTFLAGS="-D warnings" cargo build --release --offline --locked`: **exit `0`**, zero warnings.
+  - `rattle-build conformance`: Offline **21/21 (100.0%)**, `ENV_GATE` **1/5**, Overall / Pure complete **22/26 (84.6%)**, structural checks **8/8 PASS**.
+  - `rattle-build risk-report --root src`: 27 files, 9,744 LOC, 346 fn, **`unsafe=3`**, **`ffi=3`**, max=`59 [HIGH]` (**0 `CRITICAL` files**).
+  - `rattle-build verify-formal --json`: `schema="rattle-formal-receipt-v1"`, `overall_complete=false`, `skipped_env_gate=20` (`W13B.1` remains `[ ] [ENV_GATE]` until live `antt` / `cargo-kani` / `tla2tools.jar` execute).

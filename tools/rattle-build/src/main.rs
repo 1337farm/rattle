@@ -1,6 +1,9 @@
 use rattle_build::bazel_migrate::migrate_bazel_file;
 use rattle_build::cas::CasStore;
 use rattle_build::error::{Error, Result};
+use rattle_build::formal_verify::{
+    run_formal_verification, FormalBackends, FormalHead, FormalRunOptions,
+};
 use rattle_build::fs_safe::{atomic_write_bytes, hash_dir_tree, hash_file};
 use rattle_build::lockfile::{LockedPackage, LockedToolchain, Lockfile, LOCKFILE_SCHEMA_VERSION};
 use rattle_build::manifest::Manifest;
@@ -34,6 +37,9 @@ fn run() -> Result<()> {
         return Ok(());
     }
 
+    if subcmd == "verify-formal" {
+        return run_verify_formal_cmd(args);
+    }
     if subcmd == "debug-trace" {
         let mut input_path: Option<PathBuf> = None;
         let mut json_out = false;
@@ -477,6 +483,53 @@ fn run() -> Result<()> {
     }
 }
 
+fn run_verify_formal_cmd(mut args: impl Iterator<Item = String>) -> Result<()> {
+    let mut crate_root = PathBuf::from(".");
+    let mut manifest_path = PathBuf::from("proofs/manifest.toml");
+    let mut cache_dir = PathBuf::from(".rattle-cache");
+    let mut head_filter: Option<FormalHead> = None;
+    let mut obligation_filter: Option<String> = None;
+    let mut json_out = false;
+    let mut strict = false;
+
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--manifest" => manifest_path = PathBuf::from(next_val(&mut args, "--manifest")?),
+            "--crate-root" => crate_root = PathBuf::from(next_val(&mut args, "--crate-root")?),
+            "--cache-dir" => cache_dir = PathBuf::from(next_val(&mut args, "--cache-dir")?),
+            "--head" => head_filter = Some(FormalHead::parse(&next_val(&mut args, "--head")?)?),
+            "--obligation" => obligation_filter = Some(next_val(&mut args, "--obligation")?),
+            "--json" => json_out = true,
+            "--strict" => strict = true,
+            other => {
+                return Err(Error::Config(format!(
+                    "unknown flag `{other}` for `verify-formal`"
+                )));
+            }
+        }
+    }
+
+    let opts = FormalRunOptions {
+        crate_root,
+        manifest_path,
+        cache_dir,
+        head_filter,
+        obligation_filter,
+        strict,
+        backends: FormalBackends::discover_from_env(),
+    };
+    let receipt = run_formal_verification(&opts)?;
+    if json_out {
+        println!("{}", receipt.to_json().to_json_string());
+    } else {
+        print!("{}", receipt.render_text());
+    }
+    if receipt.failed > 0 || receipt.timed_out > 0 || (strict && !receipt.overall_complete) {
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
 fn is_workspace_manifest(manifest_path: &Path) -> Result<bool> {
     let raw = std::fs::read_to_string(manifest_path)?;
     let doc = parse_toml(&raw)?;
@@ -497,7 +550,7 @@ fn next_val(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<Strin
 
 fn print_usage() {
     println!(
-        "rattle-build <build|prove|test|dev|init-lock|check-lock|gc|migrate-bazel|conformance|debug-trace|risk-report> [options]\n\
+        "rattle-build <build|prove|test|dev|init-lock|check-lock|gc|migrate-bazel|conformance|debug-trace|risk-report|verify-formal> [options]\n\
          Options:\n\
            --manifest-path <path>    Path to Rattle.toml (default: Rattle.toml)\n\
            --target <triple>         x86_64-linux | wasm32-unknown-unknown | wasm32-wasip1 | wasm64-unknown-unknown\n\
@@ -515,11 +568,15 @@ fn print_usage() {
            --max-bytes <n>           GC byte target (default: 10 GiB)\n\
            --verbose                 Print executed commands\n\
            --keep-intermediates      Preserve `<output>.cache/` after run (never reused on proved runs)\n\
-           --json                    Emit machine-readable JSON (conformance, debug-trace, risk-report)\n\
+           --json                    Emit machine-readable JSON (conformance, debug-trace, risk-report, verify-formal)\n\
            --input <path>            OpTrace JSONL file for `debug-trace`\n\
            --check-invariants        Exit non-zero if `debug-trace` finds invariant violations\n\
            --root <path>             Source root for `risk-report` (default: src)\n\
-           --max-risk <n>            Fail `risk-report` if any file exceeds score <n>"
+           --max-risk <n>            Fail `risk-report` if any file exceeds score <n>\n\
+           --manifest <path>         Formal obligations manifest for `verify-formal` (default: proofs/manifest.toml)\n\
+           --head <antt|kani|tlc>    Filter `verify-formal` to a single verification head\n\
+           --obligation <id>         Filter `verify-formal` to a single obligation ID\n\
+           --strict                  Fail `verify-formal` if any backend is missing or any head is skipped"
     );
 }
 

@@ -3,6 +3,7 @@ pub mod cas;
 pub mod checked_tar;
 pub mod conformance;
 pub mod error;
+pub mod formal_verify;
 pub mod fs_safe;
 pub mod json_codec;
 pub mod lockfile;
