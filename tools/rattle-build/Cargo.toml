@@ -1,0 +1,22 @@
+[package]
+name = "rattle-build"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Standalone pure-Rust build orchestrator for Rattle (no Bazel, zero Python, zero external crate dependencies)"
+publish = false
+
+[lib]
+name = "rattle_build"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rattle-build"
+path = "src/main.rs"
+
+[dependencies]
+
+[lints.rust]
+warnings = "deny"
+missing_debug_implementations = "warn"
+unsafe_op_in_unsafe_fn = "deny"

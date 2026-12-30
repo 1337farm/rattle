@@ -1,0 +1,491 @@
+//! Per-crate proved build/prove pipeline with strict `<output>.cache/` wipe,
+//! `--allow-unproved` gating, isolated `dev --trial` mode, and JSON build receipt.
+
+use crate::cas::{CasKeyInputs, CasStore};
+use crate::error::{Error, Result};
+use crate::fs_safe::{atomic_write_bytes, hash_dir_tree, hash_file, InputSnapshot};
+use crate::json_codec::Json;
+use crate::manifest::{CrateKind, Manifest};
+use crate::plugin::run_target_plugin;
+use crate::scheduler::{
+    attach_linux_process_guardrails, compute_step_reservation, maybe_apply_glibc_tunables,
+};
+use crate::steps::{
+    emit_limit_flags, maybe_untracked_flag, select_verdict_linked_input,
+    validate_axioms_for_verdict, validate_sidecar_extension, wipe_sidecar_cache, RattleStep,
+};
+use crate::target::{TargetTriple, VerificationTier};
+use crate::toolchain::ResolvedToolchain;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+#[derive(Debug, Clone)]
+pub struct BuildOptions {
+    pub manifest_path: PathBuf,
+    pub target: TargetTriple,
+    pub allow_unproved: bool,
+    pub dev_trial: bool,
+    pub verbose: bool,
+    pub keep_intermediates: bool,
+    pub cache_dir: PathBuf,
+    pub out_dir: PathBuf,
+    pub json_receipt: Option<PathBuf>,
+    pub checked_logic_dir: Option<PathBuf>,
+    pub logic_hashes_file: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuildReceipt {
+    pub package: String,
+    pub crate_name: String,
+    pub target_triple: TargetTriple,
+    pub verification_tier: VerificationTier,
+    pub artifact_path: PathBuf,
+    pub artifact_sha256: String,
+    pub cas_hit: bool,
+    pub proof_holes: Option<u64>,
+    pub rattle_bin_sha256: String,
+    pub antt_bin_sha256: Option<String>,
+    pub driver_bin_sha256: String,
+}
+
+impl BuildReceipt {
+    pub fn to_json(&self) -> Json {
+        let mut m = BTreeMap::new();
+        m.insert("schema_version".to_string(), Json::Uint(1));
+        m.insert("package".to_string(), Json::Str(self.package.clone()));
+        m.insert("crate_name".to_string(), Json::Str(self.crate_name.clone()));
+        m.insert(
+            "target_triple".to_string(),
+            Json::Str(self.target_triple.as_str().to_string()),
+        );
+        m.insert(
+            "verification_tier".to_string(),
+            Json::Str(self.verification_tier.as_str().to_string()),
+        );
+        m.insert(
+            "artifact_path".to_string(),
+            Json::Str(self.artifact_path.to_string_lossy().into_owned()),
+        );
+        m.insert(
+            "artifact_sha256".to_string(),
+            Json::Str(self.artifact_sha256.clone()),
+        );
+        m.insert("cas_hit".to_string(), Json::Bool(self.cas_hit));
+        m.insert(
+            "proof_holes".to_string(),
+            match self.proof_holes {
+                Some(n) => Json::Uint(n),
+                None => Json::Null,
+            },
+        );
+        m.insert(
+            "rattle_bin_sha256".to_string(),
+            Json::Str(self.rattle_bin_sha256.clone()),
+        );
+        m.insert(
+            "antt_bin_sha256".to_string(),
+            match &self.antt_bin_sha256 {
+                Some(s) => Json::Str(s.clone()),
+                None => Json::Null,
+            },
+        );
+        m.insert(
+            "driver_bin_sha256".to_string(),
+            Json::Str(self.driver_bin_sha256.clone()),
+        );
+        Json::Obj(m)
+    }
+}
+
+/// Execute the build/prove pipeline for a single crate manifest.
+pub fn run_crate_pipeline(
+    manifest: &Manifest,
+    tc: &ResolvedToolchain,
+    opts: &BuildOptions,
+) -> Result<BuildReceipt> {
+    let crate_root = opts
+        .manifest_path
+        .parent()
+        .unwrap_or_else(|| Path::new("."));
+    let host_facts = manifest.host_facts_for(opts.target);
+    host_facts.validate_requirements(&manifest.proof.host_requirements)?;
+
+    if !opts.allow_unproved && manifest.package.kind != CrateKind::AnttOnly {
+        validate_axioms_for_verdict(&manifest.proof.axioms, false)?;
+    }
+
+    let cas = CasStore::new(&opts.cache_dir);
+    let tier = if opts.allow_unproved {
+        VerificationTier::Unproved
+    } else if opts.target.is_wasm() {
+        VerificationTier::VerifiedMirOnly
+    } else {
+        VerificationTier::VerifiedE2e
+    };
+
+    let src_tree = hash_dir_tree(&crate_root.join("src"))?;
+    let specs_tree = hash_dir_tree(&crate_root.join("specs"))?;
+    let lemmas_tree = hash_dir_tree(&crate_root.join("lemmas"))?;
+    let proofs_tree = hash_dir_tree(&crate_root.join("proofs"))?;
+    let checked_logic_sha = match &opts.checked_logic_dir {
+        Some(d) => hash_dir_tree(d)?,
+        None => "none".to_string(),
+    };
+    let logic_hashes_sha = match &opts.logic_hashes_file {
+        Some(f) if f.is_file() => hash_file(f)?,
+        _ => "none".to_string(),
+    };
+    let plugin_shas: Vec<String> = manifest
+        .targets
+        .get(&opts.target)
+        .map(|t| {
+            t.plugins
+                .iter()
+                .filter_map(|p| hash_file(Path::new(&p.executable)).ok())
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let key_inputs = CasKeyInputs {
+        step: if opts.allow_unproved {
+            RattleStep::Build
+        } else {
+            RattleStep::Verdict
+        },
+        target_triple: opts.target,
+        host_facts: host_facts.clone(),
+        rattle_bin_sha256: tc.rattle_sha256.clone(),
+        antt_bin_sha256: tc.antt_sha256.clone(),
+        driver_bin_sha256: tc.driver_sha256.clone(),
+        plugin_bin_sha256s: plugin_shas,
+        checked_logic_tree_sha256: checked_logic_sha,
+        logic_hashes_sha256: logic_hashes_sha,
+        package_name: manifest.package.name.clone(),
+        crate_name: manifest.package.crate_name.clone(),
+        uses_core: manifest.build.uses_core,
+        sliced: manifest.build.sliced,
+        const_eval: manifest.build.const_eval,
+        needs_type_depth: manifest.build.needs_type_depth,
+        debug_assertions: manifest.build.debug_assertions,
+        edition: manifest.package.edition.clone(),
+        features: manifest.build.features.clone(),
+        axioms: manifest.proof.axioms.clone(),
+        unproved_modules: manifest.build.unproved_modules.clone(),
+        limits: manifest.build.limits.clone(),
+        env: manifest.build.env.clone(),
+        src_tree_sha256: src_tree,
+        specs_tree_sha256: specs_tree,
+        lemmas_tree_sha256: lemmas_tree,
+        proofs_tree_sha256: proofs_tree,
+        dep_digests: BTreeMap::new(),
+        verification_tier: tier,
+    };
+    let action_key = key_inputs.action_key();
+    fs::create_dir_all(&opts.out_dir)?;
+
+    let out_name = if opts.allow_unproved {
+        format!("{}.unproved", manifest.package.crate_name)
+    } else if opts.target.is_wasm() {
+        format!("{}.wasm", manifest.package.crate_name)
+    } else {
+        format!("{}.verdict", manifest.package.crate_name)
+    };
+    let final_artifact = opts.out_dir.join(&out_name);
+
+    // Check CAS first (never in `dev --trial` mode).
+    if !opts.dev_trial {
+        if let Some(restored) = cas.take(&action_key, &opts.out_dir)? {
+            if let Some(path) = restored.into_iter().find(|p| p.file_name() == final_artifact.file_name()) {
+                let sha = hash_file(&path)?;
+                let receipt = BuildReceipt {
+                    package: manifest.package.name.clone(),
+                    crate_name: manifest.package.crate_name.clone(),
+                    target_triple: opts.target,
+                    verification_tier: tier,
+                    artifact_path: path,
+                    artifact_sha256: sha,
+                    cas_hit: true,
+                    proof_holes: None,
+                    rattle_bin_sha256: tc.rattle_sha256.clone(),
+                    antt_bin_sha256: tc.antt_sha256.clone(),
+                    driver_bin_sha256: tc.driver_sha256.clone(),
+                };
+                write_receipt_if_requested(&receipt, opts.json_receipt.as_deref())?;
+                return Ok(receipt);
+            }
+        }
+    }
+
+    let snapshot_paths = vec![
+        crate_root.join("src"),
+        crate_root.join("specs"),
+        crate_root.join("proofs"),
+    ];
+    let existing_inputs: Vec<PathBuf> = snapshot_paths.into_iter().filter(|p| p.exists()).collect();
+    let input_snap = InputSnapshot::capture(&existing_inputs)?;
+
+    let mut effective_tier = tier;
+    if opts.allow_unproved {
+        let mut args = vec![
+            "build".to_string(),
+            "--unproved".to_string(),
+            "--crate-name".to_string(),
+            manifest.package.crate_name.clone(),
+            "--output".to_string(),
+            final_artifact.to_string_lossy().into_owned(),
+        ];
+        args.extend(emit_limit_flags(RattleStep::Build, &manifest.build));
+        invoke_rattle(tc, RattleStep::Build, &args, manifest, opts, false)?;
+    } else {
+        // Proved pipeline: interface -> bodies -> contracts -> theorem -> typing -> verdict
+        let rti = opts.out_dir.join(format!("{}.rti", manifest.package.crate_name));
+        let rtc = opts.out_dir.join(format!("{}.rtc", manifest.package.crate_name));
+        validate_sidecar_extension(RattleStep::Interface, &rtc)?;
+        let rtb = opts.out_dir.join(format!("{}.rtb", manifest.package.crate_name));
+        let rtg = opts.out_dir.join(format!("{}.rtg", manifest.package.crate_name));
+        validate_sidecar_extension(RattleStep::Bodies, &rtg)?;
+        let contracts = opts
+            .out_dir
+            .join(format!("{}.contracts", manifest.package.crate_name));
+        let theorem = opts
+            .out_dir
+            .join(format!("{}.theorem", manifest.package.crate_name));
+        let typed = opts
+            .out_dir
+            .join(format!("{}.typed", manifest.package.crate_name));
+
+        let mut iface_args = vec![
+            "interface".to_string(),
+            "--crate-name".to_string(),
+            manifest.package.crate_name.clone(),
+            "--output".to_string(),
+            rti.to_string_lossy().into_owned(),
+            "--codegen-output".to_string(),
+            rtc.to_string_lossy().into_owned(),
+        ];
+        iface_args.extend(emit_limit_flags(RattleStep::Interface, &manifest.build));
+        invoke_rattle(tc, RattleStep::Interface, &iface_args, manifest, opts, false)?;
+
+        let mut bodies_args = vec![
+            "bodies".to_string(),
+            "--crate-name".to_string(),
+            manifest.package.crate_name.clone(),
+            "--output".to_string(),
+            rtb.to_string_lossy().into_owned(),
+            "--export-output".to_string(),
+            rtg.to_string_lossy().into_owned(),
+        ];
+        bodies_args.extend(emit_limit_flags(RattleStep::Bodies, &manifest.build));
+        invoke_rattle(tc, RattleStep::Bodies, &bodies_args, manifest, opts, false)?;
+
+        // Always wipe `<output>.cache/` before proved steps (unless isolated `dev --trial`).
+        let mut c_args = vec![
+            "contracts".to_string(),
+            "--crate-name".to_string(),
+            manifest.package.crate_name.clone(),
+            "--output".to_string(),
+            contracts.to_string_lossy().into_owned(),
+        ];
+        if let Some(u) = maybe_untracked_flag(RattleStep::Contracts, true) {
+            c_args.push(u.to_string());
+        }
+        c_args.extend(emit_limit_flags(RattleStep::Contracts, &manifest.build));
+        invoke_rattle_proved_step(tc, RattleStep::Contracts, &c_args, &contracts, manifest, opts)?;
+
+        let mut t_args = vec![
+            "theorem".to_string(),
+            "--crate-name".to_string(),
+            manifest.package.crate_name.clone(),
+            "--contracts".to_string(),
+            contracts.to_string_lossy().into_owned(),
+            "--output".to_string(),
+            theorem.to_string_lossy().into_owned(),
+        ];
+        if opts.dev_trial {
+            t_args.push("--trial".to_string());
+        }
+        if let Some(u) = maybe_untracked_flag(RattleStep::Theorem, !opts.dev_trial) {
+            t_args.push(u.to_string());
+        }
+        t_args.extend(emit_limit_flags(RattleStep::Theorem, &manifest.build));
+        invoke_rattle_proved_step(tc, RattleStep::Theorem, &t_args, &theorem, manifest, opts)?;
+
+        if manifest.package.kind == CrateKind::Lib {
+            let mut ty_args = vec![
+                "typing".to_string(),
+                "--theorem".to_string(),
+                theorem.to_string_lossy().into_owned(),
+                "--output".to_string(),
+                typed.to_string_lossy().into_owned(),
+            ];
+            if manifest.build.sliced {
+                ty_args.push("--sliced".to_string());
+            }
+            ty_args.extend(emit_limit_flags(RattleStep::Typing, &manifest.build));
+            invoke_rattle_proved_step(tc, RattleStep::Typing, &ty_args, &typed, manifest, opts)?;
+        }
+
+        let linked = select_verdict_linked_input(manifest.build.sliced, &theorem, &typed);
+        if opts.target.is_wasm() {
+            let mir_out = opts.out_dir.join(format!("{}.verdict.mir", manifest.package.crate_name));
+            let mut v_args = vec![
+                "verdict".to_string(),
+                "--mir".to_string(),
+                "--linked".to_string(),
+                linked.to_string_lossy().into_owned(),
+                "--output".to_string(),
+                mir_out.to_string_lossy().into_owned(),
+            ];
+            v_args.extend(emit_limit_flags(RattleStep::Verdict, &manifest.build));
+            invoke_rattle_proved_step(tc, RattleStep::Verdict, &v_args, &mir_out, manifest, opts)?;
+
+            let plugins = manifest
+                .targets
+                .get(&opts.target)
+                .map(|t| t.plugins.as_slice())
+                .unwrap_or(&[]);
+            let plugin = plugins.first().ok_or_else(|| {
+                Error::Config(format!(
+                    "target `{}` requires a `[[target.\"{}\".plugin]]` adapter",
+                    opts.target.as_str(),
+                    opts.target.as_str()
+                ))
+            })?;
+            let preceipt = run_target_plugin(
+                plugin,
+                opts.target,
+                &host_facts,
+                &mir_out,
+                &final_artifact,
+                &opts.out_dir,
+                false,
+                opts.verbose,
+            )?;
+            effective_tier = preceipt.verification_tier;
+        } else {
+            let mut v_args = vec![
+                "verdict".to_string(),
+                "--linked".to_string(),
+                linked.to_string_lossy().into_owned(),
+                "--output".to_string(),
+                final_artifact.to_string_lossy().into_owned(),
+            ];
+            v_args.extend(emit_limit_flags(RattleStep::Verdict, &manifest.build));
+            invoke_rattle_proved_step(
+                tc,
+                RattleStep::Verdict,
+                &v_args,
+                &final_artifact,
+                manifest,
+                opts,
+            )?;
+        }
+    }
+
+    input_snap.check_unedited()?;
+    let sha = hash_file(&final_artifact)?;
+
+    // Never promote `dev --trial` outputs into the authoritative CAS.
+    if !opts.dev_trial {
+        let is_exec = !opts.target.is_wasm();
+        cas.keep(
+            &action_key,
+            &[(out_name, final_artifact.clone(), is_exec)],
+        )?;
+    }
+
+    let receipt = BuildReceipt {
+        package: manifest.package.name.clone(),
+        crate_name: manifest.package.crate_name.clone(),
+        target_triple: opts.target,
+        verification_tier: effective_tier,
+        artifact_path: final_artifact,
+        artifact_sha256: sha,
+        cas_hit: false,
+        proof_holes: None,
+        rattle_bin_sha256: tc.rattle_sha256.clone(),
+        antt_bin_sha256: tc.antt_sha256.clone(),
+        driver_bin_sha256: tc.driver_sha256.clone(),
+    };
+    write_receipt_if_requested(&receipt, opts.json_receipt.as_deref())?;
+    Ok(receipt)
+}
+
+fn invoke_rattle_proved_step(
+    tc: &ResolvedToolchain,
+    step: RattleStep,
+    args: &[String],
+    output_path: &Path,
+    manifest: &Manifest,
+    opts: &BuildOptions,
+) -> Result<()> {
+    // Always wipe `<output>.cache/` before proved runs (even if `--keep-intermediates` was passed
+    // on a previous run; `--keep-intermediates` only skips post-run cleanup).
+    if !opts.dev_trial {
+        let _ = wipe_sidecar_cache(output_path)?;
+    }
+    let res = invoke_rattle(tc, step, args, manifest, opts, true);
+    if !opts.dev_trial && !opts.keep_intermediates {
+        let _ = wipe_sidecar_cache(output_path);
+    }
+    res
+}
+
+fn invoke_rattle(
+    tc: &ResolvedToolchain,
+    step: RattleStep,
+    args: &[String],
+    manifest: &Manifest,
+    opts: &BuildOptions,
+    attach_guardrails: bool,
+) -> Result<()> {
+    let mut cmd = Command::new(&tc.rattle_bin);
+    cmd.args(args);
+    if step.is_proving_step() {
+        let res = compute_step_reservation(
+            step,
+            manifest.package.kind == CrateKind::Lib,
+            manifest.build.large,
+            manifest.build.is_compiler_crate,
+            false,
+            manifest.build.proof_megabytes,
+            manifest.build.threads,
+        );
+        cmd.arg("--threads").arg(res.cli_threads.to_string());
+    }
+    if let Some(ref cl) = opts.checked_logic_dir {
+        cmd.arg("--checked-logic").arg(cl);
+    }
+    if let Some(ref lh) = opts.logic_hashes_file {
+        cmd.arg("--logic-hashes").arg(lh);
+    }
+    for (k, v) in &manifest.build.env {
+        cmd.env(k, v);
+    }
+    if attach_guardrails {
+        maybe_apply_glibc_tunables(&mut cmd);
+        attach_linux_process_guardrails(&mut cmd, None);
+    }
+    if opts.verbose {
+        eprintln!("[rattle-build] exec: {cmd:?}");
+    }
+    let out = cmd.output()?;
+    if !out.status.success() {
+        return Err(Error::RattleStepFailed {
+            step: step.as_str().to_string(),
+            exit_code: out.status.code(),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        });
+    }
+    Ok(())
+}
+
+fn write_receipt_if_requested(receipt: &BuildReceipt, path: Option<&Path>) -> Result<()> {
+    if let Some(p) = path {
+        atomic_write_bytes(p, receipt.to_json().to_json_string().as_bytes())?;
+    }
+    Ok(())
+}
