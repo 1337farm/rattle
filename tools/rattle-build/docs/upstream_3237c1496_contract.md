@@ -7,7 +7,7 @@ Extracted verbatim from `anthropics/rattle` commit `3237c1496bb7566637d2bacf51c6
 - `rattle/bazel/hash_library.sh` (25 lines)
 - `rattle/bazel/run_tests.sh` (72 lines)
 
-> **Unextracted gap:** `rattle/bazel/checked.sh` was not extracted in this snapshot, so the exact `take`/`record` archive packing format inside `build/checked` is **not** pinned. `rattle-build` MUST fail closed when `proof.checked_release_mode` is `take` or `record`.
+> **Gap closed:** `rattle/bazel/checked.sh` and `rattle/bazel/limits.bzl` were subsequently extracted and pinned below (Sections 6–7). `checked_release_mode = take|record` remains fail-closed until a pure-`std` `tar` reader/writer is implemented.
 
 ---
 
@@ -120,3 +120,26 @@ output  = "<NAME> <64-hex> <PATH_1> <PATH_2> ..."
 - `124` — timed out
 - `132` — `SIGILL` panic (matches `panics:132` with hex-encoded panic message substring)
 - `133` — `SIGTRAP` out of stack/memory
+
+---
+
+## 6. Pinned `rattle/bazel/checked.sh` Archive Contract (`checked.sh:1-81`)
+
+- **Invocation:** `checked.sh MODE BIN REPOSITORY COMPILER INPUTS OUTPUTS COMMAND FOLDER ARGUMENT...`
+- **Path normalization (`portable`):**
+  - `external/$REPOSITORY/` → `/`
+  - `external/$REPOSITORY+` → `external/+`
+  - `$BIN/` → `/BIN/`
+  - Rejects any input path containing `external/$REPOSITORY/` or `external/$REPOSITORY+`, and any arg containing `BIN/`.
+- **Cache key:** `sha256(sha256sum(compiler) || portable(argc, args...) || sort_z(portable(sha256sum(inputs)...)))` (NUL-terminated).
+- **Archive path:** `<FOLDER>/<key>.tar`.
+- **Archive member safety:**
+  - `has_only_files`: only regular files and directories (`^[^-d]` rejected); no leading `/` or `..` path segments.
+  - Trailing `key` member inside the tar MUST equal `<key>` verbatim (detects truncation or rename).
+  - Unpack (`--no-same-owner --no-same-permissions -mxf`) into a temp dir under `$BIN`, re-verify every non-directory is a regular file with `nlink == 1`, then move into place.
+- **Deterministic record flags:** `--sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX,a-st --hard-dereference`.
+- **Orchestrator status:** Archive format is now pinned verbatim; `checked_release_mode = take|record` remains fail-closed until a pure-`std` `tar` reader/writer is implemented.
+
+## 7. `rattle/bazel/limits.bzl` Verification (`limits.bzl:1-50`)
+
+- All 16 keys in `src/manifest.rs::LIMIT_KEYS` match `rattle/bazel/limits.bzl::LIMITS` **16/16 identically** in exact order.

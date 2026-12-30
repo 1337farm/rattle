@@ -294,6 +294,6 @@ Commodity agents can execute **all Offline-Runnable waves immediately** without 
 - `src/sha256.rs:168-170`, `src/toml_codec.rs:201-241`, `src/json_codec.rs:102-118`, `src/cas.rs` hardlink mode preservation (`0o444`/`0o555`) & `gc()` live-object protection.
 
 ### UNVERIFIED / GAPS
-- Upstream `anthropics/rattle@3237c1496` source files (`arguments.rt`, `proofs.bzl`, `checked.bzl`, `hash_library.sh`, `run_tests.sh`) are not present on this sandbox (`W10.0` gated).
+- `rattle/bazel/checked.sh` archive format is pinned in `docs/upstream_3237c1496_contract.md`, but pure-`std` `tar` execution for `checked_release_mode = take|record` is not yet implemented.
 - `rattle`, `antt`, `bazel`, `kani`, and `tlc` binaries are not installed on this sandbox (`W13B`, `W14B`, `W15B` gated).
 - Live macOS/Windows execution is not runnable on this Linux `x86_64` host (`W16.1` Tier 2 gated via `mac-hub`).

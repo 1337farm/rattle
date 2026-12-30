@@ -155,7 +155,7 @@ pub fn run_crate_pipeline_with_budget(
     )?;
     if manifest.proof.checked_release_mode != CheckedReleaseMode::Off {
         return Err(Error::Config(
-            "checked_release_mode take/record unsupported until bazel/checked.sh archive format is pinned"
+            "checked_release_mode take/record archive format is pinned in docs/upstream_3237c1496_contract.md (pure-std tar support pending)"
                 .to_string(),
         ));
     }
