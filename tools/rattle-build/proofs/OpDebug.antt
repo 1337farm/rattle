@@ -1,0 +1,38 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Inline AnTT specification for `src/op_debug.rs` (`BuildOp` & `SuperOp` trace invariants).
+-- STATUS: DRAFT / UNVERIFIED until checked by live `antt` (zero proof holes).
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+
+pub data OpKind : Type 0 where
+  BuildOp : OpKind
+  SuperOp : OpKind
+
+pub data OpPhase : Type 0 where
+  Start : OpPhase
+  CacheHit : OpPhase
+  CacheMiss : OpPhase
+  Ok : OpPhase
+  Err : OpPhase
+  Timeout : OpPhase
+
+abbrev pub is_terminal : OpPhase → Bool
+is_terminal Start = false
+is_terminal CacheHit = false
+is_terminal CacheMiss = false
+is_terminal Ok = true
+is_terminal Err = true
+is_terminal Timeout = true
+
+pub record OpTraceState : Type 0 where
+  pub last_seq : ℕ
+  pub open_ops : ℕ
+  pub terminal_ops : ℕ
+
+-- Invariant 1: every appended event strictly advances `last_seq`.
+abbrev pub seq_advances : OpTraceState → ℕ → Prop
+seq_advances st next_seq = st.last_seq < next_seq
+
+-- Invariant 2: a trace is balanced iff zero `Start` operations remain open.
+abbrev pub trace_balanced : OpTraceState → Prop
+trace_balanced st = st.open_ops == 0

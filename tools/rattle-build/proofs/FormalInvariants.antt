@@ -1,0 +1,38 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Inline AnTT specification skeleton for the 6 `W13B.1` orchestrator invariants.
+-- STATUS: DRAFT / UNVERIFIED — `W13B.1` remains `[ ]` until live `antt` exits 0 with 0 holes.
+
+from Prim.Native.Nat use ℕ, ◌≤◌, ◌+◌
+
+-- 1. `cas_key_injectivity`: length-prefixed framing avoids delimiter ambiguity.
+pub record CasFrame : Type 0 where
+  pub len : ℕ
+  pub payload_hash : ℕ
+
+-- 2. `resource_budget`: active usage never exceeds ceiling.
+pub record BudgetState : Type 0 where
+  pub used_cpus : ℕ
+  pub max_cpus : ℕ
+  pub used_mem_mb : ℕ
+  pub max_mem_mb : ℕ
+
+abbrev pub budget_safe : BudgetState → Prop
+budget_safe b = (b.used_cpus ≤ b.max_cpus) ∧ (b.used_mem_mb ≤ b.max_mem_mb)
+
+-- 3. `host_facts_tier`: verification tier lattice rank (Unproved=0 .. VerifiedWasmRefinement=3).
+pub data VerificationTier : Type 0 where
+  Unproved : VerificationTier
+  VerifiedMirOnly : VerificationTier
+  VerifiedE2e : VerificationTier
+  VerifiedWasmRefinement : VerificationTier
+
+abbrev pub tier_rank : VerificationTier → ℕ
+tier_rank Unproved = 0
+tier_rank VerifiedMirOnly = 1
+tier_rank VerifiedE2e = 2
+tier_rank VerifiedWasmRefinement = 3
+
+-- `weakest(a, b)` never escalates above either input's rank.
+abbrev pub weakest_rank : VerificationTier → VerificationTier → ℕ
+weakest_rank a b =
+  if tier_rank a ≤ tier_rank b then tier_rank a else tier_rank b

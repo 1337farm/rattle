@@ -1,0 +1,28 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Inline AnTT specification for `src/risk.rs` (complexity score bounds & RiskTier totality).
+-- STATUS: DRAFT / UNVERIFIED until checked by live `antt` (zero proof holes).
+
+from Prim.Native.Nat use ℕ, ◌≤◌, ◌+◌, ◌/◌
+
+pub data RiskTier : Type 0 where
+  Low : RiskTier
+  Medium : RiskTier
+  High : RiskTier
+  Critical : RiskTier
+
+abbrev pub clamp_nat : ℕ → ℕ → ℕ
+clamp_nat cap x = if x ≤ cap then x else cap
+
+-- Weighted risk score components matching `src/risk.rs::analyze_rust_source`.
+abbrev pub compute_risk_score : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+compute_risk_score cc nest loc unsafe_n ffi_n io_n =
+  clamp_nat 100
+    ( clamp_nat 35 (cc / 4)
+    + clamp_nat 15 (nest * 2)
+    + clamp_nat 15 (loc / 60)
+    + clamp_nat 20 (unsafe_n * 6)
+    + clamp_nat 10 (ffi_n * 5)
+    + clamp_nat 10 (io_n * 2) )
+
+abbrev pub score_bounded : ℕ → Prop
+score_bounded s = s ≤ 100

@@ -1,0 +1,6 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Inline AnTT proof entry point for `tools/rattle-build`.
+-- STATUS: DRAFT / UNVERIFIED in this container (no `antt` binary installed).
+-- `W13B.1` remains `[ ]` until live `antt` exits 0 with zero proof holes.
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
