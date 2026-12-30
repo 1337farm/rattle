@@ -34,6 +34,46 @@ fn run() -> Result<()> {
         return Ok(());
     }
 
+    if subcmd == "conformance" {
+        let mut crate_root = PathBuf::from(".");
+        let mut ledger_path = PathBuf::from("docs/RFC2_MASTER_EXECUTION_LEDGER.md");
+        let mut json_out = false;
+        let mut cargs = args.collect::<Vec<_>>().into_iter();
+        while let Some(a) = cargs.next() {
+            match a.as_str() {
+                "--json" => json_out = true,
+                "--crate-root" => {
+                    crate_root = PathBuf::from(
+                        cargs
+                            .next()
+                            .ok_or_else(|| Error::Config("--crate-root requires a path".to_string()))?,
+                    );
+                }
+                "--ledger" => {
+                    ledger_path = PathBuf::from(
+                        cargs
+                            .next()
+                            .ok_or_else(|| Error::Config("--ledger requires a path".to_string()))?,
+                    );
+                }
+                other => {
+                    return Err(Error::Config(format!(
+                        "unknown flag `{other}` for `conformance`"
+                    )));
+                }
+            }
+        }
+        let report = rattle_build::conformance::run_conformance(&crate_root, &ledger_path)?;
+        if json_out {
+            println!("{}", report.to_json().to_json_string());
+        } else {
+            print!("{}", report.render_text());
+        }
+        if !report.all_checks_passed {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     if subcmd == "migrate-bazel" {
         let bazel_path = args.next().ok_or_else(|| {
             Error::Config("usage: rattle-build migrate-bazel <path/to/BUILD.bazel>".to_string())
