@@ -34,6 +34,90 @@ fn run() -> Result<()> {
         return Ok(());
     }
 
+    if subcmd == "debug-trace" {
+        let mut input_path: Option<PathBuf> = None;
+        let mut json_out = false;
+        let mut check_invariants = false;
+        let mut dargs = args.collect::<Vec<_>>().into_iter();
+        while let Some(a) = dargs.next() {
+            match a.as_str() {
+                "--input" => {
+                    input_path = Some(PathBuf::from(
+                        dargs
+                            .next()
+                            .ok_or_else(|| Error::Config("--input requires a path".to_string()))?,
+                    ));
+                }
+                "--json" => json_out = true,
+                "--check-invariants" => check_invariants = true,
+                other => {
+                    return Err(Error::Config(format!(
+                        "unknown flag `{other}` for `debug-trace`"
+                    )));
+                }
+            }
+        }
+        let path = input_path
+            .ok_or_else(|| Error::Config("`debug-trace` requires `--input <trace.jsonl>`".to_string()))?;
+        let text = std::fs::read_to_string(&path)?;
+        let trace = rattle_build::op_debug::OpTrace::from_jsonl(&text)?;
+        if json_out {
+            println!("{}", trace.to_summary_json().to_json_string());
+        } else {
+            print!("{}", trace.render_tree());
+        }
+        if check_invariants && !trace.validate_invariants().is_empty() {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if subcmd == "risk-report" {
+        let mut root = PathBuf::from("src");
+        let mut json_out = false;
+        let mut max_risk: Option<u32> = None;
+        let mut rargs = args.collect::<Vec<_>>().into_iter();
+        while let Some(a) = rargs.next() {
+            match a.as_str() {
+                "--root" => {
+                    root = PathBuf::from(
+                        rargs
+                            .next()
+                            .ok_or_else(|| Error::Config("--root requires a path".to_string()))?,
+                    );
+                }
+                "--json" => json_out = true,
+                "--max-risk" => {
+                    let raw = rargs
+                        .next()
+                        .ok_or_else(|| Error::Config("--max-risk requires a number".to_string()))?;
+                    let parsed = raw
+                        .parse::<u32>()
+                        .map_err(|_| Error::Config(format!("invalid `--max-risk` value `{raw}`")))?;
+                    max_risk = Some(parsed);
+                }
+                other => {
+                    return Err(Error::Config(format!(
+                        "unknown flag `{other}` for `risk-report`"
+                    )));
+                }
+            }
+        }
+        let report = rattle_build::risk::analyze_path(&root)?;
+        if json_out {
+            println!("{}", report.to_json().to_json_string());
+        } else {
+            print!("{}", report.render_text());
+        }
+        if let Some(limit) = max_risk {
+            if report.max_risk_score > limit {
+                return Err(Error::Policy(format!(
+                    "max risk score {} exceeds threshold {limit}",
+                    report.max_risk_score
+                )));
+            }
+        }
+        return Ok(());
+    }
     if subcmd == "conformance" {
         let mut crate_root = PathBuf::from(".");
         let mut ledger_path = PathBuf::from("docs/RFC2_MASTER_EXECUTION_LEDGER.md");
