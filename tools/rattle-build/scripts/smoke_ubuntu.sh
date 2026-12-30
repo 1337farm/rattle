@@ -14,6 +14,26 @@ CRATE_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 echo "rustc: $(rustc --version)"
 echo "cargo: $(cargo --version)"
 
+# Optional (or mandatory when STRICT_LINTS=1) rustfmt and clippy gates
+STRICT_LINTS="${STRICT_LINTS:-0}"
+if cargo fmt --version >/dev/null 2>&1; then
+    cargo fmt --manifest-path "$CRATE_DIR/Cargo.toml" -- --check
+elif [ "$STRICT_LINTS" = "1" ]; then
+    echo "error: STRICT_LINTS=1 but rustfmt is not installed" >&2
+    exit 1
+else
+    echo "warn: rustfmt not installed in this container; skipping cargo fmt --check" >&2
+fi
+
+if cargo clippy --version >/dev/null 2>&1; then
+    cargo clippy --manifest-path "$CRATE_DIR/Cargo.toml" --all-targets --offline --locked -- -D warnings
+elif [ "$STRICT_LINTS" = "1" ]; then
+    echo "error: STRICT_LINTS=1 but clippy is not installed" >&2
+    exit 1
+else
+    echo "warn: clippy not installed in this container; skipping cargo clippy" >&2
+fi
+
 # Zero-Silence (-D warnings) build + full unit/integration test suite (offline)
 RUSTFLAGS="-D warnings" cargo test --manifest-path "$CRATE_DIR/Cargo.toml" --offline --locked
 

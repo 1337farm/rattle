@@ -177,13 +177,30 @@ fn exec_harness(
     test_tmpdir: &Path,
     timeout: Duration,
 ) -> Result<(i32, String)> {
-    let mut child = Command::new(bin)
-        .arg(test_id)
+    let mut cmd = Command::new(bin);
+    cmd.arg(test_id)
         .env("TEST_TMPDIR", test_tmpdir)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()?;
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        extern "C" {
+            fn setpgid(pid: i32, pgid: i32) -> i32;
+        }
+        // SAFETY: `setpgid(0, 0)` is async-signal-safe and isolates the test harness
+        // and any grandchildren into their own process group for clean timeout kills.
+        unsafe {
+            cmd.pre_exec(|| {
+                if setpgid(0, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    }
+    let mut child = cmd.spawn()?;
 
     // Drain stderr concurrently on a helper thread so >64 KiB output cannot deadlock
     // on the OS pipe buffer; cap retained bytes to avoid OOM while still draining EOF.
@@ -218,9 +235,23 @@ fn exec_harness(
             return Ok((code, buf));
         }
         if start.elapsed() >= timeout {
+            #[cfg(unix)]
+            {
+                extern "C" {
+                    fn killpg(pgrp: i32, sig: i32) -> i32;
+                }
+                const SIGKILL: i32 = 9;
+                let pgid = child.id() as i32;
+                if pgid > 0 {
+                    // SAFETY: `pgid` is the positive process-group leader PID created via `setpgid(0, 0)`.
+                    let _ = unsafe { killpg(pgid, SIGKILL) };
+                }
+            }
             let _ = child.kill();
             let _ = child.wait();
-            drop(stderr_handle);
+            if let Some(h) = stderr_handle {
+                let _ = h.join();
+            }
             return Ok((EXIT_TIMEOUT, "timed out".to_string()));
         }
         std::thread::sleep(Duration::from_millis(5));

@@ -47,6 +47,7 @@ pub fn migrate_bazel_text(input: &str) -> Result<String> {
         ));
     }
     out.push_str(&format!("kind = \"{kind}\"\n"));
+    out.push_str("\n[build]\n");
     out.push_str("uses_core = ");
     out.push_str(if rule.uses_core { "true\n" } else { "false\n" });
     out.push_str("sliced = ");
@@ -60,9 +61,7 @@ pub fn migrate_bazel_text(input: &str) -> Result<String> {
     if let Some(depth) = rule.needs_type_depth {
         out.push_str(&format!("needs_type_depth = {depth}\n"));
     }
-
     if !rule.unproved.is_empty() {
-        out.push_str("\n[build]\n");
         let list = rule
             .unproved
             .iter()
@@ -389,6 +388,14 @@ rattle_library(
         assert!(toml.contains("large = true"));
         assert!(toml.contains("needs_type_depth = 3"));
         assert!(toml.contains("unproved_modules = [\"sys\", \"raw\"]"));
+        let manifest = crate::manifest::Manifest::parse(&toml).expect("round-trip Manifest::parse");
+        assert_eq!(manifest.package.name, "alloc_lib");
+        assert_eq!(manifest.package.crate_name, "alloc");
+        assert!(manifest.build.uses_core);
+        assert!(!manifest.build.sliced);
+        assert!(manifest.build.large);
+        assert_eq!(manifest.build.needs_type_depth, Some(3));
+        assert_eq!(manifest.build.unproved_modules, vec!["sys", "raw"]);
     }
 
     #[test]

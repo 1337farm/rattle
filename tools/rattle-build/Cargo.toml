@@ -2,6 +2,7 @@
 name = "rattle-build"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.89"
 license = "Apache-2.0"
 description = "Standalone pure-Rust build orchestrator for Rattle (no Bazel, zero Python, zero external crate dependencies)"
 publish = false
@@ -20,3 +21,7 @@ path = "src/main.rs"
 warnings = "deny"
 missing_debug_implementations = "warn"
 unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = "warn"
+undocumented_unsafe_blocks = "deny"

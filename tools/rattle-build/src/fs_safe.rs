@@ -91,7 +91,7 @@ pub fn hash_dir_tree(root: &Path) -> Result<String> {
     for rel in rels {
         let path = root.join(&rel);
         assert_not_symlink(&path)?;
-        let mut f = File::open(&path)?;
+        let mut f = open_regular_nofollow(&path)?;
         let meta = f.metadata()?;
         if !meta.is_file() {
             return Err(Error::Integrity(format!(
@@ -128,7 +128,7 @@ pub fn hash_dir_tree(root: &Path) -> Result<String> {
 /// Hash a single regular file (rejecting symlinks).
 pub fn hash_file(path: &Path) -> Result<String> {
     assert_not_symlink(path)?;
-    let mut f = File::open(path)?;
+    let mut f = open_regular_nofollow(path)?;
     let mut h = Sha256::new();
     let mut buf = [0u8; 64 * 1024];
     loop {
@@ -168,14 +168,14 @@ pub fn chmod_tree_user_writable(dir: &Path) -> Result<()> {
     #[cfg(unix)]
     {
         assert_not_symlink(dir)?;
-        let mut perms = fs::metadata(dir)?.permissions();
+        let mut perms = fs::symlink_metadata(dir)?.permissions();
         perms.set_mode(perms.mode() | 0o200);
         fs::set_permissions(dir, perms)?;
         for entry in fs::read_dir(dir)? {
             let entry = entry?;
             let p = entry.path();
             assert_not_symlink(&p)?;
-            let meta = fs::metadata(&p)?;
+            let meta = fs::symlink_metadata(&p)?;
             let mut perms = meta.permissions();
             perms.set_mode(perms.mode() | 0o200);
             fs::set_permissions(&p, perms)?;
@@ -208,7 +208,7 @@ pub fn copy_then_hash(src: &Path, dst: &Path) -> Result<String> {
     if let Some(parent) = dst.parent() {
         fs::create_dir_all(parent)?;
     }
-    let mut reader = File::open(src)?;
+    let mut reader = open_regular_nofollow(src)?;
     let mut writer = File::create(dst)?;
     let mut h = Sha256::new();
     let mut buf = [0u8; 64 * 1024];
@@ -373,16 +373,15 @@ impl LockGuard {
 }
 
 #[cfg(unix)]
-fn open_lock_file_nofollow(path: &Path) -> Result<File> {
-    use std::os::unix::fs::OpenOptionsExt;
-    use std::os::unix::io::AsRawFd;
-
+const fn unix_o_nofollow() -> i32 {
     #[cfg(target_os = "macos")]
-    const O_NOFOLLOW: i32 = 0x0100;
-    #[cfg(target_os = "macos")]
-    const O_NONBLOCK: i32 = 0x0004;
+    {
+        0x0100
+    }
     #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-    const O_NOFOLLOW: i32 = 0x8000;
+    {
+        0x8000
+    }
     #[cfg(all(
         target_os = "linux",
         any(
@@ -393,20 +392,9 @@ fn open_lock_file_nofollow(path: &Path) -> Result<File> {
             target_arch = "loongarch64"
         )
     ))]
-    const O_NOFOLLOW: i32 = 0x20000;
-    #[cfg(all(
-        target_os = "linux",
-        any(
-            target_arch = "x86_64",
-            target_arch = "x86",
-            target_arch = "aarch64",
-            target_arch = "arm",
-            target_arch = "riscv64",
-            target_arch = "s390x",
-            target_arch = "loongarch64"
-        )
-    ))]
-    const O_NONBLOCK: i32 = 0x800;
+    {
+        0x20000
+    }
     #[cfg(not(any(
         target_os = "macos",
         all(
@@ -422,31 +410,79 @@ fn open_lock_file_nofollow(path: &Path) -> Result<File> {
             )
         )
     )))]
-    compile_error!("unsupported Unix target: define O_NOFOLLOW and O_NONBLOCK");
-    const LOCK_EX: i32 = 2;
+    compile_error!("unsupported Unix target: define O_NOFOLLOW");
+}
 
-    extern "C" {
-        fn flock(fd: i32, operation: i32) -> i32;
+#[cfg(unix)]
+const fn unix_o_nonblock() -> i32 {
+    #[cfg(target_os = "macos")]
+    {
+        0x0004
     }
+    #[cfg(all(
+        target_os = "linux",
+        any(
+            target_arch = "x86_64",
+            target_arch = "x86",
+            target_arch = "aarch64",
+            target_arch = "arm",
+            target_arch = "riscv64",
+            target_arch = "s390x",
+            target_arch = "loongarch64"
+        )
+    ))]
+    {
+        0x800
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        all(
+            target_os = "linux",
+            any(
+                target_arch = "x86_64",
+                target_arch = "x86",
+                target_arch = "aarch64",
+                target_arch = "arm",
+                target_arch = "riscv64",
+                target_arch = "s390x",
+                target_arch = "loongarch64"
+            )
+        )
+    )))]
+    compile_error!("unsupported Unix target: define O_NONBLOCK");
+}
+
+#[cfg(unix)]
+fn open_regular_nofollow(path: &Path) -> Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(unix_o_nofollow() | unix_o_nonblock())
+        .open(path)?;
+    Ok(file)
+}
+
+#[cfg(not(unix))]
+fn open_regular_nofollow(path: &Path) -> Result<File> {
+    Ok(File::open(path)?)
+}
+
+#[cfg(unix)]
+fn open_lock_file_nofollow(path: &Path) -> Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
 
     let file = OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
-        .custom_flags(O_NOFOLLOW | O_NONBLOCK)
+        .custom_flags(unix_o_nofollow() | unix_o_nonblock())
         .open(path)?;
 
-    let fd = file.as_raw_fd();
-    // SAFETY: `fd` is owned by the live `File` handle `file`.
-    let rc = unsafe { flock(fd, LOCK_EX) };
-    if rc != 0 {
-        return Err(Error::LocalIo(format!(
-            "flock failed on `{}`: {}",
-            path.display(),
-            std::io::Error::last_os_error()
-        )));
-    }
+    // Zero-unsafe blocking exclusive advisory lock (Rust 1.89+ `File::lock()`).
+    file.lock().map_err(|e| {
+        Error::LocalIo(format!("lock failed on `{}`: {e}", path.display()))
+    })?;
 
     // Verify `(st_ino, st_dev)` matches the path still linked at `path`.
     let fd_meta = file.metadata()?;
@@ -471,6 +507,9 @@ fn open_lock_file_nofollow(path: &Path) -> Result<File> {
         .create(true)
         .truncate(false)
         .open(path)?;
+    file.lock().map_err(|e| {
+        Error::LocalIo(format!("lock failed on `{}`: {e}", path.display()))
+    })?;
     Ok(file)
 }
 

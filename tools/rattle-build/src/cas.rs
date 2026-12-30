@@ -24,6 +24,7 @@ pub struct CasKeyInputs {
     pub rattle_bin_sha256: String,
     pub antt_bin_sha256: Option<String>,
     pub driver_bin_sha256: String,
+    pub host_syscall_table_sha256: String,
     pub plugin_bin_sha256s: Vec<String>,
     pub checked_logic_tree_sha256: String,
     pub logic_hashes_sha256: String,
@@ -37,6 +38,7 @@ pub struct CasKeyInputs {
     pub edition: Option<String>,
     pub features: Vec<String>,
     pub axioms: Vec<String>,
+    pub logic_axioms: Vec<String>,
     pub unproved_modules: Vec<String>,
     pub limits: BTreeMap<String, u64>,
     pub env: BTreeMap<String, String>,
@@ -62,8 +64,11 @@ impl CasKeyInputs {
             self.antt_bin_sha256.as_deref().unwrap_or("none"),
         );
         feed(&mut h, "driver_sha", &self.driver_bin_sha256);
+        feed(&mut h, "host_syscall_table", &self.host_syscall_table_sha256);
         let mut plugins = self.plugin_bin_sha256s.clone();
         plugins.sort();
+        plugins.dedup();
+        feed(&mut h, "plugin_shas_count", &plugins.len().to_string());
         for p in &plugins {
             feed(&mut h, "plugin_sha", p);
         }
@@ -91,23 +96,37 @@ impl CasKeyInputs {
 
         let mut feats = self.features.clone();
         feats.sort();
+        feats.dedup();
+        feed(&mut h, "features_count", &feats.len().to_string());
         for f in &feats {
             feed(&mut h, "feature", f);
         }
         let mut axs = self.axioms.clone();
         axs.sort();
+        axs.dedup();
+        feed(&mut h, "axioms_count", &axs.len().to_string());
         for a in &axs {
             feed(&mut h, "axiom", a);
         }
+        let mut laxs = self.logic_axioms.clone();
+        laxs.sort();
+        laxs.dedup();
+        feed(&mut h, "logic_axioms_count", &laxs.len().to_string());
+        for a in &laxs {
+            feed(&mut h, "logic_axiom", a);
+        }
         let mut unp = self.unproved_modules.clone();
         unp.sort();
+        unp.dedup();
+        feed(&mut h, "unproved_count", &unp.len().to_string());
         for u in &unp {
             feed(&mut h, "unproved", u);
         }
         for (k, v) in &self.limits {
             feed(&mut h, &format!("limit:{k}"), &v.to_string());
         }
-        for (k, v) in &self.env {
+        let scrubbed_env = scrub_env(&self.env);
+        for (k, v) in &scrubbed_env {
             feed(&mut h, &format!("env:{k}"), v);
         }
         feed(&mut h, "src", &self.src_tree_sha256);
@@ -122,11 +141,42 @@ impl CasKeyInputs {
     }
 }
 
+/// Strip non-semantic ambient environment variables while preserving `GLIBC_TUNABLES`
+/// and all user-configured semantic variables.
+pub fn scrub_env(env: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    const STRIP_VARS: &[&str] = &[
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "HOME",
+        "PWD",
+        "OLDPWD",
+        "USER",
+        "LOGNAME",
+        "SHELL",
+        "TERM",
+        "COLORTERM",
+        "NO_COLOR",
+        "LANG",
+        "LC_ALL",
+        "TZ",
+        "COLUMNS",
+        "LINES",
+        "RUST_BACKTRACE",
+        "SHLVL",
+        "_",
+    ];
+    env.iter()
+        .filter(|(k, _)| !STRIP_VARS.contains(&k.as_str()))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
 fn feed(h: &mut Sha256, k: &str, v: &str) {
+    h.update(&(k.len() as u64).to_le_bytes());
     h.update(k.as_bytes());
-    h.update(b"=");
+    h.update(&(v.len() as u64).to_le_bytes());
     h.update(v.as_bytes());
-    h.update(&[0u8]);
 }
 
 /// Full 6-file downstream early-cutoff tuple (`KeptResults.read_above`).
@@ -196,6 +246,18 @@ pub fn can_subsume_tests_result(
         && consumer_unproved == cached_unproved
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CasActionMeta {
+    pub verification_tier: Option<VerificationTier>,
+    pub proof_holes: Option<u64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct CasRestore {
+    pub paths: Vec<PathBuf>,
+    pub meta: CasActionMeta,
+}
+
 #[derive(Debug, Clone)]
 pub struct CasArtifact {
     pub name: String,
@@ -243,6 +305,16 @@ impl CasStore {
 
     /// Commit artifacts atomically using copy-then-hash and `0444` (data) / `0555` (exec) modes.
     pub fn keep(&self, action_key: &str, outputs: &[(String, PathBuf, bool)]) -> Result<Vec<CasArtifact>> {
+        self.keep_with_meta(action_key, outputs, None)
+    }
+
+    /// Commit artifacts atomically with optional verification metadata persisted in the action JSON.
+    pub fn keep_with_meta(
+        &self,
+        action_key: &str,
+        outputs: &[(String, PathBuf, bool)],
+        action_meta: Option<&CasActionMeta>,
+    ) -> Result<Vec<CasArtifact>> {
         if !is_valid_sha256_hex(action_key) {
             return Err(Error::Integrity(format!("invalid action key `{action_key}`")));
         }
@@ -297,6 +369,17 @@ impl CasStore {
         meta.insert("schema_version".to_string(), Json::Uint(1));
         meta.insert("action_key".to_string(), Json::Str(action_key.to_string()));
         meta.insert("outputs".to_string(), Json::Arr(arr));
+        if let Some(am) = action_meta {
+            if let Some(vt) = am.verification_tier {
+                meta.insert(
+                    "verification_tier".to_string(),
+                    Json::Str(vt.as_str().to_string()),
+                );
+            }
+            if let Some(holes) = am.proof_holes {
+                meta.insert("proof_holes".to_string(), Json::Uint(holes));
+            }
+        }
         let encoded = Json::Obj(meta).to_json_string();
         atomic_write_bytes(&self.action_path(action_key), encoded.as_bytes())?;
         let _ = fs::remove_dir_all(&stage);
@@ -307,6 +390,11 @@ impl CasStore {
     /// Integrity errors are returned as `Error::Integrity` (quarantine-safe);
     /// local disk errors are returned as `Error::LocalIo` (never poison healthy CAS).
     pub fn take(&self, action_key: &str, dest_dir: &Path) -> Result<Option<Vec<PathBuf>>> {
+        Ok(self.take_with_meta(action_key, dest_dir)?.map(|r| r.paths))
+    }
+
+    /// Restore cached artifacts along with persisted verification metadata (`verification_tier`, `proof_holes`).
+    pub fn take_with_meta(&self, action_key: &str, dest_dir: &Path) -> Result<Option<CasRestore>> {
         if !is_valid_sha256_hex(action_key) {
             return Err(Error::Integrity(format!("invalid action key `{action_key}`")));
         }
@@ -369,7 +457,36 @@ impl CasStore {
             }
             restored.push(dst);
         }
-        Ok(Some(restored))
+        // Touch action file mtime on CAS hit so LRU reflects last use (pure std, Rust 1.75+).
+        if let Ok(f) = fs::OpenOptions::new().write(true).open(&action_file) {
+            let _ = f.set_modified(SystemTime::now());
+        }
+        let verification_tier = match parsed.get("verification_tier") {
+            None | Some(Json::Null) => None,
+            Some(Json::Str(s)) => Some(VerificationTier::parse(s).map_err(|e| {
+                Error::Integrity(format!("corrupt CAS action `{action_key}` verification_tier: {e}"))
+            })?),
+            Some(_) => {
+                return Err(Error::Integrity(format!(
+                    "corrupt CAS action `{action_key}`: `verification_tier` must be string"
+                )));
+            }
+        };
+        let proof_holes = match parsed.get("proof_holes") {
+            None | Some(Json::Null) => None,
+            Some(v) => Some(v.as_u64().ok_or_else(|| {
+                Error::Integrity(format!(
+                    "corrupt CAS action `{action_key}`: `proof_holes` must be uint"
+                ))
+            })?),
+        };
+        Ok(Some(CasRestore {
+            paths: restored,
+            meta: CasActionMeta {
+                verification_tier,
+                proof_holes,
+            },
+        }))
     }
 
     /// Garbage-collect orphan `tmp/.new-*` older than `tmp_max_age` and unreferenced
@@ -377,6 +494,8 @@ impl CasStore {
     pub fn gc(&self, max_bytes: u64, tmp_max_age: Duration) -> Result<GcStats> {
         let mut stats = GcStats::default();
         let now = SystemTime::now();
+        let gc_lock = self.locks_dir().join("gc.lock");
+        let _gc_guard = LockGuard::acquire_sorted(vec![gc_lock])?;
 
         if self.tmp_dir().is_dir() {
             for entry in fs::read_dir(self.tmp_dir())? {
@@ -385,12 +504,14 @@ impl CasStore {
                 if let Ok(meta) = fs::symlink_metadata(&p) {
                     if let Ok(mtime) = meta.modified() {
                         if now.duration_since(mtime).unwrap_or_default() >= tmp_max_age {
-                            if meta.is_dir() {
-                                let _ = fs::remove_dir_all(&p);
+                            let removed = if meta.is_dir() {
+                                fs::remove_dir_all(&p).is_ok()
                             } else {
-                                let _ = fs::remove_file(&p);
+                                fs::remove_file(&p).is_ok()
+                            };
+                            if removed {
+                                stats.tmp_removed += 1;
                             }
-                            stats.tmp_removed += 1;
                         }
                     }
                 }
@@ -464,8 +585,9 @@ impl CasStore {
                             .unwrap_or(true);
                         if age_ok {
                             let _ = set_file_mode(&obj_p, 0o644);
-                            let _ = fs::remove_file(&obj_p);
-                            stats.objects_removed += 1;
+                            if fs::remove_file(&obj_p).is_ok() {
+                                stats.objects_removed += 1;
+                            }
                         }
                     } else {
                         total_bytes = total_bytes.saturating_add(sz);
@@ -475,14 +597,25 @@ impl CasStore {
             }
         }
 
-        // Evict oldest actions until total_bytes <= max_bytes, preserving objects still referenced by live actions.
+        // Evict oldest actions until total_bytes <= max_bytes, acquiring per-action lock
+        // before unlinking and preserving objects still referenced by live actions.
         actions.sort_by_key(|(mtime, _, _)| *mtime);
         for (_, act_p, shas) in actions {
             if total_bytes <= max_bytes {
                 break;
             }
-            let _ = fs::remove_file(&act_p);
-            stats.actions_removed += 1;
+            let act_lock = act_p
+                .file_stem()
+                .map(|s| self.locks_dir().join(format!("{}.lock", s.to_string_lossy())));
+            let _act_guard = match act_lock {
+                Some(lp) => Some(LockGuard::acquire_sorted(vec![lp])?),
+                None => None,
+            };
+            if fs::remove_file(&act_p).is_ok() {
+                stats.actions_removed += 1;
+            } else {
+                continue;
+            }
             for s in shas {
                 if let Some(rc) = refcounts.get_mut(&s) {
                     *rc = rc.saturating_sub(1);
@@ -499,8 +632,9 @@ impl CasStore {
                         total_bytes = total_bytes.saturating_sub(sz);
                     }
                     let _ = set_file_mode(&op, 0o644);
-                    let _ = fs::remove_file(&op);
-                    stats.objects_removed += 1;
+                    if fs::remove_file(&op).is_ok() {
+                        stats.objects_removed += 1;
+                    }
                 }
             }
         }

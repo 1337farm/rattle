@@ -167,6 +167,36 @@ pub fn full_linux_tier() -> Vec<&'static StdLibSpec> {
     STD_LIBRARIES.iter().collect()
 }
 
+/// Fail-closed check forbidding OS-coupled stdlib crates (`os`, `access`, `heap`, `std`)
+/// as either the current crate or a direct dependency on targets that do not support them.
+pub fn validate_stdlib_for_target(
+    crate_name: &str,
+    dependencies: &std::collections::BTreeMap<String, String>,
+    target: TargetTriple,
+) -> crate::error::Result<()> {
+    if let Some(spec) = lookup_stdlib(crate_name) {
+        if spec.os_coupled && !spec.supports_target(target) {
+            return Err(crate::error::Error::Policy(format!(
+                "OS-coupled stdlib crate `{}` is forbidden on target `{}`",
+                spec.name,
+                target.as_str()
+            )));
+        }
+    }
+    for dep_name in dependencies.keys() {
+        if let Some(spec) = lookup_stdlib(dep_name) {
+            if spec.os_coupled && !spec.supports_target(target) {
+                return Err(crate::error::Error::Policy(format!(
+                    "crate `{crate_name}` depends on OS-coupled stdlib crate `{}` which is forbidden on target `{}`",
+                    spec.name,
+                    target.as_str()
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

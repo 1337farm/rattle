@@ -263,6 +263,7 @@ pub fn probe_available_mem_mb() -> u64 {
         probe_cgroup_v2_mb(),
         probe_cgroup_v1_mb(),
         probe_proc_meminfo_mb(),
+        probe_macos_mem_mb(),
     ]
     .into_iter()
     .flatten()
@@ -314,6 +315,24 @@ fn probe_proc_meminfo_mb() -> Option<u64> {
     None
 }
 
+#[cfg(target_os = "macos")]
+fn probe_macos_mem_mb() -> Option<u64> {
+    let out = Command::new("sysctl")
+        .args(["-n", "hw.memsize"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let bytes: u64 = String::from_utf8_lossy(&out.stdout).trim().parse().ok()?;
+    Some((bytes / 1_000_000).max(1))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn probe_macos_mem_mb() -> Option<u64> {
+    None
+}
+
 /// Apply `GLIBC_TUNABLES` from `rattle/bazel/malloc.bzl:9` strictly on glibc Linux,
 /// preserving any caller-supplied `GLIBC_TUNABLES`.
 pub fn maybe_apply_glibc_tunables(cmd: &mut Command) {
@@ -340,8 +359,12 @@ pub fn attach_linux_process_guardrails(cmd: &mut Command, rlimit_as_bytes: Optio
 
     const PR_SET_PDEATHSIG: i32 = 1;
     const SIGKILL: i32 = 9;
+    const ESRCH: i32 = 3;
+
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     const RLIMIT_AS: u32 = 9;
 
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     #[repr(C)]
     struct RLimit {
         rlim_cur: u64,
@@ -349,26 +372,27 @@ pub fn attach_linux_process_guardrails(cmd: &mut Command, rlimit_as_bytes: Optio
     }
 
     extern "C" {
-        fn getpid() -> i32;
         fn getppid() -> i32;
         fn prctl(option: i32, arg2: u64, arg3: u64, arg4: u64, arg5: u64) -> i32;
+        #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
         fn setrlimit(resource: u32, rlim: *const RLimit) -> i32;
     }
 
-    // SAFETY: `getpid()` is always safe to call.
-    let expected_ppid = unsafe { getpid() };
+    let expected_ppid = std::process::id() as i32;
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    let _ = rlimit_as_bytes;
 
-    // SAFETY: `pre_exec` invokes async-signal-safe `prctl`, `getppid`, and `setrlimit` only.
+    // SAFETY: `pre_exec` invokes only async-signal-safe `prctl`, `getppid`, and `setrlimit`
+    // and returns only stack-allocated raw OS errors (no heap allocation in post-fork child).
     unsafe {
         cmd.pre_exec(move || {
             if prctl(PR_SET_PDEATHSIG, SIGKILL as u64, 0, 0, 0) != 0 {
                 return Err(io::Error::last_os_error());
             }
             if getppid() != expected_ppid {
-                return Err(io::Error::other(
-                    "parent process exited before PR_SET_PDEATHSIG",
-                ));
+                return Err(io::Error::from_raw_os_error(ESRCH));
             }
+            #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
             if let Some(lim) = rlimit_as_bytes {
                 let rl = RLimit {
                     rlim_cur: lim,

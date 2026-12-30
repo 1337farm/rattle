@@ -204,8 +204,12 @@ pub fn upstream_dep_digest(
     upstream_out_dir: &Path,
     upstream_crate_name: &str,
     artifact_sha256: &str,
+    consumer_runs_verdict_or_body_step: bool,
 ) -> String {
-    if upstream_kind == CrateKind::Lib && downstream_kind == CrateKind::Lib {
+    if upstream_kind == CrateKind::Lib
+        && downstream_kind == CrateKind::Lib
+        && !consumer_runs_verdict_or_body_step
+    {
         let rti = upstream_out_dir.join(format!("{upstream_crate_name}.rti"));
         let rtc = upstream_out_dir.join(format!("{upstream_crate_name}.rtc"));
         let contracts = upstream_out_dir.join(format!("{upstream_crate_name}.contracts"));
@@ -261,8 +265,35 @@ pub fn run_workspace_pipeline(
 
     let mut receipts: BTreeMap<String, BuildReceipt> = BTreeMap::new();
     let mut crate_out_dirs: BTreeMap<String, PathBuf> = BTreeMap::new();
+    let mut tainted_unproved: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 
     for level in &plan.levels {
+        // Pre-level transitive unproved_modules taint enforcement (fail-closed before spawning).
+        let mut level_taint: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for pkg_name in level {
+            let (_, manifest) = &plan.manifests[pkg_name];
+            let mut dep_taint: BTreeSet<String> = BTreeSet::new();
+            if let Some(pkg_deps) = plan.deps.get(pkg_name) {
+                for dep in pkg_deps {
+                    if let Some(t) = tainted_unproved.get(dep) {
+                        dep_taint.extend(t.iter().cloned());
+                    }
+                }
+            }
+            if !opts.base_opts.allow_unproved
+                && manifest.package.kind != CrateKind::AnttOnly
+                && !dep_taint.is_empty()
+            {
+                let list: Vec<String> = dep_taint.into_iter().collect();
+                return Err(Error::Policy(format!(
+                    "workspace crate `{pkg_name}` transitively depends on unproved modules [{}] (pass `--allow-unproved` to opt out)",
+                    list.join(", ")
+                )));
+            }
+            let mut combined = dep_taint;
+            combined.extend(manifest.build.unproved_modules.iter().cloned());
+            level_taint.insert(pkg_name.clone(), combined);
+        }
         let mut level_results: Vec<(String, Result<(BuildReceipt, PathBuf)>)> = Vec::new();
         thread::scope(|s| {
             let mut handles = Vec::with_capacity(level.len());
@@ -281,12 +312,15 @@ pub fn run_workspace_pipeline(
                         if let Some(up_receipt) = receipts.get(dep) {
                             let (_, up_manifest) = &plan.manifests[dep];
                             let up_out = &crate_out_dirs[dep];
+                            // Current workspace pipeline executes a monolithic CAS action that
+                            // includes `verdict`, so 6-file cutoff is disabled until step-level CAS split.
                             let digest = upstream_dep_digest(
                                 up_manifest.package.kind,
                                 manifest.package.kind,
                                 up_out,
                                 &up_manifest.package.crate_name,
                                 &up_receipt.artifact_sha256,
+                                true,
                             );
                             dep_digests.insert(dep.clone(), digest);
                         }
@@ -316,6 +350,9 @@ pub fn run_workspace_pipeline(
         for (pkg_name, res) in level_results {
             let (receipt, out_dir) = res?;
             receipts.insert(pkg_name.clone(), receipt);
+            if let Some(t) = level_taint.remove(&pkg_name) {
+                tainted_unproved.insert(pkg_name.clone(), t);
+            }
             crate_out_dirs.insert(pkg_name, out_dir);
         }
     }

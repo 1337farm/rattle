@@ -206,12 +206,17 @@ fn w6_workspace_parallel_levels_dep_digest_invalidation_and_cutoff_soundness() {
     .unwrap()
     .digest();
     assert_eq!(
-        upstream_dep_digest(CrateKind::Lib, CrateKind::Lib, &up_dir, "mylib", "full_art_sha"),
+        upstream_dep_digest(CrateKind::Lib, CrateKind::Lib, &up_dir, "mylib", "full_art_sha", false),
         expected_tuple,
-        "Lib->Lib must use 6-file LibraryCutoffTuple digest"
+        "Lib->Lib non-verdict step must use 6-file LibraryCutoffTuple digest"
     );
     assert_eq!(
-        upstream_dep_digest(CrateKind::Lib, CrateKind::Bin, &up_dir, "mylib", "full_art_sha"),
+        upstream_dep_digest(CrateKind::Lib, CrateKind::Lib, &up_dir, "mylib", "full_art_sha", true),
+        "full_art_sha",
+        "Lib->Lib monolithic/verdict consumer must NOT use 6-file cutoff; must use full artifact digest"
+    );
+    assert_eq!(
+        upstream_dep_digest(CrateKind::Lib, CrateKind::Bin, &up_dir, "mylib", "full_art_sha", false),
         "full_art_sha",
         "Lib->Bin must NOT use 6-file cutoff; must use full artifact digest"
     );

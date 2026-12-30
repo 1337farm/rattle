@@ -2,7 +2,7 @@
 //! `--allow-unproved` gating, isolated `dev --trial` mode, `ResourceBudget`
 //! admission control, TOCTOU-free input snapshots, and JSON build receipt.
 
-use crate::cas::{CasKeyInputs, CasStore};
+use crate::cas::{CasActionMeta, CasKeyInputs, CasStore};
 use crate::error::{Error, Result};
 use crate::fs_safe::{atomic_write_bytes, hash_dir_tree, hash_file, InputSnapshot};
 use crate::json_codec::Json;
@@ -142,6 +142,11 @@ pub fn run_crate_pipeline_with_budget(
         .unwrap_or_else(|| Path::new("."));
     let host_facts = manifest.host_facts_for(opts.target);
     host_facts.validate_requirements(&manifest.proof.host_requirements)?;
+    crate::stdlib::validate_stdlib_for_target(
+        &manifest.package.crate_name,
+        &manifest.dependencies,
+        opts.target,
+    )?;
 
     if !opts.allow_unproved && manifest.package.kind != CrateKind::AnttOnly {
         if !manifest.build.unproved_modules.is_empty() {
@@ -227,6 +232,9 @@ pub fn run_crate_pipeline_with_budget(
         rattle_bin_sha256: tc.rattle_sha256.clone(),
         antt_bin_sha256: tc.antt_sha256.clone(),
         driver_bin_sha256: tc.driver_sha256.clone(),
+        host_syscall_table_sha256: crate::sha256::sha256_hex(
+            format!("syscalls:{}:{}", opts.target.as_str(), host_facts.supports_syscalls).as_bytes(),
+        ),
         plugin_bin_sha256s: plugin_shas,
         checked_logic_tree_sha256: checked_logic_sha,
         logic_hashes_sha256: logic_hashes_sha,
@@ -240,6 +248,7 @@ pub fn run_crate_pipeline_with_budget(
         edition: manifest.package.edition.clone(),
         features: manifest.build.features.clone(),
         axioms: manifest.proof.axioms.clone(),
+        logic_axioms: manifest.proof.logic_axioms.clone(),
         unproved_modules: manifest.build.unproved_modules.clone(),
         limits: manifest.build.limits.clone(),
         env: manifest.build.env.clone(),
@@ -266,8 +275,9 @@ pub fn run_crate_pipeline_with_budget(
 
     // Check CAS first (never in `dev --trial` mode).
     if !opts.dev_trial {
-        if let Some(restored) = cas.take(&action_key, &opts.out_dir)? {
+        if let Some(restored) = cas.take_with_meta(&action_key, &opts.out_dir)? {
             let path = restored
+                .paths
                 .into_iter()
                 .find(|p| p.file_name() == final_artifact.file_name())
                 .ok_or_else(|| {
@@ -280,11 +290,11 @@ pub fn run_crate_pipeline_with_budget(
                 package: manifest.package.name.clone(),
                 crate_name: manifest.package.crate_name.clone(),
                 target_triple: opts.target,
-                verification_tier: tier,
+                verification_tier: restored.meta.verification_tier.unwrap_or(tier),
                 artifact_path: path,
                 artifact_sha256: sha,
                 cas_hit: true,
-                proof_holes: None,
+                proof_holes: restored.meta.proof_holes,
                 rattle_bin_sha256: tc.rattle_sha256.clone(),
                 antt_bin_sha256: tc.antt_sha256.clone(),
                 driver_bin_sha256: tc.driver_sha256.clone(),
@@ -295,6 +305,7 @@ pub fn run_crate_pipeline_with_budget(
     }
 
     let mut effective_tier = tier;
+    let mut effective_proof_holes: Option<u64> = None;
     if manifest.package.kind == CrateKind::AnttOnly {
         let antt_bin = tc.antt_bin.as_ref().ok_or_else(|| {
             Error::Config("`antt-only` crate requires `antt` binary".to_string())
@@ -505,24 +516,47 @@ pub fn run_crate_pipeline_with_budget(
                 .get(&opts.target)
                 .map(|t| t.plugins.as_slice())
                 .unwrap_or(&[]);
-            let plugin = plugins.first().ok_or_else(|| {
-                Error::Config(format!(
+            if plugins.is_empty() {
+                return Err(Error::Config(format!(
                     "target `{}` requires a `[[target.\"{}\".plugin]]` adapter",
                     opts.target.as_str(),
                     opts.target.as_str()
-                ))
-            })?;
-            let preceipt = run_target_plugin(
-                plugin,
-                opts.target,
-                &host_facts,
-                &mir_out,
-                &final_artifact,
-                &opts.out_dir,
-                false,
-                opts.verbose,
-            )?;
-            effective_tier = preceipt.verification_tier;
+                )));
+            }
+            let mut stage_input = mir_out.clone();
+            let mut folded_tier: Option<VerificationTier> = None;
+            let mut total_holes: Option<u64> = None;
+            for (idx, plugin) in plugins.iter().enumerate() {
+                let is_last = idx + 1 == plugins.len();
+                let stage_out = if is_last {
+                    final_artifact.clone()
+                } else {
+                    opts.out_dir
+                        .join(format!("{}.plugin_stage_{idx}.wasm", manifest.package.crate_name))
+                };
+                let preceipt = run_target_plugin(
+                    plugin,
+                    opts.target,
+                    &host_facts,
+                    &stage_input,
+                    &stage_out,
+                    &opts.out_dir,
+                    false,
+                    opts.verbose,
+                )?;
+                folded_tier = Some(match folded_tier {
+                    None => preceipt.verification_tier,
+                    Some(prev) => VerificationTier::weakest(prev, preceipt.verification_tier),
+                });
+                if let Some(h) = preceipt.proof_holes {
+                    total_holes = Some(total_holes.unwrap_or(0).saturating_add(h));
+                }
+                stage_input = stage_out;
+            }
+            if let Some(ft) = folded_tier {
+                effective_tier = ft;
+            }
+            effective_proof_holes = total_holes;
         } else {
             let mut v_args = vec![
                 "verdict".to_string(),
@@ -551,9 +585,13 @@ pub fn run_crate_pipeline_with_budget(
     // Never promote `dev --trial` outputs into the authoritative CAS.
     if !opts.dev_trial {
         let is_exec = !opts.target.is_wasm() && manifest.package.kind != CrateKind::AnttOnly;
-        cas.keep(
+        cas.keep_with_meta(
             &action_key,
             &[(out_name, final_artifact.clone(), is_exec)],
+            Some(&CasActionMeta {
+                verification_tier: Some(effective_tier),
+                proof_holes: effective_proof_holes,
+            }),
         )?;
     }
 
@@ -565,7 +603,7 @@ pub fn run_crate_pipeline_with_budget(
         artifact_path: final_artifact,
         artifact_sha256: sha,
         cas_hit: false,
-        proof_holes: None,
+        proof_holes: effective_proof_holes,
         rattle_bin_sha256: tc.rattle_sha256.clone(),
         antt_bin_sha256: tc.antt_sha256.clone(),
         driver_bin_sha256: tc.driver_sha256.clone(),

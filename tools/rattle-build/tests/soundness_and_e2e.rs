@@ -85,7 +85,7 @@ while [ "$#" -gt 0 ]; do
     *) shift ;;
   esac
 done
-printf "\0asm\1\0\0\0" > "$out"
+printf "\000asm\001\000\000\000\000\022\021rattle_sab_layout" > "$out"
 hf_sha=$(sha256sum "$hf" | awk '{{print $1}}')
 mir_sha=$(sha256sum "$mir" | awk '{{print $1}}')
 out_sha=$(sha256sum "$out" | awk '{{print $1}}')
@@ -108,6 +108,7 @@ fn base_cas_inputs(triple: TargetTriple, axioms: Vec<String>) -> CasKeyInputs {
         rattle_bin_sha256: sha256_hex(b"rattle"),
         antt_bin_sha256: None,
         driver_bin_sha256: sha256_hex(b"driver"),
+        host_syscall_table_sha256: sha256_hex(b"syscalls"),
         plugin_bin_sha256s: vec![],
         checked_logic_tree_sha256: sha256_hex(b"logic"),
         logic_hashes_sha256: sha256_hex(b"lh"),
@@ -121,6 +122,7 @@ fn base_cas_inputs(triple: TargetTriple, axioms: Vec<String>) -> CasKeyInputs {
         edition: None,
         features: vec![],
         axioms,
+        logic_axioms: vec![],
         unproved_modules: vec![],
         limits: BTreeMap::new(),
         env: BTreeMap::new(),

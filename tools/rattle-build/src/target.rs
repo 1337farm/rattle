@@ -126,7 +126,42 @@ impl HostFacts {
     }
 
     /// Pre-flight check before codegen/proving.
+    /// Enforces both crate capability requirements and the target-triple capability poset.
     pub fn validate_requirements(&self, required: &HostFactRequirements) -> Result<()> {
+        if self.target_triple.is_64bit() && !self.has_64bit_pointers {
+            return Err(Error::Policy(format!(
+                "contradictory HostFacts: 64-bit target `{}` cannot have `has_64bit_pointers = false`",
+                self.target_triple.as_str()
+            )));
+        }
+        if !self.target_triple.is_64bit() && self.has_64bit_pointers {
+            return Err(Error::Policy(format!(
+                "contradictory HostFacts: 32-bit target `{}` cannot have `has_64bit_pointers = true`",
+                self.target_triple.as_str()
+            )));
+        }
+        if self.target_triple.is_wasm() && self.supports_mapping {
+            return Err(Error::Policy(format!(
+                "contradictory HostFacts: wasm target `{}` cannot have `supports_mapping = true`",
+                self.target_triple.as_str()
+            )));
+        }
+        if self.target_triple.is_wasm() && self.supports_threads {
+            return Err(Error::Policy(format!(
+                "contradictory HostFacts: wasm target `{}` cannot have `supports_threads = true`",
+                self.target_triple.as_str()
+            )));
+        }
+        if matches!(
+            self.target_triple,
+            TargetTriple::Wasm32UnknownUnknown | TargetTriple::Wasm64UnknownUnknown
+        ) && self.supports_syscalls
+        {
+            return Err(Error::Policy(format!(
+                "contradictory HostFacts: freestanding target `{}` cannot have `supports_syscalls = true`",
+                self.target_triple.as_str()
+            )));
+        }
         if required.requires_64bit_pointers && !self.has_64bit_pointers {
             return Err(Error::Policy(format!(
                 "target `{}` violates HostFacts Fact 2 (`Has64BitPointers` is false)",
@@ -151,18 +186,6 @@ impl HostFacts {
                 self.target_triple.as_str()
             )));
         }
-        if self.target_triple == TargetTriple::Wasm32UnknownUnknown && self.has_64bit_pointers {
-            return Err(Error::Policy(
-                "contradictory HostFacts: `wasm32-unknown-unknown` cannot have `has_64bit_pointers = true`"
-                    .to_string(),
-            ));
-        }
-        if self.target_triple == TargetTriple::Wasm32Wasip1 && self.has_64bit_pointers {
-            return Err(Error::Policy(
-                "contradictory HostFacts: `wasm32-wasip1` cannot have `has_64bit_pointers = true`"
-                    .to_string(),
-            ));
-        }
         Ok(())
     }
 }
@@ -175,7 +198,7 @@ pub struct HostFactRequirements {
     pub requires_syscalls: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VerificationTier {
     VerifiedE2e,
     VerifiedWasmRefinement,
@@ -207,6 +230,28 @@ impl VerificationTier {
 
     pub fn is_proved(self) -> bool {
         !matches!(self, Self::Unproved)
+    }
+
+    /// Explicit monotone verification strength rank (higher = stronger guarantee).
+    pub fn rank(self) -> u8 {
+        match self {
+            Self::Unproved => 0,
+            Self::VerifiedMirOnly => 1,
+            Self::VerifiedWasmRefinement => 2,
+            Self::VerifiedE2e => 3,
+        }
+    }
+
+    pub fn is_at_least(self, required: Self) -> bool {
+        self.rank() >= required.rank()
+    }
+
+    pub fn weakest(a: Self, b: Self) -> Self {
+        if a.rank() <= b.rank() {
+            a
+        } else {
+            b
+        }
     }
 }
 

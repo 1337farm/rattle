@@ -238,6 +238,10 @@ filegroup(
     assert_eq!(unproved.len(), 2);
     assert_eq!(unproved[0].as_str(), Some("mod_a"));
     assert_eq!(unproved[1].as_str(), Some("mod#b"));
+    let manifest = rattle_build::manifest::Manifest::parse(&toml_text).expect("Manifest::parse round-trip");
+    assert!(manifest.build.uses_core);
+    assert!(!manifest.build.sliced);
+    assert_eq!(manifest.build.unproved_modules, vec!["mod_a", "mod#b"]);
 
     // Invalid names & booleans rejected
     assert!(migrate_bazel_text("rattle_library(\n name = \"../evil\",\n)\n").is_err());

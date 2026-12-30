@@ -8,7 +8,10 @@ use rattle_build::pipeline::{run_crate_pipeline, BuildOptions};
 use rattle_build::sha256::sha256_hex;
 use rattle_build::target::TargetTriple;
 use rattle_build::test_runner::{parse_test_list, run_single_test, TestOutcome};
+use rattle_build::json_codec::Json;
+use rattle_build::toml_codec::parse_toml;
 use rattle_build::toolchain::ResolvedToolchain;
+use rattle_build::workspace::{parse_workspace_members, run_workspace_pipeline, WorkspaceOptions};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -117,6 +120,51 @@ fn run() -> Result<()> {
 
     match subcmd.as_str() {
         "build" | "prove" | "dev" => {
+            if is_workspace_manifest(&manifest_path)? {
+                let tc = ResolvedToolchain::resolve(rattle_bin.as_deref(), antt_bin.as_deref())?;
+                if frozen {
+                    let root = manifest_root(&manifest_path);
+                    let lock_path = root.join("Rattle.lock");
+                    let lock = Lockfile::from_file(&lock_path)?;
+                    lock.verify_toolchain(&tc.rattle_sha256, tc.antt_sha256.as_deref())?;
+                    for member_path in parse_workspace_members(&manifest_path)? {
+                        let m = Manifest::from_file(&member_path)?;
+                        let m_root = manifest_root(&member_path);
+                        let tree_sha = hash_package_tree(m_root, &member_path)?;
+                        lock.verify_package_tree(&m.package.name, &tree_sha)?;
+                    }
+                }
+                let dev_trial = subcmd == "dev";
+                let receipts = run_workspace_pipeline(
+                    &tc,
+                    &WorkspaceOptions {
+                        root_manifest: Some(manifest_path.clone()),
+                        member_manifests: Vec::new(),
+                        base_opts: BuildOptions {
+                            manifest_path,
+                            target,
+                            allow_unproved,
+                            dev_trial,
+                            verbose,
+                            keep_intermediates,
+                            cache_dir,
+                            out_dir,
+                            json_receipt,
+                            checked_logic_dir: None,
+                            logic_hashes_file: None,
+                            jobs,
+                            max_mem_mb,
+                            dep_digests: std::collections::BTreeMap::new(),
+                        },
+                    },
+                )?;
+                let mut obj = std::collections::BTreeMap::new();
+                for (name, r) in receipts {
+                    obj.insert(name, r.to_json());
+                }
+                println!("{}", Json::Obj(obj).to_json_string());
+                return Ok(());
+            }
             let manifest = Manifest::from_file(&manifest_path)?;
             let tc = ResolvedToolchain::resolve(rattle_bin.as_deref(), antt_bin.as_deref())?;
             if frozen {
@@ -157,6 +205,40 @@ fn run() -> Result<()> {
             Ok(())
         }
         "init-lock" => {
+            if is_workspace_manifest(&manifest_path)? {
+                let root = manifest_root(&manifest_path);
+                let toolchain = if pin_toolchain {
+                    let tc = ResolvedToolchain::resolve(rattle_bin.as_deref(), antt_bin.as_deref())?;
+                    LockedToolchain {
+                        rattle_bin_sha256: Some(tc.rattle_sha256),
+                        antt_bin_sha256: tc.antt_sha256,
+                    }
+                } else {
+                    LockedToolchain::default()
+                };
+                let mut packages = Vec::new();
+                for member_path in parse_workspace_members(&manifest_path)? {
+                    let m = Manifest::from_file(&member_path)?;
+                    let m_root = manifest_root(&member_path);
+                    let tree_sha = hash_package_tree(m_root, &member_path)?;
+                    packages.push(LockedPackage {
+                        name: m.package.name,
+                        crate_name: m.package.crate_name,
+                        tree_sha256: tree_sha,
+                        logic_hashes: vec![],
+                    });
+                }
+                packages.sort_by(|a, b| a.name.cmp(&b.name));
+                let lock = Lockfile {
+                    schema_version: LOCKFILE_SCHEMA_VERSION,
+                    toolchain,
+                    packages,
+                };
+                let lock_path = root.join("Rattle.lock");
+                atomic_write_bytes(&lock_path, lock.to_toml_string().as_bytes())?;
+                println!("ok: wrote {}", lock_path.display());
+                return Ok(());
+            }
             let manifest = Manifest::from_file(&manifest_path)?;
             let root = manifest_root(&manifest_path);
             let toolchain = if pin_toolchain {
@@ -185,6 +267,21 @@ fn run() -> Result<()> {
             Ok(())
         }
         "check-lock" => {
+            if is_workspace_manifest(&manifest_path)? {
+                let root = manifest_root(&manifest_path);
+                let lock_path = root.join("Rattle.lock");
+                let lock = Lockfile::from_file(&lock_path)?;
+                let tc = ResolvedToolchain::resolve(rattle_bin.as_deref(), antt_bin.as_deref())?;
+                lock.verify_toolchain(&tc.rattle_sha256, tc.antt_sha256.as_deref())?;
+                for member_path in parse_workspace_members(&manifest_path)? {
+                    let m = Manifest::from_file(&member_path)?;
+                    let m_root = manifest_root(&member_path);
+                    let tree_sha = hash_package_tree(m_root, &member_path)?;
+                    lock.verify_package_tree(&m.package.name, &tree_sha)?;
+                }
+                println!("ok: Rattle.lock verified");
+                return Ok(());
+            }
             let manifest = Manifest::from_file(&manifest_path)?;
             let root = manifest_root(&manifest_path);
             let lock_path = root.join("Rattle.lock");
@@ -254,6 +351,12 @@ fn run() -> Result<()> {
         }
         other => Err(Error::Config(format!("unknown subcommand `{other}`"))),
     }
+}
+
+fn is_workspace_manifest(manifest_path: &Path) -> Result<bool> {
+    let raw = std::fs::read_to_string(manifest_path)?;
+    let doc = parse_toml(&raw)?;
+    Ok(doc.contains_key("workspace"))
 }
 
 fn manifest_root(manifest_path: &Path) -> &Path {

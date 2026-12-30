@@ -216,12 +216,12 @@ impl Manifest {
                 build.threads = v.max(1) as u32;
             }
             build.processor = opt_str(bt, "processor");
-            build.unproved_modules = parse_str_arr(bt.get("unproved_modules"));
-            build.features = parse_str_arr(bt.get("features"));
+            build.unproved_modules = parse_str_arr(bt.get("unproved_modules"), "build.unproved_modules")?;
+            build.features = parse_str_arr(bt.get("features"), "build.features")?;
             if let Some(v) = bt.get("debug_assertions").and_then(TomlVal::as_bool) {
                 build.debug_assertions = v;
             }
-            build.env = parse_str_map(bt.get("env"));
+            build.env = parse_str_map(bt.get("env"), "build.env")?;
 
             if let Some(lt) = bt.get("limits").and_then(TomlVal::as_table) {
                 for (k, v) in lt {
@@ -253,8 +253,8 @@ impl Manifest {
                     }
                 };
             }
-            proof.axioms = parse_str_arr(pt.get("axioms"));
-            proof.logic_axioms = parse_str_arr(pt.get("logic_axioms"));
+            proof.axioms = parse_str_arr(pt.get("axioms"), "proof.axioms")?;
+            proof.logic_axioms = parse_str_arr(pt.get("logic_axioms"), "proof.logic_axioms")?;
             proof.host_requirements = HostFactRequirements {
                 requires_64bit_pointers: pt
                     .get("requires_64bit_pointers")
@@ -306,7 +306,7 @@ impl Manifest {
                             .get("strip_custom")
                             .and_then(TomlVal::as_bool)
                             .unwrap_or(false);
-                        let mut preserve = parse_str_arr(pt.get("preserve_custom_sections"));
+                        let mut preserve = parse_str_arr(pt.get("preserve_custom_sections"), "target.plugin.preserve_custom_sections")?;
                         if !preserve.iter().any(|s| s == "rattle_sab_layout") {
                             preserve.push("rattle_sab_layout".to_string());
                         }
@@ -375,15 +375,21 @@ fn opt_str(tbl: &TomlDoc, key: &str) -> Option<String> {
     tbl.get(key).and_then(TomlVal::as_str).map(ToOwned::to_owned)
 }
 
-fn parse_str_arr(val: Option<&TomlVal>) -> Vec<String> {
-    val.and_then(TomlVal::as_arr)
-        .map(|arr| {
-            arr.iter()
-                .filter_map(TomlVal::as_str)
-                .map(ToOwned::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
+fn parse_str_arr(val: Option<&TomlVal>, key: &str) -> Result<Vec<String>> {
+    let Some(v) = val else {
+        return Ok(Vec::new());
+    };
+    let arr = v
+        .as_arr()
+        .ok_or_else(|| Error::Config(format!("`{key}` must be an array of strings")))?;
+    let mut out = Vec::with_capacity(arr.len());
+    for (idx, item) in arr.iter().enumerate() {
+        let s = item.as_str().ok_or_else(|| {
+            Error::Config(format!("`{key}[{idx}]` must be a string"))
+        })?;
+        out.push(s.to_owned());
+    }
+    Ok(out)
 }
 
 fn parse_dep_map(val: Option<&TomlVal>) -> Result<BTreeMap<String, String>> {
@@ -410,16 +416,21 @@ fn parse_dep_map(val: Option<&TomlVal>) -> Result<BTreeMap<String, String>> {
     Ok(out)
 }
 
-fn parse_str_map(val: Option<&TomlVal>) -> BTreeMap<String, String> {
+fn parse_str_map(val: Option<&TomlVal>, key: &str) -> Result<BTreeMap<String, String>> {
+    let Some(v) = val else {
+        return Ok(BTreeMap::new());
+    };
+    let tbl = v
+        .as_table()
+        .ok_or_else(|| Error::Config(format!("`{key}` must be a table of strings")))?;
     let mut out = BTreeMap::new();
-    if let Some(tbl) = val.and_then(TomlVal::as_table) {
-        for (k, v) in tbl {
-            if let Some(s) = v.as_str() {
-                out.insert(k.clone(), s.to_string());
-            }
-        }
+    for (k, entry) in tbl {
+        let s = entry.as_str().ok_or_else(|| {
+            Error::Config(format!("`{key}.{k}` must be a string"))
+        })?;
+        out.insert(k.clone(), s.to_string());
     }
-    out
+    Ok(out)
 }
 
 #[cfg(test)]
