@@ -114,6 +114,12 @@ pub fn run_crate_pipeline(
     host_facts.validate_requirements(&manifest.proof.host_requirements)?;
 
     if !opts.allow_unproved && manifest.package.kind != CrateKind::AnttOnly {
+        if !manifest.build.unproved_modules.is_empty() {
+            return Err(Error::Policy(format!(
+                "proved DAG rejects `unproved_modules = {:?}` (pass `--allow-unproved` on `build` only)",
+                manifest.build.unproved_modules
+            )));
+        }
         validate_axioms_for_verdict(&manifest.proof.axioms, false)?;
     }
 

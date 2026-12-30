@@ -1,7 +1,9 @@
+use rattle_build::bazel_migrate::migrate_bazel_file;
 use rattle_build::cas::CasStore;
 use rattle_build::error::{Error, Result};
-use rattle_build::fs_safe::hash_dir_tree;
-use rattle_build::lockfile::Lockfile;
+use rattle_build::fs_safe::{atomic_write_bytes, hash_dir_tree, hash_file};
+use rattle_build::sha256::sha256_hex;
+use rattle_build::lockfile::{LockedPackage, LockedToolchain, Lockfile, LOCKFILE_SCHEMA_VERSION};
 use rattle_build::manifest::Manifest;
 use rattle_build::pipeline::{run_crate_pipeline, BuildOptions};
 use rattle_build::target::TargetTriple;
@@ -29,6 +31,15 @@ fn run() -> Result<()> {
         return Ok(());
     }
 
+    if subcmd == "migrate-bazel" {
+        let bazel_path = args.next().ok_or_else(|| {
+            Error::Config("usage: rattle-build migrate-bazel <path/to/BUILD.bazel>".to_string())
+        })?;
+        let rendered = migrate_bazel_file(Path::new(&bazel_path))?;
+        print!("{rendered}");
+        return Ok(());
+    }
+
     let mut manifest_path = PathBuf::from("Rattle.toml");
     let mut target = TargetTriple::X86_64Linux;
     let mut rattle_bin: Option<PathBuf> = None;
@@ -36,12 +47,15 @@ fn run() -> Result<()> {
     let mut allow_unproved = false;
     let mut frozen = false;
     let mut offline = false;
+    let mut pin_toolchain = false;
     let mut verbose = false;
     let mut keep_intermediates = false;
     let mut cache_dir = PathBuf::from(".rattle-cache");
     let mut out_dir = PathBuf::from("target/rattle");
     let mut json_receipt: Option<PathBuf> = None;
-    let mut max_bytes: u64 = 10 * 1024 * 1024 * 1024; // 10 GB default
+    let mut max_bytes: u64 = 10 * 1024 * 1024 * 1024; // 10 GiB default
+    let mut jobs: Option<u32> = None;
+    let mut max_mem_mb: Option<u64> = None;
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -52,6 +66,7 @@ fn run() -> Result<()> {
             "--allow-unproved" => allow_unproved = true,
             "--frozen" => frozen = true,
             "--offline" => offline = true,
+            "--pin-toolchain" => pin_toolchain = true,
             "--verbose" => verbose = true,
             "--keep-intermediates" => keep_intermediates = true,
             "--cache-dir" => cache_dir = PathBuf::from(next_val(&mut args, "--cache-dir")?),
@@ -65,18 +80,47 @@ fn run() -> Result<()> {
                     .parse::<u64>()
                     .map_err(|_| Error::Config(format!("invalid --max-bytes `{raw}`")))?;
             }
-            "--jobs" | "--max-mem-mb" => {
-                let _ = next_val(&mut args, &arg)?;
+            "--jobs" => {
+                let raw = next_val(&mut args, "--jobs")?;
+                let parsed = raw
+                    .parse::<u32>()
+                    .map_err(|_| Error::Config(format!("invalid --jobs `{raw}`")))?;
+                if parsed == 0 {
+                    return Err(Error::Config("--jobs must be >= 1".to_string()));
+                }
+                jobs = Some(parsed);
+            }
+            "--max-mem-mb" => {
+                let raw = next_val(&mut args, "--max-mem-mb")?;
+                let parsed = raw
+                    .parse::<u64>()
+                    .map_err(|_| Error::Config(format!("invalid --max-mem-mb `{raw}`")))?;
+                if parsed == 0 {
+                    return Err(Error::Config("--max-mem-mb must be >= 1".to_string()));
+                }
+                max_mem_mb = Some(parsed);
             }
             other => return Err(Error::Config(format!("unknown flag `{other}`"))),
         }
     }
-    let _ = (frozen, offline);
 
     match subcmd.as_str() {
         "build" | "prove" | "dev" => {
             let manifest = Manifest::from_file(&manifest_path)?;
             let tc = ResolvedToolchain::resolve(rattle_bin.as_deref(), antt_bin.as_deref())?;
+            if frozen {
+                let root = manifest_path.parent().unwrap_or_else(|| Path::new("."));
+                let lock_path = root.join("Rattle.lock");
+                let lock = Lockfile::from_file(&lock_path)?;
+                lock.verify_toolchain(&tc.rattle_sha256, tc.antt_sha256.as_deref())?;
+                let tree_sha = hash_package_tree(root)?;
+                lock.verify_package_tree(&manifest.package.name, &tree_sha)?;
+            }
+            if verbose && (jobs.is_some() || max_mem_mb.is_some() || offline) {
+                eprintln!(
+                    "[rattle-build] scheduler overrides: jobs={jobs:?} max_mem_mb={max_mem_mb:?} offline={offline}"
+                );
+            }
             let dev_trial = subcmd == "dev";
             let receipt = run_crate_pipeline(
                 &manifest,
@@ -98,6 +142,34 @@ fn run() -> Result<()> {
             println!("{}", receipt.to_json().to_json_string());
             Ok(())
         }
+        "init-lock" => {
+            let manifest = Manifest::from_file(&manifest_path)?;
+            let root = manifest_path.parent().unwrap_or_else(|| Path::new("."));
+            let toolchain = if pin_toolchain {
+                let tc = ResolvedToolchain::resolve(rattle_bin.as_deref(), antt_bin.as_deref())?;
+                LockedToolchain {
+                    rattle_bin_sha256: Some(tc.rattle_sha256),
+                    antt_bin_sha256: tc.antt_sha256,
+                }
+            } else {
+                LockedToolchain::default()
+            };
+            let tree_sha = hash_package_tree(root)?;
+            let lock = Lockfile {
+                schema_version: LOCKFILE_SCHEMA_VERSION,
+                toolchain,
+                packages: vec![LockedPackage {
+                    name: manifest.package.name.clone(),
+                    crate_name: manifest.package.crate_name.clone(),
+                    tree_sha256: tree_sha,
+                    logic_hashes: vec![],
+                }],
+            };
+            let lock_path = root.join("Rattle.lock");
+            atomic_write_bytes(&lock_path, lock.to_toml_string().as_bytes())?;
+            println!("ok: wrote {}", lock_path.display());
+            Ok(())
+        }
         "check-lock" => {
             let manifest = Manifest::from_file(&manifest_path)?;
             let root = manifest_path.parent().unwrap_or_else(|| Path::new("."));
@@ -105,7 +177,7 @@ fn run() -> Result<()> {
             let lock = Lockfile::from_file(&lock_path)?;
             let tc = ResolvedToolchain::resolve(rattle_bin.as_deref(), antt_bin.as_deref())?;
             lock.verify_toolchain(&tc.rattle_sha256, tc.antt_sha256.as_deref())?;
-            let tree_sha = hash_dir_tree(root)?;
+            let tree_sha = hash_package_tree(root)?;
             lock.verify_package_tree(&manifest.package.name, &tree_sha)?;
             println!("ok: Rattle.lock verified");
             Ok(())
@@ -177,16 +249,18 @@ fn next_val(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<Strin
 
 fn print_usage() {
     println!(
-        "rattle-build <build|prove|test|dev|check-lock|gc> [options]\n\
+        "rattle-build <build|prove|test|dev|init-lock|check-lock|gc|migrate-bazel> [options]\n\
          Options:\n\
            --manifest-path <path>    Path to Rattle.toml (default: Rattle.toml)\n\
            --target <triple>         x86_64-linux | wasm32-unknown-unknown | wasm32-wasip1 | wasm64-unknown-unknown\n\
            --rattle-bin <path>       Override `rattle` executable\n\
            --antt-bin <path>         Override optional `antt` executable\n\
            --allow-unproved          Permit unproved `build --unproved` (forbidden in proved DAGs)\n\
-           --frozen --offline        Offline/frozen build flags\n\
-           --jobs <n>                Max concurrent jobs\n\
-           --max-mem-mb <n>          Memory budget ceiling (decimal MB)\n\
+           --frozen                  Require and verify Rattle.lock before building/proving\n\
+           --offline                 Disable network fetches (local-only mode)\n\
+           --pin-toolchain           For `init-lock`, pin rattle/antt release-artifact SHA-256 (never driver)\n\
+           --jobs <n>                Max concurrent jobs (>= 1)\n\
+           --max-mem-mb <n>          Memory budget ceiling in decimal MB (>= 1)\n\
            --cache-dir <path>        CAS directory (default: .rattle-cache)\n\
            --out-dir <path>          Output directory (default: target/rattle)\n\
            --json-receipt <path>     Write JSON receipt to file\n\
@@ -194,4 +268,20 @@ fn print_usage() {
            --verbose                 Print executed commands\n\
            --keep-intermediates      Preserve `<output>.cache/` after run (never reused on proved runs)"
     );
+}
+
+fn hash_package_tree(root: &Path) -> Result<String> {
+    let mut parts = Vec::new();
+    let manifest = root.join("Rattle.toml");
+    if manifest.is_file() {
+        parts.push(format!("Rattle.toml:{}", hash_file(&manifest)?));
+    }
+    for sub in ["src", "specs", "lemmas", "proofs"] {
+        let dir = root.join(sub);
+        if dir.is_dir() {
+            parts.push(format!("{sub}:{}", hash_dir_tree(&dir)?));
+        }
+    }
+    Ok(sha256_hex(parts.join("
+").as_bytes()))
 }

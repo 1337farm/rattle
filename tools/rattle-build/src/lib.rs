@@ -1,3 +1,4 @@
+pub mod bazel_migrate;
 pub mod cas;
 pub mod error;
 pub mod fs_safe;

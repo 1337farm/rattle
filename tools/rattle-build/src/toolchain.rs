@@ -90,18 +90,34 @@ pub fn validate_antt_stdlib_dirs(antt_root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Capability probe for fork-only `rattle contract-list` (absent from `3237c1496`).
-pub fn probe_contract_list(rattle_bin: &Path) -> bool {
-    Command::new(rattle_bin)
+/// Optional fork hooks probed without failing on upstream `3237c1496`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ForkCapabilities {
+    pub supports_contract_list: bool,
+    pub supports_prove_recipe: bool,
+}
+
+/// Probe optional fork hooks (`contract-list` and `prove/recipe.json` `--recipe`).
+pub fn probe_fork_hooks(rattle_bin: &Path) -> ForkCapabilities {
+    let text = Command::new(rattle_bin)
         .arg("--help")
         .output()
         .ok()
         .map(|out| {
             let mut s = String::from_utf8_lossy(&out.stdout).into_owned();
             s.push_str(&String::from_utf8_lossy(&out.stderr));
-            s.contains("contract-list")
+            s
         })
-        .unwrap_or(false)
+        .unwrap_or_default();
+    ForkCapabilities {
+        supports_contract_list: text.contains("contract-list"),
+        supports_prove_recipe: text.contains("--recipe") || text.contains("recipe.json"),
+    }
+}
+
+/// Capability probe for fork-only `rattle contract-list` (absent from `3237c1496`).
+pub fn probe_contract_list(rattle_bin: &Path) -> bool {
+    probe_fork_hooks(rattle_bin).supports_contract_list
 }
 
 fn ensure_file(path: &Path, label: &str) -> Result<PathBuf> {

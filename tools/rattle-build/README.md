@@ -1,33 +1,34 @@
-# `tools/rattle-build`
+# `rattle-build`
 
-Standalone, pure-Rust build orchestrator for Rattle (RFC [`1337farm/rattle#2`](https://github.com/1337farm/rattle/issues/2)).
+Standalone pure-Rust build and proof orchestrator for Rattle (RFC `1337farm/rattle#2`), with **zero Bazel**, **zero Python**, **zero external crate dependencies** (`std` only), and **Zero-Silence** defaults (`-D warnings`, zero `#[allow(...)]`).
 
-- **Zero external crates** (`std`-only Rust, offline-friendly)
-- **Zero Python**, **zero prebuilt binaries in git**, **Zero-Silence** (`-D warnings`, zero `#[allow(...)]`)
-- **Upstream isolation:** leaves `rattle/` untouched at `3237c1496`
-- **Dual-target parity:** `x86_64-linux` (`NAME.verdict`, `verified-e2e`) and canonical WebAssembly triples (`wasm32-unknown-unknown`, `wasm32-wasip1`, `wasm64-unknown-unknown`) via `[[target.<triple>.plugin]]` receipts
-
-## CLI Surface
+## Subcommands
 
 ```sh
-rattle-build <build|prove|test|dev|check-lock|gc> [options]
+rattle-build build         [--manifest-path Rattle.toml] [--target <triple>] [--frozen] [--offline] [--allow-unproved] [--jobs <n>] [--max-mem-mb <n>]
+rattle-build prove         [--manifest-path Rattle.toml] [--target <triple>] [--frozen] [--offline] [--jobs <n>] [--max-mem-mb <n>]
+rattle-build test          [--manifest-path Rattle.toml]
+rattle-build dev           [--manifest-path Rattle.toml]
+rattle-build init-lock     [--manifest-path Rattle.toml] [--pin-toolchain]
+rattle-build check-lock    [--manifest-path Rattle.toml]
+rattle-build gc            [--cache-dir .rattle-cache] [--max-bytes <n>]
+rattle-build migrate-bazel <path/to/BUILD.bazel>
 ```
 
-Key flags: `--manifest-path`, `--target <canonical-triple>`, `--rattle-bin`, `--antt-bin`, `--allow-unproved`, `--frozen`, `--offline`, `--cache-dir`, `--out-dir`, `--json-receipt`, `--max-bytes`, `--verbose`, `--keep-intermediates` (preserves `<output>.cache/` strictly for post-mortem inspection, never reused on proved runs).
+Canonical targets: `x86_64-linux`, `wasm32-unknown-unknown`, `wasm32-wasip1`, `wasm64-unknown-unknown`.
 
-## Migrating from `BUILD.bazel` to `Rattle.toml`
+## Key Soundness & Portability Rules
 
-```sh
-# Before (Bazel)
-bazel build //library/core
-
-# After (rattle-build)
-rattle-build prove --manifest-path Rattle.toml --target x86_64-linux
-rattle-build prove --manifest-path Rattle.toml --target wasm32-unknown-unknown
-```
+- Upstream `rattle/` stays untouched at `3237c1496bb7566637d2bacf51c67d8c984d4e56`.
+- `Rattle.lock` never pins `driver_bin_sha256`; `rattle_bin_sha256` and `antt_bin_sha256` are optional release-artifact pins (`--pin-toolchain`).
+- Real-directory staging (`follow_links(false)`): symlinks in `antt/lib` or `antt/third_party` fail fast.
+- `<output>.cache/` is wiped unconditionally before every proved step (including retries).
+- WASM plugins with `strip_custom = true` must preserve `"rattle_sab_layout"`, and cannot claim `verified-e2e` without a checked Wasm refinement theorem.
+- Optional fork hooks (`contract-list`, `prove/recipe.json` `--recipe`) are capability-probed via `probe_fork_hooks()` without breaking upstream `3237c1496`.
 
 ## Verification
 
 ```sh
+RUSTFLAGS="-D warnings" cargo test --offline
 sh scripts/smoke_ubuntu.sh
 ```
