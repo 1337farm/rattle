@@ -1,10 +1,11 @@
 //! Pure-Rust parity with `rattle/bazel/run_tests.sh` exit-code protocol.
 
 use crate::error::{Error, Result};
-use std::io::Read;
+use crate::proc_exec::{run_command, ProcOutcome};
+use crate::scheduler::attach_linux_process_guardrails;
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::time::Duration;
 
 pub const EXIT_OK: i32 = 50;
 pub const EXIT_ERR: i32 = 51;
@@ -12,8 +13,6 @@ pub const EXIT_NO_SUCH_TEST: i32 = 52;
 pub const EXIT_TIMEOUT: i32 = 124;
 pub const EXIT_PANIC: i32 = 132;
 pub const EXIT_STACK_OVERFLOW: i32 = 133;
-
-const MAX_STDERR_CAPTURE_BYTES: usize = 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TestEntry {
@@ -53,12 +52,25 @@ pub fn parse_test_list(stdout: &str) -> Result<Vec<TestEntry>> {
 }
 
 /// Evaluate a test exit status against `run_tests.sh` semantics.
+/// Signal termination is checked separately from normal exit codes so e.g.
+/// `SIGILL` (`128 + 4 = 132`) cannot masquerade as `EXIT_PANIC` (`132`).
 pub fn evaluate_exit_status(entry: &TestEntry, code: i32, stderr: &str) -> Result<bool> {
+    evaluate_process_status(entry, Some(code), None, stderr)
+}
+
+pub fn evaluate_process_status(
+    entry: &TestEntry,
+    code: Option<i32>,
+    signal: Option<i32>,
+    stderr: &str,
+) -> Result<bool> {
+    if signal.is_some() {
+        return Ok(false);
+    }
     match code {
-        EXIT_OK => Ok(entry.expected.is_empty()),
-        EXIT_ERR => Ok(false),
-        EXIT_TIMEOUT | EXIT_STACK_OVERFLOW => Ok(false),
-        EXIT_PANIC => {
+        Some(EXIT_OK) => Ok(entry.expected.is_empty()),
+        Some(EXIT_ERR) | Some(EXIT_TIMEOUT) | Some(EXIT_STACK_OVERFLOW) => Ok(false),
+        Some(EXIT_PANIC) => {
             if entry.expected != "panics" {
                 return Ok(false);
             }
@@ -104,7 +116,7 @@ pub fn decode_hex_utf8(hex: &str) -> Result<String> {
 }
 
 /// Run one test case with stdin `/dev/null`, `TEST_TMPDIR`, per-test timeout,
-/// and lazy `io_harness` retry strictly on exit code `52` (`NO_SUCH_TEST`).
+/// and lazy `io_harness` retry strictly on normal exit code `52` (`NO_SUCH_TEST`).
 pub fn run_single_test(
     entry: &TestEntry,
     plain_harness: &Path,
@@ -117,32 +129,52 @@ pub fn run_single_test(
     }
     std::fs::create_dir_all(test_tmpdir)?;
 
-    let (code, stderr) = exec_harness(plain_harness, &entry.id, test_tmpdir, timeout)?;
-    if code == EXIT_NO_SUCH_TEST {
+    let res = exec_harness(plain_harness, &entry.id, test_tmpdir, timeout)?;
+    if matches!(res, ExecResult::Exited { code: Some(EXIT_NO_SUCH_TEST), signal: None, .. }) {
         if let Some(io_bin) = io_harness {
-            let (io_code, io_stderr) = exec_harness(io_bin, &entry.id, test_tmpdir, timeout)?;
-            return Ok(if evaluate_exit_status(entry, io_code, &io_stderr)? {
-                TestOutcome::Passed {
-                    used_io_harness: true,
-                }
-            } else {
-                TestOutcome::Failed {
-                    exit_code: io_code,
-                    reason: format_failure_reason(io_code, entry),
-                }
-            });
+            let io_res = exec_harness(io_bin, &entry.id, test_tmpdir, timeout)?;
+            return finish_outcome(entry, io_res, true);
         }
     }
-    Ok(if evaluate_exit_status(entry, code, &stderr)? {
-        TestOutcome::Passed {
-            used_io_harness: false,
+    finish_outcome(entry, res, false)
+}
+
+enum ExecResult {
+    Exited {
+        code: Option<i32>,
+        signal: Option<i32>,
+        stderr: String,
+    },
+    TimedOut,
+}
+
+fn finish_outcome(entry: &TestEntry, res: ExecResult, used_io_harness: bool) -> Result<TestOutcome> {
+    match res {
+        ExecResult::TimedOut => Ok(TestOutcome::Failed {
+            exit_code: EXIT_TIMEOUT,
+            reason: "timed out".to_string(),
+        }),
+        ExecResult::Exited {
+            code,
+            signal,
+            stderr,
+        } => {
+            if evaluate_process_status(entry, code, signal, &stderr)? {
+                Ok(TestOutcome::Passed { used_io_harness })
+            } else {
+                let exit_code = match (code, signal) {
+                    (Some(c), None) => c,
+                    (_, Some(s)) => 128 + s,
+                    (None, None) => EXIT_ERR,
+                };
+                let reason = match signal {
+                    Some(s) => format!("terminated by signal {s}"),
+                    None => format_failure_reason(exit_code, entry),
+                };
+                Ok(TestOutcome::Failed { exit_code, reason })
+            }
         }
-    } else {
-        TestOutcome::Failed {
-            exit_code: code,
-            reason: format_failure_reason(code, entry),
-        }
-    })
+    }
 }
 
 fn format_failure_reason(code: i32, entry: &TestEntry) -> String {
@@ -157,104 +189,26 @@ fn format_failure_reason(code: i32, entry: &TestEntry) -> String {
     }
 }
 
-fn exit_status_code(status: std::process::ExitStatus) -> i32 {
-    if let Some(code) = status.code() {
-        return code;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        if let Some(sig) = status.signal() {
-            return 128 + sig;
-        }
-    }
-    EXIT_ERR
-}
-
 fn exec_harness(
     bin: &Path,
     test_id: &str,
     test_tmpdir: &Path,
     timeout: Duration,
-) -> Result<(i32, String)> {
+) -> Result<ExecResult> {
     let mut cmd = Command::new(bin);
-    cmd.arg(test_id)
-        .env("TEST_TMPDIR", test_tmpdir)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        extern "C" {
-            fn setpgid(pid: i32, pgid: i32) -> i32;
-        }
-        // SAFETY: `setpgid(0, 0)` is async-signal-safe and isolates the test harness
-        // and any grandchildren into their own process group for clean timeout kills.
-        unsafe {
-            cmd.pre_exec(|| {
-                if setpgid(0, 0) != 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-    }
-    let mut child = cmd.spawn()?;
-
-    // Drain stderr concurrently on a helper thread so >64 KiB output cannot deadlock
-    // on the OS pipe buffer; cap retained bytes to avoid OOM while still draining EOF.
-    let stderr_handle = child.stderr.take().map(|mut err| {
-        std::thread::spawn(move || {
-            let mut captured = Vec::new();
-            let mut chunk = [0u8; 8192];
-            loop {
-                match err.read(&mut chunk) {
-                    Ok(0) => break,
-                    Ok(n) => {
-                        if captured.len() < MAX_STDERR_CAPTURE_BYTES {
-                            let take = (MAX_STDERR_CAPTURE_BYTES - captured.len()).min(n);
-                            captured.extend_from_slice(&chunk[..take]);
-                        }
-                    }
-                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                    Err(_) => break,
-                }
-            }
-            String::from_utf8_lossy(&captured).into_owned()
-        })
-    });
-
-    let start = Instant::now();
-    loop {
-        if let Some(status) = child.try_wait()? {
-            let buf = stderr_handle
-                .and_then(|h| h.join().ok())
-                .unwrap_or_default();
-            let code = exit_status_code(status);
-            return Ok((code, buf));
-        }
-        if start.elapsed() >= timeout {
-            #[cfg(unix)]
-            {
-                extern "C" {
-                    fn killpg(pgrp: i32, sig: i32) -> i32;
-                }
-                const SIGKILL: i32 = 9;
-                let pgid = child.id() as i32;
-                if pgid > 0 {
-                    // SAFETY: `pgid` is the positive process-group leader PID created via `setpgid(0, 0)`.
-                    let _ = unsafe { killpg(pgid, SIGKILL) };
-                }
-            }
-            let _ = child.kill();
-            let _ = child.wait();
-            if let Some(h) = stderr_handle {
-                let _ = h.join();
-            }
-            return Ok((EXIT_TIMEOUT, "timed out".to_string()));
-        }
-        std::thread::sleep(Duration::from_millis(5));
+    cmd.arg(test_id).env("TEST_TMPDIR", test_tmpdir);
+    attach_linux_process_guardrails(&mut cmd, None);
+    match run_command(&mut cmd, Some(timeout), Duration::from_millis(5))? {
+        ProcOutcome::Exited {
+            code,
+            signal,
+            stderr,
+        } => Ok(ExecResult::Exited {
+            code,
+            signal,
+            stderr,
+        }),
+        ProcOutcome::TimedOut { .. } => Ok(ExecResult::TimedOut),
     }
 }
 
@@ -285,5 +239,15 @@ mod tests {
         assert!(!evaluate_exit_status(&panic_test, 50, "").expect("didn't panic"));
         assert!(evaluate_exit_status(&panic_test, 132, "panicked: boom").expect("matched"));
         assert!(!evaluate_exit_status(&panic_test, 132, "panicked: other").expect("mismatch"));
+
+        // Signal termination (e.g. SIGILL = 4 -> 128 + 4 = 132) must NOT match EXIT_PANIC (132).
+        let empty_panic = TestEntry {
+            id: "2".into(),
+            name: "any_panic".into(),
+            expected: "panics".into(),
+            expected_hex_text: "".into(),
+        };
+        assert!(evaluate_process_status(&empty_panic, Some(132), None, "").expect("normal panic"));
+        assert!(!evaluate_process_status(&empty_panic, None, Some(4), "").expect("sigill rejected"));
     }
 }

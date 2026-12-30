@@ -140,7 +140,15 @@ impl OpEvent {
             .get("phase")
             .and_then(Json::as_str)
             .ok_or_else(|| Error::Config("OpEvent missing string `phase`".to_string()))?;
-        let elapsed_us = v.get("elapsed_us").and_then(Json::as_u64).unwrap_or(0);
+        let elapsed_us = match v.get("elapsed_us") {
+            Some(Json::Uint(n)) => *n,
+            None => 0,
+            _ => {
+                return Err(Error::Config(
+                    "OpEvent `elapsed_us` must be an unsigned integer".to_string(),
+                ));
+            }
+        };
         let action_key = match v.get("action_key") {
             Some(Json::Str(s)) => Some(s.clone()),
             Some(Json::Null) | None => None,
@@ -150,11 +158,15 @@ impl OpEvent {
                 ));
             }
         };
-        let detail = v
-            .get("detail")
-            .and_then(Json::as_str)
-            .unwrap_or("")
-            .to_string();
+        let detail = match v.get("detail") {
+            Some(Json::Str(s)) => s.clone(),
+            Some(Json::Null) | None => String::new(),
+            _ => {
+                return Err(Error::Config(
+                    "OpEvent `detail` must be a string or null".to_string(),
+                ));
+            }
+        };
         Ok(Self {
             seq,
             op_id,
@@ -247,11 +259,12 @@ impl OpTrace {
         })
     }
 
-    /// Formally validate all 6 `BuildOp` / `SuperOp` trace invariants.
+    /// Formally validate all `BuildOp` / `SuperOp` trace invariants.
     pub fn validate_invariants(&self) -> Vec<InvariantViolation> {
         let mut violations = Vec::new();
         let mut prev_seq: Option<u64> = None;
-        let mut started: BTreeSet<String> = BTreeSet::new();
+        let mut started_seq: BTreeMap<String, u64> = BTreeMap::new();
+        let mut op_parent: BTreeMap<String, Option<String>> = BTreeMap::new();
         let mut terminated: BTreeSet<String> = BTreeSet::new();
         let mut failed_keys: BTreeSet<String> = BTreeSet::new();
 
@@ -269,41 +282,81 @@ impl OpTrace {
             prev_seq = Some(ev.seq);
 
             if let Some(ref parent) = ev.parent_op_id {
-                if !started.contains(parent) {
+                if parent == &ev.op_id {
+                    violations.push(InvariantViolation {
+                        code: "SELF_PARENT",
+                        op_id: ev.op_id.clone(),
+                        seq: ev.seq,
+                        message: format!("op_id `{}` cannot be its own parent", ev.op_id),
+                    });
+                } else if !started_seq.contains_key(parent) {
                     violations.push(InvariantViolation {
                         code: "DANGLING_PARENT",
                         op_id: ev.op_id.clone(),
                         seq: ev.seq,
                         message: format!("parent_op_id `{parent}` was never started earlier"),
                     });
+                } else if terminated.contains(parent) {
+                    violations.push(InvariantViolation {
+                        code: "CHILD_AFTER_PARENT_TERMINAL",
+                        op_id: ev.op_id.clone(),
+                        seq: ev.seq,
+                        message: format!(
+                            "op_id `{}` emitted event after parent `{parent}` terminated",
+                            ev.op_id
+                        ),
+                    });
                 }
             }
 
             if ev.phase == OpPhase::Start {
-                if !started.insert(ev.op_id.clone()) {
+                if started_seq.contains_key(&ev.op_id) {
                     violations.push(InvariantViolation {
                         code: "DUPLICATE_START",
                         op_id: ev.op_id.clone(),
                         seq: ev.seq,
                         message: format!("op_id `{}` started more than once", ev.op_id),
                     });
+                } else {
+                    started_seq.insert(ev.op_id.clone(), ev.seq);
+                    op_parent.insert(ev.op_id.clone(), ev.parent_op_id.clone());
                 }
-            } else if !started.contains(&ev.op_id) {
+            } else if !started_seq.contains_key(&ev.op_id) {
                 violations.push(InvariantViolation {
                     code: "EVENT_WITHOUT_START",
                     op_id: ev.op_id.clone(),
                     seq: ev.seq,
                     message: format!("phase `{}` observed before start", ev.phase.as_str()),
                 });
-            }
-
-            if ev.phase.is_terminal() && !terminated.insert(ev.op_id.clone()) {
+            } else if terminated.contains(&ev.op_id) {
+                let code = if ev.phase.is_terminal() {
+                    "DUPLICATE_TERMINAL"
+                } else {
+                    "EVENT_AFTER_TERMINAL"
+                };
                 violations.push(InvariantViolation {
-                    code: "DUPLICATE_TERMINAL",
+                    code,
                     op_id: ev.op_id.clone(),
                     seq: ev.seq,
-                    message: format!("op_id `{}` emitted multiple terminal phases", ev.op_id),
+                    message: format!(
+                        "op_id `{}` emitted `{}` after termination",
+                        ev.op_id,
+                        ev.phase.as_str()
+                    ),
                 });
+            } else if let Some(expected_parent) = op_parent.get(&ev.op_id) {
+                if ev.parent_op_id.is_some() && &ev.parent_op_id != expected_parent {
+                    violations.push(InvariantViolation {
+                        code: "REPARENTED_OP",
+                        op_id: ev.op_id.clone(),
+                        seq: ev.seq,
+                        message: format!("op_id `{}` changed parent_op_id mid-flight", ev.op_id),
+                    });
+                }
+            }
+
+            if ev.phase.is_terminal() {
+                terminated.insert(ev.op_id.clone());
             }
 
             if matches!(ev.phase, OpPhase::Err | OpPhase::Timeout) {
@@ -327,12 +380,12 @@ impl OpTrace {
             }
         }
 
-        for id in started {
+        for (id, start_seq) in started_seq {
             if !terminated.contains(&id) {
                 violations.push(InvariantViolation {
                     code: "ORPHAN_OPEN_OP",
                     op_id: id.clone(),
-                    seq: 0,
+                    seq: start_seq,
                     message: format!("op_id `{id}` started without a terminal phase"),
                 });
             }

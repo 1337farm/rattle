@@ -4,12 +4,15 @@
 use crate::error::{Error, Result};
 use crate::fs_safe::atomic_write_bytes;
 use crate::sha256::Sha256;
-use std::collections::BTreeMap;
-use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Seek, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const TAR_BLOCK: usize = 512;
+const MAX_TAR_MEMBER_BYTES: u64 = 512 * 1024 * 1024;
+static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Normalize a path or CLI argument according to `checked.sh:19-23` (`portable`).
 pub fn portable_word(word: &str, bin_dir: &str, repository: &str) -> String {
@@ -20,8 +23,9 @@ pub fn portable_word(word: &str, bin_dir: &str, repository: &str) -> String {
         s = s.replace(&ext_slash, "/");
         s = s.replace(&ext_plus, "external/+");
     }
-    if !bin_dir.is_empty() {
-        let bin_slash = format!("{}/", bin_dir.trim_end_matches('/'));
+    let trimmed_bin = bin_dir.trim_end_matches('/');
+    if !trimmed_bin.is_empty() {
+        let bin_slash = format!("{trimmed_bin}/");
         s = s.replace(&bin_slash, "/BIN/");
     }
     s
@@ -34,12 +38,20 @@ pub fn validate_checked_inputs_and_args(
     input_paths: &[&str],
     args: &[&str],
 ) -> Result<()> {
+    let trimmed_bin = bin_dir.trim_end_matches('/');
+    let bin_prefix = if trimmed_bin.is_empty() {
+        None
+    } else {
+        Some(format!("{trimmed_bin}/"))
+    };
     if !repository.is_empty() {
         let ext_slash = format!("external/{repository}/");
         let ext_plus = format!("external/{repository}+");
-        let bin_prefix = format!("{}/", bin_dir.trim_end_matches('/'));
         for p in input_paths {
-            let trimmed = p.strip_prefix(&bin_prefix).unwrap_or(p);
+            let trimmed = match &bin_prefix {
+                Some(bp) => p.strip_prefix(bp.as_str()).unwrap_or(p),
+                None => p,
+            };
             if trimmed.contains(&ext_slash) || trimmed.contains(&ext_plus) {
                 return Err(Error::Integrity(format!(
                     "checked.sh input path would collide under portable normalization: `{p}`"
@@ -47,11 +59,31 @@ pub fn validate_checked_inputs_and_args(
             }
         }
     }
+    for p in input_paths {
+        let trimmed = match &bin_prefix {
+            Some(bp) => p.strip_prefix(bp.as_str()).unwrap_or(p),
+            None => p,
+        };
+        if trimmed.contains("BIN/") {
+            return Err(Error::Integrity(format!(
+                "checked.sh input path contains reserved `BIN/` marker: `{p}`"
+            )));
+        }
+    }
     for a in args {
         if a.contains("BIN/") {
             return Err(Error::Integrity(format!(
                 "checked.sh argument contains reserved `BIN/` marker: `{a}`"
             )));
+        }
+        if !repository.is_empty() {
+            let ext_slash = format!("external/{repository}/");
+            let ext_plus = format!("external/{repository}+");
+            if a.contains(&ext_slash) || a.contains(&ext_plus) {
+                return Err(Error::Integrity(format!(
+                    "checked.sh argument would collide under portable normalization: `{a}`"
+                )));
+            }
         }
     }
     Ok(())
@@ -103,17 +135,31 @@ fn validate_safe_rel_path(name: &str) -> Result<()> {
             "unsafe tar member path: `{name}`"
         )));
     }
+    let mut saw_normal = false;
     for comp in Path::new(name).components() {
         match comp {
-            Component::Normal(_) | Component::CurDir => {}
-            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+            Component::Normal(_) => saw_normal = true,
+            Component::CurDir | Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
                 return Err(Error::Integrity(format!(
                     "unsafe tar member path component in `{name}`"
                 )));
             }
         }
     }
+    if !saw_normal {
+        return Err(Error::Integrity(format!(
+            "empty normalized tar member path: `{name}`"
+        )));
+    }
     Ok(())
+}
+
+fn normalize_tar_rel_name(rel: &str) -> String {
+    if cfg!(windows) {
+        rel.replace('\\', "/")
+    } else {
+        rel.to_string()
+    }
 }
 
 fn write_octal(buf: &mut [u8], val: u64) {
@@ -240,7 +286,7 @@ fn collect_regular_entries(
     }
     let data = fs::read(&full)?;
     let is_exec = is_executable(&meta);
-    out.insert(rel_prefix.replace('\\', "/"), (is_exec, data));
+    out.insert(normalize_tar_rel_name(rel_prefix), (is_exec, data));
     Ok(())
 }
 
@@ -253,6 +299,50 @@ fn is_executable(meta: &fs::Metadata) -> bool {
 #[cfg(not(unix))]
 fn is_executable(_meta: &fs::Metadata) -> bool {
     false
+}
+
+#[cfg(unix)]
+fn apply_file_mode(path: &Path, is_exec: bool) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = if is_exec { 0o755 } else { 0o644 };
+    fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn apply_file_mode(_path: &Path, _is_exec: bool) -> Result<()> {
+    Ok(())
+}
+
+fn verify_parent_dirs_no_symlink(dest_dir: &Path, rel: &str) -> Result<()> {
+    let mut cur = dest_dir.to_path_buf();
+    let rel_path = Path::new(rel);
+    let mut comps = rel_path.components().peekable();
+    while let Some(comp) = comps.next() {
+        if comps.peek().is_none() {
+            break;
+        }
+        cur.push(comp.as_os_str());
+        if let Ok(meta) = fs::symlink_metadata(&cur) {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(Error::Integrity(format!(
+                    "checked tar refuses extraction through non-directory or symlink parent: `{}`",
+                    cur.display()
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn unique_tmp_path(entry_path: &Path) -> PathBuf {
+    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let pid = std::process::id();
+    let name = entry_path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "checked".to_string());
+    entry_path.with_file_name(format!(".{name}.tmp.{pid}.{seq}"))
 }
 
 /// Write a deterministic `checked.sh`-compatible `.tar` archive ending with a `key` member.
@@ -275,49 +365,80 @@ pub fn write_checked_tar(
         }
         collect_regular_entries(base_dir, rel, &mut entries)?;
     }
-    let tmp_path = entry_path.with_extension("tar.tmp");
-    let mut out = File::create(&tmp_path)?;
-    for (rel, (is_exec, data)) in entries {
-        let mode = if is_exec { 0o755 } else { 0o644 };
-        write_member(&mut out, &rel, mode, &data)?;
+    let tmp_path = unique_tmp_path(entry_path);
+    let write_res: Result<()> = (|| {
+        let mut out = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp_path)?;
+        for (rel, (is_exec, data)) in entries {
+            let mode = if is_exec { 0o755 } else { 0o644 };
+            write_member(&mut out, &rel, mode, &data)?;
+        }
+        let key_payload = format!("{key}\n");
+        write_member(&mut out, "key", 0o644, key_payload.as_bytes())?;
+        out.write_all(&[0u8; TAR_BLOCK * 2])?;
+        out.sync_all()?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
     }
-    let key_payload = format!("{key}\n");
-    write_member(&mut out, "key", 0o644, key_payload.as_bytes())?;
-    out.write_all(&[0u8; TAR_BLOCK * 2])?;
-    out.sync_all()?;
-    drop(out);
-    fs::rename(&tmp_path, entry_path)?;
+    if let Err(err) = fs::rename(&tmp_path, entry_path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err.into());
+    }
     Ok(())
 }
 
-/// Strictly verify a `checked.sh` `.tar` archive (no links/specials/traversal, matching trailing
-/// `key` member) and atomically extract the expected outputs into `dest_dir`.
+fn read_exact_or_eof_block(f: &mut File, buf: &mut [u8; TAR_BLOCK]) -> Result<bool> {
+    let mut read = 0usize;
+    while read < TAR_BLOCK {
+        let n = f.read(&mut buf[read..])?;
+        if n == 0 {
+            if read == 0 {
+                return Ok(false);
+            }
+            return Err(Error::Integrity("truncated tar archive header".to_string()));
+        }
+        read += n;
+    }
+    Ok(true)
+}
+
+/// Strictly verify a `checked.sh` `.tar` archive (no links/specials/traversal, bounded member
+/// sizes, no duplicates, matching strictly trailing `key` member) and atomically extract the
+/// verified outputs into `dest_dir` preserving executable bits.
 pub fn verify_and_extract_checked_tar(
     entry_path: &Path,
     expected_key: &str,
     dest_dir: &Path,
 ) -> Result<Vec<PathBuf>> {
+    let file_len = fs::metadata(entry_path)?.len();
     let mut f = File::open(entry_path)?;
     let mut hdr = [0u8; TAR_BLOCK];
-    let mut parsed_files: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut seen_names: BTreeSet<String> = BTreeSet::new();
+    let mut parsed_files: Vec<(String, bool, Vec<u8>)> = Vec::new();
     let mut found_key: Option<String> = None;
 
     loop {
-        let mut read = 0usize;
-        while read < TAR_BLOCK {
-            let n = f.read(&mut hdr[read..])?;
-            if n == 0 {
-                if read == 0 {
-                    break;
-                }
+        if !read_exact_or_eof_block(&mut f, &mut hdr)? {
+            break;
+        }
+        if is_zero_block(&hdr) {
+            let mut second = [0u8; TAR_BLOCK];
+            if read_exact_or_eof_block(&mut f, &mut second)? && !is_zero_block(&second) {
                 return Err(Error::Integrity(
-                    "truncated tar archive header".to_string(),
+                    "tar archive has non-zero block after end-of-archive marker".to_string(),
                 ));
             }
-            read += n;
-        }
-        if read == 0 || is_zero_block(&hdr) {
             break;
+        }
+        if found_key.is_some() {
+            return Err(Error::Integrity(
+                "checked tar `key` member must be strictly the final archive entry".to_string(),
+            ));
         }
         verify_header_checksum(&hdr)?;
         let raw_name = hdr[..100]
@@ -328,13 +449,34 @@ pub fn verify_and_extract_checked_tar(
         let name = std::str::from_utf8(&raw_name)
             .map_err(|_| Error::Integrity("non-UTF-8 tar member name".to_string()))?;
         validate_safe_rel_path(name)?;
+        if !seen_names.insert(name.to_string()) {
+            return Err(Error::Integrity(format!(
+                "checked tar contains duplicate member `{name}`"
+            )));
+        }
         let typeflag = hdr[156];
         if !matches!(typeflag, 0 | b'0' | b'5') {
             return Err(Error::Integrity(format!(
                 "checked tar forbids link or special member `{name}` (typeflag={typeflag})"
             )));
         }
-        let size = parse_octal(&hdr[124..136])? as usize;
+        let mode = parse_octal(&hdr[100..108])?;
+        let is_exec = (mode & 0o111) != 0;
+        let size_u64 = parse_octal(&hdr[124..136])?;
+        if size_u64 > MAX_TAR_MEMBER_BYTES {
+            return Err(Error::Integrity(format!(
+                "tar member `{name}` exceeds maximum allowed size ({size_u64} bytes)"
+            )));
+        }
+        let pos = f.stream_position()?;
+        let remaining = file_len.saturating_sub(pos);
+        if size_u64 > remaining {
+            return Err(Error::Integrity(format!(
+                "tar member `{name}` declares {size_u64} bytes but only {remaining} remain"
+            )));
+        }
+        let size = usize::try_from(size_u64)
+            .map_err(|_| Error::Integrity(format!("tar member `{name}` size overflows platform usize")))?;
         let mut data = vec![0u8; size];
         f.read_exact(&mut data)?;
         let rem = size % TAR_BLOCK;
@@ -352,7 +494,7 @@ pub fn verify_and_extract_checked_tar(
                 .to_string();
             found_key = Some(k);
         } else {
-            parsed_files.push((name.to_string(), data));
+            parsed_files.push((name.to_string(), is_exec, data));
         }
     }
 
@@ -371,10 +513,14 @@ pub fn verify_and_extract_checked_tar(
     }
 
     fs::create_dir_all(dest_dir)?;
+    for (rel, _, _) in &parsed_files {
+        verify_parent_dirs_no_symlink(dest_dir, rel)?;
+    }
     let mut written = Vec::with_capacity(parsed_files.len());
-    for (rel, data) in parsed_files {
+    for (rel, is_exec, data) in parsed_files {
         let target = dest_dir.join(&rel);
         atomic_write_bytes(&target, &data)?;
+        apply_file_mode(&target, is_exec)?;
         let meta = fs::symlink_metadata(&target)?;
         if !meta.file_type().is_file() || meta.file_type().is_symlink() {
             return Err(Error::Integrity(format!(
@@ -442,12 +588,14 @@ mod tests {
         // Wrong key must fail closed.
         assert!(verify_and_extract_checked_tar(&tar_path, "0000", &out).is_err());
 
-        // Traversal path must fail closed.
+        // Traversal and CurDir paths must fail closed.
         assert!(validate_safe_rel_path("../escape").is_err());
         assert!(validate_safe_rel_path("/abs").is_err());
+        assert!(validate_safe_rel_path("./key").is_err());
 
-        // Forbidden BIN/ arg must fail closed.
+        // Forbidden BIN/ arg or input path must fail closed.
         assert!(validate_checked_inputs_and_args("bazel-out/k8/bin", "", &[], &["BIN/foo"]).is_err());
+        assert!(validate_checked_inputs_and_args("bazel-out/k8/bin", "", &["BIN/foo"], &[]).is_err());
 
         let _ = fs::remove_dir_all(&dir);
     }

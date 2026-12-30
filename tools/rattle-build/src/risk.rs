@@ -151,11 +151,130 @@ impl RiskReport {
     }
 }
 
+/// Strip only a top-level `#[cfg(test)]` attribute immediately preceding `mod tests` (or `mod `),
+/// never matching string literals inside source code such as `risk.rs` itself.
 fn strip_cfg_test(src: &str) -> &str {
-    match src.find("#[cfg(test)]") {
-        Some(idx) => &src[..idx],
-        None => src,
+    let mut offset = 0usize;
+    let lines: Vec<&str> = src.split_inclusive('\n').collect();
+    for (idx, line) in lines.iter().enumerate() {
+        let trimmed = line.trim();
+        if trimmed == "#[cfg(test)]" && line.starts_with("#[cfg(test)]") {
+            let next_non_empty = lines[idx + 1..]
+                .iter()
+                .map(|l| l.trim())
+                .find(|l| !l.is_empty());
+            if let Some(next) = next_non_empty {
+                if next.starts_with("mod ") || next.starts_with("pub mod ") {
+                    return &src[..offset];
+                }
+            }
+        }
+        offset += line.len();
     }
+    src
+}
+
+#[derive(Default)]
+struct ScanState {
+    in_block_comment: bool,
+    in_string: bool,
+    raw_hashes: Option<usize>,
+}
+
+/// Strip comments and string literal contents from a single line of Rust code so
+/// keyword, brace, `unsafe`, and `extern "C"` counts never trigger on text literals.
+fn strip_comments_and_strings(line: &str, state: &mut ScanState) -> String {
+    let bytes = line.as_bytes();
+    let mut out = String::with_capacity(line.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if state.in_block_comment {
+            if i + 1 < bytes.len() && bytes[i] == b'*' && bytes[i + 1] == b'/' {
+                state.in_block_comment = false;
+                i += 2;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+        if let Some(hashes) = state.raw_hashes {
+            if bytes[i] == b'"' {
+                let mut ok = true;
+                for h in 0..hashes {
+                    if i + 1 + h >= bytes.len() || bytes[i + 1 + h] != b'#' {
+                        ok = false;
+                        break;
+                    }
+                }
+                if ok {
+                    state.raw_hashes = None;
+                    out.push(' ');
+                    i += 1 + hashes;
+                    continue;
+                }
+            }
+            i += 1;
+            continue;
+        }
+        if state.in_string {
+            if bytes[i] == b'\\' {
+                i += 2;
+                continue;
+            }
+            if bytes[i] == b'"' {
+                state.in_string = false;
+                out.push(' ');
+            }
+            i += 1;
+            continue;
+        }
+        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'/' {
+            break;
+        }
+        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+            state.in_block_comment = true;
+            i += 2;
+            continue;
+        }
+        if bytes[i] == b'r' {
+            let mut j = i + 1;
+            while j < bytes.len() && bytes[j] == b'#' {
+                j += 1;
+            }
+            if j < bytes.len() && bytes[j] == b'"' {
+                let prev_ident = i > 0
+                    && (bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
+                if !prev_ident {
+                    state.raw_hashes = Some(j - (i + 1));
+                    out.push(' ');
+                    i = j + 1;
+                    continue;
+                }
+            }
+        }
+        if bytes[i] == b'"' {
+            state.in_string = true;
+            out.push(' ');
+            i += 1;
+            continue;
+        }
+        if bytes[i] == b'\'' {
+            // Skip simple char literals like '{' or '}' without confusing lifetimes.
+            if i + 2 < bytes.len() && bytes[i + 1] != b'\\' && bytes[i + 2] == b'\'' {
+                out.push(' ');
+                i += 3;
+                continue;
+            }
+            if i + 3 < bytes.len() && bytes[i + 1] == b'\\' && bytes[i + 3] == b'\'' {
+                out.push(' ');
+                i += 4;
+                continue;
+            }
+        }
+        out.push(bytes[i] as char);
+        i += 1;
+    }
+    out
 }
 
 fn count_keyword_token(line: &str, kw: &str) -> usize {
@@ -164,7 +283,7 @@ fn count_keyword_token(line: &str, kw: &str) -> usize {
         .count()
 }
 
-/// Analyze a single Rust source string (excluding `#[cfg(test)]` tail).
+/// Analyze a single Rust source string (excluding `#[cfg(test)] mod ...` tail).
 pub fn analyze_rust_source(rel_path: &str, raw: &str) -> FileRiskMetrics {
     let body = strip_cfg_test(raw);
     let mut loc = 0usize;
@@ -175,9 +294,12 @@ pub fn analyze_rust_source(rel_path: &str, raw: &str) -> FileRiskMetrics {
     let mut unsafe_blocks = 0usize;
     let mut ffi_externs = 0usize;
     let mut io_or_proc_ops = 0usize;
+    let mut scan = ScanState::default();
 
-    for line in body.lines() {
-        let code = line.split("//").next().unwrap_or("").trim();
+    for raw_line in body.lines() {
+        let trimmed_raw = raw_line.trim();
+        let cleaned = strip_comments_and_strings(raw_line, &mut scan);
+        let code = cleaned.trim();
         if code.is_empty() {
             continue;
         }
@@ -201,11 +323,13 @@ pub fn analyze_rust_source(rel_path: &str, raw: &str) -> FileRiskMetrics {
         }
         cc += code.matches("&&").count();
         cc += code.matches("||").count();
-        if code.contains("unsafe ") || code.contains("unsafe{") {
+        if count_keyword_token(code, "unsafe") > 0 {
             unsafe_blocks += 1;
         }
-        if code.contains("extern \"C\"") {
-            ffi_externs += 1;
+        if trimmed_raw.starts_with("extern \"C\"") || code.contains("extern  {") {
+            if trimmed_raw.contains("extern \"C\"") {
+                ffi_externs += 1;
+            }
         }
         for pat in [
             "Command::new",
@@ -253,10 +377,13 @@ pub fn analyze_rust_source(rel_path: &str, raw: &str) -> FileRiskMetrics {
 }
 
 fn collect_rs_files(root: &Path, cur: &Path, out: &mut Vec<FileRiskMetrics>) -> Result<()> {
-    if !cur.exists() {
+    let Ok(meta) = fs::symlink_metadata(cur) else {
+        return Ok(());
+    };
+    if meta.file_type().is_symlink() {
         return Ok(());
     }
-    if cur.is_file() {
+    if meta.file_type().is_file() {
         if cur.extension().and_then(|e| e.to_str()) == Some("rs") {
             let rel = cur
                 .strip_prefix(root)
@@ -266,6 +393,9 @@ fn collect_rs_files(root: &Path, cur: &Path, out: &mut Vec<FileRiskMetrics>) -> 
             let text = fs::read_to_string(cur)?;
             out.push(analyze_rust_source(&rel, &text));
         }
+        return Ok(());
+    }
+    if !meta.file_type().is_dir() {
         return Ok(());
     }
     let mut entries = Vec::new();

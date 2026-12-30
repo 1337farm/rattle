@@ -297,3 +297,32 @@ Commodity agents can execute **all Offline-Runnable waves immediately** without 
 - `rattle/bazel/checked.sh` archive format is pinned in `docs/upstream_3237c1496_contract.md`, but pure-`std` `tar` execution for `checked_release_mode = take|record` is not yet implemented.
 - `rattle`, `antt`, `bazel`, `kani`, and `tlc` binaries are not installed on this sandbox (`W13B`, `W14B`, `W15B` gated).
 - Live macOS/Windows execution is not runnable on this Linux `x86_64` host (`W16.1` Tier 2 gated via `mac-hub`).
+
+---
+
+### Wave 17 — Dueling-Agent Consensus Refactor & Soundness Hardening (`BASE_SHA=1152061d0db5c5a0fefb974aa6423fed33fca998`)
+
+- **Shared `src/proc_exec.rs`:** Consolidated `unsafe` `setpgid(0, 0)` + `killpg(pgid, SIGKILL)` behind one audited boundary with bounded `mpsc::recv_timeout(200ms)` stderr draining (1 MiB cap) and `stdout(Stdio::null())` on both timed and untimed paths.
+- **`src/pipeline.rs` (`87 [CRITICAL] -> 59 [HIGH]`, `unsafe: 2 -> 0`, `ffi: 2 -> 0`, `io: 6 -> 2`):**
+  - Fixed `[BLOCKER 1]`: guarded `write_checked_tar` with `!opts.dev_trial` so `dev --trial` never poisons `RATTLE_CHECKED_DIR`.
+  - Fixed `[BLOCKER 2]`: called `maybe_record_checked_tar` on warm CAS hits as well as cold runs.
+  - Fixed `[HIGH 3]`: failed closed with `Error::Policy` on `checked_release_mode = take|record` when target has plugins (preventing silent loss of plugin `verification_tier`/`proof_holes`).
+  - Fixed `[LOW 18]`: strict `parse_optional_u64_env` returning `Error::Config` on invalid non-empty values; preserved real `step.as_str()` on timeout errors.
+  - Decomposed `run_crate_pipeline_with_budget` into shallow helpers (`prepare_build`, `try_take_checked_tar`, `try_take_cas`, `run_antt_only`, `run_unproved_build`, `run_proved_pipeline`, `run_wasm_verdict_and_plugins`, `run_native_verdict`, `finalize_and_record`) and wired live `RATTLE_OP_TRACE` (`TraceSession`) with zero overhead when unset.
+- **`src/test_runner.rs` (`60 [HIGH] -> 24 [LOW]`, `unsafe: 2 -> 0`, `ffi: 2 -> 0`, `io: 5 -> 1`):**
+  - Routed through `proc_exec`, attached `attach_linux_process_guardrails(&mut cmd, None)`, and separated signal termination from normal exit codes (`SIGILL = 128+4 = 132` can no longer masquerade as `EXIT_PANIC = 132`).
+- **`src/checked_tar.rs`:**
+  - Fixed `[HIGH 4]` OOM octal size bounds (`MAX_TAR_MEMBER_BYTES` + remaining file bytes as `u64`).
+  - Fixed `[HIGH 5]` strictly trailing unique `key`, duplicate member rejection, and parent-dir `symlink_metadata` check.
+  - Fixed `[HIGH 6]` executable mode preservation (`0o755`/`0o644` on Unix).
+  - Fixed `[MEDIUM 9]` `Component::CurDir` rejection (`./key`), `[MEDIUM 10]` unique `create_new(true)` temp file + cleanup on error, `[MEDIUM 11]` `bin_dir == "/"` guard + symmetric `BIN/` and `external/<repo>` checks, and `[LOW 18]` second zero-block check.
+- **`src/op_debug.rs`:** Enforced `EVENT_AFTER_TERMINAL`, `SELF_PARENT`, `CHILD_AFTER_PARENT_TERMINAL`, `REPARENTED_OP`, emitted real `Start` seq on `ORPHAN_OPEN_OP`, and rejected wrong-type `elapsed_us`/`detail` in JSONL.
+- **`src/risk.rs`:** Fixed `[HIGH 8]` top-level line-start `#[cfg(test)] mod` stripping (so `risk.rs` accurately analyzes all 402 LOC of itself without truncating), added comment/string-aware scanner, and skipped symlinks in `collect_rs_files`.
+- **Gate Matrix (local, `tools/rattle-build`):**
+  - `RUSTFLAGS="-D warnings" cargo test --offline --locked`: **87/87 passed** (22 unit + 65 integration; +5 in `tests/wave17_consensus.rs`).
+  - `RUSTFLAGS="-D warnings" cargo build --release --offline --locked`: **exit `0`**, zero warnings.
+  - `rattle-build conformance`: Offline **21/21 (100.0%)**, `ENV_GATE` **1/5**, Overall / Pure complete **22/26 (84.6%)**, structural checks **8/8 PASS**.
+  - `rattle-build risk-report --root src`: 26 files, 8,910 LOC, 323 fn, **`unsafe=3`**, **`ffi=3`**, max=`59 [HIGH]` (**0 `CRITICAL` files**).
+- **Deferred / Gaps (Wave 17):**
+  - `[MEDIUM 15]` intermediate filename target-triple disambiguation deferred (preserving existing `out_dir/<crate>.theorem` paths asserted by `wave5`/`wave10` tests).
+  - `[ENV_GATE]` tickets `W13B.1`, `W14B.1`, `W15B.1`, `W16.1` remain open until live `antt`, `rattle`, `bazel`, and macOS/Windows runners execute.
