@@ -87,12 +87,39 @@ pub fn hash_dir_tree(root: &Path) -> Result<String> {
     let rels = collect_sorted_entries(root)?;
     let mut h = Sha256::new();
     h.update(b"rattle-tree-v1\0");
+    let mut buf = [0u8; 64 * 1024];
     for rel in rels {
-        let bytes = fs::read(root.join(&rel))?;
+        let path = root.join(&rel);
+        assert_not_symlink(&path)?;
+        let mut f = File::open(&path)?;
+        let meta = f.metadata()?;
+        if !meta.is_file() {
+            return Err(Error::Integrity(format!(
+                "expected regular file during tree hashing: `{}`",
+                path.display()
+            )));
+        }
+        let expected_len = meta.len();
         h.update(rel.as_bytes());
         h.update(&[0u8]);
-        h.update(&(bytes.len() as u64).to_le_bytes());
-        h.update(&bytes);
+        h.update(&expected_len.to_le_bytes());
+        let mut read_len = 0u64;
+        loop {
+            let n = match f.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e.into()),
+            };
+            read_len = read_len.saturating_add(n as u64);
+            h.update(&buf[..n]);
+        }
+        if read_len != expected_len {
+            return Err(Error::Integrity(format!(
+                "file `{}` changed size during tree hashing (expected {expected_len}, read {read_len})",
+                path.display()
+            )));
+        }
         h.update(&[0u8]);
     }
     Ok(h.finalize_hex())

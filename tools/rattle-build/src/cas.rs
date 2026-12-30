@@ -268,7 +268,6 @@ impl CasStore {
                 set_file_mode(&staged_file, mode)?;
                 match fs::hard_link(&staged_file, &obj_path) {
                     Ok(()) => {
-                        let _ = set_file_mode(&staged_file, 0o644);
                         let _ = fs::remove_file(&staged_file);
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
