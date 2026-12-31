@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "W1-I07",
+  "wp": "WP-1",
+  "team": "systems-arch",
+  "branch": "feature/rant-t0-wp1-wp2",
+  "base_sha": "eaf86425a6b306a97bbdbc9296a1e53a1decf0ec",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "rattle/port/two-arena/src/w1_i07.rs",
+      "sha256": "aad08e17ad9c7f253db60d0ff3b5d318c07d185542ab0db24a9d1b91b3e66816",
+      "bytes": 5858
+    }
+  ],
+  "verification_cmd": "./scripts/quiet_gate.sh env RUSTFLAGS=\"-D warnings\" cargo test --offline --locked --quiet --manifest-path rattle/port/two-arena/Cargo.toml",
+  "exit_code": 0
+}

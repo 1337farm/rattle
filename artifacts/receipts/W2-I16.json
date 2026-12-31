@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "W2-I16",
+  "wp": "WP-2",
+  "team": "sec-verif",
+  "branch": "feature/rant-t0-wp1-wp2",
+  "base_sha": "eaf86425a6b306a97bbdbc9296a1e53a1decf0ec",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "rant-oracle/src/w2_i16.rs",
+      "sha256": "4ab1ad6f93592ea9a0582fdebe98786083f35ae3d064037db96e8e560214dd0d",
+      "bytes": 959
+    }
+  ],
+  "verification_cmd": "./scripts/quiet_gate.sh env RUSTFLAGS=\"-D warnings\" cargo test --offline --locked --quiet --manifest-path rant-oracle/Cargo.toml",
+  "exit_code": 0
+}

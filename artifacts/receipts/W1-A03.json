@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "W1-A03",
+  "wp": "WP-1",
+  "team": "systems-arch",
+  "branch": "feature/rant-t0-wp1-wp2",
+  "base_sha": "eaf86425a6b306a97bbdbc9296a1e53a1decf0ec",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "docs/ports/systems-arch/w1-a03.md",
+      "sha256": "256d1d2022244014e315149085d9598f46490410308e923a60e260ea9f98cf93",
+      "bytes": 1726
+    }
+  ],
+  "verification_cmd": "test -s docs/ports/systems-arch/w1-a03.md",
+  "exit_code": 0
+}

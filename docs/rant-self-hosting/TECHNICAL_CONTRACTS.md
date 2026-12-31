@@ -68,7 +68,7 @@ Supersedes all earlier named-socket / PID-auth sketches in `MASTER_PLAN` §10 an
   "verdict": "ADMITTED",
   "error_code": null,
   "reason": null,
-  "proof_receipt_sha256": "<64-char lowercase hex SHA-256 of (request_id || nonce || payload_sha256 || verdict || oracle_binary_sha256)>",
+  "proof_receipt_sha256": "<64-char lowercase hex SHA-256 of (request_id + '\n' + nonce + '\n' + (payload_sha256 or 'PING') + '\n' + verdict + '\n' + oracle_binary_sha256)>",
   "oracle_binary_sha256": "<64-char lowercase hex SHA-256 of pinned Rust judge binary>"
 }
 ```
@@ -98,7 +98,7 @@ Supersedes all earlier named-socket / PID-auth sketches in `MASTER_PLAN` §10 an
 - `AtomicIndex` (`index.rs:24-26, 197-199`): packs `(occupied:1, hash_tag:31, id:32)` into `AtomicU64` (`max 2,147,483,647` entries, `reserve.rs:77`).
 - **New WP-1 Two-Arena Additions:**
   1. `PersistentSessionArena`: long-lived interned module/declaration terms; concurrent promotion uses atomic CAS / sharded-lock deduplicated re-interning with Acquire/Release on `Published(AtomicUsize)`.
-  2. `ObligationScratchArena`: reset between obligations with **`arena_epoch: u64`** incremented via `checked_add(1)` (traps/aborts on overflow — never wraps). Every scratch handle carries its creation `u64` epoch; cross-epoch access traps unconditionally.
+  2. `ObligationScratchArena`: reset between obligations with **`arena_epoch: u64`** incremented via `checked_add(1)` (traps/aborts on overflow — never wraps). Every scratch handle carries its creation `u64` epoch; cross-epoch access traps unconditionally; bounded by 64-byte little-endian `0xDEADBEEF` (`[0xEF, 0xBE, 0xAD, 0xDE]` x 16) head and tail canary redzones verified on `resolve()`, `reset()`, and `promote()`.
 
 ### 3.2 Audited `TCB_AXIOMS` Registry (11 Axioms Outside AnTT Kernel Proofs)
 

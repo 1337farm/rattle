@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "W2-D12",
+  "wp": "WP-2",
+  "team": "sec-verif",
+  "branch": "feature/rant-t0-wp1-wp2",
+  "base_sha": "eaf86425a6b306a97bbdbc9296a1e53a1decf0ec",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "proofs/oracle/w2-d12.md",
+      "sha256": "85bf8c9c6f5e2f1d9e46f94e49e241a543f4fb05a3ec16f94ef0354f1137dbe0",
+      "bytes": 1947
+    }
+  ],
+  "verification_cmd": "test -s proofs/oracle/w2-d12.md",
+  "exit_code": 0
+}
