@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "W5a-D01",
+  "wp": "WP-5a",
+  "team": "compiler-c",
+  "branch": "feature/rant-t5-wp5a",
+  "base_sha": "431708d29eef55fe7bf6b5570280334550463560",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "docs/ports/compiler-c/w5a-d01.md",
+      "sha256": "78452e9e17f0c4507415e2744283a3df60391f2a4d53c676d214403bd8e4b677",
+      "bytes": 1605
+    }
+  ],
+  "verification_cmd": "test -s docs/ports/compiler-c/w5a-d01.md",
+  "exit_code": 0
+}
