@@ -110,7 +110,7 @@ Rant Compiler                    AnTT Judge Oracle
        │                               │
        │ 2. SO_PEERCRED check          │
        │◄───────────────────────────────┤
-       │    (verify process identity)  │
+       │    (verify UID-only ACL; parent-spawned socketpair)  │
        │                               │
        │ 3. Send proof obligation      │
        ├──────────────────────────────►│
@@ -124,7 +124,7 @@ Rant Compiler                    AnTT Judge Oracle
 
 | Attack Vector | Description | Mitigation |
 |---------------|-------------|------------|
-| **Process spoofing** | Malicious process impersonates Rant | SO_PEERCRED verification |
+| **Process spoofing** | Malicious process impersonates Rant | Parent-spawned anonymous `socketpair` + `SO_PEERCRED` UID-only ACL + pinned `oracle_binary_sha256` |
 | **Message injection** | Malicious messages to oracle | Message authentication |
 | **Oracle compromise** | Oracle binary replaced | Binary integrity check |
 | **Denial of service** | Oracle unavailable | Explicit timeout (ms) + **strict fail-closed** verdict (never fail-open) |
@@ -177,71 +177,7 @@ Validate that pure-std custom testing approaches are sufficient:
 
 ### 4.2 Custom Testing Framework Design
 
-```rust
-// Pure-std property testing framework
-pub struct PropertyTest {
-    name: String,
-    generator: fn() -> Input,
-    check: fn(Input) -> bool,
-    iterations: usize,
-}
-
-impl PropertyTest {
-    pub fn run(&self) -> TestResult {
-        for i in 0..self.iterations {
-            let input = (self.generator)();
-            if !(self.check)(input) {
-                return TestResult::Failure {
-                    iteration: i,
-                    input: format!("{:?}", input),
-                };
-            }
-        }
-        TestResult::Pass
-    }
-}
-
-// Pure-std fuzzing framework
-pub struct Fuzzer {
-    target: fn(&[u8]),
-    iterations: usize,
-}
-
-impl Fuzzer {
-    pub fn run(&self, seed: &[u8]) -> TestResult {
-        for i in 0..self.iterations {
-            let mutated = mutate(seed, i);
-            let result = std::panic::catch_unwind(|| (self.target)(&mutated));
-            if result.is_err() {
-                return TestResult::Crash {
-                    iteration: i,
-                    input: mutated,
-                };
-            }
-        }
-        TestResult::Pass
-    }
-}
-
-// Pure-std chaos engineering framework
-pub enum Fault {
-    NetworkFailure,
-    DiskFull,
-    OutOfMemory,
-    RaceCondition,
-    Timeout,
-}
-
-pub fn inject_fault(fault: Fault) {
-    match fault {
-        Fault::NetworkFailure => { /* simulate network failure */ }
-        Fault::DiskFull => { /* simulate disk full */ }
-        Fault::OutOfMemory => { /* simulate OOM */ }
-        Fault::RaceCondition => { /* increase thread contention */ }
-        Fault::Timeout => { /* add artificial delay */ }
-    }
-}
-```
+All custom pure-`std` zero-dependency test frameworks live in `tools/rattle-testkit/` and follow the normative compilable trait and runner contracts in `docs/rant-self-hosting/TECHNICAL_CONTRACTS.md` §3 (`PropertyTest<T>`, `Fuzzer`, `FaultRegistry`, `VariantSuite`, and AST/token-aware `Mutator`).
 
 ### 4.3 Validation Tasks
 
@@ -284,7 +220,7 @@ Confirm 100% targets based on:
 - Memory profiling results
 - Testing framework capabilities
 - Security architecture constraints
-- Team velocity estimates
+- Critical-path parallelism across the 11 disjoint teams
 
 ### 5.2 Target Confirmation
 
@@ -342,7 +278,7 @@ Phase 4 (Gate 4): Finalization
 
 3. **`docs/TEAM_CAPACITY_ASSESSMENT.md`**
    - Team capacity analysis
-   - Velocity estimates
+   - Critical-path parallelism & dependency bottlenecks
    - Risk factors
    - Mitigation strategies
 
@@ -389,7 +325,7 @@ Phase 4 (Gate 4): Finalization
 | Memory profiling tools | Performance Team | Available |
 | Security review team | Security Team | Available |
 | Testing framework design | Systems Team | Available |
-| Team velocity data | Coordinator | Available |
+| Critical-path team partition (`AI_TEAM_DISPATCH_PROTOCOL.md`) | `ledger-owner` | Available |
 | Stakeholder availability | Coordinator | To be confirmed |
 
 ---

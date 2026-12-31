@@ -7,7 +7,7 @@
 | **Version** | 1.0 (Addendum) |
 | **Created** | 2026-12-30 |
 | **Source** | User request: 200 additional tasks |
-| **Total Tasks** | **1,660 (1,460 expanded + 200 addendum; 1,680 incl. 20 AR)** (1,000 + 200) |
+| **Total Tasks** | **2,360 active itemized tasks** in `canonical_tasks.json` (this addendum contributes `200` tasks: `DE:50, AG:50, NC:50, RE:50`) |
 
 ---
 
@@ -15,15 +15,15 @@
 
 | Category | Tasks | Status |
 |----------|-------|--------|
-| **Document Examples** | ~50 | ⬜ Not Started |
-| **AGENT.md Files** | ~50 | ⬜ Not Started |
-| **Novel Capabilities** | ~50 | ⬜ Not Started |
-| **Rich Error Reporting** | ~50 | ⬜ Not Started |
+| **Document Examples** | 50 | ⬜ Not Started |
+| **AGENT.md Files** | 50 | ⬜ Not Started |
+| **Novel Capabilities** | 50 | ⬜ Not Started |
+| **Rich Error Reporting** | 50 | ⬜ Not Started |
 | **Total Addendum** | **200** | **⬜ Not Started** |
 
 ---
 
-## Document Examples Tasks (~50)
+## Document Examples Tasks (50)
 
 ### Example Documentation (25 tasks)
 
@@ -75,9 +75,9 @@
 | DE-39 | Create `examples/variant_test.rt` | Variant testing code sample | ⬜ |
 | DE-40 | Create `examples/mutation_test.rt` | Mutation testing code sample | ⬜ |
 | DE-41 | Create `examples/error_handling.rt` | Error handling code sample | ⬜ |
-| DE-42 | Create `examples/failure_diagnostics.rt` | Logging code sample | ⬜ |
+| DE-42 | Create `examples/failure_diagnostics.rt` | Structured failure-diagnostic code sample | ⬜ |
 | DE-43 | Create `examples/timing.rt` | Timing code sample | ⬜ |
-| DE-44 | Create `examples/trace_opt_in.rt` | Debug code sample | ⬜ |
+| DE-44 | Create `examples/trace_opt_in.rt` | Failure-only diagnostic code sample | ⬜ |
 | DE-45 | Create `examples/structured_output.rt` | Structured output code sample | ⬜ |
 | DE-46 | Create `examples/detailed_output.rt` | Detailed output code sample | ⬜ |
 | DE-47 | Create `examples/llm_ingestion.rt` | LLM ingestion code sample | ⬜ |
@@ -87,7 +87,7 @@
 
 ---
 
-## AGENT.md Files Tasks (~50)
+## AGENT.md Files Tasks (50)
 
 ### AGENT.md Creation (25 tasks)
 
@@ -151,7 +151,7 @@
 
 ---
 
-## Novel Capabilities Tasks (~50)
+## Novel Capabilities Tasks (50)
 
 ### First-of-Its-Kind Features (25 tasks)
 
@@ -215,7 +215,7 @@
 
 ---
 
-## Rich Error Reporting Tasks (~50)
+## Rich Error Reporting Tasks (50)
 
 ### Structured Error Format (25 tasks)
 

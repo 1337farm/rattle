@@ -8,7 +8,7 @@
 | **Created** | 2026-12-30 |
 | **Source** | `MASTER_PLAN_RANT_SELF_HOSTING.md` |
 | **Status** | Active |
-| **Total Tasks** | **~1,000** |
+| **Total Tasks** | **2,360 active itemized tasks** (authoritative graph: `canonical_tasks.json`; 100 AST tasks deferred) |
 
 ---
 
@@ -17,13 +17,13 @@
 | Category | Tasks | Status |
 |----------|-------|--------|
 | **Foundation Phase** | 60 | ⬜ Not Started |
-| **WP-1: Two-Arena** | ~100 | ⬜ Not Started |
-| **WP-2: External Oracle** | ~100 | ⬜ Not Started |
-| **WP-3: antt-appendvec** | ~150 | ⬜ Not Started |
-| **WP-4: antt-terms** | ~150 | ⬜ Not Started |
-| **WP-5: Remaining Crates** | 750 (`5×150` template ranges; +11 transitive crates to expand post-Foundation) | ⬜ Not Started |
-| **WP-6: Kernel Port** | ~100 | ⬜ Not Started |
-| **WP-7: Fixpoint** | ~50 | ⬜ Not Started |
+| **WP-1: Two-Arena** | 100 | ⬜ Not Started |
+| **WP-2: External Oracle** | 100 | ⬜ Not Started |
+| **WP-3: antt-appendvec** | 150 | ⬜ Not Started |
+| **WP-4: antt-terms** | 150 | ⬜ Not Started |
+| **WP-5: Remaining Crates** | 1,430 (`WP-5a..5p` across all 16 crates via LOC-tiered sizing in `canonical_tasks.json`) | ⬜ Not Started |
+| **WP-6: Kernel Port** | 100 | ⬜ Not Started |
+| **WP-7: Fixpoint** | 50 | ⬜ Not Started |
 | **Total (this ledger: `410` itemized + `1,050` range-expanded)** | **1,460** (`1,680` active incl. 200 Addendum + 20 AR; `1,780` incl. 100 deferred AST) | **⬜ Not Started** |
 
 ---
@@ -34,7 +34,7 @@
 
 | ID | Task | Deliverable | Status |
 |----|------|-------------|--------|
-| F-M01 | Install memory profiling tools (`valgrind`, `heaptrack`) | Tools installed | ⬜ |
+| F-M01 | Inventory host profilers and build release `rattle-build` (`profile-step` + `cutoff-report`) | Tools installed | ⬜ |
 | F-M02 | Profile AnTT proof checking — small proofs | Memory report | ⬜ |
 | F-M03 | Profile AnTT proof checking — medium proofs | Memory report | ⬜ |
 | F-M04 | Profile AnTT proof checking — large proofs | Memory report | ⬜ |
@@ -61,8 +61,8 @@
 | F-S05 | Design error handling | Error spec | ⬜ |
 | F-S06 | Design timeout handling | Timeout spec | ⬜ |
 | F-S07 | Design retry logic | Retry spec | ⬜ |
-| F-S08 | Create `docs/EXTERNAL_ORACLE_ARCHITECTURE.md *(deduplicated: owned by `F-S08` in Foundation; WP-2 updates only)*` | Architecture doc | ⬜ |
-| F-S09 | Create `docs/EXTERNAL_ORACLE_THREAT_MODEL.md *(deduplicated: owned by `F-S09` in Foundation; WP-2 updates only)*` | Threat model | ⬜ |
+| F-S08 | Create `docs/EXTERNAL_ORACLE_ARCHITECTURE.md` *(owned by `F-S08` in Foundation; WP-2 updates only)* | Architecture doc | ⬜ |
+| F-S09 | Create `docs/EXTERNAL_ORACLE_THREAT_MODEL.md` *(owned by `F-S09` in Foundation; WP-2 updates only)* | Threat model | ⬜ |
 | F-S10 | Identify attack vectors | Attack list | ⬜ |
 | F-S11 | Define mitigations | Mitigation spec | ⬜ |
 | F-S12 | Design replay attack prevention | Nonce spec | ⬜ |
@@ -117,7 +117,7 @@
 
 ---
 
-## WP-1: Two-Arena / Epoch Separation (~100 tasks)
+## WP-1: Two-Arena / Epoch Separation (100 tasks)
 
 ### Analysis (10 tasks)
 
@@ -151,7 +151,7 @@
 | W1-D11 | Design performance optimizations | Optimization spec | ⬜ |
 | W1-D12 | Design compatibility layer | Compatibility spec | ⬜ |
 | W1-D13 | Design error handling | Error spec | ⬜ |
-| W1-D14 | Design logging/telemetry | Logging spec | ⬜ |
+| W1-D14 | Design structured failure diagnostics/telemetry | structured failure diagnostics spec | ⬜ |
 | W1-D15 | Design testing hooks | Testing spec | ⬜ |
 | W1-D16 | Design API specification | API spec | ⬜ |
 | W1-D17 | Design migration path | Migration spec | ⬜ |
@@ -176,7 +176,7 @@
 | W1-I11 | Implement performance optimizations | Optimization code | ⬜ |
 | W1-I12 | Implement compatibility layer | Compatibility code | ⬜ |
 | W1-I13 | Implement error handling | Error code | ⬜ |
-| W1-I14 | Implement logging/telemetry | Logging code | ⬜ |
+| W1-I14 | Implement structured failure diagnostics/telemetry | structured failure diagnostics code | ⬜ |
 | W1-I15 | Implement testing hooks | Testing code | ⬜ |
 | W1-I16 | Implement API | API code | ⬜ |
 | W1-I17 | Implement migration path | Migration code | ⬜ |
@@ -246,7 +246,7 @@
 
 ---
 
-## WP-2: External Audit Oracle (~100 tasks)
+## WP-2: External Audit Oracle (100 tasks)
 
 ### Analysis (10 tasks)
 
@@ -337,10 +337,10 @@
 
 | ID | Task | Deliverable | Status |
 |----|------|-------------|--------|
-| W2-DOC01 | Create `docs/EXTERNAL_ORACLE_ARCHITECTURE.md *(deduplicated: owned by `F-S08` in Foundation; WP-2 updates only)*` | Architecture document | ⬜ |
+| W2-DOC01 | Create `docs/EXTERNAL_ORACLE_ARCHITECTURE.md` *(owned by `F-S08` in Foundation; WP-2 updates only)* | Architecture document | ⬜ |
 | W2-DOC02 | Create `docs/EXTERNAL_ORACLE_PROTOCOL.md` | Protocol document | ⬜ |
 | W2-DOC03 | Create `docs/EXTERNAL_ORACLE_TRUST.md` | Trust document | ⬜ |
-| W2-DOC04 | Create `docs/EXTERNAL_ORACLE_THREAT_MODEL.md *(deduplicated: owned by `F-S09` in Foundation; WP-2 updates only)*` | Threat model | ⬜ |
+| W2-DOC04 | Create `docs/EXTERNAL_ORACLE_THREAT_MODEL.md` *(owned by `F-S09` in Foundation; WP-2 updates only)* | Threat model | ⬜ |
 | W2-DOC05 | Create `docs/EXTERNAL_ORACLE_AUTH.md` | Auth document | ⬜ |
 | W2-DOC06 | Create `docs/EXTERNAL_ORACLE_MESSAGES.md` | Message document | ⬜ |
 | W2-DOC07 | Create `docs/EXTERNAL_ORACLE_ERRORS.md` | Error document | ⬜ |
@@ -375,7 +375,7 @@
 
 ---
 
-## WP-3: antt-appendvec Port (~150 tasks)
+## WP-3: antt-appendvec Port (150 tasks)
 
 ### Analysis (15 tasks)
 
@@ -446,7 +446,7 @@
 | W3-I13 | Implement memory invariants | Invariant checks | ⬜ |
 | W3-I14 | Implement thread safety | Safety code | ⬜ |
 | W3-I15 | Implement error handling | Error code | ⬜ |
-| W3-I16 | Implement logging | Logging code | ⬜ |
+| W3-I16 | Implement structured failure diagnostics | structured failure diagnostics code | ⬜ |
 | W3-I17 | Implement testing hooks | Testing code | ⬜ |
 | W3-I18 | Implement API | API code | ⬜ |
 | W3-I19 | Implement migration path | Migration code | ⬜ |
@@ -554,7 +554,7 @@
 
 ---
 
-## WP-4: antt-terms Port (~150 tasks)
+## WP-4: antt-terms Port (150 tasks)
 
 *[Similar structure to WP-3 with 150 tasks for antt-terms port]*
 
@@ -616,7 +616,7 @@
 
 ---
 
-## WP-6: Kernel Port (~100 tasks)
+## WP-6: Kernel Port (100 tasks)
 
 *[Similar structure to WP-3/WP-4 with 100 tasks for kernel port]*
 
@@ -637,7 +637,7 @@
 
 ---
 
-## WP-7: Fixpoint Verification (~50 tasks)
+## WP-7: Fixpoint Verification (50 tasks)
 
 ### Build & Verification (20 tasks)
 - W7-B01 through W7-B20: Build and verification tasks

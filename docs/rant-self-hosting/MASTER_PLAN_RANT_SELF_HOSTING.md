@@ -38,6 +38,14 @@
 
 ---
 
+## Companion Normative Specifications (Wave-Hardened)
+
+- **Canonical Task Graph (2,360 itemized tasks):** `docs/rant-self-hosting/canonical_tasks.json`
+- **Task Graph Schema & LOC-Tiered Sizing:** `docs/rant-self-hosting/TASK_GRAPH_SCHEMA.md`
+- **Multi-AI-Team Dispatch Protocol (11 Disjoint Teams):** `docs/rant-self-hosting/AI_TEAM_DISPATCH_PROTOCOL.md`
+- **Normative Technical Contracts (IPC, Testkit, TCB `allocator.rs`/`memory.rs`/`for-antt`, `KERNEL=both`):** `docs/rant-self-hosting/TECHNICAL_CONTRACTS.md`
+- **Zero-Python CI Gate:** `scripts/verify_rant_plans.sh`
+
 ## 1. Executive Summary
 
 ### 1.1 Mission
@@ -179,7 +187,7 @@ After Rant:
 | Kernels | 2 | judge, proved |
 | Tools | 1 | agda2antt |
 
-**Note**: `rattle/bootstrap/image/Cargo.toml:20-25` lists 6 direct `antt-*` crates (`antt-elab`, `antt-meter`, `antt-native`, `antt-process-sys`, `antt-terms`, `antt-text`), which expand transitively to **20 `antt-*` packages** (including 3 nested `antt-proved-*` sub-crates). Foundation profiling establishes the reachable symbol closure.
+**Note**: `rattle/bootstrap/image/Cargo.toml:21-26` lists 6 direct `antt-*` crates (`antt-elab`, `antt-meter`, `antt-native`, `antt-process-sys`, `antt-terms`, `antt-text`), which expand transitively to **20 `antt-*` packages** (including 3 nested `antt-proved-*` sub-crates). Foundation profiling establishes the reachable symbol closure.
 
 ---
 
@@ -829,156 +837,21 @@ Verify byte-identical self-hosting fixpoint.
 
 ### 8.3 Pure-Std Testing Frameworks
 
-Since runtime requires pure-std (zero dependencies), custom frameworks are used:
-
-```rust
-// Property testing framework
-pub struct PropertyTest<Input> {
-    name: String,
-    generator: fn() -> Input,
-    check: fn(Input) -> bool,
-    iterations: usize,
-}
-
-impl<Input: std::fmt::Debug> PropertyTest<Input> {
-    pub fn run(&self) -> TestResult {
-        for i in 0..self.iterations {
-            let input = (self.generator)();
-            if !(self.check)(input) {
-                return TestResult::Failure {
-                    iteration: i,
-                    input: format!("{:?}", input),
-                };
-            }
-        }
-        TestResult::Pass
-    }
-}
-
-// Fuzzing framework
-pub struct Fuzzer {
-    target: fn(&[u8]),
-    iterations: usize,
-    seed: Vec<u8>,
-}
-
-impl Fuzzer {
-    pub fn run(&self) -> TestResult {
-        for i in 0..self.iterations {
-            let mutated = self.mutate(&self.seed, i);
-            let result = std::panic::catch_unwind(|| (self.target)(&mutated));
-            if result.is_err() {
-                return TestResult::Crash {
-                    iteration: i,
-                    input: mutated,
-                };
-            }
-        }
-        TestResult::Pass
-    }
-
-    fn mutate(&self, seed: &[u8], iteration: usize) -> Vec<u8> {
-        // Simple mutation: flip bits, insert, delete
-        let mut data = seed.to_vec();
-        if data.is_empty() {
-            data.push(iteration as u8);
-        } else {
-            let idx = iteration % data.len();
-            data[idx] = data[idx].wrapping_add(1);
-        }
-        data
-    }
-}
-
-// Chaos engineering framework
-pub enum Fault {
-    NetworkFailure,
-    DiskFull,
-    OutOfMemory,
-    RaceCondition,
-    Timeout,
-    CorruptedData,
-}
-
-pub fn inject_fault(fault: Fault) {
-    match fault {
-        Fault::NetworkFailure => { /* simulate */ }
-        Fault::DiskFull => { /* simulate */ }
-        Fault::OutOfMemory => { /* simulate */ }
-        Fault::RaceCondition => { /* simulate */ }
-        Fault::Timeout => { /* simulate */ }
-        Fault::CorruptedData => { /* simulate */ }
-    }
-}
-
-pub fn remove_fault(fault: Fault) {
-    // Cleanup after fault injection
-}
-
-// Mutation testing framework
-pub struct Mutant {
-    pub file: String,
-    pub line: usize,
-    pub original: String,
-    pub mutated: String,
-    pub killed: bool,
-}
-
-pub fn generate_mutants(source: &str) -> Vec<Mutant> {
-    let mut mutants = Vec::new();
-    for (line_num, line) in source.lines().enumerate() {
-        // Mutation operators: remove, replace, insert
-        if line.contains("+") {
-            mutants.push(Mutant {
-                file: "source".to_string(),
-                line: line_num + 1,
-                original: line.to_string(),
-                mutated: line.replace("+", "-"),
-                killed: false,
-            });
-        }
-        if line.contains("-") {
-            mutants.push(Mutant {
-                file: "source".to_string(),
-                line: line_num + 1,
-                original: line.to_string(),
-                mutated: line.replace("-", "+"),
-                killed: false,
-            });
-        }
-    }
-    mutants
-}
-
-pub fn run_mutation_tests(source: &str, tests: &[Test]) -> MutationReport {
-    let mutants = generate_mutants(source);
-    let mut report = MutationReport::new();
-
-    for mut_mutant in mutants {
-        let killed = tests.iter().any(|test| {
-            // Apply mutant and run test
-            run_test_with_mutant(test, &mut_mutant) == TestResult::Failure
-        });
-        report.add_mutant(mut_mutant, killed);
-    }
-
-    report
-}
-```
+All testing harnesses live in the standalone pure-`std` zero-dependency crate `tools/rattle-testkit/` (outside `tools/rattle-build/Cargo.toml` and `antt/Cargo.lock`). The complete compilable `PropertyTest<T>`, `Fuzzer`, `FaultRegistry` (`F_1..F_m`), `VariantSuite` (`V_1..V_p`), and AST/token-aware `Mutator` contracts are normatively defined in `docs/rant-self-hosting/TECHNICAL_CONTRACTS.md` §3.
 
 ### 8.4 Test Coverage Requirements
 
-| Component | Unit | Property | Fuzz | Chaos | Variant | Mutation |
-|-----------|------|----------|------|-------|---------|----------|
-| WP-1 (Two-arena) | 100% | 100% | N/A | 100% | 100% | 100% |
-| WP-2 (Oracle) | 100% | N/A | N/A | 100% | N/A | 100% |
-| WP-3 (appendvec) | 100% | 100% | 100% | N/A | N/A | 100% |
-| WP-4 (terms) | 100% | 100% | 100% | N/A | 100% | 100% |
-| WP-5 (crates) | 100% | 100% | 100% | 100% | 100% | 100% |
-| WP-6 (kernels) | 100% | 100% | N/A | 100% | N/A | 100% |
-| WP-7 (fixpoint) | 100% | N/A | N/A | N/A | N/A | 100% |
+| Component | Unit | Property (`I_1..I_k`) | Fuzz (`B_1..B_b`) | Chaos (`F_1..F_m`) | Variant (`V_1..V_p`) | Mutation (AST) |
+|-----------|------|----------------------|-------------------|--------------------|----------------------|----------------|
+| WP-1 (Two-arena) | 100% | 100% | 100% (API/epoch fuzz) | 100% | 100% | 100% |
+| WP-2 (Oracle) | 100% | 100% (wire roundtrip) | 100% (IPC parser fuzz) | 100% | 100% (exit codes 0..6) | 100% |
+| WP-3 (appendvec) | 100% | 100% | 100% | 100% (OOM/contention) | 100% (layout variants) | 100% |
+| WP-4 (terms) | 100% | 100% | 100% | 100% (arena pressure) | 100% | 100% |
+| WP-5a..5p (16 crates) | 100% | 100% | 100% | 100% | 100% | 100% |
+| WP-6 (kernels + TCB) | 100% | 100% | 100% (malformed term fuzz) | 100% | 100% (`judge` vs `proved`) | 100% |
+| WP-7 (fixpoint) | 100% | 100% (determinism) | 100% (flag/input fuzz) | 100% (recheck fail-closed) | 100% (`KERNEL=both` + stages) | 100% |
 
-**N/A**: Not applicable for this component type.
+*Every cell has a finite, non-empty registry denominator locked in `docs/TESTING_STRATEGY.md` and `docs/rant-self-hosting/TECHNICAL_CONTRACTS.md` §3 (`0` `N/A` exemptions).*
 
 ---
 
@@ -1102,7 +975,7 @@ soundness = [Proof using all invariants]
 2. Oracle calls getsockopt(SO_PEERCRED) to get client PID
 3. Oracle uses `SO_PEERCRED` **only** for local UID access control on a `0600` socket inside a `0700` dir (never as binary attestation); authoritative verification runs over a parent-spawned anonymous `socketpair` against a **Diverse Double-Compiled / pinned upstream Rust `judge` binary** (compiled outside Rant) with cryptographic proof-receipt verification
 4. If verified: accept connection, proceed with protocol
-5. If not verified: reject connection, log attempt
+5. If not verified: reject connection immediately (exit code 3, 0 stdout bytes; structured failure diagnostic on stderr only)
 ```
 
 ### 10.4 Message Protocol
@@ -1403,7 +1276,7 @@ A work package is **Done** when ALL of these are met:
 
 **Summary** (periodic):
 ```markdown
-## Summary — [Team Name] — [Period]
+## Summary — [Team Name] — [Gate-ID]
 
 **Progress**:
 - WP-X: [X]% complete
@@ -1759,12 +1632,12 @@ cargo llvm-cov --offline --locked --manifest-path tools/rattle-build/Cargo.toml 
 
 | Role | Contact |
 |------|---------|
-| Coordinator | [To be assigned] |
-| Systems Architecture | [To be assigned] |
-| Security/Verification | [To be assigned] |
-| Compiler Teams | [To be assigned] |
-| QA | [To be assigned] |
-| Foundation Team | [To be assigned] |
+| Coordinator | Assigned via `AI_TEAM_DISPATCH_PROTOCOL.md` §1 (11-team partition) |
+| Systems Architecture | Assigned via `AI_TEAM_DISPATCH_PROTOCOL.md` §1 (11-team partition) |
+| Security/Verification | Assigned via `AI_TEAM_DISPATCH_PROTOCOL.md` §1 (11-team partition) |
+| Compiler Teams | Assigned via `AI_TEAM_DISPATCH_PROTOCOL.md` §1 (11-team partition) |
+| QA | Assigned via `AI_TEAM_DISPATCH_PROTOCOL.md` §1 (11-team partition) |
+| Foundation Team | Assigned via `AI_TEAM_DISPATCH_PROTOCOL.md` §1 (11-team partition) |
 
 ---
 

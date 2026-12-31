@@ -110,7 +110,7 @@
     {"from": "F-M01", "to": "W2-A01", "type": "depends_on"},
     {"from": "W1-A01", "to": "W3-A01", "type": "depends_on"}
   ],
-  "critical_path": ["F-M01", "W1-A01", "W3-A01", "W4-A01", "W5a-A01", "W6-A01", "W7-A01"]
+  "critical_path": ["F-M01", "W1-A01", "W3-A01", "W4-A01", "W5a-A01", "W6-A01", "W7-B01"]
 }
 ```
 
@@ -204,54 +204,45 @@ pub trait OutputFormatter {
     fn format_proof(&self, proof: &ProofResult) -> String;
 }
 
-// JSON formatter (for LLM ingestion)
+// Pure-std failure-only formatters (0 stdout/stderr bytes on success)
 pub struct JsonFormatter;
-
 impl OutputFormatter for JsonFormatter {
-    fn format_error(&self, error: &Error) -> String {
-        crate::json_codec::encode_error(error) /* pure-std, zero external deps, zero panics */
-    }
-    // ... other methods
+    fn format_error(&self, e: &Error) -> String { crate::json_codec::encode_error(e) }
+    fn format_build(&self, b: &BuildResult) -> String { crate::json_codec::encode_build(b) }
+    fn format_test(&self, t: &TestResult) -> String { crate::json_codec::encode_test(t) }
+    fn format_proof(&self, p: &ProofResult) -> String { crate::json_codec::encode_proof(p) }
 }
 
-// Markdown formatter (for human reading)
 pub struct MarkdownFormatter;
-
 impl OutputFormatter for MarkdownFormatter {
-    fn format_error(&self, error: &Error) -> String {
-        format!("## Error: {}\n\n{}", error.code, error.message)
-    }
-    // ... other methods
+    fn format_error(&self, e: &Error) -> String { format!("## Error: {}\n\n{}", e.code, e.message) }
+    fn format_build(&self, b: &BuildResult) -> String { format!("## Build: {}", b.status) }
+    fn format_test(&self, t: &TestResult) -> String { format!("## Test: {}", t.status) }
+    fn format_proof(&self, p: &ProofResult) -> String { format!("## Proof: {}", p.status) }
 }
 
-// Scan formatter (for quick LLM scanning)
 pub struct ScanFormatter;
-
 impl OutputFormatter for ScanFormatter {
-    fn format_error(&self, error: &Error) -> String {
-        format!("[{}] {} — {}", error.severity, error.code, error.message)
-    }
-    // ... other methods
+    fn format_error(&self, e: &Error) -> String { format!("[{}] {} — {}", e.severity, e.code, e.message) }
+    fn format_build(&self, b: &BuildResult) -> String { format!("[build] {}", b.status) }
+    fn format_test(&self, t: &TestResult) -> String { format!("[test] {}", t.status) }
+    fn format_proof(&self, p: &ProofResult) -> String { format!("[proof] {}", p.status) }
 }
 
-// Skim formatter (for key points)
 pub struct SkimFormatter;
-
 impl OutputFormatter for SkimFormatter {
-    fn format_error(&self, error: &Error) -> String {
-        format!("{}: {}", error.code, error.remediation.suggested_fix)
-    }
-    // ... other methods
+    fn format_error(&self, e: &Error) -> String { format!("{}: {}", e.code, e.remediation.suggested_fix) }
+    fn format_build(&self, b: &BuildResult) -> String { b.status.to_string() }
+    fn format_test(&self, t: &TestResult) -> String { t.status.to_string() }
+    fn format_proof(&self, p: &ProofResult) -> String { p.status.to_string() }
 }
 
-// Full formatter (for complete ingestion)
 pub struct FullFormatter;
-
 impl OutputFormatter for FullFormatter {
-    fn format_error(&self, error: &Error) -> String {
-        format!("{:?}", error)  // Full debug output
-    }
-    // ... other methods
+    fn format_error(&self, e: &Error) -> String { crate::json_codec::encode_error(e) }
+    fn format_build(&self, b: &BuildResult) -> String { crate::json_codec::encode_build(b) }
+    fn format_test(&self, t: &TestResult) -> String { crate::json_codec::encode_test(t) }
+    fn format_proof(&self, p: &ProofResult) -> String { crate::json_codec::encode_proof(p) }
 }
 ```
 
@@ -274,9 +265,10 @@ impl OutputFormatter for FullFormatter {
 ///
 /// # Examples
 /// ```rust
-/// let arena = PersistentSessionArena::new();
-/// let term = arena.intern(term);
-/// let published = arena.publish(term);
+/// let mut arena = PersistentSessionArena::new();
+/// let raw = Term::var(0);
+/// let id = arena.intern(raw);
+/// let published = arena.publish(id);
 /// ```
 ///
 /// # Proofs
@@ -295,14 +287,14 @@ pub struct PersistentSessionArena {
 ```json
 {
   "status": {
-    "task_id": "W1-I01",
+    "task_id": "W1-I03",
     "state": "in_progress",
-    "progress": 0.65,
+    "progress": 0.50,
     "completed_tasks": ["W1-I01", "W1-I02"],
     "remaining_tasks": ["W1-I03", "W1-I04"],
     "blocked_by": [],
-    "blocks": ["W1-I02"],
-    "last_updated": "2026-12-30T10:15:30Z",
+    "blocks": ["W1-I04"],
+    "last_updated": "2026-12-30T10:15:30Z"
   }
 }
 ```

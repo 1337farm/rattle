@@ -191,7 +191,7 @@
 | Parser/Compiler Tooling | 20 |
 | Verification Tooling | 20 |
 | **Total Addendum** | **100** |
-| **Previous Total** | **1,200** |
+| **Active Plan Total (`canonical_tasks.json` = 2,360; this ledger adds 100 Deferred Post-Fixpoint tasks)** | **1,200** |
 | **Grand Total** | **1,780 catalog total (1,680 active + 100 deferred here)** |
 
 ---

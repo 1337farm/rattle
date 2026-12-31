@@ -8,7 +8,7 @@
 | Field | Value |
 |-------|-------|
 | **Version** | 5.0 (Remediated) |
-| **Status** | Ready for Team Execution |
+| **Status** | SUPERSEDED — Historical Archive Only (Use `canonical_tasks.json` & `AI_TEAM_DISPATCH_PROTOCOL.md`) |
 | **Created** | 2026-12-30 |
 | **Audit Status** | All critical issues remediated |
 | **Source Specs** | `tools/rattle-build/docs/RANT_KERNEL_PORT_SPEC.md`, `tools/rattle-build/docs/BARE_METAL_TOOLCHAIN_SPEC.md` |
@@ -648,5 +648,5 @@ diff --recursive --brief build/stage4 build/stage5
 
 *Document Version: 5.0 (Remediated)*
 *Created: 2026-12-30*
-*Status: Ready for Team Execution*
+*Status: SUPERSEDED — Historical Archive Only (Use `canonical_tasks.json` & `AI_TEAM_DISPATCH_PROTOCOL.md`)*
 *Audit: All critical issues resolved. **100% test coverage mandatory.***
