@@ -521,7 +521,7 @@ fn collect_rs_files(root: &Path, cur: &Path, out: &mut Vec<FileRiskMetrics>) -> 
                 .unwrap_or(cur)
                 .to_string_lossy()
                 .replace('\\', "/");
-            let text = fs::read_to_string(cur)?;
+            let text = crate::fs_safe::read_to_string_bounded_nofollow(cur, 16 * 1024 * 1024)?;
             out.push(analyze_rust_source(&rel, &text));
         }
         return Ok(());

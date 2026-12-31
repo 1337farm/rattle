@@ -160,10 +160,9 @@ fn stream_hash_and_compare_64k(
     let mut fa = crate::fs_safe::open_regular_nofollow(a)?;
     let mut fb = crate::fs_safe::open_regular_nofollow(b)?;
     let mut ha = Sha256::new();
-    let mut hb = Sha256::new();
+    let mut hb: Option<Sha256> = None;
     let mut sz4: u64 = 0;
     let mut sz5: u64 = 0;
-    let mut bytes_equal = true;
     let mut eof_a = false;
     let mut eof_b = false;
 
@@ -189,23 +188,41 @@ fn stream_hash_and_compare_64k(
         if na == 0 && nb == 0 {
             break;
         }
-        if na > 0 {
-            ha.update(&ba[..na]);
-            sz4 = sz4.saturating_add(na as u64);
-        }
-        if nb > 0 {
-            hb.update(&bb[..nb]);
-            sz5 = sz5.saturating_add(nb as u64);
-        }
-        if bytes_equal && (na != nb || ba[..na] != bb[..nb]) {
-            bytes_equal = false;
+        sz4 = sz4.saturating_add(na as u64);
+        sz5 = sz5.saturating_add(nb as u64);
+        if let Some(ref mut diverged) = hb {
+            if na > 0 {
+                ha.update(&ba[..na]);
+            }
+            if nb > 0 {
+                diverged.update(&bb[..nb]);
+            }
+        } else if na == nb && ba[..na] == bb[..nb] {
+            if na > 0 {
+                ha.update(&ba[..na]);
+            }
+        } else {
+            let mut diverged = ha.clone();
+            if na > 0 {
+                ha.update(&ba[..na]);
+            }
+            if nb > 0 {
+                diverged.update(&bb[..nb]);
+            }
+            hb = Some(diverged);
         }
     }
 
+    let bytes_equal = hb.is_none();
+    let sha4 = ha.finalize_hex();
+    let sha5 = match hb {
+        Some(diverged) => diverged.finalize_hex(),
+        None => sha4.clone(),
+    };
     Ok(DualStreamResult {
-        sha4: ha.finalize_hex(),
+        sha4,
         sz4,
-        sha5: hb.finalize_hex(),
+        sha5,
         sz5,
         bytes_equal,
     })

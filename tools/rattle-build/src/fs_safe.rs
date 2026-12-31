@@ -526,6 +526,72 @@ fn open_lock_file_nofollow(path: &Path) -> Result<File> {
     Ok(file)
 }
 
+
+/// Validate a relative manifest path (allows nested forward-slash relative paths like
+/// `src/cas.rs` or `proofs/kani/Cargo.toml`, while rejecting empty, NUL, backslash,
+/// absolute paths, and `..` parent traversal).
+pub(crate) fn validate_manifest_rel_path(raw: &str, field: &str) -> Result<()> {
+    if raw.is_empty() || raw.contains('\0') || raw.contains('\\') {
+        return Err(Error::Config(format!(
+            "manifest `{field}` path `{raw}` is empty or contains forbidden characters"
+        )));
+    }
+    let p = Path::new(raw);
+    if p.is_absolute() {
+        return Err(Error::Config(format!(
+            "manifest `{field}` path `{raw}` must be relative"
+        )));
+    }
+    for comp in p.components() {
+        if matches!(
+            comp,
+            std::path::Component::ParentDir
+                | std::path::Component::RootDir
+                | std::path::Component::Prefix(_)
+        ) {
+            return Err(Error::Config(format!(
+                "manifest `{field}` path `{raw}` must not traverse outside crate root"
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_opt_manifest_rel_path(opt: Option<&str>, field: &str) -> Result<()> {
+    if let Some(raw) = opt {
+        validate_manifest_rel_path(raw, field)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_manifest_rel_paths(paths: &[String], field: &str) -> Result<()> {
+    for p in paths {
+        validate_manifest_rel_path(p, field)?;
+    }
+    Ok(())
+}
+
+/// Read a regular file into a UTF-8 `String` without following symlinks (`O_NOFOLLOW | O_NONBLOCK`)
+/// and enforcing a hard upper byte bound to prevent FIFO hangs or OOM aborts.
+pub(crate) fn read_to_string_bounded_nofollow(path: &Path, max_bytes: u64) -> Result<String> {
+    let file = open_regular_nofollow(path)?;
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1)).read_to_end(&mut buf)?;
+    if buf.len() as u64 > max_bytes {
+        return Err(Error::Policy(format!(
+            "file `{}` exceeds maximum allowed size of {} bytes",
+            path.display(),
+            max_bytes
+        )));
+    }
+    String::from_utf8(buf).map_err(|e| {
+        Error::LocalIo(format!(
+            "file `{}` is not valid UTF-8: {e}",
+            path.display()
+        ))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

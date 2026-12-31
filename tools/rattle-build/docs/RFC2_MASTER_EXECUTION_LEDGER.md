@@ -507,3 +507,36 @@ Commodity agents can execute **all Offline-Runnable waves immediately** without 
   - `src/formal_verify.rs`: manifest path-traversal validation (`../` / absolute paths) and `stdout` proof-hole capture (requires `proc_exec.rs` dual-stream support) deferred.
   - `src/scheduler.rs`: Linux `PR_SET_PDEATHSIG` spawning-thread-exit edge case and nested cgroup v2 namespace path (`/proc/self/cgroup`) deferred.
   - `src/risk.rs`: `collect_rs_files` still reads via `fs::read_to_string` instead of `open_regular_nofollow`.
+
+## Wave 25 — Zero-HIGH Risk Crate (`max=49 [MEDIUM]`), Manifest Path-Traversal & Nofollow Soundness, and Lazy-Clone Fixpoint SHA-256 Elision (`10/10` ABBA, `-45.87%`) (2026-12-30)
+
+- **Baseline SHA (`1337farm/rattle@feat/wasm-target`):** `f67397264373ca470c783f89a26588e18254d162`
+- **2-Round Blind Debate Outcomes:**
+  - **Accepted:**
+    - **Pillar A (Zero-HIGH Risk Crate Refactoring, behavior-preserving, zero public API changes):**
+      - `src/toml_codec.rs` (`54 [HIGH]` → `28 [MEDIUM]`): Extracted TOML value parsing/formatting into `src/toml_codec_value.rs` (`36 [MEDIUM]`, declared as `mod toml_codec_value;` in `src/lib.rs`).
+      - `src/cas.rs` (`57 [HIGH]` → `43 [MEDIUM]`): Extracted CAS garbage-collection sweep into `src/cas_gc.rs` (`35 [MEDIUM]`, declared as `mod cas_gc;` in `src/lib.rs`), keeping `GcStats` and all public methods in `src/cas.rs`.
+      - `src/pipeline.rs` (`59 [HIGH]` → `40 [MEDIUM]`): Extracted execution/build-step runner into `src/pipeline_exec.rs` (`31 [MEDIUM]`, declared as `mod pipeline_exec;` in `src/lib.rs`), keeping `PreparedBuild` and `TraceSession` `pub(crate)`.
+    - **Pillar B (Manifest Path-Traversal & Nofollow Soundness):**
+      - `src/fs_safe.rs` (`38 [MEDIUM]`): Added `validate_manifest_rel_path`, `validate_opt_manifest_rel_path`, `validate_manifest_rel_paths` (rejecting empty paths, leading `/`, `\` separators, Windows drive prefixes, `..` traversal, and NUL bytes) and `read_to_string_bounded_nofollow`.
+      - `src/formal_verify.rs` (`49 [MEDIUM]`): Wired `validate_manifest_rel_paths` / `validate_opt_manifest_rel_path` into `FormalManifest::parse` for `source_files`, `antt_spec`, `kani_manifest`, `tla_spec`, and `tla_cfg`, and switched manifest loading to `fs_safe::read_to_string_bounded_nofollow`.
+      - `src/risk.rs` (`48 [MEDIUM]`): Switched source file reads to `fs_safe::read_to_string_bounded_nofollow`.
+    - **Pillar C (Isolated ABBA Perf Winner — `src/fixpoint.rs`):**
+      - `stream_hash_and_compare_64k`: Lazy-clone SHA-256 elision — while Stage 4 and Stage 5 64 KiB chunks match byte-for-byte, hash only Stage 4 (`h4`) and lazily clone `h4` into `h5` on first divergence (or reuse `h4`'s digest when byte-identical), halving SHA-256 block compressions on matching fixpoint comparisons with 100% byte-identical JSON output across all identical, mid-file divergence, asymmetric-EOF, and 0-byte edge cases.
+  - **Deferred (Round 2 Cross-Exam):**
+    - `cas.rs` `gc` corrupt-JSON handling & `symlink_metadata`, `keep_with_meta` `rename` fallback, and `pipeline.rs` plugin `InputSnapshot` deferred to Wave 26 so Wave 25 structural splits remain strictly behavior-preserving.
+- **Isolated 10-Pair ABBA Benchmark (`verify-fixpoint`, 64 MiB Stage 4/Stage 5 = 128 MiB compared, built on Wave 24 baseline `f67397264` prior to Pillar A/B):**
+  - Baseline `A` (`f67397264`): Mid-6 `690.36 ms`, Median `683.80 ms`, Peak RSS `5,248 KB`, SHA-256 blocks `2,097,152`, Stripped `1,543,896 B`, Disk writes `0 B`, Pair wins `0/10`.
+  - Candidate `B` (Lazy-clone SHA-256 elision): Mid-6 **`373.72 ms` (`-45.87%`, `1.85x`)**, Median **`374.37 ms`**, Peak RSS **`5,248 KB` (`0 KB` delta)**, SHA-256 blocks **`1,048,576` (`-50%`)**, Stripped **`1,544,200 B` (`+304 B`)**, Disk writes **`0 B`**, Pair wins **`10/10`**, 100% byte-identical JSON parity.
+- **Gate Matrix (Wave 25):**
+  - `RUSTFLAGS="-D warnings" cargo test --offline --locked`: **124/124 passed** (26 unit + 98 integration, 0 failed, 0 ignored; added `tests/wave25_zero_high_risk_and_soundness.rs`).
+  - `RUSTFLAGS="-D warnings" cargo build --release --offline --locked`: exit `0`, 0 warnings.
+  - `conformance`: Offline **21/21 (100.0%)**, `ENV_GATE` **1/5**, Overall **22/26 (84.6%)**, structural checks **8/8 PASS**.
+  - `risk-report --root src`: **35 files, 11,689 LOC, 412 fn, `unsafe=3`, `ffi=3`, max=`49 [MEDIUM]`, `0 CRITICAL`, `0 HIGH`**.
+- **Verified Sound (Attempted and Failed to Break):**
+  - Zero `HIGH`/`CRITICAL` invariant across all 35 `src/` files enforced by regression test (`crate_has_zero_critical_and_zero_high_risk_files`).
+  - `FormalManifest::parse` rejection of `../`, nested `../../`, absolute `/etc/passwd`, and backslash `\` paths across `source_files`, `antt_spec`, `kani_manifest`, `tla_spec`, and `tla_cfg`, plus symlink manifest rejection in `run_formal_verification`.
+  - `fixpoint` lazy-clone SHA-256 elision parity across 0-byte identical, >128 KiB identical, mid-file divergence after identical 64 KiB prefix, asymmetric EOF after identical 128 KiB prefix, and 0-byte vs non-empty files.
+- **UNVERIFIED / GAPS:**
+  - `cas.rs` `gc` corrupt-JSON handling / `symlink_metadata`, `keep_with_meta` `rename` fallback, and `pipeline.rs` plugin `InputSnapshot` deferred to Wave 26.
+  - `W13B.1`, `W14B.1`, `W15B.1`, and `W16.1` remain `[ENV_GATE]`; `formal_verify.rs` `stdout` proof-hole capture awaits `proc_exec.rs` dual-stream support; `scheduler.rs` Linux `PR_SET_PDEATHSIG` spawning-thread-exit edge case and nested cgroup v2 path remain deferred.

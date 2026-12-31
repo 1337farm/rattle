@@ -143,12 +143,17 @@ impl FormalManifest {
             for hs in head_strs {
                 heads.push(FormalHead::parse(&hs)?);
             }
+            crate::fs_safe::validate_manifest_rel_paths(&source_files, "source_files")?;
             let antt_spec = opt_str(tbl, "antt_spec", &id)?;
+            crate::fs_safe::validate_opt_manifest_rel_path(antt_spec.as_deref(), "antt_spec")?;
             let kani_manifest = opt_str(tbl, "kani_manifest", &id)?;
+            crate::fs_safe::validate_opt_manifest_rel_path(kani_manifest.as_deref(), "kani_manifest")?;
             let kani_harness = opt_str(tbl, "kani_harness", &id)?;
             let kani_unwind = opt_u32_min(tbl, "kani_unwind", &id, 1)?;
             let tla_spec = opt_str(tbl, "tla_spec", &id)?;
+            crate::fs_safe::validate_opt_manifest_rel_path(tla_spec.as_deref(), "tla_spec")?;
             let tla_cfg = opt_str(tbl, "tla_cfg", &id)?;
+            crate::fs_safe::validate_opt_manifest_rel_path(tla_cfg.as_deref(), "tla_cfg")?;
             let timeout_secs = opt_u64_default_min(tbl, "timeout_secs", &id, 60, 1)?;
             let mem_mb = opt_u64_default_min(tbl, "mem_mb", &id, 512, 64)?;
             obligations.push(ObligationSpec {
@@ -516,7 +521,7 @@ fn has_antt_hole_marker(text: &str) -> bool {
 
 /// Execute all matching obligations from `manifest_path` across configured heads.
 pub fn run_formal_verification(opts: &FormalRunOptions) -> Result<FormalReceipt> {
-    let manifest_raw = fs::read_to_string(&opts.manifest_path)?;
+    let manifest_raw = crate::fs_safe::read_to_string_bounded_nofollow(&opts.manifest_path, 4 * 1024 * 1024)?;
     let manifest_sha256 = hash_file(&opts.manifest_path)?;
     let manifest = FormalManifest::parse(&manifest_raw)?;
     let budget = ResourceBudget::new(2, 4096);
