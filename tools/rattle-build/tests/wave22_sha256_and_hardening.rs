@@ -114,14 +114,20 @@ fn fixpoint_handles_asymmetric_gt64k_and_rejects_non_utf8_paths() {
     assert!(rep.mismatches[0].contains(&sha256_hex(&small)));
 
     // Unix-only: non-UTF-8 filename must fail closed instead of lossy-colliding.
+    // On macOS APFS, the filesystem itself rejects invalid UTF-8 with EILSEQ.
     #[cfg(unix)]
     {
         use std::ffi::OsStr;
         use std::os::unix::ffi::OsStrExt;
         let bad_name = OsStr::from_bytes(b"bad_\xff.bin");
-        fs::write(s4.join(bad_name), b"A").expect("write non-utf8");
-        let err = verify_fixpoint_dirs(&s4, &s5).expect_err("non-utf8 must fail closed");
-        assert!(err.to_string().contains("non-UTF-8"), "{err}");
+        match fs::write(s4.join(bad_name), b"A") {
+            Ok(()) => {
+                let err = verify_fixpoint_dirs(&s4, &s5).expect_err("non-utf8 must fail closed");
+                assert!(err.to_string().contains("non-UTF-8"), "{err}");
+            }
+            Err(_) if cfg!(target_os = "macos") => {}
+            Err(e) => panic!("write non-utf8: {e}"),
+        }
     }
 
     let _ = fs::remove_dir_all(&dir);
