@@ -6,7 +6,7 @@
 use crate::error::{Error, Result};
 use crate::json_codec::Json;
 use crate::scheduler::attach_linux_process_guardrails;
-use crate::sha256::Sha256;
+pub use crate::fixpoint::{verify_fixpoint_dirs, FixpointReport};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Read;
@@ -596,13 +596,7 @@ pub fn profile_command(
     let mut exit_code: Option<i32> = None;
 
     loop {
-        if let Ok(raw) = fs::read_to_string(&status_path) {
-            if let Some(kb) = parse_proc_status_vm_hwm_kb(&raw) {
-                if kb > peak_kb {
-                    peak_kb = kb;
-                }
-            }
-        }
+        poll_proc_peak_kb(&status_path, &mut peak_kb);
         if let Some(st) = child.try_wait()? {
             exit_code = st.code();
             break;
@@ -632,227 +626,15 @@ pub fn profile_command(
     })
 }
 
-/// WP-6: Streaming 64 KiB Stage 4 == Stage 5 fixpoint verification report.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FixpointReport {
-    pub byte_identical: bool,
-    pub files_compared: usize,
-    pub total_bytes_compared: u64,
-    pub stage4_tree_sha256: String,
-    pub stage5_tree_sha256: String,
-    pub mismatches: Vec<String>,
-    pub rattle_binary_formally_verified: bool,
-}
-
-impl FixpointReport {
-    pub fn to_json(&self) -> Json {
-        let mut m = BTreeMap::new();
-        m.insert(
-            "schema".to_string(),
-            Json::Str("rattle-fixpoint-v1".to_string()),
-        );
-        m.insert(
-            "byte_identical".to_string(),
-            Json::Bool(self.byte_identical),
-        );
-        m.insert(
-            "files_compared".to_string(),
-            Json::Uint(self.files_compared as u64),
-        );
-        m.insert(
-            "total_bytes_compared".to_string(),
-            Json::Uint(self.total_bytes_compared),
-        );
-        m.insert(
-            "stage4_tree_sha256".to_string(),
-            Json::Str(self.stage4_tree_sha256.clone()),
-        );
-        m.insert(
-            "stage5_tree_sha256".to_string(),
-            Json::Str(self.stage5_tree_sha256.clone()),
-        );
-        m.insert(
-            "mismatches".to_string(),
-            Json::Arr(
-                self.mismatches
-                    .iter()
-                    .map(|s| Json::Str(s.clone()))
-                    .collect(),
-            ),
-        );
-        m.insert(
-            "rattle_binary_formally_verified".to_string(),
-            Json::Bool(self.rattle_binary_formally_verified),
-        );
-        Json::Obj(m)
-    }
-
-    pub fn render_text(&self) -> String {
-        let mut out = format!(
-            "Fixpoint Verification (byte_identical={}, files={}, bytes={}, formally_verified={})\n  stage4={}\n  stage5={}\n",
-            self.byte_identical,
-            self.files_compared,
-            self.total_bytes_compared,
-            self.rattle_binary_formally_verified,
-            self.stage4_tree_sha256,
-            self.stage5_tree_sha256,
-        );
-        for mm in &self.mismatches {
-            out.push_str(&format!("  MISMATCH: {mm}\n"));
-        }
-        out
-    }
-}
-
-fn collect_plain_files(root: &Path, cur: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
-    let mut entries = Vec::new();
-    for entry in fs::read_dir(cur)? {
-        entries.push(entry?.path());
-    }
-    entries.sort();
-    for path in entries {
-        let meta = fs::symlink_metadata(&path)?;
-        if meta.file_type().is_symlink() {
-            return Err(Error::Policy(format!(
-                "fixpoint verification rejects symlink `{}`",
-                path.display()
-            )));
-        }
-        if meta.file_type().is_dir() {
-            collect_plain_files(root, &path, out)?;
-        } else if meta.file_type().is_file() {
-            let rel = path
-                .strip_prefix(root)
-                .map_err(|e| Error::Config(format!("strip_prefix failed: {e}")))?;
-            out.push(rel.to_path_buf());
-        } else {
-            return Err(Error::Policy(format!(
-                "fixpoint verification rejects non-plain file `{}`",
-                path.display()
-            )));
+fn poll_proc_peak_kb(status_path: &Path, peak_kb: &mut u64) {
+    let Ok(raw) = fs::read_to_string(status_path) else {
+        return;
+    };
+    if let Some(kb) = parse_proc_status_vm_hwm_kb(&raw) {
+        if kb > *peak_kb {
+            *peak_kb = kb;
         }
     }
-    Ok(())
-}
-
-fn stream_hash_file_64k(path: &Path) -> Result<(String, u64)> {
-    let mut f = File::open(path)?;
-    let mut h = Sha256::new();
-    let mut buf = [0u8; STREAM_CHUNK_BYTES];
-    let mut total: u64 = 0;
-    loop {
-        let n = f.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        h.update(&buf[..n]);
-        total = total.saturating_add(n as u64);
-    }
-    Ok((h.finalize_hex(), total))
-}
-
-fn stream_compare_exact_64k(a: &Path, b: &Path) -> Result<bool> {
-    let mut fa = File::open(a)?;
-    let mut fb = File::open(b)?;
-    let mut ba = [0u8; STREAM_CHUNK_BYTES];
-    let mut bb = [0u8; STREAM_CHUNK_BYTES];
-    loop {
-        let na = read_full_chunk(&mut fa, &mut ba)?;
-        let nb = read_full_chunk(&mut fb, &mut bb)?;
-        if na != nb || ba[..na] != bb[..nb] {
-            return Ok(false);
-        }
-        if na == 0 {
-            return Ok(true);
-        }
-    }
-}
-
-fn read_full_chunk(f: &mut File, buf: &mut [u8]) -> Result<usize> {
-    let mut filled = 0usize;
-    while filled < buf.len() {
-        let n = f.read(&mut buf[filled..])?;
-        if n == 0 {
-            break;
-        }
-        filled += n;
-    }
-    Ok(filled)
-}
-
-/// Compare Stage 4 and Stage 5 output directories using bounded 64 KiB streaming I/O.
-pub fn verify_fixpoint_dirs(stage4: &Path, stage5: &Path) -> Result<FixpointReport> {
-    let mut f4 = Vec::new();
-    let mut f5 = Vec::new();
-    collect_plain_files(stage4, stage4, &mut f4)?;
-    collect_plain_files(stage5, stage5, &mut f5)?;
-    f4.sort();
-    f5.sort();
-
-    let mut mismatches = Vec::new();
-    let mut h4 = Sha256::new();
-    let mut h5 = Sha256::new();
-    h4.update(b"rattle-fixpoint-tree-v1\0");
-    h5.update(b"rattle-fixpoint-tree-v1\0");
-
-    let mut map4 = BTreeMap::new();
-    for rel in &f4 {
-        let (sha, sz) = stream_hash_file_64k(&stage4.join(rel))?;
-        let key = rel.to_string_lossy().into_owned();
-        h4.update(&(key.len() as u64).to_le_bytes());
-        h4.update(key.as_bytes());
-        h4.update(sha.as_bytes());
-        map4.insert(key, (rel.clone(), sha, sz));
-    }
-
-    let mut map5 = BTreeMap::new();
-    for rel in &f5 {
-        let (sha, sz) = stream_hash_file_64k(&stage5.join(rel))?;
-        let key = rel.to_string_lossy().into_owned();
-        h5.update(&(key.len() as u64).to_le_bytes());
-        h5.update(key.as_bytes());
-        h5.update(sha.as_bytes());
-        map5.insert(key, (rel.clone(), sha, sz));
-    }
-
-    let mut files_compared = 0usize;
-    let mut total_bytes_compared = 0u64;
-
-    for (key, (rel4, sha4, sz4)) in &map4 {
-        match map5.get(key) {
-            None => mismatches.push(format!("missing in stage5: {key}")),
-            Some((rel5, sha5, sz5)) => {
-                files_compared += 1;
-                total_bytes_compared = total_bytes_compared.saturating_add(*sz4);
-                if sz4 != sz5 || sha4 != sha5 {
-                    mismatches.push(format!(
-                        "content differs for `{key}` (stage4={sz4}B/{sha4}, stage5={sz5}B/{sha5})"
-                    ));
-                } else if !stream_compare_exact_64k(&stage4.join(rel4), &stage5.join(rel5))? {
-                    mismatches.push(format!("byte comparison failed for `{key}`"));
-                }
-            }
-        }
-    }
-    for key in map5.keys() {
-        if !map4.contains_key(key) {
-            mismatches.push(format!("extra in stage5: {key}"));
-        }
-    }
-
-    let stage4_tree_sha256 = h4.finalize_hex();
-    let stage5_tree_sha256 = h5.finalize_hex();
-    let byte_identical = mismatches.is_empty() && stage4_tree_sha256 == stage5_tree_sha256;
-
-    Ok(FixpointReport {
-        byte_identical,
-        files_compared,
-        total_bytes_compared,
-        stage4_tree_sha256,
-        stage5_tree_sha256,
-        mismatches,
-        rattle_binary_formally_verified: false,
-    })
 }
 
 #[cfg(test)]

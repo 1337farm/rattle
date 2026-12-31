@@ -1,4 +1,4 @@
-//! Pure-Rust FIPS 180-4 SHA-256 implementation (zero external dependencies).
+//! Pure-Rust FIPS 180-4 SHA-256 implementation (zero external dependencies, zero `unsafe`).
 
 const K: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -10,6 +10,98 @@ const K: [u32; 64] = [
     0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
+
+macro_rules! sha_round {
+    ($a:ident, $b:ident, $c:ident, $d:ident, $e:ident, $f:ident, $g:ident, $h:ident, $k:expr, $w:expr) => {{
+        let s1 = $e.rotate_right(6) ^ $e.rotate_right(11) ^ $e.rotate_right(25);
+        let ch = $g ^ ($e & ($f ^ $g));
+        let t1 = $h
+            .wrapping_add(s1)
+            .wrapping_add(ch)
+            .wrapping_add($k)
+            .wrapping_add($w);
+        let s0 = $a.rotate_right(2) ^ $a.rotate_right(13) ^ $a.rotate_right(22);
+        let maj = ($a & ($b | $c)) | ($b & $c);
+        $d = $d.wrapping_add(t1);
+        $h = t1.wrapping_add(s0.wrapping_add(maj));
+    }};
+}
+
+macro_rules! sched_calc {
+    ($w:ident, $idx:expr) => {{
+        let w15 = $w[($idx + 1) & 15];
+        let w2 = $w[($idx + 14) & 15];
+        let s0 = w15.rotate_right(7) ^ w15.rotate_right(18) ^ (w15 >> 3);
+        let s1 = w2.rotate_right(17) ^ w2.rotate_right(19) ^ (w2 >> 10);
+        $w[$idx & 15]
+            .wrapping_add(s0)
+            .wrapping_add($w[($idx + 9) & 15])
+            .wrapping_add(s1)
+    }};
+}
+
+macro_rules! sched_word {
+    ($w:ident, $idx:expr) => {{
+        let next = sched_calc!($w, $idx);
+        $w[$idx & 15] = next;
+        next
+    }};
+}
+
+macro_rules! rounds8_init {
+    ($a:ident, $b:ident, $c:ident, $d:ident, $e:ident, $f:ident, $g:ident, $h:ident, $w:ident, $base:expr) => {
+        sha_round!($a, $b, $c, $d, $e, $f, $g, $h, K[$base], $w[$base]);
+        sha_round!($h, $a, $b, $c, $d, $e, $f, $g, K[$base + 1], $w[$base + 1]);
+        sha_round!($g, $h, $a, $b, $c, $d, $e, $f, K[$base + 2], $w[$base + 2]);
+        sha_round!($f, $g, $h, $a, $b, $c, $d, $e, K[$base + 3], $w[$base + 3]);
+        sha_round!($e, $f, $g, $h, $a, $b, $c, $d, K[$base + 4], $w[$base + 4]);
+        sha_round!($d, $e, $f, $g, $h, $a, $b, $c, K[$base + 5], $w[$base + 5]);
+        sha_round!($c, $d, $e, $f, $g, $h, $a, $b, K[$base + 6], $w[$base + 6]);
+        sha_round!($b, $c, $d, $e, $f, $g, $h, $a, K[$base + 7], $w[$base + 7]);
+    };
+}
+
+macro_rules! rounds8_sched {
+    ($a:ident, $b:ident, $c:ident, $d:ident, $e:ident, $f:ident, $g:ident, $h:ident, $w:ident, $base:expr) => {
+        let w0 = sched_word!($w, $base);
+        sha_round!($a, $b, $c, $d, $e, $f, $g, $h, K[$base], w0);
+        let w1 = sched_word!($w, $base + 1);
+        sha_round!($h, $a, $b, $c, $d, $e, $f, $g, K[$base + 1], w1);
+        let w2 = sched_word!($w, $base + 2);
+        sha_round!($g, $h, $a, $b, $c, $d, $e, $f, K[$base + 2], w2);
+        let w3 = sched_word!($w, $base + 3);
+        sha_round!($f, $g, $h, $a, $b, $c, $d, $e, K[$base + 3], w3);
+        let w4 = sched_word!($w, $base + 4);
+        sha_round!($e, $f, $g, $h, $a, $b, $c, $d, K[$base + 4], w4);
+        let w5 = sched_word!($w, $base + 5);
+        sha_round!($d, $e, $f, $g, $h, $a, $b, $c, K[$base + 5], w5);
+        let w6 = sched_word!($w, $base + 6);
+        sha_round!($c, $d, $e, $f, $g, $h, $a, $b, K[$base + 6], w6);
+        let w7 = sched_word!($w, $base + 7);
+        sha_round!($b, $c, $d, $e, $f, $g, $h, $a, K[$base + 7], w7);
+    };
+}
+
+macro_rules! rounds8_final {
+    ($a:ident, $b:ident, $c:ident, $d:ident, $e:ident, $f:ident, $g:ident, $h:ident, $w:ident, $base:expr) => {
+        let w0 = sched_word!($w, $base);
+        sha_round!($a, $b, $c, $d, $e, $f, $g, $h, K[$base], w0);
+        let w1 = sched_word!($w, $base + 1);
+        sha_round!($h, $a, $b, $c, $d, $e, $f, $g, K[$base + 1], w1);
+        let w2 = sched_word!($w, $base + 2);
+        sha_round!($g, $h, $a, $b, $c, $d, $e, $f, K[$base + 2], w2);
+        let w3 = sched_word!($w, $base + 3);
+        sha_round!($f, $g, $h, $a, $b, $c, $d, $e, K[$base + 3], w3);
+        let w4 = sched_word!($w, $base + 4);
+        sha_round!($e, $f, $g, $h, $a, $b, $c, $d, K[$base + 4], w4);
+        let w5 = sched_word!($w, $base + 5);
+        sha_round!($d, $e, $f, $g, $h, $a, $b, $c, K[$base + 5], w5);
+        let w6 = sched_calc!($w, $base + 6);
+        sha_round!($c, $d, $e, $f, $g, $h, $a, $b, K[$base + 6], w6);
+        let w7 = sched_calc!($w, $base + 7);
+        sha_round!($b, $c, $d, $e, $f, $g, $h, $a, K[$base + 7], w7);
+    };
+}
 
 #[derive(Debug, Clone)]
 pub struct Sha256 {
@@ -48,20 +140,20 @@ impl Sha256 {
                 return;
             }
             self.buf[self.buf_len..64].copy_from_slice(&data[..need]);
-            let block = self.buf;
-            self.compress(&block);
+            compress_block(&mut self.state, &self.buf);
             self.buf_len = 0;
             data = &data[need..];
         }
-        while data.len() >= 64 {
-            let mut block = [0u8; 64];
-            block.copy_from_slice(&data[..64]);
-            self.compress(&block);
-            data = &data[64..];
+        let chunks = data.chunks_exact(64);
+        let rem = chunks.remainder();
+        for chunk in chunks {
+            if let Ok(block) = <&[u8; 64]>::try_from(chunk) {
+                compress_block(&mut self.state, block);
+            }
         }
-        if !data.is_empty() {
-            self.buf[..data.len()].copy_from_slice(data);
-            self.buf_len = data.len();
+        if !rem.is_empty() {
+            self.buf[..rem.len()].copy_from_slice(rem);
+            self.buf_len = rem.len();
         }
     }
 
@@ -80,8 +172,7 @@ impl Sha256 {
         }
         let len_bytes = bit_len.to_be_bytes();
         self.buf[56..64].copy_from_slice(&len_bytes);
-        let block = self.buf;
-        self.compress(&block);
+        compress_block(&mut self.state, &self.buf);
 
         let mut out = [0u8; 32];
         for (i, word) in self.state.iter().enumerate() {
@@ -93,56 +184,48 @@ impl Sha256 {
     pub fn finalize_hex(self) -> String {
         to_hex(&self.finalize())
     }
+}
 
-    fn compress(&mut self, block: &[u8; 64]) {
-        let mut w = [0u32; 64];
-        for i in 0..16 {
-            w[i] = u32::from_be_bytes([
-                block[i * 4],
-                block[i * 4 + 1],
-                block[i * 4 + 2],
-                block[i * 4 + 3],
-            ]);
-        }
-        for i in 16..64 {
-            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
-            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
-            w[i] = w[i - 16]
-                .wrapping_add(s0)
-                .wrapping_add(w[i - 7])
-                .wrapping_add(s1);
-        }
-        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = self.state;
-        for i in 0..64 {
-            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-            let ch = (e & f) ^ ((!e) & g);
-            let temp1 = h
-                .wrapping_add(s1)
-                .wrapping_add(ch)
-                .wrapping_add(K[i])
-                .wrapping_add(w[i]);
-            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-            let maj = (a & b) ^ (a & c) ^ (b & c);
-            let temp2 = s0.wrapping_add(maj);
+#[inline(never)]
+fn compress_block(state: &mut [u32; 8], b: &[u8; 64]) {
+    let mut w = [
+        u32::from_be_bytes([b[0], b[1], b[2], b[3]]),
+        u32::from_be_bytes([b[4], b[5], b[6], b[7]]),
+        u32::from_be_bytes([b[8], b[9], b[10], b[11]]),
+        u32::from_be_bytes([b[12], b[13], b[14], b[15]]),
+        u32::from_be_bytes([b[16], b[17], b[18], b[19]]),
+        u32::from_be_bytes([b[20], b[21], b[22], b[23]]),
+        u32::from_be_bytes([b[24], b[25], b[26], b[27]]),
+        u32::from_be_bytes([b[28], b[29], b[30], b[31]]),
+        u32::from_be_bytes([b[32], b[33], b[34], b[35]]),
+        u32::from_be_bytes([b[36], b[37], b[38], b[39]]),
+        u32::from_be_bytes([b[40], b[41], b[42], b[43]]),
+        u32::from_be_bytes([b[44], b[45], b[46], b[47]]),
+        u32::from_be_bytes([b[48], b[49], b[50], b[51]]),
+        u32::from_be_bytes([b[52], b[53], b[54], b[55]]),
+        u32::from_be_bytes([b[56], b[57], b[58], b[59]]),
+        u32::from_be_bytes([b[60], b[61], b[62], b[63]]),
+    ];
 
-            h = g;
-            g = f;
-            f = e;
-            e = d.wrapping_add(temp1);
-            d = c;
-            c = b;
-            b = a;
-            a = temp1.wrapping_add(temp2);
-        }
-        self.state[0] = self.state[0].wrapping_add(a);
-        self.state[1] = self.state[1].wrapping_add(b);
-        self.state[2] = self.state[2].wrapping_add(c);
-        self.state[3] = self.state[3].wrapping_add(d);
-        self.state[4] = self.state[4].wrapping_add(e);
-        self.state[5] = self.state[5].wrapping_add(f);
-        self.state[6] = self.state[6].wrapping_add(g);
-        self.state[7] = self.state[7].wrapping_add(h);
-    }
+    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
+
+    rounds8_init!(a, b, c, d, e, f, g, h, w, 0);
+    rounds8_init!(a, b, c, d, e, f, g, h, w, 8);
+    rounds8_sched!(a, b, c, d, e, f, g, h, w, 16);
+    rounds8_sched!(a, b, c, d, e, f, g, h, w, 24);
+    rounds8_sched!(a, b, c, d, e, f, g, h, w, 32);
+    rounds8_sched!(a, b, c, d, e, f, g, h, w, 40);
+    rounds8_sched!(a, b, c, d, e, f, g, h, w, 48);
+    rounds8_final!(a, b, c, d, e, f, g, h, w, 56);
+
+    state[0] = state[0].wrapping_add(a);
+    state[1] = state[1].wrapping_add(b);
+    state[2] = state[2].wrapping_add(c);
+    state[3] = state[3].wrapping_add(d);
+    state[4] = state[4].wrapping_add(e);
+    state[5] = state[5].wrapping_add(f);
+    state[6] = state[6].wrapping_add(g);
+    state[7] = state[7].wrapping_add(h);
 }
 
 pub fn sha256_bytes(data: &[u8]) -> [u8; 32] {

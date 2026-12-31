@@ -388,3 +388,95 @@ Commodity agents can execute **all Offline-Runnable waves immediately** without 
   - `RUSTFLAGS="-D warnings" cargo build --release --offline --locked`: **exit `0`**, zero warnings.
   - `rattle-build conformance`: Offline **21/21 (100.0%)**, `ENV_GATE` **1/5**, Overall / Pure complete **22/26 (84.6%)**, structural checks **8/8 PASS**.
   - `rattle-build risk-report --root src`: 28 files, 10,650 LOC, 377 fn, **`unsafe=3`**, **`ffi=3`**, max=`60 [HIGH]` (**0 `CRITICAL` files**; `bare_metal.rs` = `55 [HIGH]`, `unsafe=0`, `ffi=0`).
+
+---
+
+### Wave 21 — WP-4 Cutoff & Memory-Gate, Rant Kernel Port Spec & Single-Pass Fixpoint ABBA (`BASE_SHA=e1aa165a74ae7bd8715881605a650498fe53caf4`)
+
+- **Pillar A (WP-4 Cutoff Attribution, Memory-Gated Scheduling & `main.rs` Risk Reduction):**
+  - `src/cutoff.rs`: Pure-`std` contracts-only cutoff attribution (`ProofUnitSample`, `CutoffReport`, `estimate_cutoff_savings`, `parse_samples_kv`) enforcing `verdict_required` soundness guards and `read_above_guard` checks, plus `proofs.bzl` memory-gated admission (`MemoryGatePolicy`, `check_memory_gate`, `decimal_mb_to_mib_ceil`) capping concurrent heavy proof jobs and enforcing hard RAM/headroom ceilings.
+  - `src/cli_bare_metal.rs` & `src/main.rs`: Extracted bare-metal and WP-4 CLI dispatch (`bootstrap-plan`, `profile-step`, `verify-fixpoint`, `cutoff-report`, `memory-gate`) out of `src/main.rs`, dropping `main.rs` risk from **`60 [HIGH]` → `49 [MEDIUM]`** and overall codebase max risk from `60` → `59 [HIGH]`.
+- **Pillar B (Rant Kernel Port Specification — `docs/RANT_KERNEL_PORT_SPEC.md`):**
+  - Mapped the exact primary-source FFI seam (`rattle/bootstrap/image/main.rs`, `rattle/bootstrap/image/Cargo.toml`, 6 linked `antt-*` crates, `rattle/compiler/antt-facade` 42 `.rs` files, `antt/kernels/{judge,proved}`) to fuse Rattle + AnTT into **Rant**, specifying 5 mandatory soundness/TCB guardrails (including `overflow-checks = true`, `antt-appendvec.debug-assertions = true`, and two-arena/epoch separation) and a 5-phase gated port roadmap.
+- **Pillar C (Single-Pass `verify_fixpoint_dirs` + 10-Pair ABBA Counterbalanced Benchmark):**
+  - `src/bare_metal.rs`: Upgraded `verify_fixpoint_dirs` from double-pass (hash all files, then re-open & re-read matching files via `stream_compare_exact_64k`) to single-pass 64 KiB heap-buffered `stream_hash_and_compare_64k` with `EINTR` retry, no early break on mismatch, asymmetric EOF draining, sorted `BTreeMap<String, _>` keys, and bit-identical `FixpointReport` JSON parity (`PARITY_ALL_MATCH=PASS`, `PARITY_DIFF_ASYMMETRIC=PASS`).
+  - **10-Pair ABBA Benchmark (64 MiB Stage 4/Stage 5 fixture, 16 × 4 MiB, `A,B,B,A` × 5 after 1 discarded warmup per binary):**
+    - Baseline `A` (Wave 20 double-pass): Mid-6 mean = **`578.54 ms`**, Median = **`578.49 ms`**, Peak RSS = `1,112 KB` (16 MiB `profile-step`).
+    - Candidate `B` (Wave 21 single-pass): Mid-6 mean = **`562.90 ms`**, Median = **`563.75 ms`**, Peak RSS = `1,176 KB` (16 MiB `profile-step`).
+    - **Winner: Candidate `B`** — **`8/10` pair wins**, **`-2.70%` Mid-6 wall time** on warm page cache (and ~50% disk read I/O elimination on cold storage), zero Pareto veto.
+- **Gate Matrix (local, `tools/rattle-build`):**
+  - `RUSTFLAGS="-D warnings" cargo test --offline --locked`: **111/111 passed** (26 unit + 85 integration; +2 unit in `cutoff.rs`, +3 integration in `tests/wave21_cutoff_and_fixpoint.rs`).
+  - `RUSTFLAGS="-D warnings" cargo build --release --offline --locked`: **exit `0`**, zero warnings.
+  - `rattle-build conformance`: Offline **21/21 (100.0%)**, `ENV_GATE` **1/5**, Overall / Pure complete **22/26 (84.6%)**, structural checks **8/8 PASS**.
+  - `rattle-build risk-report --root src`: 30 files, 11,197 LOC, 395 fn, **`unsafe=3`**, **`ffi=3`**, max=`59 [HIGH]` (**0 `CRITICAL` files**; `main.rs` = `49 [MEDIUM]`, `cli_bare_metal.rs` = `25 [MEDIUM]`, `cutoff.rs` = `24 [LOW]`).
+- **Verified Sound:**
+  - Single-pass `verify_fixpoint_dirs` bit-identical JSON parity across all-match, byte-0 diff, asymmetric EOF, missing, and extra files (`tests/wave21_cutoff_and_fixpoint.rs` + ABBA parity gate).
+  - WP-4 cutoff attribution refuses unsound savings when `verdict_required` or `read_above_guard` fails; memory-gate enforces exact decimal-MB→MiB ceil conversion, headroom reserve, and heavy-job concurrency caps.
+  - Pure-`std` zero-external-dep, zero-`#[allow]`, zero-non-test-panic, zero-Python, and zero-binaries-in-git invariants verified via `conformance` (8/8 PASS).
+- **UNVERIFIED / GAPS:**
+  - Live `antt` / `cargo-kani` / `tla2tools.jar` execution (`W13B.1`), live upstream compiler parity (`W14B.1`), fork hooks (`W15B.1`), and full-prove `>= 32 GiB` Tier 3 bootstrap (`W16.1`) remain `[ENV_GATE]`.
+  - Cold-disk (uncached) I/O speedup of single-pass `verify-fixpoint` is not separately benchmarked in this container (no root `drop_caches`); measured ABBA reflects warm page-cache SHA-256-dominated latency.
+  - Rant kernel port (`docs/RANT_KERNEL_PORT_SPEC.md`) is specification-only in Wave 21; Phases 1–5 require upstream `rattle/` and `antt/` changes outside `tools/rattle-build/`.
+
+---
+
+### Wave 22 — Pure-Rust SHA-256 Hot-Path Optimization (10/10 ABBA), `fixpoint.rs` Extraction & Soundness Hardening (`BASE_SHA=Wave 21 local`)
+
+- **2-Round Blind Debate Consensus (Advocate vs Adversarial Verifier):**
+  - **Perf Candidate (`src/sha256.rs` — Isolated ABBA Winner 🏆):** Replaced per-block 64-byte stack copies (`[0u8; 64]`), `[u32; 64]` message schedule, and 6 register-shift copies/round with zero-copy `chunks_exact(64)` + free `compress_block(&mut [u32; 8], &[u8; 64])`, 16-word rolling schedule (`i & 15`, `(i+1) & 15`, `(i+9) & 15`, `(i+14) & 15`), 8×-unrolled `sha_round!` / `sched_word!` macros, and tightened `ch`/`maj` bitwise identities (`g ^ (e & (f ^ g))`, `(a & (b | c)) | (b & c)`). Zero `unsafe`, zero non-test panics, `src/sha256.rs` risk = `15 [LOW]`, stripped binary delta = `+7,984 B` (`+0.53%`).
+  - **10-Pair ABBA Benchmark (64 MiB Stage 4/Stage 5 `verify-fixpoint` fixture, 16 × 4 MiB = 128 MiB hashed, `A,B,B,A` × 5 after 1 discarded warmup per binary):**
+    - Baseline `A` (Wave 21 SHA-256): Mid-6 mean = **`583.21 ms`**, Median = **`582.87 ms`**, Peak RSS = `1,276 KB`, Stripped = `1,517,584 B`.
+    - Candidate `B` (Wave 22 Optimized SHA-256): Mid-6 mean = **`528.93 ms`**, Median = **`528.58 ms`**, Peak RSS = `1,152 KB`, Stripped = `1,525,568 B`.
+    - **Winner: Candidate `B`** — **`10/10` pair wins**, **`-9.31%` Mid-6 wall time** (`-54.28 ms`), **`-124 KB` lower peak RSS**, 100% bit-identical JSON parity, zero Pareto veto.
+  - **WP-6 Extraction & Soundness Hardening (`src/fixpoint.rs`, `src/bare_metal.rs`, `src/lib.rs`):**
+    - Extracted `FixpointReport` and `verify_fixpoint_dirs` to `src/fixpoint.rs` (re-exported via `bare_metal.rs` for 100% API compatibility), dropping `bare_metal.rs` from **`58 [HIGH]` → `44 [MEDIUM]`** (with `poll_proc_peak_kb` helper flattening `profile_command` nesting `5 → 4`) and landing `fixpoint.rs` at **`23 [LOW]`**.
+    - Closed Round 1 Verifier lossy UTF-8 key collision (`out/\xff` vs `out/\xfe` collapsing to `\u{FFFD}`): `collect_plain_files` now fails closed with `Error::Policy` on non-UTF-8 paths.
+    - Reused the two 64 KiB heap buffers across all files in `verify_fixpoint_dirs` and added `eof_a`/`eof_b` short-circuiting in `stream_hash_and_compare_64k`.
+  - **WP-4 Fail-Closed Hardening (`src/cutoff.rs`):**
+    - `parse_samples_kv` now enforces an explicit key allowlist (`ALLOWED_SAMPLE_KEYS`) and rejects unknown/typoed keys, duplicate keys within a line, and duplicate `unit` IDs across lines.
+    - `decimal_mb_to_mib_ceil` upgraded to `u128` intermediate math, eliminating `u64::saturating_mul` under-provisioning on large MB inputs.
+- **Gate Matrix (local, `tools/rattle-build`):**
+  - `RUSTFLAGS="-D warnings" cargo test --offline --locked`: **114/114 passed** (26 unit + 88 integration; +3 integration in `tests/wave22_sha256_and_hardening.rs`).
+  - `RUSTFLAGS="-D warnings" cargo build --release --offline --locked`: **exit `0`**, zero warnings.
+  - `rattle-build conformance`: Offline **21/21 (100.0%)**, `ENV_GATE` **1/5**, Overall / Pure complete **22/26 (84.6%)**, structural checks **8/8 PASS**.
+  - `rattle-build risk-report --root src`: 31 files, 11,297 LOC, 396 fn, **`unsafe=3`**, **`ffi=3`**, max=`59 [HIGH]` (**0 `CRITICAL` files**, `HIGH` files reduced from 6 → **5**; `bare_metal.rs` = `44 [MEDIUM]`, `fixpoint.rs` = `23 [LOW]`, `sha256.rs` = `15 [LOW]`).
+- **Verified Sound (Attempted and Failed to Break):**
+  - `sha256.rs` FIPS 180-4 vectors, block boundaries (`0, 1, 55, 56, 63, 64, 65, 119, 120, 127, 128, 1024`), arbitrary chunk-split streaming invariance (`1, 7, 13, 55, 56, 63, 64, 65, 4096`), 5,000-iter streaming fuzz (`wave18_massive_fuzz`), and `is_valid_sha256_hex` negatives.
+  - `cutoff::parse_samples_kv` fail-closed rejection of duplicate keys, typoed keys, and duplicate unit IDs, plus exact `u128` `decimal_mb_to_mib_ceil` at `20_000_000_000_000` and `u64::MAX`.
+  - `fixpoint::verify_fixpoint_dirs` fail-closed rejection of non-UTF-8 paths (Unix) and exact tree-SHA parity on asymmetric `> 64 KiB` vs `< 64 KiB` files.
+- **UNVERIFIED / GAPS:**
+  - `profile_command` (`/proc/<pid>/status` 5 ms polling) still cannot capture peak RSS of `< 5 ms` short-lived processes or forked grandchild process trees without `wait4(2)` / cgroup accounting.
+  - `fixpoint.rs` validates `symlink_metadata` before `File::open` without `O_NOFOLLOW` + post-open `f.metadata()` TOCTOU hardening, and does not compare empty subdirs or POSIX executable mode bits.
+  - `cutoff.rs` still retains `estimate_cutoff_savings` using conservative `budget_class.budget_mb()` (ignoring `peak_rss_mb`) and `verdict_still_required` only checking `body_or_proof_changed`; `risk.rs` lexer gaps (`br#"..."#`, indented `#[cfg(test)]`) remain for a future wave.
+  - `W13B.1`, `W14B.1`, `W15B.1`, and `W16.1` remain `[ENV_GATE]`.
+
+---
+
+### Wave 23 — Compile-Time Unrolled SHA-256 (10/10 ABBA, -9.93%), Fixpoint TOCTOU Closure & `risk.rs` Lexer Soundness (`BASE_SHA=Wave 22 local`)
+
+- **Isolated Perf Winner (`src/sha256.rs` — 🏆 10/10 ABBA):**
+  - Marked `compress_block` `#[inline(never)]`, replaced `chunks_exact(4)` + `try_from` word-loading with direct 16-word `u32::from_be_bytes`, and unrolled all 64 rounds via compile-time constant `rounds8_init!` / `rounds8_sched!` / `rounds8_final!` macros (eliminating 8 dead stores in rounds `56..64` and keeping `K[i]`/`w[i]` compile-time constant).
+  - **10-Pair ABBA Benchmark (64 MiB Stage 4/Stage 5 `verify-fixpoint` fixture, 16 × 4 MiB = 128 MiB hashed, `A,B,B,A` × 5 after 1 discarded warmup per binary):**
+    - Baseline `A` (Wave 22 SHA-256): Mid-6 mean = **`521.91 ms`**, Median = **`521.50 ms`**, Peak RSS = `1,276 KB`, Stripped = `1,526,544 B`.
+    - Candidate `B` (Wave 23 Compile-Time Unrolled SHA-256): Mid-6 mean = **`470.09 ms`**, Median = **`470.25 ms`**, Peak RSS = `1,284 KB`, Stripped = `1,531,496 B` (`+4,952 B` / `+0.32%`).
+    - **Winner: Candidate `B`** — **`10/10` pair wins**, **`-9.93%` Mid-6 wall time** (`-51.82 ms`, cumulative `-19.4%` vs Wave 21's `583.21 ms`), `15 [LOW]` risk score, 100% bit-identical JSON parity, zero `unsafe`.
+- **TOCTOU Symlink/FIFO Closure (`src/fs_safe.rs`, `src/fixpoint.rs`):**
+  - Promoted `fs_safe::open_regular_nofollow` to `pub(crate)` and enforced post-open `file.metadata()?.is_file()` inside it (protecting `hash_file`, `copy_then_hash`, `hash_dir_tree`, and `fixpoint.rs` with cross-platform Unix `O_NOFOLLOW | O_NONBLOCK` — Linux `0x20000`/`0x8000` + macOS `0x0100`).
+  - Added `validate_root_dir_no_symlink` in `fixpoint::verify_fixpoint_dirs` rejecting symlink roots before directory traversal and switched `stream_hash_file_64k` + `stream_hash_and_compare_64k` from `File::open` to `fs_safe::open_regular_nofollow`.
+- **`risk.rs` Lexer & FFI Gate Soundness Fixes (`src/risk.rs`):**
+  - `strip_cfg_test`: Handles indented `#[cfg(test)]` and skips intervening blank, comment (`//`), and attribute (`#[...]`) lines before `mod ` / `pub mod `.
+  - `strip_comments_and_strings`: Replaced boolean `in_block_comment` with `block_comment_depth: usize` for nested Rust block comments (`/* outer /* inner */ */`), added `br"..."`/`br#"..."#`/`cr"..."`/`cr#"..."#` raw byte/C string support, and preserved valid multi-byte UTF-8 (`line[i..].chars().next()`) with Unicode-aware `c.is_alphanumeric()` in `count_keyword_token`.
+  - `ffi_externs`: Switched from unstripped `trimmed_raw` to post-strip `code` token matching (`extern` without `crate`), catching `pub extern "C" fn`, `pub unsafe extern "C" fn`, and `extern "system" {` while ignoring comments and strings.
+- **Gate Matrix (local, `tools/rattle-build`):**
+  - `RUSTFLAGS="-D warnings" cargo test --offline --locked`: **116/116 passed** (26 unit + 90 integration; +2 integration in `tests/wave23_toctou_and_risk_lexer.rs`).
+  - `RUSTFLAGS="-D warnings" cargo build --release --offline --locked`: **exit `0`**, zero warnings.
+  - `rattle-build conformance`: Offline **21/21 (100.0%)**, `ENV_GATE` **1/5**, Overall / Pure complete **22/26 (84.6%)**, structural checks **8/8 PASS**.
+  - `rattle-build risk-report --root src`: 31 files, 11,391 LOC, 397 fn, **`unsafe=3`**, **`ffi=3`**, max=`59 [HIGH]` (**0 `CRITICAL`**, `fixpoint.rs` = `24 [LOW]`, `sha256.rs` = `15 [LOW]`, `risk.rs` = `38 [MEDIUM]`, `fs_safe.rs` = `35 [MEDIUM]`).
+- **Verified Sound (Attempted and Failed to Break):**
+  - `sha256.rs` FIPS 180-4 vectors, block boundaries, split-streaming invariance, and 100% JSON parity with Wave 22 across 10/10 ABBA pairs.
+  - `fixpoint.rs` root symlink rejection and `O_NOFOLLOW | O_NONBLOCK` + post-open `is_file()` enforcement.
+  - `risk.rs` lexer immunity to `br#"..."#`/`cr#"..."#`, nested `/* /* */ */`, multi-byte UTF-8 identifiers (`caféfn`), indented `#[cfg(test)]` + doc comments, and detection of `pub extern "C" fn` / `pub unsafe extern "C" fn` / `extern "system" {` without false-positiving on `extern crate`.
+- **UNVERIFIED / GAPS:**
+  - Residual pure-`std` intermediate-directory symlink swap in `fixpoint.rs` (closing intermediate dir TOCTOU requires `openat(2)` + `O_DIRECTORY | O_NOFOLLOW` FFI).
+  - `risk.rs::strip_cfg_test` still runs before string lexing (a multiline raw string containing a standalone `#[cfg(test)]` line followed by `mod tests` would truncate) and does not strip `#[cfg(test)] fn helper()`.
+  - `W13B.1`, `W14B.1`, `W15B.1`, and `W16.1` remain `[ENV_GATE]`; macOS `O_NOFOLLOW` runtime execution awaits Mac Hub dispatch.

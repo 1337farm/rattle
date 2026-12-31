@@ -151,19 +151,20 @@ impl RiskReport {
     }
 }
 
-/// Strip only a top-level `#[cfg(test)]` attribute immediately preceding `mod tests` (or `mod `),
-/// never matching string literals inside source code such as `risk.rs` itself.
+/// Strip a `#[cfg(test)]` attribute preceding `mod tests` (or `pub mod `),
+/// allowing indentation and intervening blank, comment, or attribute lines,
+/// while never matching string literals inside source code such as `risk.rs`.
 fn strip_cfg_test(src: &str) -> &str {
     let mut offset = 0usize;
     let lines: Vec<&str> = src.split_inclusive('\n').collect();
     for (idx, line) in lines.iter().enumerate() {
         let trimmed = line.trim();
-        if trimmed == "#[cfg(test)]" && line.starts_with("#[cfg(test)]") {
-            let next_non_empty = lines[idx + 1..]
+        if trimmed == "#[cfg(test)]" {
+            let next_code = lines[idx + 1..]
                 .iter()
                 .map(|l| l.trim())
-                .find(|l| !l.is_empty());
-            if let Some(next) = next_non_empty {
+                .find(|l| !l.is_empty() && !l.starts_with("//") && !l.starts_with("#["));
+            if let Some(next) = next_code {
                 if next.starts_with("mod ") || next.starts_with("pub mod ") {
                     return &src[..offset];
                 }
@@ -176,21 +177,24 @@ fn strip_cfg_test(src: &str) -> &str {
 
 #[derive(Default)]
 struct ScanState {
-    in_block_comment: bool,
+    block_comment_depth: usize,
     in_string: bool,
     raw_hashes: Option<usize>,
 }
 
 /// Strip comments and string literal contents from a single line of Rust code so
-/// keyword, brace, `unsafe`, and `extern "C"` counts never trigger on text literals.
+/// keyword, brace, `unsafe`, and `extern` counts never trigger on text literals.
 fn strip_comments_and_strings(line: &str, state: &mut ScanState) -> String {
     let bytes = line.as_bytes();
     let mut out = String::with_capacity(line.len());
     let mut i = 0usize;
     while i < bytes.len() {
-        if state.in_block_comment {
-            if i + 1 < bytes.len() && bytes[i] == b'*' && bytes[i + 1] == b'/' {
-                state.in_block_comment = false;
+        if state.block_comment_depth > 0 {
+            if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+                state.block_comment_depth += 1;
+                i += 2;
+            } else if i + 1 < bytes.len() && bytes[i] == b'*' && bytes[i + 1] == b'/' {
+                state.block_comment_depth -= 1;
                 i += 2;
             } else {
                 i += 1;
@@ -232,12 +236,23 @@ fn strip_comments_and_strings(line: &str, state: &mut ScanState) -> String {
             break;
         }
         if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
-            state.in_block_comment = true;
+            state.block_comment_depth = 1;
             i += 2;
             continue;
         }
-        if bytes[i] == b'r' {
-            let mut j = i + 1;
+        // Raw string literals: `r"..."`, `r#"..."#`, `br"..."`, `br#"..."#`, `cr"..."`, `cr#"..."#`.
+        let raw_r_pos = if bytes[i] == b'r' {
+            Some(i)
+        } else if (bytes[i] == b'b' || bytes[i] == b'c')
+            && i + 1 < bytes.len()
+            && bytes[i + 1] == b'r'
+        {
+            Some(i + 1)
+        } else {
+            None
+        };
+        if let Some(r_pos) = raw_r_pos {
+            let mut j = r_pos + 1;
             while j < bytes.len() && bytes[j] == b'#' {
                 j += 1;
             }
@@ -245,7 +260,7 @@ fn strip_comments_and_strings(line: &str, state: &mut ScanState) -> String {
                 let prev_ident = i > 0
                     && (bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
                 if !prev_ident {
-                    state.raw_hashes = Some(j - (i + 1));
+                    state.raw_hashes = Some(j - (r_pos + 1));
                     out.push(' ');
                     i = j + 1;
                     continue;
@@ -271,14 +286,18 @@ fn strip_comments_and_strings(line: &str, state: &mut ScanState) -> String {
                 continue;
             }
         }
-        out.push(bytes[i] as char);
-        i += 1;
+        if let Some(ch) = line[i..].chars().next() {
+            out.push(ch);
+            i += ch.len_utf8();
+        } else {
+            break;
+        }
     }
     out
 }
 
 fn count_keyword_token(line: &str, kw: &str) -> usize {
-    line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+    line.split(|c: char| !(c.is_alphanumeric() || c == '_'))
         .filter(|tok| *tok == kw)
         .count()
 }
@@ -297,7 +316,6 @@ pub fn analyze_rust_source(rel_path: &str, raw: &str) -> FileRiskMetrics {
     let mut scan = ScanState::default();
 
     for raw_line in body.lines() {
-        let trimmed_raw = raw_line.trim();
         let cleaned = strip_comments_and_strings(raw_line, &mut scan);
         let code = cleaned.trim();
         if code.is_empty() {
@@ -326,10 +344,8 @@ pub fn analyze_rust_source(rel_path: &str, raw: &str) -> FileRiskMetrics {
         if count_keyword_token(code, "unsafe") > 0 {
             unsafe_blocks += 1;
         }
-        if trimmed_raw.starts_with("extern \"C\"") || code.contains("extern  {") {
-            if trimmed_raw.contains("extern \"C\"") {
-                ffi_externs += 1;
-            }
+        if count_keyword_token(code, "extern") > 0 && count_keyword_token(code, "crate") == 0 {
+            ffi_externs += 1;
         }
         for pat in [
             "Command::new",

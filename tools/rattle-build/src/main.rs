@@ -1,9 +1,9 @@
-use rattle_build::bare_metal::{
-    build_bootstrap_plan, host_cpu_count, host_mem_available_mib, profile_command,
-    verify_fixpoint_dirs, BootstrapPlanRequest, BootstrapProfile, ProofBudgetClass,
-};
 use rattle_build::bazel_migrate::migrate_bazel_file;
 use rattle_build::cas::CasStore;
+use rattle_build::cli_bare_metal::{
+    run_bootstrap_plan_cmd, run_cutoff_report_cmd, run_memory_gate_cmd, run_profile_step_cmd,
+    run_verify_fixpoint_cmd,
+};
 use rattle_build::error::{Error, Result};
 use rattle_build::formal_verify::{
     run_formal_verification, FormalBackends, FormalHead, FormalRunOptions,
@@ -45,6 +45,8 @@ fn run() -> Result<()> {
         "bootstrap-plan" => return run_bootstrap_plan_cmd(args),
         "profile-step" => return run_profile_step_cmd(args),
         "verify-fixpoint" => return run_verify_fixpoint_cmd(args),
+        "cutoff-report" => return run_cutoff_report_cmd(args),
+        "memory-gate" => return run_memory_gate_cmd(args),
         "verify-formal" => return run_verify_formal_cmd(args),
         "debug-trace" => return run_debug_trace_cmd(args),
         "risk-report" => return run_risk_report_cmd(args),
@@ -517,162 +519,6 @@ fn run_verify_formal_cmd(mut args: impl Iterator<Item = String>) -> Result<()> {
     Ok(())
 }
 
-fn run_bootstrap_plan_cmd(mut args: impl Iterator<Item = String>) -> Result<()> {
-    let mut profile = BootstrapProfile::LowRam;
-    let mut mem_mib = host_mem_available_mib();
-    let mut cpus = host_cpu_count();
-    let mut max_jobs_override = None;
-    let mut threads_override = None;
-    let mut prebuilt_rattle = None;
-    let mut profile_txt_path = None;
-    let mut allow_oversubscribe = false;
-    let mut json_out = false;
-
-    while let Some(a) = args.next() {
-        match a.as_str() {
-            "--profile" => profile = BootstrapProfile::parse(&next_val(&mut args, "--profile")?)?,
-            "--mem-mib" => {
-                let raw = next_val(&mut args, "--mem-mib")?;
-                mem_mib = raw
-                    .parse::<u64>()
-                    .map_err(|_| Error::Config(format!("invalid --mem-mib `{raw}`")))?;
-            }
-            "--cpus" => {
-                let raw = next_val(&mut args, "--cpus")?;
-                cpus = raw
-                    .parse::<u32>()
-                    .map_err(|_| Error::Config(format!("invalid --cpus `{raw}`")))?;
-            }
-            "--max-jobs" => {
-                let raw = next_val(&mut args, "--max-jobs")?;
-                max_jobs_override = Some(
-                    raw.parse::<u32>()
-                        .map_err(|_| Error::Config(format!("invalid --max-jobs `{raw}`")))?,
-                );
-            }
-            "--threads" => {
-                let raw = next_val(&mut args, "--threads")?;
-                threads_override = Some(
-                    raw.parse::<u32>()
-                        .map_err(|_| Error::Config(format!("invalid --threads `{raw}`")))?,
-                );
-            }
-            "--prebuilt-rattle" => {
-                prebuilt_rattle = Some(PathBuf::from(next_val(&mut args, "--prebuilt-rattle")?))
-            }
-            "--profile-txt" => {
-                profile_txt_path = Some(PathBuf::from(next_val(&mut args, "--profile-txt")?))
-            }
-            "--allow-oversubscribe" => allow_oversubscribe = true,
-            "--json" => json_out = true,
-            other => {
-                return Err(Error::Config(format!(
-                    "unknown flag `{other}` for `bootstrap-plan`"
-                )));
-            }
-        }
-    }
-
-    let plan = build_bootstrap_plan(&BootstrapPlanRequest {
-        profile,
-        mem_available_mib: mem_mib,
-        cpu_count: cpus,
-        max_jobs_override,
-        threads_override,
-        prebuilt_rattle,
-        profile_txt_path,
-        allow_oversubscribe,
-    })?;
-    if json_out {
-        println!("{}", plan.to_json().to_json_string());
-    } else {
-        print!("{}", plan.render_text());
-    }
-    if plan.env_gate_blocked {
-        std::process::exit(1);
-    }
-    Ok(())
-}
-
-fn run_profile_step_cmd(mut args: impl Iterator<Item = String>) -> Result<()> {
-    let mut label = "step".to_string();
-    let mut budget = ProofBudgetClass::SmallStdlibTyping;
-    let mut timeout_secs: u64 = 600;
-    let mut cmd_parts: Vec<String> = Vec::new();
-    let mut in_cmd = false;
-
-    while let Some(a) = args.next() {
-        if in_cmd {
-            cmd_parts.push(a);
-            continue;
-        }
-        match a.as_str() {
-            "--" => in_cmd = true,
-            "--label" => label = next_val(&mut args, "--label")?,
-            "--budget" => budget = ProofBudgetClass::parse(&next_val(&mut args, "--budget")?)?,
-            "--timeout-secs" => {
-                let raw = next_val(&mut args, "--timeout-secs")?;
-                timeout_secs = raw
-                    .parse::<u64>()
-                    .map_err(|_| Error::Config(format!("invalid --timeout-secs `{raw}`")))?;
-            }
-            other => {
-                return Err(Error::Config(format!(
-                    "unknown flag `{other}` for `profile-step` (use `-- <cmd> [args...]`)"
-                )));
-            }
-        }
-    }
-
-    let Some((prog, rest)) = cmd_parts.split_first() else {
-        return Err(Error::Config(
-            "`profile-step` requires `-- <program> [args...]`".to_string(),
-        ));
-    };
-    let sample = profile_command(
-        &label,
-        budget,
-        Path::new(prog),
-        rest,
-        Duration::from_secs(timeout_secs),
-    )?;
-    println!("{}", sample.to_json().to_json_string());
-    if sample.timed_out || sample.exit_code != Some(0) || sample.oom_risk == "fail" {
-        std::process::exit(1);
-    }
-    Ok(())
-}
-
-fn run_verify_fixpoint_cmd(mut args: impl Iterator<Item = String>) -> Result<()> {
-    let mut stage4: Option<PathBuf> = None;
-    let mut stage5: Option<PathBuf> = None;
-    let mut json_out = false;
-    while let Some(a) = args.next() {
-        match a.as_str() {
-            "--stage4" => stage4 = Some(PathBuf::from(next_val(&mut args, "--stage4")?)),
-            "--stage5" => stage5 = Some(PathBuf::from(next_val(&mut args, "--stage5")?)),
-            "--json" => json_out = true,
-            other => {
-                return Err(Error::Config(format!(
-                    "unknown flag `{other}` for `verify-fixpoint`"
-                )));
-            }
-        }
-    }
-    let s4 = stage4.ok_or_else(|| Error::Config("`verify-fixpoint` requires `--stage4 <dir>`".to_string()))?;
-    let s5 = stage5.ok_or_else(|| Error::Config("`verify-fixpoint` requires `--stage5 <dir>`".to_string()))?;
-    let report = verify_fixpoint_dirs(&s4, &s5)?;
-    if json_out {
-        println!("{}", report.to_json().to_json_string());
-    } else {
-        print!("{}", report.render_text());
-    }
-    if !report.byte_identical {
-        std::process::exit(1);
-    }
-    Ok(())
-}
-
 fn is_workspace_manifest(manifest_path: &Path) -> Result<bool> {
     let raw = std::fs::read_to_string(manifest_path)?;
     let doc = parse_toml(&raw)?;
@@ -693,7 +539,7 @@ fn next_val(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<Strin
 
 fn print_usage() {
     println!(
-        "rattle-build <build|prove|test|dev|init-lock|check-lock|gc|migrate-bazel|conformance|debug-trace|risk-report|verify-formal|bootstrap-plan|profile-step|verify-fixpoint> [options]\n\
+        "rattle-build <build|prove|test|dev|init-lock|check-lock|gc|migrate-bazel|conformance|debug-trace|risk-report|verify-formal|bootstrap-plan|profile-step|verify-fixpoint|cutoff-report|memory-gate> [options]\n\
          Options:\n\
            --manifest-path <path>    Path to Rattle.toml (default: Rattle.toml)\n\
            --target <triple>         x86_64-linux | wasm32-unknown-unknown | wasm32-wasip1 | wasm64-unknown-unknown\n\
@@ -712,7 +558,7 @@ fn print_usage() {
            --verbose                 Print executed commands\n\
            --keep-intermediates      Preserve `<output>.cache/` after run (never reused on proved runs)\n\
            --json                    Emit machine-readable JSON\n\
-           --input <path>            OpTrace JSONL file for `debug-trace`\n\
+           --input <path>            Input file for `debug-trace` (.jsonl) or `cutoff-report` (.kv)\n\
            --check-invariants        Exit non-zero if `debug-trace` finds invariant violations\n\
            --root <path>             Source root for `risk-report` (default: src)\n\
            --max-risk <n>            Fail `risk-report` if any file exceeds score <n>\n\
@@ -721,7 +567,8 @@ fn print_usage() {
            --obligation <id>         Filter `verify-formal` to a single obligation ID\n\
            --strict                  Fail `verify-formal` if any backend is missing or any head is skipped\n\
            --profile <low-ram|balanced|full-prove>  Bootstrap memory profile for `bootstrap-plan`\n\
-           --stage4 <dir> --stage5 <dir>            Stage directories for `verify-fixpoint`"
+           --stage4 <dir> --stage5 <dir>            Stage directories for `verify-fixpoint`\n\
+           --class <budget-class>                   Proof budget class for `memory-gate`"
     );
 }
 

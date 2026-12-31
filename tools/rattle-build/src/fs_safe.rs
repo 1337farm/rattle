@@ -453,18 +453,31 @@ const fn unix_o_nonblock() -> i32 {
 }
 
 #[cfg(unix)]
-fn open_regular_nofollow(path: &Path) -> Result<File> {
+pub(crate) fn open_regular_nofollow(path: &Path) -> Result<File> {
     use std::os::unix::fs::OpenOptionsExt;
     let file = OpenOptions::new()
         .read(true)
         .custom_flags(unix_o_nofollow() | unix_o_nonblock())
         .open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(Error::Policy(format!(
+            "refusing non-regular file `{}`",
+            path.display()
+        )));
+    }
     Ok(file)
 }
 
 #[cfg(not(unix))]
-fn open_regular_nofollow(path: &Path) -> Result<File> {
-    Ok(File::open(path)?)
+pub(crate) fn open_regular_nofollow(path: &Path) -> Result<File> {
+    let file = File::open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(Error::Policy(format!(
+            "refusing non-regular file `{}`",
+            path.display()
+        )));
+    }
+    Ok(file)
 }
 
 #[cfg(unix)]
