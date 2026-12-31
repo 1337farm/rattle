@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "W5k-D13",
+  "wp": "WP-5k",
+  "team": "compiler-b",
+  "branch": "feature/rant-t0-wp5k-wp5m",
+  "base_sha": "e98bd50ddf72442577649d1f07e19725a0ed96d2",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "docs/ports/compiler-b/w5k-d13.md",
+      "sha256": "39b685952127b7e4545da68080ba7446a4c3c54aa7c136e5197804a999ca82b1",
+      "bytes": 962
+    }
+  ],
+  "verification_cmd": "./scripts/quiet_gate.sh env RUSTFLAGS=\"-D warnings\" cargo test --offline --locked --quiet --manifest-path rattle/port/antt-matches/Cargo.toml",
+  "exit_code": 0
+}
