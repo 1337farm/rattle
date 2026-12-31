@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "W6-R02",
+  "wp": "WP-6",
+  "team": "sec-verif",
+  "branch": "feature/rant-t2-all",
+  "base_sha": "1e5903013a8dcfd9a7d05e7a908222fb63389df3",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "proofs/kernels/w6-r02.md",
+      "sha256": "c9cb3374b997dcaea7565671be5af102135360b2ef20ecf0ae95ab45e2c770f8",
+      "bytes": 833
+    }
+  ],
+  "verification_cmd": "test -s proofs/kernels/w6-r02.md",
+  "exit_code": 0
+}

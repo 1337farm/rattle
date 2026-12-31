@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "W6-I27",
+  "wp": "WP-6",
+  "team": "sec-verif",
+  "branch": "feature/rant-t2-all",
+  "base_sha": "1e5903013a8dcfd9a7d05e7a908222fb63389df3",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "rattle/port/kernels/proved/src/w6_i27.rs",
+      "sha256": "591fa57dfef609e01ee6296080d60bb3b0abde9a6475bbc27c286bc784fff026",
+      "bytes": 438
+    }
+  ],
+  "verification_cmd": "./scripts/quiet_gate.sh env RUSTFLAGS=\"-D warnings\" cargo test --offline --locked --quiet --manifest-path rattle/port/kernels/proved/Cargo.toml",
+  "exit_code": 0
+}
