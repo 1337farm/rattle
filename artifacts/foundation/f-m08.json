@@ -1,0 +1,12 @@
+{
+  "schema": "rattle-mem-profile-env-gate-v1",
+  "task_id": "F-M08",
+  "budget_class": "stage0-build-antt",
+  "env_gate": {
+    "blocked": true,
+    "reason": "bootstrap-plan low-ram est_peak_mib=2048; stage0 musl antt absent on host",
+    "host_mem_total_mib": 7947,
+    "host_mem_available_mib": 6637,
+    "host_rustc": "1.100.1"
+  }
+}

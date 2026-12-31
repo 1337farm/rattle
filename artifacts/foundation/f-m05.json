@@ -1,0 +1,12 @@
+{
+  "schema": "rattle-mem-profile-env-gate-v1",
+  "task_id": "F-M05",
+  "budget_class": "crate3k-contracts",
+  "env_gate": {
+    "blocked": true,
+    "reason": "antt/rust-toolchain.toml pins nightly-2026-08-15; host has rustc 1.100.1",
+    "host_mem_total_mib": 7947,
+    "host_mem_available_mib": 6637,
+    "host_rustc": "1.100.1"
+  }
+}

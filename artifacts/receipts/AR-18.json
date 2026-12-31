@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "AR-18",
+  "wp": "AR",
+  "team": "ledger-owner",
+  "branch": "feature/rant-foundation-f0",
+  "base_sha": "2e14381a7346605c53e50f26c2072f2a6b7ce775",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "docs/rant-self-hosting/remediation/ar-18.md",
+      "sha256": "d312bb8da92a73ba69b6e09d8b2f879d7f3597727edf40df85d75a8a51365738",
+      "bytes": 390
+    }
+  ],
+  "verification_cmd": "test -s docs/rant-self-hosting/remediation/ar-18.md && ./scripts/verify_rant_plans.sh .",
+  "exit_code": 0
+}

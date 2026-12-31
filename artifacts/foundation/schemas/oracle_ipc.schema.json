@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rattle://artifacts/foundation/schemas/oracle_ipc.schema.json",
+  "title": "RantExternalOracleIpcEnvelope",
+  "description": "Normative IPC request/response schema for the External DDC Oracle (TECHNICAL_CONTRACTS.md §2). Framing: 4-byte big-endian u32 length prefix in [1, 16777216] over parent-spawned anonymous socketpair(AF_UNIX, SOCK_STREAM|SOCK_CLOEXEC, 0) fd 3. Runtime replay table (bounded capacity, TTL, strict reject-on-full ERR_REPLAY_NONCE exit 4) and proof_receipt_sha256 canonical concatenation (request_id + '\\n' + nonce + '\\n' + (payload_sha256 or 'PING') + '\\n' + verdict + '\\n' + oracle_binary_sha256) are enforced in rant-oracle.",
+  "oneOf": [
+    { "$ref": "#/$defs/VerifyRequest" },
+    { "$ref": "#/$defs/PingRequest" },
+    { "$ref": "#/$defs/AdmittedResponse" },
+    { "$ref": "#/$defs/RejectedOrErrorResponse" }
+  ],
+  "$defs": {
+    "UuidV4": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "Sha256Hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "ErrorCode": {
+      "type": "string",
+      "enum": [
+        "ERR_VERSION",
+        "ERR_FRAME_INVALID",
+        "ERR_JSON_INVALID",
+        "ERR_AUTH_UID",
+        "ERR_REPLAY_NONCE",
+        "ERR_HASH_MISMATCH",
+        "ERR_TIMEOUT",
+        "ERR_ORACLE_INTERNAL",
+        "ERR_RECEIPT_INVALID"
+      ]
+    },
+    "VerifyRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "request_id", "nonce", "type", "timeout_ms", "payload_sha256", "obligation"],
+      "properties": {
+        "version": { "const": 1 },
+        "request_id": { "$ref": "#/$defs/UuidV4" },
+        "nonce": { "$ref": "#/$defs/Sha256Hex" },
+        "type": { "const": "VERIFY" },
+        "timeout_ms": { "type": "integer", "minimum": 100, "maximum": 300000 },
+        "payload_sha256": { "$ref": "#/$defs/Sha256Hex" },
+        "obligation": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9+/=]+$" }
+      }
+    },
+    "PingRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "request_id", "nonce", "type", "timeout_ms"],
+      "properties": {
+        "version": { "const": 1 },
+        "request_id": { "$ref": "#/$defs/UuidV4" },
+        "nonce": { "$ref": "#/$defs/Sha256Hex" },
+        "type": { "const": "PING" },
+        "timeout_ms": { "type": "integer", "minimum": 100, "maximum": 300000 },
+        "payload_sha256": { "type": "null" },
+        "obligation": { "type": "null" }
+      }
+    },
+    "AdmittedResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "request_id", "nonce", "verdict", "error_code", "reason", "proof_receipt_sha256", "oracle_binary_sha256"],
+      "properties": {
+        "version": { "const": 1 },
+        "request_id": { "$ref": "#/$defs/UuidV4" },
+        "nonce": { "$ref": "#/$defs/Sha256Hex" },
+        "verdict": { "const": "ADMITTED" },
+        "error_code": { "type": "null" },
+        "reason": { "type": "null" },
+        "proof_receipt_sha256": { "$ref": "#/$defs/Sha256Hex" },
+        "oracle_binary_sha256": { "$ref": "#/$defs/Sha256Hex" }
+      }
+    },
+    "RejectedOrErrorResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "request_id", "nonce", "verdict", "error_code", "reason", "proof_receipt_sha256", "oracle_binary_sha256"],
+      "properties": {
+        "version": { "const": 1 },
+        "request_id": { "$ref": "#/$defs/UuidV4" },
+        "nonce": { "$ref": "#/$defs/Sha256Hex" },
+        "verdict": { "enum": ["REJECTED", "ERROR"] },
+        "error_code": { "$ref": "#/$defs/ErrorCode" },
+        "reason": { "type": ["string", "null"] },
+        "proof_receipt_sha256": { "$ref": "#/$defs/Sha256Hex" },
+        "oracle_binary_sha256": { "$ref": "#/$defs/Sha256Hex" }
+      }
+    }
+  }
+}

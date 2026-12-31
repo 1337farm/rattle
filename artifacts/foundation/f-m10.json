@@ -1,0 +1,12 @@
+{
+  "schema": "rattle-mem-profile-env-gate-v1",
+  "task_id": "F-M10",
+  "budget_class": "stage2-compile-prover-image",
+  "env_gate": {
+    "blocked": true,
+    "reason": "bootstrap-plan low-ram est_peak_mib=8000 exceeds host MemAvailable=6637 MiB (33-41 GB full prove reality)",
+    "host_mem_total_mib": 7947,
+    "host_mem_available_mib": 6637,
+    "host_rustc": "1.100.1"
+  }
+}

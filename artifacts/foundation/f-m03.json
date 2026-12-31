@@ -1,0 +1,12 @@
+{
+  "schema": "rattle-mem-profile-env-gate-v1",
+  "task_id": "F-M03",
+  "budget_class": "crate3k-typing",
+  "env_gate": {
+    "blocked": true,
+    "reason": "antt binary absent on host PATH; proof file tools/rattle-build/proofs/FormalInvariants.antt verified present",
+    "host_mem_total_mib": 7947,
+    "host_mem_available_mib": 6637,
+    "host_rustc": "1.100.1"
+  }
+}

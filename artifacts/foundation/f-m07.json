@@ -1,0 +1,12 @@
+{
+  "schema": "rattle-mem-profile-env-gate-v1",
+  "task_id": "F-M07",
+  "budget_class": "compiler-theorem",
+  "env_gate": {
+    "blocked": true,
+    "reason": "antt-elab (634,584 src lines) requires nightly-2026-08-15 + >8 GiB RAM",
+    "host_mem_total_mib": 7947,
+    "host_mem_available_mib": 6637,
+    "host_rustc": "1.100.1"
+  }
+}

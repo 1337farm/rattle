@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "F-M01",
+  "wp": "F",
+  "team": "foundation",
+  "branch": "feature/rant-foundation-f0",
+  "base_sha": "2e14381a7346605c53e50f26c2072f2a6b7ce775",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "artifacts/foundation/f-m01.json",
+      "sha256": "848ec0eeeeb828321c3b661a793f7bddee189d2e75fcf7af9ea73a797c24191e",
+      "bytes": 487
+    }
+  ],
+  "verification_cmd": "./scripts/quiet_gate.sh env RUSTFLAGS=\"-D warnings\" cargo build --release --offline --locked --quiet --manifest-path tools/rattle-build/Cargo.toml && test -s artifacts/foundation/f-m01.json && jq -e 'has(\"profilers\")' artifacts/foundation/f-m01.json >/dev/null",
+  "exit_code": 0
+}

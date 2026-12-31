@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "F-P05",
+  "wp": "F",
+  "team": "foundation",
+  "branch": "feature/rant-foundation-f0",
+  "base_sha": "2e14381a7346605c53e50f26c2072f2a6b7ce775",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "docs/DELIVERY_PLAN.md",
+      "sha256": "e927ad8e33de0cd07bdb620f8641b3b4aba7c6947d1c05c2a284d5c0e0c10b07",
+      "bytes": 1655
+    }
+  ],
+  "verification_cmd": "test -s docs/DELIVERY_PLAN.md",
+  "exit_code": 0
+}

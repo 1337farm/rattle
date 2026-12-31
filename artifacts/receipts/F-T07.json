@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "F-T07",
+  "wp": "F",
+  "team": "foundation",
+  "branch": "feature/rant-foundation-f0",
+  "base_sha": "2e14381a7346605c53e50f26c2072f2a6b7ce775",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "tools/rattle-testkit/src/t07.rs",
+      "sha256": "f48c20b05ff2a6be6c92d4272f8e6af6c8bab30304969bc28dc15501f02ed22e",
+      "bytes": 1500
+    }
+  ],
+  "verification_cmd": "./scripts/quiet_gate.sh env RUSTFLAGS=\"-D warnings\" cargo test --offline --locked --quiet --manifest-path tools/rattle-testkit/Cargo.toml",
+  "exit_code": 0
+}

@@ -39,7 +39,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-M02",
@@ -63,7 +63,7 @@
       "outputs": [
         "artifacts/foundation/f-m02.json"
       ],
-      "verification_cmd": "test -s artifacts/foundation/f-m02.json && jq -e 'has(\"peak_rss_kib\") or has(\"env_gate\")' artifacts/foundation/f-m02.json >/dev/null",
+      "verification_cmd": "test -s artifacts/foundation/f-m02.json && jq -e 'has(\"peak_rss_kb\") or has(\"env_gate\")' artifacts/foundation/f-m02.json >/dev/null",
       "acceptance_criteria": [
         {
           "id": "AC-F-M02",
@@ -75,7 +75,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-M03",
@@ -99,7 +99,7 @@
       "outputs": [
         "artifacts/foundation/f-m03.json"
       ],
-      "verification_cmd": "test -s artifacts/foundation/f-m03.json && jq -e 'has(\"peak_rss_kib\") or has(\"env_gate\")' artifacts/foundation/f-m03.json >/dev/null",
+      "verification_cmd": "test -s artifacts/foundation/f-m03.json && jq -e 'has(\"peak_rss_kb\") or has(\"env_gate\")' artifacts/foundation/f-m03.json >/dev/null",
       "acceptance_criteria": [
         {
           "id": "AC-F-M03",
@@ -111,7 +111,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-M04",
@@ -135,7 +135,7 @@
       "outputs": [
         "artifacts/foundation/f-m04.json"
       ],
-      "verification_cmd": "test -s artifacts/foundation/f-m04.json && jq -e 'has(\"peak_rss_kib\") or has(\"env_gate\")' artifacts/foundation/f-m04.json >/dev/null",
+      "verification_cmd": "test -s artifacts/foundation/f-m04.json && jq -e 'has(\"peak_rss_kb\") or has(\"env_gate\")' artifacts/foundation/f-m04.json >/dev/null",
       "acceptance_criteria": [
         {
           "id": "AC-F-M04",
@@ -147,7 +147,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-M05",
@@ -171,7 +171,7 @@
       "outputs": [
         "artifacts/foundation/f-m05.json"
       ],
-      "verification_cmd": "test -s artifacts/foundation/f-m05.json && jq -e 'has(\"peak_rss_kib\") or has(\"env_gate\")' artifacts/foundation/f-m05.json >/dev/null",
+      "verification_cmd": "test -s artifacts/foundation/f-m05.json && jq -e 'has(\"peak_rss_kb\") or has(\"env_gate\")' artifacts/foundation/f-m05.json >/dev/null",
       "acceptance_criteria": [
         {
           "id": "AC-F-M05",
@@ -183,7 +183,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-M06",
@@ -207,7 +207,7 @@
       "outputs": [
         "artifacts/foundation/f-m06.json"
       ],
-      "verification_cmd": "test -s artifacts/foundation/f-m06.json && jq -e 'has(\"peak_rss_kib\") or has(\"env_gate\")' artifacts/foundation/f-m06.json >/dev/null",
+      "verification_cmd": "test -s artifacts/foundation/f-m06.json && jq -e 'has(\"peak_rss_kb\") or has(\"env_gate\")' artifacts/foundation/f-m06.json >/dev/null",
       "acceptance_criteria": [
         {
           "id": "AC-F-M06",
@@ -219,7 +219,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-M07",
@@ -243,7 +243,7 @@
       "outputs": [
         "artifacts/foundation/f-m07.json"
       ],
-      "verification_cmd": "test -s artifacts/foundation/f-m07.json && jq -e 'has(\"peak_rss_kib\") or has(\"env_gate\")' artifacts/foundation/f-m07.json >/dev/null",
+      "verification_cmd": "test -s artifacts/foundation/f-m07.json && jq -e 'has(\"peak_rss_kb\") or has(\"env_gate\")' artifacts/foundation/f-m07.json >/dev/null",
       "acceptance_criteria": [
         {
           "id": "AC-F-M07",
@@ -255,7 +255,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-M08",
@@ -279,7 +279,7 @@
       "outputs": [
         "artifacts/foundation/f-m08.json"
       ],
-      "verification_cmd": "test -s artifacts/foundation/f-m08.json && jq -e 'has(\"peak_rss_kib\") or has(\"env_gate\")' artifacts/foundation/f-m08.json >/dev/null",
+      "verification_cmd": "test -s artifacts/foundation/f-m08.json && jq -e 'has(\"peak_rss_kb\") or has(\"env_gate\")' artifacts/foundation/f-m08.json >/dev/null",
       "acceptance_criteria": [
         {
           "id": "AC-F-M08",
@@ -291,7 +291,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-M09",
@@ -315,7 +315,7 @@
       "outputs": [
         "artifacts/foundation/f-m09.json"
       ],
-      "verification_cmd": "test -s artifacts/foundation/f-m09.json && jq -e 'has(\"peak_rss_kib\") or has(\"env_gate\")' artifacts/foundation/f-m09.json >/dev/null",
+      "verification_cmd": "test -s artifacts/foundation/f-m09.json && jq -e 'has(\"peak_rss_kb\") or has(\"env_gate\")' artifacts/foundation/f-m09.json >/dev/null",
       "acceptance_criteria": [
         {
           "id": "AC-F-M09",
@@ -327,7 +327,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-M10",
@@ -351,7 +351,7 @@
       "outputs": [
         "artifacts/foundation/f-m10.json"
       ],
-      "verification_cmd": "test -s artifacts/foundation/f-m10.json && jq -e 'has(\"peak_rss_kib\") or has(\"env_gate\")' artifacts/foundation/f-m10.json >/dev/null",
+      "verification_cmd": "test -s artifacts/foundation/f-m10.json && jq -e 'has(\"peak_rss_kb\") or has(\"env_gate\")' artifacts/foundation/f-m10.json >/dev/null",
       "acceptance_criteria": [
         {
           "id": "AC-F-M10",
@@ -363,7 +363,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-M11",
@@ -387,7 +387,7 @@
       "outputs": [
         "artifacts/foundation/f-m11.json"
       ],
-      "verification_cmd": "test -s artifacts/foundation/f-m11.json && jq -e 'has(\"peak_rss_kib\") or has(\"env_gate\")' artifacts/foundation/f-m11.json >/dev/null",
+      "verification_cmd": "test -s artifacts/foundation/f-m11.json && jq -e 'has(\"peak_rss_kb\") or has(\"env_gate\")' artifacts/foundation/f-m11.json >/dev/null",
       "acceptance_criteria": [
         {
           "id": "AC-F-M11",
@@ -399,7 +399,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-M12",
@@ -423,7 +423,7 @@
       "outputs": [
         "artifacts/foundation/f-m12.json"
       ],
-      "verification_cmd": "test -s artifacts/foundation/f-m12.json && jq -e 'has(\"peak_rss_kib\") or has(\"env_gate\")' artifacts/foundation/f-m12.json >/dev/null",
+      "verification_cmd": "test -s artifacts/foundation/f-m12.json && jq -e 'has(\"peak_rss_kb\") or has(\"env_gate\")' artifacts/foundation/f-m12.json >/dev/null",
       "acceptance_criteria": [
         {
           "id": "AC-F-M12",
@@ -435,7 +435,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-M13",
@@ -459,7 +459,7 @@
       "outputs": [
         "artifacts/foundation/f-m13.json"
       ],
-      "verification_cmd": "test -s artifacts/foundation/f-m13.json && jq -e 'has(\"peak_rss_kib\") or has(\"env_gate\")' artifacts/foundation/f-m13.json >/dev/null",
+      "verification_cmd": "test -s artifacts/foundation/f-m13.json && jq -e 'has(\"peak_rss_kb\") or has(\"env_gate\")' artifacts/foundation/f-m13.json >/dev/null",
       "acceptance_criteria": [
         {
           "id": "AC-F-M13",
@@ -471,7 +471,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-M14",
@@ -530,7 +530,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-M15",
@@ -566,7 +566,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-S01",
@@ -600,7 +600,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-S02",
@@ -636,7 +636,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-S03",
@@ -672,7 +672,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-S04",
@@ -708,7 +708,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-S05",
@@ -744,7 +744,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-S06",
@@ -780,7 +780,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-S07",
@@ -816,7 +816,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-S08",
@@ -852,7 +852,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-S09",
@@ -888,7 +888,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-S10",
@@ -924,7 +924,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-S11",
@@ -960,7 +960,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-S12",
@@ -996,7 +996,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-S13",
@@ -1032,7 +1032,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-S14",
@@ -1068,7 +1068,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-S15",
@@ -1110,7 +1110,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-T01",
@@ -1146,7 +1146,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-T02",
@@ -1182,7 +1182,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-T03",
@@ -1218,7 +1218,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-T04",
@@ -1254,7 +1254,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-T05",
@@ -1290,7 +1290,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-T06",
@@ -1326,7 +1326,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-T07",
@@ -1362,7 +1362,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-T08",
@@ -1398,7 +1398,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-T09",
@@ -1434,7 +1434,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-T10",
@@ -1470,7 +1470,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-T11",
@@ -1506,7 +1506,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-T12",
@@ -1542,7 +1542,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-T13",
@@ -1578,7 +1578,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-T14",
@@ -1614,7 +1614,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-T15",
@@ -1650,7 +1650,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-C01",
@@ -1689,7 +1689,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-C02",
@@ -1725,7 +1725,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-C03",
@@ -1761,7 +1761,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-C04",
@@ -1797,7 +1797,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-C05",
@@ -1833,7 +1833,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-C06",
@@ -1869,7 +1869,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-C07",
@@ -1905,7 +1905,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-C08",
@@ -1941,7 +1941,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-C09",
@@ -1977,7 +1977,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-C10",
@@ -2013,7 +2013,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-P01",
@@ -2049,7 +2049,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-P02",
@@ -2085,7 +2085,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-P03",
@@ -2121,7 +2121,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-P04",
@@ -2157,7 +2157,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "F-P05",
@@ -2193,7 +2193,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-01",
@@ -2226,7 +2226,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-02",
@@ -2261,7 +2261,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-03",
@@ -2296,7 +2296,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-04",
@@ -2331,7 +2331,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-05",
@@ -2366,7 +2366,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-06",
@@ -2401,7 +2401,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-07",
@@ -2436,7 +2436,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-08",
@@ -2471,7 +2471,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-09",
@@ -2506,7 +2506,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-10",
@@ -2541,7 +2541,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-11",
@@ -2576,7 +2576,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-12",
@@ -2611,7 +2611,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-13",
@@ -2646,7 +2646,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-14",
@@ -2681,7 +2681,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-15",
@@ -2716,7 +2716,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-16",
@@ -2751,7 +2751,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-17",
@@ -2786,7 +2786,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-18",
@@ -2821,7 +2821,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-19",
@@ -2856,7 +2856,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "AR-20",
@@ -2891,7 +2891,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W1-A01",

@@ -1,0 +1,19 @@
+{
+  "schema": "rattle-foundation-tools-v1",
+  "profilers": {
+    "rattle_build_profile_step": "present",
+    "rattle_build_cutoff_report": "present",
+    "rattle_build_bootstrap_plan": "present",
+    "valgrind": "absent_env_gate",
+    "heaptrack": "absent_env_gate",
+    "usr_bin_time": "absent_env_gate"
+  },
+  "toolchain": {
+    "rustc": "1.100.1",
+    "cargo": "1.100.1",
+    "antt": "absent_env_gate"
+  },
+  "host_mem_mib": 7947,
+  "host_mem_available_mib": 6637,
+  "host_cpus": 2
+}

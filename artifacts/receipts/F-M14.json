@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "F-M14",
+  "wp": "F",
+  "team": "foundation",
+  "branch": "feature/rant-foundation-f0",
+  "base_sha": "2e14381a7346605c53e50f26c2072f2a6b7ce775",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "docs/MEMORY_BASELINE.md",
+      "sha256": "a19b8172ac38f91b243834e1de5ec6a5e7c90082503d1298154bad2b89c8bee7",
+      "bytes": 2550
+    },
+    {
+      "path": "artifacts/foundation/samples.kv",
+      "sha256": "f8be8b7764f41fa212dc047e0d20faf3e5151f63e322c3e216dd838357050bf1",
+      "bytes": 1140
+    }
+  ],
+  "verification_cmd": "test -s docs/MEMORY_BASELINE.md && test -s artifacts/foundation/samples.kv",
+  "exit_code": 0
+}

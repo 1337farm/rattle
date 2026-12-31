@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "F-C10",
+  "wp": "F",
+  "team": "foundation",
+  "branch": "feature/rant-foundation-f0",
+  "base_sha": "2e14381a7346605c53e50f26c2072f2a6b7ce775",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "docs/TARGET_CONFIRMATION.md",
+      "sha256": "90fcd16ee4463e8132480f4d2762195149d2880bd967ccc73ce8c1ed6cc2110c",
+      "bytes": 1437
+    }
+  ],
+  "verification_cmd": "test -s docs/TARGET_CONFIRMATION.md",
+  "exit_code": 0
+}

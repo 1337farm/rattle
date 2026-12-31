@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "F-C01",
+  "wp": "F",
+  "team": "foundation",
+  "branch": "feature/rant-foundation-f0",
+  "base_sha": "2e14381a7346605c53e50f26c2072f2a6b7ce775",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "artifacts/foundation/f-c01.md",
+      "sha256": "3c68339e7361514de1ca56f60b04604c684282b3e6902b4b1f33edeb068172f8",
+      "bytes": 392
+    }
+  ],
+  "verification_cmd": "test -s artifacts/foundation/f-c01.md",
+  "exit_code": 0
+}

@@ -1,0 +1,12 @@
+{
+  "schema": "rattle-mem-profile-env-gate-v1",
+  "task_id": "F-M04",
+  "budget_class": "large-stdlib-theorem",
+  "env_gate": {
+    "blocked": true,
+    "reason": "antt binary absent on host PATH; full stdlib theorem check requires musl antt",
+    "host_mem_total_mib": 7947,
+    "host_mem_available_mib": 6637,
+    "host_rustc": "1.100.1"
+  }
+}

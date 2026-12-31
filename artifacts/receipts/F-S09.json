@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "F-S09",
+  "wp": "F",
+  "team": "foundation",
+  "branch": "feature/rant-foundation-f0",
+  "base_sha": "2e14381a7346605c53e50f26c2072f2a6b7ce775",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "docs/EXTERNAL_ORACLE_THREAT_MODEL.md",
+      "sha256": "a621501513f484ed87b28a93be8cd8888fff71cd3da819e592651e2338eb70d8",
+      "bytes": 2055
+    }
+  ],
+  "verification_cmd": "test -s docs/EXTERNAL_ORACLE_THREAT_MODEL.md",
+  "exit_code": 0
+}

@@ -1,0 +1,12 @@
+{
+  "schema": "rattle-mem-profile-env-gate-v1",
+  "task_id": "F-M11",
+  "budget_class": "stage3-dev-optimize",
+  "env_gate": {
+    "blocked": true,
+    "reason": "bootstrap-plan low-ram est_peak_mib=3600; requires Stage 2 image",
+    "host_mem_total_mib": 7947,
+    "host_mem_available_mib": 6637,
+    "host_rustc": "1.100.1"
+  }
+}

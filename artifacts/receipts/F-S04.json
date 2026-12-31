@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "F-S04",
+  "wp": "F",
+  "team": "foundation",
+  "branch": "feature/rant-foundation-f0",
+  "base_sha": "2e14381a7346605c53e50f26c2072f2a6b7ce775",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "artifacts/foundation/schemas/oracle_ipc.schema.json",
+      "sha256": "313c0bc2cb8091b5b997b23188778c89c69102a6d2bba93cda7e4b313670a017",
+      "bytes": 3992
+    }
+  ],
+  "verification_cmd": "test -s artifacts/foundation/schemas/oracle_ipc.schema.json && jq -e 'has(\"$schema\")' artifacts/foundation/schemas/oracle_ipc.schema.json >/dev/null",
+  "exit_code": 0
+}

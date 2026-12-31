@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "F-M12",
+  "wp": "F",
+  "team": "foundation",
+  "branch": "feature/rant-foundation-f0",
+  "base_sha": "2e14381a7346605c53e50f26c2072f2a6b7ce775",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "artifacts/foundation/f-m12.json",
+      "sha256": "2ed7c46a4864eae695d8c644d53d881d37127b2902c16d1bac1a0e4ab78d372f",
+      "bytes": 330
+    }
+  ],
+  "verification_cmd": "test -s artifacts/foundation/f-m12.json && jq -e 'has(\"peak_rss_kb\") or has(\"env_gate\")' artifacts/foundation/f-m12.json >/dev/null",
+  "exit_code": 0
+}

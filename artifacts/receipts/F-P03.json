@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "F-P03",
+  "wp": "F",
+  "team": "foundation",
+  "branch": "feature/rant-foundation-f0",
+  "base_sha": "2e14381a7346605c53e50f26c2072f2a6b7ce775",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "docs/TEAM_CAPACITY_ASSESSMENT.md",
+      "sha256": "f1c25233209d3e50978922c9767ab059383e998ac31e011cec2be5fd11cf5819",
+      "bytes": 1950
+    }
+  ],
+  "verification_cmd": "test -s docs/TEAM_CAPACITY_ASSESSMENT.md",
+  "exit_code": 0
+}
