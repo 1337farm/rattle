@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "W6-D07",
+  "wp": "WP-6",
+  "team": "sec-verif",
+  "branch": "feature/rant-t0-wp5o-wp6judge",
+  "base_sha": "954bbf87cf60d32a6a55148c95af405bbc6a6017",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "proofs/kernels/w6-d07.md",
+      "sha256": "f75a1a30b2e9782633166d24994c15e450c09e2d3c17693a60d9db33b56176e6",
+      "bytes": 1502
+    }
+  ],
+  "verification_cmd": "./scripts/quiet_gate.sh env RUSTFLAGS=\"-D warnings\" cargo test --offline --locked --quiet --manifest-path rattle/port/kernels/judge/Cargo.toml",
+  "exit_code": 0
+}
