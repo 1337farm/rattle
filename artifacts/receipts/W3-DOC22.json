@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "W3-DOC22",
+  "wp": "WP-3",
+  "team": "compiler-a",
+  "branch": "feature/rant-t0-wp3-wp5bdp",
+  "base_sha": "f4a8c39e8b0ab6956b0b1fe9a95fcdebdb272971",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "docs/ports/compiler-a/w3-doc22.md",
+      "sha256": "175f1ba3f69fea80f0af66320bd5831e4f5a9d55aa52286cfcc5c363f364a0af",
+      "bytes": 1250
+    }
+  ],
+  "verification_cmd": "./scripts/quiet_gate.sh env RUSTFLAGS=\"-D warnings\" cargo test --offline --locked --quiet --manifest-path rattle/port/antt-appendvec/Cargo.toml",
+  "exit_code": 0
+}

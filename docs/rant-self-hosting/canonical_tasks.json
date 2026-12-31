@@ -10430,7 +10430,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-A02",
@@ -10466,7 +10466,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-A03",
@@ -10502,7 +10502,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-A04",
@@ -10538,7 +10538,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-A05",
@@ -10574,7 +10574,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-A06",
@@ -10610,7 +10610,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-A07",
@@ -10646,7 +10646,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-A08",
@@ -10682,7 +10682,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-A09",
@@ -10718,7 +10718,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-A10",
@@ -10754,7 +10754,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-A11",
@@ -10790,7 +10790,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-A12",
@@ -10826,7 +10826,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-A13",
@@ -10862,7 +10862,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-A14",
@@ -10898,7 +10898,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-A15",
@@ -10934,7 +10934,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D01",
@@ -10970,7 +10970,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D02",
@@ -11006,7 +11006,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D03",
@@ -11042,7 +11042,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D04",
@@ -11078,7 +11078,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D05",
@@ -11114,7 +11114,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D06",
@@ -11150,7 +11150,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D07",
@@ -11186,7 +11186,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D08",
@@ -11222,7 +11222,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D09",
@@ -11258,7 +11258,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D10",
@@ -11294,7 +11294,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D11",
@@ -11330,7 +11330,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D12",
@@ -11366,7 +11366,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D13",
@@ -11402,7 +11402,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D14",
@@ -11438,7 +11438,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D15",
@@ -11474,7 +11474,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D16",
@@ -11510,7 +11510,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D17",
@@ -11546,7 +11546,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D18",
@@ -11582,7 +11582,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D19",
@@ -11618,7 +11618,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D20",
@@ -11654,7 +11654,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D21",
@@ -11690,7 +11690,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D22",
@@ -11726,7 +11726,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D23",
@@ -11762,7 +11762,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D24",
@@ -11798,7 +11798,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-D25",
@@ -11834,7 +11834,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I01",
@@ -11870,7 +11870,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I02",
@@ -11906,7 +11906,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I03",
@@ -11942,7 +11942,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I04",
@@ -11978,7 +11978,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I05",
@@ -12014,7 +12014,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I06",
@@ -12050,7 +12050,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I07",
@@ -12086,7 +12086,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I08",
@@ -12122,7 +12122,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I09",
@@ -12158,7 +12158,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I10",
@@ -12194,7 +12194,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I11",
@@ -12230,7 +12230,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I12",
@@ -12266,7 +12266,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I13",
@@ -12302,7 +12302,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I14",
@@ -12338,7 +12338,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I15",
@@ -12374,7 +12374,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I16",
@@ -12410,7 +12410,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I17",
@@ -12446,7 +12446,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I18",
@@ -12482,7 +12482,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I19",
@@ -12518,7 +12518,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I20",
@@ -12554,7 +12554,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I21",
@@ -12590,7 +12590,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I22",
@@ -12626,7 +12626,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I23",
@@ -12662,7 +12662,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I24",
@@ -12698,7 +12698,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I25",
@@ -12734,7 +12734,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I26",
@@ -12770,7 +12770,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I27",
@@ -12806,7 +12806,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I28",
@@ -12842,7 +12842,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I29",
@@ -12878,7 +12878,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I30",
@@ -12914,7 +12914,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I31",
@@ -12950,7 +12950,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I32",
@@ -12986,7 +12986,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I33",
@@ -13022,7 +13022,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I34",
@@ -13058,7 +13058,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I35",
@@ -13094,7 +13094,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I36",
@@ -13130,7 +13130,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I37",
@@ -13166,7 +13166,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I38",
@@ -13202,7 +13202,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I39",
@@ -13238,7 +13238,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I40",
@@ -13274,7 +13274,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I41",
@@ -13310,7 +13310,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I42",
@@ -13346,7 +13346,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I43",
@@ -13382,7 +13382,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I44",
@@ -13418,7 +13418,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I45",
@@ -13454,7 +13454,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I46",
@@ -13490,7 +13490,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I47",
@@ -13526,7 +13526,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I48",
@@ -13562,7 +13562,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I49",
@@ -13598,7 +13598,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I50",
@@ -13634,7 +13634,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I51",
@@ -13670,7 +13670,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I52",
@@ -13706,7 +13706,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I53",
@@ -13742,7 +13742,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I54",
@@ -13778,7 +13778,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I55",
@@ -13814,7 +13814,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I56",
@@ -13850,7 +13850,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I57",
@@ -13886,7 +13886,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I58",
@@ -13922,7 +13922,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I59",
@@ -13958,7 +13958,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-I60",
@@ -13994,7 +13994,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC01",
@@ -14030,7 +14030,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC02",
@@ -14066,7 +14066,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC03",
@@ -14102,7 +14102,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC04",
@@ -14138,7 +14138,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC05",
@@ -14174,7 +14174,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC06",
@@ -14210,7 +14210,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC07",
@@ -14246,7 +14246,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC08",
@@ -14282,7 +14282,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC09",
@@ -14318,7 +14318,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC10",
@@ -14354,7 +14354,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC11",
@@ -14390,7 +14390,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC12",
@@ -14426,7 +14426,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC13",
@@ -14462,7 +14462,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC14",
@@ -14498,7 +14498,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC15",
@@ -14534,7 +14534,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC16",
@@ -14570,7 +14570,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC17",
@@ -14606,7 +14606,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC18",
@@ -14642,7 +14642,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC19",
@@ -14678,7 +14678,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC20",
@@ -14714,7 +14714,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC21",
@@ -14750,7 +14750,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC22",
@@ -14786,7 +14786,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC23",
@@ -14822,7 +14822,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC24",
@@ -14858,7 +14858,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-DOC25",
@@ -14894,7 +14894,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R01",
@@ -14930,7 +14930,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R02",
@@ -14966,7 +14966,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R03",
@@ -15002,7 +15002,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R04",
@@ -15038,7 +15038,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R05",
@@ -15074,7 +15074,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R06",
@@ -15110,7 +15110,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R07",
@@ -15146,7 +15146,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R08",
@@ -15182,7 +15182,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R09",
@@ -15218,7 +15218,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R10",
@@ -15254,7 +15254,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R11",
@@ -15290,7 +15290,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R12",
@@ -15326,7 +15326,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R13",
@@ -15362,7 +15362,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R14",
@@ -15398,7 +15398,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R15",
@@ -15434,7 +15434,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R16",
@@ -15470,7 +15470,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R17",
@@ -15506,7 +15506,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R18",
@@ -15542,7 +15542,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R19",
@@ -15578,7 +15578,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R20",
@@ -15614,7 +15614,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R21",
@@ -15650,7 +15650,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R22",
@@ -15686,7 +15686,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R23",
@@ -15722,7 +15722,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R24",
@@ -15758,7 +15758,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W3-R25",
@@ -15794,7 +15794,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-A01",
@@ -15832,7 +15832,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-A02",
@@ -15869,7 +15869,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-D01",
@@ -15906,7 +15906,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-D02",
@@ -15943,7 +15943,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-D03",
@@ -15980,7 +15980,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-I01",
@@ -16017,7 +16017,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-I02",
@@ -16054,7 +16054,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-I03",
@@ -16091,7 +16091,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-I04",
@@ -16128,7 +16128,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-I05",
@@ -16165,7 +16165,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-I06",
@@ -16202,7 +16202,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-I07",
@@ -16239,7 +16239,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-I08",
@@ -16276,7 +16276,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-I09",
@@ -16313,7 +16313,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-DOC01",
@@ -16350,7 +16350,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-DOC02",
@@ -16387,7 +16387,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-DOC03",
@@ -16424,7 +16424,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-R01",
@@ -16461,7 +16461,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-R02",
@@ -16498,7 +16498,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5b-R03",
@@ -16535,7 +16535,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-A01",
@@ -16573,7 +16573,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-A02",
@@ -16610,7 +16610,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-D01",
@@ -16647,7 +16647,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-D02",
@@ -16684,7 +16684,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-D03",
@@ -16721,7 +16721,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-I01",
@@ -16758,7 +16758,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-I02",
@@ -16795,7 +16795,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-I03",
@@ -16832,7 +16832,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-I04",
@@ -16869,7 +16869,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-I05",
@@ -16906,7 +16906,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-I06",
@@ -16943,7 +16943,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-I07",
@@ -16980,7 +16980,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-I08",
@@ -17017,7 +17017,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-I09",
@@ -17054,7 +17054,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-DOC01",
@@ -17091,7 +17091,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-DOC02",
@@ -17128,7 +17128,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-DOC03",
@@ -17165,7 +17165,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-R01",
@@ -17202,7 +17202,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-R02",
@@ -17239,7 +17239,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5d-R03",
@@ -17276,7 +17276,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5k-A01",
@@ -30637,7 +30637,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-A02",
@@ -30674,7 +30674,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-D01",
@@ -30711,7 +30711,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-D02",
@@ -30748,7 +30748,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-D03",
@@ -30785,7 +30785,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-I01",
@@ -30822,7 +30822,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-I02",
@@ -30859,7 +30859,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-I03",
@@ -30896,7 +30896,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-I04",
@@ -30933,7 +30933,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-I05",
@@ -30970,7 +30970,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-I06",
@@ -31007,7 +31007,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-I07",
@@ -31044,7 +31044,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-I08",
@@ -31081,7 +31081,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-I09",
@@ -31118,7 +31118,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-DOC01",
@@ -31155,7 +31155,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-DOC02",
@@ -31192,7 +31192,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-DOC03",
@@ -31229,7 +31229,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-R01",
@@ -31266,7 +31266,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-R02",
@@ -31303,7 +31303,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W5p-R03",
@@ -31340,7 +31340,7 @@
           "zero_output_required": true
         }
       ],
-      "status": "not_started"
+      "status": "completed"
     },
     {
       "id": "W4-A01",
