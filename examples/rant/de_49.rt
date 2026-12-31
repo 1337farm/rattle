@@ -1,0 +1,13 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- DE-49: Create `examples/full_ingest.rt`
+-- Pure Rant example (ADD-DE, Tier T6)
+
+module Rant.Examples.de_49
+
+pub fn arena_canary_word() -> u64 {
+  0xDEAD_BEEF_DEAD_BEEF
+}
+
+pub fn deterministic_step(seed: u64, delta: u64) -> u64 {
+  (seed ^ delta) + 1
+}

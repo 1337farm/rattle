@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "DE-39",
+  "wp": "ADD-DE",
+  "team": "qa",
+  "branch": "feature/rant-t6-final",
+  "base_sha": "0f2d5c54af8b40f98f23e8c9acc19aeae66c4dab",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "examples/rant/de_39.rt",
+      "sha256": "94615928dbeb135b66aa6eb4077dd268f7882f49e9595d90368e5f5a4505cc17",
+      "bytes": 295
+    }
+  ],
+  "verification_cmd": "test -s examples/rant/de_39.rt",
+  "exit_code": 0
+}

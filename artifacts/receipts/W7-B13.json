@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "W7-B13",
+  "wp": "WP-7",
+  "team": "qa",
+  "branch": "feature/rant-t6-final",
+  "base_sha": "0f2d5c54af8b40f98f23e8c9acc19aeae66c4dab",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "both",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "proofs/fixpoint/w7-b13.json",
+      "sha256": "5c4e03df416eb9bd4d5c8bdf74858f0f1a01a9813b0333a968ca5a8feef99c67",
+      "bytes": 538
+    }
+  ],
+  "verification_cmd": "./scripts/quiet_gate.sh env RUSTFLAGS=\"-D warnings\" cargo test --offline --locked --quiet --manifest-path tools/rattle-build/Cargo.toml",
+  "exit_code": 0
+}

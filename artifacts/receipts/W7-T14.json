@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "W7-T14",
+  "wp": "WP-7",
+  "team": "qa",
+  "branch": "feature/rant-t6-final",
+  "base_sha": "0f2d5c54af8b40f98f23e8c9acc19aeae66c4dab",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "both",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "proofs/fixpoint/w7-t14.antt",
+      "sha256": "c732f5752fee692c278f84c3aea7ddc8cca7f0331c0cc1d3bdfc58896c56d4d5",
+      "bytes": 385
+    }
+  ],
+  "verification_cmd": "./scripts/quiet_gate.sh antt check --no-cache proofs/fixpoint/w7-t14.antt",
+  "exit_code": 0
+}

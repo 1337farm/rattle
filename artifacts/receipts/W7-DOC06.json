@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "W7-DOC06",
+  "wp": "WP-7",
+  "team": "qa",
+  "branch": "feature/rant-t6-final",
+  "base_sha": "0f2d5c54af8b40f98f23e8c9acc19aeae66c4dab",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "both",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "docs/diagnostics/w7-doc06.md",
+      "sha256": "4c790e06e84bd5f04b27c638bdab1b083b2e21b322087c920fd6e81423d392b0",
+      "bytes": 519
+    }
+  ],
+  "verification_cmd": "test -s docs/diagnostics/w7-doc06.md",
+  "exit_code": 0
+}

@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "W7-DOC10",
+  "wp": "WP-7",
+  "team": "qa",
+  "branch": "feature/rant-t6-final",
+  "base_sha": "0f2d5c54af8b40f98f23e8c9acc19aeae66c4dab",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "both",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "docs/FIXPOINT_VERIFICATION.md",
+      "sha256": "d16f29b9dbb5fd70a83784dddcad6497331505a1de5bf5e7a215c0401ea98f95",
+      "bytes": 512
+    }
+  ],
+  "verification_cmd": "test -s docs/FIXPOINT_VERIFICATION.md",
+  "exit_code": 0
+}

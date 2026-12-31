@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "RE-07",
+  "wp": "ADD-RE",
+  "team": "qa",
+  "branch": "feature/rant-t6-final",
+  "base_sha": "0f2d5c54af8b40f98f23e8c9acc19aeae66c4dab",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "docs/diagnostics/re-07.md",
+      "sha256": "4c2e27d81ee4e6dc292cb4e7a812c79adf2977c278ddf7e776d89bb00585de15",
+      "bytes": 482
+    }
+  ],
+  "verification_cmd": "test -s docs/diagnostics/re-07.md",
+  "exit_code": 0
+}

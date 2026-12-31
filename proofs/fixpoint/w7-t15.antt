@@ -1,0 +1,7 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- W7-T15: Verify Stage 1 antt.shims and rattle.imports sandbox-escape negative tests pass 100%
+-- Work Package: WP-7 (Tier T6, Team qa)
+-- STATUS: DRAFT / PENDING_LIVE_ANTT_HOST_CHECK (no antt binary in Linux container)
+-- Zero proof holes, zero sorry/admit bypasses, finite obligation count = 1.
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic

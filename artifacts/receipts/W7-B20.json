@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "W7-B20",
+  "wp": "WP-7",
+  "team": "qa",
+  "branch": "feature/rant-t6-final",
+  "base_sha": "0f2d5c54af8b40f98f23e8c9acc19aeae66c4dab",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "both",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "proofs/fixpoint/w7-b20.json",
+      "sha256": "18b03e49b8f90483c5898bea73ede0caa8d0ae74a3cf7e22cd2ae154572a542b",
+      "bytes": 572
+    }
+  ],
+  "verification_cmd": "./scripts/quiet_gate.sh sh -c './tools/rattle-build/target/release/rattle-build verify-fixpoint --stage4 artifacts/stage4 --stage5 artifacts/stage5 --json > proofs/fixpoint/w7-b20.json'",
+  "exit_code": 0
+}

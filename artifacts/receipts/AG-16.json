@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "AG-16",
+  "wp": "ADD-AG",
+  "team": "ledger-owner",
+  "branch": "feature/rant-t6-final",
+  "base_sha": "0f2d5c54af8b40f98f23e8c9acc19aeae66c4dab",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "docs/agents/AGENT_16.md",
+      "sha256": "9b13f5bdd2ed6d8de7218d5c95c992fbd8b3e41cca231e0dde027c28956b27bc",
+      "bytes": 495
+    }
+  ],
+  "verification_cmd": "test -s docs/agents/AGENT_16.md",
+  "exit_code": 0
+}

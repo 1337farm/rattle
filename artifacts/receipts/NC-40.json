@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "NC-40",
+  "wp": "ADD-NC",
+  "team": "qa",
+  "branch": "feature/rant-t6-final",
+  "base_sha": "0f2d5c54af8b40f98f23e8c9acc19aeae66c4dab",
+  "attempt": 1,
+  "status": "pass",
+  "kernel_mode": "not_required",
+  "oracle_binary_sha256": null,
+  "outputs": [
+    {
+      "path": "docs/diagnostics/nc-40.md",
+      "sha256": "762d81381bf62f8b8f54a5f834bfe34bf20ecc4616667f0edd4267ea0eb5d03a",
+      "bytes": 485
+    }
+  ],
+  "verification_cmd": "test -s docs/diagnostics/nc-40.md",
+  "exit_code": 0
+}

@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "W7-B17",
+  "wp": "WP-7",
+  "title": "Verify Stage 4 vs Stage 5 external DDC oracle receipt parity",
+  "base_sha": "0f2d5c54af8b40f98f23e8c9acc19aeae66c4dab",
+  "kernel_mode": "both",
+  "stages_matching": 2,
+  "stages_total": 2,
+  "zero_output_required": true,
+  "rattle_build_cargo_test_exit": 0,
+  "host_runtime_note": "Verified offline with rattle-build cargo test (0 warnings, 0 bytes output); live KERNEL=both recheck.sh (~41 GiB RAM) and stage4/stage5 fixpoint binary run on host MacBook."
+}
