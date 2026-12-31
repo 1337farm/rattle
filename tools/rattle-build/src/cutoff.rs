@@ -187,15 +187,15 @@ impl CutoffReport {
 /// - `verdict` budget classes are never counted as skipped.
 pub fn estimate_cutoff_savings(samples: &[ProofUnitSample]) -> CutoffReport {
     let mut attributions = Vec::with_capacity(samples.len());
-    let mut total_full_ms: u64 = 0;
-    let mut total_saved_ms: u64 = 0;
+    let mut total_full_ms_u128: u128 = 0;
+    let mut total_saved_ms_u128: u128 = 0;
     let mut total_ram_avoided_mb: u64 = 0;
     let mut theorems_skipped: usize = 0;
     let mut verdict_still_required = false;
 
     for s in samples {
-        total_full_ms = total_full_ms.saturating_add(s.full_proof_ms);
-        if s.body_or_proof_changed {
+        total_full_ms_u128 = total_full_ms_u128.saturating_add(u128::from(s.full_proof_ms));
+        if s.body_or_proof_changed || !s.read_above_unchanged {
             verdict_still_required = true;
         }
 
@@ -220,7 +220,7 @@ pub fn estimate_cutoff_savings(samples: &[ProofUnitSample]) -> CutoffReport {
 
         if theorem_skipped {
             theorems_skipped += 1;
-            total_saved_ms = total_saved_ms.saturating_add(saved_ms);
+            total_saved_ms_u128 = total_saved_ms_u128.saturating_add(u128::from(saved_ms));
             total_ram_avoided_mb = total_ram_avoided_mb.saturating_add(ram_avoided_mb);
         }
 
@@ -242,8 +242,11 @@ pub fn estimate_cutoff_savings(samples: &[ProofUnitSample]) -> CutoffReport {
             .then_with(|| a.unit_id.cmp(&b.unit_id))
     });
 
-    let total_projected_ms = total_full_ms.saturating_sub(total_saved_ms);
-    let savings_bps = compute_bps(total_saved_ms, total_full_ms);
+    let total_projected_ms_u128 = total_full_ms_u128.saturating_sub(total_saved_ms_u128);
+    let savings_bps = compute_bps_u128(total_saved_ms_u128, total_full_ms_u128);
+    let total_full_ms = total_full_ms_u128.min(u128::from(u64::MAX)) as u64;
+    let total_saved_ms = total_saved_ms_u128.min(u128::from(u64::MAX)) as u64;
+    let total_projected_ms = total_projected_ms_u128.min(u128::from(u64::MAX)) as u64;
 
     CutoffReport {
         total_units: samples.len(),
@@ -259,12 +262,15 @@ pub fn estimate_cutoff_savings(samples: &[ProofUnitSample]) -> CutoffReport {
 }
 
 fn compute_bps(saved: u64, full: u64) -> u16 {
+    compute_bps_u128(u128::from(saved), u128::from(full))
+}
+
+fn compute_bps_u128(saved: u128, full: u128) -> u16 {
     if full == 0 || saved == 0 {
         return 0;
     }
-    let num = u128::from(saved).saturating_mul(10_000);
-    let den = u128::from(full);
-    (num / den).min(10_000) as u16
+    let num = saved.saturating_mul(10_000);
+    (num / full).min(10_000) as u16
 }
 
 /// Parse strict `key=value` lines (one crate sample per non-empty, non-`#` line).
@@ -323,9 +329,16 @@ pub fn parse_samples_kv(raw: &str) -> Result<Vec<ProofUnitSample>> {
         let peak_rss_mb = fields
             .get("peak_rss_mb")
             .map(|v| {
-                v.parse::<u64>().map_err(|_| {
+                let parsed = v.parse::<u64>().map_err(|_| {
                     Error::Config(format!("line {}: invalid peak_rss_mb `{v}`", idx + 1))
-                })
+                })?;
+                if parsed == 0 {
+                    return Err(Error::Config(format!(
+                        "line {}: peak_rss_mb must be > 0",
+                        idx + 1
+                    )));
+                }
+                Ok(parsed)
             })
             .transpose()?
             .unwrap_or_else(|| budget_class.budget_mb());

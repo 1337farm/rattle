@@ -151,28 +151,141 @@ impl RiskReport {
     }
 }
 
-/// Strip a `#[cfg(test)]` attribute preceding `mod tests` (or `pub mod `),
-/// allowing indentation and intervening blank, comment, or attribute lines,
-/// while never matching string literals inside source code such as `risk.rs`.
-fn strip_cfg_test(src: &str) -> &str {
-    let mut offset = 0usize;
-    let lines: Vec<&str> = src.split_inclusive('\n').collect();
-    for (idx, line) in lines.iter().enumerate() {
-        let trimmed = line.trim();
-        if trimmed == "#[cfg(test)]" {
-            let next_code = lines[idx + 1..]
-                .iter()
-                .map(|l| l.trim())
-                .find(|l| !l.is_empty() && !l.starts_with("//") && !l.starts_with("#["));
-            if let Some(next) = next_code {
-                if next.starts_with("mod ") || next.starts_with("pub mod ") {
-                    return &src[..offset];
-                }
+/// Bounded same-line char-literal skipper (`'a'`, `'\n'`, `'é'`, `'\x7d'`, `'\u{7d}'`)
+/// that never confuses Rust lifetime tokens (`'a`, `'static`).
+fn skip_char_literal(line: &str, bytes: &[u8], i: usize) -> Option<usize> {
+    if i + 2 >= bytes.len() || bytes[i] != b'\'' {
+        return None;
+    }
+    if bytes[i + 1] == b'\\' {
+        if i + 3 < bytes.len() && bytes[i + 3] == b'\'' {
+            return Some(i + 4);
+        }
+        if i + 5 < bytes.len()
+            && bytes[i + 2] == b'x'
+            && bytes[i + 3].is_ascii_hexdigit()
+            && bytes[i + 4].is_ascii_hexdigit()
+            && bytes[i + 5] == b'\''
+        {
+            return Some(i + 6);
+        }
+        if i + 5 < bytes.len() && bytes[i + 2] == b'u' && bytes[i + 3] == b'{' {
+            let mut j = i + 4;
+            let limit = (i + 12).min(bytes.len());
+            while j < limit && (bytes[j].is_ascii_hexdigit() || bytes[j] == b'_') {
+                j += 1;
+            }
+            if j > i + 4 && j + 1 < bytes.len() && bytes[j] == b'}' && bytes[j + 1] == b'\'' {
+                return Some(j + 2);
             }
         }
-        offset += line.len();
+        return None;
     }
-    src
+    let ch = line[i + 1..].chars().next()?;
+    let end = i + 1 + ch.len_utf8();
+    if end < bytes.len() && bytes[end] == b'\'' {
+        return Some(end + 1);
+    }
+    None
+}
+
+enum CfgTestSkip {
+    None,
+    Pending,
+    Active {
+        saw_brace: bool,
+        brace: usize,
+        bracket: usize,
+        paren: usize,
+    },
+}
+
+fn skip_attr_brackets(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    let mut br = 0usize;
+    for c in chars.by_ref() {
+        if c == '[' {
+            br += 1;
+        } else if c == ']' {
+            br = br.saturating_sub(1);
+            if br == 0 {
+                return;
+            }
+        }
+    }
+}
+
+fn advance_cfg_test_skip(code: &str, state: &mut CfgTestSkip) {
+    let mut chars = code.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if matches!(state, CfgTestSkip::None) {
+            return;
+        }
+        if matches!(state, CfgTestSkip::Pending) {
+            if ch.is_whitespace() {
+                continue;
+            }
+            if ch == '#' && chars.peek() == Some(&'[') {
+                skip_attr_brackets(&mut chars);
+                continue;
+            }
+            *state = CfgTestSkip::Active {
+                saw_brace: false,
+                brace: 0,
+                bracket: 0,
+                paren: 0,
+            };
+        }
+        if let CfgTestSkip::Active {
+            saw_brace,
+            brace,
+            bracket,
+            paren,
+        } = state
+        {
+            if update_skip_delims(ch, saw_brace, brace, bracket, paren) {
+                *state = CfgTestSkip::None;
+                return;
+            }
+        }
+    }
+}
+
+fn update_skip_delims(
+    ch: char,
+    saw_brace: &mut bool,
+    brace: &mut usize,
+    bracket: &mut usize,
+    paren: &mut usize,
+) -> bool {
+    match ch {
+        '{' => {
+            *saw_brace = true;
+            *brace += 1;
+            false
+        }
+        '}' => {
+            *brace = brace.saturating_sub(1);
+            *saw_brace && *brace == 0
+        }
+        '[' => {
+            *bracket += 1;
+            false
+        }
+        ']' => {
+            *bracket = bracket.saturating_sub(1);
+            false
+        }
+        '(' => {
+            *paren += 1;
+            false
+        }
+        ')' => {
+            *paren = paren.saturating_sub(1);
+            false
+        }
+        ';' => !*saw_brace && *brace == 0 && *bracket == 0 && *paren == 0,
+        _ => false,
+    }
 }
 
 #[derive(Default)]
@@ -202,20 +315,13 @@ fn strip_comments_and_strings(line: &str, state: &mut ScanState) -> String {
             continue;
         }
         if let Some(hashes) = state.raw_hashes {
-            if bytes[i] == b'"' {
-                let mut ok = true;
-                for h in 0..hashes {
-                    if i + 1 + h >= bytes.len() || bytes[i + 1 + h] != b'#' {
-                        ok = false;
-                        break;
-                    }
-                }
-                if ok {
-                    state.raw_hashes = None;
-                    out.push(' ');
-                    i += 1 + hashes;
-                    continue;
-                }
+            if bytes[i] == b'"'
+                && (0..hashes).all(|h| bytes.get(i + 1 + h) == Some(&b'#'))
+            {
+                state.raw_hashes = None;
+                out.push(' ');
+                i += 1 + hashes;
+                continue;
             }
             i += 1;
             continue;
@@ -274,15 +380,9 @@ fn strip_comments_and_strings(line: &str, state: &mut ScanState) -> String {
             continue;
         }
         if bytes[i] == b'\'' {
-            // Skip simple char literals like '{' or '}' without confusing lifetimes.
-            if i + 2 < bytes.len() && bytes[i + 1] != b'\\' && bytes[i + 2] == b'\'' {
+            if let Some(next_i) = skip_char_literal(line, bytes, i) {
                 out.push(' ');
-                i += 3;
-                continue;
-            }
-            if i + 3 < bytes.len() && bytes[i + 1] == b'\\' && bytes[i + 3] == b'\'' {
-                out.push(' ');
-                i += 4;
+                i = next_i;
                 continue;
             }
         }
@@ -302,9 +402,8 @@ fn count_keyword_token(line: &str, kw: &str) -> usize {
         .count()
 }
 
-/// Analyze a single Rust source string (excluding `#[cfg(test)] mod ...` tail).
+/// Analyze a single Rust source string (excluding `#[cfg(test)]` items).
 pub fn analyze_rust_source(rel_path: &str, raw: &str) -> FileRiskMetrics {
-    let body = strip_cfg_test(raw);
     let mut loc = 0usize;
     let mut functions = 0usize;
     let mut depth = 0usize;
@@ -314,12 +413,28 @@ pub fn analyze_rust_source(rel_path: &str, raw: &str) -> FileRiskMetrics {
     let mut ffi_externs = 0usize;
     let mut io_or_proc_ops = 0usize;
     let mut scan = ScanState::default();
+    let mut cfg_skip = CfgTestSkip::None;
 
-    for raw_line in body.lines() {
+    for raw_line in raw.lines() {
+        let clean_start = scan.block_comment_depth == 0 && !scan.in_string && scan.raw_hashes.is_none();
         let cleaned = strip_comments_and_strings(raw_line, &mut scan);
         let code = cleaned.trim();
         if code.is_empty() {
             continue;
+        }
+        if !matches!(cfg_skip, CfgTestSkip::None) {
+            advance_cfg_test_skip(code, &mut cfg_skip);
+            continue;
+        }
+        if clean_start && depth == 0 {
+            if let Some(rest) = code.strip_prefix("#[cfg(test)]") {
+                cfg_skip = CfgTestSkip::Pending;
+                let rest_trimmed = rest.trim();
+                if !rest_trimmed.is_empty() {
+                    advance_cfg_test_skip(rest_trimmed, &mut cfg_skip);
+                }
+                continue;
+            }
         }
         loc += 1;
         for ch in code.chars() {

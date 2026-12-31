@@ -480,3 +480,30 @@ Commodity agents can execute **all Offline-Runnable waves immediately** without 
   - Residual pure-`std` intermediate-directory symlink swap in `fixpoint.rs` (closing intermediate dir TOCTOU requires `openat(2)` + `O_DIRECTORY | O_NOFOLLOW` FFI).
   - `risk.rs::strip_cfg_test` still runs before string lexing (a multiline raw string containing a standalone `#[cfg(test)]` line followed by `mod tests` would truncate) and does not strip `#[cfg(test)] fn helper()`.
   - `W13B.1`, `W14B.1`, `W15B.1`, and `W16.1` remain `[ENV_GATE]`; macOS `O_NOFOLLOW` runtime execution awaits Mac Hub dispatch.
+
+## Wave 24 — Soundness & CLI Hardening, `scheduler.rs`/`formal_verify.rs` Risk Reduction, and `sha256::compress_blocks` (2026-12-30)
+
+- **Baseline SHA (`1337farm/rattle@feat/wasm-target`):** `f81124c5166d34ca0467019fd8a909f14d59128d`
+- **2-Round Blind Debate Outcomes:**
+  - **Accepted:**
+    - `src/risk.rs`: Replaced tail-truncating `strip_cfg_test` with lexer-aware per-item `CfgTestSkip` state (immune to `#[cfg(test)]` inside multiline raw strings/block comments, `#[cfg(test)] mod helper;` forward declarations, and array-length `;` inside signatures like `fn foo(x: [u8; 2])`), plus bounded same-line `skip_char_literal` (`'\x7d'`, `'\u{7d}'`, `'é'`) preserving lifetimes (`<'a, 'b>`). Kept `risk.rs` at `48 [MEDIUM]`.
+    - `src/cutoff.rs`: Fixed `verdict_still_required` to also trigger when `!s.read_above_unchanged`; switched `total_full_ms` / `total_saved_ms` accumulators to `u128` before clamping so `u64::MAX` saturation cannot distort `savings_bps`; rejected `peak_rss_mb=0` in `parse_samples_kv`.
+    - `src/cli_bare_metal.rs`: Accepted `--json` on `profile-step`; rejected `0` on `--cpus`, `--max-jobs`, `--threads`, `--timeout-secs`, and `--max-concurrent-heavy`; added `--max-concurrent-heavy` and uniform `available_mib` + full policy fields to `memory-gate --json`; switched `cutoff-report --input` to `fs_safe::open_regular_nofollow` with a 16 MiB read cap.
+    - `src/linux_guardrails.rs` + `src/scheduler.rs` + `src/lib.rs`: Extracted `attach_linux_process_guardrails` into `src/linux_guardrails.rs` (`26 [MEDIUM]`) and re-exported via `pub use` in `src/scheduler.rs`, dropping `scheduler.rs` from **`50 [HIGH]` → `31 [MEDIUM]`**.
+    - `src/formal_verify.rs`: Extracted `opt_u32_min` and `opt_u64_default_min` helpers to flatten `FormalManifest::parse` nesting (`6 → 5`), dropping `formal_verify.rs` from **`53 [HIGH]` → `49 [MEDIUM]`**.
+    - `src/sha256.rs` (Isolated ABBA Perf Winner): Added `#[inline(never)] fn compress_blocks` keeping `s[0..8]` live across all blocks of each 64 KiB chunk (`10/10` ABBA pair wins, `474.20 ms → 465.01 ms`, **`-1.94%`**, `0 KB` Peak RSS delta at `5,248 KB`, `+160 B` stripped binary size, 100% byte-identical JSON).
+  - **Vetoed (Round 2 Cross-Exam):**
+    - Adding `pub observed_peak_rss_mb: u64` to `UnitCutoffAttribution` (`src/cutoff.rs`) — breaks external struct-literal construction (public API preservation invariant; defer to `rattle-cutoff-report-v2`).
+    - Checking `has_antt_hole_marker` on `stdout` in `src/formal_verify.rs` — `ProcOutcome::Exited` in `src/proc_exec.rs` redirects stdout to `Stdio::null()` and has no `stdout` field (defer to a dedicated `proc_exec` dual-stream capture wave).
+- **Gate Matrix (Wave 24):**
+  - `RUSTFLAGS="-D warnings" cargo test --offline --locked`: **120/120 passed** (26 unit + 94 integration, 0 failed, 0 ignored; added `tests/wave24_hardening_and_risk_reduction.rs`).
+  - `RUSTFLAGS="-D warnings" cargo build --release --offline --locked`: exit `0`, 0 warnings.
+  - `conformance`: Offline **21/21 (100.0%)**, `ENV_GATE` **1/5**, Overall **22/26 (84.6%)**, structural checks **8/8 PASS**.
+  - `risk-report --root src`: **32 files, 11,582 LOC, 407 fn, `unsafe=3`, `ffi=3`, max=`59 [HIGH]`, `0 CRITICAL`**; only **3 `HIGH` files** remain (`pipeline.rs` 59, `cas.rs` 57, `toml_codec.rs` 54).
+- **Verified Sound (Attempted and Failed to Break):**
+  - `decimal_mb_to_mib_ceil` `u128` ceiling arithmetic across full `u64` domain; `check_memory_gate` `allow_oversubscribe` vs `max_concurrent_heavy` enforcement; `ResourceBudget` oversized-job starvation guards; `sha256` FIPS 180-4 padding across all block boundaries (`0..131073` bytes) under `compress_blocks`; `risk.rs` nested block comments, raw-string `#` matching, and lifetime preservation (`<'a, 'b>`).
+- **UNVERIFIED / GAPS:**
+  - Remaining 3 `HIGH` risk files (`pipeline.rs` 59, `cas.rs` 57, `toml_codec.rs` 54) not refactored in Wave 24.
+  - `src/formal_verify.rs`: manifest path-traversal validation (`../` / absolute paths) and `stdout` proof-hole capture (requires `proc_exec.rs` dual-stream support) deferred.
+  - `src/scheduler.rs`: Linux `PR_SET_PDEATHSIG` spawning-thread-exit edge case and nested cgroup v2 namespace path (`/proc/self/cgroup`) deferred.
+  - `src/risk.rs`: `collect_rs_files` still reads via `fs::read_to_string` instead of `open_regular_nofollow`.

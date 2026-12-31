@@ -144,13 +144,11 @@ impl Sha256 {
             self.buf_len = 0;
             data = &data[need..];
         }
-        let chunks = data.chunks_exact(64);
-        let rem = chunks.remainder();
-        for chunk in chunks {
-            if let Ok(block) = <&[u8; 64]>::try_from(chunk) {
-                compress_block(&mut self.state, block);
-            }
+        let full_len = data.len() & !63;
+        if full_len > 0 {
+            compress_blocks(&mut self.state, &data[..full_len]);
         }
+        let rem = &data[full_len..];
         if !rem.is_empty() {
             self.buf[..rem.len()].copy_from_slice(rem);
             self.buf_len = rem.len();
@@ -186,46 +184,58 @@ impl Sha256 {
     }
 }
 
-#[inline(never)]
+#[inline]
 fn compress_block(state: &mut [u32; 8], b: &[u8; 64]) {
-    let mut w = [
-        u32::from_be_bytes([b[0], b[1], b[2], b[3]]),
-        u32::from_be_bytes([b[4], b[5], b[6], b[7]]),
-        u32::from_be_bytes([b[8], b[9], b[10], b[11]]),
-        u32::from_be_bytes([b[12], b[13], b[14], b[15]]),
-        u32::from_be_bytes([b[16], b[17], b[18], b[19]]),
-        u32::from_be_bytes([b[20], b[21], b[22], b[23]]),
-        u32::from_be_bytes([b[24], b[25], b[26], b[27]]),
-        u32::from_be_bytes([b[28], b[29], b[30], b[31]]),
-        u32::from_be_bytes([b[32], b[33], b[34], b[35]]),
-        u32::from_be_bytes([b[36], b[37], b[38], b[39]]),
-        u32::from_be_bytes([b[40], b[41], b[42], b[43]]),
-        u32::from_be_bytes([b[44], b[45], b[46], b[47]]),
-        u32::from_be_bytes([b[48], b[49], b[50], b[51]]),
-        u32::from_be_bytes([b[52], b[53], b[54], b[55]]),
-        u32::from_be_bytes([b[56], b[57], b[58], b[59]]),
-        u32::from_be_bytes([b[60], b[61], b[62], b[63]]),
-    ];
+    compress_blocks(state, b);
+}
 
-    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
+#[inline(never)]
+fn compress_blocks(state: &mut [u32; 8], data: &[u8]) {
+    let mut s = *state;
+    for chunk in data.chunks_exact(64) {
+        let Ok(b) = <&[u8; 64]>::try_from(chunk) else {
+            continue;
+        };
+        let mut w = [
+            u32::from_be_bytes([b[0], b[1], b[2], b[3]]),
+            u32::from_be_bytes([b[4], b[5], b[6], b[7]]),
+            u32::from_be_bytes([b[8], b[9], b[10], b[11]]),
+            u32::from_be_bytes([b[12], b[13], b[14], b[15]]),
+            u32::from_be_bytes([b[16], b[17], b[18], b[19]]),
+            u32::from_be_bytes([b[20], b[21], b[22], b[23]]),
+            u32::from_be_bytes([b[24], b[25], b[26], b[27]]),
+            u32::from_be_bytes([b[28], b[29], b[30], b[31]]),
+            u32::from_be_bytes([b[32], b[33], b[34], b[35]]),
+            u32::from_be_bytes([b[36], b[37], b[38], b[39]]),
+            u32::from_be_bytes([b[40], b[41], b[42], b[43]]),
+            u32::from_be_bytes([b[44], b[45], b[46], b[47]]),
+            u32::from_be_bytes([b[48], b[49], b[50], b[51]]),
+            u32::from_be_bytes([b[52], b[53], b[54], b[55]]),
+            u32::from_be_bytes([b[56], b[57], b[58], b[59]]),
+            u32::from_be_bytes([b[60], b[61], b[62], b[63]]),
+        ];
 
-    rounds8_init!(a, b, c, d, e, f, g, h, w, 0);
-    rounds8_init!(a, b, c, d, e, f, g, h, w, 8);
-    rounds8_sched!(a, b, c, d, e, f, g, h, w, 16);
-    rounds8_sched!(a, b, c, d, e, f, g, h, w, 24);
-    rounds8_sched!(a, b, c, d, e, f, g, h, w, 32);
-    rounds8_sched!(a, b, c, d, e, f, g, h, w, 40);
-    rounds8_sched!(a, b, c, d, e, f, g, h, w, 48);
-    rounds8_final!(a, b, c, d, e, f, g, h, w, 56);
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = s;
 
-    state[0] = state[0].wrapping_add(a);
-    state[1] = state[1].wrapping_add(b);
-    state[2] = state[2].wrapping_add(c);
-    state[3] = state[3].wrapping_add(d);
-    state[4] = state[4].wrapping_add(e);
-    state[5] = state[5].wrapping_add(f);
-    state[6] = state[6].wrapping_add(g);
-    state[7] = state[7].wrapping_add(h);
+        rounds8_init!(a, b, c, d, e, f, g, h, w, 0);
+        rounds8_init!(a, b, c, d, e, f, g, h, w, 8);
+        rounds8_sched!(a, b, c, d, e, f, g, h, w, 16);
+        rounds8_sched!(a, b, c, d, e, f, g, h, w, 24);
+        rounds8_sched!(a, b, c, d, e, f, g, h, w, 32);
+        rounds8_sched!(a, b, c, d, e, f, g, h, w, 40);
+        rounds8_sched!(a, b, c, d, e, f, g, h, w, 48);
+        rounds8_final!(a, b, c, d, e, f, g, h, w, 56);
+
+        s[0] = s[0].wrapping_add(a);
+        s[1] = s[1].wrapping_add(b);
+        s[2] = s[2].wrapping_add(c);
+        s[3] = s[3].wrapping_add(d);
+        s[4] = s[4].wrapping_add(e);
+        s[5] = s[5].wrapping_add(f);
+        s[6] = s[6].wrapping_add(g);
+        s[7] = s[7].wrapping_add(h);
+    }
+    *state = s;
 }
 
 pub fn sha256_bytes(data: &[u8]) -> [u8; 32] {

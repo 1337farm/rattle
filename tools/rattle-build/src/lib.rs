@@ -18,6 +18,7 @@ pub mod pipeline;
 pub mod plugin;
 pub mod proc_exec;
 pub mod risk;
+pub mod linux_guardrails;
 pub mod scheduler;
 pub mod sha256;
 pub mod stdlib;

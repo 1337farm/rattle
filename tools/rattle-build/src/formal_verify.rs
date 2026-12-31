@@ -146,38 +146,11 @@ impl FormalManifest {
             let antt_spec = opt_str(tbl, "antt_spec", &id)?;
             let kani_manifest = opt_str(tbl, "kani_manifest", &id)?;
             let kani_harness = opt_str(tbl, "kani_harness", &id)?;
-            let kani_unwind = match tbl.get("kani_unwind") {
-                None => None,
-                Some(v) => {
-                    let n = v.as_u64().ok_or_else(|| {
-                        Error::Config(format!("obligation `{id}` `kani_unwind` must be integer"))
-                    })?;
-                    let u = u32::try_from(n).map_err(|_| {
-                        Error::Config(format!("obligation `{id}` `kani_unwind` overflows u32"))
-                    })?;
-                    Some(u.max(1))
-                }
-            };
+            let kani_unwind = opt_u32_min(tbl, "kani_unwind", &id, 1)?;
             let tla_spec = opt_str(tbl, "tla_spec", &id)?;
             let tla_cfg = opt_str(tbl, "tla_cfg", &id)?;
-            let timeout_secs = match tbl.get("timeout_secs") {
-                None => 60,
-                Some(v) => v
-                    .as_u64()
-                    .ok_or_else(|| {
-                        Error::Config(format!("obligation `{id}` `timeout_secs` must be integer"))
-                    })?
-                    .max(1),
-            };
-            let mem_mb = match tbl.get("mem_mb") {
-                None => 512,
-                Some(v) => v
-                    .as_u64()
-                    .ok_or_else(|| {
-                        Error::Config(format!("obligation `{id}` `mem_mb` must be integer"))
-                    })?
-                    .max(64),
-            };
+            let timeout_secs = opt_u64_default_min(tbl, "timeout_secs", &id, 60, 1)?;
+            let mem_mb = opt_u64_default_min(tbl, "mem_mb", &id, 512, 64)?;
             obligations.push(ObligationSpec {
                 id,
                 source_files,
@@ -219,6 +192,39 @@ fn opt_str(tbl: &BTreeMap<String, TomlVal>, key: &str, id: &str) -> Result<Optio
             .map(|s| Some(s.to_string()))
             .ok_or_else(|| Error::Config(format!("obligation `{id}` `{key}` must be a string"))),
     }
+}
+
+fn opt_u32_min(
+    tbl: &BTreeMap<String, TomlVal>,
+    key: &str,
+    id: &str,
+    min: u32,
+) -> Result<Option<u32>> {
+    let Some(v) = tbl.get(key) else {
+        return Ok(None);
+    };
+    let n = v
+        .as_u64()
+        .ok_or_else(|| Error::Config(format!("obligation `{id}` `{key}` must be integer")))?;
+    let u = u32::try_from(n)
+        .map_err(|_| Error::Config(format!("obligation `{id}` `{key}` overflows u32")))?;
+    Ok(Some(u.max(min)))
+}
+
+fn opt_u64_default_min(
+    tbl: &BTreeMap<String, TomlVal>,
+    key: &str,
+    id: &str,
+    default: u64,
+    min: u64,
+) -> Result<u64> {
+    let Some(v) = tbl.get(key) else {
+        return Ok(default);
+    };
+    let n = v
+        .as_u64()
+        .ok_or_else(|| Error::Config(format!("obligation `{id}` `{key}` must be integer")))?;
+    Ok(n.max(min))
 }
 
 fn parse_str_array(val: Option<&TomlVal>, id: &str, field: &str) -> Result<Vec<String>> {

@@ -20,6 +20,36 @@ fn next_val(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<Strin
         .ok_or_else(|| Error::Config(format!("missing value for `{flag}`")))
 }
 
+fn parse_nonzero_u32(raw: &str, flag: &str) -> Result<u32> {
+    let v = raw
+        .parse::<u32>()
+        .map_err(|_| Error::Config(format!("invalid {flag} `{raw}`")))?;
+    if v == 0 {
+        return Err(Error::Config(format!("{flag} must be > 0")));
+    }
+    Ok(v)
+}
+
+fn parse_nonzero_u64(raw: &str, flag: &str) -> Result<u64> {
+    let v = raw
+        .parse::<u64>()
+        .map_err(|_| Error::Config(format!("invalid {flag} `{raw}`")))?;
+    if v == 0 {
+        return Err(Error::Config(format!("{flag} must be > 0")));
+    }
+    Ok(v)
+}
+
+fn parse_nonzero_usize(raw: &str, flag: &str) -> Result<usize> {
+    let v = raw
+        .parse::<usize>()
+        .map_err(|_| Error::Config(format!("invalid {flag} `{raw}`")))?;
+    if v == 0 {
+        return Err(Error::Config(format!("{flag} must be > 0")));
+    }
+    Ok(v)
+}
+
 pub fn run_bootstrap_plan_cmd(mut args: impl Iterator<Item = String>) -> Result<()> {
     let mut profile = BootstrapProfile::LowRam;
     let mut mem_mib = host_mem_available_mib();
@@ -42,23 +72,15 @@ pub fn run_bootstrap_plan_cmd(mut args: impl Iterator<Item = String>) -> Result<
             }
             "--cpus" => {
                 let raw = next_val(&mut args, "--cpus")?;
-                cpus = raw
-                    .parse::<u32>()
-                    .map_err(|_| Error::Config(format!("invalid --cpus `{raw}`")))?;
+                cpus = parse_nonzero_u32(&raw, "--cpus")?;
             }
             "--max-jobs" => {
                 let raw = next_val(&mut args, "--max-jobs")?;
-                max_jobs_override = Some(
-                    raw.parse::<u32>()
-                        .map_err(|_| Error::Config(format!("invalid --max-jobs `{raw}`")))?,
-                );
+                max_jobs_override = Some(parse_nonzero_u32(&raw, "--max-jobs")?);
             }
             "--threads" => {
                 let raw = next_val(&mut args, "--threads")?;
-                threads_override = Some(
-                    raw.parse::<u32>()
-                        .map_err(|_| Error::Config(format!("invalid --threads `{raw}`")))?,
-                );
+                threads_override = Some(parse_nonzero_u32(&raw, "--threads")?);
             }
             "--prebuilt-rattle" => {
                 prebuilt_rattle = Some(PathBuf::from(next_val(&mut args, "--prebuilt-rattle")?))
@@ -115,10 +137,9 @@ pub fn run_profile_step_cmd(mut args: impl Iterator<Item = String>) -> Result<()
             "--budget" => budget = ProofBudgetClass::parse(&next_val(&mut args, "--budget")?)?,
             "--timeout-secs" => {
                 let raw = next_val(&mut args, "--timeout-secs")?;
-                timeout_secs = raw
-                    .parse::<u64>()
-                    .map_err(|_| Error::Config(format!("invalid --timeout-secs `{raw}`")))?;
+                timeout_secs = parse_nonzero_u64(&raw, "--timeout-secs")?;
             }
+            "--json" => {}
             other => {
                 return Err(Error::Config(format!(
                     "unknown flag `{other}` for `profile-step` (use `-- <cmd> [args...]`)"
@@ -195,7 +216,17 @@ pub fn run_cutoff_report_cmd(mut args: impl Iterator<Item = String>) -> Result<(
     let path = input_path.ok_or_else(|| {
         Error::Config("`cutoff-report` requires `--input <samples.kv>`".to_string())
     })?;
-    let raw = std::fs::read_to_string(&path)?;
+    const MAX_CUTOFF_INPUT_BYTES: u64 = 16 * 1024 * 1024;
+    let file = crate::fs_safe::open_regular_nofollow(&path)?;
+    let mut raw = String::new();
+    std::io::Read::read_to_string(&mut std::io::Read::take(file, MAX_CUTOFF_INPUT_BYTES + 1), &mut raw)?;
+    if raw.len() as u64 > MAX_CUTOFF_INPUT_BYTES {
+        return Err(Error::Config(format!(
+            "`cutoff-report` input `{}` exceeds {} byte limit",
+            path.display(),
+            MAX_CUTOFF_INPUT_BYTES
+        )));
+    }
     let samples = parse_samples_kv(&raw)?;
     let report = estimate_cutoff_savings(&samples);
     if json_out {
@@ -247,6 +278,10 @@ pub fn run_memory_gate_cmd(mut args: impl Iterator<Item = String>) -> Result<()>
                     .parse::<u64>()
                     .map_err(|_| Error::Config(format!("invalid --reserve-mib `{raw}`")))?;
             }
+            "--max-concurrent-heavy" => {
+                let raw = next_val(&mut args, "--max-concurrent-heavy")?;
+                policy.max_concurrent_heavy = parse_nonzero_usize(&raw, "--max-concurrent-heavy")?;
+            }
             "--allow-oversubscribe" => policy.allow_oversubscribe = true,
             "--json" => json_out = true,
             other => {
@@ -277,6 +312,24 @@ pub fn run_memory_gate_cmd(mut args: impl Iterator<Item = String>) -> Result<()>
             Json::Uint(policy.hard_ceiling_mib),
         );
         m.insert("host_avail_mib".to_string(), Json::Uint(host_avail_mib));
+        m.insert(
+            "available_mib".to_string(),
+            Json::Uint(host_avail_mib.saturating_sub(policy.reserve_mib)),
+        );
+        m.insert("active_rss_mib".to_string(), Json::Uint(active_rss_mib));
+        m.insert(
+            "active_heavy_jobs".to_string(),
+            Json::Uint(active_heavy_jobs as u64),
+        );
+        m.insert("reserve_mib".to_string(), Json::Uint(policy.reserve_mib));
+        m.insert(
+            "max_concurrent_heavy".to_string(),
+            Json::Uint(policy.max_concurrent_heavy as u64),
+        );
+        m.insert(
+            "allow_oversubscribe".to_string(),
+            Json::Bool(policy.allow_oversubscribe),
+        );
         m.insert(
             "decision".to_string(),
             Json::Str(decision.as_str().to_string()),
