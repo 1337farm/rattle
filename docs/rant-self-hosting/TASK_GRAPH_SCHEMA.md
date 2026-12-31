@@ -138,9 +138,9 @@ Verified directly from `rattle/bootstrap/image/Cargo.toml:21-26` and all 20 tran
 | Tier | Work Packages / Crates | Upstream Dependencies |
 |---|---|---|
 | **`F0`** | Foundation (`F-M01..15`, `F-S01..15`, `F-T01..15`, `F-C01..10`, `F-P01..05`) + `AR-01..20` | None (must reach 60/60 `completed` before `T0` starts) |
-| **`T0`** | `WP-1` (Two-Arena), `WP-2` (DDC Oracle), `WP-3` (`antt-appendvec`), `WP-5b` (`antt-meter`), `WP-5d` (`antt-process-sys`), `WP-5k` (`antt-matches`), `WP-5m` (`antt-values`), `WP-5o` (`antt-proved-store`), `WP-5p` (`antt-proved-wide`), `WP-6` (`antt-judge` portion) | Foundation (`F0`) |
-| **`T1`** | `WP-4` (`antt-terms`), `WP-5f` (`antt-bytes`), `WP-5l` (`antt-tree`), `WP-5n` (`antt-proved-kernel`) | `WP-3` (`antt-appendvec`), `WP-5k` (`antt-matches`), `WP-5o`/`WP-5p` (`store`/`wide`) |
-| **`T2`** | `WP-5g` (`antt-formats`), `WP-5h` (`antt-ide`), `WP-5i` (`antt-refiner`), `WP-6` (`antt-proved` assembly) | `WP-5f` (`antt-bytes`), `WP-5k`/`WP-5l`/`WP-5m`, `WP-5n`/`WP-5o`/`WP-5p` |
+| **`T0`** | `WP-1` (Two-Arena), `WP-2` (DDC Oracle), `WP-3` (`antt-appendvec`), `WP-5b` (`antt-meter`), `WP-5d` (`antt-process-sys`), `WP-5k` (`antt-matches`), `WP-5m` (`antt-values`), `WP-5o` (`antt-proved-store`), `WP-5p` (`antt-proved-wide`), `WP-6` (`W6-A01..I20` `antt-judge` slice) | Foundation (`F0`) |
+| **`T1`** | `WP-4` (`antt-terms` -> `WP-3` only), `WP-5f` (`antt-bytes` -> `WP-3`), `WP-5l` (`antt-tree` -> `WP-5k`), `WP-5n` (`antt-proved-kernel` -> `WP-5o`+`WP-5p`) | `WP-3`, `WP-5k`, `WP-5o`/`WP-5p` |
+| **`T2`** | `WP-5g` (`antt-formats`), `WP-5h` (`antt-ide`), `WP-5i` (`antt-refiner`), `WP-6` (`W6-I21..R15` `antt-proved` assembly + dual-kernel parity) | `WP-5f`, `WP-5k`/`WP-5l`/`WP-5m`, `WP-5n`/`WP-5o`/`WP-5p`, `WP-2` (`W6-I40`) |
 | **`T3`** | `WP-5e` (`antt-text`), `WP-5j` (`antt-tactics`) | `WP-4` (`antt-terms`), `WP-5f`/`WP-5h`, `WP-5i`/`WP-5l`/`WP-5m` |
 | **`T4`** | `WP-5c` (`antt-native`) | `WP-4` (`antt-terms`), `WP-5e` (`antt-text`) |
 | **`T5`** | `WP-5a` (`antt-elab`) | `WP-4`, `WP-5e..5m`, `WP-6` (`antt-judge` + `antt-proved`) |

@@ -24,7 +24,7 @@
 | **WP-5: Remaining Crates** | 1,430 (`WP-5a..5p` across all 16 crates via LOC-tiered sizing in `canonical_tasks.json`) | ⬜ Not Started |
 | **WP-6: Kernel Port** | 100 | ⬜ Not Started |
 | **WP-7: Fixpoint** | 50 | ⬜ Not Started |
-| **Total (this ledger: `410` itemized + `1,050` range-expanded)** | **1,460** (`1,680` active incl. 200 Addendum + 20 AR; `1,780` incl. 100 deferred AST) | **⬜ Not Started** |
+| **Total (Authoritative `canonical_tasks.json`)** | **2,360 active itemized** (`2,140` core/expansion + `200` Addendum + `20` AR; `100` AST deferred) | **⬜ Not Started** |
 
 ---
 

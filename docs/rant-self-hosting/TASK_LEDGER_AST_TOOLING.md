@@ -191,8 +191,8 @@
 | Parser/Compiler Tooling | 20 |
 | Verification Tooling | 20 |
 | **Total Addendum** | **100** |
-| **Active Plan Total (`canonical_tasks.json` = 2,360; this ledger adds 100 Deferred Post-Fixpoint tasks)** | **1,200** |
-| **Grand Total** | **1,780 catalog total (1,680 active + 100 deferred here)** |
+| **Active Plan Total (`canonical_tasks.json`)** | **2,360** |
+| **Grand Total** | **2,460 catalog total (2,360 active in `canonical_tasks.json` + 100 deferred here)** |
 
 ---
 
@@ -211,5 +211,5 @@
 *Addendum Version: 1.0*
 *Created: 2026-12-30*
 *Purpose: Add formal AST and tooling tasks*
-*Total Tasks: 1,780 catalog total (1,680 active + 100 deferred here)*
+*Total Tasks: 2,460 catalog total (2,360 active in `canonical_tasks.json` + 100 deferred here)*
 *Status: Ready for Team Assignment*

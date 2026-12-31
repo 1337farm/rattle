@@ -837,7 +837,7 @@ Verify byte-identical self-hosting fixpoint.
 
 ### 8.3 Pure-Std Testing Frameworks
 
-All testing harnesses live in the standalone pure-`std` zero-dependency crate `tools/rattle-testkit/` (outside `tools/rattle-build/Cargo.toml` and `antt/Cargo.lock`). The complete compilable `PropertyTest<T>`, `Fuzzer`, `FaultRegistry` (`F_1..F_m`), `VariantSuite` (`V_1..V_p`), and AST/token-aware `Mutator` contracts are normatively defined in `docs/rant-self-hosting/TECHNICAL_CONTRACTS.md` §3.
+All testing harnesses live in the standalone pure-`std` zero-dependency crate `tools/rattle-testkit/` (outside `tools/rattle-build/Cargo.toml` and `antt/Cargo.lock`). The complete compilable `PropertyTest<T>`, `Fuzzer`, `FaultRegistry` (`F_1..F_m`), `VariantSuite` (`V_1..V_p`), and AST/token-aware `Mutator` contracts are normatively defined in `docs/rant-self-hosting/TECHNICAL_CONTRACTS.md` §4.
 
 ### 8.4 Test Coverage Requirements
 
@@ -851,7 +851,7 @@ All testing harnesses live in the standalone pure-`std` zero-dependency crate `t
 | WP-6 (kernels + TCB) | 100% | 100% | 100% (malformed term fuzz) | 100% | 100% (`judge` vs `proved`) | 100% |
 | WP-7 (fixpoint) | 100% | 100% (determinism) | 100% (flag/input fuzz) | 100% (recheck fail-closed) | 100% (`KERNEL=both` + stages) | 100% |
 
-*Every cell has a finite, non-empty registry denominator locked in `docs/TESTING_STRATEGY.md` and `docs/rant-self-hosting/TECHNICAL_CONTRACTS.md` §3 (`0` `N/A` exemptions).*
+*Every cell has a finite, non-empty registry denominator locked in `docs/TESTING_STRATEGY.md` and `docs/rant-self-hosting/TECHNICAL_CONTRACTS.md` §4 (`0` `N/A` exemptions).*
 
 ---
 

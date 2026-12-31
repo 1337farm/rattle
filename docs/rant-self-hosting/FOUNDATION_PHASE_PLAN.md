@@ -63,7 +63,7 @@ Establish baseline memory measurements for:
    - Identified bottlenecks
    - Recommendations for optimization
 
-2. **`tools/rattle-build/tests/memory_profile.rs`**
+2. **`tools/rattle-testkit/src/memory_profile.rs`**
    - Automated memory profiling tests
    - Baseline establishment
    - Regression detection
@@ -144,13 +144,13 @@ Rant Compiler                    AnTT Judge Oracle
    - Residual risks
    - Security review
 
-3. **`rant-oracle/src/oracle_ipc.rs`**
+3. **`artifacts/foundation/schemas/oracle_ipc.schema.json`** *(implementation of `rant-oracle/src/oracle_ipc.rs` is owned by `WP-2` / `sec-verif`)*
    - Unix socket implementation
    - Peer credential verification
    - Message protocol
    - Timeout handling
 
-4. **`tools/rattle-build/tests/oracle_security.rs`**
+4. **`tools/rattle-testkit/src/oracle_security.rs`**
    - Spoofing attack tests
    - Injection attack tests
    - DoS resistance tests
@@ -177,7 +177,7 @@ Validate that pure-std custom testing approaches are sufficient:
 
 ### 4.2 Custom Testing Framework Design
 
-All custom pure-`std` zero-dependency test frameworks live in `tools/rattle-testkit/` and follow the normative compilable trait and runner contracts in `docs/rant-self-hosting/TECHNICAL_CONTRACTS.md` §3 (`PropertyTest<T>`, `Fuzzer`, `FaultRegistry`, `VariantSuite`, and AST/token-aware `Mutator`).
+All custom pure-`std` zero-dependency test frameworks live in `tools/rattle-testkit/` and follow the normative compilable trait and runner contracts in `docs/rant-self-hosting/TECHNICAL_CONTRACTS.md` §4 (`PropertyTest<T>`, `Fuzzer`, `FaultRegistry`, `VariantSuite`, and AST/token-aware `Mutator`).
 
 ### 4.3 Validation Tasks
 
@@ -192,10 +192,10 @@ All custom pure-`std` zero-dependency test frameworks live in `tools/rattle-test
 
 ### 4.4 Deliverables
 
-1. **`tools/rattle-build/tests/property_framework.rs`**
-2. **`tools/rattle-build/tests/fuzz_framework.rs`**
-3. **`tools/rattle-build/tests/chaos_framework.rs`**
-4. **`tools/rattle-build/tests/mutation_framework.rs`**
+1. **`tools/rattle-testkit/src/property_framework.rs`**
+2. **`tools/rattle-testkit/src/fuzz_framework.rs`**
+3. **`tools/rattle-testkit/src/chaos_framework.rs`**
+4. **`tools/rattle-testkit/src/mutation_framework.rs`**
 5. **`docs/TESTING_STRATEGY.md`**
    - Framework documentation
    - Usage examples

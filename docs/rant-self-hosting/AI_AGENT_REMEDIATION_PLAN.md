@@ -207,10 +207,10 @@ pub trait OutputFormatter {
 // Pure-std failure-only formatters (0 stdout/stderr bytes on success)
 pub struct JsonFormatter;
 impl OutputFormatter for JsonFormatter {
-    fn format_error(&self, e: &Error) -> String { crate::json_codec::encode_error(e) }
-    fn format_build(&self, b: &BuildResult) -> String { crate::json_codec::encode_build(b) }
-    fn format_test(&self, t: &TestResult) -> String { crate::json_codec::encode_test(t) }
-    fn format_proof(&self, p: &ProofResult) -> String { crate::json_codec::encode_proof(p) }
+    fn format_error(&self, e: &Error) -> String { let mut s = String::from("{\"code\":"); crate::json_codec::write_escaped_string(&e.code, &mut s); s.push('}'); s }
+    fn format_build(&self, b: &BuildResult) -> String { let mut s = String::from("{\"status\":"); crate::json_codec::write_escaped_string(&b.status, &mut s); s.push('}'); s }
+    fn format_test(&self, t: &TestResult) -> String { let mut s = String::from("{\"status\":"); crate::json_codec::write_escaped_string(&t.status, &mut s); s.push('}'); s }
+    fn format_proof(&self, p: &ProofResult) -> String { let mut s = String::from("{\"status\":"); crate::json_codec::write_escaped_string(&p.status, &mut s); s.push('}'); s }
 }
 
 pub struct MarkdownFormatter;
@@ -239,10 +239,10 @@ impl OutputFormatter for SkimFormatter {
 
 pub struct FullFormatter;
 impl OutputFormatter for FullFormatter {
-    fn format_error(&self, e: &Error) -> String { crate::json_codec::encode_error(e) }
-    fn format_build(&self, b: &BuildResult) -> String { crate::json_codec::encode_build(b) }
-    fn format_test(&self, t: &TestResult) -> String { crate::json_codec::encode_test(t) }
-    fn format_proof(&self, p: &ProofResult) -> String { crate::json_codec::encode_proof(p) }
+    fn format_error(&self, e: &Error) -> String { let mut s = String::from("{\"code\":"); crate::json_codec::write_escaped_string(&e.code, &mut s); s.push('}'); s }
+    fn format_build(&self, b: &BuildResult) -> String { let mut s = String::from("{\"status\":"); crate::json_codec::write_escaped_string(&b.status, &mut s); s.push('}'); s }
+    fn format_test(&self, t: &TestResult) -> String { let mut s = String::from("{\"status\":"); crate::json_codec::write_escaped_string(&t.status, &mut s); s.push('}'); s }
+    fn format_proof(&self, p: &ProofResult) -> String { let mut s = String::from("{\"status\":"); crate::json_codec::write_escaped_string(&p.status, &mut s); s.push('}'); s }
 }
 ```
 

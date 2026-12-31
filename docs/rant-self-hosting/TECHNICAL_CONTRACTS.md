@@ -115,3 +115,168 @@ Supersedes all earlier named-socket / PID-auth sketches in `MASTER_PLAN` §10 an
 | `AX_SHA_NI_EQUIV` | `antt-appendvec/src/sha_ni.rs:18-23` | Runtime-detected SHA-NI compression matches FIPS 180-4 (non-kernel use) |
 | `AX_HOST_TOOLCHAIN_RECHECK` | `rattle/bootstrap/steps.sh`, `recheck/recheck.sh:39,164` | Host `rustc`/LLVM/musl/Linux ABI, `antt-core`, `KERNEL=both` + `axioms: none` final listing gate |
 | `AX_DDC_ORACLE_EXEC` | `rant-oracle/` + parent harness | OS process isolation (`socketpair`, `SO_PEERCRED`), SHA-256 collision resistance, pinned Rust `judge` binary hash |
+
+---
+
+## 4. Normative `tools/rattle-testkit/` Pure-`std` Contracts
+
+`tools/rattle-testkit/` is a standalone pure-`std` crate (`[dependencies]` empty; strictly outside `tools/rattle-build/Cargo.toml` and `antt/Cargo.lock`). Every WP test harness implements the following compilable Rust (`--edition=2021`, `-D warnings`) contracts:
+
+```rust
+#![forbid(unsafe_code)]
+
+use std::collections::BTreeMap;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TestOutcome {
+    Pass,
+    Failure { iteration: usize, detail: String },
+    Crash { iteration: usize, input_len: usize },
+}
+
+pub struct PropertyTest<T> {
+    pub name: &'static str,
+    pub iterations: usize,
+    pub generator: fn(usize) -> T,
+    pub check: fn(&T) -> bool,
+}
+
+impl<T: std::fmt::Debug> PropertyTest<T> {
+    pub fn run(&self) -> TestOutcome {
+        for i in 0..self.iterations {
+            let input = (self.generator)(i);
+            if !(self.check)(&input) {
+                return TestOutcome::Failure {
+                    iteration: i,
+                    detail: format!("{}:{:?}", self.name, input),
+                };
+            }
+        }
+        TestOutcome::Pass
+    }
+}
+
+pub struct Fuzzer {
+    pub iterations: usize,
+    pub target: fn(&[u8]),
+}
+
+impl Fuzzer {
+    pub fn run(&self, seed: &[u8]) -> TestOutcome {
+        for i in 0..self.iterations {
+            let mutated = Self::mutate(seed, i);
+            let target = self.target;
+            let res = catch_unwind(AssertUnwindSafe(|| target(&mutated)));
+            if res.is_err() {
+                return TestOutcome::Crash {
+                    iteration: i,
+                    input_len: mutated.len(),
+                };
+            }
+        }
+        TestOutcome::Pass
+    }
+
+    pub fn mutate(seed: &[u8], iter: usize) -> Vec<u8> {
+        let mut buf = seed.to_vec();
+        if buf.is_empty() {
+            buf.push((iter & 0xff) as u8);
+        } else {
+            let idx = iter % buf.len();
+            buf[idx] ^= ((iter.wrapping_mul(31).wrapping_add(1)) & 0xff) as u8;
+        }
+        buf
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FaultKind {
+    IpcDisconnect,
+    TimeoutExpired,
+    OutOfMemory,
+    TruncatedFrame,
+    BadDigest,
+    EpochMismatch,
+}
+
+#[derive(Default)]
+pub struct FaultRegistry {
+    active: BTreeMap<FaultKind, bool>,
+}
+
+impl FaultRegistry {
+    pub fn inject(&mut self, fault: FaultKind) {
+        self.active.insert(fault, true);
+    }
+
+    pub fn clear(&mut self, fault: FaultKind) {
+        self.active.insert(fault, false);
+    }
+
+    pub fn is_active(&self, fault: FaultKind) -> bool {
+        self.active.get(&fault).copied().unwrap_or(false)
+    }
+}
+
+pub struct VariantCase {
+    pub id: &'static str,
+    pub run: fn() -> bool,
+}
+
+pub struct VariantSuite {
+    pub cases: Vec<VariantCase>,
+}
+
+impl VariantSuite {
+    pub fn run_all(&self) -> (usize, usize) {
+        let passed = self.cases.iter().filter(|c| (c.run)()).count();
+        (passed, self.cases.len())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TokenMutant {
+    pub operator_id: &'static str,
+    pub token_index: usize,
+    pub original: String,
+    pub mutated: String,
+}
+
+pub trait Mutator {
+    fn generate(&self, tokens: &[&str]) -> Vec<TokenMutant>;
+}
+
+pub struct ArithmeticTokenMutator;
+
+impl Mutator for ArithmeticTokenMutator {
+    fn generate(&self, tokens: &[&str]) -> Vec<TokenMutant> {
+        let mut out = Vec::new();
+        for (idx, &tok) in tokens.iter().enumerate() {
+            let repl = match tok {
+                "+" => Some(("-", "OP_ADD_TO_SUB")),
+                "-" => Some(("+", "OP_SUB_TO_ADD")),
+                "==" => Some(("!=", "OP_EQ_TO_NE")),
+                "<" => Some(("<=", "OP_LT_TO_LE")),
+                _ => None,
+            };
+            if let Some((mutated, op)) = repl {
+                out.push(TokenMutant {
+                    operator_id: op,
+                    token_index: idx,
+                    original: tok.to_string(),
+                    mutated: mutated.to_string(),
+                });
+            }
+        }
+        out
+    }
+}
+```
+
+### 4.1 Upstream External-Crate Pure-`std` Replacement Scope (`WP-5a` / `WP-5j` / `WP-5m`)
+
+Direct `[dependencies]` audit of `antt/crates/*/Cargo.toml` identifies three third-party workspace crates that MUST be replaced with pure-`std` equivalents during porting (never added to `tools/rattle-build/Cargo.toml`):
+- **`WP-5a` (`antt-elab`):** `serde_json` → pure-`std` codec modeled on `tools/rattle-build/src/json_codec.rs`.
+- **`WP-5j` (`antt-tactics`) & `WP-5m` (`antt-values`):** `libc` (minimal `extern "C"` FFI shims under `rattle/port/` with explicit AnTT proof obligations) and `num-bigint` (pure-`std` arbitrary-precision integer module with 100% unit/property/mutation gates).
+- **`[dev-dependencies]` Build Order Note:** `antt-values` (`WP-5m`), `antt-text` (`WP-5e`), `antt-refiner` (`WP-5i`), and `antt-tactics` (`WP-5j`) reference `antt-judge` in `[dev-dependencies]`; splitting `WP-6` so `antt-judge` (`W6-A01..I20`) runs in Tier `T0` ensures `antt-judge` is available for `WP-5*` test harnesses.

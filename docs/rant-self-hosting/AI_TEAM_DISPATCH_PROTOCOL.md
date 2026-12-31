@@ -9,12 +9,12 @@
 
 ## 1. Zero-Conflict Exclusive Write-Path Partitions (11 Teams)
 
-No AI team may modify any path outside its assigned `exclusive_write_paths`. Any diff touching an unowned path triggers an **immediate hard-halt** (0 retries) at the `ledger-owner` gate.
+No AI team may modify any path outside its assigned `exclusive_write_paths`. Every task `t` additionally owns its exact single self-receipt file `artifacts/receipts/<task-id>.json` (never the `artifacts/receipts/` directory prefix; `ledger-owner` reads/archives receipts at merge without claiming directory ownership). Any diff touching an unowned path or another task's receipt file triggers an **immediate hard-halt** (0 retries) at the `ledger-owner` gate.
 
 | Team ID | Owned WPs | Exclusive Write Paths (Disjoint Prefixes) | Forbidden Paths |
 |---|---|---|---|
 | `foundation` | `F` (`F-M/S/T/C/P`) | `artifacts/foundation/`, `docs/MEMORY_BASELINE.md`, `docs/TESTING_STRATEGY.md`, `docs/TARGET_CONFIRMATION.md`, `docs/DELIVERY_PLAN.md`, `docs/TEAM_CAPACITY_ASSESSMENT.md`, `docs/EXTERNAL_ORACLE_ARCHITECTURE.md`, `docs/EXTERNAL_ORACLE_THREAT_MODEL.md`, `tools/rattle-testkit/` | `tools/rattle-build/src/`, `antt/`, `rattle/port/`, `rant-oracle/` |
-| `systems-arch` | `WP-1` | `rattle/port/two-arena/`, `proofs/two-arena/`, `docs/TWO_ARENA_DESIGN.md`, `docs/TWO_ARENA_API.md`, `tests/two_arena/` | `rattle/port/antt-*/`, `rant-oracle/`, `tools/rattle-build/` |
+| `systems-arch` | `WP-1` | `rattle/port/two-arena/`, `proofs/two-arena/`, `docs/TWO_ARENA_DESIGN.md`, `docs/TWO_ARENA_API.md`, `docs/ports/systems-arch/`, `tests/two_arena/` | `rattle/port/antt-*/`, `rant-oracle/`, `tools/rattle-build/` |
 | `sec-verif` | `WP-2`, `WP-6` | `rant-oracle/`, `rattle/port/kernels/`, `proofs/oracle/`, `proofs/kernels/`, `docs/KERNEL_TRUST_BOUNDARY.md`, `docs/EXTERNAL_ORACLE_VERIFICATION.md` | `tools/rattle-build/Cargo.toml`, `rattle/port/two-arena/` |
 | `compiler-a` | `WP-3`, `WP-5f`, `WP-5g`, `WP-5h` | `rattle/port/antt-appendvec/`, `rattle/port/antt-bytes/`, `rattle/port/antt-formats/`, `rattle/port/antt-ide/`, `proofs/antt-appendvec/`, `proofs/antt-bytes/`, `proofs/antt-formats/`, `proofs/antt-ide/`, `docs/ports/compiler-a/` | All other `rattle/port/*` |
 | `compiler-b` | `WP-4`, `WP-5k`, `WP-5l` | `rattle/port/antt-terms/`, `rattle/port/antt-matches/`, `rattle/port/antt-tree/`, `proofs/antt-terms/`, `proofs/antt-matches/`, `proofs/antt-tree/`, `docs/ports/compiler-b/` | All other `rattle/port/*` |
@@ -38,7 +38,7 @@ No AI team may modify any path outside its assigned `exclusive_write_paths`. Any
    - `ledger-owner` processes receipts sequentially (FIFO by topological tier):
      1. Verifies `git diff --name-only BASE..HEAD` is a strict subset of `task.exclusive_write_paths`.
      2. Verifies all `depends_on` tasks are `completed` in `canonical_tasks.json`.
-     3. Re-runs `task.verification_cmd` and verifies exit `0`, `stdout_bytes == 0`, `stderr_bytes == 0` (for zero-output targets), and exact SHA-256 of every declared output.
+     3. Re-runs `task.verification_cmd` (wrapping `cargo test`/`cargo build`/`recheck.sh` via `./scripts/quiet_gate.sh` so passing runs emit literally `0` bytes stdout and `0` bytes stderr) and verifies exit `0`, `stdout_bytes == 0`, `stderr_bytes == 0`, and exact SHA-256 of every declared output.
      4. For any `WP-6`/`WP-7`/`recheck.sh` task, verifies `kernel_mode == "both"` (`KERNEL=both`) and pinned `oracle_binary_sha256`.
      5. Updates `canonical_tasks.json` (`status: "completed"`), runs `scripts/verify_rant_plans.sh`, and dispatches `1337farm/mac-hub@mac-signal` (`mode: auto`, `gates: cmd`) to merge into `feat/wasm-target`.
 
@@ -107,7 +107,7 @@ RUSTFLAGS="-D warnings" cargo build --release --offline --locked --quiet --manif
 - **`F-M02..F-M04`:** Run `rattle-build profile-step --json` on `antt check --no-cache` against `tools/rattle-build/proofs/Lib.antt` (`small-stdlib-typing`), `FormalInvariants.antt` (`crate3k-typing`), and `tools/rattle-build/proofs/` (`large-stdlib-theorem`) -> `artifacts/foundation/f-m0{2,3,4}.json`.
 - **`F-M05..F-M07`:** Run `rattle-build profile-step --json` on `cargo build --offline --locked --manifest-path antt/Cargo.toml -p {antt-process-sys,antt-terms,antt-elab}` -> `artifacts/foundation/f-m0{5,6,7}.json`.
 - **`F-M08..F-M13`:** Capture `rattle-build bootstrap-plan --profile low-ram --json` and profile `rattle/bootstrap/steps.sh` Stages `0..5` -> `artifacts/foundation/f-m08.json`..`f-m13.json` (emit explicit `[ENV_GATE]` receipt if musl/antt stage0 binary is absent on host).
-- **`F-M14`:** Rank top-10 peak RSS consumers from `f-m02..13.json` into `docs/MEMORY_BASELINE.md`.
+- **`F-M14`:** Rank top-10 peak RSS consumers from `f-m02..13.json` into `docs/MEMORY_BASELINE.md` and emit `artifacts/foundation/samples.kv` for `F-M15`.
 - **`F-M15`:** Run `rattle-build cutoff-report --input artifacts/foundation/samples.kv --json > artifacts/foundation/f-m15.json`.
 
 ### 4.2 Security Architecture (`F-S01..F-S15`)

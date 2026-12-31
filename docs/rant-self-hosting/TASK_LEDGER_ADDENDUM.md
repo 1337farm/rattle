@@ -289,7 +289,7 @@
 | Rich Error Reporting | 50 |
 | **Total Addendum** | **200** |
 | **Previous Total** | **1,000** |
-| **Grand Total** | **1,200** |
+| **Grand Total (Authoritative `canonical_tasks.json`)** | **2,360** |
 
 ---
 
@@ -308,5 +308,5 @@
 *Addendum Version: 1.0*
 *Created: 2026-12-30*
 *Source: User request for 200 additional tasks*
-*Total Tasks: 1,660 (1,460 expanded + 200 addendum; 1,680 incl. 20 AR)*
+*Total Active Tasks: 2,360 in `canonical_tasks.json` (this addendum contributes 200 tasks)*
 *Status: Ready for Team Assignment*
