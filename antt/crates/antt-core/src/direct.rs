@@ -651,12 +651,16 @@ impl All {
                 (its.filter(|_| it.kind == itag::SYMBOL)).inspect(|it| it.store(true, Relaxed));
             }
         });
-        let shut = |who: u32| {
-            let of = self.items[who as usize].1 as usize;
-            let alone = has_a_symbol.get(of).is_some_and(|it| it.load(Relaxed));
-            let is_held = self.item(who).1.kind == itag::DEF && alone && !open[of].load(Relaxed);
-            is_held && how.later && self.built_in.is_some()
-        };
+        let is_shut: Vec<bool> = (0..self.items.len() as u32)
+            .map(|who| {
+                let of = self.items[who as usize].1 as usize;
+                let alone = has_a_symbol.get(of).is_some_and(|it| it.load(Relaxed));
+                let is_held =
+                    self.item(who).1.kind == itag::DEF && alone && !open[of].load(Relaxed);
+                is_held && how.later && self.built_in.is_some()
+            })
+            .collect();
+        let shut = |who: u32| is_shut[who as usize];
         let can_evict = evict && self.built_in.is_some();
         let waves: Vec<Vec<usize>> = if can_evict && !order.is_empty() {
             let min_wave = how.threads.max(4);
