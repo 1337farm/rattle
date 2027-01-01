@@ -193,3 +193,24 @@ fn words_grow_in_place_under_readers() {
     });
     assert_eq!(words.mask() + 1, 32 * FEW);
 }
+
+#[test]
+fn release_handles_large_multipage_remap_and_reuse() {
+    let words_per_page = page() / 8;
+    let cells = Cells::new(128 * words_per_page).expect("room");
+    let all = cells.room().all();
+    let range = 17..all.len() - 19;
+    for round in 1u64..=3 {
+        for (i, w) in all.iter().enumerate() {
+            w.set(round.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ (i as u64));
+        }
+        release(&all[range.clone()]);
+        assert_ne!(all[0].get(), 0);
+        assert_ne!(all[16].get(), 0);
+        assert_ne!(all[all.len() - 19].get(), 0);
+        assert_ne!(all[all.len() - 1].get(), 0);
+        for k in range.clone() {
+            assert_eq!(all[k].get(), 0, "word {k} not zeroed in round {round}");
+        }
+    }
+}

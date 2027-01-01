@@ -477,18 +477,54 @@ pub fn commit(words: &[Cell<u64>]) {
     }
 }
 
+/// Gives whole pages back on macOS by remapping them with fresh anonymous zero pages.
+/// Only safe on thread-exclusive mappings (never shared `Words`).
+#[cfg(all(target_os = "macos", not(miri), not(antt_any_unix)))]
+fn give_back_zeroed<T>(among: *const T, pages: Range<usize>) -> bool {
+    if pages.is_empty() {
+        return true;
+    }
+    let from = among.with_addr(pages.start).cast_mut().cast();
+    // SAFETY: `release` is only called on thread-exclusive `Cells` mappings, and `pages`
+    // is page-aligned and strictly inside the owned mapping.
+    let p = unsafe {
+        libc::mmap(
+            from,
+            pages.len(),
+            libc::PROT_READ | libc::PROT_WRITE,
+            libc::MAP_PRIVATE | libc::MAP_ANON | libc::MAP_FIXED,
+            -1,
+            0,
+        )
+    };
+    assert!(
+        p != libc::MAP_FAILED && p == from,
+        "MAP_FIXED zero-page remap failed"
+    );
+    true
+}
+
 /// Sets the words to zero, and gives their whole pages back.
 pub fn release(words: &[Cell<u64>]) {
     let all = words.as_ptr_range();
     let whole = pages(all.start.addr(), all.end.addr());
     let [from, to] = [whole.start, whole.end].map(|at| (at - all.start.addr()) / 8);
-    if os::ZEROED.is_none() {
-        words[from..to].iter().for_each(|w| w.set(0));
-    }
-    let gone = if give_back(all.start, whole) {
+    #[cfg(all(target_os = "macos", not(miri), not(antt_any_unix)))]
+    let gone = if give_back_zeroed(all.start, whole) {
         to
     } else {
         from
+    };
+    #[cfg(not(all(target_os = "macos", not(miri), not(antt_any_unix))))]
+    let gone = {
+        if os::ZEROED.is_none() {
+            words[from..to].iter().for_each(|w| w.set(0));
+        }
+        if give_back(all.start, whole) {
+            to
+        } else {
+            from
+        }
     };
     words[..from]
         .iter()
