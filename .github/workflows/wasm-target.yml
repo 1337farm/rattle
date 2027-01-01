@@ -7,43 +7,9 @@
 
 name: Rattle WebAssembly (wasm32 & wasm64) Target CI & Pages
 
+# Switched to manual workflow_dispatch only: 1337farm GitHub Actions hit 100%
+# of 2,000 free monthly minutes (resets Feb 1, 2027). Restore triggers after reset.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "antt/**"
-      - "plugins/wasm-backend/**"
-      - "verifier-rust/**"
-      - "buildop-registry/**"
-      - "examples/specs/**"
-      - "examples/wasm-apps/**"
-      - "examples/wasm-dom-showcase/**"
-      - "scripts/build-wasm-target.sh"
-      - ".github/workflows/wasm-target.yml"
-      - "!**/*.md"
-      - "!docs/**"
-      - "!LICENSE*"
-      - "!THIRD_PARTY_NOTICES*"
-      - "!**/parity_report.json"
-      - "!**/svg_parity_diff.json"
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - "antt/**"
-      - "plugins/wasm-backend/**"
-      - "verifier-rust/**"
-      - "buildop-registry/**"
-      - "examples/specs/**"
-      - "examples/wasm-apps/**"
-      - "examples/wasm-dom-showcase/**"
-      - "scripts/build-wasm-target.sh"
-      - ".github/workflows/wasm-target.yml"
-      - "!**/*.md"
-      - "!docs/**"
-      - "!LICENSE*"
-      - "!THIRD_PARTY_NOTICES*"
-      - "!**/parity_report.json"
-      - "!**/svg_parity_diff.json"
   workflow_dispatch:
     inputs:
       run_full_bazel_build:

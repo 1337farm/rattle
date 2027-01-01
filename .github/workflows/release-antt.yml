@@ -3,6 +3,8 @@
 # https://github.com/1337farm/licensing
 name: Release AnTT (static musl)
 
+# Switched to manual workflow_dispatch only: 1337farm GitHub Actions hit 100%
+# of 2,000 free monthly minutes (resets Feb 1, 2027). Restore triggers after reset.
 on:
   workflow_dispatch:
     inputs:
@@ -10,15 +12,6 @@ on:
         description: "Release tag to create or update (e.g. antt-musl-20261228)"
         required: true
         type: string
-  push:
-    branches:
-      - "main"
-    paths:
-      - "antt/**"
-      - ".github/workflows/release-antt.yml"
-      - "!**/*.md"
-    tags:
-      - "antt-musl-*"
 
 permissions:
   contents: write

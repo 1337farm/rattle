@@ -3,9 +3,9 @@
 # https://github.com/1337farm/licensing
 name: Chromium Ops Sync
 
+# Switched to manual workflow_dispatch only: 1337farm GitHub Actions hit 100%
+# of 2,000 free monthly minutes (resets Feb 1, 2027). Restore triggers after reset.
 on:
-  schedule:
-    - cron: '0 6 * * 1'
   workflow_dispatch:
     inputs:
       chromium_ref:
