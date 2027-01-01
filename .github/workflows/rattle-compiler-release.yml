@@ -128,7 +128,6 @@ jobs:
               -D /tmp/rattle-prev 2>/dev/null; then
               (cd /tmp/rattle-prev && sha256sum -c rattle-toolchain-linux-x86_64.tar.gz.sha256)
               tar -xzf /tmp/rattle-prev/rattle-toolchain-linux-x86_64.tar.gz -C /tmp/rattle-prev rattle-toolchain/rattle
-              tar -xzf /tmp/rattle-prev/rattle-toolchain-linux-x86_64.tar.gz -C /tmp/rattle-prev rattle-toolchain/rattle
               cp /tmp/rattle-prev/rattle-toolchain/rattle rattle/build/rattle
               chmod +x rattle/build/rattle
               echo "Restored verified rattle/build/rattle from rattle-compiler-latest release."
