@@ -312,10 +312,24 @@ impl<'a> File<'a> {
         let strings = strings.collect::<Option<Vec<_>>>()?;
         // (it is passed on as it stands, so each number must be written in the one way that all read alike)
         let level = |b: &mut Bytes<'a>| {
-            let (from, mut again) = (b.0, Vec::new());
-            let mut number = || b.number::<u64>().inspect(|&it| put(&mut again, it));
+            let from = b.0;
+            let mut number = || {
+                let before = b.0;
+                let it = b.number::<u64>()?;
+                let consumed = before.len() - b.0.len();
+                let (mut buf, mut n, mut x) = ([0u8; 10], 0usize, it);
+                loop {
+                    buf[n] = (x as u8 & 0x7f) | if x >= 0x80 { 0x80 } else { 0 };
+                    n += 1;
+                    x >>= 7;
+                    if x == 0 {
+                        break;
+                    }
+                }
+                (consumed == n && &before[..consumed] == &buf[..n]).then_some(it)
+            };
             (0..number().and(number())?).try_for_each(|_| number().and(number()).map(drop))?;
-            from.get(..again.len()).filter(|it| *it == again)
+            from.get(..from.len() - b.0.len())
         };
         let levels = (0..b.small()?).map(|_| level(b)).collect::<Option<_>>()?;
         let reference = |b: &mut Bytes| {
