@@ -395,7 +395,7 @@ fn eviction_clean_multi_module_all_kernels_and_threads() {
     };
     for &kernel in kernels {
         for jobs in ["1", "4"] {
-            ends(
+            common::ends(
                 &["--kernel", kernel, "-j", jobs, &folder],
                 0,
                 &["5 modules checked", "checked: 5 items", "passed"],
@@ -413,12 +413,12 @@ fn eviction_duplicate_module_digest_accepts_identical_and_rejects_differing() {
     dir.put("b/M.oantt", &same[0]);
     dir.put("c/M.oantt", &diff[0]);
     let ok_kernel = if cfg!(target_os = "linux") { "both" } else { "new" };
-    ends(
+    common::ends(
         &["--kernel", ok_kernel, &dir.at("a"), &dir.at("b")],
         0,
         &["1 second file with the same items", "passed"],
     );
-    ends(
+    common::ends(
         &["--kernel", "new", &dir.at("a"), &dir.at("c")],
         1,
         &["a second file of the module M, with other items"],
