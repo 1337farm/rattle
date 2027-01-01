@@ -374,3 +374,47 @@ fn an_axiom_that_is_too_large_to_print_is_a_limit() {
     let args = ["--allow-axioms", "M.x", &dir.at("")];
     ends(&args, 3, &["was not printed", "content hash"]);
 }
+
+#[test]
+fn eviction_clean_multi_module_all_kernels_and_threads() {
+    let dir = Scratch::new("evict-clean");
+    let folder = dir.checked(
+        "mods",
+        &[
+            ["A", "A.t : Type 1\nA.t = Type 0\n", ""],
+            ["B", "B.t : Type 1\nB.t = A.t\n", "--@ import A\n"],
+            ["C", "C.t : Type 1\nC.t = B.t\n", "--@ import B\n"],
+            ["D", "D.t : Type 1\nD.t = C.t\n", "--@ import C\n"],
+            ["E", "E.t : Type 1\nE.t = D.t\n", "--@ import D\n"],
+        ],
+    );
+    for kernel in ["proved", "new", "both"] {
+        for jobs in ["1", "4"] {
+            ends(
+                &["--kernel", kernel, "-j", jobs, &folder],
+                0,
+                &["5 modules checked", "checked: 5 items", "passed"],
+            );
+        }
+    }
+}
+
+#[test]
+fn eviction_duplicate_module_digest_accepts_identical_and_rejects_differing() {
+    let dir = Scratch::new("evict-dup");
+    let same = written(&[["M", "M.x : Type 1\nM.x = Type 0\n", ""]], Written::Alone);
+    let diff = written(&[["M", "M.y : Type 1\nM.y = Type 0\n", ""]], Written::Alone);
+    dir.put("a/M.oantt", &same[0]);
+    dir.put("b/M.oantt", &same[0]);
+    dir.put("c/M.oantt", &diff[0]);
+    ends(
+        &["--kernel", "both", &dir.at("a"), &dir.at("b")],
+        0,
+        &["1 second file with the same items", "passed"],
+    );
+    ends(
+        &["--kernel", "proved", &dir.at("a"), &dir.at("c")],
+        1,
+        &["a second file of the module M, with other items"],
+    );
+}

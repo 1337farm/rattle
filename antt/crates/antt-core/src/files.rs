@@ -9,6 +9,7 @@ use crate::{Failed, counted, is_under_prim, refused};
 use antt_terms::Globals;
 use antt_text::binary::{Bodyless, names_in};
 use antt_text::checksum::Xxh64;
+use antt_text::hash::Sha256;
 use antt_text::names::text_name;
 use antt_text::session::Body;
 use antt_text::{FrontErrorKind, Pool, Session};
@@ -19,6 +20,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::thread::ScopedJoinHandle;
+
+fn items_digest(items: &[u8]) -> ([u8; 32], usize) {
+    let mut hasher = Sha256::new();
+    hasher.update(items);
+    (hasher.finish().0, items.len())
+}
 
 /// What a checked file says of itself.
 struct Head {
@@ -85,7 +92,7 @@ fn head(bytes: &[u8]) -> Option<Head> {
 /// Over all inputs: the modules that have a whole file, with its items, the modules that should have one and why, and what else the files say is missing.
 #[derive(Default)]
 pub struct Missing {
-    whole: BTreeMap<String, Arc<[u8]>>,
+    whole: BTreeMap<String, ([u8; 32], usize)>,
     wanted: BTreeMap<String, String>,
     said: Vec<String>,
 }
@@ -310,8 +317,9 @@ pub fn input<'a>(at: &'a str, threads: usize, missing: &mut Missing) -> Result<I
             parts += 1;
         } else {
             // (steps that share a library each have its files)
+            let digest = items_digest(&head.items);
             match missing.whole.get(module) {
-                Some(first) if *first == head.items => copies += 1,
+                Some(first) if *first == digest => copies += 1,
                 Some(_) => {
                     let module = text_name(module);
                     let why =
@@ -319,7 +327,7 @@ pub fn input<'a>(at: &'a str, threads: usize, missing: &mut Missing) -> Result<I
                     return Err((1, why));
                 }
                 None => {
-                    missing.whole.insert(module.clone(), head.items.clone());
+                    missing.whole.insert(module.clone(), digest);
                     modules.insert(module.clone(), all.len());
                 }
             }
@@ -383,9 +391,19 @@ impl Input<'_> {
         self.modules.iter().map(its).collect()
     }
 
-    pub fn wholes(&self) -> Vec<Whole<'_>> {
-        let all = self.modules.iter().map(|it| &it.0).zip(self.imports());
-        all.map(|(it, below)| (format!("{}.", it.module), &*it.items, it.count, below))
+    pub fn take_wholes(&mut self) -> Vec<Whole> {
+        let imports = self.imports();
+        self.modules
+            .iter_mut()
+            .zip(imports)
+            .map(|((it, _), below)| {
+                (
+                    format!("{}.", it.module),
+                    std::mem::take(&mut it.items),
+                    it.count,
+                    below,
+                )
+            })
             .collect()
     }
 

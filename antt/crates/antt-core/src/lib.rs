@@ -28,7 +28,6 @@ use antt_text::{FrontError, FrontErrorKind, Pool, Schedule, Session};
 use built_in::Step;
 use direct::{All, Busy, Fell, Here};
 use shown::{Held, How, listed, listing, name_of, show};
-use std::cell::OnceCell;
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -314,11 +313,9 @@ fn check(
         true => text_of(file).map(Err),
         false => files::input(file, threads, &mut missing).map(Ok),
     });
-    let inputs = inputs.collect::<Result<Vec<_>, _>>().map_err(Fell::Said)?;
+    let mut inputs = inputs.collect::<Result<Vec<_>, _>>().map_err(Fell::Said)?;
     let mut g = before(g, Client::of(Box::new(Yes)));
-    // (room for the bytes of each text; fewer than 32 are built in)
-    let texts = Vec::from_iter((0..inputs.len() + 32).map(|_| OnceCell::new()));
-    let (mut all, mut here, mut texts) = (All::default(), Here::default(), texts.iter());
+    let (mut all, mut here) = (All::default(), Here::default());
     let how = direct::How {
         busy: &asked.busy,
         kernel: &*far,
@@ -329,31 +326,31 @@ fn check(
         last: !asked.shown.is_empty() && !asked.hashes,
     };
     let silent = AssertUnwindSafe(|| {
-        let mut text = |g: &mut Globals, (all, here): (&mut _, &mut _), k, it: &str| {
+        let text = |g: &mut Globals, (all, here): (&mut All, &mut Here), k, it: &str| {
             let (items, count) = All::encoded(all, g, here, it)?;
-            let items = texts.next()?.get_or_init(|| items);
-            all.add(1, k, &[(String::new(), items, count, Vec::new())])
+            all.add(1, k, vec![(String::new(), Arc::from(items), count, Vec::new())])
         };
         All::begin(&how)?;
         built_in::steps(&mut g, |g, step| match step {
             Step::Text(it) => text(g, (&mut all, &mut here), 0, it).ok_or_else(Fell::unread),
             Step::Bound(ext, op, to) => all.bind(&how, ext, op, to),
         })?;
-        all.check(&how)?;
+        all.check(&how, false)?;
         (all.inputs_begin(&mut g, &mut here)).ok_or_else(Fell::unread)?;
         g.begin_group();
-        for (k, input) in inputs.iter().enumerate() {
+        for (k, input) in inputs.iter_mut().enumerate() {
             let added = match input {
-                Ok(it) => all.add(threads, k, &it.wholes()),
+                Ok(it) => all.add(threads, k, it.take_wholes()),
                 Err(it) => text(&mut g, (&mut all, &mut here), k, it),
             };
             added.ok_or_else(Fell::unread)?;
         }
         g.end_group(false);
-        let (met, last) = all.check(&how)?;
+        let evict = asked.shown.is_empty() && all.axioms(&[]).is_empty();
+        let (met, last) = all.check(&how, evict)?;
         let shown = Vec::from_iter(asked.shown.iter().filter_map(|it| all.definition(&g, it)));
         let axioms = all.axioms(&shown);
-        if tells && *left + met.len() == 0 {
+        if tells && *left + met.len() == 0 && (!axioms.is_empty() || !shown.is_empty()) {
             (all.for_print(&mut g, &mut here, &axioms, &shown)).ok_or_else(Fell::unread)?;
         }
         Ok((met, last, [axioms, shown]))
