@@ -250,8 +250,9 @@ fn satisfy_undo<'a>(
             } else {
                 todo.truncate(todo_mark);
                 while undo.len() > undo_mark {
-                    let (idx, old) = undo.pop().unwrap();
-                    parent[idx] = old;
+                    if let Some((idx, old)) = undo.pop() {
+                        parent[idx] = old;
+                    }
                 }
                 todo.push(b.as_ref());
                 let ok = satisfy_undo(todo, parent, undo, adv)?;
@@ -265,8 +266,9 @@ fn satisfy_undo<'a>(
 
     if matches!(res, Ok(false)) {
         while undo.len() > undo_mark {
-            let (idx, old) = undo.pop().unwrap();
-            parent[idx] = old;
+            if let Some((idx, old)) = undo.pop() {
+                parent[idx] = old;
+            }
         }
         todo.push(head);
     }

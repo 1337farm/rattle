@@ -29,6 +29,8 @@ pub struct TrialMark {
     pub blanks_frozen: usize,
     pub levels_frozen: usize,
     pub jobs_len: usize,
+    pub woken_len: usize,
+    pub woken_terms_len: usize,
     pub failed_len: usize,
     pub told_len: usize,
     pub left_apart_len: usize,
@@ -57,6 +59,8 @@ impl RefinerState {
             blanks_frozen: self.blanks.len(),
             levels_frozen: self.levels.len(),
             jobs_len: self.jobs.len(),
+            woken_len: self.woken.len(),
+            woken_terms_len: self.woken_terms.len(),
             failed_len: self.failed.len(),
             told_len: self.told.len(),
             left_apart_len: self.left_apart.len(),
@@ -77,8 +81,8 @@ impl RefinerState {
         self.blanks.truncate(mark.blanks_frozen);
         self.levels.truncate(mark.levels_frozen);
         self.jobs.truncate(mark.jobs_len);
-        self.woken.clear();
-        self.woken_terms.clear();
+        self.woken.truncate(mark.woken_len);
+        self.woken_terms.truncate(mark.woken_terms_len);
         self.failed.truncate(mark.failed_len);
         self.told.truncate(mark.told_len);
         self.left_apart.truncate(mark.left_apart_len);
@@ -132,7 +136,7 @@ pub fn solve_levels(
         if e.lhs < frozen_limit && e.rhs < frozen_limit {
             return Err(LevelError::FrozenBlank(e.lhs));
         }
-        let target = vals.get(&e.lhs).copied().unwrap_or(0) + e.delta;
+        let target = vals.get(&e.lhs).copied().unwrap_or(0).checked_add(e.delta).ok_or(LevelError::Unsatisfiable)?;
         if let Some(&prev) = vals.get(&e.rhs) {
             if prev != target {
                 return Err(LevelError::Unsatisfiable);

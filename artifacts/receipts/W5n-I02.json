@@ -12,8 +12,8 @@
   "outputs": [
     {
       "path": "rattle/port/antt-proved-kernel/src/w5n_i02.rs",
-      "sha256": "34e738a87522bbc27c6047f26ab300a285ed5006ee7af580497d337f505290a3",
-      "bytes": 9055
+      "sha256": "ba43dd7687e3a20e8217aab545cccb3ede07df154bdaeb5a018a0fd9e976d3d2",
+      "bytes": 9101
     }
   ],
   "verification_cmd": "./scripts/quiet_gate.sh env RUSTFLAGS=\"-D warnings\" cargo test --offline --locked --quiet --manifest-path rattle/port/antt-proved-kernel/Cargo.toml",

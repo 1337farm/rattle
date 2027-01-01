@@ -255,37 +255,72 @@ pub fn nat_shr_usize(a: &[u8], bits: usize) -> Vec<u8> {
     out
 }
 
+fn trim_slice(mut bytes: &[u8]) -> &[u8] {
+    while bytes.last() == Some(&0) {
+        bytes = &bytes[..bytes.len() - 1];
+    }
+    bytes
+}
+
+#[inline]
+fn shl1_in_place(r: &mut Vec<u8>, bit: u8) {
+    if r.is_empty() {
+        if bit == 1 {
+            r.push(1);
+        }
+        return;
+    }
+    let mut carry = bit;
+    for byte in r.iter_mut() {
+        let next_carry = *byte >> 7;
+        *byte = (*byte << 1) | carry;
+        carry = next_carry;
+    }
+    if carry != 0 {
+        r.push(carry);
+    }
+}
+
+#[inline]
+fn sub_in_place(r: &mut Vec<u8>, sub: &[u8]) {
+    let mut borrow: i16 = 0;
+    for i in 0..r.len() {
+        let xa = r[i] as i16;
+        let yb = *sub.get(i).unwrap_or(&0) as i16;
+        let mut d = xa - yb - borrow;
+        if d < 0 {
+            d += 256;
+            borrow = 1;
+        } else {
+            borrow = 0;
+        }
+        r[i] = d as u8;
+    }
+    trim_le(r);
+}
+
 /// Euclidean division & remainder with total zero-divisor semantics (`x / 0 == []`, `x % 0 == x`).
+/// Uses zero-allocation in-place shift/subtract loop (`WV1-ABBA-01` winner).
 pub fn nat_div_rem(a: &[u8], b: &[u8]) -> (Vec<u8>, Vec<u8>) {
-    let mut canon_a = a.to_vec();
-    trim_le(&mut canon_a);
-    let mut canon_b = b.to_vec();
-    trim_le(&mut canon_b);
+    let canon_a = trim_slice(a);
+    let canon_b = trim_slice(b);
     if canon_b.is_empty() {
-        return (Vec::new(), canon_a);
+        return (Vec::new(), canon_a.to_vec());
     }
-    if nat_cmp(&canon_a, &canon_b) == Ordering::Less {
-        return (Vec::new(), canon_a);
+    if nat_cmp(canon_a, canon_b) == Ordering::Less {
+        return (Vec::new(), canon_a.to_vec());
     }
-    if let (Some(x), Some(y)) = (to_u64_exact(&canon_a), to_u64_exact(&canon_b)) {
+    if let (Some(x), Some(y)) = (to_u64_exact(canon_a), to_u64_exact(canon_b)) {
         return (from_u64(x / y), from_u64(x % y));
     }
-    // Binary long division over canonical LE bytes.
-    let nbits = bit_len(&canon_a) as usize;
+    let nbits = bit_len(canon_a) as usize;
     let mut q = vec![0u8; (nbits + 7) / 8];
-    let mut r: Vec<u8> = Vec::new();
+    let mut r: Vec<u8> = Vec::with_capacity(canon_b.len() + 1);
     for bit_idx in (0..nbits).rev() {
-        r = nat_shl_usize(&r, 1);
         let bit = (canon_a[bit_idx / 8] >> (bit_idx % 8)) & 1;
-        if bit == 1 {
-            if r.is_empty() {
-                r.push(1);
-            } else {
-                r[0] |= 1;
-            }
-        }
-        if nat_cmp(&r, &canon_b) != Ordering::Less {
-            r = nat_monus(&r, &canon_b);
+        shl1_in_place(&mut r, bit);
+        if nat_cmp(&r, canon_b) != Ordering::Less {
+            sub_in_place(&mut r, canon_b);
             q[bit_idx / 8] |= 1 << (bit_idx % 8);
         }
     }

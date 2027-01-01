@@ -278,7 +278,10 @@ impl Terms {
                 Tm::CofAnd(a2, b2)
             }
             Tm::RecTy(f) => {
-                let items: Vec<_> = self.field_items[f.start as usize..(f.start + f.len) as usize].to_vec();
+                let end = f.start.checked_add(f.len).ok_or(Resource::CycleOrDangling)? as usize;
+                let start_idx = f.start as usize;
+                if end > self.field_items.len() { return Err(Resource::CycleOrDangling); }
+                let items: Vec<_> = self.field_items[start_idx..end].to_vec();
                 let start = self.field_items.len() as u32;
                 let mut new_items = Vec::with_capacity(items.len());
                 for (k, child) in items.into_iter().enumerate() {
@@ -289,7 +292,10 @@ impl Terms {
                 Tm::RecTy(Fields { start, len })
             }
             Tm::Rec(f) => {
-                let items: Vec<_> = self.field_items[f.start as usize..(f.start + f.len) as usize].to_vec();
+                let end = f.start.checked_add(f.len).ok_or(Resource::CycleOrDangling)? as usize;
+                let start_idx = f.start as usize;
+                if end > self.field_items.len() { return Err(Resource::CycleOrDangling); }
+                let items: Vec<_> = self.field_items[start_idx..end].to_vec();
                 let start = self.field_items.len() as u32;
                 let mut new_items = Vec::with_capacity(items.len());
                 for child in items {
@@ -343,6 +349,25 @@ impl Terms {
                 | (Some(Tm::CofAnd(f1, a1)), Some(Tm::CofAnd(f2, a2))) => {
                     stack.push((a1, a2));
                     stack.push((f1, f2));
+                }
+                (Some(Tm::RecTy(f1)), Some(Tm::RecTy(f2)))
+                | (Some(Tm::Rec(f1)), Some(Tm::Rec(f2))) => {
+                    if f1.len != f2.len {
+                        return (false, looked_at);
+                    }
+                    let e1 = match f1.start.checked_add(f1.len) {
+                        Some(v) if (v as usize) <= self.field_items.len() => v as usize,
+                        _ => return (false, looked_at),
+                    };
+                    let e2 = match f2.start.checked_add(f2.len) {
+                        Some(v) if (v as usize) <= self.field_items.len() => v as usize,
+                        _ => return (false, looked_at),
+                    };
+                    let s1 = &self.field_items[f1.start as usize..e1];
+                    let s2 = &self.field_items[f2.start as usize..e2];
+                    for (&c1, &c2) in s1.iter().zip(s2.iter()).rev() {
+                        stack.push((c1, c2));
+                    }
                 }
                 _ => return (false, looked_at),
             }

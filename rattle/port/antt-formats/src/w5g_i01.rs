@@ -181,7 +181,7 @@ pub fn parse_archive(bytes: &[u8]) -> Result<Vec<ArchiveEntry>, ArchiveError> {
         let len_str = std::str::from_utf8(&payload[pos + 8..pos + nl2]).map_err(|_| ArchiveError::MalformedHeader)?;
         let len: usize = len_str.parse().map_err(|_| ArchiveError::MalformedHeader)?;
         pos += nl2 + 1;
-        if pos.checked_add(len + 1).map_or(true, |end| end > payload.len()) || payload[pos + len] != b'\n' {
+        if len.checked_add(1).and_then(|n| pos.checked_add(n)).map_or(true, |end| end > payload.len()) || payload[pos + len] != b'\n' {
             return Err(ArchiveError::MalformedHeader);
         }
         out.push(ArchiveEntry {

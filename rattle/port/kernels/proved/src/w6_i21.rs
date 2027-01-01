@@ -98,14 +98,17 @@ impl SessionTable {
                 return Err(KernelError::CycleOrHeightViolation);
             }
             if dep.height >= max_dep_h {
-                max_dep_h = dep.height + 1;
+                max_dep_h = dep.height.checked_add(1).ok_or(KernelError::WorkLimitExceeded)?;
             }
         }
         if item.height == 0 {
             item.height = max_dep_h.max(1);
         }
-        if item.trusted {
+        let was_trusted = self.items.get(&item.id).map_or(false, |prev| prev.trusted);
+        if item.trusted && !was_trusted {
             self.trusted_count = self.trusted_count.checked_add(1).ok_or(KernelError::WorkLimitExceeded)?;
+        } else if !item.trusted && was_trusted {
+            self.trusted_count = self.trusted_count.saturating_sub(1);
         }
         self.items.insert(item.id, item);
         Ok(())
