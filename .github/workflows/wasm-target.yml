@@ -9,7 +9,7 @@ name: Rattle WebAssembly (wasm32 & wasm64) Target CI & Pages
 
 on:
   push:
-    branches: [main, feat/wasm-target]
+    branches: [main]
     paths:
       - "antt/**"
       - "plugins/wasm-backend/**"
@@ -21,9 +21,13 @@ on:
       - "scripts/build-wasm-target.sh"
       - ".github/workflows/wasm-target.yml"
       - "!**/*.md"
+      - "!docs/**"
+      - "!LICENSE*"
+      - "!THIRD_PARTY_NOTICES*"
       - "!**/parity_report.json"
       - "!**/svg_parity_diff.json"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "antt/**"
       - "plugins/wasm-backend/**"
@@ -35,6 +39,9 @@ on:
       - "scripts/build-wasm-target.sh"
       - ".github/workflows/wasm-target.yml"
       - "!**/*.md"
+      - "!docs/**"
+      - "!LICENSE*"
+      - "!THIRD_PARTY_NOTICES*"
       - "!**/parity_report.json"
       - "!**/svg_parity_diff.json"
   workflow_dispatch:
@@ -53,15 +60,16 @@ permissions:
   pages: write
   id-token: write
 
-# Cancel superseded runs on rapid pushes; keep only the final Pages deploy atomic.
+# Cancel superseded runs on pull requests only; push runs always finish.
 concurrency:
   group: "${{ github.workflow }}-${{ github.ref }}"
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
     name: Detect Changed Subsystems
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       antt: ${{ steps.filter.outputs.antt }}
       rust: ${{ steps.filter.outputs.rust }}
@@ -87,8 +95,9 @@ jobs:
   verify-antt-proofs:
     name: Verify AnTT Formal Proofs (wasm_refinement & examples)
     needs: changes
-    if: ${{ needs.changes.outputs.antt == 'true' || (github.event_name == 'workflow_dispatch' && inputs.force_full_verify) }}
+    if: ${{ (needs.changes.outputs.antt == 'true' || (github.event_name == 'workflow_dispatch' && inputs.force_full_verify)) && github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -131,7 +140,9 @@ jobs:
   verify-and-build-pages:
     name: Verify Changed WASM/Runtime & Stage Pages Artifact
     needs: changes
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       RUN_RUST: ${{ (needs.changes.outputs.rust == 'true' || (github.event_name == 'workflow_dispatch' && inputs.force_full_verify)) && 'true' || 'false' }}
       RUN_RUNTIME: ${{ (needs.changes.outputs.runtime == 'true' || needs.changes.outputs.rust == 'true' || (github.event_name == 'workflow_dispatch' && inputs.force_full_verify)) && 'true' || 'false' }}
@@ -207,9 +218,10 @@ jobs:
 
   deploy-pages:
     name: Publish Showcase to GitHub Pages
-    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.verify-and-build-pages.result == 'success' && (needs.verify-antt-proofs.result == 'success' || needs.verify-antt-proofs.result == 'skipped') }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && github.event_name != 'pull_request' && needs.verify-and-build-pages.result == 'success' && (needs.verify-antt-proofs.result == 'success' || needs.verify-antt-proofs.result == 'skipped') }}
     needs: [verify-and-build-pages, verify-antt-proofs]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     concurrency:
       group: "pages"
       cancel-in-progress: false
@@ -225,6 +237,7 @@ jobs:
     name: Build //compiler/backend/wasm:wasm_backend (Bazel)
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_full_bazel_build }}
     runs-on: ubuntu-latest-16-cores
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
