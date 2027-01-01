@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Daniel White (1337farm)
+# SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+# https://github.com/1337farm/licensing
 name: Release AnTT (static musl)
 
 on:
@@ -9,11 +12,11 @@ on:
         type: string
   push:
     branches:
-      - "feat/wasm-target"
       - "main"
     paths:
       - "antt/**"
       - ".github/workflows/release-antt.yml"
+      - "!**/*.md"
     tags:
       - "antt-musl-*"
 
@@ -22,12 +25,13 @@ permissions:
 
 concurrency:
   group: "${{ github.workflow }}-${{ github.ref }}"
-  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+  cancel-in-progress: false
 
 jobs:
   build-antt-musl:
     name: Build static antt (x86_64-unknown-linux-musl)
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

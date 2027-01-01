@@ -1,20 +1,32 @@
+# SPDX-FileCopyrightText: 2026 Daniel White (1337farm)
+# SPDX-License-Identifier: LicenseRef-DanielWhite-Mandatory-Attribution-1.0
+# https://github.com/1337farm/licensing
 name: Validate GitHub Workflows
 
 on:
   push:
+    branches: [main]
     paths:
       - ".github/workflows/**"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - ".github/workflows/**"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   validate:
     name: Lint workflow YAML (actionlint)
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
 
