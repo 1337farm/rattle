@@ -37,6 +37,7 @@ struct Head {
     is_unfinished: bool,
     count: usize,
     items: Arc<[u8]>,
+    digest: ([u8; 32], usize),
 }
 
 /// A second reader of the format of `antt-elab/src/artifact.rs`. `None`: the file is damaged, has a kind of line that is not among [`LINE_KEYS`], or repeats a line that may stand once.
@@ -76,6 +77,7 @@ fn head(bytes: &[u8]) -> Option<Head> {
     let is_a_part = lines.contains_key("part");
     let directory = if is_a_part { 0 } else { number("directory")? };
     let items = &rest[..rest.len().checked_sub(directory)?];
+    let digest = if is_a_part { ([0; 32], 0) } else { items_digest(items) };
     Some(Head {
         module: lines.get("module")?.to_string(),
         imports,
@@ -86,6 +88,7 @@ fn head(bytes: &[u8]) -> Option<Head> {
             || ["skipped", "refused"].map(|it| lines.contains_key(it)) != [false; 2],
         count: number("items")?,
         items: items.into(),
+        digest,
     })
 }
 
@@ -317,7 +320,7 @@ pub fn input<'a>(at: &'a str, threads: usize, missing: &mut Missing) -> Result<I
             parts += 1;
         } else {
             // (steps that share a library each have its files)
-            let digest = items_digest(&head.items);
+            let digest = head.digest;
             match missing.whole.get(module) {
                 Some(first) if *first == digest => copies += 1,
                 Some(_) => {

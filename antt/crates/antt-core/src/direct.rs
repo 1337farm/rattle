@@ -43,7 +43,7 @@ const TABLES: [u8; 4] = [0, 1, 1, 2];
 /// Cap retained per-worker wire buffer capacity after large frames.
 const WIRE_BUF_CAP: usize = 1 << 20;
 /// Target raw payload budget per topological streaming wave before evicting checked modules.
-const EVICT_WAVE_BYTES: usize = 8 << 20;
+const EVICT_WAVE_BYTES: usize = 4 << 20;
 
 struct ItemMeta {
     kind: u8,
@@ -64,7 +64,8 @@ struct Module {
     raw: Option<Arc<[u8]>>,
     items: Vec<ItemMeta>,
     named: Vec<u32>,
-    names: Vec<(Box<str>, Declared)>,
+    name_buf: String,
+    names: Vec<(Range<usize>, Declared)>,
     input: usize,
     /// the number of its first item
     first: u32,
@@ -72,6 +73,12 @@ struct Module {
     /// Of all that [`File::named`] may hold: what goes on the wire, and the number of the item, unless it is the kernel's own.
     targets: Vec<Target>,
     whom: Vec<u32>,
+}
+
+impl Module {
+    fn name_at(&self, at: usize) -> &str {
+        &self.name_buf[self.names[at].0.clone()]
+    }
 }
 
 /// An item's id on the wire is its number plus [`BUILT_IN`].
@@ -215,8 +222,9 @@ impl All {
         let at = |k: u32| self.names.get(k as usize);
         let all = std::iter::successors(last.and_then(|&it| at(it)), move |it| at(it[2]));
         all.filter_map(move |&[who, at, _]| {
-            let (its, what) = &self.item(who).0.names[at as usize];
-            (&**its == name).then_some((who, *what))
+            let m = self.item(who).0;
+            let what = m.names[at as usize].1;
+            (m.name_at(at as usize) == name).then_some((who, what))
         })
     }
 
@@ -252,18 +260,22 @@ impl All {
                 named: it.named.clone(),
                 names: it.names.clone(),
             }));
-            let names = Vec::from_iter(
-                file.names
-                    .iter()
-                    .map(|&(name, what)| (Box::<str>::from(name), what)),
-            );
+            let total_name_len: usize = file.names.iter().map(|(n, _)| n.len()).sum();
+            let mut name_buf = String::with_capacity(total_name_len);
+            let mut names = Vec::with_capacity(file.names.len());
+            for &(name, what) in &file.names {
+                let start = name_buf.len();
+                name_buf.push_str(name);
+                names.push((start..name_buf.len(), what));
+            }
             let named = file.named.clone();
-            Some((file, hashes, items_meta, named, names))
+            Some((file, hashes, items_meta, named, name_buf, names))
         });
         (self.by_hash).reserve(read.iter().flatten().map(|it| it.1.len()).sum());
         let mut files = Vec::with_capacity(all.len());
         for (it, whole) in read.into_iter().zip(&all) {
-            let ((file, hashes, items_meta, named, names), first) = (it?, self.items.len() as u32);
+            let ((file, hashes, items_meta, named, name_buf, names), first) =
+                (it?, self.items.len() as u32);
             let module = self.modules.len();
             self.items
                 .resize(first as usize + whole.2, (module as u32, NONE));
@@ -272,6 +284,7 @@ impl All {
                 raw: None,
                 items: items_meta,
                 named,
+                name_buf,
                 names,
                 input,
                 first,
@@ -285,11 +298,12 @@ impl All {
                     let before = self.by_hash.insert(hashes[at], self.names.len() as u32);
                     // a name is declared once, but that constructors of two declarations may share one
                     if let Some([other, its, _]) = before.map(|it| self.names[it as usize]) {
-                        let a = &self.modules[module].names[at];
-                        let b = &self.item(other).0.names[its as usize];
-                        let cons = matches!(a.1, Declared::Con(..))
-                            && matches!(b.1, Declared::Con(..));
-                        (cons && other != who && a.0 == b.0).then_some(())?;
+                        let ma = &self.modules[module];
+                        let mb = self.item(other).0;
+                        let cons = matches!(ma.names[at].1, Declared::Con(..))
+                            && matches!(mb.names[its as usize].1, Declared::Con(..));
+                        (cons && other != who && ma.name_at(at) == mb.name_at(its as usize))
+                            .then_some(())?;
                     }
                     self.names.push([who, at as u32, before.unwrap_or(NONE)]);
                     if let Declared::Con(..) = self.modules[module].names[at].1 {
@@ -344,8 +358,9 @@ impl All {
                     (rtag::EXT_SORT, Declared::Sort(k)) => k,
                     (rtag::EXT_CON, Declared::Sort(sort)) => {
                         let at = *self.cons.get(&(self.seed.hash_one(string(b)?), who))?;
-                        match &self.item(who).0.names[at] {
-                            (it, Declared::Con(of, k)) if *of == sort && &**it == string(b)? => *k,
+                        let other = self.item(who).0;
+                        match other.names[at].1 {
+                            Declared::Con(of, k) if of == sort && other.name_at(at) == string(b)? => k,
                             _ => return None,
                         }
                     }
@@ -373,7 +388,7 @@ impl All {
                 let later = named > who || named == who && it.kind != itag::DATA;
                 (id != NONE && !(own.contains(&named) && later)).then_some(())?;
             }
-            let name = &*m.names[it.names.start].0;
+            let name = m.name_at(it.names.start);
             let parts = (it.kind == itag::SYMBOL).then(|| symbol_parts(name));
             let only = parts.flatten().filter(|it| it.1.len() == 1);
             let only = only.map(|(home, own)| [home, own[0]].concat());
@@ -436,8 +451,8 @@ impl All {
         let mut files: HashMap<usize, File<'_>> = HashMap::new();
         for &(who, sends) in all {
             let ((m, it), at) = (self.item(who), self.items[who as usize].0 as usize);
-            let (k, names) = ((who - m.first) as usize, &m.names[it.names.clone()]);
-            let (name, held, mut kept) = (&*names[0].0, here.items.contains_key(&who), None);
+            let (k, name_range) = ((who - m.first) as usize, it.names.clone());
+            let (name, held, mut kept) = (m.name_at(name_range.start), here.items.contains_key(&who), None);
             if held && (sends.is_none() || self.built_in.is_some()) {
                 continue;
             }
@@ -482,7 +497,7 @@ impl All {
                         .map(|it| &*it.name);
                     let cons = sig.iter().flat_map(|it| &it.cons).map(|it| &*it.name);
                     let its = [g.name(*it)].into_iter().chain(sorts).chain(cons);
-                    its.eq(names.iter().map(|it| &*it.0)).then_some(())?;
+                    its.eq(name_range.clone().map(|idx| m.name_at(idx))).then_some(())?;
                     continue;
                 }
                 prepared.push(match parts::read(g, &out, name, None, &mut Vec::new())? {
@@ -501,7 +516,9 @@ impl All {
                     Came::Data(_, mut sig) => {
                         let sorts = sig.sorts.iter_mut().map(|it| &mut it.name);
                         let all = sorts.chain(sig.cons.iter_mut().map(|it| &mut it.name));
-                        all.zip(names).for_each(|(it, name)| *it = (&*name.0).into());
+                        all.zip(name_range.clone()).for_each(|(it, idx)| {
+                            *it = m.name_at(idx).into();
+                        });
                         kept = Some(sig.clone());
                         PreparedItem::Data(g.prepare_data(sig))
                     }
@@ -564,8 +581,8 @@ impl All {
         let whole = Vec::from_iter(whole.into_iter().filter_map(|it| self.who(it)));
         // (a constructor is printed with its sort if another has its name)
         let names = whole.iter().map(|&it| self.item(it));
-        let names = names.flat_map(|(m, it)| &m.names[it.names.clone()]);
-        let alike = self.for_names(here, names.map(|it| &*it.0).collect());
+        let names = names.flat_map(|(m, it)| it.names.clone().map(move |idx| m.name_at(idx)));
+        let alike = self.for_names(here, names.collect());
         let all = whole.iter().map(|&it| (it, Some(Sends::Whole(0))));
         self.bring(g, here, &Vec::from_iter(all.chain(stated).chain(alike)))
     }
@@ -859,7 +876,7 @@ impl All {
                 put(&mut out, who + BUILT_IN);
                 let (at, head) = ((at as usize, (who - m.first) as usize), out.len());
                 file.write(at, sends, &m.targets, (&mut told, true), &mut out)?;
-                let (name, mut shown) = (&*m.names[it.names.start].0, locked(&at_work));
+                let (name, mut shown) = (m.name_at(it.names.start), locked(&at_work));
                 shown.0.push_str(name);
                 shown.1 = Instant::now();
                 drop(shown);
@@ -1091,7 +1108,7 @@ impl All {
 impl Held for All {
     fn name(&self, it: ItemRef) -> &str {
         let (m, it) = self.item(self.who(it).expect("not the kernel's own"));
-        &m.names[it.names.start].0
+        m.name_at(it.names.start)
     }
 
     fn mentions(&self, it: ItemRef) -> Vec<ItemRef> {
