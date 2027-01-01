@@ -381,11 +381,11 @@ fn eviction_clean_multi_module_all_kernels_and_threads() {
     let folder = dir.checked(
         "mods",
         &[
-            ["A", "A.t : Type 1\nA.t = Type 0\n", ""],
-            ["B", "B.t : Type 1\nB.t = A.t\n", "--@ import A\n"],
-            ["C", "C.t : Type 1\nC.t = B.t\n", "--@ import B\n"],
-            ["D", "D.t : Type 1\nD.t = C.t\n", "--@ import C\n"],
-            ["E", "E.t : Type 1\nE.t = D.t\n", "--@ import D\n"],
+            ["A", "\"A.t\" : Type 1\n\"A.t\" = Type 0\n", ""],
+            ["B", "\"B.t\" : Type 1\n\"B.t\" = \"A.t\"\n", "--@ import A\n"],
+            ["C", "\"C.t\" : Type 1\n\"C.t\" = \"B.t\"\n", "--@ import B\n"],
+            ["D", "\"D.t\" : Type 1\n\"D.t\" = \"C.t\"\n", "--@ import C\n"],
+            ["E", "\"E.t\" : Type 1\n\"E.t\" = \"D.t\"\n", "--@ import D\n"],
         ],
     );
     let kernels: &[&str] = if cfg!(target_os = "linux") {
@@ -407,8 +407,8 @@ fn eviction_clean_multi_module_all_kernels_and_threads() {
 #[test]
 fn eviction_duplicate_module_digest_accepts_identical_and_rejects_differing() {
     let dir = Scratch::new("evict-dup");
-    let same = written(&[["M", "M.x : Type 1\nM.x = Type 0\n", ""]], Written::Alone);
-    let diff = written(&[["M", "M.y : Type 1\nM.y = Type 0\n", ""]], Written::Alone);
+    let same = written(&[["M", "\"M.x\" : Type 1\n\"M.x\" = Type 0\n", ""]], Written::Alone);
+    let diff = written(&[["M", "\"M.y\" : Type 1\n\"M.y\" = Type 0\n", ""]], Written::Alone);
     dir.put("a/M.oantt", &same[0]);
     dir.put("b/M.oantt", &same[0]);
     dir.put("c/M.oantt", &diff[0]);
