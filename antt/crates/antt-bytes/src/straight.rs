@@ -5,7 +5,7 @@
 
 use crate::items::{MAGIC, itag, rtag, tag::*};
 use crate::wire::{Bytes, put};
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::ops::Range;
 
 /// What a walk over an item meets. Names, levels, references and nodes come by their numbers in the file.
@@ -185,7 +185,7 @@ pub type Target = (u8, u32, u32);
 #[derive(Default)]
 pub struct Told<'a> {
     /// names and levels, with their places
-    lists: [BTreeMap<&'a [u8], u32>; 2],
+    lists: [HashMap<&'a [u8], u32>; 2],
     /// those of the file in hand, for a kernel: their places plus one
     near: [Vec<u32>; 2],
     file: usize,
