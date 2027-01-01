@@ -685,7 +685,7 @@ impl Terms {
             limit(Limit::Memory)
         };
         // (each page of 4 KiB is touched before the doors are shut, and the old table is unmapped after they open)
-        (wider.rows.iter().step_by(512)).for_each(|row| row.store(0, Relaxed));
+        (wider.rows.iter().step_by((crate::raw::page() / 8).max(1))).for_each(|row| row.store(0, Relaxed));
         let mut doors = (self.table.each_ref()).map(|door| door.0.write().expect("the table"));
         let old = doors[0].clone();
         for row in old

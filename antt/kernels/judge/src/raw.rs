@@ -112,7 +112,7 @@ fn map(at: usize, bytes: usize) -> Option<*mut u8> {
     (p != libc::MAP_FAILED).then_some(p.cast())
 }
 
-fn page() -> usize {
+pub(crate) fn page() -> usize {
     // SAFETY: it reads a number.
     unsafe { libc::sysconf(libc::_SC_PAGESIZE) as usize }
 }
