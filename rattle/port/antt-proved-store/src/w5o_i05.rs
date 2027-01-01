@@ -39,9 +39,9 @@ impl Shard {
         let new_len = self.slots.len().saturating_mul(2);
         let mut next = vec![Slot::default(); new_len];
         for s in &self.slots {
-            if s.node.tag() != 0 {
+            if s.node != T::NONE {
                 let mut at = ((s.hash as usize) * new_len) >> 16;
-                while next[at].node.tag() != 0 {
+                while next[at].node != T::NONE {
                     at = (at + 1) % new_len;
                 }
                 next[at] = *s;
@@ -54,12 +54,15 @@ impl Shard {
     where
         F: FnMut(T) -> bool,
     {
+        if candidate == T::NONE {
+            return T::NONE;
+        }
         if self.count.saturating_mul(5) >= self.slots.len().saturating_mul(4) {
             self.grow();
         }
         let len = self.slots.len();
         let mut at = ((hash as usize) * len) >> 16;
-        while self.slots[at].node.tag() != 0 {
+        while self.slots[at].node != T::NONE {
             if self.slots[at].hash == hash && eq_node(self.slots[at].node) {
                 return self.slots[at].node;
             }

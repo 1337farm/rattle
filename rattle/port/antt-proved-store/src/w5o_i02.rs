@@ -102,7 +102,7 @@ impl Memo {
 
     pub fn cell(&self, heap: &Heap, kind: u8, cx: T, a: T) -> T {
         let k = (kind as usize) & 1;
-        if a.is_node() {
+        if a.is_node() && kind < 2 {
             if let Ok(rec) = heap.arena.get_record(a) {
                 if rec.cell_epoch == self.cells.epoch && rec.cell_key == cx {
                     return rec.cells[k];
@@ -114,7 +114,7 @@ impl Memo {
 
     pub fn set_cell(&mut self, heap: &mut Heap, kind: u8, cx: T, a: T, v: T) {
         let k = (kind as usize) & 1;
-        if a.is_node() {
+        if a.is_node() && kind < 2 {
             if let Ok(rec) = heap.arena.get_record_mut(a) {
                 let both_empty = rec.cells[0] == T::NONE && rec.cells[1] == T::NONE;
                 if rec.cell_epoch != self.cells.epoch {
@@ -440,7 +440,7 @@ impl Heap {
                         l = v + 1;
                     }
                 }
-                let listed = if l > 64 && free_vars.len() <= 64 {
+                let listed = if l > 64 {
                     free_vars.into_iter().collect()
                 } else {
                     Vec::new()
@@ -498,7 +498,7 @@ impl Heap {
                     l = v + 1;
                 }
             }
-            let listed = if l > 64 && free_vars.len() <= 64 {
+            let listed = if l > 64 {
                 free_vars.into_iter().collect()
             } else {
                 Vec::new()

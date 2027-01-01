@@ -160,7 +160,7 @@ impl ValArena {
     }
 
     pub fn push_words(&mut self, slice: &[u64]) -> Result<usize, Limit> {
-        if self.words.len() + slice.len() > self.max_words {
+        if slice.len() > self.max_words.saturating_sub(self.words.len()) {
             return Err(Limit::ArenaFull);
         }
         let base = self.words.len();

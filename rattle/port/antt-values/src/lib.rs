@@ -61,3 +61,30 @@ pub mod w5m_i57;
 pub mod w5m_i58;
 pub mod w5m_i59;
 pub mod w5m_i60;
+
+#[cfg(test)]
+mod wave_v2_tests {
+    use crate::w5m_i01::{EvalMode, Meter};
+    use crate::w5m_i02::{DimTarget, Subst, ValArena};
+    use crate::w5m_i04::{subst_restrict, Tm};
+
+    #[test]
+    fn subst_restrict_avoids_variable_capture_under_lam() {
+        let tm = Tm::lam(1, Tm::Atom(0));
+        let subst = Subst::new(vec![(0, DimTarget::Atom(1))]);
+        let mut meter = Meter::new(1000, 64);
+        let out = subst_restrict(&tm, &subst, EvalMode::SkipMemoMask, &mut meter).expect("subst");
+        let Tm::Lam { binder, body, .. } = out else {
+            panic!("expected Lam");
+        };
+        assert_ne!(binder, 1, "binder must be alpha-renamed to avoid capturing Atom(1)");
+        assert_eq!(*body, Tm::Atom(1));
+    }
+
+    #[test]
+    fn val_arena_push_words_rejects_full_without_overflow() {
+        let mut arena = ValArena::new(4);
+        assert_eq!(arena.push_words(&[1, 2, 3]), Ok(0));
+        assert!(arena.push_words(&[4, 5]).is_err());
+    }
+}

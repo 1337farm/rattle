@@ -61,3 +61,32 @@ pub mod w4_i57;
 pub mod w4_i58;
 pub mod w4_i59;
 pub mod w4_i60;
+
+#[cfg(test)]
+mod wave_v2_tests {
+    use crate::w4_i01::{Ix, TermsMode};
+    use crate::w4_i03::{Fields, Terms, Tm};
+
+    #[test]
+    fn nested_rec_shift_preserves_outer_field_offset() {
+        let mut terms = Terms::new(TermsMode::FastIntern);
+        let v0 = terms.add(Tm::Var(Ix(0))).expect("v0");
+        terms.field_items.push(v0);
+        let inner = terms.add(Tm::Rec(Fields { start: 0, len: 1 })).expect("inner");
+        terms.field_items.push(inner);
+        let outer = terms.add(Tm::Rec(Fields { start: 1, len: 1 })).expect("outer");
+
+        let shifted_outer = terms.shift(outer, 0, 1).expect("shift outer");
+        let Tm::Rec(outer_f) = terms.get(shifted_outer).expect("outer node") else {
+            panic!("expected Rec");
+        };
+        assert_eq!(outer_f.len, 1);
+        let shifted_inner = terms.field_items[outer_f.start as usize];
+        let Tm::Rec(inner_f) = terms.get(shifted_inner).expect("inner node") else {
+            panic!("outer field pointed to non-Rec node (stale offset)");
+        };
+        assert_eq!(inner_f.len, 1);
+        let shifted_v0 = terms.field_items[inner_f.start as usize];
+        assert_eq!(terms.get(shifted_v0), Some(Tm::Var(Ix(1))));
+    }
+}

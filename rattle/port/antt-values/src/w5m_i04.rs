@@ -128,19 +128,33 @@ pub fn subst_restrict(
             None => Ok(Tm::Atom(*a)),
         },
         Tm::Lam { binder, body, .. } => {
-            // Filter out shadowed binder from substitution before recursing
-            if subst.lookup(*binder).is_some() {
+            // Filter out shadowed binder from substitution before recursing, and alpha-rename
+            // if any active target maps to `DimTarget::Atom(*binder)` to avoid variable capture.
+            let filtered_sub;
+            let active = if subst.lookup(*binder).is_some() {
                 let filtered: Vec<(u32, DimTarget)> = subst
                     .entries()
                     .iter()
                     .copied()
                     .filter(|(a, _)| a != binder)
                     .collect();
-                let sub2 = Subst::new(filtered);
-                let b2 = subst_restrict(body, &sub2, mode, meter)?;
-                Ok(Tm::lam(*binder, b2))
+                filtered_sub = Subst::new(filtered);
+                &filtered_sub
             } else {
-                let b2 = subst_restrict(body, subst, mode, meter)?;
+                subst
+            };
+            let captures = active
+                .entries()
+                .iter()
+                .any(|(_, t)| *t == DimTarget::Atom(*binder));
+            if captures {
+                let fresh = choose_fresh_atom(body, *binder, active)?;
+                let rename = Subst::new(vec![(*binder, DimTarget::Atom(fresh))]);
+                let renamed = subst_restrict(body, &rename, mode, meter)?;
+                let b2 = subst_restrict(&renamed, active, mode, meter)?;
+                Ok(Tm::lam(fresh, b2))
+            } else {
+                let b2 = subst_restrict(body, active, mode, meter)?;
                 Ok(Tm::lam(*binder, b2))
             }
         }
@@ -162,4 +176,43 @@ pub fn subst_restrict(
     };
     meter.leave();
     res
+}
+
+fn choose_fresh_atom(body: &Tm, binder: u32, active: &Subst) -> Result<u32, Limit> {
+    let mut used = std::collections::BTreeSet::new();
+    used.insert(binder);
+    for &(k, target) in active.entries() {
+        used.insert(k);
+        if let DimTarget::Atom(a) = target {
+            used.insert(a);
+        }
+    }
+    let mut stack = vec![body];
+    while let Some(node) = stack.pop() {
+        match node {
+            Tm::Atom(a) => {
+                used.insert(*a);
+            }
+            Tm::Lam { binder: b, body: inner, .. } => {
+                used.insert(*b);
+                stack.push(inner);
+            }
+            Tm::App { fun, arg, .. } => {
+                stack.push(fun);
+                stack.push(arg);
+            }
+            Tm::Pair { fst, snd, .. } => {
+                stack.push(fst);
+                stack.push(snd);
+            }
+            Tm::Var(_) | Tm::ClosedId(_) | Tm::DimZero | Tm::DimOne | Tm::Nat(_) => {}
+        }
+    }
+    let mut cand: u32 = 0;
+    loop {
+        if !used.contains(&cand) {
+            return Ok(cand);
+        }
+        cand = cand.checked_add(1).ok_or(Limit::StepBudget)?;
+    }
 }

@@ -92,9 +92,13 @@ pub struct Terms {
 
 impl Terms {
     pub fn new(mode: TermsMode) -> Self {
+        let (baseline_cap, fast_cap) = match mode {
+            TermsMode::Baseline => (65_536, 0),
+            TermsMode::FastIntern => (0, 65_536),
+        };
         Self {
-            final_nodes: RefCell::new(Vec::with_capacity(65_536)),
-            fast_nodes: Vec::with_capacity(65_536),
+            final_nodes: RefCell::new(Vec::with_capacity(baseline_cap)),
+            fast_nodes: Vec::with_capacity(fast_cap),
             field_items: Vec::with_capacity(4096),
             levels: Vec::with_capacity(256),
             level_ids: HashMap::with_hasher(FixedState),
@@ -282,28 +286,39 @@ impl Terms {
                 let start_idx = f.start as usize;
                 if end > self.field_items.len() { return Err(Resource::CycleOrDangling); }
                 let items: Vec<_> = self.field_items[start_idx..end].to_vec();
-                let start = self.field_items.len() as u32;
                 let mut new_items = Vec::with_capacity(items.len());
                 for (k, child) in items.into_iter().enumerate() {
-                    new_items.push(self.shift(child, raised(cutoff, k as u32)?, by)?);
+                    let k_u32 = u32::try_from(k).map_err(|_| Resource::Ids)?;
+                    new_items.push(self.shift(child, raised(cutoff, k_u32)?, by)?);
                 }
-                let len = new_items.len() as u32;
+                let start_usize = self.field_items.len();
+                let start = u32::try_from(start_usize).map_err(|_| Resource::Ids)?;
+                let len = u32::try_from(new_items.len()).map_err(|_| Resource::Ids)?;
                 self.field_items.extend(new_items);
-                Tm::RecTy(Fields { start, len })
+                let res = self.add(Tm::RecTy(Fields { start, len }));
+                if res.is_err() {
+                    self.field_items.truncate(start_usize);
+                }
+                return res;
             }
             Tm::Rec(f) => {
                 let end = f.start.checked_add(f.len).ok_or(Resource::CycleOrDangling)? as usize;
                 let start_idx = f.start as usize;
                 if end > self.field_items.len() { return Err(Resource::CycleOrDangling); }
                 let items: Vec<_> = self.field_items[start_idx..end].to_vec();
-                let start = self.field_items.len() as u32;
                 let mut new_items = Vec::with_capacity(items.len());
                 for child in items {
                     new_items.push(self.shift(child, cutoff, by)?);
                 }
-                let len = new_items.len() as u32;
+                let start_usize = self.field_items.len();
+                let start = u32::try_from(start_usize).map_err(|_| Resource::Ids)?;
+                let len = u32::try_from(new_items.len()).map_err(|_| Resource::Ids)?;
                 self.field_items.extend(new_items);
-                Tm::Rec(Fields { start, len })
+                let res = self.add(Tm::Rec(Fields { start, len }));
+                if res.is_err() {
+                    self.field_items.truncate(start_usize);
+                }
+                return res;
             }
         };
         self.add(shifted)
