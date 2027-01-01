@@ -69,13 +69,23 @@ fn append_tar_member(buf: &mut Vec<u8>, name: &str, mode: u64, data: &[u8]) {
 #[cfg(unix)]
 #[test]
 fn proc_exec_enforces_bounded_timeout_and_kills_process_group() {
+    // Serialize with env-mutating tests in this binary so fork()+pre_exec()
+    // cannot race with concurrent setenv()/unsetenv() on macOS/Unix.
+    let _guard = ENV_LOCK.lock().expect("env lock");
     let mut cmd = Command::new("/bin/sh");
-    cmd.args(["-c", "(sleep 30) & sleep 30"]);
+    cmd.env("PATH", "/usr/bin:/bin");
+    cmd.args([
+        "-c",
+        r#"S=/bin/sleep; [ -x "$S" ] || S=sleep; ("$S" 30) & "$S" 30"#,
+    ]);
     let start = Instant::now();
     let out = run_command(&mut cmd, Some(Duration::from_millis(250)), Duration::from_millis(10))
         .expect("run_command");
     let elapsed = start.elapsed();
-    assert!(matches!(out, ProcOutcome::TimedOut { .. }));
+    assert!(
+        matches!(out, ProcOutcome::TimedOut { .. }),
+        "expected ProcOutcome::TimedOut, got {out:?} in {elapsed:?}"
+    );
     assert!(
         elapsed < Duration::from_secs(3),
         "timeout teardown stalled: {elapsed:?}"
