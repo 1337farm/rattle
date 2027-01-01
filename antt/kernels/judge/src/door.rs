@@ -71,7 +71,7 @@ const DERIVED: u64 = 1 << 17;
 /// The steps that reading has if the frame's limit is lower.
 const READING: u64 = 1 << 25;
 /// What the hands that no exchange is using may keep in all.
-const KEPT: usize = 1 << 26;
+const KEPT: usize = 1 << 20;
 /// A fault of the kernel's own: no answer, but these words in its place.
 const BROKE: No = No("the kernel broke");
 const FULL: No = No("the kernel has no room left");

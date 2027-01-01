@@ -19,7 +19,7 @@ use std::cell::Cell;
 /// What is used beyond so many words is given back once small tasks have made `IDLE` words without it, and
 /// beyond `IDLE` at once.
 const USUAL: usize = 1 << 17;
-const IDLE: usize = 1 << 25;
+const IDLE: usize = 1 << 20;
 /// So many words of the heap at most are asked for at a time.
 const AHEAD: usize = 1 << 17;
 /// Lists keep room for so many entries.
