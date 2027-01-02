@@ -1,0 +1,9 @@
+[package]
+name = "rantc"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rattle-judge-kernel = { path = "../rattle/port/kernels/judge" }
+rattle-proved-kernel = { path = "../rattle/port/kernels/proved" }
