@@ -1,0 +1,59 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Pure-Rant Build Receipt & Manifest Auditor (`rant_build.rt`)
+-- Compiled by the self-hosted `rantc.rt` compiler into a native standalone binary.
+
+module Rant.Tooling.Build
+
+fn fnv1a_64(buf: u64) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    let n: u64 = rt_buf_len(buf);
+    let mut i: u64 = 0;
+    while i < n {
+        h = h ^ rt_buf_get(buf, i);
+        h = h * 0x100000001b3;
+        i = i + 1;
+    }
+    return h;
+}
+
+fn count_lines(buf: u64) -> u64 {
+    let n: u64 = rt_buf_len(buf);
+    let mut i: u64 = 0;
+    let mut lines: u64 = 0;
+    while i < n {
+        if rt_buf_get(buf, i) == '\n' {
+            lines = lines + 1;
+        }
+        i = i + 1;
+    }
+    return lines;
+}
+
+pub fn main() -> u64 {
+    let argc: u64 = rt_argc();
+    if argc < 3 {
+        rt_eprint("usage: rant_build_rt receipt <file>\n");
+        return 2;
+    }
+    let cmd: u64 = rt_argv(1);
+    let path: u64 = rt_argv(2);
+    if rt_buf_eq(cmd, "receipt") == 0 {
+        rt_eprint("unknown command\n");
+        return 2;
+    }
+    let data: u64 = rt_read_file(path);
+    if data == 0 {
+        rt_eprint("error: cannot read file\n");
+        return 1;
+    }
+    let out: u64 = rt_buf_new();
+    rt_buf_append(out, "RECEIPT bytes=");
+    rt_buf_push_u64(out, rt_buf_len(data));
+    rt_buf_append(out, " lines=");
+    rt_buf_push_u64(out, count_lines(data));
+    rt_buf_append(out, " fnv1a=");
+    rt_buf_push_u64(out, fnv1a_64(data));
+    rt_buf_push(out, '\n');
+    rt_print(out);
+    return 0;
+}
