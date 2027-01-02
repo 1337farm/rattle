@@ -1,21 +1,23 @@
 //! W3-I45: Correctness obligation: Every published index i < len resolves to the exact value written at push(i).
 
-use crate::w3_i21::CRATE_SPEC;
+use crate::w3_i01::AppendVec;
 
 pub const OBLIGATION_ID: &str = "W3-I45";
 pub const OBLIGATION_DESC: &str = "Correctness obligation: Every published index i < len resolves to the exact value written at push(i)";
 
 pub fn verify_proof_correctness() -> bool {
-    CRATE_SPEC.pure_std
-        && CRATE_SPEC.forbid_unsafe
-        && CRATE_SPEC.fips_180_4_sha256
-        && CRATE_SPEC.alignment_bytes == 128
+    let Ok(av) = AppendVec::<u64>::new(4, 4) else { return false; };
+    let (mut w, r) = av.split();
+    for i in 0..12u64 {
+        if w.push(i * 13 + 7) != Ok(i as usize) { return false; }
+    }
+    if r.len() != 12 { return false; }
+    (0..12usize).all(|i| r.try_get(i) == Some((i as u64) * 13 + 7)) && r.try_get(12).is_none()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn proof_correctness() {
         assert_eq!(OBLIGATION_ID, "W3-I45");
