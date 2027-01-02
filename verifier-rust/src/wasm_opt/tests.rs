@@ -1559,7 +1559,7 @@ fn test_wave9_bool_norm_cleanup() {
 
 #[test]
 fn test_work_op_static_size_and_counts() {
-    use super::work_op::{analyze_wasm_work_op, WorkOp};
+    use super::work_op::WorkOp;
     assert_eq!(core::mem::size_of::<WorkOp>(), WorkOp::BYTE_SIZE);
     assert_eq!(core::mem::align_of::<WorkOp>(), 8);
     let a = WorkOp { branches: 1, mem_ops: 2, ..WorkOp::default() };

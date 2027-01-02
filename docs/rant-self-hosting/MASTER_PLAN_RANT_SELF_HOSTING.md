@@ -171,12 +171,12 @@ After Rant:
 | `antt-tactics` | 82,756 | Transitive closure (WP-5 expansion) |
 | `antt-tree` | 5,986 | Transitive closure (WP-5 expansion) |
 | `antt-values` | 32,282 | Transitive closure (WP-5 expansion) |
-| **Third-party** | External | `libc`, `mimalloc` (never in `antt-terms`/kernels), `serde_json` (never in kernels), `num-bigint` (never in `antt-terms`/kernels) |
+| **Third-party** | External | `libc`, `mimalloc` (never in `antt-terms`/kernels), `serde_json` (never in kernels), `num-bigint` (used in `kernels/judge`, `antt-proved-wide`, `antt-native`, `antt-tactics`, `antt-values`; never in `antt-terms`) |
 | **Total (`20` transitive `antt-*` pkgs + facade)** | **992,527** (`1,040,181` incl. tests) | **Mandatory Foundation scoping baseline** |
 
 > **Mandatory Guardrails (`tools/rattle-build/docs/RANT_KERNEL_PORT_SPEC.md`):**
 > - Preserve `overflow-checks = true` (`antt/Cargo.toml:142`) and `package.antt-appendvec.debug-assertions = true` (`antt/Cargo.toml:147`, `rattle/bootstrap/image/Cargo.toml:36-37`).
-> - Keep `num-bigint` out of `antt-terms` and proof kernels (`antt/Cargo.toml:42-45`).
+> - Keep `num-bigint` out of `antt-terms` (`antt/Cargo.toml:42-45`); `kernels/judge` and `antt-proved-wide` use it for arbitrary-precision `nat` ops.
 > - Keep `tools/rattle-build/` strictly pure-`std` with zero external dependencies (`tools/rattle-build/Cargo.toml`); `rant-oracle` lives in a separate workspace/binary boundary.
 
 ### 3.3 AnTT Workspace Structure

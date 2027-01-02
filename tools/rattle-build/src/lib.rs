@@ -8,6 +8,7 @@ pub mod checked_tar;
 pub mod cli_bare_metal;
 pub mod conformance;
 pub mod cutoff;
+pub mod diff_oracle;
 pub mod error;
 pub mod fixpoint;
 pub mod formal_verify;
