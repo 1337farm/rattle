@@ -21,7 +21,7 @@
 //!      - `rant/stdlib/rant_types_test.rt` (struct, enum, match, field mutation, i64/u8 casts)
 //!      - `rant/stdlib/sha256.rt` (FIPS 180-4 SHA-256)
 
-use rantc::{compile_c_file_to_binary, compile_to_c, compile_to_wasm, sha256_hex};
+use rantc::{compile_c_file_to_binary, compile_to_c, compile_to_elf, compile_to_wasm, sha256_hex};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -501,6 +501,33 @@ fn self_hosting_stage0_to_stage3_fixpoint_and_pure_rant_ecosystem() {
         .expect("run rant_wasm_verifier_rt on ctrl wasm");
     assert!(run_wv_ctrl.status.success(), "{}", String::from_utf8_lossy(&run_wv_ctrl.stderr));
     assert!(String::from_utf8_lossy(&run_wv_ctrl.stdout).starts_with("ACCEPT wasm32 sections=4 funcs=4 exports=4"));
+
+    // Wave 88: Direct zero-cc Linux x86_64 ELF64 compiler (`emit-elf`)
+    // Verify Stage 0 == Stage 3 bit-identical standalone static ELF64 AND live execution on Linux x86_64!
+    let elf_ctrl_rt = root.join("rant/stdlib/rant_elf_ctrl_test.rt");
+    let elf_ctrl_src = fs::read_to_string(&elf_ctrl_rt).expect("read rant_elf_ctrl_test.rt");
+    let (e0_ctrl, _) = compile_to_elf(&elf_ctrl_src).expect("Stage 0 compile_to_elf ctrl");
+    let e3_ctrl_path = work.join("rant_elf_ctrl_s3.elf");
+    let out_e3_ctrl = Command::new(&s3_bin)
+        .arg("emit-elf")
+        .arg(&elf_ctrl_rt)
+        .arg(&e3_ctrl_path)
+        .output()
+        .expect("stage3 emit-elf ctrl");
+    assert!(out_e3_ctrl.status.success(), "{}", String::from_utf8_lossy(&out_e3_ctrl.stderr));
+    let e3_ctrl = fs::read(&e3_ctrl_path).expect("read e3_ctrl");
+    assert_eq!(e0_ctrl, e3_ctrl, "Stage 0 != Stage 3 ELF64 on rant_elf_ctrl_test.rt");
+    assert_eq!(&e3_ctrl[0..4], b"\x7fELF");
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = fs::metadata(&e3_ctrl_path).expect("meta").permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&e3_ctrl_path, perms).expect("chmod");
+        let run_e3 = Command::new(&e3_ctrl_path).output().expect("exec Stage 3 zero-cc ELF64");
+        assert!(run_e3.status.success(), "exit={:?} stderr={}", run_e3.status.code(), String::from_utf8_lossy(&run_e3.stderr));
+        assert_eq!(String::from_utf8_lossy(&run_e3.stdout), "PASS RANT_ELF64_ZERO_CC 7/7\n");
+    }
 
     let _ = fs::remove_dir_all(&work);
 }

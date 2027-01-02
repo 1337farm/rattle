@@ -1,0 +1,81 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Wave 88: Direct zero-cc Linux x86_64 ELF64 control-flow, recursion, arithmetic, and sys_write test.
+-- Compiled directly to a standalone static ELF64 binary by both Stage 0 and Stage 3 `rantc emit-elf`.
+
+module Rant.Stdlib.ElfCtrlTest
+
+const LIMIT: u64 = 10;
+const EXPECT_FIB10: u64 = 55;
+const EXPECT_GCD: u64 = 6;
+const EXPECT_SUM: u64 = 36;
+
+fn fib(n: u64) -> u64 {
+    if n <= 1 {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+
+fn gcd(a_in: u64, b_in: u64) -> u64 {
+    let mut a: u64 = a_in;
+    let mut b: u64 = b_in;
+    while b != 0 {
+        let t: u64 = a % b;
+        a = b;
+        b = t;
+    }
+    return a;
+}
+
+fn sum_even_skip_break(n: u64) -> u64 {
+    let mut i: u64 = 0;
+    let mut acc: u64 = 0;
+    while i < n {
+        i = i + 1;
+        if i == 3 {
+            continue;
+        }
+        if i == 9 {
+            break;
+        }
+        if (i & 1) == 0 {
+            acc = acc + i;
+        } else {
+            acc = acc + i + 1;
+        }
+    }
+    return acc;
+}
+
+fn classify(x: u64) -> u64 {
+    if x < 10 {
+        return 1;
+    } else if x < 100 {
+        return 2;
+    } else {
+        return 3;
+    }
+}
+
+fn bit_ops(x: u64, y: u64) -> u64 {
+    let a: u64 = ((x << 2) ^ (y >> 1)) | 3;
+    let b: u64 = (a * 5) / 3;
+    return b;
+}
+
+pub fn main() -> u64 {
+    let f: u64 = fib(LIMIT);
+    let g: u64 = gcd(48, 18);
+    let s: u64 = sum_even_skip_break(LIMIT);
+    let c1: u64 = classify(5);
+    let c2: u64 = classify(50);
+    let c3: u64 = classify(500);
+    let bo: u64 = bit_ops(7, 10);
+    -- ((7<<2) ^ (10>>1)) | 3 = (28 ^ 5) | 3 = 25 | 3 = 27; (27 * 5) / 3 = 45
+    if f == EXPECT_FIB10 && g == EXPECT_GCD && s == EXPECT_SUM && c1 == 1 && c2 == 2 && c3 == 3 && bo == 45 {
+        rt_print("PASS RANT_ELF64_ZERO_CC 7/7\n");
+        return 0;
+    }
+    rt_eprint("FAIL RANT_ELF64_ZERO_CC\n");
+    return 1;
+}

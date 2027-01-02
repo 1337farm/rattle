@@ -7,11 +7,12 @@
 //!   rantc check <file.rt>
 //!   rantc emit-c <file.rt> <out.c>
 //!   rantc emit-wasm <file.rt> <out.wasm>
+//!   rantc emit-elf <file.rt> <out.elf>
 //!   rantc build <file.rt> -o <out_bin>
 //!   rantc test-corpus <dir>
 //!   rantc bootstrap <rantc.rt> --work-dir <dir>
 
-use rantc::{compile_c_file_to_binary, compile_to_c, compile_to_wasm, sha256_hex};
+use rantc::{compile_c_file_to_binary, compile_to_c, compile_to_elf, compile_to_wasm, sha256_hex};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -22,6 +23,7 @@ fn usage() {
          rantc check <file.rt>\n  \
          rantc emit-c <file.rt> <out.c>\n  \
          rantc emit-wasm <file.rt> <out.wasm>\n  \
+         rantc emit-elf <file.rt> <out.elf>\n  \
          rantc build <file.rt> -o <out_bin>\n  \
          rantc test-corpus <dir>\n  \
          rantc bootstrap <rantc.rt> --work-dir <dir>"
@@ -43,7 +45,8 @@ fn run_check(path: &Path) -> Result<(), String> {
 }
 
 fn run_emit_c(in_path: &Path, out_path: &Path) -> Result<(), String> {
-    let src = rantc::load_source_with_uses(Path::new(in_path)).map_err(|e| format!("read {}: {e}", in_path.display()))?;
+    let src = rantc::load_source_with_uses(Path::new(in_path))
+        .map_err(|e| format!("read {}: {e}", in_path.display()))?;
     let art = compile_to_c(&src)?;
     fs::write(out_path, &art.c_source)
         .map_err(|e| format!("write {}: {e}", out_path.display()))?;
@@ -51,14 +54,24 @@ fn run_emit_c(in_path: &Path, out_path: &Path) -> Result<(), String> {
 }
 
 fn run_emit_wasm(in_path: &Path, out_path: &Path) -> Result<(), String> {
-    let src = rantc::load_source_with_uses(Path::new(in_path)).map_err(|e| format!("read {}: {e}", in_path.display()))?;
+    let src = rantc::load_source_with_uses(Path::new(in_path))
+        .map_err(|e| format!("read {}: {e}", in_path.display()))?;
     let (wasm, _proof) = compile_to_wasm(&src)?;
     fs::write(out_path, &wasm).map_err(|e| format!("write {}: {e}", out_path.display()))?;
     Ok(())
 }
 
+fn run_emit_elf(in_path: &Path, out_path: &Path) -> Result<(), String> {
+    let src = rantc::load_source_with_uses(Path::new(in_path))
+        .map_err(|e| format!("read {}: {e}", in_path.display()))?;
+    let (elf, _proof) = compile_to_elf(&src)?;
+    fs::write(out_path, &elf).map_err(|e| format!("write {}: {e}", out_path.display()))?;
+    Ok(())
+}
+
 fn run_build(in_path: &Path, out_bin: &Path) -> Result<(), String> {
-    let src = rantc::load_source_with_uses(Path::new(in_path)).map_err(|e| format!("read {}: {e}", in_path.display()))?;
+    let src = rantc::load_source_with_uses(Path::new(in_path))
+        .map_err(|e| format!("read {}: {e}", in_path.display()))?;
     let art = compile_to_c(&src)?;
     let c_path = out_bin.with_extension("c");
     fs::write(&c_path, &art.c_source).map_err(|e| format!("write {}: {e}", c_path.display()))?;
@@ -173,6 +186,7 @@ fn main() -> ExitCode {
         "check" if args.len() == 3 => run_check(Path::new(&args[2])),
         "emit-c" if args.len() == 4 => run_emit_c(Path::new(&args[2]), Path::new(&args[3])),
         "emit-wasm" if args.len() == 4 => run_emit_wasm(Path::new(&args[2]), Path::new(&args[3])),
+        "emit-elf" if args.len() == 4 => run_emit_elf(Path::new(&args[2]), Path::new(&args[3])),
         "build" if args.len() == 5 && args[3] == "-o" => {
             run_build(Path::new(&args[2]), Path::new(&args[4]))
         }

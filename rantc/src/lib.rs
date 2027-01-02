@@ -7,6 +7,7 @@
 pub mod ast;
 pub mod codegen_c;
 pub mod codegen_wasm;
+pub mod codegen_x86_64;
 pub mod lexer;
 pub mod parser;
 pub mod proof;
@@ -85,6 +86,16 @@ pub fn compile_to_wasm(src: &str) -> Result<(Vec<u8>, proof::ProofReceipt), Stri
     let proof = proof::emit_and_verify_module_proof(&module)?;
     let wasm = codegen_wasm::emit_wasm(&module)?;
     Ok((wasm, proof))
+}
+
+/// Compile `.rt` source directly to a standalone static Linux `x86_64` ELF64 executable (zero `cc`, zero libc).
+pub fn compile_to_elf(src: &str) -> Result<(Vec<u8>, proof::ProofReceipt), String> {
+    let tokens = lexer::lex(src)?;
+    let module = parser::parse(&tokens)?;
+    let _checked = typeck::check_module(&module)?;
+    let proof = proof::emit_and_verify_module_proof(&module)?;
+    let elf = codegen_x86_64::emit_elf64(&module)?;
+    Ok((elf, proof))
 }
 
 /// Compile a generated C99 file to a native executable binary using the host C compiler (`cc`).
@@ -251,6 +262,52 @@ pub fn main() -> u64 {
         assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
         assert_eq!(String::from_utf8_lossy(&out.stdout), "OK:42\n");
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn compiles_direct_elf64_zero_cc() {
+        let src = r#"
+module Test.DirectElf64
+
+const EXPECTED: u64 = 55;
+
+fn fib(n: u64) -> u64 {
+    if n <= 1 {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+
+pub fn main() -> u64 {
+    let f: u64 = fib(10);
+    if f == EXPECTED {
+        rt_print("OK_DIRECT_ELF64\n");
+        return 0;
+    }
+    return 1;
+}
+"#;
+        let (elf, _proof) = compile_to_elf(src).expect("compile_to_elf");
+        assert!(elf.len() > 120);
+        assert_eq!(&elf[0..4], b"\x7fELF");
+        assert_eq!(elf[4], 2); // ELFCLASS64
+        assert_eq!(elf[18], 62); // EM_X86_64
+
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let tmp = std::env::temp_dir().join(format!("rantc_elf_{}", std::process::id()));
+            std::fs::create_dir_all(&tmp).expect("mkdir");
+            let bin_path = tmp.join("direct_prog");
+            std::fs::write(&bin_path, &elf).expect("write elf");
+            let mut perms = std::fs::metadata(&bin_path).expect("meta").permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&bin_path, perms).expect("chmod");
+            let out = Command::new(&bin_path).output().expect("exec direct elf");
+            assert!(out.status.success(), "exit={:?}", out.status.code());
+            assert_eq!(String::from_utf8_lossy(&out.stdout), "OK_DIRECT_ELF64\n");
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
     }
 
     #[test]
