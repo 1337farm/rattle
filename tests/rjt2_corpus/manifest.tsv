@@ -14,3 +14,6 @@ accept	rec_proj	rec_proj.rjt2.hex
 accept	sub_ins_outs	sub_ins_outs.rjt2.hex
 reject	rec_dup_label	rec_dup_label.rjt2.hex
 reject	sub_boundary_mismatch	sub_boundary_mismatch.rjt2.hex
+accept	big_nat_add_overflow	big_nat_add_overflow.rjt2.hex
+accept	big_nat_sat_sub	big_nat_sat_sub.rjt2.hex
+reject	big_nat_div_zero_reject	big_nat_div_zero_reject.rjt2.hex

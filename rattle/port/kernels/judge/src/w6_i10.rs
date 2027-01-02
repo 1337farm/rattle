@@ -66,8 +66,8 @@ pub fn any_node<F: FnMut(&TermNode) -> bool>(
             return Ok(true);
         }
         match node {
-            TermNode::Var(_) | TermNode::Type(_) | TermNode::NatLit(_) | TermNode::NatTy | TermNode::EmptyTy => {}
-            TermNode::Pi(d, c) | TermNode::App(d, c) | TermNode::Let(d, c) | TermNode::Ann(d, c) => {
+            TermNode::Var(_) | TermNode::Type(_) | TermNode::NatLit(_) | TermNode::BigNatLit(_) | TermNode::NatTy | TermNode::EmptyTy => {}
+            TermNode::Pi(d, c) | TermNode::App(d, c) | TermNode::Let(d, c) | TermNode::Ann(d, c) | TermNode::NatBin(_, d, c) => {
                 stack.push(*d);
                 stack.push(*c);
             }

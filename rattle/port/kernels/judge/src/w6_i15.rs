@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::native_nat::NatOp;
 use crate::w6_i18::LevelId;
 use crate::w6_i20::{JudgeStop, Limit};
 
@@ -51,6 +52,8 @@ pub enum TermNode {
     App(Tm, Tm),
     Let(Tm, Tm),
     NatLit(u64),
+    BigNatLit(Vec<u8>),
+    NatBin(NatOp, Tm, Tm),
     NatTy,
     EmptyTy,
     RecTy(Vec<(String, Tm)>),
@@ -126,7 +129,11 @@ impl TermArena {
                         return true;
                     }
                 }
-                TermNode::Type(_) | TermNode::NatLit(_) | TermNode::NatTy | TermNode::EmptyTy => {}
+                TermNode::Type(_)
+                | TermNode::NatLit(_)
+                | TermNode::BigNatLit(_)
+                | TermNode::NatTy
+                | TermNode::EmptyTy => {}
                 TermNode::Pi(dom, cod) => {
                     stack.push((*dom, idx));
                     if let Some(next) = idx.checked_add(1) {
@@ -138,7 +145,7 @@ impl TermArena {
                         stack.push((*body, next));
                     }
                 }
-                TermNode::App(f, a) | TermNode::Ann(f, a) => {
+                TermNode::App(f, a) | TermNode::Ann(f, a) | TermNode::NatBin(_, f, a) => {
                     stack.push((*f, idx));
                     stack.push((*a, idx));
                 }

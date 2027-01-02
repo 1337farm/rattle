@@ -44,7 +44,11 @@ pub fn audit_term_scope_metered(
                     return Err(JudgeStop::Refusal(No::AuditViolation));
                 }
             }
-            TermNode::Type(_) | TermNode::NatLit(_) | TermNode::NatTy | TermNode::EmptyTy => {}
+            TermNode::Type(_)
+            | TermNode::NatLit(_)
+            | TermNode::BigNatLit(_)
+            | TermNode::NatTy
+            | TermNode::EmptyTy => {}
             TermNode::Pi(dom, cod) => {
                 let next = depth.checked_add(1).ok_or(JudgeStop::Limit(Limit::Stack))?;
                 stack.push((*dom, depth));
@@ -54,7 +58,7 @@ pub fn audit_term_scope_metered(
                 let next = depth.checked_add(1).ok_or(JudgeStop::Limit(Limit::Stack))?;
                 stack.push((*body, next));
             }
-            TermNode::App(f, a) | TermNode::Ann(f, a) => {
+            TermNode::App(f, a) | TermNode::Ann(f, a) | TermNode::NatBin(_, f, a) => {
                 stack.push((*f, depth));
                 stack.push((*a, depth));
             }

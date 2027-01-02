@@ -1,6 +1,6 @@
 //! W6-I03: Bidirectional `TypeChecker` with guaranteed `under()` rollback on `Err`,
 //! `Type l : Type (l + 1)`, duplicate `RecTy`/`RecVal` label rejection, `MAX_WRITTEN` enforcement,
-//! and full typing for `Ann`, `RecVal`, `Proj`, `Sub`, `InS`, `OutS`.
+//! and full typing for `Ann`, `RecVal`, `Proj`, `Sub`, `InS`, `OutS`, `BigNatLit`, `NatBin`.
 
 use std::collections::HashSet;
 
@@ -45,7 +45,13 @@ impl Context {
 
     /// Executes `premise` under a temporary cofibration face substitution and ALWAYS rolls back
     /// context mutations on BOTH `Ok` and `Err` so face-substituted entries can never leak!
-    pub fn under_face<T, F>(&mut self, face_id: u64, slot: usize, face_val: Val, premise: F) -> Result<T, JudgeStop>
+    pub fn under_face<T, F>(
+        &mut self,
+        face_id: u64,
+        slot: usize,
+        face_val: Val,
+        premise: F,
+    ) -> Result<T, JudgeStop>
     where
         F: FnOnce(&mut Self) -> Result<T, JudgeStop>,
     {
@@ -114,7 +120,12 @@ impl TypeChecker {
                 let next = levels.succ(*lvl)?;
                 Ok(Val::Type(next))
             }
-            TermNode::NatLit(_) => Ok(Val::NatTy),
+            TermNode::NatLit(_) | TermNode::BigNatLit(_) => Ok(Val::NatTy),
+            TermNode::NatBin(_, a, b) => {
+                self.check(arena, levels, cx, *a, &Val::NatTy, meter)?;
+                self.check(arena, levels, cx, *b, &Val::NatTy, meter)?;
+                Ok(Val::NatTy)
+            }
             TermNode::NatTy | TermNode::EmptyTy => Ok(Val::Type(levels.nat(0)?)),
             TermNode::Pi(dom, cod) => {
                 let dom_sort = self.infer(arena, levels, cx, *dom, meter)?;

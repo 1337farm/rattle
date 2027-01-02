@@ -137,6 +137,14 @@ impl ConversionEngine {
         let eq = match (a, b) {
             (Val::Type(l1), Val::Type(l2)) => l1 == l2,
             (Val::NatLit(x), Val::NatLit(y)) => x == y,
+            (Val::BigNatLit(_), Val::BigNatLit(_))
+            | (Val::NatLit(_), Val::BigNatLit(_))
+            | (Val::BigNatLit(_), Val::NatLit(_)) => a.as_biguint() == b.as_biguint(),
+            (Val::NeutralNatBin(op1, x1, y1), Val::NeutralNatBin(op2, x2, y2)) => {
+                op1 == op2
+                    && self.equal(arena, eval, face_tag, depth, None, x1, x2, meter)?
+                    && self.equal(arena, eval, face_tag, depth, None, y1, y2, meter)?
+            }
             (Val::NatTy, Val::NatTy) | (Val::EmptyTy, Val::EmptyTy) => true,
             (Val::NeutralVar(x), Val::NeutralVar(y)) => x == y,
             (Val::NeutralApp(f1, a1), Val::NeutralApp(f2, a2)) => {

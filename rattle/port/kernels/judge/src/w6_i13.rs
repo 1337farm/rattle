@@ -48,6 +48,7 @@ pub fn is_head_form(val: &Val) -> bool {
             | Val::Lam(..)
             | Val::NatTy
             | Val::NatLit(..)
+            | Val::BigNatLit(..)
             | Val::EmptyTy
             | Val::RecTy(..)
             | Val::RecVal(..)
@@ -64,14 +65,17 @@ pub fn head_tm(val: &Val) -> HeadTag {
         Val::Pi(..) => HeadTag::Pi,
         Val::Lam(..) => HeadTag::Lam,
         Val::NatTy => HeadTag::NatTy,
-        Val::NatLit(..) => HeadTag::NatLit,
+        Val::NatLit(..) | Val::BigNatLit(..) => HeadTag::NatLit,
         Val::EmptyTy => HeadTag::EmptyTy,
         Val::RecTy(..) => HeadTag::RecTy,
         Val::RecVal(..) => HeadTag::RecVal,
         Val::Sub(..) => HeadTag::Sub,
         Val::InS(..) => HeadTag::InS,
         Val::NeutralOutS(..) => HeadTag::OutS,
-        Val::NeutralVar(..) | Val::NeutralApp(..) | Val::NeutralProj(..) => HeadTag::Neutral,
+        Val::NeutralVar(..)
+        | Val::NeutralApp(..)
+        | Val::NeutralProj(..)
+        | Val::NeutralNatBin(..) => HeadTag::Neutral,
     }
 }
 

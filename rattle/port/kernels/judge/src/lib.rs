@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_debug_implementations)]
 
+pub mod antt_load;
 pub mod bigint;
 pub mod native_nat;
 pub mod w6_i01;
@@ -25,6 +26,7 @@ pub mod w6_i19;
 pub mod w6_i20;
 pub mod wire;
 
+pub use antt_load::{AnttReader, LoadError, PLACE_D, PLACE_K, PLACE_LISTED, PLACE_N, PLACE_PHI, PLACE_R, PLACE_S, PLACE_STATED, PLACE_T};
 pub use bigint::{BigUint, MAX_BIGUINT_LIMBS, MAX_DEC_DIGITS, MAX_POW_EXP};
 pub use native_nat::{biguint_to_u64, eval_nat_op, NatOp};
 pub use w6_i01::{audit_term_scope, audit_term_scope_metered, AuditReport};

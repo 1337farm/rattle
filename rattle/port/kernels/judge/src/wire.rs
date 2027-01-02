@@ -20,6 +20,8 @@
 //!   - `9` => `Ann(tm: u32, ty: u32)`
 //! - `ty: u32`, `lhs: u32`, `rhs: u32` (all `< node_count`)
 
+use crate::bigint::MAX_BIGUINT_LIMBS;
+use crate::native_nat::NatOp;
 use crate::w6_i03::Context;
 use crate::w6_i11::{JudgeReceipt, Kernel};
 use crate::w6_i15::{TermArena, TermNode, Tm};
@@ -249,6 +251,30 @@ pub fn encode_rjt2(
                 out.push(15);
                 out.extend_from_slice(&in_idx.to_le_bytes());
             }
+            TermNode::BigNatLit(bytes) => {
+                if bytes.len() > MAX_BIGUINT_LIMBS * 4 || bytes.len() > u16::MAX as usize {
+                    return Err(WireError::UnsupportedNode);
+                }
+                out.push(16);
+                out.extend_from_slice(&(bytes.len() as u16).to_le_bytes());
+                out.extend_from_slice(bytes);
+            }
+            TermNode::NatBin(op, a, b) => {
+                let op_tag = match op {
+                    NatOp::Add => 0u8,
+                    NatOp::Sub => 1u8,
+                    NatOp::Mul => 2u8,
+                    NatOp::Div => 3u8,
+                    NatOp::Mod => 4u8,
+                    NatOp::Pow => 5u8,
+                };
+                let a_idx = check_ref(i, *a)?;
+                let b_idx = check_ref(i, *b)?;
+                out.push(17);
+                out.push(op_tag);
+                out.extend_from_slice(&a_idx.to_le_bytes());
+                out.extend_from_slice(&b_idx.to_le_bytes());
+            }
         }
     }
 
@@ -373,6 +399,30 @@ pub fn verify_wire_bytes_detailed(bytes: &[u8]) -> Result<JudgeReceipt, WireErro
             }
             14 => TermNode::InS(read_child(&mut cur)?),
             15 => TermNode::OutS(read_child(&mut cur)?),
+            16 => {
+                let len = usize::from(cur.read_u16()?);
+                if len > MAX_BIGUINT_LIMBS * 4 {
+                    return Err(WireError::UnsupportedNode);
+                }
+                let end = cur.pos.checked_add(len).ok_or(WireError::Truncated)?;
+                let slice = cur.data.get(cur.pos..end).ok_or(WireError::Truncated)?;
+                cur.pos = end;
+                TermNode::BigNatLit(slice.to_vec())
+            }
+            17 => {
+                let op = match cur.read_u8()? {
+                    0 => NatOp::Add,
+                    1 => NatOp::Sub,
+                    2 => NatOp::Mul,
+                    3 => NatOp::Div,
+                    4 => NatOp::Mod,
+                    5 => NatOp::Pow,
+                    other => return Err(WireError::UnsupportedFlags(other)),
+                };
+                let a = read_child(&mut cur)?;
+                let b = read_child(&mut cur)?;
+                TermNode::NatBin(op, a, b)
+            }
             other => return Err(WireError::InvalidTag(other)),
         };
         let tm = arena.intern(node).map_err(WireError::Kernel)?;
@@ -660,5 +710,42 @@ mod tests {
             verify_wire_bytes_detailed(&bad_sub),
             Err(WireError::Kernel(JudgeStop::Refusal(No::TypeMismatch)))
         );
+    }
+
+    #[test]
+    fn rjt2_big_nat_arithmetic_and_div_zero_reject() {
+        use crate::bigint::BigUint;
+        let expected_2_64 = BigUint::from_u64(u64::MAX).add(&BigUint::from_u64(1)).to_le_bytes();
+        // u64::MAX + 1 == 2^64 : Nat
+        let nodes = vec![
+            TermNode::NatTy,
+            TermNode::NatLit(u64::MAX),
+            TermNode::NatLit(1),
+            TermNode::NatBin(NatOp::Add, Tm(1), Tm(2)),
+            TermNode::BigNatLit(expected_2_64),
+        ];
+        let payload = encode_rjt2(200, &nodes, 0, 3, 4).expect("encode add overflow");
+        assert!(verify_wire_bytes(&payload));
+
+        // 1 - u64::MAX == 0 : Nat (saturating Nat.sub)
+        let sat_nodes = vec![
+            TermNode::NatTy,
+            TermNode::NatLit(1),
+            TermNode::NatLit(u64::MAX),
+            TermNode::NatBin(NatOp::Sub, Tm(1), Tm(2)),
+            TermNode::NatLit(0),
+        ];
+        let sat_payload = encode_rjt2(200, &sat_nodes, 0, 3, 4).expect("encode sat sub");
+        assert!(verify_wire_bytes(&sat_payload));
+
+        // 5 / 0 == 0 : Nat MUST reject fail-closed
+        let div0_nodes = vec![
+            TermNode::NatTy,
+            TermNode::NatLit(5),
+            TermNode::NatLit(0),
+            TermNode::NatBin(NatOp::Div, Tm(1), Tm(2)),
+        ];
+        let div0_payload = encode_rjt2(200, &div0_nodes, 0, 3, 2).expect("encode div0");
+        assert!(!verify_wire_bytes(&div0_payload));
     }
 }
