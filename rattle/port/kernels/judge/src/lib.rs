@@ -2,6 +2,7 @@
 #![deny(missing_debug_implementations)]
 
 pub mod bigint;
+pub mod native_nat;
 pub mod w6_i01;
 pub mod w6_i02;
 pub mod w6_i03;
@@ -25,6 +26,7 @@ pub mod w6_i20;
 pub mod wire;
 
 pub use bigint::{BigUint, MAX_BIGUINT_LIMBS, MAX_DEC_DIGITS, MAX_POW_EXP};
+pub use native_nat::{biguint_to_u64, eval_nat_op, NatOp};
 pub use w6_i01::{audit_term_scope, audit_term_scope_metered, AuditReport};
 pub use w6_i03::{Context, TypeChecker};
 pub use w6_i08::{ConversionEngine, PairsCache, UnitsEntry};
