@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: Apache-2.0
--- Pure-Rant Build Receipt & Manifest Auditor (`rant_build.rt`)
--- Compiled by the self-hosted `rantc.rt` compiler into a native standalone binary.
+-- Pure-Rant Build Receipt & Manifest Auditor (`rant_build.rt`, Wave 72)
+-- Replaces tools/rattle-build core receipt, hashing, and manifest verification in pure Rant.
 
 module Rant.Tooling.Build
 
@@ -29,14 +29,104 @@ fn count_lines(buf: u64) -> u64 {
     return lines;
 }
 
+fn dir_of(path: u64) -> u64 {
+    let n: u64 = rt_buf_len(path);
+    let mut last: u64 = 0;
+    let mut found: u64 = 0;
+    let mut i: u64 = 0;
+    while i < n {
+        if rt_buf_get(path, i) == 47 {
+            last = i;
+            found = 1;
+        }
+        i = i + 1;
+    }
+    let out: u64 = rt_buf_new();
+    if found == 0 {
+        rt_buf_append(out, ".");
+        return out;
+    }
+    let mut j: u64 = 0;
+    while j < last {
+        rt_buf_push(out, rt_buf_get(path, j));
+        j = j + 1;
+    }
+    return out;
+}
+
+-- Audit a manifest.tsv: verify every non-header/non-comment entry references an existing non-empty file
+fn cmd_audit_manifest(path: u64) -> u64 {
+    let data: u64 = rt_read_file(path);
+    if data == 0 {
+        rt_eprint("error: cannot read manifest\n");
+        return 1;
+    }
+    let base: u64 = dir_of(path);
+    let n: u64 = rt_buf_len(data);
+    let mut pos: u64 = 0;
+    let mut cases: u64 = 0;
+    let mut ok: u64 = 0;
+    while pos < n {
+        let ls: u64 = pos;
+        while pos < n && rt_buf_get(data, pos) != 10 {
+            pos = pos + 1;
+        }
+        let le: u64 = pos;
+        if pos < n && rt_buf_get(data, pos) == 10 {
+            pos = pos + 1;
+        }
+        if le > ls && rt_buf_get(data, ls) != 35 {
+            -- Extract 3rd tab-separated column (rel_path)
+            let mut t1: u64 = ls;
+            while t1 < le && rt_buf_get(data, t1) != 9 {
+                t1 = t1 + 1;
+            }
+            let mut t2: u64 = t1 + 1;
+            while t2 < le && rt_buf_get(data, t2) != 9 {
+                t2 = t2 + 1;
+            }
+            let col3: u64 = t2 + 1;
+            if col3 < le {
+                cases = cases + 1;
+                let fp: u64 = rt_buf_new();
+                rt_buf_append(fp, base);
+                rt_buf_push(fp, 47);
+                let mut k: u64 = col3;
+                while k < le && rt_buf_get(data, k) != 13 {
+                    rt_buf_push(fp, rt_buf_get(data, k));
+                    k = k + 1;
+                }
+                let fdata: u64 = rt_read_file(fp);
+                if fdata != 0 && rt_buf_len(fdata) > 0 {
+                    ok = ok + 1;
+                }
+            }
+        }
+    }
+    let out: u64 = rt_buf_new();
+    rt_buf_append(out, "AUDIT_MANIFEST cases=");
+    rt_buf_push_u64(out, cases);
+    rt_buf_append(out, " ok=");
+    rt_buf_push_u64(out, ok);
+    rt_buf_push(out, '\n');
+    rt_print(out);
+    if cases > 0 && cases == ok {
+        return 0;
+    }
+    return 1;
+}
+
 pub fn main() -> u64 {
     let argc: u64 = rt_argc();
     if argc < 3 {
-        rt_eprint("usage: rant_build_rt receipt <file>\n");
+        rt_eprint("usage: rant_build_rt receipt <file> | audit-manifest <manifest.tsv>\n");
         return 2;
     }
     let cmd: u64 = rt_argv(1);
     let path: u64 = rt_argv(2);
+    if rt_buf_eq(cmd, "audit-manifest") == 1 {
+        return cmd_audit_manifest(path);
+    }
     if rt_buf_eq(cmd, "receipt") == 0 {
         rt_eprint("unknown command\n");
         return 2;

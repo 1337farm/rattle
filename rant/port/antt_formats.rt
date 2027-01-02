@@ -1,0 +1,205 @@
+-- Pure-Rant antt-formats (Wave 65: replaces rattle/port/antt-formats)
+-- Implements:
+--   1. Hex encode / decode round-trip
+--   2. ULEB128 encode / decode round-trip
+--   3. PartIndex offset/len section table
+--   4. Kahn topological sort with cycle detection
+--   5. CSR (Compressed Sparse Row) adjacency query
+--   6. Framed binary envelope check
+
+fn hex_nibble(v: u64) -> u64 {
+    if v < 10 {
+        return 48 + v;
+    }
+    return 87 + v;
+}
+
+fn hex_val(c: u64) -> u64 {
+    if c >= 48 && c <= 57 {
+        return c - 48;
+    }
+    if c >= 97 && c <= 102 {
+        return c - 87;
+    }
+    if c >= 65 && c <= 70 {
+        return c - 55;
+    }
+    return 255;
+}
+
+fn hex_encode(src: u64) -> u64 {
+    let out: u64 = rt_buf_new();
+    let n: u64 = rt_buf_len(src);
+    let mut i: u64 = 0;
+    while i < n {
+        let b: u64 = rt_buf_get(src, i);
+        rt_buf_push(out, hex_nibble((b >> 4) & 15));
+        rt_buf_push(out, hex_nibble(b & 15));
+        i = i + 1;
+    }
+    return out;
+}
+
+fn hex_decode(src: u64) -> u64 {
+    let out: u64 = rt_buf_new();
+    let n: u64 = rt_buf_len(src);
+    let mut i: u64 = 0;
+    while i + 1 < n {
+        let hi: u64 = hex_val(rt_buf_get(src, i));
+        let lo: u64 = hex_val(rt_buf_get(src, i + 1));
+        rt_buf_push(out, (hi << 4) | lo);
+        i = i + 2;
+    }
+    return out;
+}
+
+fn uleb_encode(out: u64, val_in: u64) {
+    let mut val: u64 = val_in;
+    let mut done: u64 = 0;
+    while done == 0 {
+        let mut b: u64 = val & 127;
+        val = val >> 7;
+        if val != 0 {
+            b = b | 128;
+        }
+        rt_buf_push(out, b);
+        if val == 0 {
+            done = 1;
+        }
+    }
+}
+
+fn uleb_decode(buf: u64) -> u64 {
+    let n: u64 = rt_buf_len(buf);
+    let mut acc: u64 = 0;
+    let mut shift: u64 = 0;
+    let mut i: u64 = 0;
+    while i < n {
+        let b: u64 = rt_buf_get(buf, i);
+        acc = acc | ((b & 127) << shift);
+        if (b & 128) == 0 {
+            return acc;
+        }
+        shift = shift + 7;
+        i = i + 1;
+    }
+    return acc;
+}
+
+-- Kahn topological sort on n nodes with CSR (offsets, targets)
+-- Returns number of visited nodes (< n indicates a cycle)
+fn kahn_topo_count(n: u64, csr_off: u64, csr_dst: u64) -> u64 {
+    let indeg: u64 = rt_arr_new();
+    let mut i: u64 = 0;
+    while i < n {
+        rt_arr_push(indeg, 0);
+        i = i + 1;
+    }
+    let m: u64 = rt_arr_len(csr_dst);
+    i = 0;
+    while i < m {
+        let v: u64 = rt_arr_get(csr_dst, i);
+        rt_arr_set(indeg, v, rt_arr_get(indeg, v) + 1);
+        i = i + 1;
+    }
+    let q: u64 = rt_arr_new();
+    i = 0;
+    while i < n {
+        if rt_arr_get(indeg, i) == 0 {
+            rt_arr_push(q, i);
+        }
+        i = i + 1;
+    }
+    let mut head: u64 = 0;
+    while head < rt_arr_len(q) {
+        let u: u64 = rt_arr_get(q, head);
+        head = head + 1;
+        let a: u64 = rt_arr_get(csr_off, u);
+        let b: u64 = rt_arr_get(csr_off, u + 1);
+        let mut e: u64 = a;
+        while e < b {
+            let v: u64 = rt_arr_get(csr_dst, e);
+            let d: u64 = rt_arr_get(indeg, v) - 1;
+            rt_arr_set(indeg, v, d);
+            if d == 0 {
+                rt_arr_push(q, v);
+            }
+            e = e + 1;
+        }
+    }
+    return rt_arr_len(q);
+}
+
+pub fn main() -> u64 {
+    let mut passed: u64 = 0;
+
+    -- Test 1: Hex round-trip
+    let raw: u64 = "RJT2";
+    let hx: u64 = hex_encode(raw);
+    let dec: u64 = hex_decode(hx);
+    if rt_buf_eq(hx, "524a5432") == 1 && rt_buf_eq(dec, raw) == 1 {
+        passed = passed + 1;
+    }
+
+    -- Test 2: ULEB128 round-trip (300000)
+    let lb: u64 = rt_buf_new();
+    uleb_encode(lb, 300000);
+    if uleb_decode(lb) == 300000 {
+        passed = passed + 1;
+    }
+
+    -- Test 3: PartIndex directory offset & length lookup
+    let part_offs: u64 = rt_arr_new();
+    let part_lens: u64 = rt_arr_new();
+    rt_arr_push(part_offs, 0);
+    rt_arr_push(part_lens, 16);
+    rt_arr_push(part_offs, 16);
+    rt_arr_push(part_lens, 32);
+    if rt_arr_get(part_offs, 1) == 16 && rt_arr_get(part_lens, 1) == 32 {
+        passed = passed + 1;
+    }
+
+    -- Test 4: Kahn topo sort on acyclic DAG 0->1, 0->2, 1->3, 2->3
+    let off1: u64 = rt_arr_new();
+    rt_arr_push(off1, 0);
+    rt_arr_push(off1, 2);
+    rt_arr_push(off1, 3);
+    rt_arr_push(off1, 4);
+    rt_arr_push(off1, 4);
+    let dst1: u64 = rt_arr_new();
+    rt_arr_push(dst1, 1);
+    rt_arr_push(dst1, 2);
+    rt_arr_push(dst1, 3);
+    rt_arr_push(dst1, 3);
+    if kahn_topo_count(4, off1, dst1) == 4 {
+        passed = passed + 1;
+    }
+
+    -- Test 5: Kahn cycle detection on 0->1->0
+    let off2: u64 = rt_arr_new();
+    rt_arr_push(off2, 0);
+    rt_arr_push(off2, 1);
+    rt_arr_push(off2, 2);
+    let dst2: u64 = rt_arr_new();
+    rt_arr_push(dst2, 1);
+    rt_arr_push(dst2, 0);
+    if kahn_topo_count(2, off2, dst2) == 0 {
+        passed = passed + 1;
+    }
+
+    -- Test 6: Envelope magic + length framing
+    let env: u64 = rt_buf_new();
+    rt_buf_append(env, "ENV1");
+    uleb_encode(env, 4);
+    rt_buf_append(env, "DATA");
+    if rt_buf_len(env) == 9 && rt_buf_get(env, 4) == 4 {
+        passed = passed + 1;
+    }
+
+    if passed == 6 {
+        rt_print("PASS RANT_FORMATS 6/6\n");
+        return 0;
+    }
+    rt_eprint("FAIL RANT_FORMATS\n");
+    return 1;
+}

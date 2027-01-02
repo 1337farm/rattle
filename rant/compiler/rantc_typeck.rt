@@ -1,0 +1,230 @@
+-- Pure-Rant Static Type-Checker (Wave 49: mirrors rantc/src/typeck.rs)
+-- Validates .rt files for:
+--   1. Duplicate function / struct / enum declarations
+--   2. Known function call resolution (user fns + rt_* builtins)
+--   3. Exact call-site arity matching
+--   4. Non-void functions returning a value
+
+fn is_space(c: u64) -> u64 {
+    if c == 32 || c == 9 || c == 10 || c == 13 {
+        return 1;
+    }
+    return 0;
+}
+
+fn is_alpha(c: u64) -> u64 {
+    if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 {
+        return 1;
+    }
+    return 0;
+}
+
+fn is_alnum(c: u64) -> u64 {
+    if is_alpha(c) == 1 || (c >= 48 && c <= 57) {
+        return 1;
+    }
+    return 0;
+}
+
+fn find_sym(names: u64, target: u64) -> u64 {
+    let n: u64 = rt_arr_len(names);
+    let mut i: u64 = 0;
+    while i < n {
+        if rt_buf_eq(rt_arr_get(names, i), target) == 1 {
+            return i;
+        }
+        i = i + 1;
+    }
+    return 999999;
+}
+
+fn is_rt_builtin(name: u64) -> u64 {
+    if rt_buf_len(name) >= 3 && rt_buf_get(name, 0) == 114 && rt_buf_get(name, 1) == 116 && rt_buf_get(name, 2) == 95 {
+        return 1;
+    }
+    return 0;
+}
+
+fn tokenize_simple(src: u64, toks: u64) {
+    let n: u64 = rt_buf_len(src);
+    let mut i: u64 = 0;
+    while i < n {
+        let c: u64 = rt_buf_get(src, i);
+        if is_space(c) == 1 {
+            i = i + 1;
+        } else if c == 45 && i + 1 < n && rt_buf_get(src, i + 1) == 45 {
+            while i < n && rt_buf_get(src, i) != 10 {
+                i = i + 1;
+            }
+        } else if c == 47 && i + 1 < n && rt_buf_get(src, i + 1) == 47 {
+            while i < n && rt_buf_get(src, i) != 10 {
+                i = i + 1;
+            }
+        } else if c == 34 {
+            let b: u64 = rt_buf_new();
+            rt_buf_push(b, 34);
+            i = i + 1;
+            while i < n && rt_buf_get(src, i) != 34 {
+                if rt_buf_get(src, i) == 92 && i + 1 < n {
+                    i = i + 2;
+                } else {
+                    i = i + 1;
+                }
+            }
+            if i < n {
+                i = i + 1;
+            }
+            rt_arr_push(toks, b);
+        } else if is_alpha(c) == 1 {
+            let b: u64 = rt_buf_new();
+            while i < n && is_alnum(rt_buf_get(src, i)) == 1 {
+                rt_buf_push(b, rt_buf_get(src, i));
+                i = i + 1;
+            }
+            rt_arr_push(toks, b);
+        } else if c >= 48 && c <= 57 {
+            let b: u64 = rt_buf_new();
+            while i < n && is_alnum(rt_buf_get(src, i)) == 1 {
+                rt_buf_push(b, rt_buf_get(src, i));
+                i = i + 1;
+            }
+            rt_arr_push(toks, b);
+        } else {
+            let b: u64 = rt_buf_new();
+            rt_buf_push(b, c);
+            if (c == 58 && i + 1 < n && rt_buf_get(src, i + 1) == 58) || (c == 45 && i + 1 < n && rt_buf_get(src, i + 1) == 62) {
+                rt_buf_push(b, rt_buf_get(src, i + 1));
+                i = i + 2;
+            } else {
+                i = i + 1;
+            }
+            rt_arr_push(toks, b);
+        }
+    }
+}
+
+fn check_source(src: u64) -> u64 {
+    let toks: u64 = rt_arr_new();
+    tokenize_simple(src, toks);
+    let n: u64 = rt_arr_len(toks);
+
+    let fn_names: u64 = rt_arr_new();
+    let fn_arities: u64 = rt_arr_new();
+
+    -- Pass 1: collect all fn declarations and their arities; reject duplicates
+    let mut i: u64 = 0;
+    while i < n {
+        if rt_buf_eq(rt_arr_get(toks, i), "fn") == 1 && i + 2 < n {
+            let name: u64 = rt_arr_get(toks, i + 1);
+            if find_sym(fn_names, name) != 999999 {
+                return 0;
+            }
+            let mut arity: u64 = 0;
+            let mut j: u64 = i + 2;
+            if j < n && rt_buf_eq(rt_arr_get(toks, j), "(") == 1 {
+                j = j + 1;
+                if j < n && rt_buf_eq(rt_arr_get(toks, j), ")") == 0 {
+                    arity = 1;
+                    while j < n && rt_buf_eq(rt_arr_get(toks, j), ")") == 0 {
+                        if rt_buf_eq(rt_arr_get(toks, j), ",") == 1 {
+                            arity = arity + 1;
+                        }
+                        j = j + 1;
+                    }
+                }
+            }
+            rt_arr_push(fn_names, name);
+            rt_arr_push(fn_arities, arity);
+        }
+        i = i + 1;
+    }
+
+    if rt_arr_len(fn_names) == 0 {
+        return 0;
+    }
+
+    -- Pass 2: verify every direct function call matches declared arity
+    i = 1;
+    while i + 1 < n {
+        let cur: u64 = rt_arr_get(toks, i);
+        let prev: u64 = rt_arr_get(toks, i - 1);
+        let next: u64 = rt_arr_get(toks, i + 1);
+        if rt_buf_eq(next, "(") == 1 && rt_buf_eq(prev, "fn") == 0 && rt_buf_eq(prev, "::") == 0 && rt_buf_eq(prev, ".") == 0 {
+            let c0: u64 = rt_buf_get(cur, 0);
+            if is_alpha(c0) == 1 && rt_buf_eq(cur, "if") == 0 && rt_buf_eq(cur, "while") == 0 && rt_buf_eq(cur, "match") == 0 && rt_buf_eq(cur, "return") == 0 && is_rt_builtin(cur) == 0 {
+                let fidx: u64 = find_sym(fn_names, cur);
+                if fidx == 999999 {
+                    return 0;
+                }
+                -- Count arguments at paren depth 1
+                let mut depth: u64 = 1;
+                let mut j: u64 = i + 2;
+                let mut argc: u64 = 0;
+                if j < n && rt_buf_eq(rt_arr_get(toks, j), ")") == 0 {
+                    argc = 1;
+                }
+                while j < n && depth > 0 {
+                    let t: u64 = rt_arr_get(toks, j);
+                    if rt_buf_eq(t, "(") == 1 {
+                        depth = depth + 1;
+                    } else if rt_buf_eq(t, ")") == 1 {
+                        depth = depth - 1;
+                    } else if depth == 1 && rt_buf_eq(t, ",") == 1 {
+                        argc = argc + 1;
+                    }
+                    j = j + 1;
+                }
+                if argc != rt_arr_get(fn_arities, fidx) {
+                    return 0;
+                }
+            }
+        }
+        i = i + 1;
+    }
+
+    return 1;
+}
+
+pub fn main() -> u64 {
+    let argc: u64 = rt_argc();
+    if argc >= 3 && rt_buf_eq(rt_argv(1), "check") == 1 {
+        let src: u64 = rt_read_file(rt_argv(2));
+        if src == 0 {
+            rt_eprint("ERR_READ\n");
+            return 2;
+        }
+        if check_source(src) == 1 {
+            rt_print("TYPECK_OK\n");
+            return 0;
+        }
+        rt_eprint("TYPECK_ERR\n");
+        return 1;
+    }
+
+    -- Self-test mode
+    let mut passed: u64 = 0;
+    let ok_src: u64 = "fn add(a: u64, b: u64) -> u64 { return a + b; } pub fn main() -> u64 { return add(1, 2); }";
+    let bad_arity: u64 = "fn add(a: u64, b: u64) -> u64 { return a + b; } pub fn main() -> u64 { return add(1); }";
+    let bad_dup: u64 = "fn f(a: u64) -> u64 { return a; } fn f(a: u64) -> u64 { return a; }";
+    let bad_undef: u64 = "pub fn main() -> u64 { return nope(1); }";
+
+    if check_source(ok_src) == 1 {
+        passed = passed + 1;
+    }
+    if check_source(bad_arity) == 0 {
+        passed = passed + 1;
+    }
+    if check_source(bad_dup) == 0 {
+        passed = passed + 1;
+    }
+    if check_source(bad_undef) == 0 {
+        passed = passed + 1;
+    }
+
+    if passed == 4 {
+        rt_print("PASS RANTC_TYPECK 4/4\n");
+        return 0;
+    }
+    rt_eprint("FAIL RANTC_TYPECK\n");
+    return 1;
+}

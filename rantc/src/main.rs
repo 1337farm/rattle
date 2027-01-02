@@ -43,7 +43,7 @@ fn run_check(path: &Path) -> Result<(), String> {
 }
 
 fn run_emit_c(in_path: &Path, out_path: &Path) -> Result<(), String> {
-    let src = fs::read_to_string(in_path).map_err(|e| format!("read {}: {e}", in_path.display()))?;
+    let src = rantc::load_source_with_uses(Path::new(in_path)).map_err(|e| format!("read {}: {e}", in_path.display()))?;
     let art = compile_to_c(&src)?;
     fs::write(out_path, &art.c_source)
         .map_err(|e| format!("write {}: {e}", out_path.display()))?;
@@ -51,14 +51,14 @@ fn run_emit_c(in_path: &Path, out_path: &Path) -> Result<(), String> {
 }
 
 fn run_emit_wasm(in_path: &Path, out_path: &Path) -> Result<(), String> {
-    let src = fs::read_to_string(in_path).map_err(|e| format!("read {}: {e}", in_path.display()))?;
+    let src = rantc::load_source_with_uses(Path::new(in_path)).map_err(|e| format!("read {}: {e}", in_path.display()))?;
     let (wasm, _proof) = compile_to_wasm(&src)?;
     fs::write(out_path, &wasm).map_err(|e| format!("write {}: {e}", out_path.display()))?;
     Ok(())
 }
 
 fn run_build(in_path: &Path, out_bin: &Path) -> Result<(), String> {
-    let src = fs::read_to_string(in_path).map_err(|e| format!("read {}: {e}", in_path.display()))?;
+    let src = rantc::load_source_with_uses(Path::new(in_path)).map_err(|e| format!("read {}: {e}", in_path.display()))?;
     let art = compile_to_c(&src)?;
     let c_path = out_bin.with_extension("c");
     fs::write(&c_path, &art.c_source).map_err(|e| format!("write {}: {e}", c_path.display()))?;

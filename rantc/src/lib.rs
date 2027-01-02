@@ -25,6 +25,44 @@ pub struct CompileArtifacts {
 
 /// Full checked compilation pipeline: lex -> parse -> typecheck -> emit & verify
 /// RJT2 proof through `rattle-judge-kernel` -> emit canonical C99.
+
+/// Wave 46: Recursively resolve top-level `use "rel/path.rt";` directives relative to
+/// each file's directory, with cycle/duplicate prevention.
+pub fn load_source_with_uses(path: &Path) -> Result<String, String> {
+    let mut seen = std::collections::HashSet::new();
+    load_uses_inner(path, &mut seen)
+}
+
+fn load_uses_inner(
+    path: &Path,
+    seen: &mut std::collections::HashSet<std::path::PathBuf>,
+) -> Result<String, String> {
+    let canon = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    if !seen.insert(canon.clone()) {
+        return Ok(String::new());
+    }
+    let raw = std::fs::read_to_string(path)
+        .map_err(|e| format!("failed to read `{}`: {e}", path.display()))?;
+    let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let mut out = String::with_capacity(raw.len());
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("use \"") && trimmed.ends_with("\";") && trimmed.len() > 7 {
+            let rel = &trimmed[5..trimmed.len() - 2];
+            let child = base_dir.join(rel);
+            let child_src = load_uses_inner(&child, seen)?;
+            out.push_str(&child_src);
+            if !child_src.ends_with('\n') && !child_src.is_empty() {
+                out.push('\n');
+            }
+        } else {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    Ok(out)
+}
+
 pub fn compile_to_c(src: &str) -> Result<CompileArtifacts, String> {
     let tokens = lexer::lex(src)?;
     let module = parser::parse(&tokens)?;

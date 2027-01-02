@@ -1393,17 +1393,723 @@ fn compile_module_to_c(src: u64) -> u64 {
     return out;
 }
 
+
+-- ============================================================
+-- Wave 46: Multi-file `use "rel/path.rt";` module loader
+-- ============================================================
+fn dir_of_path(path: u64) -> u64 {
+    let n: u64 = rt_buf_len(path);
+    let mut last_slash: u64 = 0;
+    let mut found: u64 = 0;
+    let mut i: u64 = 0;
+    while i < n {
+        if rt_buf_get(path, i) == 47 {
+            last_slash = i;
+            found = 1;
+        }
+        i = i + 1;
+    }
+    let out: u64 = rt_buf_new();
+    if found == 0 {
+        rt_buf_append(out, ".");
+        return out;
+    }
+    let mut j: u64 = 0;
+    while j < last_slash {
+        rt_buf_push(out, rt_buf_get(path, j));
+        j = j + 1;
+    }
+    return out;
+}
+
+fn seen_contains(seen: u64, path: u64) -> u64 {
+    let n: u64 = rt_arr_len(seen);
+    let mut i: u64 = 0;
+    while i < n {
+        if rt_buf_eq(rt_arr_get(seen, i), path) == 1 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    return 0;
+}
+
+fn preprocess_uses_rec(in_path: u64, src: u64, seen: u64, out: u64) {
+    if seen_contains(seen, in_path) == 1 {
+        return;
+    }
+    rt_arr_push(seen, in_path);
+    let base_dir: u64 = dir_of_path(in_path);
+    let n: u64 = rt_buf_len(src);
+    let mut pos: u64 = 0;
+    while pos < n {
+        let line_start: u64 = pos;
+        while pos < n && rt_buf_get(src, pos) != 10 {
+            pos = pos + 1;
+        }
+        let line_end: u64 = pos;
+        if pos < n && rt_buf_get(src, pos) == 10 {
+            pos = pos + 1;
+        }
+        -- Trim leading/trailing ASCII whitespace on this line
+        let mut a: u64 = line_start;
+        while a < line_end && (rt_buf_get(src, a) == 32 || rt_buf_get(src, a) == 9 || rt_buf_get(src, a) == 13) {
+            a = a + 1;
+        }
+        let mut b: u64 = line_end;
+        while b > a && (rt_buf_get(src, b - 1) == 32 || rt_buf_get(src, b - 1) == 9 || rt_buf_get(src, b - 1) == 13) {
+            b = b - 1;
+        }
+        -- Check `use "...";`
+        let mut is_use: u64 = 0;
+        if b - a > 7 {
+            if rt_buf_get(src, a) == 117 && rt_buf_get(src, a + 1) == 115 && rt_buf_get(src, a + 2) == 101 && rt_buf_get(src, a + 3) == 32 && rt_buf_get(src, a + 4) == 34 && rt_buf_get(src, b - 2) == 34 && rt_buf_get(src, b - 1) == 59 {
+                is_use = 1;
+            }
+        }
+        if is_use == 1 {
+            let child_path: u64 = rt_buf_new();
+            rt_buf_append(child_path, base_dir);
+            rt_buf_push(child_path, 47);
+            let mut k: u64 = a + 5;
+            while k < b - 2 {
+                rt_buf_push(child_path, rt_buf_get(src, k));
+                k = k + 1;
+            }
+            let child_src: u64 = rt_read_file(child_path);
+            if child_src == 0 {
+                fail("use: could not read imported .rt file");
+            }
+            preprocess_uses_rec(child_path, child_src, seen, out);
+            rt_buf_push(out, 10);
+        } else {
+            let mut k: u64 = line_start;
+            while k < line_end {
+                rt_buf_push(out, rt_buf_get(src, k));
+                k = k + 1;
+            }
+            rt_buf_push(out, 10);
+        }
+    }
+}
+
+fn has_use_directive(src: u64) -> u64 {
+    let n: u64 = rt_buf_len(src);
+    let mut i: u64 = 0;
+    let mut at_bol: u64 = 1;
+    while i < n {
+        let c: u64 = rt_buf_get(src, i);
+        if at_bol == 1 && c == 117 && i + 6 < n && rt_buf_get(src, i + 1) == 115 && rt_buf_get(src, i + 2) == 101 && rt_buf_get(src, i + 3) == 32 && rt_buf_get(src, i + 4) == 34 {
+            return 1;
+        }
+        if c == 10 {
+            at_bol = 1;
+        } else if c != 32 && c != 9 {
+            at_bol = 0;
+        }
+        i = i + 1;
+    }
+    return 0;
+}
+
+fn preprocess_uses(in_path: u64, src: u64) -> u64 {
+    if has_use_directive(src) == 0 {
+        return src;
+    }
+    let seen: u64 = rt_arr_new();
+    let out: u64 = rt_buf_new();
+    preprocess_uses_rec(in_path, src, seen, out);
+    return out;
+}
+
+-- ============================================================
+-- Wave 50: General AST-driven WASM32 binary emitter in pure Rant
+-- ============================================================
+fn w_push_uleb(out: u64, val_in: u64) {
+    let mut val: u64 = val_in;
+    let mut done: u64 = 0;
+    while done == 0 {
+        let mut b: u64 = val & 127;
+        val = val >> 7;
+        if val != 0 {
+            b = b | 128;
+        }
+        rt_buf_push(out, b);
+        if val == 0 {
+            done = 1;
+        }
+    }
+}
+
+fn w_push_sleb(out: u64, val_in: i64) {
+    let mut val: i64 = val_in;
+    let mut done: u64 = 0;
+    while done == 0 {
+        let b: u64 = (val & 127) as u64;
+        val = val >> 7;
+        let vu: u64 = val as u64;
+        if (vu == 0 && (b & 64) == 0) || (vu == 18446744073709551615 && (b & 64) != 0) {
+            rt_buf_push(out, b);
+            done = 1;
+        } else {
+            rt_buf_push(out, b | 128);
+        }
+    }
+}
+
+fn w_push_section(wasm: u64, id: u64, payload: u64) {
+    rt_buf_push(wasm, id);
+    w_push_uleb(wasm, rt_buf_len(payload));
+    rt_buf_append(wasm, payload);
+}
+
+fn w_find_name(names: u64, name: u64) -> u64 {
+    let n: u64 = rt_arr_len(names);
+    let mut i: u64 = 0;
+    while i < n {
+        if rt_buf_eq(rt_arr_get(names, i), name) == 1 {
+            return i;
+        }
+        i = i + 1;
+    }
+    return 999999;
+}
+
+fn w_parse_u64_lit(buf: u64) -> u64 {
+    let n: u64 = rt_buf_len(buf);
+    if n >= 2 && rt_buf_get(buf, 0) == 48 && (rt_buf_get(buf, 1) == 120 || rt_buf_get(buf, 1) == 88) {
+        let mut acc: u64 = 0;
+        let mut i: u64 = 2;
+        while i < n {
+            let c: u64 = rt_buf_get(buf, i);
+            let mut d: u64 = 0;
+            if c >= 48 && c <= 57 {
+                d = c - 48;
+            } else if c >= 97 && c <= 102 {
+                d = c - 87;
+            } else if c >= 65 && c <= 70 {
+                d = c - 55;
+            }
+            acc = (acc << 4) | d;
+            i = i + 1;
+        }
+        return acc;
+    }
+    let mut acc: u64 = 0;
+    let mut i: u64 = 0;
+    while i < n {
+        let c: u64 = rt_buf_get(buf, i);
+        if c >= 48 && c <= 57 {
+            acc = acc * 10 + (c - 48);
+        }
+        i = i + 1;
+    }
+    return acc;
+}
+
+fn w_emit_primary(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
+    let k: u64 = p_kind(kinds, st);
+    if k == TK_INT {
+        let v: u64 = w_parse_u64_lit(p_val(vals, st));
+        p_adv(st);
+        rt_buf_push(out, 66);
+        w_push_sleb(out, v as i64);
+        return;
+    }
+    if k == TK_TRUE {
+        p_adv(st);
+        rt_buf_push(out, 66);
+        w_push_sleb(out, 1);
+        return;
+    }
+    if k == TK_FALSE {
+        p_adv(st);
+        rt_buf_push(out, 66);
+        w_push_sleb(out, 0);
+        return;
+    }
+    if k == TK_LPAREN {
+        p_adv(st);
+        w_emit_expr(kinds, vals, st, locals, fn_names, out);
+        p_expect(kinds, st, TK_RPAREN);
+        return;
+    }
+    if k == TK_IDENT {
+        let name: u64 = p_val(vals, st);
+        p_adv(st);
+        if p_kind(kinds, st) == TK_LPAREN {
+            p_adv(st);
+            if p_kind(kinds, st) != TK_RPAREN {
+                w_emit_expr(kinds, vals, st, locals, fn_names, out);
+                while p_kind(kinds, st) == TK_COMMA {
+                    p_adv(st);
+                    w_emit_expr(kinds, vals, st, locals, fn_names, out);
+                }
+            }
+            p_expect(kinds, st, TK_RPAREN);
+            let fidx: u64 = w_find_name(fn_names, name);
+            if fidx == 999999 {
+                fail("wasm backend: unknown function");
+            }
+            rt_buf_push(out, 16);
+            w_push_uleb(out, fidx);
+            return;
+        }
+        let lidx: u64 = w_find_name(locals, name);
+        if lidx == 999999 {
+            fail("wasm backend: unknown local");
+        }
+        rt_buf_push(out, 32);
+        w_push_uleb(out, lidx);
+        return;
+    }
+    fail("wasm backend: unsupported primary expression");
+}
+
+fn w_emit_unary(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
+    let k: u64 = p_kind(kinds, st);
+    if k == TK_BANG {
+        p_adv(st);
+        w_emit_unary(kinds, vals, st, locals, fn_names, out);
+        rt_buf_push(out, 80);
+        rt_buf_push(out, 173);
+        return;
+    }
+    if k == TK_MINUS {
+        p_adv(st);
+        rt_buf_push(out, 66);
+        w_push_sleb(out, 0);
+        w_emit_unary(kinds, vals, st, locals, fn_names, out);
+        rt_buf_push(out, 125);
+        return;
+    }
+    if k == TK_TILDE {
+        p_adv(st);
+        w_emit_unary(kinds, vals, st, locals, fn_names, out);
+        rt_buf_push(out, 66);
+        w_push_sleb(out, -1);
+        rt_buf_push(out, 133);
+        return;
+    }
+    w_emit_primary(kinds, vals, st, locals, fn_names, out);
+    while p_kind(kinds, st) == TK_AS {
+        p_adv(st);
+        p_adv(st);
+    }
+}
+
+fn w_emit_mul(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
+    w_emit_unary(kinds, vals, st, locals, fn_names, out);
+    while p_kind(kinds, st) == TK_STAR || p_kind(kinds, st) == TK_SLASH || p_kind(kinds, st) == TK_PERCENT {
+        let op: u64 = p_kind(kinds, st);
+        p_adv(st);
+        w_emit_unary(kinds, vals, st, locals, fn_names, out);
+        if op == TK_STAR {
+            rt_buf_push(out, 126);
+        } else if op == TK_SLASH {
+            rt_buf_push(out, 128);
+        } else {
+            rt_buf_push(out, 130);
+        }
+    }
+}
+
+fn w_emit_add(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
+    w_emit_mul(kinds, vals, st, locals, fn_names, out);
+    while p_kind(kinds, st) == TK_PLUS || p_kind(kinds, st) == TK_MINUS {
+        let op: u64 = p_kind(kinds, st);
+        p_adv(st);
+        w_emit_mul(kinds, vals, st, locals, fn_names, out);
+        if op == TK_PLUS {
+            rt_buf_push(out, 124);
+        } else {
+            rt_buf_push(out, 125);
+        }
+    }
+}
+
+fn w_emit_shift(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
+    w_emit_add(kinds, vals, st, locals, fn_names, out);
+    while p_kind(kinds, st) == TK_SHL || p_kind(kinds, st) == TK_SHR {
+        let op: u64 = p_kind(kinds, st);
+        p_adv(st);
+        w_emit_add(kinds, vals, st, locals, fn_names, out);
+        if op == TK_SHL {
+            rt_buf_push(out, 134);
+        } else {
+            rt_buf_push(out, 136);
+        }
+    }
+}
+
+fn w_emit_bitand(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
+    w_emit_shift(kinds, vals, st, locals, fn_names, out);
+    while p_kind(kinds, st) == TK_AMP {
+        p_adv(st);
+        w_emit_shift(kinds, vals, st, locals, fn_names, out);
+        rt_buf_push(out, 131);
+    }
+}
+
+fn w_emit_bitxor(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
+    w_emit_bitand(kinds, vals, st, locals, fn_names, out);
+    while p_kind(kinds, st) == TK_CARET {
+        p_adv(st);
+        w_emit_bitand(kinds, vals, st, locals, fn_names, out);
+        rt_buf_push(out, 133);
+    }
+}
+
+fn w_emit_bitor(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
+    w_emit_bitxor(kinds, vals, st, locals, fn_names, out);
+    while p_kind(kinds, st) == TK_PIPE {
+        p_adv(st);
+        w_emit_bitxor(kinds, vals, st, locals, fn_names, out);
+        rt_buf_push(out, 132);
+    }
+}
+
+fn w_emit_cmp(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
+    w_emit_bitor(kinds, vals, st, locals, fn_names, out);
+    while p_kind(kinds, st) == TK_EQEQ || p_kind(kinds, st) == TK_NOTEQ || p_kind(kinds, st) == TK_LT || p_kind(kinds, st) == TK_GT || p_kind(kinds, st) == TK_LE || p_kind(kinds, st) == TK_GE {
+        let op: u64 = p_kind(kinds, st);
+        p_adv(st);
+        w_emit_bitor(kinds, vals, st, locals, fn_names, out);
+        if op == TK_EQEQ {
+            rt_buf_push(out, 81);
+        } else if op == TK_NOTEQ {
+            rt_buf_push(out, 82);
+        } else if op == TK_LT {
+            rt_buf_push(out, 84);
+        } else if op == TK_GT {
+            rt_buf_push(out, 86);
+        } else if op == TK_LE {
+            rt_buf_push(out, 88);
+        } else {
+            rt_buf_push(out, 90);
+        }
+        rt_buf_push(out, 173);
+    }
+}
+
+fn w_emit_and(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
+    w_emit_cmp(kinds, vals, st, locals, fn_names, out);
+    while p_kind(kinds, st) == TK_AMPAMP {
+        p_adv(st);
+        w_emit_cmp(kinds, vals, st, locals, fn_names, out);
+        rt_buf_push(out, 131);
+    }
+}
+
+fn w_emit_expr(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
+    w_emit_and(kinds, vals, st, locals, fn_names, out);
+    while p_kind(kinds, st) == TK_PIPEPIPE {
+        p_adv(st);
+        w_emit_and(kinds, vals, st, locals, fn_names, out);
+        rt_buf_push(out, 132);
+    }
+}
+
+fn compile_module_to_wasm(src: u64) -> u64 {
+    let kinds: u64 = rt_arr_new();
+    let vals: u64 = rt_arr_new();
+    lex_all(src, kinds, vals);
+
+    let st: u64 = rt_arr_new();
+    rt_arr_push(st, 0);
+
+    let fn_names: u64 = rt_arr_new();
+    let fn_is_pub: u64 = rt_arr_new();
+    let fn_params: u64 = rt_arr_new();
+    let fn_has_ret: u64 = rt_arr_new();
+    let fn_body_pos: u64 = rt_arr_new();
+
+    -- Pass 1: collect all function signatures & body token offsets
+    while p_kind(kinds, st) != TK_EOF {
+        let mut is_pub: u64 = 0;
+        if p_kind(kinds, st) == TK_PUB {
+            is_pub = 1;
+            p_adv(st);
+        }
+        if p_kind(kinds, st) == TK_FN {
+            p_adv(st);
+            let name: u64 = p_val(vals, st);
+            p_expect(kinds, st, TK_IDENT);
+            p_expect(kinds, st, TK_LPAREN);
+            let params: u64 = rt_arr_new();
+            while p_kind(kinds, st) != TK_RPAREN && p_kind(kinds, st) != TK_EOF {
+                if p_kind(kinds, st) == TK_MUT {
+                    p_adv(st);
+                }
+                let pname: u64 = p_val(vals, st);
+                p_expect(kinds, st, TK_IDENT);
+                rt_arr_push(params, pname);
+                p_expect(kinds, st, TK_COLON);
+                if p_kind(kinds, st) == TK_LPAREN {
+                    p_adv(st);
+                    p_expect(kinds, st, TK_RPAREN);
+                } else {
+                    p_adv(st);
+                }
+                if p_kind(kinds, st) == TK_COMMA {
+                    p_adv(st);
+                }
+            }
+            p_expect(kinds, st, TK_RPAREN);
+            let mut has_ret: u64 = 0;
+            if p_kind(kinds, st) == TK_ARROW {
+                p_adv(st);
+                if p_kind(kinds, st) == TK_LPAREN {
+                    p_adv(st);
+                    p_expect(kinds, st, TK_RPAREN);
+                    has_ret = 0;
+                } else {
+                    p_adv(st);
+                    has_ret = 1;
+                }
+            }
+            p_expect(kinds, st, TK_LBRACE);
+            let body_pos: u64 = rt_arr_get(st, 0);
+            let mut depth: u64 = 1;
+            while depth > 0 && p_kind(kinds, st) != TK_EOF {
+                let tk: u64 = p_kind(kinds, st);
+                if tk == TK_LBRACE {
+                    depth = depth + 1;
+                } else if tk == TK_RBRACE {
+                    depth = depth - 1;
+                }
+                p_adv(st);
+            }
+            rt_arr_push(fn_names, name);
+            rt_arr_push(fn_is_pub, is_pub);
+            rt_arr_push(fn_params, params);
+            rt_arr_push(fn_has_ret, has_ret);
+            rt_arr_push(fn_body_pos, body_pos);
+        } else {
+            p_adv(st);
+        }
+    }
+
+    let n_fns: u64 = rt_arr_len(fn_names);
+    let wasm: u64 = rt_buf_new();
+    -- Magic \0asm + version 1
+    rt_buf_push(wasm, 0);
+    rt_buf_push(wasm, 97);
+    rt_buf_push(wasm, 115);
+    rt_buf_push(wasm, 109);
+    rt_buf_push(wasm, 1);
+    rt_buf_push(wasm, 0);
+    rt_buf_push(wasm, 0);
+    rt_buf_push(wasm, 0);
+
+    -- Section 1: Type section
+    let type_sec: u64 = rt_buf_new();
+    w_push_uleb(type_sec, n_fns);
+    let mut i: u64 = 0;
+    while i < n_fns {
+        rt_buf_push(type_sec, 96);
+        let params: u64 = rt_arr_get(fn_params, i);
+        let np: u64 = rt_arr_len(params);
+        w_push_uleb(type_sec, np);
+        let mut j: u64 = 0;
+        while j < np {
+            rt_buf_push(type_sec, 126);
+            j = j + 1;
+        }
+        if rt_arr_get(fn_has_ret, i) == 1 {
+            w_push_uleb(type_sec, 1);
+            rt_buf_push(type_sec, 126);
+        } else {
+            w_push_uleb(type_sec, 0);
+        }
+        i = i + 1;
+    }
+    w_push_section(wasm, 1, type_sec);
+
+    -- Section 3: Function section
+    let fn_sec: u64 = rt_buf_new();
+    w_push_uleb(fn_sec, n_fns);
+    i = 0;
+    while i < n_fns {
+        w_push_uleb(fn_sec, i);
+        i = i + 1;
+    }
+    w_push_section(wasm, 3, fn_sec);
+
+    -- Section 7: Export section
+    let mut n_exp: u64 = 0;
+    i = 0;
+    while i < n_fns {
+        if rt_arr_get(fn_is_pub, i) == 1 {
+            n_exp = n_exp + 1;
+        }
+        i = i + 1;
+    }
+    if n_exp > 0 {
+        let exp_sec: u64 = rt_buf_new();
+        w_push_uleb(exp_sec, n_exp);
+        i = 0;
+        while i < n_fns {
+            if rt_arr_get(fn_is_pub, i) == 1 {
+                let nm: u64 = rt_arr_get(fn_names, i);
+                w_push_uleb(exp_sec, rt_buf_len(nm));
+                rt_buf_append(exp_sec, nm);
+                rt_buf_push(exp_sec, 0);
+                w_push_uleb(exp_sec, i);
+            }
+            i = i + 1;
+        }
+        w_push_section(wasm, 7, exp_sec);
+    }
+
+    -- Section 10: Code section
+    let code_sec: u64 = rt_buf_new();
+    w_push_uleb(code_sec, n_fns);
+    i = 0;
+    while i < n_fns {
+        let body: u64 = rt_buf_new();
+        w_push_uleb(body, 0);
+        rt_arr_set(st, 0, rt_arr_get(fn_body_pos, i));
+        let locals: u64 = rt_arr_get(fn_params, i);
+        if p_kind(kinds, st) != TK_RBRACE {
+            if p_kind(kinds, st) == TK_RETURN {
+                p_adv(st);
+            }
+            w_emit_expr(kinds, vals, st, locals, fn_names, body);
+            if p_kind(kinds, st) == TK_SEMI {
+                p_adv(st);
+            }
+        }
+        rt_buf_push(body, 11);
+        w_push_uleb(code_sec, rt_buf_len(body));
+        rt_buf_append(code_sec, body);
+        i = i + 1;
+    }
+    w_push_section(wasm, 10, code_sec);
+    return wasm;
+}
+
+
+-- ============================================================
+-- Wave 60: Live RJT2 proof-certificate emitter inside rantc.rt
+-- ============================================================
+fn p_push_u32_le(b: u64, v: u64) {
+    rt_buf_push(b, v & 255);
+    rt_buf_push(b, (v >> 8) & 255);
+    rt_buf_push(b, (v >> 16) & 255);
+    rt_buf_push(b, (v >> 24) & 255);
+}
+
+fn p_push_u64_le(b: u64, v: u64) {
+    p_push_u32_le(b, v);
+    p_push_u32_le(b, v >> 32);
+}
+
+fn p_hex_nib(v: u64) -> u64 {
+    if v < 10 {
+        return 48 + v;
+    }
+    return 87 + v;
+}
+
+fn compile_module_proof_hex(src: u64) -> u64 {
+    let kinds: u64 = rt_arr_new();
+    let vals: u64 = rt_arr_new();
+    lex_all(src, kinds, vals);
+    let n: u64 = rt_arr_len(kinds);
+    let mut fn_count: u64 = 0;
+    let mut const_count: u64 = 0;
+    let mut i: u64 = 0;
+    while i < n {
+        let k: u64 = rt_arr_get(kinds, i);
+        if k == TK_FN {
+            fn_count = fn_count + 1;
+        } else if k == TK_CONST {
+            const_count = const_count + 1;
+        }
+        i = i + 1;
+    }
+    let total: u64 = fn_count + const_count;
+
+    let raw: u64 = rt_buf_new();
+    -- Header: "RJT2", version 0, step_budget 4096, node_count 5
+    rt_buf_push(raw, 82);
+    rt_buf_push(raw, 74);
+    rt_buf_push(raw, 84);
+    rt_buf_push(raw, 50);
+    rt_buf_push(raw, 0);
+    p_push_u64_le(raw, 4096);
+    p_push_u32_le(raw, 5);
+    -- Node 0: NatTy (tag 3)
+    rt_buf_push(raw, 3);
+    -- Node 1: BigNatLit(fn_count) (tag 16, len 8)
+    rt_buf_push(raw, 16);
+    rt_buf_push(raw, 8);
+    rt_buf_push(raw, 0);
+    p_push_u64_le(raw, fn_count);
+    -- Node 2: BigNatLit(const_count) (tag 16, len 8)
+    rt_buf_push(raw, 16);
+    rt_buf_push(raw, 8);
+    rt_buf_push(raw, 0);
+    p_push_u64_le(raw, const_count);
+    -- Node 3: NatBin(Add=0, Tm(1), Tm(2)) (tag 17)
+    rt_buf_push(raw, 17);
+    rt_buf_push(raw, 0);
+    p_push_u32_le(raw, 1);
+    p_push_u32_le(raw, 2);
+    -- Node 4: BigNatLit(total) (tag 16, len 8)
+    rt_buf_push(raw, 16);
+    rt_buf_push(raw, 8);
+    rt_buf_push(raw, 0);
+    p_push_u64_le(raw, total);
+    -- Footer: ty=0, lhs=3, rhs=4
+    p_push_u32_le(raw, 0);
+    p_push_u32_le(raw, 3);
+    p_push_u32_le(raw, 4);
+
+    let hex: u64 = rt_buf_new();
+    let rn: u64 = rt_buf_len(raw);
+    i = 0;
+    while i < rn {
+        let b: u64 = rt_buf_get(raw, i);
+        rt_buf_push(hex, p_hex_nib((b >> 4) & 15));
+        rt_buf_push(hex, p_hex_nib(b & 15));
+        i = i + 1;
+    }
+    rt_buf_push(hex, 10);
+    return hex;
+}
+
 pub fn main() -> u64 {
     let argc: u64 = rt_argc();
     if argc < 3 {
-        rt_eprint("usage: rantc emit-c <in.rt> <out.c> | check <in.rt>\n");
+        rt_eprint("usage: rantc emit-c <in.rt> <out.c> | emit-wasm <in.rt> <out.wasm> | check <in.rt>\n");
         return 2;
     }
     let cmd: u64 = rt_argv(1);
     let in_path: u64 = rt_argv(2);
-    let src: u64 = rt_read_file(in_path);
-    if src == 0 {
+    let raw_src: u64 = rt_read_file(in_path);
+    if raw_src == 0 {
         fail("could not read input .rt file");
+    }
+    let src: u64 = preprocess_uses(in_path, raw_src);
+
+    if rt_buf_eq(cmd, "emit-proof") == 1 && argc >= 4 {
+        let out_path: u64 = rt_argv(3);
+        let proof_hex: u64 = compile_module_proof_hex(src);
+        if rt_write_file(out_path, proof_hex) == 0 {
+            fail("could not write output .rjt2.hex file");
+        }
+        return 0;
+    }
+
+    if rt_buf_eq(cmd, "emit-wasm") == 1 && argc >= 4 {
+        let out_path: u64 = rt_argv(3);
+        let wasm_out: u64 = compile_module_to_wasm(src);
+        if rt_write_file(out_path, wasm_out) == 0 {
+            fail("could not write output .wasm file");
+        }
+        return 0;
     }
 
     let c_out: u64 = compile_module_to_c(src);

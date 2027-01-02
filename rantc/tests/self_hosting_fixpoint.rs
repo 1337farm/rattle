@@ -353,5 +353,131 @@ fn self_hosting_stage0_to_stage3_fixpoint_and_pure_rant_ecosystem() {
     assert!(!run_wv_bad.status.success());
 
 
+    // Wave 46: Multi-file `use "rel/path.rt";` resolution in Stage 0 and Stage 3 (bit-identical)
+    let mod_dir = work.join("use_mod_test");
+    fs::create_dir_all(&mod_dir).expect("mkdir use_mod_test");
+    fs::write(mod_dir.join("math_lib.rt"), "fn add_magic(x: u64) -> u64 { return x + 42; }
+").expect("write math_lib.rt");
+    let main_use = mod_dir.join("main.rt");
+    fs::write(&main_use, "use \"math_lib.rt\";\npub fn main() -> u64 { if add_magic(8) == 50 { return 0; } return 1; }\n").expect("write main.rt");
+    let u0_src = rantc::load_source_with_uses(&main_use).expect("Stage 0 load_source_with_uses");
+    let u0_c = compile_to_c(&u0_src).expect("Stage 0 compile multi-file").c_source;
+    let u3_c_path = work.join("use_main_s3.c");
+    let out_u3 = Command::new(&s3_bin).arg("emit-c").arg(&main_use).arg(&u3_c_path).output().expect("stage3 emit-c use");
+    assert!(out_u3.status.success(), "{}", String::from_utf8_lossy(&out_u3.stderr));
+    let u3_c = fs::read_to_string(&u3_c_path).expect("read u3_c");
+    assert_eq!(u0_c, u3_c, "Stage 0 != Stage 3 on multi-file use");
+    let u3_bin = work.join("use_main_s3_bin");
+    compile_c_file_to_binary(&u3_c_path, &u3_bin).expect("cc multi-file");
+    let run_u3 = Command::new(&u3_bin).output().expect("run use_main_s3_bin");
+    assert!(run_u3.status.success(), "multi-file binary failed");
+
+    // 14. rant/kernels/proved.rt (Wave 59: height DAG, SealRegistry, AxiomBudget, barrier)
+    let pv_bin = stage3_compile_and_build(&s3_bin, &root.join("rant/kernels/proved.rt"), &work, "rant_proved_rt");
+    let run_pv = Command::new(&pv_bin).output().expect("run rant_proved_rt");
+    assert!(run_pv.status.success(), "{}", String::from_utf8_lossy(&run_pv.stderr));
+    assert!(String::from_utf8_lossy(&run_pv.stdout).starts_with("PASS RANT_PROVED_KERNEL 6/6"));
+
+    // 15. rant/compiler/rantc_typeck.rt (Wave 49: static type-checker & arity verifier)
+    let tc_bin = stage3_compile_and_build(&s3_bin, &root.join("rant/compiler/rantc_typeck.rt"), &work, "rantc_typeck_rt");
+    let run_tc = Command::new(&tc_bin).output().expect("run rantc_typeck_rt");
+    assert!(run_tc.status.success(), "{}", String::from_utf8_lossy(&run_tc.stderr));
+    assert!(String::from_utf8_lossy(&run_tc.stdout).starts_with("PASS RANTC_TYPECK 4/4"));
+    let run_tc_file = Command::new(&tc_bin).arg("check").arg(&root.join("examples/rant/de_26.rt")).output().expect("run typeck check");
+    assert!(run_tc_file.status.success(), "typeck check de_26 failed");
+
+    // 16. rant/port/antt_appendvec.rt (Wave 64: AppendVec, 128B Published, AtomicIndex)
+    let av_bin = stage3_compile_and_build(&s3_bin, &root.join("rant/port/antt_appendvec.rt"), &work, "antt_appendvec_rt");
+    let run_av = Command::new(&av_bin).output().expect("run antt_appendvec_rt");
+    assert!(run_av.status.success(), "{}", String::from_utf8_lossy(&run_av.stderr));
+    assert!(String::from_utf8_lossy(&run_av.stdout).starts_with("PASS RANT_APPENDVEC 5/5"));
+
+    // 17. rant/port/antt_formats.rt (Wave 65: Hex, ULEB128, PartIndex, Kahn topo, CSR, Envelopes)
+    let fm_bin = stage3_compile_and_build(&s3_bin, &root.join("rant/port/antt_formats.rt"), &work, "antt_formats_rt");
+    let run_fm = Command::new(&fm_bin).output().expect("run antt_formats_rt");
+    assert!(run_fm.status.success(), "{}", String::from_utf8_lossy(&run_fm.stderr));
+    assert!(String::from_utf8_lossy(&run_fm.stdout).starts_with("PASS RANT_FORMATS 6/6"));
+
+    // 18. rant/port/antt_refiner.rt (Wave 68: metavars, spine, scope pruning, occurs-check, level constraints)
+    let rf_bin = stage3_compile_and_build(&s3_bin, &root.join("rant/port/antt_refiner.rt"), &work, "antt_refiner_rt");
+    let run_rf = Command::new(&rf_bin).output().expect("run antt_refiner_rt");
+    assert!(run_rf.status.success(), "{}", String::from_utf8_lossy(&run_rf.stderr));
+    assert!(String::from_utf8_lossy(&run_rf.stdout).starts_with("PASS RANT_REFINER 5/5"));
+
+    // 19. rant/port/antt_tactics.rt (Wave 69: ProofTerm, de Bruijn shift/subst/beta/eta, combinators)
+    let ta_bin = stage3_compile_and_build(&s3_bin, &root.join("rant/port/antt_tactics.rt"), &work, "antt_tactics_rt");
+    let run_ta = Command::new(&ta_bin).output().expect("run antt_tactics_rt");
+    assert!(run_ta.status.success(), "{}", String::from_utf8_lossy(&run_ta.stderr));
+    assert!(String::from_utf8_lossy(&run_ta.stdout).starts_with("PASS RANT_TACTICS 6/6"));
+
+    // 20. rant/port/antt_ide.rt (Wave 71: LineIndex, DiagnosticBag, SymbolIndex hover/complete)
+    let id_bin = stage3_compile_and_build(&s3_bin, &root.join("rant/port/antt_ide.rt"), &work, "antt_ide_rt");
+    let run_id = Command::new(&id_bin).output().expect("run antt_ide_rt");
+    assert!(run_id.status.success(), "{}", String::from_utf8_lossy(&run_id.stderr));
+    assert!(String::from_utf8_lossy(&run_id.stdout).starts_with("PASS RANT_IDE 5/5"));
+
+    // 21. rant/port/antt_runtime_crates.rt (Waves 66, 67, 70: two-arena 64B canary + remaining port crates)
+    let rc_bin = stage3_compile_and_build(&s3_bin, &root.join("rant/port/antt_runtime_crates.rt"), &work, "antt_runtime_crates_rt");
+    let run_rc = Command::new(&rc_bin).output().expect("run antt_runtime_crates_rt");
+    assert!(run_rc.status.success(), "{}", String::from_utf8_lossy(&run_rc.stderr));
+    assert!(String::from_utf8_lossy(&run_rc.stdout).starts_with("PASS RANT_RUNTIME_CRATES 9/9"));
+
+    // 22. rant/tooling/rant_fuzz.rt (Wave 62: 10,000-case deterministic adversarial fuzzer)
+    let fz_bin = stage3_compile_and_build(&s3_bin, &root.join("rant/tooling/rant_fuzz.rt"), &work, "rant_fuzz_rt");
+    let run_fz = Command::new(&fz_bin).output().expect("run rant_fuzz_rt");
+    assert!(run_fz.status.success(), "{}", String::from_utf8_lossy(&run_fz.stderr));
+    assert!(String::from_utf8_lossy(&run_fz.stdout).starts_with("PASS RANT_FUZZ 10000/10000"));
+
+    // Wave 72: verify rant_build_rt audit-manifest across all 18 RJT2 corpus fixtures
+    let run_bm = Command::new(&build_bin)
+        .arg("audit-manifest")
+        .arg(&root.join("tests/rjt2_corpus/manifest.tsv"))
+        .output()
+        .expect("run rant_build_rt audit-manifest");
+    assert!(run_bm.status.success(), "{}", String::from_utf8_lossy(&run_bm.stderr));
+    assert!(String::from_utf8_lossy(&run_bm.stdout).starts_with("AUDIT_MANIFEST cases=18 ok=18"));
+
+    // Wave 60: Live pure-Rant proof-gating (stage3_rantc emit-proof -> verified by pure-Rant rant_judge_rt!)
+    let proof_hex_path = work.join("rantc_self_proof.rjt2.hex");
+    let out_pr = Command::new(&s3_bin)
+        .arg("emit-proof")
+        .arg(&rantc_rt)
+        .arg(&proof_hex_path)
+        .output()
+        .expect("run stage3 emit-proof");
+    assert!(out_pr.status.success(), "{}", String::from_utf8_lossy(&out_pr.stderr));
+    let out_jpr = Command::new(&judge_bin)
+        .arg("verify-hex")
+        .arg(&proof_hex_path)
+        .output()
+        .expect("run rant_judge_rt on stage3 proof");
+    assert!(out_jpr.status.success(), "rant_judge_rt rejected stage3 emit-proof: {}", String::from_utf8_lossy(&out_jpr.stdout));
+    assert!(String::from_utf8_lossy(&out_jpr.stdout).starts_with("ACCEPT"));
+
+    // 23. rant/tooling/rant_oracle_daemon.rt (Wave 61: JSON-lines batch oracle verifier)
+    let od_bin = stage3_compile_and_build(&s3_bin, &root.join("rant/tooling/rant_oracle_daemon.rt"), &work, "rant_oracle_daemon_rt");
+    let run_od = Command::new(&od_bin)
+        .arg("batch-manifest")
+        .arg(&root.join("tests/rjt2_corpus/manifest.tsv"))
+        .output()
+        .expect("run rant_oracle_daemon_rt");
+    assert!(run_od.status.success(), "{}", String::from_utf8_lossy(&run_od.stderr));
+    assert!(String::from_utf8_lossy(&run_od.stdout).contains("\"total\":18"));
+
+    // 24. rant/tooling/rant_rattle_audit.rt (Waves 75-80: full rattle/compiler + rattle/library corpus audit)
+    let ra_bin = stage3_compile_and_build(&s3_bin, &root.join("rant/tooling/rant_rattle_audit.rt"), &work, "rant_rattle_audit_rt");
+    let list_path = work.join("sample_rattle_rt.txt");
+    let sample_files = [
+        root.join("rattle/compiler/antt/src/lib.rt"),
+        root.join("rattle/library/access/src/lib.rt"),
+        root.join("rattle/library/alloc/src/alloc.rt"),
+        root.join("rattle/library/alloc/src/alloc/by_layout.rt"),
+    ];
+    let list_content: String = sample_files.iter().map(|p| format!("{}\n", p.display())).collect();
+    fs::write(&list_path, list_content).expect("write sample_rattle_rt.txt");
+    let run_ra = Command::new(&ra_bin).arg(&list_path).output().expect("run rant_rattle_audit_rt");
+    assert!(run_ra.status.success(), "{}", String::from_utf8_lossy(&run_ra.stderr));
+    assert!(String::from_utf8_lossy(&run_ra.stdout).starts_with("PASS RANT_RATTLE_AUDIT files=4"));
+
     let _ = fs::remove_dir_all(&work);
 }
