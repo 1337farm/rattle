@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_debug_implementations)]
 
+pub mod judge_seam;
 pub mod w2_i01;
 pub mod w2_i02;
 pub mod w2_i03;
@@ -42,6 +43,7 @@ pub mod w2_i38;
 pub mod w2_i39;
 pub mod w2_i40;
 
+pub use judge_seam::{default_judge_verifier, open_default_oracle_server};
 pub use w2_i01::OracleServer;
 pub use w2_i02::OracleClient;
 pub use w2_i03::{FsOwnershipAuth, PeerCredProvider, StaticPeerCred};
