@@ -1,20 +1,21 @@
-//! `WP-5e` text slice module `w5e_i08` (pure-std, zero unsafe).
+//! `WP-5e` text slice `w5e_i08`: DecimalScan.
 
-/// Slice descriptor for `w5e_i08`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TextSlice08 {
-    pub index: u32,
+pub struct TextSlice08 { pub index: u32 }
+impl TextSlice08 { pub const fn new() -> Self { Self { index: 8 } } }
+impl Default for TextSlice08 { fn default() -> Self { Self::new() } }
+
+#[must_use]
+pub fn scan_decimal(s: &str) -> Option<(u64, usize)> {
+    let n = s.bytes().take_while(|b| b.is_ascii_digit()).count(); if n == 0 { return None; } s[..n].parse::<u64>().ok().map(|v| (v, n))
 }
 
-impl TextSlice08 {
-    /// Construct slice descriptor.
-    pub const fn new() -> Self {
-        Self { index: 8 }
-    }
-}
-
-impl Default for TextSlice08 {
-    fn default() -> Self {
-        Self::new()
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn test_w5e_i08() {
+        assert_eq!(TextSlice08::new().index, 8);
+        assert_eq!(scan_decimal("123abc"), Some((123, 3)));
     }
 }

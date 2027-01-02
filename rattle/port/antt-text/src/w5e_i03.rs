@@ -1,20 +1,21 @@
-//! `WP-5e` text slice module `w5e_i03` (pure-std, zero unsafe).
+//! `WP-5e` text slice `w5e_i03`: IdentStart.
 
-/// Slice descriptor for `w5e_i03`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TextSlice03 {
-    pub index: u32,
+pub struct TextSlice03 { pub index: u32 }
+impl TextSlice03 { pub const fn new() -> Self { Self { index: 3 } } }
+impl Default for TextSlice03 { fn default() -> Self { Self::new() } }
+
+#[must_use]
+pub fn is_ident_start(c: char) -> bool {
+    c.is_ascii_alphabetic() || c == '_'
 }
 
-impl TextSlice03 {
-    /// Construct slice descriptor.
-    pub const fn new() -> Self {
-        Self { index: 3 }
-    }
-}
-
-impl Default for TextSlice03 {
-    fn default() -> Self {
-        Self::new()
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn test_w5e_i03() {
+        assert_eq!(TextSlice03::new().index, 3);
+        assert!(is_ident_start('a')); assert!(!is_ident_start('9'));
     }
 }

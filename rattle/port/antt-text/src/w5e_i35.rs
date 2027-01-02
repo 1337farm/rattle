@@ -1,20 +1,21 @@
-//! `WP-5e` text slice module `w5e_i35` (pure-std, zero unsafe).
+//! `WP-5e` text slice `w5e_i35`: ImportLine.
 
-/// Slice descriptor for `w5e_i35`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TextSlice35 {
-    pub index: u32,
+pub struct TextSlice35 { pub index: u32 }
+impl TextSlice35 { pub const fn new() -> Self { Self { index: 35 } } }
+impl Default for TextSlice35 { fn default() -> Self { Self::new() } }
+
+#[must_use]
+pub fn parse_import_target(line: &str) -> Option<&str> {
+    line.trim().strip_prefix("import ")?.split_whitespace().next()
 }
 
-impl TextSlice35 {
-    /// Construct slice descriptor.
-    pub const fn new() -> Self {
-        Self { index: 35 }
-    }
-}
-
-impl Default for TextSlice35 {
-    fn default() -> Self {
-        Self::new()
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn test_w5e_i35() {
+        assert_eq!(TextSlice35::new().index, 35);
+        assert_eq!(parse_import_target("import Core.Nat"), Some("Core.Nat"));
     }
 }

@@ -1,20 +1,21 @@
-//! `WP-5e` text slice module `w5e_i59` (pure-std, zero unsafe).
+//! `WP-5e` text slice `w5e_i59`: DepthGuard.
 
-/// Slice descriptor for `w5e_i59`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TextSlice59 {
-    pub index: u32,
+pub struct TextSlice59 { pub index: u32 }
+impl TextSlice59 { pub const fn new() -> Self { Self { index: 59 } } }
+impl Default for TextSlice59 { fn default() -> Self { Self::new() } }
+
+#[must_use]
+pub fn check_nesting_limit(depth: u32) -> bool {
+    depth <= crate::w5e_i01::DEEPEST
 }
 
-impl TextSlice59 {
-    /// Construct slice descriptor.
-    pub const fn new() -> Self {
-        Self { index: 59 }
-    }
-}
-
-impl Default for TextSlice59 {
-    fn default() -> Self {
-        Self::new()
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn test_w5e_i59() {
+        assert_eq!(TextSlice59::new().index, 59);
+        assert!(check_nesting_limit(48)); assert!(!check_nesting_limit(49));
     }
 }

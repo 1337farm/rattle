@@ -1,20 +1,21 @@
-//! `WP-5e` text slice module `w5e_i07` (pure-std, zero unsafe).
+//! `WP-5e` text slice `w5e_i07`: KeywordMatch.
 
-/// Slice descriptor for `w5e_i07`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TextSlice07 {
-    pub index: u32,
+pub struct TextSlice07 { pub index: u32 }
+impl TextSlice07 { pub const fn new() -> Self { Self { index: 7 } } }
+impl Default for TextSlice07 { fn default() -> Self { Self::new() } }
+
+#[must_use]
+pub fn is_keyword(tok: &str) -> bool {
+    matches!(tok, "def" | "let" | "in" | "fun" | "match" | "type" | "record" | "data" | "where" | "with")
 }
 
-impl TextSlice07 {
-    /// Construct slice descriptor.
-    pub const fn new() -> Self {
-        Self { index: 7 }
-    }
-}
-
-impl Default for TextSlice07 {
-    fn default() -> Self {
-        Self::new()
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn test_w5e_i07() {
+        assert_eq!(TextSlice07::new().index, 7);
+        assert!(is_keyword("def")); assert!(!is_keyword("foo"));
     }
 }

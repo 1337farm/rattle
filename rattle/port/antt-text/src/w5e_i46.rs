@@ -1,20 +1,21 @@
-//! `WP-5e` text slice module `w5e_i46` (pure-std, zero unsafe).
+//! `WP-5e` text slice `w5e_i46`: SingleQuoteCheck.
 
-/// Slice descriptor for `w5e_i46`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TextSlice46 {
-    pub index: u32,
+pub struct TextSlice46 { pub index: u32 }
+impl TextSlice46 { pub const fn new() -> Self { Self { index: 46 } } }
+impl Default for TextSlice46 { fn default() -> Self { Self::new() } }
+
+#[must_use]
+pub fn is_single_quoted(s: &str) -> bool {
+    s.len() >= 2 && s.starts_with('\'') && s.ends_with('\'')
 }
 
-impl TextSlice46 {
-    /// Construct slice descriptor.
-    pub const fn new() -> Self {
-        Self { index: 46 }
-    }
-}
-
-impl Default for TextSlice46 {
-    fn default() -> Self {
-        Self::new()
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn test_w5e_i46() {
+        assert_eq!(TextSlice46::new().index, 46);
+        assert!(is_single_quoted("'a'"));
     }
 }
