@@ -529,5 +529,32 @@ fn self_hosting_stage0_to_stage3_fixpoint_and_pure_rant_ecosystem() {
         assert_eq!(String::from_utf8_lossy(&run_e3.stdout), "PASS RANT_ELF64_ZERO_CC 7/7\n");
     }
 
+    // Wave 89: Direct zero-cc Linux x86_64 ELF64 Syscall + mmap Buffer Runtime (`emit-elf`)
+    // Verify Stage 0 == Stage 3 bit-identical AND live execution on Linux x86_64!
+    let elf_sys_rt = root.join("rant/stdlib/rant_elf_sys_test.rt");
+    let elf_sys_src = fs::read_to_string(&elf_sys_rt).expect("read rant_elf_sys_test.rt");
+    let (e0_sys, _) = compile_to_elf(&elf_sys_src).expect("Stage 0 compile_to_elf sys");
+    let e3_sys_path = work.join("rant_elf_sys_s3.elf");
+    let out_e3_sys = Command::new(&s3_bin)
+        .arg("emit-elf")
+        .arg(&elf_sys_rt)
+        .arg(&e3_sys_path)
+        .output()
+        .expect("stage3 emit-elf sys");
+    assert!(out_e3_sys.status.success(), "{}", String::from_utf8_lossy(&out_e3_sys.stderr));
+    let e3_sys = fs::read(&e3_sys_path).expect("read e3_sys");
+    assert_eq!(e0_sys, e3_sys, "Stage 0 != Stage 3 ELF64 syscall runtime on rant_elf_sys_test.rt");
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = fs::metadata(&e3_sys_path).expect("meta").permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&e3_sys_path, perms).expect("chmod");
+        let run_e3s = Command::new(&e3_sys_path).output().expect("exec Stage 3 zero-cc syscall ELF64");
+        assert!(run_e3s.status.success(), "exit={:?} stderr={}", run_e3s.status.code(), String::from_utf8_lossy(&run_e3s.stderr));
+        assert_eq!(String::from_utf8_lossy(&run_e3s.stdout), "PASS RANT_ELF64_SYSCALL_RT 7/7\n");
+        let _ = fs::remove_file("/tmp/rant_elf_sys.tmp");
+    }
+
     let _ = fs::remove_dir_all(&work);
 }

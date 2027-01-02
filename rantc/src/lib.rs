@@ -5,6 +5,7 @@
 //! `rattle-judge-kernel` (`RJT2`) and `rattle-proved-kernel`.
 
 pub mod ast;
+pub mod codegen_arm64;
 pub mod codegen_c;
 pub mod codegen_wasm;
 pub mod codegen_x86_64;
@@ -96,6 +97,17 @@ pub fn compile_to_elf(src: &str) -> Result<(Vec<u8>, proof::ProofReceipt), Strin
     let proof = proof::emit_and_verify_module_proof(&module)?;
     let elf = codegen_x86_64::emit_elf64(&module)?;
     Ok((elf, proof))
+}
+
+
+/// Compile `.rt` source directly to a standalone Apple Silicon ARM64 Mach-O 64-bit executable (zero `cc`).
+pub fn compile_to_macho(src: &str) -> Result<(Vec<u8>, proof::ProofReceipt), String> {
+    let tokens = lexer::lex(src)?;
+    let module = parser::parse(&tokens)?;
+    let _checked = typeck::check_module(&module)?;
+    let proof = proof::emit_and_verify_module_proof(&module)?;
+    let macho = codegen_arm64::emit_macho_arm64(&module)?;
+    Ok((macho, proof))
 }
 
 /// Compile a generated C99 file to a native executable binary using the host C compiler (`cc`).
@@ -308,6 +320,34 @@ pub fn main() -> u64 {
             assert_eq!(String::from_utf8_lossy(&out.stdout), "OK_DIRECT_ELF64\n");
             let _ = std::fs::remove_dir_all(&tmp);
         }
+    }
+
+
+    #[test]
+    fn compiles_direct_arm64_macho_zero_cc() {
+        let src = r#"
+module Test.DirectMachO
+
+fn fib(n: u64) -> u64 {
+    if n <= 1 {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+
+pub fn main() -> u64 {
+    if fib(10) == 55 {
+        rt_print("OK_ARM64_MACHO\n");
+        return 0;
+    }
+    return 1;
+}
+"#;
+        let (bin, _proof) = compile_to_macho(src).expect("compile_to_macho");
+        assert!(bin.len() > 512);
+        assert_eq!(&bin[0..4], &[0xCF, 0xFA, 0xED, 0xFE]); // MH_MAGIC_64 LE
+        assert_eq!(&bin[4..8], &[0x0C, 0x00, 0x00, 0x01]); // CPU_TYPE_ARM64
+        assert_eq!(&bin[12..16], &[0x02, 0x00, 0x00, 0x00]); // MH_EXECUTE
     }
 
     #[test]

@@ -1,0 +1,63 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Wave 89: Direct zero-cc Linux x86_64 ELF64 Syscall + Buffer Runtime Test.
+-- Exercises rt_argc, rt_argv, rt_buf_new/push/len/get, rt_write_file, rt_read_file, rt_print_buf
+-- with zero C compiler, zero assembler, zero linker, and zero libc!
+
+module Rant.Stdlib.ElfSysTest
+
+pub fn main() -> u64 {
+    let ac: u64 = rt_argc();
+    if ac < 1 {
+        rt_eprint("FAIL argc\n");
+        return 1;
+    }
+
+    -- Build a dynamic buffer >256 bytes to exercise mmap arena grow path
+    let b: u64 = rt_buf_new();
+    let mut i: u64 = 0;
+    while i < 300 {
+        rt_buf_push(b, 65 + (i % 26));
+        i = i + 1;
+    }
+    if rt_buf_len(b) != 300 {
+        rt_eprint("FAIL buf_len\n");
+        return 2;
+    }
+    if rt_buf_get(b, 0) != 65 || rt_buf_get(b, 25) != 90 || rt_buf_get(b, 299) != 65 + (299 % 26) {
+        rt_eprint("FAIL buf_get\n");
+        return 3;
+    }
+
+    -- Build path "/tmp/rant_elf_sys_test.tmp" in a buffer
+    let p: u64 = rt_buf_new();
+    rt_buf_push(p, '/'); rt_buf_push(p, 't'); rt_buf_push(p, 'm'); rt_buf_push(p, 'p');
+    rt_buf_push(p, '/'); rt_buf_push(p, 'r'); rt_buf_push(p, 'a'); rt_buf_push(p, 'n');
+    rt_buf_push(p, 't'); rt_buf_push(p, '_'); rt_buf_push(p, 'e'); rt_buf_push(p, 'l');
+    rt_buf_push(p, 'f'); rt_buf_push(p, '_'); rt_buf_push(p, 's'); rt_buf_push(p, 'y');
+    rt_buf_push(p, 's'); rt_buf_push(p, '.'); rt_buf_push(p, 't'); rt_buf_push(p, 'm');
+    rt_buf_push(p, 'p');
+
+    if rt_write_file(p, b) != 1 {
+        rt_eprint("FAIL write_file\n");
+        return 4;
+    }
+    let r: u64 = rt_read_file(p);
+    if r == 0 || rt_buf_len(r) != 300 {
+        rt_eprint("FAIL read_file\n");
+        return 5;
+    }
+    if rt_buf_get(r, 0) != 65 || rt_buf_get(r, 299) != rt_buf_get(b, 299) {
+        rt_eprint("FAIL roundtrip\n");
+        return 6;
+    }
+
+    -- Verify argv[0] is non-empty
+    let a0: u64 = rt_argv(0);
+    if rt_buf_len(a0) == 0 {
+        rt_eprint("FAIL argv0\n");
+        return 7;
+    }
+
+    rt_print("PASS RANT_ELF64_SYSCALL_RT 7/7\n");
+    return 0;
+}
