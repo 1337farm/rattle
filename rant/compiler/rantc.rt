@@ -3106,6 +3106,70 @@ fn x_emit_block(kinds: u64, vals: u64, st: u64, xctx: u64, in_loop: u64, loop_st
             x_emit_epilogue(code);
             continue;
         }
+        if k == TK_MATCH {
+            p_adv(st);
+            x_emit_expr(kinds, vals, st, xctx);
+            p_expect(kinds, st, TK_LBRACE);
+            x_push(code, 0x50);
+            let m_c_names: u64 = rt_arr_get(xctx, 8);
+            let m_c_vals: u64 = rt_arr_get(xctx, 9);
+            let end_patches: u64 = rt_arr_new();
+            while p_kind(kinds, st) != TK_RBRACE && p_kind(kinds, st) != TK_EOF {
+                let mut is_wild: u64 = 0;
+                let mut mval: u64 = 0;
+                let pk: u64 = p_kind(kinds, st);
+                if pk == TK_INT {
+                    mval = p_val(vals, st);
+                    p_adv(st);
+                } else if pk == TK_IDENT {
+                    let pnm: u64 = p_val(vals, st);
+                    p_adv(st);
+                    if rt_buf_eq(pnm, "_") == 1 {
+                        is_wild = 1;
+                    } else {
+                        let mcidx: u64 = w_find_name(m_c_names, pnm);
+                        if mcidx == 999999 {
+                            fail("x86_64 elf64 backend: unknown const in match");
+                        }
+                        mval = rt_arr_get(m_c_vals, mcidx);
+                    }
+                } else {
+                    fail("x86_64 elf64 backend: unsupported match pattern");
+                }
+                let mut jne_pos: u64 = 0;
+                if is_wild == 0 {
+                    x_push2(code, 0x48, 0xB8);
+                    x_push_u64(code, mval);
+                    x_push4(code, 0x48, 0x3B, 0x04, 0x24);
+                    x_push2(code, 0x0F, 0x85);
+                    jne_pos = rt_arr_len(code);
+                    x_push_u32(code, 0);
+                }
+                p_expect(kinds, st, TK_FATARROW);
+                p_expect(kinds, st, TK_LBRACE);
+                x_emit_block(kinds, vals, st, xctx, in_loop, loop_start, break_patches, 0);
+                if p_kind(kinds, st) == TK_COMMA {
+                    p_adv(st);
+                }
+                x_push(code, 0xE9);
+                let jmp_end: u64 = rt_arr_len(code);
+                x_push_u32(code, 0);
+                rt_arr_push(end_patches, jmp_end);
+                if is_wild == 0 {
+                    x_patch_u32(code, jne_pos, rt_arr_len(code) - (jne_pos + 4));
+                }
+            }
+            p_expect(kinds, st, TK_RBRACE);
+            let m_end: u64 = rt_arr_len(code);
+            let mut mi: u64 = 0;
+            while mi < rt_arr_len(end_patches) {
+                let mp: u64 = rt_arr_get(end_patches, mi);
+                x_patch_u32(code, mp, m_end - (mp + 4));
+                mi = mi + 1;
+            }
+            x_push4(code, 0x48, 0x83, 0xC4, 0x08);
+            continue;
+        }
         if k == TK_IDENT && p_kind_at(kinds, st, 1) == TK_EQ {
             let nm: u64 = p_val(vals, st);
             p_adv(st);
@@ -5749,6 +5813,68 @@ fn a64_emit_block(kinds: u64, vals: u64, st: u64, actx: u64, in_loop: u64, loop_
             }
             p_expect(kinds, st, TK_SEMI);
             a64_emit_epilogue(code);
+            continue;
+        }
+        if k == TK_MATCH {
+            p_adv(st);
+            a64_emit_expr(kinds, vals, st, actx);
+            p_expect(kinds, st, TK_LBRACE);
+            a64_emit_push_x0(code);
+            let m_c_names: u64 = rt_arr_get(actx, 12);
+            let m_c_vals: u64 = rt_arr_get(actx, 13);
+            let end_patches: u64 = rt_arr_new();
+            while p_kind(kinds, st) != TK_RBRACE && p_kind(kinds, st) != TK_EOF {
+                let mut is_wild: u64 = 0;
+                let mut mval: u64 = 0;
+                let pk: u64 = p_kind(kinds, st);
+                if pk == TK_INT {
+                    mval = p_val(vals, st);
+                    p_adv(st);
+                } else if pk == TK_IDENT {
+                    let pnm: u64 = p_val(vals, st);
+                    p_adv(st);
+                    if rt_buf_eq(pnm, "_") == 1 {
+                        is_wild = 1;
+                    } else {
+                        let mcidx: u64 = w_find_name(m_c_names, pnm);
+                        if mcidx == 999999 {
+                            fail("arm64 macho backend: unknown const in match");
+                        }
+                        mval = rt_arr_get(m_c_vals, mcidx);
+                    }
+                } else {
+                    fail("arm64 macho backend: unsupported match pattern");
+                }
+                let mut bne_pos: u64 = 0;
+                if is_wild == 0 {
+                    a64_emit_mov_imm64(code, 0, mval);
+                    a64_emit(code, a64_ldr_u64(1, 31, 0));
+                    a64_emit(code, a64_cmp_reg(0, 1));
+                    bne_pos = rt_arr_len(code);
+                    a64_emit(code, 0x54000001);
+                }
+                p_expect(kinds, st, TK_FATARROW);
+                p_expect(kinds, st, TK_LBRACE);
+                a64_emit_block(kinds, vals, st, actx, in_loop, loop_start, break_patches, 0);
+                if p_kind(kinds, st) == TK_COMMA {
+                    p_adv(st);
+                }
+                let b_end: u64 = rt_arr_len(code);
+                a64_emit(code, 0x14000000);
+                rt_arr_push(end_patches, b_end);
+                if is_wild == 0 {
+                    a64_patch_bcond(code, bne_pos, 1, rt_arr_len(code));
+                }
+            }
+            p_expect(kinds, st, TK_RBRACE);
+            let m_end: u64 = rt_arr_len(code);
+            let mut mi: u64 = 0;
+            while mi < rt_arr_len(end_patches) {
+                let mp: u64 = rt_arr_get(end_patches, mi);
+                a64_patch_b(code, mp, m_end, 0);
+                mi = mi + 1;
+            }
+            a64_emit_add_sp(code, 16);
             continue;
         }
         if k == TK_IDENT && p_kind_at(kinds, st, 1) == TK_EQ {

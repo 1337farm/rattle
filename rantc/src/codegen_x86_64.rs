@@ -17,7 +17,7 @@
 //!     backed by a direct Linux `sys_mmap` (syscall 9) bump arena.
 //! Capable of compiling `rant/compiler/rantc.rt` itself zero-`cc` into a self-hosting ELF64 binary.
 
-use crate::ast::{BinOp, Expr, Module, Stmt, Type, UnOp};
+use crate::ast::{BinOp, Expr, MatchPat, Module, Stmt, Type, UnOp};
 use std::collections::{HashMap, HashSet};
 
 const BASE_VADDR: u64 = 0x0040_0000;
@@ -78,6 +78,11 @@ fn collect_stmt_locals(
             }
             Stmt::While { body, .. } => {
                 collect_stmt_locals(body, locals, signed_locals, next_idx);
+            }
+            Stmt::Match { arms, .. } => {
+                for arm in arms {
+                    collect_stmt_locals(&arm.body, locals, signed_locals, next_idx);
+                }
             }
             _ => {}
         }
@@ -160,6 +165,12 @@ fn stmts_use_rt(stmts: &[Stmt]) -> bool {
             }
             Stmt::Return { value: Some(e), .. } | Stmt::Expr { expr: e, .. } => {
                 if expr_uses_rt(e) {
+                    return true;
+                }
+            }
+            Stmt::IndexAssign { .. } => return true,
+            Stmt::Match { scrutinee, arms, .. } => {
+                if expr_uses_rt(scrutinee) || arms.iter().any(|a| stmts_use_rt(&a.body)) {
                     return true;
                 }
             }
@@ -1192,8 +1203,94 @@ fn emit_stmts(
             Stmt::Expr { expr, .. } => {
                 emit_expr(expr, ctx)?;
             }
-            Stmt::IndexAssign { .. } | Stmt::Match { .. } => {
-                return Err("x86_64 elf64 backend: match/index assignment not supported yet".into());
+            Stmt::IndexAssign { base, index, value } => {
+                emit_expr(base, ctx)?;
+                ctx.code.push(0x50);
+                emit_expr(index, ctx)?;
+                ctx.code.push(0x50);
+                emit_expr(value, ctx)?;
+                ctx.code.push(0x50);
+                ctx.code.push(0xE8);
+                let cp = ctx.code.len();
+                push_i32_le(&mut ctx.code, 0);
+                ctx.rt_fixups.push((cp, 19));
+                ctx.code.extend_from_slice(&[0x48, 0x81, 0xC4]);
+                push_u32_le(&mut ctx.code, 24);
+            }
+            Stmt::Match {
+                scrutinee,
+                enum_name,
+                arms,
+                ..
+            } => {
+                if enum_name.is_some() {
+                    return Err("x86_64 elf64 backend: enum match not supported yet".into());
+                }
+                emit_expr(scrutinee, ctx)?;
+                ctx.code.push(0x50); // push rax (scrutinee at [rsp])
+                let mut end_patches: Vec<usize> = Vec::new();
+                for arm in arms {
+                    match &arm.pat {
+                        MatchPat::Wildcard => {
+                            emit_stmts(&arm.body, ctx, loop_ctx.as_deref_mut())?;
+                            ctx.code.push(0xE9);
+                            let jmp_end = ctx.code.len();
+                            push_i32_le(&mut ctx.code, 0);
+                            end_patches.push(jmp_end);
+                        }
+                        MatchPat::Int(v) => {
+                            ctx.code.extend_from_slice(&[0x48, 0xB8]);
+                            push_u64_le(&mut ctx.code, *v);
+                            ctx.code.extend_from_slice(&[0x48, 0x3B, 0x04, 0x24]);
+                            ctx.code.extend_from_slice(&[0x0F, 0x85]);
+                            let jne_pos = ctx.code.len();
+                            push_i32_le(&mut ctx.code, 0);
+                            emit_stmts(&arm.body, ctx, loop_ctx.as_deref_mut())?;
+                            ctx.code.push(0xE9);
+                            let jmp_end = ctx.code.len();
+                            push_i32_le(&mut ctx.code, 0);
+                            end_patches.push(jmp_end);
+                            let next_pos = ctx.code.len() as isize;
+                            patch_i32_le(
+                                &mut ctx.code,
+                                jne_pos,
+                                (next_pos - (jne_pos as isize + 4)) as i32,
+                            );
+                        }
+                        MatchPat::ConstIdent(id) => {
+                            let val = *ctx.consts.get(id.as_str()).ok_or_else(|| {
+                                format!("x86_64 elf64 backend: unknown const `{id}` in match")
+                            })?;
+                            ctx.code.extend_from_slice(&[0x48, 0xB8]);
+                            push_u64_le(&mut ctx.code, val);
+                            ctx.code.extend_from_slice(&[0x48, 0x3B, 0x04, 0x24]);
+                            ctx.code.extend_from_slice(&[0x0F, 0x85]);
+                            let jne_pos = ctx.code.len();
+                            push_i32_le(&mut ctx.code, 0);
+                            emit_stmts(&arm.body, ctx, loop_ctx.as_deref_mut())?;
+                            ctx.code.push(0xE9);
+                            let jmp_end = ctx.code.len();
+                            push_i32_le(&mut ctx.code, 0);
+                            end_patches.push(jmp_end);
+                            let next_pos = ctx.code.len() as isize;
+                            patch_i32_le(
+                                &mut ctx.code,
+                                jne_pos,
+                                (next_pos - (jne_pos as isize + 4)) as i32,
+                            );
+                        }
+                        MatchPat::EnumVariant { .. } => {
+                            return Err(
+                                "x86_64 elf64 backend: enum match not supported yet".into(),
+                            );
+                        }
+                    }
+                }
+                let end_pos = ctx.code.len() as isize;
+                for ep in end_patches {
+                    patch_i32_le(&mut ctx.code, ep, (end_pos - (ep as isize + 4)) as i32);
+                }
+                ctx.code.extend_from_slice(&[0x48, 0x83, 0xC4, 0x08]);
             }
         }
     }

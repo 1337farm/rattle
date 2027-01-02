@@ -13,7 +13,7 @@
 //!     `SYS_read=3`, `SYS_write=4`, `SYS_close=6`, `SYS_exit=1`, Carry-flag error checks)
 //! Capable of compiling `rant/compiler/rantc.rt` itself zero-`cc` into an Apple Silicon Mach-O binary.
 
-use crate::ast::{BinOp, Expr, Module, Stmt, Type, UnOp};
+use crate::ast::{BinOp, Expr, MatchPat, Module, Stmt, Type, UnOp};
 use std::collections::{HashMap, HashSet};
 
 const VM_BASE: u64 = 0x1_0000_0000;
@@ -245,6 +245,11 @@ fn collect_stmt_locals(
             Stmt::While { body, .. } => {
                 collect_stmt_locals(body, locals, signed_locals, next_idx);
             }
+            Stmt::Match { arms, .. } => {
+                for arm in arms {
+                    collect_stmt_locals(&arm.body, locals, signed_locals, next_idx);
+                }
+            }
             _ => {}
         }
     }
@@ -327,6 +332,12 @@ fn stmts_use_rt(stmts: &[Stmt]) -> bool {
             }
             Stmt::Return { value: Some(e), .. } | Stmt::Expr { expr: e, .. } => {
                 if expr_uses_rt(e) {
+                    return true;
+                }
+            }
+            Stmt::IndexAssign { .. } => return true,
+            Stmt::Match { scrutinee, arms, .. } => {
+                if expr_uses_rt(scrutinee) || arms.iter().any(|a| stmts_use_rt(&a.body)) {
                     return true;
                 }
             }
@@ -1273,8 +1284,79 @@ fn emit_stmts(
             Stmt::Expr { expr, .. } => {
                 emit_expr(expr, ctx)?;
             }
-            Stmt::IndexAssign { .. } | Stmt::Match { .. } => {
-                return Err("arm64 macho backend: match/index assignment not supported yet".into());
+            Stmt::IndexAssign { base, index, value } => {
+                emit_expr(base, ctx)?;
+                emit_push_x0(&mut ctx.code);
+                emit_expr(index, ctx)?;
+                emit_push_x0(&mut ctx.code);
+                emit_expr(value, ctx)?;
+                emit_push_x0(&mut ctx.code);
+                let bl_idx = ctx.code.len();
+                emit_insn(&mut ctx.code, 0x9400_0000);
+                ctx.rt_bl_fixups.push((bl_idx, 19));
+                emit_add_sp(&mut ctx.code, 48);
+            }
+            Stmt::Match {
+                scrutinee,
+                enum_name,
+                arms,
+                ..
+            } => {
+                if enum_name.is_some() {
+                    return Err("arm64 macho backend: enum match not supported yet".into());
+                }
+                emit_expr(scrutinee, ctx)?;
+                emit_push_x0(&mut ctx.code);
+                let mut end_patches: Vec<usize> = Vec::new();
+                for arm in arms {
+                    match &arm.pat {
+                        MatchPat::Wildcard => {
+                            emit_stmts(&arm.body, ctx, loop_ctx.as_deref_mut())?;
+                            let b_end = ctx.code.len();
+                            emit_insn(&mut ctx.code, 0x1400_0000);
+                            end_patches.push(b_end);
+                        }
+                        MatchPat::Int(v) => {
+                            emit_mov_imm64(&mut ctx.code, 0, *v);
+                            emit_insn(&mut ctx.code, ldr_u64(1, 31, 0));
+                            emit_insn(&mut ctx.code, cmp_reg(0, 1));
+                            let bne_pos = ctx.code.len();
+                            emit_insn(&mut ctx.code, 0x5400_0001);
+                            emit_stmts(&arm.body, ctx, loop_ctx.as_deref_mut())?;
+                            let b_end = ctx.code.len();
+                            emit_insn(&mut ctx.code, 0x1400_0000);
+                            end_patches.push(b_end);
+                            let next_idx = ctx.code.len();
+                            patch_bcond(&mut ctx.code, bne_pos, 1, next_idx);
+                        }
+                        MatchPat::ConstIdent(id) => {
+                            let val = *ctx.consts.get(id.as_str()).ok_or_else(|| {
+                                format!("arm64 macho backend: unknown const `{id}` in match")
+                            })?;
+                            emit_mov_imm64(&mut ctx.code, 0, val);
+                            emit_insn(&mut ctx.code, ldr_u64(1, 31, 0));
+                            emit_insn(&mut ctx.code, cmp_reg(0, 1));
+                            let bne_pos = ctx.code.len();
+                            emit_insn(&mut ctx.code, 0x5400_0001);
+                            emit_stmts(&arm.body, ctx, loop_ctx.as_deref_mut())?;
+                            let b_end = ctx.code.len();
+                            emit_insn(&mut ctx.code, 0x1400_0000);
+                            end_patches.push(b_end);
+                            let next_idx = ctx.code.len();
+                            patch_bcond(&mut ctx.code, bne_pos, 1, next_idx);
+                        }
+                        MatchPat::EnumVariant { .. } => {
+                            return Err(
+                                "arm64 macho backend: enum match not supported yet".into(),
+                            );
+                        }
+                    }
+                }
+                let end_idx = ctx.code.len();
+                for bp in end_patches {
+                    patch_b(&mut ctx.code, bp, end_idx, false);
+                }
+                emit_add_sp(&mut ctx.code, 16);
             }
         }
     }
