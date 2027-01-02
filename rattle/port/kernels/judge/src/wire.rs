@@ -29,6 +29,8 @@ use crate::w6_i20::{JudgeStop, Meter};
 pub const WIRE_MAGIC: &[u8; 4] = b"RJT2";
 pub const MAX_WIRE_NODES: usize = 4096;
 pub const MAX_WIRE_STEPS: u64 = 1_000_000;
+pub const MAX_WIRE_FIELDS: usize = 64;
+pub const MAX_LABEL_LEN: usize = 128;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WireError {
@@ -56,6 +58,26 @@ impl<'a> Cursor<'a> {
         let b = *self.data.get(self.pos).ok_or(WireError::Truncated)?;
         self.pos += 1;
         Ok(b)
+    }
+
+    fn read_u16(&mut self) -> Result<u16, WireError> {
+        let end = self.pos.checked_add(2).ok_or(WireError::Truncated)?;
+        let s = self.data.get(self.pos..end).ok_or(WireError::Truncated)?;
+        self.pos = end;
+        Ok(u16::from_le_bytes([s[0], s[1]]))
+    }
+
+    fn read_label(&mut self) -> Result<String, WireError> {
+        let len = usize::from(self.read_u16()?);
+        if len == 0 || len > MAX_LABEL_LEN {
+            return Err(WireError::UnsupportedNode);
+        }
+        let end = self.pos.checked_add(len).ok_or(WireError::Truncated)?;
+        let slice = self.data.get(self.pos..end).ok_or(WireError::Truncated)?;
+        self.pos = end;
+        std::str::from_utf8(slice)
+            .map(|x| x.to_string())
+            .map_err(|_| WireError::UnsupportedNode)
     }
 
     fn read_u32(&mut self) -> Result<u32, WireError> {
@@ -167,7 +189,66 @@ pub fn encode_rjt2(
                 out.extend_from_slice(&tm_idx.to_le_bytes());
                 out.extend_from_slice(&ty_idx.to_le_bytes());
             }
-            _ => return Err(WireError::UnsupportedNode),
+            TermNode::RecTy(fields) => {
+                if fields.len() > MAX_WIRE_FIELDS {
+                    return Err(WireError::UnsupportedNode);
+                }
+                out.push(10);
+                out.extend_from_slice(&(fields.len() as u16).to_le_bytes());
+                for (name, fty) in fields {
+                    if name.is_empty() || name.len() > MAX_LABEL_LEN {
+                        return Err(WireError::UnsupportedNode);
+                    }
+                    let idx = check_ref(i, *fty)?;
+                    out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+                    out.extend_from_slice(name.as_bytes());
+                    out.extend_from_slice(&idx.to_le_bytes());
+                }
+            }
+            TermNode::RecVal(fields) => {
+                if fields.len() > MAX_WIRE_FIELDS {
+                    return Err(WireError::UnsupportedNode);
+                }
+                out.push(11);
+                out.extend_from_slice(&(fields.len() as u16).to_le_bytes());
+                for (name, fval) in fields {
+                    if name.is_empty() || name.len() > MAX_LABEL_LEN {
+                        return Err(WireError::UnsupportedNode);
+                    }
+                    let idx = check_ref(i, *fval)?;
+                    out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+                    out.extend_from_slice(name.as_bytes());
+                    out.extend_from_slice(&idx.to_le_bytes());
+                }
+            }
+            TermNode::Proj(base, label) => {
+                if label.is_empty() || label.len() > MAX_LABEL_LEN {
+                    return Err(WireError::UnsupportedNode);
+                }
+                let b_idx = check_ref(i, *base)?;
+                out.push(12);
+                out.extend_from_slice(&b_idx.to_le_bytes());
+                out.extend_from_slice(&(label.len() as u16).to_le_bytes());
+                out.extend_from_slice(label.as_bytes());
+            }
+            TermNode::Sub(ty, face_top, boundary) => {
+                let ty_idx = check_ref(i, *ty)?;
+                let b_idx = check_ref(i, *boundary)?;
+                out.push(13);
+                out.extend_from_slice(&ty_idx.to_le_bytes());
+                out.push(if *face_top { 1 } else { 0 });
+                out.extend_from_slice(&b_idx.to_le_bytes());
+            }
+            TermNode::InS(inner) => {
+                let in_idx = check_ref(i, *inner)?;
+                out.push(14);
+                out.extend_from_slice(&in_idx.to_le_bytes());
+            }
+            TermNode::OutS(inner) => {
+                let in_idx = check_ref(i, *inner)?;
+                out.push(15);
+                out.extend_from_slice(&in_idx.to_le_bytes());
+            }
         }
     }
 
@@ -249,6 +330,49 @@ pub fn verify_wire_bytes_detailed(bytes: &[u8]) -> Result<JudgeReceipt, WireErro
                 let ann_ty = read_child(&mut cur)?;
                 TermNode::Ann(tm, ann_ty)
             }
+            10 => {
+                let count = usize::from(cur.read_u16()?);
+                if count > MAX_WIRE_FIELDS {
+                    return Err(WireError::UnsupportedNode);
+                }
+                let mut fields = Vec::with_capacity(count);
+                for _ in 0..count {
+                    let name = cur.read_label()?;
+                    let fty = read_child(&mut cur)?;
+                    fields.push((name, fty));
+                }
+                TermNode::RecTy(fields)
+            }
+            11 => {
+                let count = usize::from(cur.read_u16()?);
+                if count > MAX_WIRE_FIELDS {
+                    return Err(WireError::UnsupportedNode);
+                }
+                let mut fields = Vec::with_capacity(count);
+                for _ in 0..count {
+                    let name = cur.read_label()?;
+                    let fval = read_child(&mut cur)?;
+                    fields.push((name, fval));
+                }
+                TermNode::RecVal(fields)
+            }
+            12 => {
+                let base = read_child(&mut cur)?;
+                let label = cur.read_label()?;
+                TermNode::Proj(base, label)
+            }
+            13 => {
+                let ty = read_child(&mut cur)?;
+                let ft = match cur.read_u8()? {
+                    0 => false,
+                    1 => true,
+                    other => return Err(WireError::UnsupportedFlags(other)),
+                };
+                let boundary = read_child(&mut cur)?;
+                TermNode::Sub(ty, ft, boundary)
+            }
+            14 => TermNode::InS(read_child(&mut cur)?),
+            15 => TermNode::OutS(read_child(&mut cur)?),
             other => return Err(WireError::InvalidTag(other)),
         };
         let tm = arena.intern(node).map_err(WireError::Kernel)?;
@@ -481,5 +605,60 @@ mod tests {
         let mut meter = Meter::new(1_000, 64);
         let val = eval.eval(&arena, &[], outs, &mut meter).expect("eval outs");
         assert_eq!(val, Val::NeutralOutS(Box::new(Val::NatLit(7))));
+    }
+
+    #[test]
+    fn rjt2_records_and_cubical_subtypes_full_surface() {
+        // { a = 10, b = 20 }.b == 20 : Nat
+        let rec_nodes = [
+            TermNode::NatTy,                                                  // 0
+            TermNode::NatLit(10),                                             // 1
+            TermNode::NatLit(20),                                             // 2
+            TermNode::RecVal(vec![("a".into(), Tm(1)), ("b".into(), Tm(2))]), // 3
+            TermNode::Proj(Tm(3), "b".into()),                                // 4
+        ];
+        let rec_ok = encode_rjt2(10_000, &rec_nodes, 0, 4, 2).expect("encode rec");
+        assert!(verify_wire_bytes(&rec_ok));
+
+        // Duplicate field label must fail closed with InvalidRecordType.
+        let dup_nodes = [
+            TermNode::NatTy,
+            TermNode::NatLit(1),
+            TermNode::RecVal(vec![("a".into(), Tm(1)), ("a".into(), Tm(1))]),
+            TermNode::Proj(Tm(2), "a".into()),
+        ];
+        let dup_bytes = encode_rjt2(10_000, &dup_nodes, 0, 3, 1).expect("encode dup");
+        assert_eq!(
+            verify_wire_bytes_detailed(&dup_bytes),
+            Err(WireError::Kernel(JudgeStop::Refusal(No::InvalidRecordType)))
+        );
+
+        // outS ((inS 42) : Sub Nat true 42) == 42 : Nat
+        let sub_nodes = [
+            TermNode::NatTy,                      // 0
+            TermNode::NatLit(42),                 // 1
+            TermNode::Sub(Tm(0), true, Tm(1)),    // 2: Sub Nat true 42
+            TermNode::InS(Tm(1)),                 // 3: inS 42
+            TermNode::Ann(Tm(3), Tm(2)),          // 4: (inS 42) : Sub Nat true 42
+            TermNode::OutS(Tm(4)),                // 5: outS (...)
+        ];
+        let sub_ok = encode_rjt2(10_000, &sub_nodes, 0, 5, 1).expect("encode sub");
+        assert!(verify_wire_bytes(&sub_ok));
+
+        // Cubical subtype boundary mismatch: (inS 99) : Sub Nat true 42 MUST reject!
+        let bad_sub_nodes = [
+            TermNode::NatTy,                      // 0
+            TermNode::NatLit(42),                 // 1
+            TermNode::NatLit(99),                 // 2
+            TermNode::Sub(Tm(0), true, Tm(1)),    // 3: Sub Nat true 42
+            TermNode::InS(Tm(2)),                 // 4: inS 99
+            TermNode::Ann(Tm(4), Tm(3)),          // 5: (inS 99) : Sub Nat true 42
+            TermNode::OutS(Tm(5)),                // 6
+        ];
+        let bad_sub = encode_rjt2(10_000, &bad_sub_nodes, 0, 6, 2).expect("encode bad sub");
+        assert_eq!(
+            verify_wire_bytes_detailed(&bad_sub),
+            Err(WireError::Kernel(JudgeStop::Refusal(No::TypeMismatch)))
+        );
     }
 }

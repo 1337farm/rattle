@@ -1,5 +1,6 @@
 //! W6-I03: Bidirectional `TypeChecker` with guaranteed `under()` rollback on `Err`,
-//! `Type l : Type (l + 1)`, duplicate `RecTy` label rejection, and `MAX_WRITTEN` enforcement.
+//! `Type l : Type (l + 1)`, duplicate `RecTy`/`RecVal` label rejection, `MAX_WRITTEN` enforcement,
+//! and full typing for `Ann`, `RecVal`, `Proj`, `Sub`, `InS`, `OutS`.
 
 use std::collections::HashSet;
 
@@ -168,6 +169,46 @@ impl TypeChecker {
                 }
                 Ok(Val::Type(max_l))
             }
+            TermNode::RecVal(fields) => {
+                let mut seen = HashSet::new();
+                let mut field_tys = Vec::with_capacity(fields.len());
+                for (name, fval) in fields {
+                    if !seen.insert(name.as_str()) {
+                        return Err(JudgeStop::Refusal(No::InvalidRecordType));
+                    }
+                    let ty = self.infer(arena, levels, cx, *fval, meter)?;
+                    field_tys.push((name.clone(), ty));
+                }
+                Ok(Val::RecTy(field_tys))
+            }
+            TermNode::Proj(base, label) => {
+                let base_ty = self.infer(arena, levels, cx, *base, meter)?;
+                match base_ty {
+                    Val::RecTy(fields) => fields
+                        .into_iter()
+                        .find(|(k, _)| k == label)
+                        .map(|(_, t)| t)
+                        .ok_or(JudgeStop::Refusal(No::InvalidRecordType)),
+                    _ => Err(JudgeStop::Refusal(No::TypeMismatch)),
+                }
+            }
+            TermNode::Sub(ty, _face_top, boundary) => {
+                let ty_sort = self.infer(arena, levels, cx, *ty, meter)?;
+                let l = match ty_sort {
+                    Val::Type(l) => l,
+                    _ => return Err(JudgeStop::Refusal(No::TypeMismatch)),
+                };
+                let ty_val = self.eval.eval(arena, &cx.env, *ty, meter)?;
+                self.check(arena, levels, cx, *boundary, &ty_val, meter)?;
+                Ok(Val::Type(l))
+            }
+            TermNode::OutS(inner) => {
+                let inner_ty = self.infer(arena, levels, cx, *inner, meter)?;
+                match inner_ty {
+                    Val::Sub(ty, _, _) => Ok(*ty),
+                    _ => Err(JudgeStop::Refusal(No::TypeMismatch)),
+                }
+            }
             TermNode::Let(def, body) => {
                 let def_ty = self.infer(arena, levels, cx, *def, meter)?;
                 let def_val = self.eval.eval(arena, &cx.env, *def, meter)?;
@@ -177,7 +218,7 @@ impl TypeChecker {
                 cx.pop();
                 res
             }
-            _ => Err(JudgeStop::Refusal(No::TypeMismatch)),
+            TermNode::Lam(_) | TermNode::InS(_) => Err(JudgeStop::Refusal(No::TypeMismatch)),
         }
     }
 
@@ -201,6 +242,39 @@ impl TypeChecker {
                 let res = self.check(arena, levels, cx, *body, &cod_ty, meter);
                 cx.pop();
                 res
+            }
+            (TermNode::RecVal(fields), Val::RecTy(exp_fields)) => {
+                if fields.len() != exp_fields.len() {
+                    return Err(JudgeStop::Refusal(No::InvalidRecordType));
+                }
+                let mut seen = HashSet::new();
+                for ((k, vtm), (ek, ety)) in fields.iter().zip(exp_fields.iter()) {
+                    if k != ek || !seen.insert(k.as_str()) {
+                        return Err(JudgeStop::Refusal(No::InvalidRecordType));
+                    }
+                    self.check(arena, levels, cx, *vtm, ety, meter)?;
+                }
+                Ok(())
+            }
+            (TermNode::InS(inner), Val::Sub(ty, face_top, boundary)) => {
+                self.check(arena, levels, cx, *inner, ty, meter)?;
+                if *face_top {
+                    let v_inner = self.eval.eval(arena, &cx.env, *inner, meter)?;
+                    let eq = self.conv.equal(
+                        arena,
+                        &mut self.eval,
+                        cx.face_tag,
+                        cx.env.len() as u32,
+                        Some(ty),
+                        &v_inner,
+                        boundary,
+                        meter,
+                    )?;
+                    if !eq {
+                        return Err(JudgeStop::Refusal(No::TypeMismatch));
+                    }
+                }
+                Ok(())
             }
             _ => {
                 let inferred = self.infer(arena, levels, cx, tm, meter)?;

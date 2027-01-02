@@ -10,3 +10,7 @@ reject	dag_blowup_41	dag_blowup_41.rjt2.hex
 reject	level_over_max_written	level_over_max_written.rjt2.hex
 reject	legacy_rjt1_magic	legacy_rjt1_magic.rjt2.hex
 reject	trailing_byte	trailing_byte.rjt2.hex
+accept	rec_proj	rec_proj.rjt2.hex
+accept	sub_ins_outs	sub_ins_outs.rjt2.hex
+reject	rec_dup_label	rec_dup_label.rjt2.hex
+reject	sub_boundary_mismatch	sub_boundary_mismatch.rjt2.hex
