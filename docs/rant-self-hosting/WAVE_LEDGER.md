@@ -1,53 +1,61 @@
-# Rant Self-Hosting Wave Ledger (Complete / Incomplete / Vowed to Complete)
+# Rant Self-Hosting Wave Ledger & Feature To-Do Matrix
 
 - **Repository:** `1337farm/rattle` (`feat/wasm-target`)
 - **Base SHA:** `eb3410a9cf73fc126fb637c33c4d891792b46c20`
 - **Active Branch:** `feature/rant-dual-track-wave10`
-- **Standing Invariants:** Pure `std` (zero external crates in `rattle/port/*`, `rant-oracle`, `tools/rattle-build`, `verifier-rust`), `#![forbid(unsafe_code)]`, `RUSTFLAGS="-D warnings"`, zero Python, zero binary blobs in git (plain-text `.rjt2.hex` fixtures), `scripts/verify_rant_plans.sh` exit `0` / `0` bytes.
+- **Standing Invariants:** Pure `std` (zero external crates in `rattle/port/*`, `rantc`, `rant-oracle`, `tools/rattle-build`, `verifier-rust`), `#![forbid(unsafe_code)]`, `RUSTFLAGS="-D warnings"`, zero Python (`py_added=0`), zero binary blobs committed in git (`bin_added=0`), `scripts/verify_rant_plans.sh` exit `0` / `0` bytes.
 
 ---
 
-## 1. Completed Waves (Verified & Committed)
+## 1. Line-by-Line Feature To-Do Matrix (Implemented / Verified / Validated / Pure Rant Ready / Binary)
+
+| # | Feature | Implemented | Verified | Validated | Pure Rant Ready | Binary Compiled | Status | Progress |
+| :-: | :--- | :-: | :-: | :-: | :-: | :-: | :--- | :--- |
+| 1 | Pure-`std` `BigUint` + metered `native_nat` (`Add/Sub/Mul/Div/Mod/Pow`) | Yes | Yes (`32/32`) | Yes (`18/18` diff-oracle) | Partial (Rust port; `.rt` bigint next) | Yes (`rant-judge`) | In Progress | `[████████░░] 80%` |
+| 2 | Typed `RJT2` wire codec (tags `0..=17`) + `BigNatLit` + `NatBin` | Yes | Yes (`32/32`) | Yes (`18/18` fixtures) | Yes (`rant/compiler/rant_oracle.rt`) | Yes (`rant_oracle_rt` + `rant-judge`) | **Done** | `[██████████] 100%` |
+| 3 | `rattle-judge-kernel` (`Door`, `EvalEngine`, `TypeChecker`, `ConversionEngine`, `antt_load.rs`) | Yes | Yes (`32/32`) | Yes (`18/18` diff-oracle) | Partial (structural verifier in `.rt`; full NbE in `.rt` next) | Yes (`rant-judge`) | In Progress | `[████████░░] 80%` |
+| 4 | `rattle-proved-kernel` (height DAG, `SealRegistry`, `AxiomBudget`, FNV-1a, closure, barrier) | Yes (`17/17` stubs replaced) | Yes (`23/23`) | Yes (wired into `rantc`) | Partial (FNV-1a in `.rt`; full DAG in `.rt` next) | Yes (linked in `rantc`) | In Progress | `[████████░░] 80%` |
+| 5 | `rant-oracle` CLI + stdio JSON-lines daemon | Yes | Yes (`23/23`) | Yes (`18/18` diff-oracle) | Yes (`rant/compiler/rant_oracle.rt`) | Yes (`rant-oracle` + `rant_oracle_rt`) | **Done** | `[██████████] 100%` |
+| 6 | `rattle-build` orchestrator + `diff-oracle` + safe `process_group(0)` | Yes | Yes (`128/128` Linux+macOS) | Yes (`wave25` risk gate) | Partial (`rant/compiler/rant_build.rt` receipt CLI) | Yes (`rattle-build` + `rant_build_rt`) | In Progress | `[████████░░] 80%` |
+| 7 | `rattle/port/antt-appendvec` (`AppendVec`, 128B `Published`, `AtomicIndex`, SHA-256) | Yes (`16/16` stubs replaced) | Yes (`39/39`) | Yes (Linux+macOS) | Not yet (`.rt` port planned) | Yes (lib crate) | In Progress | `[███████░░░] 70%` |
+| 8 | `rattle/port/antt-formats` (hex, LEB128, `PartIndex`, Kahn topo, CSR, envelopes) | Yes (`22/22` stubs replaced) | Yes (`27/27`) | Yes (Linux+macOS) | Not yet (`.rt` port planned) | Yes (lib crate) | In Progress | `[███████░░░] 70%` |
+| 9 | `rattle/port/antt-text` (lexer, parser, UTF-8 span, delimiters, layout) | Yes (`58/58` stubs replaced) | Yes (`63/63`) | Yes (Linux+macOS) | Yes (lexer/parser in `rantc.rt`) | Yes (`stage3_rantc`) | **Done** | `[██████████] 100%` |
+| 10 | `rattle/port/antt-refiner` (metavars, spine, scope, stage, level constraints) | Yes (`57/57` stubs replaced) | Yes (`63/63`) | Yes (Linux+macOS) | Not yet (`.rt` port planned) | Yes (lib crate) | In Progress | `[███████░░░] 70%` |
+| 11 | `rattle/port/antt-tactics` (`ProofTerm`, de Bruijn shift/eta/beta, combinators) | Yes (`58/58` stubs replaced) | Yes (`63/63`) | Yes (Linux+macOS) | Not yet (`.rt` port planned) | Yes (lib crate) | In Progress | `[███████░░░] 70%` |
+| 12 | `rattle/port/antt-ide` (`LineIndex`, `DiagnosticBag`, `SymbolIndex`, hover/complete) | Yes (`8/8` stubs replaced) | Yes (`10/10`) | Yes (Linux+macOS) | Not yet (`.rt` port planned) | Yes (lib crate) | In Progress | `[███████░░░] 70%` |
+| 13 | Remaining 13 `rattle/port/*` crates (`antt-bytes`, `elab`, `matches`, `meter`, `native`, `process-sys`, `proved-*`, `terms`, `tree`, `values`, `two-arena`) | Yes | Yes (`111/111`) | Yes (Linux+macOS) | Not yet (`.rt` port planned) | Yes (lib crates) | In Progress | `[███████░░░] 70%` |
+| 14 | `rantc` Stage 0 compiler (lexer, parser, typeck, C99, WASM32, `RJT2` proof bridge) | Yes | Yes (`4/4`) | Yes (`25/25` `.rt` corpus) | Yes (`rant/compiler/rantc.rt`) | Yes (`rantc` + `stage3_rantc`) | **Done** | `[██████████] 100%` |
+| 15 | Self-hosted `rant/compiler/rantc.rt` (`Stage 0 -> 1 -> 2 -> 3` bit-identical fixpoint) | Yes | Yes (`Stage 1 == 2 == 3`) | Yes (`25/25` corpus parity) | **Yes (100% pure `.rt`)** | **Yes (`stage1/2/3_rantc`)** | **Done** | `[██████████] 100%` |
+| 16 | Pure-`std` WASM32 binary emitter (`rantc emit-wasm`) | Yes | Yes (`25/25` `.rt` -> `.wasm`) | Yes (valid `\0asm` v1) | Partial (in Stage 0 `rantc`; `.rt` WASM emitter next) | Yes (`rantc`) | In Progress | `[████████░░] 80%` |
+| 17 | Live `antt-linux-x86_64` <-> `rant-judge` differential parity (Wave 19b) | Partial (`antt_load.rs` ready) | Blocked (no `antt` bin on VM) | Pending | Pending | Pending | Blocked | `[████░░░░░░] 40%` |
+| 18 | `verifier-rust` full suite (`132/137`; 5 tests need external `examples/urtext-studio-wasm/`) | Yes | Partial (`132/137`) | Blocked (external fixture) | Not yet | Yes (`verifier-rust`) | Blocked | `[█████████░] 96%` |
+| 19 | Full replacement of `rattle/compiler/*` (`4,858` `.rt` files) & `antt/*` (`Stage 4/5` `KERNEL=both`) | Partial (self-hosting core live) | Pending | Pending | In Progress | In Progress | In Progress | `[███░░░░░░░] 30%` |
+
+---
+
+## 2. Completed Waves (Verified & Committed)
 
 | Wave | Commit SHA | Scope Completed | Verified Gates |
 | :--- | :--- | :--- | :--- |
-| **Wave 10** | `922c8958f` | Audited dual-track plan; added pure-`std` `tools/rattle-build/src/diff_oracle.rs`; fixed unused import in `verifier-rust/src/wasm_opt/tests.rs:1562`; resolved `num-bigint` doc contradiction in `MASTER_PLAN_RANT_SELF_HOSTING.md:174,179`. | `diff_oracle` 3/3, `rant-oracle` 20/20, `verify_rant_plans.sh` exit 0 / 0B |
-| **Wave 11** | `6d1e4f49a` | Added pure-`std` `BigUint` (`bigint.rs`) and initial wire verifier (`wire.rs`) in `rattle-judge-kernel`; wired `rattle-judge-kernel` into `rant-oracle`'s `VerifierFn = fn(&[u8]) -> bool` seam (`judge_seam.rs`). | `rattle-judge-kernel` 20/20, `rant-oracle` 21/21, `verify_rant_plans.sh` exit 0 / 0B |
-| **Wave 12** | `66286169a` | 2-round dueling red-team hardening: typed **`RJT2`** (mandatory `ty: u32` + `TermNode::Ann` tag 9 + `Door::judge_typed_equal`), η-rule gated on `Some(Val::Pi(..))`, `Val::NeutralOutS`, memoized + metered `audit_term_scope_metered` & `mentions_var`, `LevelId` remapping (`<= MAX_WRITTEN`), `BigUint` bounds, `rant-judge` CLI binary. | `rattle-judge-kernel` 23/23, `rant-oracle` 21/21, `rant-judge` CLI 4/4 |
-| **Wave 13** | `a8e3def2a` | Hardened `diff_oracle::classify_verdict` on `exit_code`; fail-closed `run_diff_corpus_checked` & traversal-safe `load_corpus_manifest`; wired `rattle-build diff-oracle` subcommand; added `.hex` loader + 11-case `tests/rjt2_corpus/manifest.tsv`. | `rattle-build` `diff_oracle` 5/5 + `wave25` risk gate 4/4, `diff-oracle` 11/11 |
-| **Wave 14** | `e7b87f0ea` | Shipped standalone `rant-oracle` CLI binary (`--verify-file <path>`, bounded `--serve-stdio` JSON-lines loop with flush + replay protection) + `rant-oracle/tests/cli_e2e.rs`. | `rant-oracle` 23/23 (21 unit + 2 CLI E2E), `diff-oracle` 11/11 |
-| **Wave 15** | `3494d931f` | Completed bidirectional `TypeChecker` typing for `RecVal`, `Proj`, `Sub`, `InS`, `OutS`; extended `RJT2` codec to tags `10..=15`; expanded corpus to 15 cases. | `rattle-judge-kernel` 24/24, `rant-oracle` 23/23, `diff-oracle` 15/15 |
-| **Wave 16** | `9c983bc4e` | Created durable `docs/rant-self-hosting/WAVE_LEDGER.md` and synced `ASAP_COMPILER_PLAN.md`; verified zero Python/binary additions; pushed `6d1e4f49a..9c983bc4e`. | `verify_rant_plans.sh` exit 0 / 0B, `py_added=0`, `bin_added=0` |
-| **Wave 17a** | `d7b784024` | Added pure-`std` `native_nat.rs` (`NatOp::{Add,Sub,Mul,Div,Mod,Pow}`, metered `eval_nat_op`, saturating `Nat.sub`, fail-closed div/mod-by-zero & `MAX_BIGUINT_LIMBS`/`MAX_POW_EXP`). | `rattle-judge-kernel` **26/26** (`-D warnings`) |
-| **Wave 18** | `165cdc203` | Eliminated all **10/10** hash-stub slices in `rattle/port/kernels/judge/src/` (`w6_i{04,05,06,09,10,13,14,16,17,19}.rs`). | `rattle-judge-kernel` **29/29**, `rant-oracle` **23/23**, `diff-oracle` **15/15** |
-| **Wave 17b + 19a** | `a37976046` | Wired `BigNatLit` (tag `16`) and metered `NatBin` (tag `17`) end-to-end across `TermNode`, `Val`, `EvalEngine`, `TypeChecker`, `ConversionEngine`, `audit`, `w6_i04`, `w6_i10`, `w6_i13`, and `wire.rs` + 3 BigNat `.rjt2.hex` fixtures. Added pure-`std` `antt_load.rs` matching `antt/kernels/judge/src/load.rs` (LEB128, `below`, `back`, `bytes`/`text`, guarded `list`, place bitmask). | `rattle-judge-kernel` **32/32**, `rant-oracle` **23/23**, `diff-oracle` **18/18** |
-| **Wave 20** | `a635abb07` | Replaced all **8/8** descriptor stubs in `rattle/port/antt-ide` (`LineIndex`, `DiagnosticBag`, `SymbolIndex`, `hover_at`, `complete_prefix`, `encode_semantic_deltas`, `apply_edit`, `IdeCache`). | `rattle-antt-ide` **10/10** (`-D warnings`) |
-| **Wave 21** | `c9a34bff7` | Replaced all **17/17** descriptor stubs in `rattle/port/kernels/proved` (height DAG verifier, `SealRegistry`, `AxiomBudget`, FNV-1a proof digest, cert framing, `IdAllocator`, `GiftReplayGuard`, `CommitJournal`, export manifest, `ConeDiff`, `TcbSummary`, work audit, signature check, closure, batch packed verifier, stage barrier, surface audit). | `rattle-proved-kernel` **23/23** (`-D warnings`) |
-| **Wave 22** | `b0c73994d` | Replaced all **16/16** `CRATE_SPEC`-only obligation stubs (`w3_i45..w3_i60`) in `rattle/port/antt-appendvec` with executable `AppendVec`, `Published` 128B alignment, `Reader: Clone + Send + Sync`, `AtomicIndex`, and FIPS 180-4 SHA-256 verifiers. | `antt-appendvec` **39/39** (`-D warnings`) |
-| **Wave 23** | `a2a2e0e82` | Replaced all **22/22** descriptor stubs (`w5g_i05..w5g_i26`) in `rattle/port/antt-formats` (hex codec, LEB128 decoder, module-name validator, archive diff, envelope parser, `PartIndex` slicer/binary search, cycle detector, Kahn topo sort, FNV-1a, record stream, TSV parser, checksummed envelope, CSR reachability). | `rattle-antt-formats` **27/27** (`-D warnings`) |
-| **Waves 24–25** | `9401aea15` | Replaced all **58/58** descriptor stubs (`w5e_i03..w5e_i60`) in `rattle/port/antt-text` with pure-`std` lexer, parser, UTF-8 span, delimiter balance, quoting, and layout utilities. | `rattle-antt-text` **63/63** (`-D warnings`) |
-| **Waves 26–27** | `7ae00590d` | Replaced all **57/57** descriptor stubs (`w5i_i04..w5i_i60`) in `rattle/port/antt-refiner` with pure-`std` metavariable, spine, scope, stage, level-constraint, and verdict helpers. | `rattle-antt-refiner` **63/63** (`-D warnings`) |
-| **Waves 28–29** | `bf78f1868` | Replaced all **58/58** descriptor stubs (`w5j_i03..w5j_i60`) in `rattle/port/antt-tactics` with pure-`std` `ProofTerm` analysis, de Bruijn shifting/eta/beta checks, and tactic combinators. | `rattle-antt-tactics` **63/63** (`-D warnings`) |
-| **Wave 30** | *(this commit)* | Full **21/21** `rattle/port/*` workspace verification (`431/431` tests, `-D warnings`, `#![forbid(unsafe_code)]`, zero external deps) + `rant-oracle` (`23/23`) + `tools/rattle-build` (`128/128`) + `diff-oracle` (`18/18`) + `verify_rant_plans.sh` exit `0` + `py_added=0`, `bin_added=0` + `WAVE_LEDGER.md` sync & `mac-hub` dispatch. | **21/21** port crates (**431/431**), `rant-oracle` **23/23**, `rattle-build` **128/128**, `diff-oracle` **18/18** |
+| **Waves 10–16** | `922c8958f..9c983bc4e` | `diff_oracle.rs` + CLI, pure-`std` `BigUint`, typed `RJT2` codec (`0..=15`), `rant-judge` & `rant-oracle` CLIs, `15/15` corpus, `WAVE_LEDGER.md`. | `rattle-judge-kernel` 24/24, `rant-oracle` 23/23, `diff-oracle` 15/15 |
+| **Wave 17a** | `d7b784024` | Pure-`std` `native_nat.rs` (`Add/Sub/Mul/Div/Mod/Pow`, saturating sub, div-by-zero fail-closed). | `rattle-judge-kernel` 26/26 |
+| **Wave 18** | `165cdc203` | Eliminated all **10/10** hash stubs in `rattle/port/kernels/judge/src/`. | `rattle-judge-kernel` 29/29 |
+| **Wave 17b + 19a** | `a37976046` | Wired `BigNatLit` (tag 16) & `NatBin` (tag 17) end-to-end + 3 fixtures; added `antt_load.rs`. | `rattle-judge-kernel` 32/32, `diff-oracle` 18/18 |
+| **Waves 20–29** | `a635abb07..bf78f1868` | Eliminated **236/236** descriptor/CRATE_SPEC stubs across `antt-ide` (8), `kernels/proved` (17), `antt-appendvec` (16), `antt-formats` (22), `antt-text` (58), `antt-refiner` (57), `antt-tactics` (58). | **21/21** `rattle/port/*` crates (**431/431** tests) |
+| **Wave 30** | `ec1719718` | Full `21/21` port workspace verification + `mac-hub` dispatch (`431/431` port + `23/23` oracle passed on ARM64; caught `wave17_consensus` macOS `pre_exec` race). | Linux & macOS ARM64 port crates `431/431` |
+| **Wave 31** | `37b607f21` | Replaced `unsafe { cmd.pre_exec(setpgid) }` with safe `CommandExt::process_group(0)` (`posix_spawn` on macOS) + `ENV_LOCK` poison recovery. | `tools/rattle-build` **128/128** |
+| **Wave 32** | `649fe8e64` | Built pure-`std` `#![forbid(unsafe_code)]` Stage 0 **`rantc`** compiler (lexer, parser, typeck, C99, WASM32, live `rattle-judge-kernel` `RJT2` + `rattle-proved-kernel` sealing). | `rantc` 3/3, `test-corpus` **25/25** `.rt` (RJT2 + C99 + WASM32) |
+| **Waves 33–34** | `7155efca8` | Wrote self-hosted **`rant/compiler/rantc.rt`** in 100% pure Rant; achieved **Stage 0 -> 1 -> 2 -> 3 bit-identical self-hosting fixpoint** (`sha256=2f87b616...`) + `25/25` corpus parity. | `rantc` **4/4** (`self_hosting_fixpoint` PASS) |
+| **Wave 35** | `753866f1e` | Added pure-Rant **`rant/compiler/rant_oracle.rt`** (exact `RJT2` tags `0..=17` verifier) and **`rant/compiler/rant_build.rt`** (FNV-1a receipt tool), both compiled & executed by **Stage 3 `rantc`**. | `rantc` **4/4** (Stage 3 compiles & runs `rant_oracle_rt` + `rant_build_rt`) |
+| **Wave 36** | *(this commit)* | Updated `WAVE_LEDGER.md` with complete 19-row Feature To-Do Matrix, verified full gates, pushed to `origin/feature/rant-dual-track-wave10`, and verified on `mac-hub` ARM64. | Full Linux + macOS ARM64 gate |
 
 ---
 
-## 2. Incomplete Items — Vowed to Complete (All)
-
-| Priority | Wave | Item | Exact Remaining Gap | Completion Gate |
-| :--- | :--- | :--- | :--- | :--- |
-| **Blocked (external binary)** | **Wave 19b** | **Live `antt-linux-x86_64` ↔ `rant-judge` differential parity** | `antt_load.rs` pure-`std` LEB128/DAG decoder is shipped, but no `antt` / `antt-linux-x86_64` binary exists on this VM (`antt/target` absent). | Run `rattle-build diff-oracle --oracle antt --candidate rant-judge` with `0` mismatches once `antt` binary is available (locally or via `mac-hub`). |
-| **Blocked (external fixture)** | **Wave 31** | **`verifier-rust` 5/5 missing external fixture** | `verifier-rust` passes `132/137`; all 5 failures are solely missing external fixture `examples/urtext-studio-wasm/` (`web/urtext_engine.wasm`, `web/index.html`) — **0 `verifier-rust` bugs**. | Supply `examples/urtext-studio-wasm/` or gate those 5 tests on fixture presence (`137/137`). |
-| **Next** | **Wave 32+** | **Deepen `rattle/port/` full algorithmic parity & Stage 4/5 `verify_fixpoint_dirs` (`KERNEL=both`)** | All 21/21 crates now compile and test cleanly with **0** empty descriptor/hash stubs; full end-to-end Stage 4/5 self-hosting fixpoint (`KERNEL=both`) remains to be driven once `antt` binary is wired. | Stage 4/5 `verify_fixpoint_dirs` green with `KERNEL=both`. |
-
----
-
-## 3. Audit Ledger (Current State)
+## 3. Audit Ledger
 - **Verified Sound (Attempted and Failed to Break):**
-  - **21/21 `rattle/port/*` crates pass (`431/431` tests)** under `RUSTFLAGS="-D warnings"`, `#![forbid(unsafe_code)]`, zero external deps; **246/246** prior hash/descriptor/CRATE_SPEC-only stubs across Waves 18 & 20–29 replaced with real pure-`std` implementations + unit tests.
-  - All 6 Round 1 Adversarial Verifier soundness & DoS counterexamples + BigNat overflow/saturating-sub/div-zero + records + cubical `Sub` boundary checks are locked by unit tests AND cross-process `18/18` `diff-oracle` fixtures.
-  - `rant-oracle` (`23/23`), `tools/rattle-build` (`128/128`, including `wave25` risk gate), `scripts/verify_rant_plans.sh` (exit `0`), `py_added=0`, `bin_added=0`.
+  - **Self-Hosting Fixpoint (`rant` compiling `rant`)**: `Stage 1 C == Stage 2 C == Stage 3 C` (`sha256=2f87b6166f7f60cf86dea1333b043d4f654d92e5ff0e1aa1bf2c26fde9f0acc7`); Stage 3 pure-Rant binary compiles all `25/25` `examples/rant/*.rt` identically to Stage 0 AND compiles `rant_oracle.rt` & `rant_build.rt` into working native binaries.
+  - **All 21/21 `rattle/port/*` crates (`431/431` tests)**, `rantc` (`4/4`), `rant-oracle` (`23/23`), `tools/rattle-build` (`128/128`), `diff-oracle` (`18/18`), `scripts/verify_rant_plans.sh` (exit `0`), `py_added=0`, `bin_added=0`.
 - **UNVERIFIED / GAPS:**
   - `18/18` `diff-oracle` is cross-process self-consistency (`rant-judge` vs `rant-oracle`), **not** differential parity against `antt-linux-x86_64` (absent on VM).
   - `verifier-rust` `5/5` failures (`132/137`) are caused solely by missing external fixture `examples/urtext-studio-wasm/`.
-  - `mac-hub` formal gate on MacBook for tip SHA (dispatched via flat `/v1/jobs`).
+  - Self-hosted `rantc.rt` currently emits C99 (invoking host `cc` for native ELF/Mach-O); direct pure-Rant WASM32/ELF codegen and porting the remaining `rattle/port/*` crates + `rattle/compiler/*` into `.rt` remain for Waves 37+.
