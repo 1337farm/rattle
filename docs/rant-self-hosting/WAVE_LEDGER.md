@@ -102,3 +102,18 @@
   - `rantc`: **6/6 PASS** (`10.86s`, `-D warnings`); `Stage 0 == Stage 1 == Stage 3` bit-identical ELF64 (`247,492 B`, SHA-256 `94481577c0b971a011cc995480ffdee7a45ac9b27c81f3281aa335189b6cb747`) and Mach-O (`262,160 B`, SHA-256 `7f205d1593c7d937e50943db571f8adeb308e80e4eb540722b3eefbaf550d3b2`).
   - `rantc check`: **29/29 PASS**; `rant_rattle_audit.rt` ELF64 & Mach-O `Stage 0 == Stage 1` bit-identical; live `PASS NULL_SAFETY 3/3` (zero `SIGSEGV`, zero phantom file).
   - `./scripts/verify_rant_plans.sh`: exit `0`, `py_added=0`, `bin_added=0`.
+
+### Wave 99 — `rantc.rt` O(1) `keyword_kind_span` + Zero-Alloc Keyword Lexing (`9b87194ba`) (2027-01-02)
+- **Scope**: Replaced 18 sequential `rt_buf_eq` calls in `keyword_kind` (`298,243` calls/self-compile) with O(1) length + first-byte `keyword_kind_span(src, start, len)` and skipped `rt_buf_slice` allocation for keyword tokens in `lex_all`.
+- **10-pair Interleaved ABBA (`batch=5`, `200` compiles, `emit-elf rantc.rt`)**: Baseline A (W96) Mid-6 `140.07 ms` (`28.01 ms/compile`, `12.80 MB` Peak RSS, `247,492 B`) vs Candidate B (W99) Mid-6 `134.05 ms` (`26.81 ms/compile`, `12.18 MB` Peak RSS, `251,012 B`). **CONFIRMED WIN**: `9/10` pair wins (`ties=0`), Ratio `B/A = 0.9516x` (`-4.84%` / `1.051x` faster), `-0.62 MB` Peak RSS.
+
+### Wave 97 — Native `match` (int/const/`_`) + `arr[i]=v` Lowering (`15fbebe8b`) (2027-01-02)
+- **Scope**: Lowered `Stmt::Match` (integer, `const`, `_` patterns) and `Stmt::IndexAssign` identically across `rantc/src/codegen_x86_64.rs`, `rantc/src/codegen_arm64.rs`, and `rant/compiler/rantc.rt` (`x_emit_block`, `a64_emit_block`, with `p_expect(kinds, st, TK_LBRACE)` before arm block lowering).
+- **Verification**:
+  - `rantc`: **6/6 PASS** (`12.05s`, `-D warnings`); `Stage 0 == Stage 1` bit-identical ELF64 (`f413f211b66a8541b5d7cc825bc9429451bb06cbee250c347aae42e283bc7e66`) and Mach-O (`4eb4c3d1c258fd07a017d9a62a480d3e9915bd4419ee3752d7c917384f9f8ef9`).
+  - Newly unblocked zero-`cc` native modules (**24/29** `.rt` files native ELF64 + Mach-O `Stage 0 == Stage 1` bit-identical): `rant/stdlib/big_nat.rt`, `rant/compiler/rant_judge.rt`, `rant/tooling/rant_oracle_daemon.rt`.
+  - Live runtime verification: `big_nat_s0.elf` **`PASS RANT_BIGNAT 4/4`**, `rant_oracle_daemon_s0.elf batch-manifest tests/rjt2_corpus/manifest.tsv` **`{"daemon":"rant_oracle_rt","kernel":"full_nbe","total":18,"matched":18}`** (`exit=0`).
+
+### Wave 100 — `judge_lib.rt` RJT2 Wire Limit Parity (`c4db4e058`) (2027-01-02)
+- **Scope**: Aligned `rant/kernels/judge_lib.rt` limits with Rust `rattle/port/kernels/judge/src/wire.rs` and `w6_i18.rs`: `MAX_WIRE_NODES=4096`, `MAX_WIRE_FIELDS=64`, `MAX_LABEL_LEN=1..=128` (tags 10/11/12), `MAX_WRITTEN_LEVEL=16777216` (`1 << 24`).
+- **Verification**: Rebuilt zero-`cc` `rant_judge_w100.elf` & `rant_oracle_w100.elf`: **18/18** corpus match, plus exact boundary checks (`Type(0):Type(1)` ACCEPT, `Type(100):Type(101)` ACCEPT, `Type(1<<24-1):Type(1<<24)` ACCEPT, `Type(1<<24):Type(1<<24+1)` REJECT, `4097` nodes REJECT, `65` fields REJECT, `0`-byte & `129`-byte labels REJECT).
