@@ -556,5 +556,37 @@ fn self_hosting_stage0_to_stage3_fixpoint_and_pure_rant_ecosystem() {
         let _ = fs::remove_file("/tmp/rant_elf_sys.tmp");
     }
 
+    // Wave 92: Full zero-cc Linux x86_64 ELF64 self-hosting fixpoint of rant/compiler/rantc.rt!
+    // Stage 0 (Rust emit-elf) == Stage 3 (rantc emit-elf) == Stage 4 (zero-cc ELF64 rantc emit-elf)
+    let rantc_src = fs::read_to_string(&rantc_rt).expect("read rantc.rt");
+    let (e0_rantc, _) = compile_to_elf(&rantc_src).expect("Stage 0 compile_to_elf rantc.rt");
+    let e3_rantc_path = work.join("rantc_zero_cc_s3.elf");
+    let out_e3_rantc = Command::new(&s3_bin)
+        .arg("emit-elf")
+        .arg(&rantc_rt)
+        .arg(&e3_rantc_path)
+        .output()
+        .expect("stage3 emit-elf rantc.rt");
+    assert!(out_e3_rantc.status.success(), "{}", String::from_utf8_lossy(&out_e3_rantc.stderr));
+    let e3_rantc = fs::read(&e3_rantc_path).expect("read e3_rantc");
+    assert_eq!(e0_rantc, e3_rantc, "Stage 0 != Stage 3 zero-cc ELF64 on rant/compiler/rantc.rt");
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = fs::metadata(&e3_rantc_path).expect("meta").permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&e3_rantc_path, perms).expect("chmod e3_rantc");
+        let e4_rantc_path = work.join("rantc_zero_cc_s4.elf");
+        let out_e4 = Command::new(&e3_rantc_path)
+            .arg("emit-elf")
+            .arg(&rantc_rt)
+            .arg(&e4_rantc_path)
+            .output()
+            .expect("exec zero-cc ELF64 rantc on itself");
+        assert!(out_e4.status.success(), "exit={:?} stderr={}", out_e4.status.code(), String::from_utf8_lossy(&out_e4.stderr));
+        let e4_rantc = fs::read(&e4_rantc_path).expect("read e4_rantc");
+        assert_eq!(e3_rantc, e4_rantc, "Zero-cc ELF64 self-hosting fixpoint mismatch (Stage 3 != Stage 4)");
+    }
+
     let _ = fs::remove_dir_all(&work);
 }

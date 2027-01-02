@@ -2487,6 +2487,45 @@ fn x_emit_setcc(code: u64, cc: u64) {
     x_push4(code, 0x48, 0x0F, 0xB6, 0xC0);
 }
 
+fn x_rodata_append_buf(rodata: u64, s: u64) {
+    let n: u64 = rt_buf_len(s);
+    let mut i: u64 = 0;
+    while i < n {
+        rt_arr_push(rodata, rt_buf_get(s, i));
+        i = i + 1;
+    }
+}
+
+fn x_collect_signed_locals(kinds: u64, vals: u64, bpos: u64, signed_locals: u64) {
+    let n: u64 = rt_arr_len(kinds);
+    let mut pos: u64 = bpos;
+    let mut depth: u64 = 1;
+    while pos < n && depth > 0 {
+        let k: u64 = rt_arr_get(kinds, pos);
+        if k == TK_LBRACE {
+            depth = depth + 1;
+        } else if k == TK_RBRACE {
+            depth = depth - 1;
+        } else if k == TK_LET {
+            let mut p: u64 = pos + 1;
+            if p < n && rt_arr_get(kinds, p) == TK_MUT {
+                p = p + 1;
+            }
+            if p < n && rt_arr_get(kinds, p) == TK_IDENT {
+                let nm: u64 = rt_arr_get(vals, p);
+                p = p + 1;
+                if p + 1 < n && rt_arr_get(kinds, p) == TK_COLON {
+                    let ty: u64 = rt_arr_get(vals, p + 1);
+                    if rt_buf_eq(ty, "i64") == 1 && w_find_name(signed_locals, nm) == 999999 {
+                        rt_arr_push(signed_locals, nm);
+                    }
+                }
+            }
+        }
+        pos = pos + 1;
+    }
+}
+
 fn x_emit_primary(kinds: u64, vals: u64, st: u64, xctx: u64) {
     let code: u64 = rt_arr_get(xctx, 0);
     let rodata: u64 = rt_arr_get(xctx, 1);
@@ -2498,6 +2537,9 @@ fn x_emit_primary(kinds: u64, vals: u64, st: u64, xctx: u64) {
     let c_names: u64 = rt_arr_get(xctx, 8);
     let c_vals: u64 = rt_arr_get(xctx, 9);
     let fn_names: u64 = rt_arr_get(xctx, 10);
+    let rodata_ptr_pos: u64 = rt_arr_get(xctx, 13);
+    let rodata_ptr_bytes: u64 = rt_arr_get(xctx, 14);
+    let signed_locals: u64 = rt_arr_get(xctx, 15);
 
     let k: u64 = p_kind(kinds, st);
     if k == TK_INT {
@@ -2505,18 +2547,44 @@ fn x_emit_primary(kinds: u64, vals: u64, st: u64, xctx: u64) {
         p_adv(st);
         x_push2(code, 0x48, 0xB8);
         x_push_u64(code, v);
+        rt_arr_set(xctx, 16, 0);
         return;
     }
     if k == TK_TRUE {
         p_adv(st);
         x_push2(code, 0x48, 0xB8);
         x_push_u64(code, 1);
+        rt_arr_set(xctx, 16, 0);
         return;
     }
     if k == TK_FALSE {
         p_adv(st);
         x_push2(code, 0x48, 0xB8);
         x_push_u64(code, 0);
+        rt_arr_set(xctx, 16, 0);
+        return;
+    }
+    if k == TK_STR {
+        let s: u64 = p_val(vals, st);
+        p_adv(st);
+        while (rt_arr_len(rodata) & 7) != 0 {
+            x_push(rodata, 0);
+        }
+        let hdr_off: u64 = rt_arr_len(rodata);
+        let slen: u64 = rt_buf_len(s);
+        x_push_u64(rodata, 0);
+        x_push_u64(rodata, slen);
+        x_push_u64(rodata, slen);
+        let bytes_off: u64 = rt_arr_len(rodata);
+        x_rodata_append_buf(rodata, s);
+        rt_arr_push(rodata_ptr_pos, hdr_off);
+        rt_arr_push(rodata_ptr_bytes, bytes_off);
+        x_push2(code, 0x48, 0xB8);
+        let patch_pos: u64 = rt_arr_len(code);
+        x_push_u64(code, 0);
+        rt_arr_push(str_pos, patch_pos);
+        rt_arr_push(str_off, hdr_off);
+        rt_arr_set(xctx, 16, 0);
         return;
     }
     if k == TK_LPAREN {
@@ -2541,8 +2609,8 @@ fn x_emit_primary(kinds: u64, vals: u64, st: u64, xctx: u64) {
                 if is_eprint == 1 {
                     fd = 2;
                 }
-                let soff: u64 = rt_buf_len(rodata);
-                rt_buf_append(rodata, s);
+                let soff: u64 = rt_arr_len(rodata);
+                x_rodata_append_buf(rodata, s);
                 let slen: u64 = rt_buf_len(s);
                 x_push(code, 0xB8);
                 x_push_u32(code, 1);
@@ -2557,6 +2625,7 @@ fn x_emit_primary(kinds: u64, vals: u64, st: u64, xctx: u64) {
                 x_push_u32(code, slen);
                 x_push2(code, 0x0F, 0x05);
                 x_push3(code, 0x48, 0x31, 0xC0);
+                rt_arr_set(xctx, 16, 0);
                 return;
             }
             let mut nargs: u64 = 0;
@@ -2594,6 +2663,7 @@ fn x_emit_primary(kinds: u64, vals: u64, st: u64, xctx: u64) {
                 x_push3(code, 0x48, 0x81, 0xC4);
                 x_push_u32(code, nargs * 8);
             }
+            rt_arr_set(xctx, 16, 0);
             return;
         }
         let lidx: u64 = w_find_name(locals, name);
@@ -2601,12 +2671,18 @@ fn x_emit_primary(kinds: u64, vals: u64, st: u64, xctx: u64) {
             let disp: u64 = x_local_disp(xctx, lidx);
             x_push3(code, 0x48, 0x8B, 0x85);
             x_push_u32(code, disp);
+            if w_find_name(signed_locals, name) != 999999 {
+                rt_arr_set(xctx, 16, 1);
+            } else {
+                rt_arr_set(xctx, 16, 0);
+            }
             return;
         }
         let cidx: u64 = w_find_name(c_names, name);
         if cidx != 999999 {
             x_push2(code, 0x48, 0xB8);
             x_push_u64(code, rt_arr_get(c_vals, cidx));
+            rt_arr_set(xctx, 16, 0);
             return;
         }
         fail("x86_64 elf64 backend: unknown local");
@@ -2629,6 +2705,7 @@ fn x_emit_unary(kinds: u64, vals: u64, st: u64, xctx: u64) {
         p_adv(st);
         x_emit_unary(kinds, vals, st, xctx);
         x_push3(code, 0x48, 0xF7, 0xD8);
+        rt_arr_set(xctx, 16, 1);
         return;
     }
     if k == TK_TILDE {
@@ -2640,7 +2717,13 @@ fn x_emit_unary(kinds: u64, vals: u64, st: u64, xctx: u64) {
     x_emit_primary(kinds, vals, st, xctx);
     while p_kind(kinds, st) == TK_AS {
         p_adv(st);
+        let ty: u64 = p_val(vals, st);
         p_adv(st);
+        if rt_buf_eq(ty, "i64") == 1 {
+            rt_arr_set(xctx, 16, 1);
+        } else {
+            rt_arr_set(xctx, 16, 0);
+        }
     }
 }
 
@@ -2648,21 +2731,35 @@ fn x_emit_mul(kinds: u64, vals: u64, st: u64, xctx: u64) {
     let code: u64 = rt_arr_get(xctx, 0);
     x_emit_unary(kinds, vals, st, xctx);
     while p_kind(kinds, st) == TK_STAR || p_kind(kinds, st) == TK_SLASH || p_kind(kinds, st) == TK_PERCENT {
+        let lhs_s: u64 = rt_arr_get(xctx, 16);
         let op: u64 = p_kind(kinds, st);
         p_adv(st);
         x_push(code, 0x50);
         x_emit_unary(kinds, vals, st, xctx);
+        let rhs_s: u64 = rt_arr_get(xctx, 16);
         x_push4(code, 0x48, 0x89, 0xC1, 0x58);
         if op == TK_STAR {
             x_push4(code, 0x48, 0x0F, 0xAF, 0xC1);
         } else if op == TK_SLASH {
-            x_push2(code, 0x31, 0xD2);
-            x_push3(code, 0x48, 0xF7, 0xF1);
+            if lhs_s == 1 || rhs_s == 1 {
+                x_push2(code, 0x48, 0x99);
+                x_push3(code, 0x48, 0xF7, 0xF9);
+            } else {
+                x_push2(code, 0x31, 0xD2);
+                x_push3(code, 0x48, 0xF7, 0xF1);
+            }
         } else {
-            x_push2(code, 0x31, 0xD2);
-            x_push3(code, 0x48, 0xF7, 0xF1);
-            x_push3(code, 0x48, 0x89, 0xD0);
+            if lhs_s == 1 || rhs_s == 1 {
+                x_push2(code, 0x48, 0x99);
+                x_push3(code, 0x48, 0xF7, 0xF9);
+                x_push3(code, 0x48, 0x89, 0xD0);
+            } else {
+                x_push2(code, 0x31, 0xD2);
+                x_push3(code, 0x48, 0xF7, 0xF1);
+                x_push3(code, 0x48, 0x89, 0xD0);
+            }
         }
+        rt_arr_set(xctx, 16, lhs_s);
     }
 }
 
@@ -2670,6 +2767,7 @@ fn x_emit_add(kinds: u64, vals: u64, st: u64, xctx: u64) {
     let code: u64 = rt_arr_get(xctx, 0);
     x_emit_mul(kinds, vals, st, xctx);
     while p_kind(kinds, st) == TK_PLUS || p_kind(kinds, st) == TK_MINUS {
+        let lhs_s: u64 = rt_arr_get(xctx, 16);
         let op: u64 = p_kind(kinds, st);
         p_adv(st);
         x_push(code, 0x50);
@@ -2680,6 +2778,7 @@ fn x_emit_add(kinds: u64, vals: u64, st: u64, xctx: u64) {
         } else {
             x_push3(code, 0x48, 0x29, 0xC8);
         }
+        rt_arr_set(xctx, 16, lhs_s);
     }
 }
 
@@ -2687,6 +2786,7 @@ fn x_emit_shift(kinds: u64, vals: u64, st: u64, xctx: u64) {
     let code: u64 = rt_arr_get(xctx, 0);
     x_emit_add(kinds, vals, st, xctx);
     while p_kind(kinds, st) == TK_SHL || p_kind(kinds, st) == TK_SHR {
+        let lhs_s: u64 = rt_arr_get(xctx, 16);
         let op: u64 = p_kind(kinds, st);
         p_adv(st);
         x_push(code, 0x50);
@@ -2694,9 +2794,12 @@ fn x_emit_shift(kinds: u64, vals: u64, st: u64, xctx: u64) {
         x_push4(code, 0x48, 0x89, 0xC1, 0x58);
         if op == TK_SHL {
             x_push3(code, 0x48, 0xD3, 0xE0);
+        } else if lhs_s == 1 {
+            x_push3(code, 0x48, 0xD3, 0xF8);
         } else {
             x_push3(code, 0x48, 0xD3, 0xE8);
         }
+        rt_arr_set(xctx, 16, lhs_s);
     }
 }
 
@@ -2704,11 +2807,13 @@ fn x_emit_bitand(kinds: u64, vals: u64, st: u64, xctx: u64) {
     let code: u64 = rt_arr_get(xctx, 0);
     x_emit_shift(kinds, vals, st, xctx);
     while p_kind(kinds, st) == TK_AMP {
+        let lhs_s: u64 = rt_arr_get(xctx, 16);
         p_adv(st);
         x_push(code, 0x50);
         x_emit_shift(kinds, vals, st, xctx);
         x_push4(code, 0x48, 0x89, 0xC1, 0x58);
         x_push3(code, 0x48, 0x21, 0xC8);
+        rt_arr_set(xctx, 16, lhs_s);
     }
 }
 
@@ -2716,11 +2821,13 @@ fn x_emit_bitxor(kinds: u64, vals: u64, st: u64, xctx: u64) {
     let code: u64 = rt_arr_get(xctx, 0);
     x_emit_bitand(kinds, vals, st, xctx);
     while p_kind(kinds, st) == TK_CARET {
+        let lhs_s: u64 = rt_arr_get(xctx, 16);
         p_adv(st);
         x_push(code, 0x50);
         x_emit_bitand(kinds, vals, st, xctx);
         x_push4(code, 0x48, 0x89, 0xC1, 0x58);
         x_push3(code, 0x48, 0x31, 0xC8);
+        rt_arr_set(xctx, 16, lhs_s);
     }
 }
 
@@ -2728,11 +2835,13 @@ fn x_emit_bitor(kinds: u64, vals: u64, st: u64, xctx: u64) {
     let code: u64 = rt_arr_get(xctx, 0);
     x_emit_bitxor(kinds, vals, st, xctx);
     while p_kind(kinds, st) == TK_PIPE {
+        let lhs_s: u64 = rt_arr_get(xctx, 16);
         p_adv(st);
         x_push(code, 0x50);
         x_emit_bitxor(kinds, vals, st, xctx);
         x_push4(code, 0x48, 0x89, 0xC1, 0x58);
         x_push3(code, 0x48, 0x09, 0xC8);
+        rt_arr_set(xctx, 16, lhs_s);
     }
 }
 
@@ -2740,24 +2849,31 @@ fn x_emit_cmp(kinds: u64, vals: u64, st: u64, xctx: u64) {
     let code: u64 = rt_arr_get(xctx, 0);
     x_emit_bitor(kinds, vals, st, xctx);
     while p_kind(kinds, st) == TK_EQEQ || p_kind(kinds, st) == TK_NOTEQ || p_kind(kinds, st) == TK_LT || p_kind(kinds, st) == TK_GT || p_kind(kinds, st) == TK_LE || p_kind(kinds, st) == TK_GE {
+        let lhs_s: u64 = rt_arr_get(xctx, 16);
         let op: u64 = p_kind(kinds, st);
         p_adv(st);
         x_push(code, 0x50);
         x_emit_bitor(kinds, vals, st, xctx);
+        let rhs_s: u64 = rt_arr_get(xctx, 16);
+        let mut sgn: u64 = 0;
+        if lhs_s == 1 || rhs_s == 1 {
+            sgn = 1;
+        }
         x_push4(code, 0x48, 0x89, 0xC1, 0x58);
         if op == TK_EQEQ {
             x_emit_setcc(code, 0x94);
         } else if op == TK_NOTEQ {
             x_emit_setcc(code, 0x95);
         } else if op == TK_LT {
-            x_emit_setcc(code, 0x92);
+            if sgn == 1 { x_emit_setcc(code, 0x9C); } else { x_emit_setcc(code, 0x92); }
         } else if op == TK_GT {
-            x_emit_setcc(code, 0x97);
+            if sgn == 1 { x_emit_setcc(code, 0x9F); } else { x_emit_setcc(code, 0x97); }
         } else if op == TK_LE {
-            x_emit_setcc(code, 0x96);
+            if sgn == 1 { x_emit_setcc(code, 0x9E); } else { x_emit_setcc(code, 0x96); }
         } else {
-            x_emit_setcc(code, 0x93);
+            if sgn == 1 { x_emit_setcc(code, 0x9D); } else { x_emit_setcc(code, 0x93); }
         }
+        rt_arr_set(xctx, 16, lhs_s);
     }
 }
 
@@ -2765,16 +2881,19 @@ fn x_emit_and(kinds: u64, vals: u64, st: u64, xctx: u64) {
     let code: u64 = rt_arr_get(xctx, 0);
     x_emit_cmp(kinds, vals, st, xctx);
     while p_kind(kinds, st) == TK_AMPAMP {
+        let lhs_s: u64 = rt_arr_get(xctx, 16);
         p_adv(st);
-        x_push(code, 0x50);
+        x_push3(code, 0x48, 0x85, 0xC0);
+        x_push2(code, 0x0F, 0x84);
+        let jz_pos: u64 = rt_arr_len(code);
+        x_push_u32(code, 0);
         x_emit_cmp(kinds, vals, st, xctx);
-        x_push4(code, 0x48, 0x89, 0xC1, 0x58);
         x_push3(code, 0x48, 0x85, 0xC0);
         x_push3(code, 0x0F, 0x95, 0xC0);
-        x_push3(code, 0x48, 0x85, 0xC9);
-        x_push3(code, 0x0F, 0x95, 0xC1);
-        x_push2(code, 0x20, 0xC8);
         x_push4(code, 0x48, 0x0F, 0xB6, 0xC0);
+        let end_pos: u64 = rt_arr_len(code);
+        x_patch_u32(code, jz_pos, end_pos - (jz_pos + 4));
+        rt_arr_set(xctx, 16, lhs_s);
     }
 }
 
@@ -2782,14 +2901,26 @@ fn x_emit_expr(kinds: u64, vals: u64, st: u64, xctx: u64) {
     let code: u64 = rt_arr_get(xctx, 0);
     x_emit_and(kinds, vals, st, xctx);
     while p_kind(kinds, st) == TK_PIPEPIPE {
+        let lhs_s: u64 = rt_arr_get(xctx, 16);
         p_adv(st);
-        x_push(code, 0x50);
+        x_push3(code, 0x48, 0x85, 0xC0);
+        x_push2(code, 0x0F, 0x85);
+        let jnz_pos: u64 = rt_arr_len(code);
+        x_push_u32(code, 0);
         x_emit_and(kinds, vals, st, xctx);
-        x_push4(code, 0x48, 0x89, 0xC1, 0x58);
-        x_push3(code, 0x48, 0x09, 0xC8);
         x_push3(code, 0x48, 0x85, 0xC0);
         x_push3(code, 0x0F, 0x95, 0xC0);
         x_push4(code, 0x48, 0x0F, 0xB6, 0xC0);
+        x_push(code, 0xE9);
+        let jmp_pos: u64 = rt_arr_len(code);
+        x_push_u32(code, 0);
+        let true_pos: u64 = rt_arr_len(code);
+        x_patch_u32(code, jnz_pos, true_pos - (jnz_pos + 4));
+        x_push(code, 0xB8);
+        x_push_u32(code, 1);
+        let end_pos: u64 = rt_arr_len(code);
+        x_patch_u32(code, jmp_pos, end_pos - (jmp_pos + 4));
+        rt_arr_set(xctx, 16, lhs_s);
     }
 }
 
@@ -2939,18 +3070,27 @@ fn x_emit_block(kinds: u64, vals: u64, st: u64, xctx: u64, in_loop: u64, loop_st
     return had_tail;
 }
 
-
 fn x_rt_id(name: u64) -> u64 {
     if rt_buf_eq(name, "rt_argc") == 1 { return 0; }
     if rt_buf_eq(name, "rt_argv") == 1 { return 1; }
     if rt_buf_eq(name, "rt_exit") == 1 { return 2; }
-    if rt_buf_eq(name, "rt_print_buf") == 1 { return 3; }
+    if rt_buf_eq(name, "rt_print_buf") == 1 || rt_buf_eq(name, "rt_print") == 1 { return 3; }
     if rt_buf_eq(name, "rt_buf_new") == 1 { return 4; }
     if rt_buf_eq(name, "rt_buf_len") == 1 { return 5; }
     if rt_buf_eq(name, "rt_buf_get") == 1 { return 6; }
     if rt_buf_eq(name, "rt_buf_push") == 1 { return 7; }
     if rt_buf_eq(name, "rt_read_file") == 1 { return 8; }
     if rt_buf_eq(name, "rt_write_file") == 1 { return 9; }
+    if rt_buf_eq(name, "rt_eprint_buf") == 1 || rt_buf_eq(name, "rt_eprint") == 1 { return 10; }
+    if rt_buf_eq(name, "rt_buf_append") == 1 { return 11; }
+    if rt_buf_eq(name, "rt_buf_eq") == 1 { return 12; }
+    if rt_buf_eq(name, "rt_buf_push_u64") == 1 { return 13; }
+    if rt_buf_eq(name, "rt_buf_slice") == 1 { return 14; }
+    if rt_buf_eq(name, "rt_arr_new") == 1 { return 15; }
+    if rt_buf_eq(name, "rt_arr_len") == 1 { return 16; }
+    if rt_buf_eq(name, "rt_arr_push") == 1 { return 17; }
+    if rt_buf_eq(name, "rt_arr_get") == 1 { return 18; }
+    if rt_buf_eq(name, "rt_arr_set") == 1 { return 19; }
     return 99;
 }
 
@@ -2962,7 +3102,7 @@ fn x_patch_jcc8(code: u64, imm_pos: u64, target: u64) {
 fn x_emit_rt_helpers(code: u64, data_pos: u64, data_off: u64) -> u64 {
     let offs: u64 = rt_arr_new();
     let mut k: u64 = 0;
-    while k < 10 {
+    while k < 20 {
         rt_arr_push(offs, 0);
         k = k + 1;
     }
@@ -2981,9 +3121,13 @@ fn x_emit_rt_helpers(code: u64, data_pos: u64, data_off: u64) -> u64 {
     let j_ok: u64 = rt_arr_len(code);
     x_push(code, 0);
     x_push3(code, 0x57, 0x41, 0x52);
+    x_push3(code, 0x48, 0x8D, 0xB7); x_push_u32(code, 0x0FFF);
+    x_push3(code, 0x48, 0x81, 0xE6); x_push_u32(code, 0xFFFFF000);
+    x_push(code, 0xB8); x_push_u32(code, 0x400000);
+    x_push3(code, 0x48, 0x39, 0xC6);
+    x_push4(code, 0x48, 0x0F, 0x42, 0xF0);
     x_push(code, 0xB8); x_push_u32(code, 9);
     x_push2(code, 0x31, 0xFF);
-    x_push(code, 0xBE); x_push_u32(code, 0x400000);
     x_push(code, 0xBA); x_push_u32(code, 3);
     x_push2(code, 0x41, 0xBA); x_push_u32(code, 0x22);
     x_push3(code, 0x49, 0xC7, 0xC0); x_push_u32(code, 0xFFFFFFFF);
@@ -2991,7 +3135,7 @@ fn x_emit_rt_helpers(code: u64, data_pos: u64, data_off: u64) -> u64 {
     x_push2(code, 0x0F, 0x05);
     x_push3(code, 0x41, 0x5A, 0x5F);
     x_push3(code, 0x49, 0x89, 0x02);
-    x_push3(code, 0x48, 0x8D, 0x90); x_push_u32(code, 0x400000);
+    x_push4(code, 0x48, 0x8D, 0x14, 0x30);
     x_push4(code, 0x49, 0x89, 0x52, 0x08);
     x_push4(code, 0x48, 0x8D, 0x14, 0x38);
     let ok_pos: u64 = rt_arr_len(code);
@@ -3016,12 +3160,14 @@ fn x_emit_rt_helpers(code: u64, data_pos: u64, data_off: u64) -> u64 {
     -- 3: rt_print_buf(h)
     rt_arr_set(offs, 3, rt_arr_len(code));
     x_push4(code, 0x48, 0x8B, 0x4C, 0x24); x_push(code, 0x08);
+    x_push3(code, 0x48, 0x85, 0xC9);
+    x_push2(code, 0x74, 0x13);
     x_push3(code, 0x48, 0x8B, 0x31);
     x_push4(code, 0x48, 0x8B, 0x51, 0x08);
     x_push(code, 0xB8); x_push_u32(code, 1);
     x_push(code, 0xBF); x_push_u32(code, 1);
     x_push2(code, 0x0F, 0x05);
-    x_push4(code, 0x48, 0x31, 0xC0, 0xC3);
+    x_push3(code, 0x31, 0xC0, 0xC3);
 
     -- 4: rt_buf_new()
     let off4: u64 = rt_arr_len(code);
@@ -3039,27 +3185,40 @@ fn x_emit_rt_helpers(code: u64, data_pos: u64, data_off: u64) -> u64 {
     -- 5: rt_buf_len(h)
     rt_arr_set(offs, 5, rt_arr_len(code));
     x_push4(code, 0x48, 0x8B, 0x44, 0x24); x_push(code, 0x08);
+    x_push3(code, 0x48, 0x85, 0xC0);
+    x_push2(code, 0x74, 0x04);
     x_push4(code, 0x48, 0x8B, 0x40, 0x08);
     x_push(code, 0xC3);
 
     -- 6: rt_buf_get(h, idx)
     rt_arr_set(offs, 6, rt_arr_len(code));
     x_push4(code, 0x48, 0x8B, 0x44, 0x24); x_push(code, 0x10);
+    x_push3(code, 0x48, 0x85, 0xC0);
+    x_push2(code, 0x74, 0x13);
     x_push4(code, 0x48, 0x8B, 0x4C, 0x24); x_push(code, 0x08);
+    x_push4(code, 0x48, 0x3B, 0x48, 0x08);
+    x_push2(code, 0x73, 0x08);
     x_push3(code, 0x48, 0x8B, 0x00);
     x_push4(code, 0x0F, 0xB6, 0x04, 0x08);
-    x_push(code, 0xC3);
+    x_push4(code, 0xC3, 0x31, 0xC0, 0xC3);
 
     -- 7: rt_buf_push(h, b)
     let off7: u64 = rt_arr_len(code);
     rt_arr_set(offs, 7, off7);
     x_push4(code, 0x48, 0x8B, 0x44, 0x24); x_push(code, 0x10);
+    x_push3(code, 0x48, 0x85, 0xC0);
+    x_push(code, 0x74);
+    let j_bp_null: u64 = rt_arr_len(code);
+    x_push(code, 0);
     x_push4(code, 0x48, 0x8B, 0x48, 0x08);
     x_push4(code, 0x48, 0x8B, 0x50, 0x10);
     x_push3(code, 0x48, 0x39, 0xD1);
     x_push(code, 0x72);
     let j_cap: u64 = rt_arr_len(code);
     x_push(code, 0);
+    x_push3(code, 0x48, 0x85, 0xD2);
+    x_push2(code, 0x75, 0x05);
+    x_push(code, 0xBA); x_push_u32(code, 128);
     x_push3(code, 0x50, 0x51, 0x52);
     x_push4(code, 0x48, 0x8D, 0x3C, 0x12);
     x_push(code, 0xE8);
@@ -3085,12 +3244,15 @@ fn x_emit_rt_helpers(code: u64, data_pos: u64, data_off: u64) -> u64 {
     x_push4(code, 0x44, 0x88, 0x0C, 0x0A);
     x_push3(code, 0x48, 0xFF, 0xC1);
     x_push4(code, 0x48, 0x89, 0x48, 0x08);
+    let bp_done: u64 = rt_arr_len(code);
+    x_patch_jcc8(code, j_bp_null, bp_done);
     x_push4(code, 0x48, 0x31, 0xC0, 0xC3);
 
     -- 1: rt_argv(i)
     rt_arr_set(offs, 1, rt_arr_len(code));
     x_push4(code, 0x48, 0x8B, 0x4C, 0x24); x_push(code, 0x08);
-    x_push3(code, 0x53, 0x48, 0xB8);
+    x_push3(code, 0x53, 0x41, 0x54);
+    x_push2(code, 0x48, 0xB8);
     rt_arr_push(data_pos, rt_arr_len(code));
     rt_arr_push(data_off, 8);
     x_push_u64(code, 0);
@@ -3117,15 +3279,20 @@ fn x_emit_rt_helpers(code: u64, data_pos: u64, data_off: u64) -> u64 {
     let argv_done: u64 = rt_arr_len(code);
     x_patch_jcc8(code, j_argv_done, argv_done);
     x_push3(code, 0x4C, 0x89, 0xE0);
-    x_push2(code, 0x5B, 0xC3);
+    x_push4(code, 0x41, 0x5C, 0x5B, 0xC3);
 
     -- 8: rt_read_file(path_buf)
     rt_arr_set(offs, 8, rt_arr_len(code));
     x_push4(code, 0x55, 0x48, 0x89, 0xE5);
     x_push3(code, 0x48, 0x81, 0xEC); x_push_u32(code, 0x1010);
+    x_push4(code, 0x41, 0x54, 0x41, 0x55);
+    x_push4(code, 0x41, 0x56, 0x41, 0x57);
     x_push4(code, 0x48, 0x8B, 0x45, 0x10);
     x_push3(code, 0x48, 0x8B, 0x30);
     x_push4(code, 0x48, 0x8B, 0x48, 0x08);
+    x_push3(code, 0x48, 0x81, 0xF9); x_push_u32(code, 1023);
+    x_push2(code, 0x76, 0x05);
+    x_push(code, 0xB9); x_push_u32(code, 1023);
     x_push3(code, 0x48, 0x8D, 0xBD); x_push_u32(code, 0xFFFFFC00);
     x_push2(code, 0xF3, 0xA4);
     x_push3(code, 0xC6, 0x07, 0x00);
@@ -3134,9 +3301,16 @@ fn x_emit_rt_helpers(code: u64, data_pos: u64, data_off: u64) -> u64 {
     x_push4(code, 0x31, 0xF6, 0x31, 0xD2);
     x_push2(code, 0x0F, 0x05);
     x_push3(code, 0x48, 0x85, 0xC0);
-    x_push2(code, 0x79, 0x08);
+    x_push(code, 0x79);
+    let j_rd_opened: u64 = rt_arr_len(code);
+    x_push(code, 0);
     x_push3(code, 0x48, 0x31, 0xC0);
+    x_push3(code, 0x48, 0x8D, 0xA5); x_push_u32(code, 0xFFFFEFD0);
+    x_push4(code, 0x41, 0x5F, 0x41, 0x5E);
+    x_push4(code, 0x41, 0x5D, 0x41, 0x5C);
     x_emit_epilogue(code);
+    let rd_opened_pos: u64 = rt_arr_len(code);
+    x_patch_jcc8(code, j_rd_opened, rd_opened_pos);
     x_push3(code, 0x49, 0x89, 0xC5);
     x_push(code, 0xE8);
     let c_bn2: u64 = rt_arr_len(code);
@@ -3178,15 +3352,23 @@ fn x_emit_rt_helpers(code: u64, data_pos: u64, data_off: u64) -> u64 {
     x_push3(code, 0x4C, 0x89, 0xEF);
     x_push2(code, 0x0F, 0x05);
     x_push3(code, 0x4C, 0x89, 0xE0);
+    x_push3(code, 0x48, 0x8D, 0xA5); x_push_u32(code, 0xFFFFEFD0);
+    x_push4(code, 0x41, 0x5F, 0x41, 0x5E);
+    x_push4(code, 0x41, 0x5D, 0x41, 0x5C);
     x_emit_epilogue(code);
 
     -- 9: rt_write_file(path_buf, data_buf)
     rt_arr_set(offs, 9, rt_arr_len(code));
     x_push4(code, 0x55, 0x48, 0x89, 0xE5);
     x_push3(code, 0x48, 0x81, 0xEC); x_push_u32(code, 0x400);
+    x_push4(code, 0x41, 0x54, 0x41, 0x55);
+    x_push4(code, 0x41, 0x56, 0x41, 0x57);
     x_push4(code, 0x48, 0x8B, 0x45, 0x18);
     x_push3(code, 0x48, 0x8B, 0x30);
     x_push4(code, 0x48, 0x8B, 0x48, 0x08);
+    x_push3(code, 0x48, 0x81, 0xF9); x_push_u32(code, 1023);
+    x_push2(code, 0x76, 0x05);
+    x_push(code, 0xB9); x_push_u32(code, 1023);
     x_push3(code, 0x48, 0x8D, 0xBD); x_push_u32(code, 0xFFFFFC00);
     x_push2(code, 0xF3, 0xA4);
     x_push3(code, 0xC6, 0x07, 0x00);
@@ -3196,9 +3378,16 @@ fn x_emit_rt_helpers(code: u64, data_pos: u64, data_off: u64) -> u64 {
     x_push(code, 0xBA); x_push_u32(code, 0x1A4);
     x_push2(code, 0x0F, 0x05);
     x_push3(code, 0x48, 0x85, 0xC0);
-    x_push2(code, 0x79, 0x08);
+    x_push(code, 0x79);
+    let j_wr_open: u64 = rt_arr_len(code);
+    x_push(code, 0);
     x_push3(code, 0x48, 0x31, 0xC0);
+    x_push3(code, 0x48, 0x8D, 0xA5); x_push_u32(code, 0xFFFFFBE0);
+    x_push4(code, 0x41, 0x5F, 0x41, 0x5E);
+    x_push4(code, 0x41, 0x5D, 0x41, 0x5C);
     x_emit_epilogue(code);
+    let wr_open_pos: u64 = rt_arr_len(code);
+    x_patch_jcc8(code, j_wr_open, wr_open_pos);
     x_push3(code, 0x49, 0x89, 0xC5);
     x_push4(code, 0x48, 0x8B, 0x45, 0x10);
     x_push3(code, 0x48, 0x8B, 0x30);
@@ -3210,7 +3399,245 @@ fn x_emit_rt_helpers(code: u64, data_pos: u64, data_off: u64) -> u64 {
     x_push3(code, 0x4C, 0x89, 0xEF);
     x_push2(code, 0x0F, 0x05);
     x_push(code, 0xB8); x_push_u32(code, 1);
+    x_push3(code, 0x48, 0x8D, 0xA5); x_push_u32(code, 0xFFFFFBE0);
+    x_push4(code, 0x41, 0x5F, 0x41, 0x5E);
+    x_push4(code, 0x41, 0x5D, 0x41, 0x5C);
     x_emit_epilogue(code);
+
+    -- 10: rt_eprint_buf(h)
+    rt_arr_set(offs, 10, rt_arr_len(code));
+    x_push4(code, 0x48, 0x8B, 0x4C, 0x24); x_push(code, 0x08);
+    x_push3(code, 0x48, 0x85, 0xC9);
+    x_push2(code, 0x74, 0x13);
+    x_push3(code, 0x48, 0x8B, 0x31);
+    x_push4(code, 0x48, 0x8B, 0x51, 0x08);
+    x_push(code, 0xB8); x_push_u32(code, 1);
+    x_push(code, 0xBF); x_push_u32(code, 2);
+    x_push2(code, 0x0F, 0x05);
+    x_push3(code, 0x31, 0xC0, 0xC3);
+
+    -- 11: rt_buf_append(dst, src)
+    rt_arr_set(offs, 11, rt_arr_len(code));
+    x_push4(code, 0x48, 0x8B, 0x44, 0x24); x_push(code, 0x10);
+    x_push4(code, 0x4C, 0x8B, 0x4C, 0x24); x_push(code, 0x08);
+    x_push3(code, 0x48, 0x85, 0xC0);
+    x_push2(code, 0x74, 0x76);
+    x_push3(code, 0x4D, 0x85, 0xC9);
+    x_push2(code, 0x74, 0x71);
+    x_push4(code, 0x49, 0x8B, 0x49, 0x08);
+    x_push3(code, 0x48, 0x85, 0xC9);
+    x_push2(code, 0x74, 0x68);
+    x_push4(code, 0x4C, 0x8B, 0x40, 0x08);
+    x_push4(code, 0x48, 0x8B, 0x50, 0x10);
+    x_push4(code, 0x4D, 0x8D, 0x14, 0x08);
+    x_push3(code, 0x49, 0x39, 0xD2);
+    x_push2(code, 0x76, 0x45);
+    x_push3(code, 0x48, 0x85, 0xD2);
+    x_push2(code, 0x75, 0x05);
+    x_push(code, 0xBA); x_push_u32(code, 0x100);
+    x_push3(code, 0x4C, 0x39, 0xD2);
+    x_push2(code, 0x73, 0x05);
+    x_push3(code, 0x48, 0x01, 0xD2);
+    x_push2(code, 0xEB, 0xF6);
+    x_push4(code, 0x50, 0x41, 0x51, 0x51);
+    x_push3(code, 0x41, 0x50, 0x52);
+    x_push3(code, 0x48, 0x89, 0xD7);
+    x_push(code, 0xE8);
+    let c_app_alloc: u64 = rt_arr_len(code);
+    x_push_u32(code, rt_alloc_off - (c_app_alloc + 4));
+    x_push3(code, 0x49, 0x89, 0xC3);
+    x_push4(code, 0x5A, 0x41, 0x58, 0x59);
+    x_push3(code, 0x41, 0x59, 0x58);
+    x_push3(code, 0x49, 0x89, 0xCA);
+    x_push3(code, 0x48, 0x8B, 0x30);
+    x_push3(code, 0x4C, 0x89, 0xDF);
+    x_push3(code, 0x4C, 0x89, 0xC1);
+    x_push2(code, 0xF3, 0xA4);
+    x_push3(code, 0x4C, 0x89, 0x18);
+    x_push4(code, 0x48, 0x89, 0x50, 0x10);
+    x_push3(code, 0x4C, 0x89, 0xD1);
+    x_push3(code, 0x48, 0x8B, 0x38);
+    x_push3(code, 0x4C, 0x01, 0xC7);
+    x_push3(code, 0x49, 0x8B, 0x31);
+    x_push3(code, 0x49, 0x01, 0xC8);
+    x_push2(code, 0xF3, 0xA4);
+    x_push4(code, 0x4C, 0x89, 0x40, 0x08);
+    x_push3(code, 0x31, 0xC0, 0xC3);
+
+    -- 12: rt_buf_eq(a, b)
+    rt_arr_set(offs, 12, rt_arr_len(code));
+    x_push4(code, 0x48, 0x8B, 0x44, 0x24); x_push(code, 0x10);
+    x_push4(code, 0x48, 0x8B, 0x4C, 0x24); x_push(code, 0x08);
+    x_push3(code, 0x48, 0x39, 0xC8);
+    x_push2(code, 0x74, 0x26);
+    x_push3(code, 0x48, 0x85, 0xC0);
+    x_push2(code, 0x74, 0x27);
+    x_push3(code, 0x48, 0x85, 0xC9);
+    x_push2(code, 0x74, 0x22);
+    x_push4(code, 0x48, 0x8B, 0x50, 0x08);
+    x_push4(code, 0x48, 0x3B, 0x51, 0x08);
+    x_push2(code, 0x75, 0x18);
+    x_push3(code, 0x48, 0x85, 0xD2);
+    x_push2(code, 0x74, 0x0D);
+    x_push3(code, 0x48, 0x8B, 0x30);
+    x_push3(code, 0x48, 0x8B, 0x39);
+    x_push3(code, 0x48, 0x89, 0xD1);
+    x_push2(code, 0xF3, 0xA6);
+    x_push2(code, 0x75, 0x06);
+    x_push(code, 0xB8); x_push_u32(code, 1);
+    x_push4(code, 0xC3, 0x31, 0xC0, 0xC3);
+
+    -- 13: rt_buf_push_u64(h, val)
+    rt_arr_set(offs, 13, rt_arr_len(code));
+    x_push4(code, 0x53, 0x41, 0x54, 0x41); x_push(code, 0x55);
+    x_push4(code, 0x48, 0x83, 0xEC, 0x20);
+    x_push4(code, 0x4C, 0x8B, 0x64, 0x24); x_push(code, 0x48);
+    x_push3(code, 0x4D, 0x85, 0xE4);
+    x_push2(code, 0x74, 0x3D);
+    x_push4(code, 0x48, 0x8B, 0x44, 0x24); x_push(code, 0x40);
+    x_push4(code, 0x48, 0x8D, 0x5C, 0x24); x_push(code, 0x20);
+    x_push3(code, 0x49, 0x89, 0xDD);
+    x_push(code, 0xB9); x_push_u32(code, 10);
+    x_push2(code, 0x31, 0xD2);
+    x_push3(code, 0x48, 0xF7, 0xF1);
+    x_push3(code, 0x80, 0xC2, 0x30);
+    x_push3(code, 0x48, 0xFF, 0xCB);
+    x_push2(code, 0x88, 0x13);
+    x_push3(code, 0x48, 0x85, 0xC0);
+    x_push2(code, 0x75, 0xEE);
+    x_push3(code, 0x4C, 0x39, 0xEB);
+    x_push2(code, 0x73, 0x14);
+    x_push3(code, 0x0F, 0xB6, 0x03);
+    x_push3(code, 0x41, 0x54, 0x50);
+    x_push(code, 0xE8);
+    let c_pu64_bp: u64 = rt_arr_len(code);
+    x_push_u32(code, off7 - (c_pu64_bp + 4));
+    x_push4(code, 0x48, 0x83, 0xC4, 0x10);
+    x_push3(code, 0x48, 0xFF, 0xC3);
+    x_push2(code, 0xEB, 0xE7);
+    x_push4(code, 0x48, 0x83, 0xC4, 0x20);
+    x_push4(code, 0x41, 0x5D, 0x41, 0x5C);
+    x_push4(code, 0x5B, 0x31, 0xC0, 0xC3);
+
+    -- 14: rt_buf_slice(h, start, len)
+    rt_arr_set(offs, 14, rt_arr_len(code));
+    x_push4(code, 0x53, 0x41, 0x54, 0x41); x_push(code, 0x55);
+    x_push4(code, 0x4C, 0x8B, 0x64, 0x24); x_push(code, 0x30);
+    x_push3(code, 0x4D, 0x85, 0xE4);
+    x_push2(code, 0x74, 0x54);
+    x_push4(code, 0x48, 0x8B, 0x5C, 0x24); x_push(code, 0x28);
+    x_push4(code, 0x4C, 0x8B, 0x6C, 0x24); x_push(code, 0x20);
+    x_push(code, 0xE8);
+    let c_slice_bn: u64 = rt_arr_len(code);
+    x_push_u32(code, off4 - (c_slice_bn + 4));
+    x_push4(code, 0x4D, 0x8B, 0x44, 0x24); x_push(code, 0x08);
+    x_push3(code, 0x4C, 0x39, 0xC3);
+    x_push2(code, 0x73, 0x35);
+    x_push3(code, 0x49, 0x29, 0xD8);
+    x_push3(code, 0x4D, 0x39, 0xC5);
+    x_push2(code, 0x76, 0x03);
+    x_push3(code, 0x4D, 0x89, 0xC5);
+    x_push3(code, 0x4D, 0x85, 0xED);
+    x_push2(code, 0x74, 0x25);
+    x_push4(code, 0x4D, 0x8B, 0x24, 0x24);
+    x_push3(code, 0x49, 0x01, 0xDC);
+    x_push3(code, 0x48, 0x89, 0xC3);
+    x_push4(code, 0x41, 0x0F, 0xB6, 0x04); x_push(code, 0x24);
+    x_push2(code, 0x53, 0x50);
+    x_push(code, 0xE8);
+    let c_slice_bp: u64 = rt_arr_len(code);
+    x_push_u32(code, off7 - (c_slice_bp + 4));
+    x_push4(code, 0x48, 0x83, 0xC4, 0x10);
+    x_push3(code, 0x49, 0xFF, 0xC4);
+    x_push3(code, 0x49, 0xFF, 0xCD);
+    x_push2(code, 0x75, 0xE8);
+    x_push3(code, 0x48, 0x89, 0xD8);
+    x_push4(code, 0x41, 0x5D, 0x41, 0x5C);
+    x_push2(code, 0x5B, 0xC3);
+    x_push2(code, 0x31, 0xC0);
+    x_push4(code, 0x41, 0x5D, 0x41, 0x5C);
+    x_push2(code, 0x5B, 0xC3);
+
+    -- 15: rt_arr_new()
+    rt_arr_set(offs, 15, rt_arr_len(code));
+    x_push(code, 0xBF); x_push_u32(code, 544);
+    x_push(code, 0xE8);
+    let c_arr_alloc: u64 = rt_arr_len(code);
+    x_push_u32(code, rt_alloc_off - (c_arr_alloc + 4));
+    x_push4(code, 0x48, 0x8D, 0x48, 0x20);
+    x_push3(code, 0x48, 0x89, 0x08);
+    x_push4(code, 0x48, 0xC7, 0x40, 0x08); x_push_u32(code, 0);
+    x_push4(code, 0x48, 0xC7, 0x40, 0x10); x_push_u32(code, 64);
+    x_push(code, 0xC3);
+
+    -- 16: rt_arr_len(h)
+    rt_arr_set(offs, 16, rt_arr_len(code));
+    x_push4(code, 0x48, 0x8B, 0x44, 0x24); x_push(code, 0x08);
+    x_push3(code, 0x48, 0x85, 0xC0);
+    x_push2(code, 0x74, 0x04);
+    x_push4(code, 0x48, 0x8B, 0x40, 0x08);
+    x_push(code, 0xC3);
+
+    -- 17: rt_arr_push(h, v)
+    rt_arr_set(offs, 17, rt_arr_len(code));
+    x_push4(code, 0x48, 0x8B, 0x44, 0x24); x_push(code, 0x10);
+    x_push3(code, 0x48, 0x85, 0xC0);
+    x_push2(code, 0x74, 0x5D);
+    x_push4(code, 0x48, 0x8B, 0x48, 0x08);
+    x_push4(code, 0x48, 0x8B, 0x50, 0x10);
+    x_push3(code, 0x48, 0x39, 0xD1);
+    x_push2(code, 0x72, 0x3D);
+    x_push3(code, 0x48, 0x85, 0xD2);
+    x_push2(code, 0x75, 0x05);
+    x_push(code, 0xBA); x_push_u32(code, 32);
+    x_push3(code, 0x48, 0x01, 0xD2);
+    x_push3(code, 0x50, 0x51, 0x52);
+    x_push4(code, 0x48, 0x8D, 0x3C, 0xD5); x_push_u32(code, 0);
+    x_push(code, 0xE8);
+    let c_arr_grow: u64 = rt_arr_len(code);
+    x_push_u32(code, rt_alloc_off - (c_arr_grow + 4));
+    x_push3(code, 0x49, 0x89, 0xC0);
+    x_push3(code, 0x5A, 0x59, 0x58);
+    x_push3(code, 0x48, 0x8B, 0x30);
+    x_push3(code, 0x4C, 0x89, 0x00);
+    x_push4(code, 0x48, 0x89, 0x50, 0x10);
+    x_push3(code, 0x48, 0x85, 0xC9);
+    x_push2(code, 0x74, 0x0B);
+    x_push3(code, 0x4C, 0x89, 0xC7);
+    x_push(code, 0x51);
+    x_push4(code, 0x48, 0xC1, 0xE1, 0x03);
+    x_push3(code, 0xF3, 0xA4, 0x59);
+    x_push3(code, 0x48, 0x8B, 0x10);
+    x_push4(code, 0x4C, 0x8B, 0x4C, 0x24); x_push(code, 0x08);
+    x_push4(code, 0x4C, 0x89, 0x0C, 0xCA);
+    x_push3(code, 0x48, 0xFF, 0xC1);
+    x_push4(code, 0x48, 0x89, 0x48, 0x08);
+    x_push3(code, 0x31, 0xC0, 0xC3);
+
+    -- 18: rt_arr_get(h, idx)
+    rt_arr_set(offs, 18, rt_arr_len(code));
+    x_push4(code, 0x48, 0x8B, 0x44, 0x24); x_push(code, 0x10);
+    x_push3(code, 0x48, 0x85, 0xC0);
+    x_push2(code, 0x74, 0x13);
+    x_push4(code, 0x48, 0x8B, 0x4C, 0x24); x_push(code, 0x08);
+    x_push4(code, 0x48, 0x3B, 0x48, 0x08);
+    x_push2(code, 0x73, 0x08);
+    x_push3(code, 0x48, 0x8B, 0x00);
+    x_push4(code, 0x48, 0x8B, 0x04, 0xC8);
+    x_push4(code, 0xC3, 0x31, 0xC0, 0xC3);
+
+    -- 19: rt_arr_set(h, idx, v)
+    rt_arr_set(offs, 19, rt_arr_len(code));
+    x_push4(code, 0x48, 0x8B, 0x44, 0x24); x_push(code, 0x18);
+    x_push3(code, 0x48, 0x85, 0xC0);
+    x_push2(code, 0x74, 0x17);
+    x_push4(code, 0x48, 0x8B, 0x4C, 0x24); x_push(code, 0x10);
+    x_push4(code, 0x48, 0x3B, 0x48, 0x08);
+    x_push2(code, 0x73, 0x0C);
+    x_push3(code, 0x48, 0x8B, 0x10);
+    x_push4(code, 0x4C, 0x8B, 0x44, 0x24); x_push(code, 0x08);
+    x_push4(code, 0x4C, 0x89, 0x04, 0xCA);
+    x_push3(code, 0x31, 0xC0, 0xC3);
 
     return offs;
 }
@@ -3227,6 +3654,7 @@ fn compile_module_to_elf(src: u64) -> u64 {
     let c_vals: u64 = rt_arr_new();
     let fn_names: u64 = rt_arr_new();
     let fn_params: u64 = rt_arr_new();
+    let fn_param_signed: u64 = rt_arr_new();
     let fn_body_pos: u64 = rt_arr_new();
 
     -- Pass 1: collect all consts and function signatures & body token offsets
@@ -3261,6 +3689,7 @@ fn compile_module_to_elf(src: u64) -> u64 {
             p_expect(kinds, st, TK_IDENT);
             p_expect(kinds, st, TK_LPAREN);
             let params: u64 = rt_arr_new();
+            let psigned: u64 = rt_arr_new();
             while p_kind(kinds, st) != TK_RPAREN && p_kind(kinds, st) != TK_EOF {
                 if p_kind(kinds, st) == TK_MUT {
                     p_adv(st);
@@ -3273,6 +3702,10 @@ fn compile_module_to_elf(src: u64) -> u64 {
                     p_adv(st);
                     p_expect(kinds, st, TK_RPAREN);
                 } else {
+                    let pty: u64 = p_val(vals, st);
+                    if rt_buf_eq(pty, "i64") == 1 {
+                        rt_arr_push(psigned, pname);
+                    }
                     p_adv(st);
                 }
                 if p_kind(kinds, st) == TK_COMMA {
@@ -3303,6 +3736,7 @@ fn compile_module_to_elf(src: u64) -> u64 {
             }
             rt_arr_push(fn_names, name);
             rt_arr_push(fn_params, params);
+            rt_arr_push(fn_param_signed, psigned);
             rt_arr_push(fn_body_pos, body_pos);
         } else {
             p_adv(st);
@@ -3315,11 +3749,13 @@ fn compile_module_to_elf(src: u64) -> u64 {
     }
 
     let code: u64 = rt_arr_new();
-    let rodata: u64 = rt_buf_new();
+    let rodata: u64 = rt_arr_new();
     let call_pos: u64 = rt_arr_new();
     let call_fn: u64 = rt_arr_new();
     let str_pos: u64 = rt_arr_new();
     let str_off: u64 = rt_arr_new();
+    let rodata_ptr_pos: u64 = rt_arr_new();
+    let rodata_ptr_bytes: u64 = rt_arr_new();
 
     let rt_pos: u64 = rt_arr_new();
     let rt_fn: u64 = rt_arr_new();
@@ -3332,7 +3768,13 @@ fn compile_module_to_elf(src: u64) -> u64 {
     let mut ti: u64 = 0;
     while ti < ntoks {
         if rt_arr_get(kinds, ti) == TK_IDENT && ti + 1 < ntoks && rt_arr_get(kinds, ti + 1) == TK_LPAREN {
-            if x_rt_id(rt_arr_get(vals, ti)) != 99 {
+            let nm: u64 = rt_arr_get(vals, ti);
+            if rt_buf_eq(nm, "rt_print") == 1 || rt_buf_eq(nm, "rt_eprint") == 1 {
+                if ti + 2 < ntoks && rt_arr_get(kinds, ti + 2) != TK_STR {
+                    needs_rt = 1;
+                    break;
+                }
+            } else if x_rt_id(nm) != 99 {
                 needs_rt = 1;
                 break;
             }
@@ -3380,6 +3822,10 @@ fn compile_module_to_elf(src: u64) -> u64 {
     rt_arr_push(xctx, fn_names);
     rt_arr_push(xctx, rt_pos);
     rt_arr_push(xctx, rt_fn);
+    rt_arr_push(xctx, rodata_ptr_pos);
+    rt_arr_push(xctx, rodata_ptr_bytes);
+    rt_arr_push(xctx, 0);
+    rt_arr_push(xctx, 0);
 
     let n_fns: u64 = rt_arr_len(fn_names);
     let fn_offsets: u64 = rt_arr_new();
@@ -3394,8 +3840,17 @@ fn compile_module_to_elf(src: u64) -> u64 {
             rt_arr_push(locals, rt_arr_get(params, j));
             j = j + 1;
         }
+        let signed_locals: u64 = rt_arr_new();
+        let ps: u64 = rt_arr_get(fn_param_signed, i);
+        let n_ps: u64 = rt_arr_len(ps);
+        j = 0;
+        while j < n_ps {
+            rt_arr_push(signed_locals, rt_arr_get(ps, j));
+            j = j + 1;
+        }
         let bpos: u64 = rt_arr_get(fn_body_pos, i);
         w_collect_locals(kinds, vals, bpos, locals);
+        x_collect_signed_locals(kinds, vals, bpos, signed_locals);
         let extra_locals: u64 = rt_arr_len(locals) - n_params;
 
         -- Prologue
@@ -3407,6 +3862,8 @@ fn compile_module_to_elf(src: u64) -> u64 {
 
         rt_arr_set(xctx, 6, n_params);
         rt_arr_set(xctx, 7, locals);
+        rt_arr_set(xctx, 15, signed_locals);
+        rt_arr_set(xctx, 16, 0);
         rt_arr_set(st, 0, bpos);
         let had_tail: u64 = x_emit_block(kinds, vals, st, xctx, 0, 0, 0, 1);
         if had_tail == 0 {
@@ -3440,12 +3897,13 @@ fn compile_module_to_elf(src: u64) -> u64 {
         }
     }
 
-    -- Patch all string literal vaddrs
+    -- Patch all string literal vaddrs and static RtBuf header ptr fields
     let base_vaddr: u64 = 0x400000;
     let ehdr_size: u64 = 64;
     let phdr_size: u64 = 56;
     let hdr_size: u64 = 120;
     let code_len: u64 = rt_arr_len(code);
+    let rodata_len: u64 = rt_arr_len(rodata);
     let rodata_vaddr: u64 = base_vaddr + hdr_size + code_len;
     let n_strs: u64 = rt_arr_len(str_pos);
     i = 0;
@@ -3455,12 +3913,20 @@ fn compile_module_to_elf(src: u64) -> u64 {
         x_patch_u64(code, pos, rodata_vaddr + off);
         i = i + 1;
     }
+    let n_rptr: u64 = rt_arr_len(rodata_ptr_pos);
+    i = 0;
+    while i < n_rptr {
+        let hpos: u64 = rt_arr_get(rodata_ptr_pos, i);
+        let boff: u64 = rt_arr_get(rodata_ptr_bytes, i);
+        x_patch_u64(rodata, hpos, rodata_vaddr + boff);
+        i = i + 1;
+    }
 
     let mut globals_size: u64 = 0;
     if needs_rt == 1 {
         globals_size = 32;
     }
-    let data_vaddr: u64 = rodata_vaddr + rt_buf_len(rodata);
+    let data_vaddr: u64 = rodata_vaddr + rodata_len;
     let n_data: u64 = rt_arr_len(data_pos);
     i = 0;
     while i < n_data {
@@ -3470,7 +3936,7 @@ fn compile_module_to_elf(src: u64) -> u64 {
         i = i + 1;
     }
 
-    let total_size: u64 = hdr_size + code_len + rt_buf_len(rodata) + globals_size;
+    let total_size: u64 = hdr_size + code_len + rodata_len + globals_size;
     let entry_vaddr: u64 = base_vaddr + hdr_size;
     let mut p_flags: u64 = 5;
     if needs_rt == 1 {
@@ -3506,7 +3972,7 @@ fn compile_module_to_elf(src: u64) -> u64 {
     x_buf_push_u16(out, 0);
     x_buf_push_u16(out, 0);
 
-    -- Program Header (56 bytes): PT_LOAD, PF_R | PF_X (5)
+    -- Program Header (56 bytes): PT_LOAD
     p_push_u32_le(out, 1);
     p_push_u32_le(out, p_flags);
     p_push_u64_le(out, 0);
@@ -3522,7 +3988,11 @@ fn compile_module_to_elf(src: u64) -> u64 {
         rt_buf_push(out, rt_arr_get(code, i));
         i = i + 1;
     }
-    rt_buf_append(out, rodata);
+    i = 0;
+    while i < rodata_len {
+        rt_buf_push(out, rt_arr_get(rodata, i));
+        i = i + 1;
+    }
     if needs_rt == 1 {
         let mut gz: u64 = 0;
         while gz < 32 {
