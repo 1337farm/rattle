@@ -479,5 +479,28 @@ fn self_hosting_stage0_to_stage3_fixpoint_and_pure_rant_ecosystem() {
     assert!(run_ra.status.success(), "{}", String::from_utf8_lossy(&run_ra.stderr));
     assert!(String::from_utf8_lossy(&run_ra.stdout).starts_with("PASS RANT_RATTLE_AUDIT files=4"));
 
+    // Wave 87: Full Control-Flow WASM32 (const, let, mut, if/else if/else, while, break, continue, return)
+    // Verify Stage 0 == Stage 3 bit-identical .wasm AND pure-Rant rant_wasm_verifier_rt ACCEPT!
+    let ctrl_rt = root.join("rant/stdlib/rant_wasm_ctrl_test.rt");
+    let ctrl_src = fs::read_to_string(&ctrl_rt).expect("read rant_wasm_ctrl_test.rt");
+    let (w0_ctrl, _) = compile_to_wasm(&ctrl_src).expect("Stage 0 compile_to_wasm ctrl");
+    let w3_ctrl_path = work.join("rant_wasm_ctrl_s3.wasm");
+    let out_w3_ctrl = Command::new(&s3_bin)
+        .arg("emit-wasm")
+        .arg(&ctrl_rt)
+        .arg(&w3_ctrl_path)
+        .output()
+        .expect("stage3 emit-wasm ctrl");
+    assert!(out_w3_ctrl.status.success(), "{}", String::from_utf8_lossy(&out_w3_ctrl.stderr));
+    let w3_ctrl = fs::read(&w3_ctrl_path).expect("read w3_ctrl");
+    assert_eq!(w0_ctrl, w3_ctrl, "Stage 0 != Stage 3 WASM32 on rant_wasm_ctrl_test.rt");
+    let run_wv_ctrl = Command::new(&wv_bin)
+        .arg("verify")
+        .arg(&w3_ctrl_path)
+        .output()
+        .expect("run rant_wasm_verifier_rt on ctrl wasm");
+    assert!(run_wv_ctrl.status.success(), "{}", String::from_utf8_lossy(&run_wv_ctrl.stderr));
+    assert!(String::from_utf8_lossy(&run_wv_ctrl.stdout).starts_with("ACCEPT wasm32 sections=4 funcs=4 exports=4"));
+
     let _ = fs::remove_dir_all(&work);
 }

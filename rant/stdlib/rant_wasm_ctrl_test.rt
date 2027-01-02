@@ -1,0 +1,55 @@
+-- Wave 87: Full Control-Flow WASM32 Test Suite (const, let, mut, if/else if/else, while, break, continue, return, recursion)
+const MAGIC_BONUS: u64 = 7;
+
+pub fn fib(n: u64) -> u64 {
+    if n <= 1 {
+        return n;
+    }
+    let mut a: u64 = 0;
+    let mut b: u64 = 1;
+    let mut i: u64 = 2;
+    while i <= n {
+        let next: u64 = a + b;
+        a = b;
+        b = next;
+        i = i + 1;
+    }
+    return b;
+}
+
+pub fn gcd(a_in: u64, b_in: u64) -> u64 {
+    let mut a: u64 = a_in;
+    let mut b: u64 = b_in;
+    while b != 0 {
+        let t: u64 = a % b;
+        a = b;
+        b = t;
+    }
+    return a;
+}
+
+pub fn sum_even_skip_break(limit: u64) -> u64 {
+    let mut i: u64 = 0;
+    let mut acc: u64 = 0;
+    while i < 100 {
+        i = i + 1;
+        if i > limit {
+            break;
+        }
+        if (i & 1) == 1 {
+            continue;
+        }
+        acc = acc + i;
+    }
+    return acc + MAGIC_BONUS;
+}
+
+pub fn classify(x: u64) -> u64 {
+    if x < 10 {
+        return 1;
+    } else if x < 100 {
+        return 2;
+    } else {
+        return 3;
+    }
+}

@@ -1701,10 +1701,10 @@ fn w_parse_u64_lit(buf: u64) -> u64 {
     return acc;
 }
 
-fn w_emit_primary(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
+fn w_emit_primary(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_vals: u64, fn_names: u64, out: u64) {
     let k: u64 = p_kind(kinds, st);
     if k == TK_INT {
-        let v: u64 = w_parse_u64_lit(p_val(vals, st));
+        let v: u64 = p_val(vals, st);
         p_adv(st);
         rt_buf_push(out, 66);
         w_push_sleb(out, v as i64);
@@ -1724,7 +1724,7 @@ fn w_emit_primary(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, ou
     }
     if k == TK_LPAREN {
         p_adv(st);
-        w_emit_expr(kinds, vals, st, locals, fn_names, out);
+        w_emit_expr(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
         p_expect(kinds, st, TK_RPAREN);
         return;
     }
@@ -1734,10 +1734,10 @@ fn w_emit_primary(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, ou
         if p_kind(kinds, st) == TK_LPAREN {
             p_adv(st);
             if p_kind(kinds, st) != TK_RPAREN {
-                w_emit_expr(kinds, vals, st, locals, fn_names, out);
+                w_emit_expr(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
                 while p_kind(kinds, st) == TK_COMMA {
                     p_adv(st);
-                    w_emit_expr(kinds, vals, st, locals, fn_names, out);
+                    w_emit_expr(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
                 }
             }
             p_expect(kinds, st, TK_RPAREN);
@@ -1750,21 +1750,27 @@ fn w_emit_primary(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, ou
             return;
         }
         let lidx: u64 = w_find_name(locals, name);
-        if lidx == 999999 {
-            fail("wasm backend: unknown local");
+        if lidx != 999999 {
+            rt_buf_push(out, 32);
+            w_push_uleb(out, lidx);
+            return;
         }
-        rt_buf_push(out, 32);
-        w_push_uleb(out, lidx);
-        return;
+        let cidx: u64 = w_find_name(c_names, name);
+        if cidx != 999999 {
+            rt_buf_push(out, 66);
+            w_push_sleb(out, rt_arr_get(c_vals, cidx) as i64);
+            return;
+        }
+        fail("wasm backend: unknown local");
     }
     fail("wasm backend: unsupported primary expression");
 }
 
-fn w_emit_unary(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
+fn w_emit_unary(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_vals: u64, fn_names: u64, out: u64) {
     let k: u64 = p_kind(kinds, st);
     if k == TK_BANG {
         p_adv(st);
-        w_emit_unary(kinds, vals, st, locals, fn_names, out);
+        w_emit_unary(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
         rt_buf_push(out, 80);
         rt_buf_push(out, 173);
         return;
@@ -1773,31 +1779,31 @@ fn w_emit_unary(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out:
         p_adv(st);
         rt_buf_push(out, 66);
         w_push_sleb(out, 0);
-        w_emit_unary(kinds, vals, st, locals, fn_names, out);
+        w_emit_unary(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
         rt_buf_push(out, 125);
         return;
     }
     if k == TK_TILDE {
         p_adv(st);
-        w_emit_unary(kinds, vals, st, locals, fn_names, out);
+        w_emit_unary(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
         rt_buf_push(out, 66);
         w_push_sleb(out, -1);
         rt_buf_push(out, 133);
         return;
     }
-    w_emit_primary(kinds, vals, st, locals, fn_names, out);
+    w_emit_primary(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
     while p_kind(kinds, st) == TK_AS {
         p_adv(st);
         p_adv(st);
     }
 }
 
-fn w_emit_mul(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
-    w_emit_unary(kinds, vals, st, locals, fn_names, out);
+fn w_emit_mul(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_vals: u64, fn_names: u64, out: u64) {
+    w_emit_unary(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
     while p_kind(kinds, st) == TK_STAR || p_kind(kinds, st) == TK_SLASH || p_kind(kinds, st) == TK_PERCENT {
         let op: u64 = p_kind(kinds, st);
         p_adv(st);
-        w_emit_unary(kinds, vals, st, locals, fn_names, out);
+        w_emit_unary(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
         if op == TK_STAR {
             rt_buf_push(out, 126);
         } else if op == TK_SLASH {
@@ -1808,12 +1814,12 @@ fn w_emit_mul(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u
     }
 }
 
-fn w_emit_add(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
-    w_emit_mul(kinds, vals, st, locals, fn_names, out);
+fn w_emit_add(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_vals: u64, fn_names: u64, out: u64) {
+    w_emit_mul(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
     while p_kind(kinds, st) == TK_PLUS || p_kind(kinds, st) == TK_MINUS {
         let op: u64 = p_kind(kinds, st);
         p_adv(st);
-        w_emit_mul(kinds, vals, st, locals, fn_names, out);
+        w_emit_mul(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
         if op == TK_PLUS {
             rt_buf_push(out, 124);
         } else {
@@ -1822,12 +1828,12 @@ fn w_emit_add(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u
     }
 }
 
-fn w_emit_shift(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
-    w_emit_add(kinds, vals, st, locals, fn_names, out);
+fn w_emit_shift(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_vals: u64, fn_names: u64, out: u64) {
+    w_emit_add(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
     while p_kind(kinds, st) == TK_SHL || p_kind(kinds, st) == TK_SHR {
         let op: u64 = p_kind(kinds, st);
         p_adv(st);
-        w_emit_add(kinds, vals, st, locals, fn_names, out);
+        w_emit_add(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
         if op == TK_SHL {
             rt_buf_push(out, 134);
         } else {
@@ -1836,39 +1842,39 @@ fn w_emit_shift(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out:
     }
 }
 
-fn w_emit_bitand(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
-    w_emit_shift(kinds, vals, st, locals, fn_names, out);
+fn w_emit_bitand(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_vals: u64, fn_names: u64, out: u64) {
+    w_emit_shift(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
     while p_kind(kinds, st) == TK_AMP {
         p_adv(st);
-        w_emit_shift(kinds, vals, st, locals, fn_names, out);
+        w_emit_shift(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
         rt_buf_push(out, 131);
     }
 }
 
-fn w_emit_bitxor(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
-    w_emit_bitand(kinds, vals, st, locals, fn_names, out);
+fn w_emit_bitxor(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_vals: u64, fn_names: u64, out: u64) {
+    w_emit_bitand(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
     while p_kind(kinds, st) == TK_CARET {
         p_adv(st);
-        w_emit_bitand(kinds, vals, st, locals, fn_names, out);
+        w_emit_bitand(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
         rt_buf_push(out, 133);
     }
 }
 
-fn w_emit_bitor(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
-    w_emit_bitxor(kinds, vals, st, locals, fn_names, out);
+fn w_emit_bitor(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_vals: u64, fn_names: u64, out: u64) {
+    w_emit_bitxor(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
     while p_kind(kinds, st) == TK_PIPE {
         p_adv(st);
-        w_emit_bitxor(kinds, vals, st, locals, fn_names, out);
+        w_emit_bitxor(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
         rt_buf_push(out, 132);
     }
 }
 
-fn w_emit_cmp(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
-    w_emit_bitor(kinds, vals, st, locals, fn_names, out);
+fn w_emit_cmp(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_vals: u64, fn_names: u64, out: u64) {
+    w_emit_bitor(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
     while p_kind(kinds, st) == TK_EQEQ || p_kind(kinds, st) == TK_NOTEQ || p_kind(kinds, st) == TK_LT || p_kind(kinds, st) == TK_GT || p_kind(kinds, st) == TK_LE || p_kind(kinds, st) == TK_GE {
         let op: u64 = p_kind(kinds, st);
         p_adv(st);
-        w_emit_bitor(kinds, vals, st, locals, fn_names, out);
+        w_emit_bitor(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
         if op == TK_EQEQ {
             rt_buf_push(out, 81);
         } else if op == TK_NOTEQ {
@@ -1886,22 +1892,177 @@ fn w_emit_cmp(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u
     }
 }
 
-fn w_emit_and(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
-    w_emit_cmp(kinds, vals, st, locals, fn_names, out);
+fn w_emit_and(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_vals: u64, fn_names: u64, out: u64) {
+    w_emit_cmp(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
     while p_kind(kinds, st) == TK_AMPAMP {
         p_adv(st);
-        w_emit_cmp(kinds, vals, st, locals, fn_names, out);
+        w_emit_cmp(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
         rt_buf_push(out, 131);
     }
 }
 
-fn w_emit_expr(kinds: u64, vals: u64, st: u64, locals: u64, fn_names: u64, out: u64) {
-    w_emit_and(kinds, vals, st, locals, fn_names, out);
+fn w_emit_expr(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_vals: u64, fn_names: u64, out: u64) {
+    w_emit_and(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
     while p_kind(kinds, st) == TK_PIPEPIPE {
         p_adv(st);
-        w_emit_and(kinds, vals, st, locals, fn_names, out);
+        w_emit_and(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
         rt_buf_push(out, 132);
     }
+}
+
+fn w_collect_locals(kinds: u64, vals: u64, start_pos: u64, locals: u64) {
+    let mut pos: u64 = start_pos;
+    let mut depth: u64 = 1;
+    let n: u64 = rt_arr_len(kinds);
+    while pos < n && depth > 0 {
+        let tk: u64 = rt_arr_get(kinds, pos);
+        if tk == TK_LBRACE {
+            depth = depth + 1;
+        } else if tk == TK_RBRACE {
+            depth = depth - 1;
+        } else if tk == TK_LET {
+            let mut j: u64 = pos + 1;
+            if j < n && rt_arr_get(kinds, j) == TK_MUT {
+                j = j + 1;
+            }
+            if j < n && rt_arr_get(kinds, j) == TK_IDENT {
+                let nm: u64 = rt_arr_get(vals, j);
+                if w_find_name(locals, nm) == 999999 {
+                    rt_arr_push(locals, nm);
+                }
+            }
+        }
+        pos = pos + 1;
+    }
+}
+
+fn w_emit_if(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_vals: u64, fn_names: u64, fn_has_ret: u64, in_loop: u64, loop_depth: u64, out: u64) {
+    p_expect(kinds, st, TK_IF);
+    w_emit_expr(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
+    rt_buf_push(out, 66);
+    w_push_sleb(out, 0);
+    rt_buf_push(out, 82);
+    rt_buf_push(out, 4);
+    rt_buf_push(out, 64);
+    p_expect(kinds, st, TK_LBRACE);
+    let next_ld: u64 = loop_depth + 1;
+    w_emit_block(kinds, vals, st, locals, c_names, c_vals, fn_names, fn_has_ret, in_loop, next_ld, 0, out);
+    if p_kind(kinds, st) == TK_ELSE {
+        p_adv(st);
+        rt_buf_push(out, 5);
+        if p_kind(kinds, st) == TK_IF {
+            w_emit_if(kinds, vals, st, locals, c_names, c_vals, fn_names, fn_has_ret, in_loop, next_ld, out);
+        } else {
+            p_expect(kinds, st, TK_LBRACE);
+            w_emit_block(kinds, vals, st, locals, c_names, c_vals, fn_names, fn_has_ret, in_loop, next_ld, 0, out);
+        }
+    }
+    rt_buf_push(out, 11);
+}
+
+-- Returns 1 if a tail expression was emitted, 0 otherwise
+fn w_emit_block(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_vals: u64, fn_names: u64, fn_has_ret: u64, in_loop: u64, loop_depth: u64, allow_tail: u64, out: u64) -> u64 {
+    let mut had_tail: u64 = 0;
+    while p_kind(kinds, st) != TK_RBRACE && p_kind(kinds, st) != TK_EOF {
+        let k: u64 = p_kind(kinds, st);
+        if k == TK_LET {
+            p_adv(st);
+            if p_kind(kinds, st) == TK_MUT {
+                p_adv(st);
+            }
+            let nm: u64 = p_val(vals, st);
+            p_expect(kinds, st, TK_IDENT);
+            if p_kind(kinds, st) == TK_COLON {
+                p_adv(st);
+                p_adv(st);
+            }
+            p_expect(kinds, st, TK_EQ);
+            w_emit_expr(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
+            p_expect(kinds, st, TK_SEMI);
+            let lidx: u64 = w_find_name(locals, nm);
+            rt_buf_push(out, 33);
+            w_push_uleb(out, lidx);
+            continue;
+        }
+        if k == TK_IF {
+            w_emit_if(kinds, vals, st, locals, c_names, c_vals, fn_names, fn_has_ret, in_loop, loop_depth, out);
+            continue;
+        }
+        if k == TK_WHILE {
+            p_adv(st);
+            rt_buf_push(out, 2);
+            rt_buf_push(out, 64);
+            rt_buf_push(out, 3);
+            rt_buf_push(out, 64);
+            w_emit_expr(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
+            rt_buf_push(out, 80);
+            rt_buf_push(out, 13);
+            w_push_uleb(out, 1);
+            p_expect(kinds, st, TK_LBRACE);
+            w_emit_block(kinds, vals, st, locals, c_names, c_vals, fn_names, fn_has_ret, 1, 0, 0, out);
+            rt_buf_push(out, 12);
+            w_push_uleb(out, 0);
+            rt_buf_push(out, 11);
+            rt_buf_push(out, 11);
+            continue;
+        }
+        if k == TK_BREAK {
+            p_adv(st);
+            p_expect(kinds, st, TK_SEMI);
+            rt_buf_push(out, 12);
+            w_push_uleb(out, loop_depth + 1);
+            continue;
+        }
+        if k == TK_CONTINUE {
+            p_adv(st);
+            p_expect(kinds, st, TK_SEMI);
+            rt_buf_push(out, 12);
+            w_push_uleb(out, loop_depth);
+            continue;
+        }
+        if k == TK_RETURN {
+            p_adv(st);
+            if p_kind(kinds, st) != TK_SEMI {
+                w_emit_expr(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
+            }
+            p_expect(kinds, st, TK_SEMI);
+            rt_buf_push(out, 15);
+            continue;
+        }
+        if k == TK_IDENT && p_kind_at(kinds, st, 1) == TK_EQ {
+            let nm: u64 = p_val(vals, st);
+            p_adv(st);
+            p_adv(st);
+            w_emit_expr(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
+            p_expect(kinds, st, TK_SEMI);
+            let lidx: u64 = w_find_name(locals, nm);
+            rt_buf_push(out, 33);
+            w_push_uleb(out, lidx);
+            continue;
+        }
+        -- Expression statement or tail expression
+        let mut is_void_call: u64 = 0;
+        if k == TK_IDENT && p_kind_at(kinds, st, 1) == TK_LPAREN {
+            let fidx: u64 = w_find_name(fn_names, p_val(vals, st));
+            if fidx != 999999 && rt_arr_get(fn_has_ret, fidx) == 0 {
+                is_void_call = 1;
+            }
+        }
+        w_emit_expr(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
+        if p_kind(kinds, st) == TK_SEMI {
+            p_adv(st);
+            if is_void_call == 0 {
+                rt_buf_push(out, 26);
+            }
+        } else if allow_tail == 1 && p_kind(kinds, st) == TK_RBRACE {
+            had_tail = 1;
+            break;
+        } else {
+            fail("wasm backend: expected semicolon after expression");
+        }
+    }
+    p_expect(kinds, st, TK_RBRACE);
+    return had_tail;
 }
 
 fn compile_module_to_wasm(src: u64) -> u64 {
@@ -1912,20 +2073,43 @@ fn compile_module_to_wasm(src: u64) -> u64 {
     let st: u64 = rt_arr_new();
     rt_arr_push(st, 0);
 
+    let c_names: u64 = rt_arr_new();
+    let c_vals: u64 = rt_arr_new();
     let fn_names: u64 = rt_arr_new();
     let fn_is_pub: u64 = rt_arr_new();
     let fn_params: u64 = rt_arr_new();
     let fn_has_ret: u64 = rt_arr_new();
     let fn_body_pos: u64 = rt_arr_new();
 
-    -- Pass 1: collect all function signatures & body token offsets
+    -- Pass 1: collect all consts and function signatures & body token offsets
     while p_kind(kinds, st) != TK_EOF {
         let mut is_pub: u64 = 0;
         if p_kind(kinds, st) == TK_PUB {
             is_pub = 1;
             p_adv(st);
         }
-        if p_kind(kinds, st) == TK_FN {
+        if p_kind(kinds, st) == TK_CONST {
+            p_adv(st);
+            let cname: u64 = p_val(vals, st);
+            p_expect(kinds, st, TK_IDENT);
+            p_expect(kinds, st, TK_COLON);
+            p_adv(st);
+            p_expect(kinds, st, TK_EQ);
+            let mut cv: u64 = 0;
+            if p_kind(kinds, st) == TK_INT {
+                cv = p_val(vals, st);
+                p_adv(st);
+            } else if p_kind(kinds, st) == TK_TRUE {
+                cv = 1;
+                p_adv(st);
+            } else if p_kind(kinds, st) == TK_FALSE {
+                cv = 0;
+                p_adv(st);
+            }
+            p_expect(kinds, st, TK_SEMI);
+            rt_arr_push(c_names, cname);
+            rt_arr_push(c_vals, cv);
+        } else if p_kind(kinds, st) == TK_FN {
             p_adv(st);
             let name: u64 = p_val(vals, st);
             p_expect(kinds, st, TK_IDENT);
@@ -1986,7 +2170,6 @@ fn compile_module_to_wasm(src: u64) -> u64 {
 
     let n_fns: u64 = rt_arr_len(fn_names);
     let wasm: u64 = rt_buf_new();
-    -- Magic \0asm + version 1
     rt_buf_push(wasm, 0);
     rt_buf_push(wasm, 97);
     rt_buf_push(wasm, 115);
@@ -2062,17 +2245,29 @@ fn compile_module_to_wasm(src: u64) -> u64 {
     i = 0;
     while i < n_fns {
         let body: u64 = rt_buf_new();
-        w_push_uleb(body, 0);
-        rt_arr_set(st, 0, rt_arr_get(fn_body_pos, i));
-        let locals: u64 = rt_arr_get(fn_params, i);
-        if p_kind(kinds, st) != TK_RBRACE {
-            if p_kind(kinds, st) == TK_RETURN {
-                p_adv(st);
-            }
-            w_emit_expr(kinds, vals, st, locals, fn_names, body);
-            if p_kind(kinds, st) == TK_SEMI {
-                p_adv(st);
-            }
+        let params: u64 = rt_arr_get(fn_params, i);
+        let n_params: u64 = rt_arr_len(params);
+        let locals: u64 = rt_arr_new();
+        let mut j: u64 = 0;
+        while j < n_params {
+            rt_arr_push(locals, rt_arr_get(params, j));
+            j = j + 1;
+        }
+        let bpos: u64 = rt_arr_get(fn_body_pos, i);
+        w_collect_locals(kinds, vals, bpos, locals);
+        let extra_locals: u64 = rt_arr_len(locals) - n_params;
+        if extra_locals == 0 {
+            w_push_uleb(body, 0);
+        } else {
+            w_push_uleb(body, 1);
+            w_push_uleb(body, extra_locals);
+            rt_buf_push(body, 126);
+        }
+        rt_arr_set(st, 0, bpos);
+        let had_tail: u64 = w_emit_block(kinds, vals, st, locals, c_names, c_vals, fn_names, fn_has_ret, 0, 0, 1, body);
+        if had_tail == 0 && rt_arr_get(fn_has_ret, i) == 1 {
+            rt_buf_push(body, 66);
+            w_push_sleb(body, 0);
         }
         rt_buf_push(body, 11);
         w_push_uleb(code_sec, rt_buf_len(body));
@@ -2082,7 +2277,6 @@ fn compile_module_to_wasm(src: u64) -> u64 {
     w_push_section(wasm, 10, code_sec);
     return wasm;
 }
-
 
 -- ============================================================
 -- Wave 60: Live RJT2 proof-certificate emitter inside rantc.rt
