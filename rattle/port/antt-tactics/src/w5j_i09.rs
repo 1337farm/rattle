@@ -1,20 +1,21 @@
-//! `WP-5j` tactic slice module `w5j_i09` (pure-std, zero unsafe).
+//! `WP-5j` tactic slice `w5j_i09`: ProofClosed.
 
-/// Slice descriptor for `w5j_i09`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TacticSlice09 {
-    pub index: u32,
+pub struct TacticSlice09 { pub index: u32 }
+impl TacticSlice09 { pub const fn new() -> Self { Self { index: 9 } } }
+impl Default for TacticSlice09 { fn default() -> Self { Self::new() } }
+
+#[must_use]
+pub fn is_closed_proof(t: &crate::w5j_i02::ProofTerm) -> bool {
+    crate::w5j_i08::max_free_var(t, 0).is_none()
 }
 
-impl TacticSlice09 {
-    /// Construct slice descriptor.
-    pub const fn new() -> Self {
-        Self { index: 9 }
-    }
-}
-
-impl Default for TacticSlice09 {
-    fn default() -> Self {
-        Self::new()
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn test_w5j_i09() {
+        assert_eq!(TacticSlice09::new().index, 9);
+        assert!(is_closed_proof(&crate::w5j_i02::ProofTerm::Lam(Box::new(crate::w5j_i02::ProofTerm::Var(0)))));
     }
 }

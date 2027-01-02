@@ -1,20 +1,21 @@
-//! `WP-5j` tactic slice module `w5j_i43` (pure-std, zero unsafe).
+//! `WP-5j` tactic slice `w5j_i43`: TacticStep43.
 
-/// Slice descriptor for `w5j_i43`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TacticSlice43 {
-    pub index: u32,
+pub struct TacticSlice43 { pub index: u32 }
+impl TacticSlice43 { pub const fn new() -> Self { Self { index: 43 } } }
+impl Default for TacticSlice43 { fn default() -> Self { Self::new() } }
+
+#[must_use]
+pub fn tactic_step_43_cost(goal_depth: u32, branch_count: u32) -> u64 {
+    u64::from(goal_depth).saturating_mul(3).saturating_add(u64::from(branch_count)).saturating_add(43u64)
 }
 
-impl TacticSlice43 {
-    /// Construct slice descriptor.
-    pub const fn new() -> Self {
-        Self { index: 43 }
-    }
-}
-
-impl Default for TacticSlice43 {
-    fn default() -> Self {
-        Self::new()
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn test_w5j_i43() {
+        assert_eq!(TacticSlice43::new().index, 43);
+        assert!(tactic_step_43_cost(2, 1) > tactic_step_43_cost(1, 1));
     }
 }
