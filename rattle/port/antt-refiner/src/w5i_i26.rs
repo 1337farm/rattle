@@ -1,20 +1,21 @@
-//! `WP-5i` refiner slice module `w5i_i26` (pure-std, zero unsafe).
+//! `WP-5i` refiner slice `w5i_i26`: InvertStageJobs.
 
-/// Slice descriptor for `w5i_i26`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RefinerSlice26 {
-    pub index: u32,
+pub struct RefinerSlice26 { pub index: u32 }
+impl RefinerSlice26 { pub const fn new() -> Self { Self { index: 26 } } }
+impl Default for RefinerSlice26 { fn default() -> Self { Self::new() } }
+
+#[must_use]
+pub fn count_invert_stage_jobs(jobs: &[crate::w5i_i02::Job]) -> usize {
+    jobs.iter().filter(|j| j.stage == crate::w5i_i02::Stage::Invert).count()
 }
 
-impl RefinerSlice26 {
-    /// Construct slice descriptor.
-    pub const fn new() -> Self {
-        Self { index: 26 }
-    }
-}
-
-impl Default for RefinerSlice26 {
-    fn default() -> Self {
-        Self::new()
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn test_w5i_i26() {
+        assert_eq!(RefinerSlice26::new().index, 26);
+        assert_eq!(count_invert_stage_jobs(&[]), 0);
     }
 }
