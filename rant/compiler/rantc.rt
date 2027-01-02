@@ -118,25 +118,70 @@ fn hex_val(c: u64) -> u64 {
     return 99;
 }
 
-fn keyword_kind(buf: u64) -> u64 {
-    if rt_buf_eq(buf, "module") == 1 { return TK_MODULE; }
-    if rt_buf_eq(buf, "pub") == 1 { return TK_PUB; }
-    if rt_buf_eq(buf, "fn") == 1 { return TK_FN; }
-    if rt_buf_eq(buf, "const") == 1 { return TK_CONST; }
-    if rt_buf_eq(buf, "let") == 1 { return TK_LET; }
-    if rt_buf_eq(buf, "mut") == 1 { return TK_MUT; }
-    if rt_buf_eq(buf, "if") == 1 { return TK_IF; }
-    if rt_buf_eq(buf, "else") == 1 { return TK_ELSE; }
-    if rt_buf_eq(buf, "while") == 1 { return TK_WHILE; }
-    if rt_buf_eq(buf, "break") == 1 { return TK_BREAK; }
-    if rt_buf_eq(buf, "continue") == 1 { return TK_CONTINUE; }
-    if rt_buf_eq(buf, "return") == 1 { return TK_RETURN; }
-    if rt_buf_eq(buf, "true") == 1 { return TK_TRUE; }
-    if rt_buf_eq(buf, "false") == 1 { return TK_FALSE; }
-    if rt_buf_eq(buf, "struct") == 1 { return TK_STRUCT; }
-    if rt_buf_eq(buf, "enum") == 1 { return TK_ENUM; }
-    if rt_buf_eq(buf, "match") == 1 { return TK_MATCH; }
-    if rt_buf_eq(buf, "as") == 1 { return TK_AS; }
+fn keyword_kind_span(src: u64, start: u64, len: u64) -> u64 {
+    let c0: u64 = rt_buf_get(src, start);
+    if len == 2 {
+        let c1: u64 = rt_buf_get(src, start + 1);
+        if c0 == 'f' && c1 == 'n' { return TK_FN; }
+        if c0 == 'i' && c1 == 'f' { return TK_IF; }
+        if c0 == 'a' && c1 == 's' { return TK_AS; }
+        return TK_IDENT;
+    }
+    if len == 3 {
+        let c1: u64 = rt_buf_get(src, start + 1);
+        let c2: u64 = rt_buf_get(src, start + 2);
+        if c0 == 'l' && c1 == 'e' && c2 == 't' { return TK_LET; }
+        if c0 == 'm' && c1 == 'u' && c2 == 't' { return TK_MUT; }
+        if c0 == 'p' && c1 == 'u' && c2 == 'b' { return TK_PUB; }
+        return TK_IDENT;
+    }
+    if len == 4 {
+        let c1: u64 = rt_buf_get(src, start + 1);
+        let c2: u64 = rt_buf_get(src, start + 2);
+        let c3: u64 = rt_buf_get(src, start + 3);
+        if c0 == 'e' {
+            if c1 == 'l' && c2 == 's' && c3 == 'e' { return TK_ELSE; }
+            if c1 == 'n' && c2 == 'u' && c3 == 'm' { return TK_ENUM; }
+        } else if c0 == 't' && c1 == 'r' && c2 == 'u' && c3 == 'e' {
+            return TK_TRUE;
+        }
+        return TK_IDENT;
+    }
+    if len == 5 {
+        let c1: u64 = rt_buf_get(src, start + 1);
+        let c2: u64 = rt_buf_get(src, start + 2);
+        let c3: u64 = rt_buf_get(src, start + 3);
+        let c4: u64 = rt_buf_get(src, start + 4);
+        if c0 == 'w' && c1 == 'h' && c2 == 'i' && c3 == 'l' && c4 == 'e' { return TK_WHILE; }
+        if c0 == 'c' && c1 == 'o' && c2 == 'n' && c3 == 's' && c4 == 't' { return TK_CONST; }
+        if c0 == 'b' && c1 == 'r' && c2 == 'e' && c3 == 'a' && c4 == 'k' { return TK_BREAK; }
+        if c0 == 'f' && c1 == 'a' && c2 == 'l' && c3 == 's' && c4 == 'e' { return TK_FALSE; }
+        if c0 == 'm' && c1 == 'a' && c2 == 't' && c3 == 'c' && c4 == 'h' { return TK_MATCH; }
+        return TK_IDENT;
+    }
+    if len == 6 {
+        let c1: u64 = rt_buf_get(src, start + 1);
+        let c2: u64 = rt_buf_get(src, start + 2);
+        let c3: u64 = rt_buf_get(src, start + 3);
+        let c4: u64 = rt_buf_get(src, start + 4);
+        let c5: u64 = rt_buf_get(src, start + 5);
+        if c0 == 'r' && c1 == 'e' && c2 == 't' && c3 == 'u' && c4 == 'r' && c5 == 'n' { return TK_RETURN; }
+        if c0 == 's' && c1 == 't' && c2 == 'r' && c3 == 'u' && c4 == 'c' && c5 == 't' { return TK_STRUCT; }
+        if c0 == 'm' && c1 == 'o' && c2 == 'd' && c3 == 'u' && c4 == 'l' && c5 == 'e' { return TK_MODULE; }
+        return TK_IDENT;
+    }
+    if len == 8 {
+        if c0 == 'c' &&
+           rt_buf_get(src, start + 1) == 'o' &&
+           rt_buf_get(src, start + 2) == 'n' &&
+           rt_buf_get(src, start + 3) == 't' &&
+           rt_buf_get(src, start + 4) == 'i' &&
+           rt_buf_get(src, start + 5) == 'n' &&
+           rt_buf_get(src, start + 6) == 'u' &&
+           rt_buf_get(src, start + 7) == 'e' {
+            return TK_CONTINUE;
+        }
+    }
     return TK_IDENT;
 }
 
@@ -259,10 +304,14 @@ fn lex_all(src: u64, kinds: u64, vals: u64) {
             while i < n && is_alnum(rt_buf_get(src, i)) == 1 {
                 i = i + 1;
             }
-            let word: u64 = rt_buf_slice(src, start, i - start);
-            let k: u64 = keyword_kind(word);
+            let wlen: u64 = i - start;
+            let k: u64 = keyword_kind_span(src, start, wlen);
             rt_arr_push(kinds, k);
-            rt_arr_push(vals, word);
+            if k == TK_IDENT {
+                rt_arr_push(vals, rt_buf_slice(src, start, wlen));
+            } else {
+                rt_arr_push(vals, 0);
+            }
             continue;
         }
 
