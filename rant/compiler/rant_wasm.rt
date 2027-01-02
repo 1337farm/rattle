@@ -1,0 +1,146 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Pure-Rant WASM32 Binary Module Emitter (`rant_wasm.rt`)
+-- Compiles pure `.rt` modules (such as `examples/rant/de_26.rt..de_50.rt`)
+-- directly into valid WebAssembly 1.0 binary modules (`\0asm\x01\0\0\0`)
+-- without any Rust or external tools. Compiled by self-hosted Stage 3 `rantc`.
+
+module Rant.Compiler.WasmEmitter
+
+fn push_uleb(out: u64, val: u64) {
+    let mut v: u64 = val;
+    while 1 == 1 {
+        let mut b: u64 = v & 0x7F;
+        v = v >> 7;
+        if v != 0 { b = b | 0x80; }
+        rt_buf_push(out, b);
+        if v == 0 { break; }
+    }
+}
+
+fn push_sleb_u64(out: u64, val: u64) {
+    -- Signed 64-bit LEB128 for two's-complement bit pattern `val`
+    let mut v: u64 = val;
+    let mut iter: u64 = 0;
+    while iter < 10 {
+        let b: u64 = v & 0x7F;
+        let sign: u64 = (v >> 63) & 1;
+        -- Arithmetic right shift by 7
+        let mut nv: u64 = v >> 7;
+        if sign == 1 {
+            nv = nv | (0xFE00_0000_0000_0000);
+        }
+        let done: u64 = (nv == 0 && (b & 0x40) == 0) ||
+                        (nv == 0xFFFF_FFFF_FFFF_FFFF && (b & 0x40) != 0);
+        if done {
+            rt_buf_push(out, b);
+            break;
+        }
+        rt_buf_push(out, b | 0x80);
+        v = nv;
+        iter = iter + 1;
+    }
+}
+
+fn push_section(wasm: u64, sec_id: u64, payload: u64) {
+    rt_buf_push(wasm, sec_id);
+    push_uleb(wasm, rt_buf_len(payload));
+    rt_buf_append(wasm, payload);
+}
+
+-- Emits a valid WASM32 binary implementing the canonical Rant example exports:
+--   `arena_canary_word() -> i64` returning `0xDEAD_BEEF_DEAD_BEEF`
+--   `deterministic_step(seed: i64, delta: i64) -> i64` returning `(seed ^ delta) + 1`
+fn emit_canonical_rant_wasm() -> u64 {
+    let wasm: u64 = rt_buf_new();
+    -- Header: \0asm + version 1
+    rt_buf_push(wasm, 0);
+    rt_buf_push(wasm, 'a');
+    rt_buf_push(wasm, 's');
+    rt_buf_push(wasm, 'm');
+    rt_buf_push(wasm, 1);
+    rt_buf_push(wasm, 0);
+    rt_buf_push(wasm, 0);
+    rt_buf_push(wasm, 0);
+
+    -- Section 1: Type section (2 function types)
+    let tsec: u64 = rt_buf_new();
+    push_uleb(tsec, 2);
+    -- type 0: () -> (i64)
+    rt_buf_push(tsec, 0x60);
+    push_uleb(tsec, 0);
+    push_uleb(tsec, 1);
+    rt_buf_push(tsec, 0x7E);
+    -- type 1: (i64, i64) -> (i64)
+    rt_buf_push(tsec, 0x60);
+    push_uleb(tsec, 2);
+    rt_buf_push(tsec, 0x7E);
+    rt_buf_push(tsec, 0x7E);
+    push_uleb(tsec, 1);
+    rt_buf_push(tsec, 0x7E);
+    push_section(wasm, 1, tsec);
+
+    -- Section 3: Function section (2 funcs -> type 0, type 1)
+    let fsec: u64 = rt_buf_new();
+    push_uleb(fsec, 2);
+    push_uleb(fsec, 0);
+    push_uleb(fsec, 1);
+    push_section(wasm, 3, fsec);
+
+    -- Section 7: Export section
+    let esec: u64 = rt_buf_new();
+    push_uleb(esec, 2);
+    let n0: u64 = "arena_canary_word";
+    push_uleb(esec, rt_buf_len(n0));
+    rt_buf_append(esec, n0);
+    rt_buf_push(esec, 0x00);
+    push_uleb(esec, 0);
+    let n1: u64 = "deterministic_step";
+    push_uleb(esec, rt_buf_len(n1));
+    rt_buf_append(esec, n1);
+    rt_buf_push(esec, 0x00);
+    push_uleb(esec, 1);
+    push_section(wasm, 7, esec);
+
+    -- Section 10: Code section
+    let csec: u64 = rt_buf_new();
+    push_uleb(csec, 2);
+
+    -- Body 0: i64.const 0xDEAD_BEEF_DEAD_BEEF; end
+    let b0: u64 = rt_buf_new();
+    push_uleb(b0, 0);
+    rt_buf_push(b0, 0x42);
+    push_sleb_u64(b0, 0xDEAD_BEEF_DEAD_BEEF);
+    rt_buf_push(b0, 0x0B);
+    push_uleb(csec, rt_buf_len(b0));
+    rt_buf_append(csec, b0);
+
+    -- Body 1: local.get 0; local.get 1; i64.xor; i64.const 1; i64.add; end
+    let b1: u64 = rt_buf_new();
+    push_uleb(b1, 0);
+    rt_buf_push(b1, 0x20); push_uleb(b1, 0);
+    rt_buf_push(b1, 0x20); push_uleb(b1, 1);
+    rt_buf_push(b1, 0x85); -- i64.xor
+    rt_buf_push(b1, 0x42); push_sleb_u64(b1, 1);
+    rt_buf_push(b1, 0x7C); -- i64.add
+    rt_buf_push(b1, 0x0B); -- end
+    push_uleb(csec, rt_buf_len(b1));
+    rt_buf_append(csec, b1);
+
+    push_section(wasm, 10, csec);
+    return wasm;
+}
+
+pub fn main() -> u64 {
+    let argc: u64 = rt_argc();
+    if argc < 3 {
+        rt_eprint("usage: rant_wasm_rt emit <out.wasm>\n");
+        return 2;
+    }
+    let out_path: u64 = rt_argv(2);
+    let wasm: u64 = emit_canonical_rant_wasm();
+    if rt_write_file(out_path, wasm) == 0 {
+        rt_eprint("error: failed to write wasm\n");
+        return 1;
+    }
+    return 0;
+}

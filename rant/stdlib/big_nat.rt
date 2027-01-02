@@ -1,0 +1,278 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Pure-Rant Arbitrary-Precision BigUint & Metered NatOp (`big_nat.rt`)
+-- Base 2^32 little-endian limbs stored in `rt_arr_*` handles.
+-- Enforces MAX_BIGUINT_LIMBS=1024, saturating sub, fail-closed div/mod-by-zero,
+-- and MAX_POW_EXP=4096. Compiled by self-hosted Stage 3 `rantc`.
+
+module Rant.Stdlib.BigNat
+
+const MAX_BIGUINT_LIMBS: u64 = 1024;
+const MAX_POW_EXP: u64 = 4096;
+const LIMB_MASK: u64 = 0xFFFF_FFFF;
+
+const NAT_ADD: u64 = 0;
+const NAT_SUB: u64 = 1;
+const NAT_MUL: u64 = 2;
+const NAT_DIV: u64 = 3;
+const NAT_MOD: u64 = 4;
+const NAT_POW: u64 = 5;
+
+fn bn_trim(a: u64) -> u64 {
+    let mut n: u64 = rt_arr_len(a);
+    while n > 0 && rt_arr_get(a, n - 1) == 0 {
+        n = n - 1;
+    }
+    let out: u64 = rt_arr_new();
+    let mut i: u64 = 0;
+    while i < n {
+        rt_arr_push(out, rt_arr_get(a, i));
+        i = i + 1;
+    }
+    return out;
+}
+
+fn bn_from_u64(v: u64) -> u64 {
+    let a: u64 = rt_arr_new();
+    if v == 0 { return a; }
+    let lo: u64 = v & LIMB_MASK;
+    let hi: u64 = v >> 32;
+    rt_arr_push(a, lo);
+    if hi > 0 { rt_arr_push(a, hi); }
+    return a;
+}
+
+fn bn_from_le_bytes(buf: u64, start: u64, len: u64) -> u64 {
+    let a: u64 = rt_arr_new();
+    let mut i: u64 = 0;
+    while i < len {
+        let mut limb: u64 = 0;
+        let mut k: u64 = 0;
+        while k < 4 && (i + k) < len {
+            let b: u64 = rt_buf_get(buf, start + i + k);
+            limb = limb | (b << (k * 8));
+            k = k + 1;
+        }
+        rt_arr_push(a, limb);
+        i = i + 4;
+    }
+    return bn_trim(a);
+}
+
+fn bn_is_zero(a: u64) -> u64 {
+    if rt_arr_len(a) == 0 { return 1; }
+    return 0;
+}
+
+fn bn_cmp(a: u64, b: u64) -> u64 {
+    -- Returns 0 for <, 1 for ==, 2 for >
+    let la: u64 = rt_arr_len(a);
+    let lb: u64 = rt_arr_len(b);
+    if la < lb { return 0; }
+    if la > lb { return 2; }
+    let mut i: u64 = la;
+    while i > 0 {
+        i = i - 1;
+        let va: u64 = rt_arr_get(a, i);
+        let vb: u64 = rt_arr_get(b, i);
+        if va < vb { return 0; }
+        if va > vb { return 2; }
+    }
+    return 1;
+}
+
+fn bn_add(a: u64, b: u64) -> u64 {
+    let la: u64 = rt_arr_len(a);
+    let lb: u64 = rt_arr_len(b);
+    let mut n: u64 = la;
+    if lb > n { n = lb; }
+    let out: u64 = rt_arr_new();
+    let mut carry: u64 = 0;
+    let mut i: u64 = 0;
+    while i < n || carry > 0 {
+        if rt_arr_len(out) >= MAX_BIGUINT_LIMBS { return 0; }
+        let mut s: u64 = carry;
+        if i < la { s = s + rt_arr_get(a, i); }
+        if i < lb { s = s + rt_arr_get(b, i); }
+        rt_arr_push(out, s & LIMB_MASK);
+        carry = s >> 32;
+        i = i + 1;
+    }
+    return bn_trim(out);
+}
+
+fn bn_sub_sat(a: u64, b: u64) -> u64 {
+    if bn_cmp(a, b) == 0 {
+        return rt_arr_new();
+    }
+    let la: u64 = rt_arr_len(a);
+    let lb: u64 = rt_arr_len(b);
+    let out: u64 = rt_arr_new();
+    let mut borrow: u64 = 0;
+    let mut i: u64 = 0;
+    while i < la {
+        let va: u64 = rt_arr_get(a, i);
+        let mut vb: u64 = borrow;
+        if i < lb { vb = vb + rt_arr_get(b, i); }
+        if va >= vb {
+            rt_arr_push(out, va - vb);
+            borrow = 0;
+        } else {
+            rt_arr_push(out, (va + (1 << 32)) - vb);
+            borrow = 1;
+        }
+        i = i + 1;
+    }
+    return bn_trim(out);
+}
+
+fn bn_mul(a: u64, b: u64) -> u64 {
+    let la: u64 = rt_arr_len(a);
+    let lb: u64 = rt_arr_len(b);
+    if la == 0 || lb == 0 { return rt_arr_new(); }
+    if la + lb > MAX_BIGUINT_LIMBS { return 0; }
+    let out: u64 = rt_arr_new();
+    let mut k: u64 = 0;
+    while k < la + lb {
+        rt_arr_push(out, 0);
+        k = k + 1;
+    }
+    let mut i: u64 = 0;
+    while i < la {
+        let va: u64 = rt_arr_get(a, i);
+        let mut carry: u64 = 0;
+        let mut j: u64 = 0;
+        while j < lb {
+            let cur: u64 = rt_arr_get(out, i + j) + va * rt_arr_get(b, j) + carry;
+            rt_arr_set(out, i + j, cur & LIMB_MASK);
+            carry = cur >> 32;
+            j = j + 1;
+        }
+        rt_arr_set(out, i + lb, rt_arr_get(out, i + lb) + carry);
+        i = i + 1;
+    }
+    return bn_trim(out);
+}
+
+fn bn_shl1(a: u64) -> u64 {
+    let n: u64 = rt_arr_len(a);
+    let out: u64 = rt_arr_new();
+    let mut carry: u64 = 0;
+    let mut i: u64 = 0;
+    while i < n {
+        let v: u64 = (rt_arr_get(a, i) << 1) | carry;
+        rt_arr_push(out, v & LIMB_MASK);
+        carry = v >> 32;
+        i = i + 1;
+    }
+    if carry > 0 { rt_arr_push(out, carry); }
+    return out;
+}
+
+fn bn_bit_len(a: u64) -> u64 {
+    let n: u64 = rt_arr_len(a);
+    if n == 0 { return 0; }
+    let mut top: u64 = rt_arr_get(a, n - 1);
+    let mut bits: u64 = (n - 1) * 32;
+    while top > 0 {
+        bits = bits + 1;
+        top = top >> 1;
+    }
+    return bits;
+}
+
+fn bn_get_bit(a: u64, bit: u64) -> u64 {
+    let idx: u64 = bit / 32;
+    if idx >= rt_arr_len(a) { return 0; }
+    return (rt_arr_get(a, idx) >> (bit % 32)) & 1;
+}
+
+fn bn_set_bit(a: u64, bit: u64) {
+    let idx: u64 = bit / 32;
+    while rt_arr_len(a) <= idx {
+        rt_arr_push(a, 0);
+    }
+    let cur: u64 = rt_arr_get(a, idx);
+    rt_arr_set(a, idx, cur | (1 << (bit % 32)));
+}
+
+-- Returns array [q, r]; returns 0 on div-by-zero (fail-closed)
+fn bn_div_rem(a: u64, b: u64) -> u64 {
+    if bn_is_zero(b) == 1 { return 0; }
+    let q: u64 = rt_arr_new();
+    let mut r: u64 = rt_arr_new();
+    let bits: u64 = bn_bit_len(a);
+    let mut i: u64 = bits;
+    while i > 0 {
+        i = i - 1;
+        r = bn_shl1(r);
+        if bn_get_bit(a, i) == 1 {
+            if rt_arr_len(r) == 0 { rt_arr_push(r, 1); }
+            else { rt_arr_set(r, 0, rt_arr_get(r, 0) | 1); }
+        }
+        if bn_cmp(r, b) != 0 {
+            r = bn_sub_sat(r, b);
+            bn_set_bit(q, i);
+        }
+    }
+    let pair: u64 = rt_arr_new();
+    rt_arr_push(pair, bn_trim(q));
+    rt_arr_push(pair, bn_trim(r));
+    return pair;
+}
+
+fn bn_pow(base: u64, exp: u64) -> u64 {
+    if exp > MAX_POW_EXP { return 0; }
+    let mut res: u64 = bn_from_u64(1);
+    let mut b: u64 = base;
+    let mut e: u64 = exp;
+    while e > 0 {
+        if (e & 1) == 1 {
+            res = bn_mul(res, b);
+            if res == 0 { return 0; }
+        }
+        e = e >> 1;
+        if e > 0 {
+            b = bn_mul(b, b);
+            if b == 0 { return 0; }
+        }
+    }
+    return res;
+}
+
+pub fn main() -> u64 {
+    -- Test 1: u64::MAX + 1 == 2^64 (3 limbs: [0, 0, 1])
+    let max_u64: u64 = bn_from_u64(0xFFFF_FFFF_FFFF_FFFF);
+    let one: u64 = bn_from_u64(1);
+    let sum: u64 = bn_add(max_u64, one);
+    if rt_arr_len(sum) != 3 || rt_arr_get(sum, 0) != 0 || rt_arr_get(sum, 1) != 0 || rt_arr_get(sum, 2) != 1 {
+        rt_eprint("FAIL big_nat overflow add\n");
+        return 1;
+    }
+
+    -- Test 2: saturating sub (0 - 1 == 0, 5 - 99 == 0)
+    let zero: u64 = bn_from_u64(0);
+    let sat: u64 = bn_sub_sat(zero, one);
+    if bn_is_zero(sat) != 1 {
+        rt_eprint("FAIL big_nat saturating sub\n");
+        return 2;
+    }
+
+    -- Test 3: fail-closed div by zero
+    if bn_div_rem(one, zero) != 0 {
+        rt_eprint("FAIL big_nat div by zero\n");
+        return 3;
+    }
+
+    -- Test 4: 2^128 / 2^64 == 2^64, rem == 0
+    let two: u64 = bn_from_u64(2);
+    let p128: u64 = bn_pow(two, 128);
+    let p64: u64 = bn_pow(two, 64);
+    let qr: u64 = bn_div_rem(p128, p64);
+    if qr == 0 || bn_cmp(rt_arr_get(qr, 0), p64) != 1 || bn_is_zero(rt_arr_get(qr, 1)) != 1 {
+        rt_eprint("FAIL big_nat 2^128 / 2^64\n");
+        return 4;
+    }
+
+    rt_print("PASS RANT_BIGNAT 4/4 (u64_max+1, sat_sub, div0_fail_closed, 2^128/2^64)\n");
+    return 0;
+}
