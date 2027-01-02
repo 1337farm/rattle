@@ -11,6 +11,7 @@ use crate::cutoff::{
 };
 use crate::error::{Error, Result};
 use crate::json_codec::Json;
+use crate::rantc_backend::{run_rantc_emit, run_rantc_fixpoint, RantcEmitMode, ResolvedRantc};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -348,4 +349,126 @@ pub fn run_memory_gate_cmd(mut args: impl Iterator<Item = String>) -> Result<()>
         std::process::exit(code);
     }
     Ok(())
+}
+
+pub fn run_rantc_build_cmd(mut args: impl Iterator<Item = String>) -> Result<()> {
+    let mut input: Option<PathBuf> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut mode = RantcEmitMode::for_host().unwrap_or(RantcEmitMode::Elf);
+    let mut mode_set = false;
+    let mut rantc_bin: Option<PathBuf> = None;
+    let mut timeout_secs: Option<u64> = None;
+    let mut json_out = false;
+
+    while let Some(flag) = args.next() {
+        match flag.as_str() {
+            "--input" => input = Some(PathBuf::from(next_val(&mut args, "--input")?)),
+            "--output" => output = Some(PathBuf::from(next_val(&mut args, "--output")?)),
+            "--mode" => {
+                mode = RantcEmitMode::parse(&next_val(&mut args, "--mode")?)?;
+                mode_set = true;
+            }
+            "--rantc-bin" => rantc_bin = Some(PathBuf::from(next_val(&mut args, "--rantc-bin")?)),
+            "--timeout-secs" => {
+                timeout_secs = Some(parse_nonzero_u64(
+                    &next_val(&mut args, "--timeout-secs")?,
+                    "--timeout-secs",
+                )?);
+            }
+            "--json" => json_out = true,
+            other => {
+                return Err(Error::Config(format!(
+                    "unknown flag `{other}` for `rantc-build`"
+                )));
+            }
+        }
+    }
+    if !mode_set {
+        mode = RantcEmitMode::for_host()?;
+    }
+    let in_p = input.ok_or_else(|| Error::Config("`rantc-build` requires `--input <in.rt>`".to_string()))?;
+    let out_p = output.ok_or_else(|| Error::Config("`rantc-build` requires `--output <out>`".to_string()))?;
+    let tc = ResolvedRantc::resolve(rantc_bin.as_deref())?;
+    let rec = run_rantc_emit(&tc, mode, &in_p, &out_p, timeout_secs.map(Duration::from_secs))?;
+    if json_out {
+        println!("{}", rec.to_json().to_json_string());
+    } else {
+        println!(
+            "rantc-build: ok mode={} zero_cc={} bytes={} sha256={}",
+            rec.mode.as_str(),
+            rec.zero_cc,
+            rec.output_bytes,
+            rec.output_sha256
+        );
+    }
+    Ok(())
+}
+
+pub fn run_rantc_fixpoint_cmd(mut args: impl Iterator<Item = String>) -> Result<()> {
+    let mut src: Option<PathBuf> = None;
+    let mut work_dir: Option<PathBuf> = None;
+    let mut mode = RantcEmitMode::for_host().unwrap_or(RantcEmitMode::Elf);
+    let mut mode_set = false;
+    let mut rantc_bin: Option<PathBuf> = None;
+    let mut timeout_secs: Option<u64> = None;
+    let mut json_out = false;
+
+    while let Some(flag) = args.next() {
+        match flag.as_str() {
+            "--src" => src = Some(PathBuf::from(next_val(&mut args, "--src")?)),
+            "--work-dir" => work_dir = Some(PathBuf::from(next_val(&mut args, "--work-dir")?)),
+            "--mode" => {
+                mode = RantcEmitMode::parse(&next_val(&mut args, "--mode")?)?;
+                mode_set = true;
+            }
+            "--rantc-bin" => rantc_bin = Some(PathBuf::from(next_val(&mut args, "--rantc-bin")?)),
+            "--timeout-secs" => {
+                timeout_secs = Some(parse_nonzero_u64(
+                    &next_val(&mut args, "--timeout-secs")?,
+                    "--timeout-secs",
+                )?);
+            }
+            "--json" => json_out = true,
+            other => {
+                return Err(Error::Config(format!(
+                    "unknown flag `{other}` for `rantc-fixpoint`"
+                )));
+            }
+        }
+    }
+    if !mode_set {
+        mode = RantcEmitMode::for_host()?;
+    }
+    let src_p = src.ok_or_else(|| Error::Config("`rantc-fixpoint` requires `--src <rantc.rt>`".to_string()))?;
+    let work_p = work_dir.ok_or_else(|| Error::Config("`rantc-fixpoint` requires `--work-dir <dir>`".to_string()))?;
+    let tc = ResolvedRantc::resolve(rantc_bin.as_deref())?;
+    let report = run_rantc_fixpoint(&tc, mode, &src_p, &work_p, timeout_secs.map(Duration::from_secs))?;
+    if json_out {
+        println!("{}", report.to_json().to_json_string());
+    } else {
+        println!(
+            "rantc-fixpoint: byte_identical={} files={} sha256={}",
+            report.byte_identical, report.files_compared, report.stage4_tree_sha256
+        );
+    }
+    if !report.byte_identical {
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+pub fn try_run_bare_metal_cmd(
+    subcmd: &str,
+    args: impl Iterator<Item = String>,
+) -> Option<Result<()>> {
+    match subcmd {
+        "bootstrap-plan" => Some(run_bootstrap_plan_cmd(args)),
+        "profile-step" => Some(run_profile_step_cmd(args)),
+        "verify-fixpoint" => Some(run_verify_fixpoint_cmd(args)),
+        "cutoff-report" => Some(run_cutoff_report_cmd(args)),
+        "memory-gate" => Some(run_memory_gate_cmd(args)),
+        "rantc-build" => Some(run_rantc_build_cmd(args)),
+        "rantc-fixpoint" => Some(run_rantc_fixpoint_cmd(args)),
+        _ => None,
+    }
 }

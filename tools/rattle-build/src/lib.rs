@@ -21,6 +21,7 @@ pub mod op_debug;
 pub mod pipeline;
 pub mod plugin;
 pub mod proc_exec;
+pub mod rantc_backend;
 pub mod risk;
 pub mod linux_guardrails;
 pub mod scheduler;

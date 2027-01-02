@@ -1,9 +1,6 @@
 use rattle_build::bazel_migrate::migrate_bazel_file;
 use rattle_build::cas::CasStore;
-use rattle_build::cli_bare_metal::{
-    run_bootstrap_plan_cmd, run_cutoff_report_cmd, run_memory_gate_cmd, run_profile_step_cmd,
-    run_verify_fixpoint_cmd,
-};
+use rattle_build::cli_bare_metal::try_run_bare_metal_cmd;
 use rattle_build::diff_oracle::run_diff_oracle_cmd;
 use rattle_build::error::{Error, Result};
 use rattle_build::formal_verify::{
@@ -42,12 +39,10 @@ fn run() -> Result<()> {
         return Ok(());
     }
 
+    if let Some(res) = try_run_bare_metal_cmd(subcmd.as_str(), &mut args) {
+        return res;
+    }
     match subcmd.as_str() {
-        "bootstrap-plan" => return run_bootstrap_plan_cmd(args),
-        "profile-step" => return run_profile_step_cmd(args),
-        "verify-fixpoint" => return run_verify_fixpoint_cmd(args),
-        "cutoff-report" => return run_cutoff_report_cmd(args),
-        "memory-gate" => return run_memory_gate_cmd(args),
         "verify-formal" => return run_verify_formal_cmd(args),
         "debug-trace" => return run_debug_trace_cmd(args),
         "risk-report" => return run_risk_report_cmd(args),
@@ -542,7 +537,7 @@ fn next_val(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<Strin
 
 fn print_usage() {
     println!(
-        "rattle-build <build|prove|test|dev|init-lock|check-lock|gc|migrate-bazel|diff-oracle|conformance|debug-trace|risk-report|verify-formal|bootstrap-plan|profile-step|verify-fixpoint|cutoff-report|memory-gate> [options]\n\
+        "rattle-build <build|prove|test|dev|init-lock|check-lock|gc|migrate-bazel|diff-oracle|conformance|debug-trace|risk-report|verify-formal|bootstrap-plan|profile-step|verify-fixpoint|cutoff-report|memory-gate|rantc-build|rantc-fixpoint> [options]\n\
          Options:\n\
            --manifest-path <path>    Path to Rattle.toml (default: Rattle.toml)\n\
            --target <triple>         x86_64-linux | wasm32-unknown-unknown | wasm32-wasip1 | wasm64-unknown-unknown\n\
