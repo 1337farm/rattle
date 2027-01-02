@@ -21,7 +21,7 @@
 //!      - `rant/stdlib/rant_types_test.rt` (struct, enum, match, field mutation, i64/u8 casts)
 //!      - `rant/stdlib/sha256.rt` (FIPS 180-4 SHA-256)
 
-use rantc::{compile_c_file_to_binary, compile_to_c, compile_to_elf, compile_to_wasm, sha256_hex};
+use rantc::{compile_c_file_to_binary, compile_to_c, compile_to_elf, compile_to_macho, compile_to_wasm, sha256_hex};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -586,6 +586,64 @@ fn self_hosting_stage0_to_stage3_fixpoint_and_pure_rant_ecosystem() {
         assert!(out_e4.status.success(), "exit={:?} stderr={}", out_e4.status.code(), String::from_utf8_lossy(&out_e4.stderr));
         let e4_rantc = fs::read(&e4_rantc_path).expect("read e4_rantc");
         assert_eq!(e3_rantc, e4_rantc, "Zero-cc ELF64 self-hosting fixpoint mismatch (Stage 3 != Stage 4)");
+    }
+
+
+    // Wave 93: Full zero-cc Apple Silicon ARM64 Mach-O 64-bit (`emit-macho`) parity!
+    // Compiles ctrl, sys, and the full 4,066-line `rant/compiler/rantc.rt` directly to ARM64 Mach-O
+    // on all platforms; on macOS aarch64, ad-hoc signs with `codesign -s - --force` and executes live!
+    let (m0_ctrl, _) = compile_to_macho(&elf_ctrl_src).expect("Stage 0 compile_to_macho ctrl");
+    assert_eq!(&m0_ctrl[0..4], &[0xcf, 0xfa, 0xed, 0xfe], "ctrl Mach-O magic");
+    let (m0_sys, _) = compile_to_macho(&elf_sys_src).expect("Stage 0 compile_to_macho sys");
+    assert_eq!(&m0_sys[0..4], &[0xcf, 0xfa, 0xed, 0xfe], "sys Mach-O magic");
+    let (m0_rantc, _) = compile_to_macho(&rantc_src).expect("Stage 0 compile_to_macho rantc.rt");
+    assert_eq!(&m0_rantc[0..4], &[0xcf, 0xfa, 0xed, 0xfe], "rantc Mach-O magic");
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let sign_and_chmod = |p: &std::path::Path, bytes: &[u8]| {
+            fs::write(p, bytes).expect("write macho");
+            let mut perms = fs::metadata(p).expect("meta").permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(p, perms).expect("chmod macho");
+            let cs = Command::new("codesign")
+                .args(["-s", "-", "--force"])
+                .arg(p)
+                .output()
+                .expect("codesign macho");
+            assert!(
+                cs.status.success(),
+                "codesign failed for {}: {}",
+                p.display(),
+                String::from_utf8_lossy(&cs.stderr)
+            );
+        };
+
+        let m_ctrl_path = work.join("rant_a64_ctrl.macho");
+        sign_and_chmod(&m_ctrl_path, &m0_ctrl);
+        let run_mc = Command::new(&m_ctrl_path).output().expect("exec ARM64 ctrl");
+        assert!(run_mc.status.success(), "exit={:?} stderr={}", run_mc.status.code(), String::from_utf8_lossy(&run_mc.stderr));
+        assert_eq!(String::from_utf8_lossy(&run_mc.stdout), "PASS RANT_ELF64_ZERO_CC 7/7\n");
+
+        let m_sys_path = work.join("rant_a64_sys.macho");
+        sign_and_chmod(&m_sys_path, &m0_sys);
+        let run_ms = Command::new(&m_sys_path).output().expect("exec ARM64 sys");
+        assert!(run_ms.status.success(), "exit={:?} stderr={}", run_ms.status.code(), String::from_utf8_lossy(&run_ms.stderr));
+        assert_eq!(String::from_utf8_lossy(&run_ms.stdout), "PASS RANT_ELF64_SYSCALL_RT 7/7\n");
+        let _ = fs::remove_file("/tmp/rant_elf_sys.tmp");
+
+        let m_rantc_path = work.join("rantc_a64_zero_cc.macho");
+        sign_and_chmod(&m_rantc_path, &m0_rantc);
+        let a64_elf_out = work.join("rantc_from_a64.elf");
+        let run_mr = Command::new(&m_rantc_path)
+            .arg("emit-elf")
+            .arg(&rantc_rt)
+            .arg(&a64_elf_out)
+            .output()
+            .expect("exec zero-cc ARM64 rantc on rantc.rt");
+        assert!(run_mr.status.success(), "exit={:?} stderr={}", run_mr.status.code(), String::from_utf8_lossy(&run_mr.stderr));
+        let a64_elf = fs::read(&a64_elf_out).expect("read a64_elf_out");
+        assert_eq!(a64_elf, e0_rantc, "Zero-cc ARM64 rantc emit-elf output must match Stage 0 bit-for-bit");
     }
 
     let _ = fs::remove_dir_all(&work);
