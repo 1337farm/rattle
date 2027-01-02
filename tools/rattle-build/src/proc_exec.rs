@@ -1,4 +1,4 @@
-//! Shared process execution helper with isolated process groups, `PR_SET_PDEATHSIG`,
+//! Shared process execution helper with isolated process groups,
 //! capped concurrent stderr draining, and bounded teardown so grandchildren holding
 //! stderr open can never stall past a timeout.
 
@@ -94,19 +94,10 @@ fn extract_signal(_status: std::process::ExitStatus) -> Option<i32> {
 #[cfg(unix)]
 fn install_process_group(cmd: &mut Command) {
     use std::os::unix::process::CommandExt;
-    extern "C" {
-        fn setpgid(pid: i32, pgid: i32) -> i32;
-    }
-    // SAFETY: `setpgid(0, 0)` is async-signal-safe and isolates the child and any
-    // grandchildren into their own process group for clean timeout kills.
-    unsafe {
-        cmd.pre_exec(|| {
-            if setpgid(0, 0) != 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
+    // Safe `process_group(0)` uses `posix_spawnattr_setpgroup` on macOS (avoiding
+    // multithreaded `fork()+pre_exec()` hazards) and isolates child + grandchildren
+    // into their own process group for clean timeout kills.
+    cmd.process_group(0);
 }
 
 #[cfg(not(unix))]
@@ -121,7 +112,7 @@ fn kill_process_group(pgid: i32) {
         fn killpg(pgrp: i32, sig: i32) -> i32;
     }
     const SIGKILL: i32 = 9;
-    // SAFETY: `pgid` is the positive process-group leader PID created via `setpgid(0, 0)`.
+    // SAFETY: `pgid` is the positive process-group leader PID created via `process_group(0)`.
     unsafe {
         let _ = killpg(pgid, SIGKILL);
     }

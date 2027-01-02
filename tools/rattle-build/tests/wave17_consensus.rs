@@ -71,7 +71,7 @@ fn append_tar_member(buf: &mut Vec<u8>, name: &str, mode: u64, data: &[u8]) {
 fn proc_exec_enforces_bounded_timeout_and_kills_process_group() {
     // Serialize with env-mutating tests in this binary so fork()+pre_exec()
     // cannot race with concurrent setenv()/unsetenv() on macOS/Unix.
-    let _guard = ENV_LOCK.lock().expect("env lock");
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut cmd = Command::new("/bin/sh");
     cmd.env("PATH", "/usr/bin:/bin");
     cmd.args([
@@ -213,7 +213,7 @@ pub fn safe_demo() -> &'static str {
 #[cfg(unix)]
 #[test]
 fn pipeline_checked_release_guards_and_live_op_trace() {
-    let _guard = ENV_LOCK.lock().expect("env lock");
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = temp_dir("pipeline");
     let crate_dir = dir.join("crate");
     fs::create_dir_all(crate_dir.join("src")).expect("mkdir src");
