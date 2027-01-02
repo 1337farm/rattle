@@ -3,7 +3,7 @@
 //! Both Stage 0 (`rantc` in Rust) and Stage 1/2/3 (`rant/compiler/rantc.rt` in Rant)
 //! target this exact C99 runtime ABI so self-hosting reaches a bit-identical fixpoint.
 
-use crate::ast::{BinOp, Expr, Function, Module, Stmt, Type, UnOp};
+use crate::ast::{BinOp, Expr, Function, MatchPat, Module, Stmt, Type, TypeDecl, UnOp};
 use std::fmt::Write;
 
 /// Canonical pure-C99 Rant runtime header (zero external dependencies beyond libc stdio/stdlib/stdint/string).
@@ -94,7 +94,7 @@ static void rt_buf_append(uint64_t dst, uint64_t src) {
     uint64_t n = rt_bufs[src].len;
     if (n == 0) return;
     RtBuf *db = &rt_bufs[dst];
-    rt_buf_reserve(db, n);
+    if (db->len + n > db->cap) rt_buf_reserve(db, n);
     memcpy(db->data + db->len, rt_bufs[src].data, (size_t)n);
     db->len += n;
 }
@@ -114,20 +114,26 @@ static uint64_t rt_buf_slice(uint64_t h, uint64_t start, uint64_t len) {
 
 static uint64_t rt_buf_eq(uint64_t a, uint64_t b) {
     if (a == 0 || a >= rt_bufs_len || b == 0 || b >= rt_bufs_len) return 0;
-    if (rt_bufs[a].len != rt_bufs[b].len) return 0;
-    if (rt_bufs[a].len == 0) return 1;
-    return memcmp(rt_bufs[a].data, rt_bufs[b].data, (size_t)rt_bufs[a].len) == 0 ? 1 : 0;
+    uint64_t la = rt_bufs[a].len;
+    if (la != rt_bufs[b].len) return 0;
+    if (la == 0) return 1;
+    return memcmp(rt_bufs[a].data, rt_bufs[b].data, (size_t)la) == 0 ? 1 : 0;
 }
 
 static void rt_buf_push_u64(uint64_t h, uint64_t val) {
     if (h == 0 || h >= rt_bufs_len) return;
-    char tmp[32];
-    int n = snprintf(tmp, sizeof(tmp), "%llu", (unsigned long long)val);
-    if (n <= 0) return;
+    uint8_t tmp[24];
+    uint64_t n = 0;
+    if (val == 0) { tmp[n++] = '0'; }
+    else {
+        uint8_t rev[24];
+        while (val > 0) { rev[n++] = (uint8_t)('0' + (val % 10)); val /= 10; }
+        for (uint64_t i = 0; i < n; i++) tmp[i] = rev[n - 1 - i];
+    }
     RtBuf *db = &rt_bufs[h];
-    rt_buf_reserve(db, (uint64_t)n);
+    if (db->len + n > db->cap) rt_buf_reserve(db, n);
     memcpy(db->data + db->len, tmp, (size_t)n);
-    db->len += (uint64_t)n;
+    db->len += n;
 }
 
 static uint64_t rt_str_lit(const char *s, uint64_t len) {
@@ -249,6 +255,45 @@ pub fn emit_c(module: &Module) -> String {
     out.push_str(RANT_C_RUNTIME);
     out.push('\n');
 
+    // Type declarations (structs & enums)
+    for td in &module.types {
+        match td {
+            TypeDecl::Struct(s) => {
+                out.push_str("typedef struct { ");
+                if s.fields.is_empty() {
+                    out.push_str("uint64_t _empty; ");
+                } else {
+                    for f in &s.fields {
+                        let _ = write!(out, "{} {}; ", f.ty.c_type(), f.name);
+                    }
+                }
+                let _ = writeln!(out, "}} rant_t_{};", s.name);
+            }
+            TypeDecl::Enum(e) => {
+                out.push_str("enum { ");
+                let mut max_arity = 0usize;
+                for (idx, v) in e.variants.iter().enumerate() {
+                    if idx > 0 {
+                        out.push_str(", ");
+                    }
+                    let _ = write!(out, "rant_tag_{}_{} = {}", e.name, v.name, idx);
+                    if v.payload.len() > max_arity {
+                        max_arity = v.payload.len();
+                    }
+                }
+                out.push_str(" };\n");
+                out.push_str("typedef struct { uint64_t tag; ");
+                for i in 0..max_arity {
+                    let _ = write!(out, "uint64_t v{i}; ");
+                }
+                let _ = writeln!(out, "}} rant_t_{};", e.name);
+            }
+        }
+    }
+    if !module.types.is_empty() {
+        out.push('\n');
+    }
+
     // Constants
     for c in &module.consts {
         let _ = write!(out, "static const {} rant_c_{} = ", c.ty.c_type(), c.name);
@@ -294,7 +339,7 @@ pub fn emit_c(module: &Module) -> String {
             .functions
             .iter()
             .find(|f| f.name == "main")
-            .map(|f| f.ret_ty)
+            .map(|f| f.ret_ty.clone())
             .unwrap_or(Type::Void);
         if main_ret == Type::Void {
             out.push_str("    rant_fn_main();\n");
@@ -345,9 +390,18 @@ fn emit_stmt(stmt: &Stmt, level: usize, out: &mut String) {
             emit_expr(init, out);
             out.push_str(";\n");
         }
-        Stmt::Assign { name, value, .. } => {
+        Stmt::Assign {
+            name,
+            fields,
+            value,
+            ..
+        } => {
             indent(level, out);
-            let _ = write!(out, "rant_v_{} = ", name);
+            let _ = write!(out, "rant_v_{}", name);
+            for f in fields {
+                let _ = write!(out, ".{}", f);
+            }
+            out.push_str(" = ");
             emit_expr(value, out);
             out.push_str(";\n");
         }
@@ -384,6 +438,65 @@ fn emit_stmt(stmt: &Stmt, level: usize, out: &mut String) {
             for s in body {
                 emit_stmt(s, level + 1, out);
             }
+            indent(level, out);
+            out.push_str("}\n");
+        }
+        Stmt::Match {
+            scrutinee,
+            enum_name,
+            arms,
+            ..
+        } => {
+            indent(level, out);
+            out.push_str("{\n");
+            indent(level + 1, out);
+            if let Some(en) = enum_name {
+                let _ = write!(out, "rant_t_{en} rant_m = ");
+                emit_expr(scrutinee, out);
+                out.push_str(";\n");
+                indent(level + 1, out);
+                out.push_str("switch (rant_m.tag) {\n");
+            } else {
+                out.push_str("uint64_t rant_m = ");
+                emit_expr(scrutinee, out);
+                out.push_str(";\n");
+                indent(level + 1, out);
+                out.push_str("switch (rant_m) {\n");
+            }
+            for arm in arms {
+                indent(level + 2, out);
+                match &arm.pat {
+                    MatchPat::Wildcard => {
+                        out.push_str("default: {\n");
+                    }
+                    MatchPat::Int(v) => {
+                        let _ = writeln!(out, "case {v}ULL: {{");
+                    }
+                    MatchPat::ConstIdent(id) => {
+                        let _ = writeln!(out, "case rant_c_{id}: {{");
+                    }
+                    MatchPat::EnumVariant {
+                        enum_name,
+                        variant,
+                        bindings,
+                    } => {
+                        let _ = writeln!(out, "case rant_tag_{enum_name}_{variant}: {{");
+                        for (idx, b) in bindings.iter().enumerate() {
+                            indent(level + 3, out);
+                            let _ = writeln!(out, "uint64_t rant_v_{b} = rant_m.v{idx};");
+                        }
+                    }
+                }
+                for s in &arm.body {
+                    emit_stmt(s, level + 3, out);
+                }
+                indent(level + 3, out);
+                out.push_str("break;\n");
+                indent(level + 2, out);
+                out.push_str("}\n");
+            }
+            indent(level + 1, out);
+            out.push_str("}\n");
             indent(level, out);
             out.push_str("}\n");
         }
@@ -443,9 +556,6 @@ fn emit_expr(expr: &Expr, out: &mut String) {
             let _ = write!(out, "\", {}ULL)", bytes.len());
         }
         Expr::Var(name) => {
-            // Constants use uppercase convention or we look up? To keep Stage 0 and Stage 1
-            // identical without needing a global symbol table in codegen, emit `rant_v_` for
-            // variables and `rant_c_` ONLY if all-uppercase ASCII identifier.
             if !name.is_empty()
                 && name
                     .bytes()
@@ -455,6 +565,43 @@ fn emit_expr(expr: &Expr, out: &mut String) {
             } else {
                 let _ = write!(out, "rant_v_{}", name);
             }
+        }
+        Expr::StructLit { name, fields } => {
+            let _ = write!(out, "((rant_t_{name}){{ ");
+            if fields.is_empty() {
+                out.push('0');
+            } else {
+                for (idx, (fname, fexpr)) in fields.iter().enumerate() {
+                    if idx > 0 {
+                        out.push_str(", ");
+                    }
+                    let _ = write!(out, ".{fname} = ");
+                    emit_expr(fexpr, out);
+                }
+            }
+            out.push_str(" })");
+        }
+        Expr::EnumLit {
+            enum_name,
+            variant,
+            args,
+        } => {
+            let _ = write!(out, "((rant_t_{enum_name}){{ .tag = rant_tag_{enum_name}_{variant}");
+            for (idx, a) in args.iter().enumerate() {
+                let _ = write!(out, ", .v{idx} = ");
+                emit_expr(a, out);
+            }
+            out.push_str(" })");
+        }
+        Expr::FieldAccess { base, field } => {
+            out.push('(');
+            emit_expr(base, out);
+            let _ = write!(out, ".{field})");
+        }
+        Expr::Cast { expr, ty } => {
+            let _ = write!(out, "(({})(", ty.c_type());
+            emit_expr(expr, out);
+            out.push_str("))");
         }
         Expr::Unary { op, expr } => {
             out.push('(');
@@ -500,8 +647,8 @@ fn emit_expr(expr: &Expr, out: &mut String) {
                 let _ = write!(out, "rant_fn_{}", callee);
             }
             out.push('(');
-            for (i, a) in args.iter().enumerate() {
-                if i > 0 {
+            for (idx, a) in args.iter().enumerate() {
+                if idx > 0 {
                     out.push_str(", ");
                 }
                 emit_expr(a, out);

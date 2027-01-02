@@ -1,0 +1,115 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Wave 73: Pure-Rant WASM32 Binary Module Validator (`rant_wasm_verifier.rt`)
+-- Replaces Rust `verifier-rust` structural WASM32 header/section/bounds validation.
+-- Compiled and executed by self-hosted Stage 3 `rantc`.
+
+module Rant.Tooling.WasmVerifier
+
+struct WasmStats {
+    ok: u64,
+    sections: u64,
+    funcs: u64,
+    exports: u64
+}
+
+fn read_uleb(buf: u64, pos_arr: u64) -> u64 {
+    let n: u64 = rt_buf_len(buf);
+    let mut pos: u64 = rt_arr_get(pos_arr, 0);
+    let mut out: u64 = 0;
+    let mut shift: u64 = 0;
+    while 1 == 1 {
+        if pos >= n || shift >= 35 {
+            rt_arr_set(pos_arr, 1, 0);
+            return 0;
+        }
+        let b: u64 = rt_buf_get(buf, pos);
+        pos = pos + 1;
+        out = out | ((b & 0x7F) << shift);
+        if (b & 0x80) == 0 {
+            rt_arr_set(pos_arr, 0, pos);
+            return out;
+        }
+        shift = shift + 7;
+    }
+    return 0;
+}
+
+fn verify_wasm32(buf: u64) -> WasmStats {
+    let n: u64 = rt_buf_len(buf);
+    if n < 8 { return WasmStats { ok: 0, sections: 0, funcs: 0, exports: 0 }; }
+    -- Magic: \0asm + version 1
+    if rt_buf_get(buf, 0) != 0x00 || rt_buf_get(buf, 1) != 0x61 ||
+       rt_buf_get(buf, 2) != 0x73 || rt_buf_get(buf, 3) != 0x6D ||
+       rt_buf_get(buf, 4) != 0x01 || rt_buf_get(buf, 5) != 0x00 ||
+       rt_buf_get(buf, 6) != 0x00 || rt_buf_get(buf, 7) != 0x00 {
+        return WasmStats { ok: 0, sections: 0, funcs: 0, exports: 0 };
+    }
+
+    let st: u64 = rt_arr_new();
+    rt_arr_push(st, 8); -- pos
+    rt_arr_push(st, 1); -- ok
+
+    let mut last_id: u64 = 0;
+    let mut sections: u64 = 0;
+    let mut funcs: u64 = 0;
+    let mut exports: u64 = 0;
+
+    while rt_arr_get(st, 0) < n {
+        let pos: u64 = rt_arr_get(st, 0);
+        let sid: u64 = rt_buf_get(buf, pos);
+        rt_arr_set(st, 0, pos + 1);
+        if sid > 12 { return WasmStats { ok: 0, sections: 0, funcs: 0, exports: 0 }; }
+        -- Non-custom sections must appear in strictly ascending ID order
+        if sid != 0 {
+            if sid <= last_id { return WasmStats { ok: 0, sections: 0, funcs: 0, exports: 0 }; }
+            last_id = sid;
+        }
+        let slen: u64 = read_uleb(buf, st);
+        if rt_arr_get(st, 1) == 0 { return WasmStats { ok: 0, sections: 0, funcs: 0, exports: 0 }; }
+        let sec_start: u64 = rt_arr_get(st, 0);
+        if sec_start + slen > n { return WasmStats { ok: 0, sections: 0, funcs: 0, exports: 0 }; }
+
+        if sid == 3 {
+            let cnt: u64 = read_uleb(buf, st);
+            if rt_arr_get(st, 1) == 0 { return WasmStats { ok: 0, sections: 0, funcs: 0, exports: 0 }; }
+            funcs = cnt;
+        } else if sid == 7 {
+            let cnt: u64 = read_uleb(buf, st);
+            if rt_arr_get(st, 1) == 0 { return WasmStats { ok: 0, sections: 0, funcs: 0, exports: 0 }; }
+            exports = cnt;
+        }
+
+        rt_arr_set(st, 0, sec_start + slen);
+        sections = sections + 1;
+    }
+
+    return WasmStats { ok: 1, sections: sections, funcs: funcs, exports: exports };
+}
+
+pub fn main() -> u64 {
+    if rt_argc() < 3 {
+        rt_eprint("usage: rant_wasm_verifier verify <file.wasm>\n");
+        return 2;
+    }
+    let path: u64 = rt_argv(2);
+    let data: u64 = rt_read_file(path);
+    if data == 0 {
+        rt_eprint("REJECT io_error\n");
+        return 1;
+    }
+    let res: WasmStats = verify_wasm32(data);
+    if res.ok != 1 {
+        rt_print("REJECT invalid_wasm32\n");
+        return 1;
+    }
+    let msg: u64 = rt_buf_new();
+    rt_buf_append(msg, "ACCEPT wasm32 sections=");
+    rt_buf_push_u64(msg, res.sections);
+    rt_buf_append(msg, " funcs=");
+    rt_buf_push_u64(msg, res.funcs);
+    rt_buf_append(msg, " exports=");
+    rt_buf_push_u64(msg, res.exports);
+    rt_buf_push(msg, '\n');
+    rt_print(msg);
+    return 0;
+}

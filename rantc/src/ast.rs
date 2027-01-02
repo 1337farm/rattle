@@ -6,30 +6,69 @@ pub struct Span {
     pub col: usize,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Type {
     U64,
     I64,
     U8,
     Bool,
     Void,
+    Named(String),
 }
 
 impl Type {
-    pub fn c_type(self) -> &'static str {
+    pub fn c_type(&self) -> String {
         match self {
-            Type::U64 => "uint64_t",
-            Type::I64 => "int64_t",
-            Type::U8 => "uint8_t",
-            Type::Bool => "uint64_t",
-            Type::Void => "void",
+            Type::U64 => "uint64_t".to_string(),
+            Type::I64 => "int64_t".to_string(),
+            Type::U8 => "uint8_t".to_string(),
+            Type::Bool => "uint64_t".to_string(),
+            Type::Void => "void".to_string(),
+            Type::Named(n) => format!("rant_t_{n}"),
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StructField {
+    pub name: String,
+    pub ty: Type,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StructDecl {
+    pub is_pub: bool,
+    pub name: String,
+    pub fields: Vec<StructField>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnumVariant {
+    pub name: String,
+    pub payload: Vec<Type>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnumDecl {
+    pub is_pub: bool,
+    pub name: String,
+    pub variants: Vec<EnumVariant>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TypeDecl {
+    Struct(StructDecl),
+    Enum(EnumDecl),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Module {
     pub name: Option<String>,
+    pub types: Vec<TypeDecl>,
     pub consts: Vec<ConstDecl>,
     pub functions: Vec<Function>,
 }
@@ -62,6 +101,25 @@ pub struct Function {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MatchPat {
+    Wildcard,
+    Int(u64),
+    ConstIdent(String),
+    EnumVariant {
+        enum_name: String,
+        variant: String,
+        bindings: Vec<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MatchArm {
+    pub pat: MatchPat,
+    pub body: Vec<Stmt>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stmt {
     Let {
         mutable: bool,
@@ -72,6 +130,7 @@ pub enum Stmt {
     },
     Assign {
         name: String,
+        fields: Vec<String>,
         value: Expr,
         span: Span,
     },
@@ -84,6 +143,12 @@ pub enum Stmt {
     While {
         cond: Expr,
         body: Vec<Stmt>,
+        span: Span,
+    },
+    Match {
+        scrutinee: Expr,
+        enum_name: Option<String>,
+        arms: Vec<MatchArm>,
         span: Span,
     },
     Break {
@@ -137,6 +202,23 @@ pub enum Expr {
     BoolLit(bool),
     StrLit(Vec<u8>),
     Var(String),
+    StructLit {
+        name: String,
+        fields: Vec<(String, Expr)>,
+    },
+    EnumLit {
+        enum_name: String,
+        variant: String,
+        args: Vec<Expr>,
+    },
+    FieldAccess {
+        base: Box<Expr>,
+        field: String,
+    },
+    Cast {
+        expr: Box<Expr>,
+        ty: Type,
+    },
     Unary {
         op: UnOp,
         expr: Box<Expr>,

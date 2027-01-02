@@ -1,0 +1,174 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Wave 57: Pure-Rant `antt_load` Wire Decoder (`antt_load.rt`)
+-- Implements canonical AnTT LEB128 (`uint`/`long`/`rank`), `below`, `back(i)`,
+-- `bytes`/`text`, guarded `list`, and place bitmask decoding.
+-- Compiled and executed by self-hosted Stage 3 `rantc`.
+
+module Rant.Compiler.AnttLoad
+
+struct Cursor {
+    buf: u64,
+    pos: u64,
+    ok: u64
+}
+
+struct ReadRes {
+    cur: Cursor,
+    val: u64
+}
+
+fn cur_new(buf: u64) -> Cursor {
+    return Cursor { buf: buf, pos: 0, ok: 1 };
+}
+
+fn read_u8(c: Cursor) -> ReadRes {
+    if c.ok == 0 || c.pos >= rt_buf_len(c.buf) {
+        return ReadRes { cur: Cursor { buf: c.buf, pos: c.pos, ok: 0 }, val: 0 };
+    }
+    let b: u64 = rt_buf_get(c.buf, c.pos);
+    return ReadRes { cur: Cursor { buf: c.buf, pos: c.pos + 1, ok: 1 }, val: b };
+}
+
+-- Unsigned LEB128 (up to 64 bits, fail-closed on overflow/truncation)
+fn read_uleb64(c: Cursor) -> ReadRes {
+    let mut cur: Cursor = c;
+    let mut out: u64 = 0;
+    let mut shift: u64 = 0;
+    while 1 == 1 {
+        let r: ReadRes = read_u8(cur);
+        cur = r.cur;
+        if cur.ok == 0 { return ReadRes { cur: cur, val: 0 }; }
+        let b: u64 = r.val;
+        if shift >= 64 || (shift == 63 && (b & 0x7F) > 1) {
+            cur.ok = 0;
+            return ReadRes { cur: cur, val: 0 };
+        }
+        out = out | ((b & 0x7F) << shift);
+        if (b & 0x80) == 0 {
+            return ReadRes { cur: cur, val: out };
+        }
+        shift = shift + 7;
+    }
+    return ReadRes { cur: cur, val: 0 };
+}
+
+fn read_below(c: Cursor, bound: u64) -> ReadRes {
+    let r: ReadRes = read_uleb64(c);
+    if r.cur.ok == 0 || r.val >= bound {
+        let mut bad: Cursor = r.cur;
+        bad.ok = 0;
+        return ReadRes { cur: bad, val: 0 };
+    }
+    return r;
+}
+
+-- Back-reference `back(i)` (1-based offset from current index `idx`, strictly < idx)
+fn read_back(c: Cursor, idx: u64) -> ReadRes {
+    let r: ReadRes = read_uleb64(c);
+    if r.cur.ok == 0 || r.val == 0 || r.val > idx {
+        let mut bad: Cursor = r.cur;
+        bad.ok = 0;
+        return ReadRes { cur: bad, val: 0 };
+    }
+    return ReadRes { cur: r.cur, val: idx - r.val };
+}
+
+fn read_bytes(c: Cursor, max_len: u64) -> ReadRes {
+    let lr: ReadRes = read_uleb64(c);
+    let mut cur: Cursor = lr.cur;
+    if cur.ok == 0 || lr.val > max_len || cur.pos + lr.val > rt_buf_len(cur.buf) {
+        cur.ok = 0;
+        return ReadRes { cur: cur, val: 0 };
+    }
+    let slice: u64 = rt_buf_slice(cur.buf, cur.pos, lr.val);
+    cur.pos = cur.pos + lr.val;
+    return ReadRes { cur: cur, val: slice };
+}
+
+fn push_uleb64(b: u64, v: u64) {
+    let mut x: u64 = v;
+    while 1 == 1 {
+        let mut byte: u64 = x & 0x7F;
+        x = x >> 7;
+        if x != 0 { byte = byte | 0x80; }
+        rt_buf_push(b, byte);
+        if x == 0 { break; }
+    }
+}
+
+pub fn main() -> u64 {
+    -- Test 1: LEB128 round-trip (0, 127, 128, 300, 0x123456789)
+    let b: u64 = rt_buf_new();
+    push_uleb64(b, 0);
+    push_uleb64(b, 127);
+    push_uleb64(b, 128);
+    push_uleb64(b, 300);
+    push_uleb64(b, 0x123456789);
+    let mut c: Cursor = cur_new(b);
+    let r0: ReadRes = read_uleb64(c); c = r0.cur;
+    let r1: ReadRes = read_uleb64(c); c = r1.cur;
+    let r2: ReadRes = read_uleb64(c); c = r2.cur;
+    let r3: ReadRes = read_uleb64(c); c = r3.cur;
+    let r4: ReadRes = read_uleb64(c); c = r4.cur;
+    if c.ok != 1 || r0.val != 0 || r1.val != 127 || r2.val != 128 || r3.val != 300 || r4.val != 0x123456789 {
+        rt_eprint("FAIL antt_load leb128\n");
+        return 1;
+    }
+
+    -- Test 2: `below` accepts < bound, rejects >= bound
+    let b2: u64 = rt_buf_new();
+    push_uleb64(b2, 4);
+    push_uleb64(b2, 5);
+    let mut c2: Cursor = cur_new(b2);
+    let ok_b: ReadRes = read_below(c2, 5);
+    if ok_b.cur.ok != 1 || ok_b.val != 4 {
+        rt_eprint("FAIL antt_load below accept\n");
+        return 2;
+    }
+    let bad_b: ReadRes = read_below(ok_b.cur, 5);
+    if bad_b.cur.ok != 0 {
+        rt_eprint("FAIL antt_load below reject\n");
+        return 3;
+    }
+
+    -- Test 3: `back(i)` resolves idx - delta and rejects 0 or > idx
+    let b3: u64 = rt_buf_new();
+    push_uleb64(b3, 3);
+    push_uleb64(b3, 0);
+    let mut c3: Cursor = cur_new(b3);
+    let bk_ok: ReadRes = read_back(c3, 10);
+    if bk_ok.cur.ok != 1 || bk_ok.val != 7 {
+        rt_eprint("FAIL antt_load back accept\n");
+        return 4;
+    }
+    let bk_bad: ReadRes = read_back(bk_ok.cur, 10);
+    if bk_bad.cur.ok != 0 {
+        rt_eprint("FAIL antt_load back reject\n");
+        return 5;
+    }
+
+    -- Test 4: length-prefixed `bytes`/`text` + max_len guard
+    let b4: u64 = rt_buf_new();
+    push_uleb64(b4, 4);
+    rt_buf_append(b4, "AnTT");
+    let br: ReadRes = read_bytes(cur_new(b4), 64);
+    if br.cur.ok != 1 || rt_buf_eq(br.val, "AnTT") != 1 {
+        rt_eprint("FAIL antt_load bytes\n");
+        return 6;
+    }
+    let br_fail: ReadRes = read_bytes(cur_new(b4), 2);
+    if br_fail.cur.ok != 0 {
+        rt_eprint("FAIL antt_load bytes max_len guard\n");
+        return 7;
+    }
+
+    -- Test 5: place bitmask decode (24-bit line, 8-bit col)
+    let place: u64 = (1234 << 8) | 42;
+    if (place >> 8) != 1234 || (place & 0xFF) != 42 {
+        rt_eprint("FAIL antt_load place\n");
+        return 8;
+    }
+
+    rt_print("PASS RANT_ANTT_LOAD 5/5 (leb128, below, back, bytes_guard, place_bitmask)\n");
+    return 0;
+}

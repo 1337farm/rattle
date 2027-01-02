@@ -19,6 +19,10 @@ pub enum TokenKind {
     Return,
     True,
     False,
+    Struct,
+    Enum,
+    Match,
+    As,
     // Literals & identifiers
     Ident(String),
     Int(u64),
@@ -30,9 +34,11 @@ pub enum TokenKind {
     RBrace,
     Comma,
     Colon,
+    ColonColon,
     Semi,
     Dot,
     Arrow,
+    FatArrow,
     // Operators
     Eq,
     EqEq,
@@ -287,6 +293,10 @@ pub fn lex(src: &str) -> Result<Vec<Token>, String> {
                 "return" => TokenKind::Return,
                 "true" => TokenKind::True,
                 "false" => TokenKind::False,
+                "struct" => TokenKind::Struct,
+                "enum" => TokenKind::Enum,
+                "match" => TokenKind::Match,
+                "as" => TokenKind::As,
                 _ => TokenKind::Ident(text.to_string()),
             };
             out.push(Token { kind, span });
@@ -297,6 +307,8 @@ pub fn lex(src: &str) -> Result<Vec<Token>, String> {
         let next = if i + 1 < bytes.len() { Some(bytes[i + 1]) } else { None };
         let two = match (b, next) {
             (b'-', Some(b'>')) => Some(TokenKind::Arrow),
+            (b'=', Some(b'>')) => Some(TokenKind::FatArrow),
+            (b':', Some(b':')) => Some(TokenKind::ColonColon),
             (b'=', Some(b'=')) => Some(TokenKind::EqEq),
             (b'!', Some(b'=')) => Some(TokenKind::NotEq),
             (b'<', Some(b'=')) => Some(TokenKind::Le),

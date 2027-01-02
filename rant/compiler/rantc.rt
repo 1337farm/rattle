@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Self-Hosted Rant Compiler (`rantc.rt`)
 -- Written 100% in pure Rant (`.rt`).
+-- Supports structs, tagged enums, match statements, field access/mutation, and explicit casts.
 -- Compiles `.rt` source files (including itself!) into canonical C99 + native binaries.
 
 module Rant.Compiler.SelfHosted
@@ -24,6 +25,10 @@ const TK_CONTINUE: u64 = 20;
 const TK_RETURN: u64 = 21;
 const TK_TRUE: u64 = 22;
 const TK_FALSE: u64 = 23;
+const TK_STRUCT: u64 = 24;
+const TK_ENUM: u64 = 25;
+const TK_MATCH: u64 = 26;
+const TK_AS: u64 = 27;
 
 const TK_LPAREN: u64 = 30;
 const TK_RPAREN: u64 = 31;
@@ -34,6 +39,7 @@ const TK_COLON: u64 = 35;
 const TK_SEMI: u64 = 36;
 const TK_DOT: u64 = 37;
 const TK_ARROW: u64 = 38;
+const TK_COLONCOLON: u64 = 39;
 
 const TK_EQ: u64 = 40;
 const TK_EQEQ: u64 = 41;
@@ -56,6 +62,7 @@ const TK_PIPEPIPE: u64 = 57;
 const TK_CARET: u64 = 58;
 const TK_BANG: u64 = 59;
 const TK_TILDE: u64 = 60;
+const TK_FATARROW: u64 = 61;
 
 fn fail(msg: u64) {
     rt_eprint("rantc.rt error: ");
@@ -124,6 +131,10 @@ fn keyword_kind(buf: u64) -> u64 {
     if rt_buf_eq(buf, "return") == 1 { return TK_RETURN; }
     if rt_buf_eq(buf, "true") == 1 { return TK_TRUE; }
     if rt_buf_eq(buf, "false") == 1 { return TK_FALSE; }
+    if rt_buf_eq(buf, "struct") == 1 { return TK_STRUCT; }
+    if rt_buf_eq(buf, "enum") == 1 { return TK_ENUM; }
+    if rt_buf_eq(buf, "match") == 1 { return TK_MATCH; }
+    if rt_buf_eq(buf, "as") == 1 { return TK_AS; }
     return TK_IDENT;
 }
 
@@ -257,6 +268,8 @@ fn lex_all(src: u64, kinds: u64, vals: u64) {
         let mut c2: u64 = 0;
         if i + 1 < n { c2 = rt_buf_get(src, i + 1); }
         if c == '-' && c2 == '>' { rt_arr_push(kinds, TK_ARROW); rt_arr_push(vals, 0); i = i + 2; continue; }
+        if c == '=' && c2 == '>' { rt_arr_push(kinds, TK_FATARROW); rt_arr_push(vals, 0); i = i + 2; continue; }
+        if c == ':' && c2 == ':' { rt_arr_push(kinds, TK_COLONCOLON); rt_arr_push(vals, 0); i = i + 2; continue; }
         if c == '=' && c2 == '=' { rt_arr_push(kinds, TK_EQEQ); rt_arr_push(vals, 0); i = i + 2; continue; }
         if c == '!' && c2 == '=' { rt_arr_push(kinds, TK_NOTEQ); rt_arr_push(vals, 0); i = i + 2; continue; }
         if c == '<' && c2 == '=' { rt_arr_push(kinds, TK_LE); rt_arr_push(vals, 0); i = i + 2; continue; }
@@ -302,8 +315,10 @@ fn c_type_str(ty_buf: u64) -> u64 {
     if rt_buf_eq(ty_buf, "u8") == 1 { return "uint8_t"; }
     if rt_buf_eq(ty_buf, "bool") == 1 { return "uint64_t"; }
     if rt_buf_eq(ty_buf, "void") == 1 { return "void"; }
-    fail("unknown type name");
-    return "uint64_t";
+    let out: u64 = rt_buf_new();
+    rt_buf_append(out, "rant_t_");
+    rt_buf_append(out, ty_buf);
+    return out;
 }
 
 fn emit_indent(out: u64, level: u64) {
@@ -353,7 +368,9 @@ fn emit_c_str_lit(out: u64, s: u64) {
 fn p_pos(st: u64) -> u64 { return rt_arr_get(st, 0); }
 fn p_set(st: u64, v: u64) { rt_arr_set(st, 0, v); }
 fn p_kind(kinds: u64, st: u64) -> u64 { return rt_arr_get(kinds, p_pos(st)); }
+fn p_kind_at(kinds: u64, st: u64, off: u64) -> u64 { return rt_arr_get(kinds, p_pos(st) + off); }
 fn p_val(vals: u64, st: u64) -> u64 { return rt_arr_get(vals, p_pos(st)); }
+fn p_val_at(vals: u64, st: u64, off: u64) -> u64 { return rt_arr_get(vals, p_pos(st) + off); }
 fn p_adv(st: u64) { p_set(st, p_pos(st) + 1); }
 
 fn p_expect(kinds: u64, st: u64, expected: u64) {
@@ -400,6 +417,14 @@ fn bin_sym(k: u64) -> u64 {
     return "";
 }
 
+fn is_struct_lit_ahead(kinds: u64, st: u64) -> u64 {
+    if p_kind(kinds, st) != TK_LBRACE { return 0; }
+    let k1: u64 = p_kind_at(kinds, st, 1);
+    if k1 == TK_RBRACE { return 1; }
+    if k1 == TK_IDENT && p_kind_at(kinds, st, 2) == TK_COLON { return 1; }
+    return 0;
+}
+
 fn parse_primary_to_buf(kinds: u64, vals: u64, st: u64) -> u64 {
     let out: u64 = rt_buf_new();
     let k: u64 = p_kind(kinds, st);
@@ -435,6 +460,36 @@ fn parse_primary_to_buf(kinds: u64, vals: u64, st: u64) -> u64 {
     }
     if k == TK_IDENT {
         p_adv(st);
+        -- Enum literal: `Enum::Variant(args...)`
+        if p_kind(kinds, st) == TK_COLONCOLON {
+            p_adv(st);
+            let var_name: u64 = p_val(vals, st);
+            p_expect(kinds, st, TK_IDENT);
+            rt_buf_append(out, "((rant_t_");
+            rt_buf_append(out, v);
+            rt_buf_append(out, "){ .tag = rant_tag_");
+            rt_buf_append(out, v);
+            rt_buf_push(out, '_');
+            rt_buf_append(out, var_name);
+            if p_kind(kinds, st) == TK_LPAREN {
+                p_adv(st);
+                let mut aidx: u64 = 0;
+                while p_kind(kinds, st) != TK_RPAREN && p_kind(kinds, st) != TK_EOF {
+                    let arg: u64 = parse_expr_prec(kinds, vals, st, 1);
+                    rt_buf_append(out, ", .v");
+                    rt_buf_push_u64(out, aidx);
+                    rt_buf_append(out, " = ");
+                    rt_buf_append(out, arg);
+                    aidx = aidx + 1;
+                    if p_kind(kinds, st) == TK_COMMA { p_adv(st); }
+                    else { break; }
+                }
+                p_expect(kinds, st, TK_RPAREN);
+            }
+            rt_buf_append(out, " })");
+            return out;
+        }
+        -- Function call: `callee(args...)`
         if p_kind(kinds, st) == TK_LPAREN {
             p_adv(st);
             if is_rt_builtin(v) == 1 {
@@ -457,6 +512,35 @@ fn parse_primary_to_buf(kinds: u64, vals: u64, st: u64) -> u64 {
             rt_buf_push(out, ')');
             return out;
         }
+        -- Struct literal: `Struct { f: v, ... }`
+        if is_struct_lit_ahead(kinds, st) == 1 {
+            p_adv(st);
+            rt_buf_append(out, "((rant_t_");
+            rt_buf_append(out, v);
+            rt_buf_append(out, "){ ");
+            if p_kind(kinds, st) == TK_RBRACE {
+                rt_buf_push(out, '0');
+            } else {
+                let mut first: u64 = 1;
+                while p_kind(kinds, st) != TK_RBRACE && p_kind(kinds, st) != TK_EOF {
+                    if first == 0 { rt_buf_append(out, ", "); }
+                    let fname: u64 = p_val(vals, st);
+                    p_expect(kinds, st, TK_IDENT);
+                    p_expect(kinds, st, TK_COLON);
+                    let fval: u64 = parse_expr_prec(kinds, vals, st, 1);
+                    rt_buf_push(out, '.');
+                    rt_buf_append(out, fname);
+                    rt_buf_append(out, " = ");
+                    rt_buf_append(out, fval);
+                    first = 0;
+                    if p_kind(kinds, st) == TK_COMMA { p_adv(st); }
+                    else { break; }
+                }
+            }
+            p_expect(kinds, st, TK_RBRACE);
+            rt_buf_append(out, " })");
+            return out;
+        }
         if is_all_upper_ident(v) == 1 {
             rt_buf_append(out, "rant_c_");
             rt_buf_append(out, v);
@@ -469,6 +553,39 @@ fn parse_primary_to_buf(kinds: u64, vals: u64, st: u64) -> u64 {
 
     fail("unexpected token in primary expression");
     return out;
+}
+
+fn parse_postfix_to_buf(kinds: u64, vals: u64, st: u64) -> u64 {
+    let mut expr: u64 = parse_primary_to_buf(kinds, vals, st);
+    while 1 == 1 {
+        let k: u64 = p_kind(kinds, st);
+        if k == TK_DOT {
+            p_adv(st);
+            let field: u64 = p_val(vals, st);
+            p_expect(kinds, st, TK_IDENT);
+            let next: u64 = rt_buf_new();
+            rt_buf_push(next, '(');
+            rt_buf_append(next, expr);
+            rt_buf_push(next, '.');
+            rt_buf_append(next, field);
+            rt_buf_push(next, ')');
+            expr = next;
+        } else if k == TK_AS {
+            p_adv(st);
+            let ty_name: u64 = p_val(vals, st);
+            p_expect(kinds, st, TK_IDENT);
+            let next: u64 = rt_buf_new();
+            rt_buf_append(next, "((");
+            rt_buf_append(next, c_type_str(ty_name));
+            rt_buf_append(next, ")(");
+            rt_buf_append(next, expr);
+            rt_buf_append(next, "))");
+            expr = next;
+        } else {
+            break;
+        }
+    }
+    return expr;
 }
 
 fn parse_unary_to_buf(kinds: u64, vals: u64, st: u64) -> u64 {
@@ -485,7 +602,7 @@ fn parse_unary_to_buf(kinds: u64, vals: u64, st: u64) -> u64 {
         rt_buf_push(out, ')');
         return out;
     }
-    return parse_primary_to_buf(kinds, vals, st);
+    return parse_postfix_to_buf(kinds, vals, st);
 }
 
 fn parse_expr_prec(kinds: u64, vals: u64, st: u64, min_prec: u64) -> u64 {
@@ -507,6 +624,116 @@ fn parse_expr_prec(kinds: u64, vals: u64, st: u64, min_prec: u64) -> u64 {
         lhs = next;
     }
     return lhs;
+}
+
+fn lookahead_assign(kinds: u64, st: u64) -> u64 {
+    if p_kind(kinds, st) != TK_IDENT { return 0; }
+    let mut off: u64 = 1;
+    while p_kind_at(kinds, st, off) == TK_DOT {
+        if p_kind_at(kinds, st, off + 1) == TK_IDENT {
+            off = off + 2;
+        } else {
+            return 0;
+        }
+    }
+    if p_kind_at(kinds, st, off) == TK_EQ { return 1; }
+    return 0;
+}
+
+fn parse_match_stmt(kinds: u64, vals: u64, st: u64, out: u64, level: u64) {
+    p_expect(kinds, st, TK_MATCH);
+    let scrut: u64 = parse_expr_prec(kinds, vals, st, 1);
+    p_expect(kinds, st, TK_LBRACE);
+
+    -- Detect if enum match by inspecting the first arm (`Ident :: Ident`)
+    let mut is_enum: u64 = 0;
+    let mut enum_name: u64 = 0;
+    if p_kind(kinds, st) == TK_IDENT && p_kind_at(kinds, st, 1) == TK_COLONCOLON {
+        is_enum = 1;
+        enum_name = p_val(vals, st);
+    }
+
+    emit_indent(out, level);
+    rt_buf_append(out, "{\n");
+    emit_indent(out, level + 1);
+    if is_enum == 1 {
+        rt_buf_append(out, "rant_t_");
+        rt_buf_append(out, enum_name);
+        rt_buf_append(out, " rant_m = ");
+        rt_buf_append(out, scrut);
+        rt_buf_append(out, ";\n");
+        emit_indent(out, level + 1);
+        rt_buf_append(out, "switch (rant_m.tag) {\n");
+    } else {
+        rt_buf_append(out, "uint64_t rant_m = ");
+        rt_buf_append(out, scrut);
+        rt_buf_append(out, ";\n");
+        emit_indent(out, level + 1);
+        rt_buf_append(out, "switch (rant_m) {\n");
+    }
+
+    while p_kind(kinds, st) != TK_RBRACE && p_kind(kinds, st) != TK_EOF {
+        emit_indent(out, level + 2);
+        let pk: u64 = p_kind(kinds, st);
+        let pv: u64 = p_val(vals, st);
+        if pk == TK_INT {
+            p_adv(st);
+            rt_buf_append(out, "case ");
+            rt_buf_push_u64(out, pv);
+            rt_buf_append(out, "ULL: {\n");
+        } else if pk == TK_IDENT {
+            p_adv(st);
+            if rt_buf_eq(pv, "_") == 1 {
+                rt_buf_append(out, "default: {\n");
+            } else if p_kind(kinds, st) == TK_COLONCOLON {
+                p_adv(st);
+                let vname: u64 = p_val(vals, st);
+                p_expect(kinds, st, TK_IDENT);
+                rt_buf_append(out, "case rant_tag_");
+                rt_buf_append(out, pv);
+                rt_buf_push(out, '_');
+                rt_buf_append(out, vname);
+                rt_buf_append(out, ": {\n");
+                if p_kind(kinds, st) == TK_LPAREN {
+                    p_adv(st);
+                    let mut bidx: u64 = 0;
+                    while p_kind(kinds, st) != TK_RPAREN && p_kind(kinds, st) != TK_EOF {
+                        let bname: u64 = p_val(vals, st);
+                        p_expect(kinds, st, TK_IDENT);
+                        emit_indent(out, level + 3);
+                        rt_buf_append(out, "uint64_t rant_v_");
+                        rt_buf_append(out, bname);
+                        rt_buf_append(out, " = rant_m.v");
+                        rt_buf_push_u64(out, bidx);
+                        rt_buf_append(out, ";\n");
+                        bidx = bidx + 1;
+                        if p_kind(kinds, st) == TK_COMMA { p_adv(st); }
+                        else { break; }
+                    }
+                    p_expect(kinds, st, TK_RPAREN);
+                }
+            } else {
+                rt_buf_append(out, "case rant_c_");
+                rt_buf_append(out, pv);
+                rt_buf_append(out, ": {\n");
+            }
+        } else {
+            fail("unexpected match arm pattern");
+        }
+        p_expect(kinds, st, TK_FATARROW);
+        parse_stmt_list(kinds, vals, st, out, level + 3, 0);
+        if p_kind(kinds, st) == TK_COMMA { p_adv(st); }
+        emit_indent(out, level + 3);
+        rt_buf_append(out, "break;\n");
+        emit_indent(out, level + 2);
+        rt_buf_append(out, "}\n");
+    }
+
+    p_expect(kinds, st, TK_RBRACE);
+    emit_indent(out, level + 1);
+    rt_buf_append(out, "}\n");
+    emit_indent(out, level);
+    rt_buf_append(out, "}\n");
 }
 
 fn parse_stmt_list(kinds: u64, vals: u64, st: u64, out: u64, level: u64, allow_tail: u64) {
@@ -557,6 +784,11 @@ fn parse_stmt_list(kinds: u64, vals: u64, st: u64, out: u64, level: u64, allow_t
             continue;
         }
 
+        if k == TK_MATCH {
+            parse_match_stmt(kinds, vals, st, out, level);
+            continue;
+        }
+
         if k == TK_BREAK {
             p_adv(st);
             p_expect(kinds, st, TK_SEMI);
@@ -589,16 +821,23 @@ fn parse_stmt_list(kinds: u64, vals: u64, st: u64, out: u64, level: u64, allow_t
             continue;
         }
 
-        -- Assignment: `ident = expr;`
-        if k == TK_IDENT && rt_arr_get(kinds, p_pos(st) + 1) == TK_EQ {
+        -- Assignment: `ident(.field)* = expr;`
+        if lookahead_assign(kinds, st) == 1 {
             let vname: u64 = p_val(vals, st);
             p_adv(st);
-            p_adv(st);
-            let rhs: u64 = parse_expr_prec(kinds, vals, st, 1);
-            p_expect(kinds, st, TK_SEMI);
             emit_indent(out, level);
             rt_buf_append(out, "rant_v_");
             rt_buf_append(out, vname);
+            while p_kind(kinds, st) == TK_DOT {
+                p_adv(st);
+                let fname: u64 = p_val(vals, st);
+                p_expect(kinds, st, TK_IDENT);
+                rt_buf_push(out, '.');
+                rt_buf_append(out, fname);
+            }
+            p_expect(kinds, st, TK_EQ);
+            let rhs: u64 = parse_expr_prec(kinds, vals, st, 1);
+            p_expect(kinds, st, TK_SEMI);
             rt_buf_append(out, " = ");
             rt_buf_append(out, rhs);
             rt_buf_append(out, ";\n");
@@ -647,6 +886,84 @@ fn parse_if_stmt(kinds: u64, vals: u64, st: u64, out: u64, level: u64) {
     } else {
         rt_buf_append(out, "}\n");
     }
+}
+
+fn emit_struct_decl(kinds: u64, vals: u64, st: u64, out: u64) {
+    p_expect(kinds, st, TK_STRUCT);
+    let sname: u64 = p_val(vals, st);
+    p_expect(kinds, st, TK_IDENT);
+    p_expect(kinds, st, TK_LBRACE);
+    rt_buf_append(out, "typedef struct { ");
+    if p_kind(kinds, st) == TK_RBRACE {
+        rt_buf_append(out, "uint64_t _empty; ");
+    } else {
+        while p_kind(kinds, st) != TK_RBRACE && p_kind(kinds, st) != TK_EOF {
+            let fname: u64 = p_val(vals, st);
+            p_expect(kinds, st, TK_IDENT);
+            p_expect(kinds, st, TK_COLON);
+            let fty: u64 = p_val(vals, st);
+            p_expect(kinds, st, TK_IDENT);
+            rt_buf_append(out, c_type_str(fty));
+            rt_buf_push(out, ' ');
+            rt_buf_append(out, fname);
+            rt_buf_append(out, "; ");
+            if p_kind(kinds, st) == TK_COMMA { p_adv(st); }
+            else { break; }
+        }
+    }
+    p_expect(kinds, st, TK_RBRACE);
+    rt_buf_append(out, "} rant_t_");
+    rt_buf_append(out, sname);
+    rt_buf_append(out, ";\n");
+}
+
+fn emit_enum_decl(kinds: u64, vals: u64, st: u64, out: u64) {
+    p_expect(kinds, st, TK_ENUM);
+    let ename: u64 = p_val(vals, st);
+    p_expect(kinds, st, TK_IDENT);
+    p_expect(kinds, st, TK_LBRACE);
+    rt_buf_append(out, "enum { ");
+    let mut vidx: u64 = 0;
+    let mut max_arity: u64 = 0;
+    while p_kind(kinds, st) != TK_RBRACE && p_kind(kinds, st) != TK_EOF {
+        if vidx > 0 { rt_buf_append(out, ", "); }
+        let vname: u64 = p_val(vals, st);
+        p_expect(kinds, st, TK_IDENT);
+        rt_buf_append(out, "rant_tag_");
+        rt_buf_append(out, ename);
+        rt_buf_push(out, '_');
+        rt_buf_append(out, vname);
+        rt_buf_append(out, " = ");
+        rt_buf_push_u64(out, vidx);
+        let mut arity: u64 = 0;
+        if p_kind(kinds, st) == TK_LPAREN {
+            p_adv(st);
+            while p_kind(kinds, st) != TK_RPAREN && p_kind(kinds, st) != TK_EOF {
+                p_expect(kinds, st, TK_IDENT);
+                arity = arity + 1;
+                if p_kind(kinds, st) == TK_COMMA { p_adv(st); }
+                else { break; }
+            }
+            p_expect(kinds, st, TK_RPAREN);
+        }
+        if arity > max_arity { max_arity = arity; }
+        vidx = vidx + 1;
+        if p_kind(kinds, st) == TK_COMMA { p_adv(st); }
+        else { break; }
+    }
+    p_expect(kinds, st, TK_RBRACE);
+    rt_buf_append(out, " };\n");
+    rt_buf_append(out, "typedef struct { uint64_t tag; ");
+    let mut i: u64 = 0;
+    while i < max_arity {
+        rt_buf_append(out, "uint64_t v");
+        rt_buf_push_u64(out, i);
+        rt_buf_append(out, "; ");
+        i = i + 1;
+    }
+    rt_buf_append(out, "} rant_t_");
+    rt_buf_append(out, ename);
+    rt_buf_append(out, ";\n");
 }
 
 fn emit_fn_sig(kinds: u64, vals: u64, st: u64, out: u64, meta: u64) {
@@ -800,7 +1117,7 @@ fn emit_runtime(out: u64) {
     rt_buf_append(out, "    uint64_t n = rt_bufs[src].len;\n");
     rt_buf_append(out, "    if (n == 0) return;\n");
     rt_buf_append(out, "    RtBuf *db = &rt_bufs[dst];\n");
-    rt_buf_append(out, "    rt_buf_reserve(db, n);\n");
+    rt_buf_append(out, "    if (db->len + n > db->cap) rt_buf_reserve(db, n);\n");
     rt_buf_append(out, "    memcpy(db->data + db->len, rt_bufs[src].data, (size_t)n);\n");
     rt_buf_append(out, "    db->len += n;\n");
     rt_buf_append(out, "}\n");
@@ -820,20 +1137,26 @@ fn emit_runtime(out: u64) {
     rt_buf_append(out, "\n");
     rt_buf_append(out, "static uint64_t rt_buf_eq(uint64_t a, uint64_t b) {\n");
     rt_buf_append(out, "    if (a == 0 || a >= rt_bufs_len || b == 0 || b >= rt_bufs_len) return 0;\n");
-    rt_buf_append(out, "    if (rt_bufs[a].len != rt_bufs[b].len) return 0;\n");
-    rt_buf_append(out, "    if (rt_bufs[a].len == 0) return 1;\n");
-    rt_buf_append(out, "    return memcmp(rt_bufs[a].data, rt_bufs[b].data, (size_t)rt_bufs[a].len) == 0 ? 1 : 0;\n");
+    rt_buf_append(out, "    uint64_t la = rt_bufs[a].len;\n");
+    rt_buf_append(out, "    if (la != rt_bufs[b].len) return 0;\n");
+    rt_buf_append(out, "    if (la == 0) return 1;\n");
+    rt_buf_append(out, "    return memcmp(rt_bufs[a].data, rt_bufs[b].data, (size_t)la) == 0 ? 1 : 0;\n");
     rt_buf_append(out, "}\n");
     rt_buf_append(out, "\n");
     rt_buf_append(out, "static void rt_buf_push_u64(uint64_t h, uint64_t val) {\n");
     rt_buf_append(out, "    if (h == 0 || h >= rt_bufs_len) return;\n");
-    rt_buf_append(out, "    char tmp[32];\n");
-    rt_buf_append(out, "    int n = snprintf(tmp, sizeof(tmp), \"%llu\", (unsigned long long)val);\n");
-    rt_buf_append(out, "    if (n <= 0) return;\n");
+    rt_buf_append(out, "    uint8_t tmp[24];\n");
+    rt_buf_append(out, "    uint64_t n = 0;\n");
+    rt_buf_append(out, "    if (val == 0) { tmp[n++] = '0'; }\n");
+    rt_buf_append(out, "    else {\n");
+    rt_buf_append(out, "        uint8_t rev[24];\n");
+    rt_buf_append(out, "        while (val > 0) { rev[n++] = (uint8_t)('0' + (val % 10)); val /= 10; }\n");
+    rt_buf_append(out, "        for (uint64_t i = 0; i < n; i++) tmp[i] = rev[n - 1 - i];\n");
+    rt_buf_append(out, "    }\n");
     rt_buf_append(out, "    RtBuf *db = &rt_bufs[h];\n");
-    rt_buf_append(out, "    rt_buf_reserve(db, (uint64_t)n);\n");
+    rt_buf_append(out, "    if (db->len + n > db->cap) rt_buf_reserve(db, n);\n");
     rt_buf_append(out, "    memcpy(db->data + db->len, tmp, (size_t)n);\n");
-    rt_buf_append(out, "    db->len += (uint64_t)n;\n");
+    rt_buf_append(out, "    db->len += n;\n");
     rt_buf_append(out, "}\n");
     rt_buf_append(out, "\n");
     rt_buf_append(out, "static uint64_t rt_str_lit(const char *s, uint64_t len) {\n");
@@ -977,7 +1300,8 @@ fn compile_module_to_c(src: u64) -> u64 {
     rt_arr_push(meta, 0); -- meta[0]: has_main
     rt_arr_push(meta, 1); -- meta[1]: main_is_void
 
-    -- Pass 1: const declarations & function forward declarations
+    -- Pass 1: struct/enum declarations, const declarations, & function forward declarations
+    let types_buf: u64 = rt_buf_new();
     let consts_buf: u64 = rt_buf_new();
     let fwd_buf: u64 = rt_buf_new();
     skip_module_header(kinds, st);
@@ -986,7 +1310,11 @@ fn compile_module_to_c(src: u64) -> u64 {
     while p_kind(kinds, st) != TK_EOF {
         if p_kind(kinds, st) == TK_PUB { p_adv(st); }
         let k: u64 = p_kind(kinds, st);
-        if k == TK_CONST {
+        if k == TK_STRUCT {
+            emit_struct_decl(kinds, vals, st, types_buf);
+        } else if k == TK_ENUM {
+            emit_enum_decl(kinds, vals, st, types_buf);
+        } else if k == TK_CONST {
             p_adv(st);
             let cname: u64 = p_val(vals, st);
             p_expect(kinds, st, TK_IDENT);
@@ -1008,10 +1336,14 @@ fn compile_module_to_c(src: u64) -> u64 {
             rt_buf_append(fwd_buf, ";\n");
             skip_balanced_braces(kinds, st);
         } else {
-            fail("expected const or fn at top level");
+            fail("expected struct, enum, const, or fn at top level");
         }
     }
 
+    if rt_buf_len(types_buf) > 0 {
+        rt_buf_append(out, types_buf);
+        rt_buf_push(out, '\n');
+    }
     if rt_buf_len(consts_buf) > 0 {
         rt_buf_append(out, consts_buf);
         rt_buf_push(out, '\n');
@@ -1024,7 +1356,11 @@ fn compile_module_to_c(src: u64) -> u64 {
     while p_kind(kinds, st) != TK_EOF {
         if p_kind(kinds, st) == TK_PUB { p_adv(st); }
         let k: u64 = p_kind(kinds, st);
-        if k == TK_CONST {
+        if k == TK_STRUCT || k == TK_ENUM {
+            p_adv(st);
+            p_expect(kinds, st, TK_IDENT);
+            skip_balanced_braces(kinds, st);
+        } else if k == TK_CONST {
             while p_kind(kinds, st) != TK_SEMI && p_kind(kinds, st) != TK_EOF {
                 p_adv(st);
             }
@@ -1035,7 +1371,7 @@ fn compile_module_to_c(src: u64) -> u64 {
             parse_stmt_list(kinds, vals, st, out, 1, 1);
             rt_buf_append(out, "}\n\n");
         } else {
-            fail("expected const or fn in pass 2");
+            fail("expected struct, enum, const, or fn in pass 2");
         }
     }
 

@@ -64,7 +64,6 @@ fn bn_is_zero(a: u64) -> u64 {
 }
 
 fn bn_cmp(a: u64, b: u64) -> u64 {
-    -- Returns 0 for <, 1 for ==, 2 for >
     let la: u64 = rt_arr_len(a);
     let lb: u64 = rt_arr_len(b);
     if la < lb { return 0; }
@@ -239,36 +238,68 @@ fn bn_pow(base: u64, exp: u64) -> u64 {
     return res;
 }
 
+fn bn_to_u64_sat(a: u64) -> u64 {
+    let n: u64 = rt_arr_len(a);
+    if n == 0 { return 0; }
+    if n == 1 { return rt_arr_get(a, 0); }
+    if n == 2 { return rt_arr_get(a, 0) | (rt_arr_get(a, 1) << 32); }
+    return 0xFFFF_FFFF_FFFF_FFFF;
+}
+
+fn bn_eval_op(op: u64, a: u64, b: u64) -> u64 {
+    let mut out: u64 = 0;
+    match op {
+        NAT_ADD => { out = bn_add(a, b); }
+        NAT_SUB => { out = bn_sub_sat(a, b); }
+        NAT_MUL => { out = bn_mul(a, b); }
+        NAT_DIV => {
+            let qr: u64 = bn_div_rem(a, b);
+            if qr != 0 { out = rt_arr_get(qr, 0); }
+        }
+        NAT_MOD => {
+            let qr: u64 = bn_div_rem(a, b);
+            if qr != 0 { out = rt_arr_get(qr, 1); }
+        }
+        NAT_POW => {
+            out = bn_pow(a, bn_to_u64_sat(b));
+        }
+        _ => { out = 0; }
+    }
+    return out;
+}
+
 pub fn main() -> u64 {
     -- Test 1: u64::MAX + 1 == 2^64 (3 limbs: [0, 0, 1])
     let max_u64: u64 = bn_from_u64(0xFFFF_FFFF_FFFF_FFFF);
     let one: u64 = bn_from_u64(1);
-    let sum: u64 = bn_add(max_u64, one);
+    let sum: u64 = bn_eval_op(NAT_ADD, max_u64, one);
     if rt_arr_len(sum) != 3 || rt_arr_get(sum, 0) != 0 || rt_arr_get(sum, 1) != 0 || rt_arr_get(sum, 2) != 1 {
         rt_eprint("FAIL big_nat overflow add\n");
         return 1;
     }
 
-    -- Test 2: saturating sub (0 - 1 == 0, 5 - 99 == 0)
+    -- Test 2: saturating sub (0 - 1 == 0)
     let zero: u64 = bn_from_u64(0);
-    let sat: u64 = bn_sub_sat(zero, one);
+    let sat: u64 = bn_eval_op(NAT_SUB, zero, one);
     if bn_is_zero(sat) != 1 {
         rt_eprint("FAIL big_nat saturating sub\n");
         return 2;
     }
 
-    -- Test 3: fail-closed div by zero
-    if bn_div_rem(one, zero) != 0 {
-        rt_eprint("FAIL big_nat div by zero\n");
+    -- Test 3: fail-closed div/mod by zero
+    if bn_eval_op(NAT_DIV, one, zero) != 0 || bn_eval_op(NAT_MOD, one, zero) != 0 {
+        rt_eprint("FAIL big_nat div/mod by zero\n");
         return 3;
     }
 
-    -- Test 4: 2^128 / 2^64 == 2^64, rem == 0
+    -- Test 4: 2^128 / 2^64 == 2^64, rem == 0, and 7 * 6 == 42
     let two: u64 = bn_from_u64(2);
-    let p128: u64 = bn_pow(two, 128);
-    let p64: u64 = bn_pow(two, 64);
-    let qr: u64 = bn_div_rem(p128, p64);
-    if qr == 0 || bn_cmp(rt_arr_get(qr, 0), p64) != 1 || bn_is_zero(rt_arr_get(qr, 1)) != 1 {
+    let p128: u64 = bn_eval_op(NAT_POW, two, bn_from_u64(128));
+    let p64: u64 = bn_eval_op(NAT_POW, two, bn_from_u64(64));
+    let q: u64 = bn_eval_op(NAT_DIV, p128, p64);
+    let r: u64 = bn_eval_op(NAT_MOD, p128, p64);
+    let m42: u64 = bn_eval_op(NAT_MUL, bn_from_u64(7), bn_from_u64(6));
+    if q == 0 || bn_cmp(q, p64) != 1 || bn_is_zero(r) != 1 || bn_to_u64_sat(m42) != 42 {
         rt_eprint("FAIL big_nat 2^128 / 2^64\n");
         return 4;
     }

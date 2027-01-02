@@ -1,0 +1,82 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Pure-Rant Language Verification Suite (`rant_types_test.rt`):
+-- Tests Waves 44 (struct, field access, field mutation), 45 (enum + match), and 48 (i64/u8 casts).
+
+module Rant.Stdlib.TypesTest
+
+struct Point { x: u64, y: u64 }
+struct Rect { origin: Point, w: u64, h: u64 }
+
+enum Val {
+    Zero,
+    Num(u64),
+    Pair(u64, u64)
+}
+
+fn eval_val(v: Val) -> u64 {
+    let mut out: u64 = 0;
+    match v {
+        Val::Zero => {
+            out = 0;
+        }
+        Val::Num(n) => {
+            out = n * 2;
+        }
+        Val::Pair(a, b) => {
+            out = a + b;
+        }
+        _ => {
+            out = 999;
+        }
+    }
+    return out;
+}
+
+fn classify_code(c: u64) -> u64 {
+    let mut r: u64 = 0;
+    match c {
+        0 => { r = 10; }
+        1 => { r = 20; }
+        _ => { r = 30; }
+    }
+    return r;
+}
+
+pub fn main() -> u64 {
+    -- Test 1: Struct literals, nested field access, and field mutation
+    let mut p: Point = Point { x: 10, y: 20 };
+    p.x = p.x + 5;
+    let mut r: Rect = Rect { origin: p, w: 4, h: 6 };
+    r.origin.y = 30;
+    if r.origin.x != 15 || r.origin.y != 30 || (r.w * r.h) != 24 {
+        rt_eprint("FAIL struct\n");
+        return 1;
+    }
+
+    -- Test 2: Tagged enum construction + match dispatch
+    let v0: Val = Val::Zero;
+    let v1: Val = Val::Num(21);
+    let v2: Val = Val::Pair(17, 25);
+    if eval_val(v0) != 0 || eval_val(v1) != 42 || eval_val(v2) != 42 {
+        rt_eprint("FAIL enum match\n");
+        return 2;
+    }
+
+    -- Test 3: Integer match
+    if classify_code(0) != 10 || classify_code(1) != 20 || classify_code(99) != 30 {
+        rt_eprint("FAIL int match\n");
+        return 3;
+    }
+
+    -- Test 4: Signed i64 arithmetic + explicit `as` casts
+    let neg: i64 = (0 as i64) - (7 as i64);
+    let pos: i64 = neg + (12 as i64);
+    let byte: u8 = (257 as u8);
+    if (pos as u64) != 5 || (byte as u64) != 1 {
+        rt_eprint("FAIL casts\n");
+        return 4;
+    }
+
+    rt_print("PASS RANT_TYPES_TEST 4/4 (struct, enum_match, int_match, i64_u8_casts)\n");
+    return 0;
+}

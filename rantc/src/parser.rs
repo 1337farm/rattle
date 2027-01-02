@@ -1,6 +1,9 @@
 //! Recursive-descent + precedence-climbing parser for Rant (`.rt`).
 
-use crate::ast::{BinOp, ConstDecl, Expr, Function, Module, Param, Span, Stmt, Type, UnOp};
+use crate::ast::{
+    BinOp, ConstDecl, EnumDecl, EnumVariant, Expr, Function, MatchArm, MatchPat, Module, Param,
+    Span, Stmt, StructDecl, StructField, Type, TypeDecl, UnOp,
+};
 use crate::lexer::{Token, TokenKind};
 
 pub fn parse(tokens: &[Token]) -> Result<Module, String> {
@@ -16,6 +19,10 @@ struct Parser<'a> {
 impl<'a> Parser<'a> {
     fn peek(&self) -> &'a Token {
         &self.tokens[self.pos.min(self.tokens.len() - 1)]
+    }
+
+    fn peek_at(&self, offset: usize) -> &'a Token {
+        &self.tokens[(self.pos + offset).min(self.tokens.len() - 1)]
     }
 
     fn peek_kind(&self) -> &'a TokenKind {
@@ -59,14 +66,14 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_type(&mut self) -> Result<Type, String> {
-        let (name, span) = self.expect_ident()?;
+        let (name, _span) = self.expect_ident()?;
         match name.as_str() {
             "u64" => Ok(Type::U64),
             "i64" => Ok(Type::I64),
             "u8" => Ok(Type::U8),
             "bool" => Ok(Type::Bool),
             "void" => Ok(Type::Void),
-            _ => Err(format!("{}:{}: unknown type `{}`", span.line, span.col, name)),
+            _ => Ok(Type::Named(name)),
         }
     }
 
@@ -87,6 +94,7 @@ impl<'a> Parser<'a> {
             name = Some(mod_name);
         }
 
+        let mut types = Vec::new();
         let mut consts = Vec::new();
         let mut functions = Vec::new();
 
@@ -99,6 +107,12 @@ impl<'a> Parser<'a> {
             };
 
             match self.peek_kind() {
+                TokenKind::Struct => {
+                    types.push(TypeDecl::Struct(self.parse_struct(is_pub)?));
+                }
+                TokenKind::Enum => {
+                    types.push(TypeDecl::Enum(self.parse_enum(is_pub)?));
+                }
                 TokenKind::Const => {
                     consts.push(self.parse_const(is_pub)?);
                 }
@@ -108,7 +122,7 @@ impl<'a> Parser<'a> {
                 other => {
                     let sp = &self.peek().span;
                     return Err(format!(
-                        "{}:{}: expected `fn` or `const`, found {:?}",
+                        "{}:{}: expected `struct`, `enum`, `fn`, or `const`, found {:?}",
                         sp.line, sp.col, other
                     ));
                 }
@@ -117,8 +131,78 @@ impl<'a> Parser<'a> {
 
         Ok(Module {
             name,
+            types,
             consts,
             functions,
+        })
+    }
+
+    fn parse_struct(&mut self, is_pub: bool) -> Result<StructDecl, String> {
+        let span = self.expect(&TokenKind::Struct)?;
+        let (name, _) = self.expect_ident()?;
+        self.expect(&TokenKind::LBrace)?;
+        let mut fields = Vec::new();
+        while !matches!(self.peek_kind(), TokenKind::RBrace | TokenKind::Eof) {
+            let (fname, fspan) = self.expect_ident()?;
+            self.expect(&TokenKind::Colon)?;
+            let fty = self.parse_type()?;
+            fields.push(StructField {
+                name: fname,
+                ty: fty,
+                span: fspan,
+            });
+            if matches!(self.peek_kind(), TokenKind::Comma) {
+                self.advance();
+            } else {
+                break;
+            }
+        }
+        self.expect(&TokenKind::RBrace)?;
+        Ok(StructDecl {
+            is_pub,
+            name,
+            fields,
+            span,
+        })
+    }
+
+    fn parse_enum(&mut self, is_pub: bool) -> Result<EnumDecl, String> {
+        let span = self.expect(&TokenKind::Enum)?;
+        let (name, _) = self.expect_ident()?;
+        self.expect(&TokenKind::LBrace)?;
+        let mut variants = Vec::new();
+        while !matches!(self.peek_kind(), TokenKind::RBrace | TokenKind::Eof) {
+            let (vname, vspan) = self.expect_ident()?;
+            let mut payload = Vec::new();
+            if matches!(self.peek_kind(), TokenKind::LParen) {
+                self.advance();
+                while !matches!(self.peek_kind(), TokenKind::RParen | TokenKind::Eof) {
+                    payload.push(self.parse_type()?);
+                    if matches!(self.peek_kind(), TokenKind::Comma) {
+                        self.advance();
+                    } else {
+                        break;
+                    }
+                }
+                self.expect(&TokenKind::RParen)?;
+            }
+            variants.push(EnumVariant {
+                name: vname,
+                payload,
+                span: vspan,
+            });
+            if matches!(self.peek_kind(), TokenKind::Comma) {
+                self.advance();
+            } else {
+                break;
+            }
+        }
+        self.expect(&TokenKind::RBrace)?;
+        Ok(EnumDecl {
+            is_pub,
+            name,
+            variants,
+            span,
         })
     }
 
@@ -180,6 +264,25 @@ impl<'a> Parser<'a> {
         })
     }
 
+    fn lookahead_assign(&self) -> Option<usize> {
+        if !matches!(self.peek_kind(), TokenKind::Ident(_)) {
+            return None;
+        }
+        let mut off = 1usize;
+        while matches!(self.peek_at(off).kind, TokenKind::Dot) {
+            if matches!(self.peek_at(off + 1).kind, TokenKind::Ident(_)) {
+                off += 2;
+            } else {
+                return None;
+            }
+        }
+        if matches!(self.peek_at(off).kind, TokenKind::Eq) {
+            Some(off)
+        } else {
+            None
+        }
+    }
+
     fn parse_block(&mut self, allow_tail: bool) -> Result<(Vec<Stmt>, Option<Expr>), String> {
         self.expect(&TokenKind::LBrace)?;
         let mut stmts = Vec::new();
@@ -190,6 +293,7 @@ impl<'a> Parser<'a> {
                 TokenKind::Let => stmts.push(self.parse_let()?),
                 TokenKind::If => stmts.push(self.parse_if()?),
                 TokenKind::While => stmts.push(self.parse_while()?),
+                TokenKind::Match => stmts.push(self.parse_match()?),
                 TokenKind::Break => {
                     let span = self.advance().span.clone();
                     self.expect(&TokenKind::Semi)?;
@@ -211,19 +315,24 @@ impl<'a> Parser<'a> {
                     stmts.push(Stmt::Return { value, span });
                 }
                 _ => {
-                    // Check assignment `ident = expr;`
-                    if let TokenKind::Ident(var_name) = self.peek_kind() {
-                        if self.pos + 1 < self.tokens.len()
-                            && matches!(self.tokens[self.pos + 1].kind, TokenKind::Eq)
-                        {
-                            let name = var_name.clone();
-                            let span = self.advance().span.clone();
-                            self.advance(); // '='
-                            let value = self.parse_expr()?;
-                            self.expect(&TokenKind::Semi)?;
-                            stmts.push(Stmt::Assign { name, value, span });
-                            continue;
+                    if self.lookahead_assign().is_some() {
+                        let (name, span) = self.expect_ident()?;
+                        let mut fields = Vec::new();
+                        while matches!(self.peek_kind(), TokenKind::Dot) {
+                            self.advance();
+                            let (f, _) = self.expect_ident()?;
+                            fields.push(f);
                         }
+                        self.expect(&TokenKind::Eq)?;
+                        let value = self.parse_expr()?;
+                        self.expect(&TokenKind::Semi)?;
+                        stmts.push(Stmt::Assign {
+                            name,
+                            fields,
+                            value,
+                            span,
+                        });
+                        continue;
                     }
 
                     let span = self.peek().span.clone();
@@ -306,6 +415,80 @@ impl<'a> Parser<'a> {
         Ok(Stmt::While { cond, body, span })
     }
 
+    fn parse_match(&mut self) -> Result<Stmt, String> {
+        let span = self.expect(&TokenKind::Match)?;
+        let scrutinee = self.parse_expr()?;
+        self.expect(&TokenKind::LBrace)?;
+        let mut arms = Vec::new();
+        let mut enum_name: Option<String> = None;
+
+        while !matches!(self.peek_kind(), TokenKind::RBrace | TokenKind::Eof) {
+            let arm_span = self.peek().span.clone();
+            let pat = match self.peek_kind().clone() {
+                TokenKind::Int(v) => {
+                    self.advance();
+                    MatchPat::Int(v)
+                }
+                TokenKind::Ident(id) => {
+                    self.advance();
+                    if id == "_" {
+                        MatchPat::Wildcard
+                    } else if matches!(self.peek_kind(), TokenKind::ColonColon) {
+                        self.advance();
+                        let (variant, _) = self.expect_ident()?;
+                        let mut bindings = Vec::new();
+                        if matches!(self.peek_kind(), TokenKind::LParen) {
+                            self.advance();
+                            while !matches!(self.peek_kind(), TokenKind::RParen | TokenKind::Eof) {
+                                let (b, _) = self.expect_ident()?;
+                                bindings.push(b);
+                                if matches!(self.peek_kind(), TokenKind::Comma) {
+                                    self.advance();
+                                } else {
+                                    break;
+                                }
+                            }
+                            self.expect(&TokenKind::RParen)?;
+                        }
+                        if enum_name.is_none() {
+                            enum_name = Some(id.clone());
+                        }
+                        MatchPat::EnumVariant {
+                            enum_name: id,
+                            variant,
+                            bindings,
+                        }
+                    } else {
+                        MatchPat::ConstIdent(id)
+                    }
+                }
+                other => {
+                    return Err(format!(
+                        "{}:{}: unexpected match pattern {:?}",
+                        arm_span.line, arm_span.col, other
+                    ));
+                }
+            };
+            self.expect(&TokenKind::FatArrow)?;
+            let (body, _) = self.parse_block(false)?;
+            if matches!(self.peek_kind(), TokenKind::Comma) {
+                self.advance();
+            }
+            arms.push(MatchArm {
+                pat,
+                body,
+                span: arm_span,
+            });
+        }
+        self.expect(&TokenKind::RBrace)?;
+        Ok(Stmt::Match {
+            scrutinee,
+            enum_name,
+            arms,
+            span,
+        })
+    }
+
     fn parse_expr(&mut self) -> Result<Expr, String> {
         self.parse_prec(1)
     }
@@ -377,7 +560,42 @@ impl<'a> Parser<'a> {
                     expr: Box::new(self.parse_unary()?),
                 })
             }
-            _ => self.parse_primary(),
+            _ => self.parse_postfix(),
+        }
+    }
+
+    fn parse_postfix(&mut self) -> Result<Expr, String> {
+        let mut expr = self.parse_primary()?;
+        loop {
+            if matches!(self.peek_kind(), TokenKind::Dot) {
+                self.advance();
+                let (field, _) = self.expect_ident()?;
+                expr = Expr::FieldAccess {
+                    base: Box::new(expr),
+                    field,
+                };
+            } else if matches!(self.peek_kind(), TokenKind::As) {
+                self.advance();
+                let ty = self.parse_type()?;
+                expr = Expr::Cast {
+                    expr: Box::new(expr),
+                    ty,
+                };
+            } else {
+                break;
+            }
+        }
+        Ok(expr)
+    }
+
+    fn is_struct_lit_ahead(&self) -> bool {
+        if !matches!(self.peek_kind(), TokenKind::LBrace) {
+            return false;
+        }
+        match self.peek_at(1).kind {
+            TokenKind::RBrace => true,
+            TokenKind::Ident(_) => matches!(self.peek_at(2).kind, TokenKind::Colon),
+            _ => false,
         }
     }
 
@@ -408,7 +626,28 @@ impl<'a> Parser<'a> {
             }
             TokenKind::Ident(name) => {
                 self.advance();
-                if matches!(self.peek_kind(), TokenKind::LParen) {
+                if matches!(self.peek_kind(), TokenKind::ColonColon) {
+                    self.advance();
+                    let (variant, _) = self.expect_ident()?;
+                    let mut args = Vec::new();
+                    if matches!(self.peek_kind(), TokenKind::LParen) {
+                        self.advance();
+                        while !matches!(self.peek_kind(), TokenKind::RParen | TokenKind::Eof) {
+                            args.push(self.parse_expr()?);
+                            if matches!(self.peek_kind(), TokenKind::Comma) {
+                                self.advance();
+                            } else {
+                                break;
+                            }
+                        }
+                        self.expect(&TokenKind::RParen)?;
+                    }
+                    Ok(Expr::EnumLit {
+                        enum_name: name,
+                        variant,
+                        args,
+                    })
+                } else if matches!(self.peek_kind(), TokenKind::LParen) {
                     self.advance();
                     let mut args = Vec::new();
                     while !matches!(self.peek_kind(), TokenKind::RParen | TokenKind::Eof) {
@@ -421,6 +660,22 @@ impl<'a> Parser<'a> {
                     }
                     self.expect(&TokenKind::RParen)?;
                     Ok(Expr::Call { callee: name, args })
+                } else if self.is_struct_lit_ahead() {
+                    self.advance(); // '{'
+                    let mut fields = Vec::new();
+                    while !matches!(self.peek_kind(), TokenKind::RBrace | TokenKind::Eof) {
+                        let (fname, _) = self.expect_ident()?;
+                        self.expect(&TokenKind::Colon)?;
+                        let fval = self.parse_expr()?;
+                        fields.push((fname, fval));
+                        if matches!(self.peek_kind(), TokenKind::Comma) {
+                            self.advance();
+                        } else {
+                            break;
+                        }
+                    }
+                    self.expect(&TokenKind::RBrace)?;
+                    Ok(Expr::StructLit { name, fields })
                 } else {
                     Ok(Expr::Var(name))
                 }

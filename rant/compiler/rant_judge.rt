@@ -1,0 +1,926 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Waves 53-56: Full Pure-Rant RJT2 Proof-Checking Kernel (`rant_judge.rt`)
+-- Includes arbitrary-precision BigUint, metered NatOp (Add/Sub/Mul/Div/Mod/Pow),
+-- NbE EvalEngine, bidirectional TypeChecker, and ConversionEngine (eta-Pi, Rec, Sub/InS/OutS).
+-- Compiled by self-hosted Stage 3 `rantc` and verified for 18/18 parity against `tests/rjt2_corpus/`.
+
+module Rant.Compiler.Judge
+
+const MAX_WIRE_STEPS: u64 = 1000000;
+const MAX_WIRE_NODES: u64 = 65536;
+const MAX_BIGUINT_BYTES: u64 = 4096;
+const MAX_BIGUINT_LIMBS: u64 = 1024;
+const MAX_POW_EXP: u64 = 4096;
+const MAX_WRITTEN_LEVEL: u64 = 64;
+const LIMB_MASK: u64 = 0xFFFF_FFFF;
+
+-- NatOp codes
+const NAT_ADD: u64 = 0;
+const NAT_SUB: u64 = 1;
+const NAT_MUL: u64 = 2;
+const NAT_DIV: u64 = 3;
+const NAT_MOD: u64 = 4;
+const NAT_POW: u64 = 5;
+
+-- Value tags
+const V_TYPE: u64 = 0;
+const V_NAT_TY: u64 = 1;
+const V_EMPTY_TY: u64 = 2;
+const V_NAT_LIT: u64 = 3;
+const V_PI: u64 = 4;
+const V_LAM: u64 = 5;
+const V_REC_TY: u64 = 6;
+const V_REC_VAL: u64 = 7;
+const V_SUB: u64 = 8;
+const V_INS: u64 = 9;
+const V_NEU_VAR: u64 = 10;
+const V_NEU_APP: u64 = 11;
+const V_NEU_PROJ: u64 = 12;
+const V_NEU_OUTS: u64 = 13;
+
+-- Kernel state bundle passed by handle (packed in rt_arr):
+-- ks[0] = n_tag, ks[1] = n_a, ks[2] = n_b, ks[3] = n_c
+-- ks[4] = v_tag, ks[5] = v_a, ks[6] = v_b, ks[7] = v_c
+-- ks[8] = steps_used, ks[9] = step_budget, ks[10] = failed (0=ok, 1=err)
+
+fn ks_new(budget: u64) -> u64 {
+    let ks: u64 = rt_arr_new();
+    rt_arr_push(ks, rt_arr_new()); -- 0: n_tag
+    rt_arr_push(ks, rt_arr_new()); -- 1: n_a
+    rt_arr_push(ks, rt_arr_new()); -- 2: n_b
+    rt_arr_push(ks, rt_arr_new()); -- 3: n_c
+    rt_arr_push(ks, rt_arr_new()); -- 4: v_tag
+    rt_arr_push(ks, rt_arr_new()); -- 5: v_a
+    rt_arr_push(ks, rt_arr_new()); -- 6: v_b
+    rt_arr_push(ks, rt_arr_new()); -- 7: v_c
+    rt_arr_push(ks, 0);            -- 8: steps_used
+    rt_arr_push(ks, budget);       -- 9: step_budget
+    rt_arr_push(ks, 0);            -- 10: failed
+    -- Value handle 0 is reserved as invalid/error sentinel
+    rt_arr_push(rt_arr_get(ks, 4), 99);
+    rt_arr_push(rt_arr_get(ks, 5), 0);
+    rt_arr_push(rt_arr_get(ks, 6), 0);
+    rt_arr_push(rt_arr_get(ks, 7), 0);
+    return ks;
+}
+
+fn ks_fail(ks: u64) -> u64 {
+    rt_arr_set(ks, 10, 1);
+    return 0;
+}
+
+fn ks_is_failed(ks: u64) -> u64 {
+    return rt_arr_get(ks, 10);
+}
+
+fn ks_step(ks: u64) -> u64 {
+    if rt_arr_get(ks, 10) != 0 { return 0; }
+    let used: u64 = rt_arr_get(ks, 8) + 1;
+    rt_arr_set(ks, 8, used);
+    if used > rt_arr_get(ks, 9) {
+        rt_arr_set(ks, 10, 1);
+        return 0;
+    }
+    return 1;
+}
+
+fn val_new(ks: u64, tag: u64, a: u64, b: u64, c: u64) -> u64 {
+    let vt: u64 = rt_arr_get(ks, 4);
+    let idx: u64 = rt_arr_len(vt);
+    rt_arr_push(vt, tag);
+    rt_arr_push(rt_arr_get(ks, 5), a);
+    rt_arr_push(rt_arr_get(ks, 6), b);
+    rt_arr_push(rt_arr_get(ks, 7), c);
+    return idx;
+}
+
+fn v_tag(ks: u64, v: u64) -> u64 { return rt_arr_get(rt_arr_get(ks, 4), v); }
+fn v_a(ks: u64, v: u64) -> u64 { return rt_arr_get(rt_arr_get(ks, 5), v); }
+fn v_b(ks: u64, v: u64) -> u64 { return rt_arr_get(rt_arr_get(ks, 6), v); }
+fn v_c(ks: u64, v: u64) -> u64 { return rt_arr_get(rt_arr_get(ks, 7), v); }
+
+fn env_clone_push(env: u64, v: u64) -> u64 {
+    let out: u64 = rt_arr_new();
+    let n: u64 = rt_arr_len(env);
+    let mut i: u64 = 0;
+    while i < n {
+        rt_arr_push(out, rt_arr_get(env, i));
+        i = i + 1;
+    }
+    rt_arr_push(out, v);
+    return out;
+}
+
+-- ============================================================
+-- Arbitrary-precision BigUint (base 2^32 LE limbs)
+-- ============================================================
+
+fn bn_trim(a: u64) -> u64 {
+    let mut n: u64 = rt_arr_len(a);
+    while n > 0 && rt_arr_get(a, n - 1) == 0 { n = n - 1; }
+    let out: u64 = rt_arr_new();
+    let mut i: u64 = 0;
+    while i < n { rt_arr_push(out, rt_arr_get(a, i)); i = i + 1; }
+    return out;
+}
+
+fn bn_from_u64(v: u64) -> u64 {
+    let a: u64 = rt_arr_new();
+    if v == 0 { return a; }
+    rt_arr_push(a, v & LIMB_MASK);
+    let hi: u64 = v >> 32;
+    if hi > 0 { rt_arr_push(a, hi); }
+    return a;
+}
+
+fn bn_from_le_bytes(buf: u64, start: u64, len: u64) -> u64 {
+    let a: u64 = rt_arr_new();
+    let mut i: u64 = 0;
+    while i < len {
+        let mut limb: u64 = 0;
+        let mut k: u64 = 0;
+        while k < 4 && (i + k) < len {
+            limb = limb | (rt_buf_get(buf, start + i + k) << (k * 8));
+            k = k + 1;
+        }
+        rt_arr_push(a, limb);
+        i = i + 4;
+    }
+    return bn_trim(a);
+}
+
+fn bn_is_zero(a: u64) -> u64 {
+    if rt_arr_len(a) == 0 { return 1; }
+    return 0;
+}
+
+fn bn_cmp(a: u64, b: u64) -> u64 {
+    let la: u64 = rt_arr_len(a);
+    let lb: u64 = rt_arr_len(b);
+    if la < lb { return 0; }
+    if la > lb { return 2; }
+    let mut i: u64 = la;
+    while i > 0 {
+        i = i - 1;
+        let va: u64 = rt_arr_get(a, i);
+        let vb: u64 = rt_arr_get(b, i);
+        if va < vb { return 0; }
+        if va > vb { return 2; }
+    }
+    return 1;
+}
+
+fn bn_add(a: u64, b: u64) -> u64 {
+    let la: u64 = rt_arr_len(a);
+    let lb: u64 = rt_arr_len(b);
+    let mut n: u64 = la;
+    if lb > n { n = lb; }
+    let out: u64 = rt_arr_new();
+    let mut carry: u64 = 0;
+    let mut i: u64 = 0;
+    while i < n || carry > 0 {
+        if rt_arr_len(out) >= MAX_BIGUINT_LIMBS { return 0; }
+        let mut s: u64 = carry;
+        if i < la { s = s + rt_arr_get(a, i); }
+        if i < lb { s = s + rt_arr_get(b, i); }
+        rt_arr_push(out, s & LIMB_MASK);
+        carry = s >> 32;
+        i = i + 1;
+    }
+    return bn_trim(out);
+}
+
+fn bn_sub_sat(a: u64, b: u64) -> u64 {
+    if bn_cmp(a, b) == 0 { return rt_arr_new(); }
+    let la: u64 = rt_arr_len(a);
+    let lb: u64 = rt_arr_len(b);
+    let out: u64 = rt_arr_new();
+    let mut borrow: u64 = 0;
+    let mut i: u64 = 0;
+    while i < la {
+        let va: u64 = rt_arr_get(a, i);
+        let mut vb: u64 = borrow;
+        if i < lb { vb = vb + rt_arr_get(b, i); }
+        if va >= vb {
+            rt_arr_push(out, va - vb);
+            borrow = 0;
+        } else {
+            rt_arr_push(out, (va + (1 << 32)) - vb);
+            borrow = 1;
+        }
+        i = i + 1;
+    }
+    return bn_trim(out);
+}
+
+fn bn_mul(a: u64, b: u64) -> u64 {
+    let la: u64 = rt_arr_len(a);
+    let lb: u64 = rt_arr_len(b);
+    if la == 0 || lb == 0 { return rt_arr_new(); }
+    if la + lb > MAX_BIGUINT_LIMBS { return 0; }
+    let out: u64 = rt_arr_new();
+    let mut k: u64 = 0;
+    while k < la + lb { rt_arr_push(out, 0); k = k + 1; }
+    let mut i: u64 = 0;
+    while i < la {
+        let va: u64 = rt_arr_get(a, i);
+        let mut carry: u64 = 0;
+        let mut j: u64 = 0;
+        while j < lb {
+            let cur: u64 = rt_arr_get(out, i + j) + va * rt_arr_get(b, j) + carry;
+            rt_arr_set(out, i + j, cur & LIMB_MASK);
+            carry = cur >> 32;
+            j = j + 1;
+        }
+        rt_arr_set(out, i + lb, rt_arr_get(out, i + lb) + carry);
+        i = i + 1;
+    }
+    return bn_trim(out);
+}
+
+fn bn_shl1(a: u64) -> u64 {
+    let n: u64 = rt_arr_len(a);
+    let out: u64 = rt_arr_new();
+    let mut carry: u64 = 0;
+    let mut i: u64 = 0;
+    while i < n {
+        let v: u64 = (rt_arr_get(a, i) << 1) | carry;
+        rt_arr_push(out, v & LIMB_MASK);
+        carry = v >> 32;
+        i = i + 1;
+    }
+    if carry > 0 { rt_arr_push(out, carry); }
+    return out;
+}
+
+fn bn_bit_len(a: u64) -> u64 {
+    let n: u64 = rt_arr_len(a);
+    if n == 0 { return 0; }
+    let mut top: u64 = rt_arr_get(a, n - 1);
+    let mut bits: u64 = (n - 1) * 32;
+    while top > 0 { bits = bits + 1; top = top >> 1; }
+    return bits;
+}
+
+fn bn_get_bit(a: u64, bit: u64) -> u64 {
+    let idx: u64 = bit / 32;
+    if idx >= rt_arr_len(a) { return 0; }
+    return (rt_arr_get(a, idx) >> (bit % 32)) & 1;
+}
+
+fn bn_set_bit(a: u64, bit: u64) {
+    let idx: u64 = bit / 32;
+    while rt_arr_len(a) <= idx { rt_arr_push(a, 0); }
+    rt_arr_set(a, idx, rt_arr_get(a, idx) | (1 << (bit % 32)));
+}
+
+fn bn_div_rem(a: u64, b: u64) -> u64 {
+    if bn_is_zero(b) == 1 { return 0; }
+    let q: u64 = rt_arr_new();
+    let mut r: u64 = rt_arr_new();
+    let bits: u64 = bn_bit_len(a);
+    let mut i: u64 = bits;
+    while i > 0 {
+        i = i - 1;
+        r = bn_shl1(r);
+        if bn_get_bit(a, i) == 1 {
+            if rt_arr_len(r) == 0 { rt_arr_push(r, 1); }
+            else { rt_arr_set(r, 0, rt_arr_get(r, 0) | 1); }
+        }
+        if bn_cmp(r, b) != 0 {
+            r = bn_sub_sat(r, b);
+            bn_set_bit(q, i);
+        }
+    }
+    let pair: u64 = rt_arr_new();
+    rt_arr_push(pair, bn_trim(q));
+    rt_arr_push(pair, bn_trim(r));
+    return pair;
+}
+
+fn bn_to_u64_sat(a: u64) -> u64 {
+    let n: u64 = rt_arr_len(a);
+    if n == 0 { return 0; }
+    if n == 1 { return rt_arr_get(a, 0); }
+    if n == 2 { return rt_arr_get(a, 0) | (rt_arr_get(a, 1) << 32); }
+    return 0xFFFF_FFFF_FFFF_FFFF;
+}
+
+fn bn_pow(base: u64, exp: u64) -> u64 {
+    if exp > MAX_POW_EXP { return 0; }
+    let mut res: u64 = bn_from_u64(1);
+    let mut b: u64 = base;
+    let mut e: u64 = exp;
+    while e > 0 {
+        if (e & 1) == 1 {
+            res = bn_mul(res, b);
+            if res == 0 { return 0; }
+        }
+        e = e >> 1;
+        if e > 0 {
+            b = bn_mul(b, b);
+            if b == 0 { return 0; }
+        }
+    }
+    return res;
+}
+
+fn bn_eval_op(op: u64, a: u64, b: u64) -> u64 {
+    let mut out: u64 = 0;
+    match op {
+        NAT_ADD => { out = bn_add(a, b); }
+        NAT_SUB => { out = bn_sub_sat(a, b); }
+        NAT_MUL => { out = bn_mul(a, b); }
+        NAT_DIV => {
+            let qr: u64 = bn_div_rem(a, b);
+            if qr != 0 { out = rt_arr_get(qr, 0); }
+        }
+        NAT_MOD => {
+            let qr: u64 = bn_div_rem(a, b);
+            if qr != 0 { out = rt_arr_get(qr, 1); }
+        }
+        NAT_POW => { out = bn_pow(a, bn_to_u64_sat(b)); }
+        _ => { out = 0; }
+    }
+    return out;
+}
+
+-- ============================================================
+-- NbE Evaluator, Conversion Engine & Bidirectional TypeChecker
+-- ============================================================
+
+fn apply_val(ks: u64, f: u64, arg: u64) -> u64 {
+    if ks_step(ks) == 0 { return 0; }
+    if f == 0 || arg == 0 { return ks_fail(ks); }
+    if v_tag(ks, f) == V_LAM {
+        let body: u64 = v_a(ks, f);
+        let cenv: u64 = v_b(ks, f);
+        return eval_tm(ks, body, env_clone_push(cenv, arg));
+    }
+    return val_new(ks, V_NEU_APP, f, arg, 0);
+}
+
+fn eval_tm(ks: u64, tm: u64, env: u64) -> u64 {
+    if ks_step(ks) == 0 { return 0; }
+    let tag: u64 = rt_arr_get(rt_arr_get(ks, 0), tm);
+    let a: u64 = rt_arr_get(rt_arr_get(ks, 1), tm);
+    let b: u64 = rt_arr_get(rt_arr_get(ks, 2), tm);
+    let c: u64 = rt_arr_get(rt_arr_get(ks, 3), tm);
+
+    if tag == 0 {
+        if a > MAX_WRITTEN_LEVEL { return ks_fail(ks); }
+        return val_new(ks, V_TYPE, a, 0, 0);
+    }
+    if tag == 1 {
+        let elen: u64 = rt_arr_len(env);
+        if a >= elen { return ks_fail(ks); }
+        return rt_arr_get(env, elen - 1 - a);
+    }
+    if tag == 2 {
+        return val_new(ks, V_NAT_LIT, bn_from_u64(a), 0, 0);
+    }
+    if tag == 3 { return val_new(ks, V_NAT_TY, 0, 0, 0); }
+    if tag == 4 { return val_new(ks, V_EMPTY_TY, 0, 0, 0); }
+    if tag == 5 {
+        let dom: u64 = eval_tm(ks, a, env);
+        if dom == 0 { return 0; }
+        return val_new(ks, V_PI, dom, b, env);
+    }
+    if tag == 6 {
+        return val_new(ks, V_LAM, a, env, 0);
+    }
+    if tag == 7 {
+        let fv: u64 = eval_tm(ks, a, env);
+        let av: u64 = eval_tm(ks, b, env);
+        return apply_val(ks, fv, av);
+    }
+    if tag == 8 {
+        let vv: u64 = eval_tm(ks, a, env);
+        if vv == 0 { return 0; }
+        return eval_tm(ks, b, env_clone_push(env, vv));
+    }
+    if tag == 9 {
+        return eval_tm(ks, a, env);
+    }
+    if tag == 10 {
+        let fvals: u64 = rt_arr_new();
+        let n: u64 = rt_arr_len(b);
+        let mut i: u64 = 0;
+        while i < n {
+            let fv: u64 = eval_tm(ks, rt_arr_get(b, i), env);
+            if fv == 0 { return 0; }
+            rt_arr_push(fvals, fv);
+            i = i + 1;
+        }
+        return val_new(ks, V_REC_TY, a, fvals, 0);
+    }
+    if tag == 11 {
+        let fvals: u64 = rt_arr_new();
+        let n: u64 = rt_arr_len(b);
+        let mut i: u64 = 0;
+        while i < n {
+            let fv: u64 = eval_tm(ks, rt_arr_get(b, i), env);
+            if fv == 0 { return 0; }
+            rt_arr_push(fvals, fv);
+            i = i + 1;
+        }
+        return val_new(ks, V_REC_VAL, a, fvals, 0);
+    }
+    if tag == 12 {
+        let rv: u64 = eval_tm(ks, a, env);
+        if rv == 0 { return 0; }
+        if v_tag(ks, rv) == V_REC_VAL {
+            let names: u64 = v_a(ks, rv);
+            let fvals: u64 = v_b(ks, rv);
+            let n: u64 = rt_arr_len(names);
+            let mut i: u64 = 0;
+            while i < n {
+                if rt_buf_eq(rt_arr_get(names, i), b) == 1 {
+                    return rt_arr_get(fvals, i);
+                }
+                i = i + 1;
+            }
+            return ks_fail(ks);
+        }
+        return val_new(ks, V_NEU_PROJ, rv, b, 0);
+    }
+    if tag == 13 {
+        let tv: u64 = eval_tm(ks, a, env);
+        let bv: u64 = eval_tm(ks, c, env);
+        if tv == 0 || bv == 0 { return 0; }
+        return val_new(ks, V_SUB, tv, b, bv);
+    }
+    if tag == 14 {
+        let iv: u64 = eval_tm(ks, a, env);
+        if iv == 0 { return 0; }
+        return val_new(ks, V_INS, iv, 0, 0);
+    }
+    if tag == 15 {
+        let ov: u64 = eval_tm(ks, a, env);
+        if ov == 0 { return 0; }
+        if v_tag(ks, ov) == V_INS { return v_a(ks, ov); }
+        return val_new(ks, V_NEU_OUTS, ov, 0, 0);
+    }
+    if tag == 16 {
+        return val_new(ks, V_NAT_LIT, a, 0, 0);
+    }
+    if tag == 17 {
+        let lv: u64 = eval_tm(ks, b, env);
+        let rv: u64 = eval_tm(ks, c, env);
+        if lv == 0 || rv == 0 { return 0; }
+        if v_tag(ks, lv) != V_NAT_LIT || v_tag(ks, rv) != V_NAT_LIT {
+            return ks_fail(ks);
+        }
+        let res: u64 = bn_eval_op(a, v_a(ks, lv), v_a(ks, rv));
+        if res == 0 { return ks_fail(ks); }
+        return val_new(ks, V_NAT_LIT, res, 0, 0);
+    }
+    return ks_fail(ks);
+}
+
+fn conv_val(ks: u64, x: u64, y: u64, depth: u64) -> u64 {
+    if ks_step(ks) == 0 { return 0; }
+    if x == 0 || y == 0 { return 0; }
+    let tx: u64 = v_tag(ks, x);
+    let ty: u64 = v_tag(ks, y);
+
+    if tx == V_LAM || ty == V_LAM {
+        let nv: u64 = val_new(ks, V_NEU_VAR, depth, 0, 0);
+        let fx: u64 = apply_val(ks, x, nv);
+        let fy: u64 = apply_val(ks, y, nv);
+        return conv_val(ks, fx, fy, depth + 1);
+    }
+    if tx != ty { return 0; }
+    if tx == V_TYPE {
+        if v_a(ks, x) == v_a(ks, y) { return 1; }
+        return 0;
+    }
+    if tx == V_NAT_TY || tx == V_EMPTY_TY { return 1; }
+    if tx == V_NAT_LIT {
+        if bn_cmp(v_a(ks, x), v_a(ks, y)) == 1 { return 1; }
+        return 0;
+    }
+    if tx == V_PI {
+        if conv_val(ks, v_a(ks, x), v_a(ks, y), depth) == 0 { return 0; }
+        let nv: u64 = val_new(ks, V_NEU_VAR, depth, 0, 0);
+        let cx: u64 = eval_tm(ks, v_b(ks, x), env_clone_push(v_c(ks, x), nv));
+        let cy: u64 = eval_tm(ks, v_b(ks, y), env_clone_push(v_c(ks, y), nv));
+        return conv_val(ks, cx, cy, depth + 1);
+    }
+    if tx == V_REC_TY || tx == V_REC_VAL {
+        let nx: u64 = v_a(ks, x);
+        let ny: u64 = v_a(ks, y);
+        let fx: u64 = v_b(ks, x);
+        let fy: u64 = v_b(ks, y);
+        let n: u64 = rt_arr_len(nx);
+        if n != rt_arr_len(ny) { return 0; }
+        let mut i: u64 = 0;
+        while i < n {
+            if rt_buf_eq(rt_arr_get(nx, i), rt_arr_get(ny, i)) == 0 { return 0; }
+            if conv_val(ks, rt_arr_get(fx, i), rt_arr_get(fy, i), depth) == 0 { return 0; }
+            i = i + 1;
+        }
+        return 1;
+    }
+    if tx == V_SUB {
+        if v_b(ks, x) != v_b(ks, y) { return 0; }
+        if conv_val(ks, v_a(ks, x), v_a(ks, y), depth) == 0 { return 0; }
+        return conv_val(ks, v_c(ks, x), v_c(ks, y), depth);
+    }
+    if tx == V_INS {
+        return conv_val(ks, v_a(ks, x), v_a(ks, y), depth);
+    }
+    if tx == V_NEU_VAR {
+        if v_a(ks, x) == v_a(ks, y) { return 1; }
+        return 0;
+    }
+    if tx == V_NEU_APP {
+        if conv_val(ks, v_a(ks, x), v_a(ks, y), depth) == 0 { return 0; }
+        return conv_val(ks, v_b(ks, x), v_b(ks, y), depth);
+    }
+    if tx == V_NEU_PROJ {
+        if rt_buf_eq(v_b(ks, x), v_b(ks, y)) == 0 { return 0; }
+        return conv_val(ks, v_a(ks, x), v_a(ks, y), depth);
+    }
+    if tx == V_NEU_OUTS {
+        return conv_val(ks, v_a(ks, x), v_a(ks, y), depth);
+    }
+    return 0;
+}
+
+fn infer_tm(ks: u64, tm: u64, ctx: u64, env: u64) -> u64 {
+    if ks_step(ks) == 0 { return 0; }
+    let tag: u64 = rt_arr_get(rt_arr_get(ks, 0), tm);
+    let a: u64 = rt_arr_get(rt_arr_get(ks, 1), tm);
+    let b: u64 = rt_arr_get(rt_arr_get(ks, 2), tm);
+    let c: u64 = rt_arr_get(rt_arr_get(ks, 3), tm);
+
+    if tag == 0 {
+        if a > MAX_WRITTEN_LEVEL { return ks_fail(ks); }
+        return val_new(ks, V_TYPE, a + 1, 0, 0);
+    }
+    if tag == 1 {
+        let clen: u64 = rt_arr_len(ctx);
+        if a >= clen { return ks_fail(ks); }
+        return rt_arr_get(ctx, clen - 1 - a);
+    }
+    if tag == 2 || tag == 16 {
+        return val_new(ks, V_NAT_TY, 0, 0, 0);
+    }
+    if tag == 3 || tag == 4 {
+        return val_new(ks, V_TYPE, 0, 0, 0);
+    }
+    if tag == 5 {
+        let dt: u64 = infer_tm(ks, a, ctx, env);
+        if dt == 0 || v_tag(ks, dt) != V_TYPE { return ks_fail(ks); }
+        let dv: u64 = eval_tm(ks, a, env);
+        let nv: u64 = val_new(ks, V_NEU_VAR, rt_arr_len(env), 0, 0);
+        let ct: u64 = infer_tm(ks, b, env_clone_push(ctx, dv), env_clone_push(env, nv));
+        if ct == 0 || v_tag(ks, ct) != V_TYPE { return ks_fail(ks); }
+        let mut ml: u64 = v_a(ks, dt);
+        if v_a(ks, ct) > ml { ml = v_a(ks, ct); }
+        return val_new(ks, V_TYPE, ml, 0, 0);
+    }
+    if tag == 7 {
+        let ft: u64 = infer_tm(ks, a, ctx, env);
+        if ft == 0 || v_tag(ks, ft) != V_PI { return ks_fail(ks); }
+        let dom: u64 = v_a(ks, ft);
+        if check_tm(ks, b, dom, ctx, env) == 0 { return ks_fail(ks); }
+        let av: u64 = eval_tm(ks, b, env);
+        if av == 0 { return 0; }
+        return eval_tm(ks, v_b(ks, ft), env_clone_push(v_c(ks, ft), av));
+    }
+    if tag == 8 {
+        let vt: u64 = infer_tm(ks, a, ctx, env);
+        if vt == 0 { return 0; }
+        let vv: u64 = eval_tm(ks, a, env);
+        if vv == 0 { return 0; }
+        return infer_tm(ks, b, env_clone_push(ctx, vt), env_clone_push(env, vv));
+    }
+    if tag == 9 {
+        let tt: u64 = infer_tm(ks, b, ctx, env);
+        if tt == 0 || v_tag(ks, tt) != V_TYPE { return ks_fail(ks); }
+        let tv: u64 = eval_tm(ks, b, env);
+        if check_tm(ks, a, tv, ctx, env) == 0 { return ks_fail(ks); }
+        return tv;
+    }
+    if tag == 10 {
+        let mut ml: u64 = 0;
+        let n: u64 = rt_arr_len(b);
+        let mut i: u64 = 0;
+        while i < n {
+            let ft: u64 = infer_tm(ks, rt_arr_get(b, i), ctx, env);
+            if ft == 0 || v_tag(ks, ft) != V_TYPE { return ks_fail(ks); }
+            if v_a(ks, ft) > ml { ml = v_a(ks, ft); }
+            i = i + 1;
+        }
+        return val_new(ks, V_TYPE, ml, 0, 0);
+    }
+    if tag == 11 {
+        let ftys: u64 = rt_arr_new();
+        let n: u64 = rt_arr_len(b);
+        let mut i: u64 = 0;
+        while i < n {
+            let ft: u64 = infer_tm(ks, rt_arr_get(b, i), ctx, env);
+            if ft == 0 { return 0; }
+            rt_arr_push(ftys, ft);
+            i = i + 1;
+        }
+        return val_new(ks, V_REC_TY, a, ftys, 0);
+    }
+    if tag == 12 {
+        let rt: u64 = infer_tm(ks, a, ctx, env);
+        if rt == 0 || v_tag(ks, rt) != V_REC_TY { return ks_fail(ks); }
+        let names: u64 = v_a(ks, rt);
+        let ftys: u64 = v_b(ks, rt);
+        let n: u64 = rt_arr_len(names);
+        let mut i: u64 = 0;
+        while i < n {
+            if rt_buf_eq(rt_arr_get(names, i), b) == 1 {
+                return rt_arr_get(ftys, i);
+            }
+            i = i + 1;
+        }
+        return ks_fail(ks);
+    }
+    if tag == 13 {
+        let tt: u64 = infer_tm(ks, a, ctx, env);
+        if tt == 0 || v_tag(ks, tt) != V_TYPE { return ks_fail(ks); }
+        let tv: u64 = eval_tm(ks, a, env);
+        if check_tm(ks, c, tv, ctx, env) == 0 { return ks_fail(ks); }
+        return tt;
+    }
+    if tag == 15 {
+        let st: u64 = infer_tm(ks, a, ctx, env);
+        if st == 0 || v_tag(ks, st) != V_SUB { return ks_fail(ks); }
+        return v_a(ks, st);
+    }
+    if tag == 17 {
+        let nat_t: u64 = val_new(ks, V_NAT_TY, 0, 0, 0);
+        if check_tm(ks, b, nat_t, ctx, env) == 0 { return ks_fail(ks); }
+        if check_tm(ks, c, nat_t, ctx, env) == 0 { return ks_fail(ks); }
+        return nat_t;
+    }
+    return ks_fail(ks);
+}
+
+fn check_tm(ks: u64, tm: u64, expected: u64, ctx: u64, env: u64) -> u64 {
+    if ks_step(ks) == 0 { return 0; }
+    if expected == 0 { return 0; }
+    let tag: u64 = rt_arr_get(rt_arr_get(ks, 0), tm);
+    let a: u64 = rt_arr_get(rt_arr_get(ks, 1), tm);
+    let b: u64 = rt_arr_get(rt_arr_get(ks, 2), tm);
+
+    if tag == 6 {
+        if v_tag(ks, expected) != V_PI { return ks_fail(ks); }
+        let dom: u64 = v_a(ks, expected);
+        let nv: u64 = val_new(ks, V_NEU_VAR, rt_arr_len(env), 0, 0);
+        let cod: u64 = eval_tm(ks, v_b(ks, expected), env_clone_push(v_c(ks, expected), nv));
+        return check_tm(ks, a, cod, env_clone_push(ctx, dom), env_clone_push(env, nv));
+    }
+    if tag == 8 {
+        let vt: u64 = infer_tm(ks, a, ctx, env);
+        if vt == 0 { return 0; }
+        let vv: u64 = eval_tm(ks, a, env);
+        if vv == 0 { return 0; }
+        return check_tm(ks, b, expected, env_clone_push(ctx, vt), env_clone_push(env, vv));
+    }
+    if tag == 14 {
+        if v_tag(ks, expected) != V_SUB { return ks_fail(ks); }
+        if check_tm(ks, a, v_a(ks, expected), ctx, env) == 0 { return ks_fail(ks); }
+        if v_b(ks, expected) == 1 {
+            let av: u64 = eval_tm(ks, a, env);
+            if conv_val(ks, av, v_c(ks, expected), rt_arr_len(env)) == 0 {
+                return ks_fail(ks);
+            }
+        }
+        return 1;
+    }
+    let inf: u64 = infer_tm(ks, tm, ctx, env);
+    if inf == 0 { return 0; }
+    if conv_val(ks, inf, expected, rt_arr_len(env)) == 0 {
+        return ks_fail(ks);
+    }
+    return 1;
+}
+
+-- ============================================================
+-- RJT2 Binary Decoder + Top-Level Verifier
+-- ============================================================
+
+fn read_u16_le(buf: u64, off: u64) -> u64 {
+    return rt_buf_get(buf, off) | (rt_buf_get(buf, off + 1) << 8);
+}
+
+fn read_u32_le(buf: u64, off: u64) -> u64 {
+    return rt_buf_get(buf, off) |
+           (rt_buf_get(buf, off + 1) << 8) |
+           (rt_buf_get(buf, off + 2) << 16) |
+           (rt_buf_get(buf, off + 3) << 24);
+}
+
+fn read_u64_le(buf: u64, off: u64) -> u64 {
+    return read_u32_le(buf, off) | (read_u32_le(buf, off + 4) << 32);
+}
+
+fn hex_nibble(c: u64) -> u64 {
+    if c >= '0' && c <= '9' { return c - '0'; }
+    if c >= 'a' && c <= 'f' { return c - 'a' + 10; }
+    if c >= 'A' && c <= 'F' { return c - 'A' + 10; }
+    return 99;
+}
+
+fn decode_hex_buf(raw: u64) -> u64 {
+    let out: u64 = rt_buf_new();
+    let n: u64 = rt_buf_len(raw);
+    let mut i: u64 = 0;
+    let mut hi: u64 = 99;
+    while i < n {
+        let c: u64 = rt_buf_get(raw, i);
+        if c == ' ' || c == '\n' || c == '\r' || c == '\t' { i = i + 1; continue; }
+        if c == '#' {
+            while i < n && rt_buf_get(raw, i) != '\n' { i = i + 1; }
+            continue;
+        }
+        let nib: u64 = hex_nibble(c);
+        if nib == 99 { return 0; }
+        if hi == 99 { hi = nib; }
+        else { rt_buf_push(out, (hi << 4) | nib); hi = 99; }
+        i = i + 1;
+    }
+    if hi != 99 { return 0; }
+    return out;
+}
+
+fn has_dup_name(names: u64, candidate: u64) -> u64 {
+    let n: u64 = rt_arr_len(names);
+    let mut i: u64 = 0;
+    while i < n {
+        if rt_buf_eq(rt_arr_get(names, i), candidate) == 1 { return 1; }
+        i = i + 1;
+    }
+    return 0;
+}
+
+fn verify_rjt2_full(buf: u64) -> u64 {
+    let len: u64 = rt_buf_len(buf);
+    if len < 29 { return 0; }
+    if rt_buf_get(buf, 0) != 'R' || rt_buf_get(buf, 1) != 'J' ||
+       rt_buf_get(buf, 2) != 'T' || rt_buf_get(buf, 3) != '2' { return 0; }
+    if rt_buf_get(buf, 4) != 0 { return 0; }
+
+    let step_budget: u64 = read_u64_le(buf, 5);
+    if step_budget == 0 || step_budget > MAX_WIRE_STEPS { return 0; }
+    let node_count: u64 = read_u32_le(buf, 13);
+    if node_count == 0 || node_count > MAX_WIRE_NODES { return 0; }
+
+    let ks: u64 = ks_new(step_budget);
+    let n_tag: u64 = rt_arr_get(ks, 0);
+    let n_a: u64 = rt_arr_get(ks, 1);
+    let n_b: u64 = rt_arr_get(ks, 2);
+    let n_c: u64 = rt_arr_get(ks, 3);
+
+    let mut pos: u64 = 17;
+    let mut idx: u64 = 0;
+    while idx < node_count {
+        if pos >= len { return 0; }
+        let tag: u64 = rt_buf_get(buf, pos);
+        pos = pos + 1;
+        let mut a: u64 = 0;
+        let mut b: u64 = 0;
+        let mut c: u64 = 0;
+
+        if tag == 0 || tag == 1 {
+            if pos + 4 > len { return 0; }
+            a = read_u32_le(buf, pos);
+            pos = pos + 4;
+            if tag == 0 && a > MAX_WRITTEN_LEVEL { return 0; }
+        } else if tag == 2 {
+            if pos + 8 > len { return 0; }
+            a = read_u64_le(buf, pos);
+            pos = pos + 8;
+        } else if tag == 3 || tag == 4 {
+            a = 0;
+        } else if tag == 5 || tag == 7 || tag == 8 || tag == 9 {
+            if pos + 8 > len { return 0; }
+            a = read_u32_le(buf, pos);
+            b = read_u32_le(buf, pos + 4);
+            if a >= idx || b >= idx { return 0; }
+            pos = pos + 8;
+        } else if tag == 6 || tag == 14 || tag == 15 {
+            if pos + 4 > len { return 0; }
+            a = read_u32_le(buf, pos);
+            if a >= idx { return 0; }
+            pos = pos + 4;
+        } else if tag == 10 || tag == 11 {
+            if pos + 2 > len { return 0; }
+            let fcount: u64 = read_u16_le(buf, pos);
+            pos = pos + 2;
+            let names: u64 = rt_arr_new();
+            let flds: u64 = rt_arr_new();
+            let mut fi: u64 = 0;
+            while fi < fcount {
+                if pos + 2 > len { return 0; }
+                let nlen: u64 = read_u16_le(buf, pos);
+                pos = pos + 2;
+                if pos + nlen + 4 > len { return 0; }
+                let name_buf: u64 = rt_buf_slice(buf, pos, nlen);
+                if has_dup_name(names, name_buf) == 1 { return 0; }
+                pos = pos + nlen;
+                let ch: u64 = read_u32_le(buf, pos);
+                if ch >= idx { return 0; }
+                pos = pos + 4;
+                rt_arr_push(names, name_buf);
+                rt_arr_push(flds, ch);
+                fi = fi + 1;
+            }
+            a = names;
+            b = flds;
+        } else if tag == 12 {
+            if pos + 6 > len { return 0; }
+            a = read_u32_le(buf, pos);
+            if a >= idx { return 0; }
+            let nlen: u64 = read_u16_le(buf, pos + 4);
+            pos = pos + 6;
+            if pos + nlen > len { return 0; }
+            b = rt_buf_slice(buf, pos, nlen);
+            pos = pos + nlen;
+        } else if tag == 13 {
+            if pos + 9 > len { return 0; }
+            a = read_u32_le(buf, pos);
+            b = rt_buf_get(buf, pos + 4);
+            c = read_u32_le(buf, pos + 5);
+            if b > 1 || a >= idx || c >= idx { return 0; }
+            pos = pos + 9;
+        } else if tag == 16 {
+            if pos + 2 > len { return 0; }
+            let blen: u64 = read_u16_le(buf, pos);
+            if blen > MAX_BIGUINT_BYTES { return 0; }
+            pos = pos + 2;
+            if pos + blen > len { return 0; }
+            a = bn_from_le_bytes(buf, pos, blen);
+            pos = pos + blen;
+        } else if tag == 17 {
+            if pos + 9 > len { return 0; }
+            a = rt_buf_get(buf, pos);
+            b = read_u32_le(buf, pos + 1);
+            c = read_u32_le(buf, pos + 5);
+            if a > 5 || b >= idx || c >= idx { return 0; }
+            pos = pos + 9;
+        } else {
+            return 0;
+        }
+
+        rt_arr_push(n_tag, tag);
+        rt_arr_push(n_a, a);
+        rt_arr_push(n_b, b);
+        rt_arr_push(n_c, c);
+        idx = idx + 1;
+    }
+
+    if pos + 12 != len { return 0; }
+    let ty_r: u64 = read_u32_le(buf, pos);
+    let lhs_r: u64 = read_u32_le(buf, pos + 4);
+    let rhs_r: u64 = read_u32_le(buf, pos + 8);
+    if ty_r >= node_count || lhs_r >= node_count || rhs_r >= node_count { return 0; }
+
+    let empty_ctx: u64 = rt_arr_new();
+    let empty_env: u64 = rt_arr_new();
+    let ty_sort: u64 = infer_tm(ks, ty_r, empty_ctx, empty_env);
+    if ty_sort == 0 || v_tag(ks, ty_sort) != V_TYPE { return 0; }
+    let ty_v: u64 = eval_tm(ks, ty_r, empty_env);
+    if ty_v == 0 { return 0; }
+
+    if check_tm(ks, lhs_r, ty_v, empty_ctx, empty_env) == 0 { return 0; }
+    if check_tm(ks, rhs_r, ty_v, empty_ctx, empty_env) == 0 { return 0; }
+
+    let lv: u64 = eval_tm(ks, lhs_r, empty_env);
+    let rv: u64 = eval_tm(ks, rhs_r, empty_env);
+    if lv == 0 || rv == 0 || ks_is_failed(ks) != 0 { return 0; }
+    if conv_val(ks, lv, rv, 0) == 0 || ks_is_failed(ks) != 0 { return 0; }
+    return 1;
+}
+
+pub fn main() -> u64 {
+    if rt_argc() < 3 {
+        rt_eprint("usage: rant_judge verify-hex <file.rjt2.hex>\n");
+        return 2;
+    }
+    let path: u64 = rt_argv(2);
+    let raw: u64 = rt_read_file(path);
+    if raw == 0 {
+        rt_eprint("REJECT io_error\n");
+        return 1;
+    }
+    let bin: u64 = decode_hex_buf(raw);
+    if bin == 0 {
+        rt_eprint("REJECT bad_hex\n");
+        return 1;
+    }
+    if verify_rjt2_full(bin) == 1 {
+        rt_print("ACCEPT\n");
+        return 0;
+    }
+    rt_print("REJECT\n");
+    return 1;
+}

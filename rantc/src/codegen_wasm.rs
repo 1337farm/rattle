@@ -36,9 +36,9 @@ fn push_section(wasm: &mut Vec<u8>, id: u8, payload: &[u8]) {
     wasm.extend_from_slice(payload);
 }
 
-fn wasm_valtype(ty: Type) -> Option<u8> {
+fn wasm_valtype(ty: &Type) -> Option<u8> {
     match ty {
-        Type::U64 | Type::I64 | Type::U8 | Type::Bool => Some(0x7E), // i64
+        Type::U64 | Type::I64 | Type::U8 | Type::Bool | Type::Named(_) => Some(0x7E), // i64
         Type::Void => None,
     }
 }
@@ -62,9 +62,9 @@ pub fn emit_wasm(module: &Module) -> Result<Vec<u8>, String> {
         type_sec.push(0x60); // func type
         push_uleb(&mut type_sec, f.params.len() as u64);
         for p in &f.params {
-            type_sec.push(wasm_valtype(p.ty).unwrap_or(0x7E));
+            type_sec.push(wasm_valtype(&p.ty).unwrap_or(0x7E));
         }
-        if let Some(rt) = wasm_valtype(f.ret_ty) {
+        if let Some(rt) = wasm_valtype(&f.ret_ty) {
             push_uleb(&mut type_sec, 1);
             type_sec.push(rt);
         } else {
@@ -148,6 +148,7 @@ fn emit_wasm_expr(
             push_uleb(out, idx as u64);
             Ok(())
         }
+        Expr::Cast { expr, .. } => emit_wasm_expr(expr, locals, fn_indices, out),
         Expr::Unary { op, expr } => {
             match op {
                 UnOp::Not => {
@@ -224,6 +225,11 @@ fn emit_wasm_expr(
             push_uleb(out, idx as u64);
             Ok(())
         }
-        Expr::StrLit(_) => Err("wasm backend: string literals require native target".to_string()),
+        Expr::StrLit(_)
+        | Expr::StructLit { .. }
+        | Expr::EnumLit { .. }
+        | Expr::FieldAccess { .. } => {
+            Err("wasm backend: aggregate/string expressions require native target".to_string())
+        }
     }
 }

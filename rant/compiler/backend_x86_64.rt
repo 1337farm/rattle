@@ -1,0 +1,118 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Wave 51: Direct Pure-Rant x86_64 Linux ELF64 Machine-Code Backend (`backend_x86_64.rt`)
+-- Emits a standalone, directly executable Linux x86_64 ELF64 binary without `cc` or libc!
+-- Compiled and executed by self-hosted Stage 3 `rantc`.
+
+module Rant.Compiler.BackendX86_64
+
+fn push_u16_le(b: u64, v: u64) {
+    rt_buf_push(b, v & 0xFF);
+    rt_buf_push(b, (v >> 8) & 0xFF);
+}
+
+fn push_u32_le(b: u64, v: u64) {
+    rt_buf_push(b, v & 0xFF);
+    rt_buf_push(b, (v >> 8) & 0xFF);
+    rt_buf_push(b, (v >> 16) & 0xFF);
+    rt_buf_push(b, (v >> 24) & 0xFF);
+}
+
+fn push_u64_le(b: u64, v: u64) {
+    push_u32_le(b, v & 0xFFFF_FFFF);
+    push_u32_le(b, (v >> 32) & 0xFFFF_FFFF);
+}
+
+-- Emits a complete x86_64 ELF64 executable that writes `msg` to stdout (sys_write=1)
+-- and exits with `exit_code` (sys_exit=60). Zero libc, zero cc!
+fn emit_elf64_hello(msg: u64, exit_code: u64) -> u64 {
+    let base_vaddr: u64 = 0x400000;
+    let ehdr_size: u64 = 64;
+    let phdr_size: u64 = 56;
+    let hdr_size: u64 = ehdr_size + phdr_size; -- 120 bytes
+    let code_vaddr: u64 = base_vaddr + hdr_size;
+
+    -- Machine code (42 bytes):
+    --   b8 01 00 00 00          mov eax, 1          (sys_write)
+    --   bf 01 00 00 00          mov edi, 1          (fd = stdout)
+    --   48 be <8B msg_vaddr>    movabs rsi, msg_vaddr
+    --   ba <4B msg_len>         mov edx, msg_len
+    --   0f 05                   syscall
+    --   b8 3c 00 00 00          mov eax, 60         (sys_exit)
+    --   bf <4B exit_code>       mov edi, exit_code
+    --   0f 05                   syscall
+    let code_len: u64 = 5 + 5 + 10 + 5 + 2 + 5 + 5 + 2; -- 39 bytes
+    let msg_vaddr: u64 = code_vaddr + code_len;
+    let msg_len: u64 = rt_buf_len(msg);
+    let total_size: u64 = hdr_size + code_len + msg_len;
+
+    let out: u64 = rt_buf_new();
+
+    -- ELF64 Header (64 bytes)
+    rt_buf_push(out, 0x7F);
+    rt_buf_push(out, 'E');
+    rt_buf_push(out, 'L');
+    rt_buf_push(out, 'F');
+    rt_buf_push(out, 2); -- ELFCLASS64
+    rt_buf_push(out, 1); -- ELFDATA2LSB
+    rt_buf_push(out, 1); -- EV_CURRENT
+    rt_buf_push(out, 0); -- ELFOSABI_NONE
+    let mut pad: u64 = 0;
+    while pad < 8 { rt_buf_push(out, 0); pad = pad + 1; }
+    push_u16_le(out, 2);           -- e_type = ET_EXEC
+    push_u16_le(out, 62);          -- e_machine = EM_X86_64
+    push_u32_le(out, 1);           -- e_version = 1
+    push_u64_le(out, code_vaddr);  -- e_entry
+    push_u64_le(out, ehdr_size);   -- e_phoff = 64
+    push_u64_le(out, 0);           -- e_shoff = 0
+    push_u32_le(out, 0);           -- e_flags = 0
+    push_u16_le(out, ehdr_size);   -- e_ehsize = 64
+    push_u16_le(out, phdr_size);   -- e_phentsize = 56
+    push_u16_le(out, 1);           -- e_phnum = 1
+    push_u16_le(out, 0);           -- e_shentsize
+    push_u16_le(out, 0);           -- e_shnum
+    push_u16_le(out, 0);           -- e_shstrndx
+
+    -- Program Header (56 bytes): PT_LOAD, PF_R | PF_X (5)
+    push_u32_le(out, 1);           -- p_type = PT_LOAD
+    push_u32_le(out, 5);           -- p_flags = PF_R | PF_X
+    push_u64_le(out, 0);           -- p_offset = 0
+    push_u64_le(out, base_vaddr);  -- p_vaddr
+    push_u64_le(out, base_vaddr);  -- p_paddr
+    push_u64_le(out, total_size);  -- p_filesz
+    push_u64_le(out, total_size);  -- p_memsz
+    push_u64_le(out, 0x1000);      -- p_align = 4096
+
+    -- x86_64 Machine Code (39 bytes)
+    rt_buf_push(out, 0xB8); push_u32_le(out, 1);           -- mov eax, 1 (sys_write)
+    rt_buf_push(out, 0xBF); push_u32_le(out, 1);           -- mov edi, 1 (stdout)
+    rt_buf_push(out, 0x48); rt_buf_push(out, 0xBE);
+    push_u64_le(out, msg_vaddr);                           -- movabs rsi, msg_vaddr
+    rt_buf_push(out, 0xBA); push_u32_le(out, msg_len);     -- mov edx, msg_len
+    rt_buf_push(out, 0x0F); rt_buf_push(out, 0x05);        -- syscall
+    rt_buf_push(out, 0xB8); push_u32_le(out, 60);          -- mov eax, 60 (sys_exit)
+    rt_buf_push(out, 0xBF); push_u32_le(out, exit_code);   -- mov edi, exit_code
+    rt_buf_push(out, 0x0F); rt_buf_push(out, 0x05);        -- syscall
+
+    -- Message payload
+    rt_buf_append(out, msg);
+    return out;
+}
+
+pub fn main() -> u64 {
+    if rt_argc() < 3 {
+        rt_eprint("usage: backend_x86_64 emit <out.elf>\n");
+        return 2;
+    }
+    let out_path: u64 = rt_argv(2);
+    let elf: u64 = emit_elf64_hello("PASS DIRECT_X86_64_ELF64 (zero-cc)\n", 0);
+    if rt_write_file(out_path, elf) == 0 {
+        rt_eprint("failed to write ELF64 binary\n");
+        return 1;
+    }
+    rt_print("EMITTED_ELF64 bytes=");
+    let b: u64 = rt_buf_new();
+    rt_buf_push_u64(b, rt_buf_len(elf));
+    rt_print(b);
+    rt_print("\n");
+    return 0;
+}
