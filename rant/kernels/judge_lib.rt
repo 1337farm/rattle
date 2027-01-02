@@ -7,11 +7,13 @@
 module Rant.Compiler.Judge
 
 const MAX_WIRE_STEPS: u64 = 1000000;
-const MAX_WIRE_NODES: u64 = 65536;
+const MAX_WIRE_NODES: u64 = 4096;
+const MAX_WIRE_FIELDS: u64 = 64;
+const MAX_LABEL_LEN: u64 = 128;
 const MAX_BIGUINT_BYTES: u64 = 4096;
 const MAX_BIGUINT_LIMBS: u64 = 1024;
 const MAX_POW_EXP: u64 = 4096;
-const MAX_WRITTEN_LEVEL: u64 = 64;
+const MAX_WRITTEN_LEVEL: u64 = 16777216;
 const LIMB_MASK: u64 = 0xFFFF_FFFF;
 
 -- NatOp codes
@@ -815,6 +817,7 @@ fn verify_rjt2_full(buf: u64) -> u64 {
         } else if tag == 10 || tag == 11 {
             if pos + 2 > len { return 0; }
             let fcount: u64 = read_u16_le(buf, pos);
+            if fcount > MAX_WIRE_FIELDS { return 0; }
             pos = pos + 2;
             let names: u64 = rt_arr_new();
             let flds: u64 = rt_arr_new();
@@ -822,6 +825,7 @@ fn verify_rjt2_full(buf: u64) -> u64 {
             while fi < fcount {
                 if pos + 2 > len { return 0; }
                 let nlen: u64 = read_u16_le(buf, pos);
+                if nlen == 0 || nlen > MAX_LABEL_LEN { return 0; }
                 pos = pos + 2;
                 if pos + nlen + 4 > len { return 0; }
                 let name_buf: u64 = rt_buf_slice(buf, pos, nlen);
@@ -841,6 +845,7 @@ fn verify_rjt2_full(buf: u64) -> u64 {
             a = read_u32_le(buf, pos);
             if a >= idx { return 0; }
             let nlen: u64 = read_u16_le(buf, pos + 4);
+            if nlen == 0 || nlen > MAX_LABEL_LEN { return 0; }
             pos = pos + 6;
             if pos + nlen > len { return 0; }
             b = rt_buf_slice(buf, pos, nlen);
