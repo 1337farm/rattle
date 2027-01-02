@@ -53,3 +53,10 @@ pub fn classify(x: u64) -> u64 {
         return 3;
     }
 }
+
+pub fn safe_div_guard(x: u64) -> u64 {
+    if x != 0 && (10 / x) > 1 {
+        return 1;
+    }
+    return 0;
+}

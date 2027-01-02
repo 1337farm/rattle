@@ -341,6 +341,42 @@ fn emit_wasm_expr(expr: &Expr, ctx: &WasmCtx<'_>, out: &mut Vec<u8>) -> Result<(
             Ok(())
         }
         Expr::Binary { op, lhs, rhs } => {
+            if matches!(op, BinOp::And) {
+                emit_wasm_expr(lhs, ctx, out)?;
+                out.push(0x42);
+                push_sleb(out, 0);
+                out.push(0x52); // i64.ne
+                out.push(0x04); // if (result i64)
+                out.push(0x7E);
+                emit_wasm_expr(rhs, ctx, out)?;
+                out.push(0x42);
+                push_sleb(out, 0);
+                out.push(0x52); // i64.ne
+                out.push(0xAD); // i64.extend_i32_u
+                out.push(0x05); // else
+                out.push(0x42);
+                push_sleb(out, 0);
+                out.push(0x0B); // end
+                return Ok(());
+            }
+            if matches!(op, BinOp::Or) {
+                emit_wasm_expr(lhs, ctx, out)?;
+                out.push(0x42);
+                push_sleb(out, 0);
+                out.push(0x52); // i64.ne
+                out.push(0x04); // if (result i64)
+                out.push(0x7E);
+                out.push(0x42);
+                push_sleb(out, 1);
+                out.push(0x05); // else
+                emit_wasm_expr(rhs, ctx, out)?;
+                out.push(0x42);
+                push_sleb(out, 0);
+                out.push(0x52); // i64.ne
+                out.push(0xAD); // i64.extend_i32_u
+                out.push(0x0B); // end
+                return Ok(());
+            }
             emit_wasm_expr(lhs, ctx, out)?;
             emit_wasm_expr(rhs, ctx, out)?;
             match op {

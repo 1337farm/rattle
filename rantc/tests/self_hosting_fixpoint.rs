@@ -500,7 +500,7 @@ fn self_hosting_stage0_to_stage3_fixpoint_and_pure_rant_ecosystem() {
         .output()
         .expect("run rant_wasm_verifier_rt on ctrl wasm");
     assert!(run_wv_ctrl.status.success(), "{}", String::from_utf8_lossy(&run_wv_ctrl.stderr));
-    assert!(String::from_utf8_lossy(&run_wv_ctrl.stdout).starts_with("ACCEPT wasm32 sections=4 funcs=4 exports=4"));
+    assert!(String::from_utf8_lossy(&run_wv_ctrl.stdout).starts_with("ACCEPT wasm32 sections=4 funcs=5 exports=5"));
 
     // Wave 88: Direct zero-cc Linux x86_64 ELF64 compiler (`emit-elf`)
     // Verify Stage 0 == Stage 3 bit-identical standalone static ELF64 AND live execution on Linux x86_64!

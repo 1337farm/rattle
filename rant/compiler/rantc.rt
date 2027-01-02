@@ -1896,8 +1896,20 @@ fn w_emit_and(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_vals:
     w_emit_cmp(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
     while p_kind(kinds, st) == TK_AMPAMP {
         p_adv(st);
+        rt_buf_push(out, 66);
+        w_push_sleb(out, 0);
+        rt_buf_push(out, 82);
+        rt_buf_push(out, 4);
+        rt_buf_push(out, 126);
         w_emit_cmp(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
-        rt_buf_push(out, 131);
+        rt_buf_push(out, 66);
+        w_push_sleb(out, 0);
+        rt_buf_push(out, 82);
+        rt_buf_push(out, 173);
+        rt_buf_push(out, 5);
+        rt_buf_push(out, 66);
+        w_push_sleb(out, 0);
+        rt_buf_push(out, 11);
     }
 }
 
@@ -1905,8 +1917,20 @@ fn w_emit_expr(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_vals
     w_emit_and(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
     while p_kind(kinds, st) == TK_PIPEPIPE {
         p_adv(st);
+        rt_buf_push(out, 66);
+        w_push_sleb(out, 0);
+        rt_buf_push(out, 82);
+        rt_buf_push(out, 4);
+        rt_buf_push(out, 126);
+        rt_buf_push(out, 66);
+        w_push_sleb(out, 1);
+        rt_buf_push(out, 5);
         w_emit_and(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
-        rt_buf_push(out, 132);
+        rt_buf_push(out, 66);
+        w_push_sleb(out, 0);
+        rt_buf_push(out, 82);
+        rt_buf_push(out, 173);
+        rt_buf_push(out, 11);
     }
 }
 
@@ -1980,6 +2004,9 @@ fn w_emit_block(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_val
             w_emit_expr(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
             p_expect(kinds, st, TK_SEMI);
             let lidx: u64 = w_find_name(locals, nm);
+            if lidx == 999999 {
+                fail("wasm backend: unknown local");
+            }
             rt_buf_push(out, 33);
             w_push_uleb(out, lidx);
             continue;
@@ -2009,6 +2036,9 @@ fn w_emit_block(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_val
         if k == TK_BREAK {
             p_adv(st);
             p_expect(kinds, st, TK_SEMI);
+            if in_loop == 0 {
+                fail("wasm backend: break outside loop");
+            }
             rt_buf_push(out, 12);
             w_push_uleb(out, loop_depth + 1);
             continue;
@@ -2016,6 +2046,9 @@ fn w_emit_block(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_val
         if k == TK_CONTINUE {
             p_adv(st);
             p_expect(kinds, st, TK_SEMI);
+            if in_loop == 0 {
+                fail("wasm backend: continue outside loop");
+            }
             rt_buf_push(out, 12);
             w_push_uleb(out, loop_depth);
             continue;
@@ -2036,6 +2069,9 @@ fn w_emit_block(kinds: u64, vals: u64, st: u64, locals: u64, c_names: u64, c_val
             w_emit_expr(kinds, vals, st, locals, c_names, c_vals, fn_names, out);
             p_expect(kinds, st, TK_SEMI);
             let lidx: u64 = w_find_name(locals, nm);
+            if lidx == 999999 {
+                fail("wasm backend: unknown local");
+            }
             rt_buf_push(out, 33);
             w_push_uleb(out, lidx);
             continue;
@@ -2142,8 +2178,13 @@ fn compile_module_to_wasm(src: u64) -> u64 {
                     p_expect(kinds, st, TK_RPAREN);
                     has_ret = 0;
                 } else {
+                    let rtk: u64 = p_val(vals, st);
                     p_adv(st);
-                    has_ret = 1;
+                    if rt_buf_eq(rtk, "void") == 1 {
+                        has_ret = 0;
+                    } else {
+                        has_ret = 1;
+                    }
                 }
             }
             p_expect(kinds, st, TK_LBRACE);

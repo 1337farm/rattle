@@ -350,11 +350,9 @@ fn emit_expr(expr: &Expr, ctx: &mut A64Ctx<'_>) -> Result<(), String> {
                     let str_off = ctx.rodata.len();
                     ctx.rodata.extend_from_slice(s);
                     emit_mov_imm64(&mut ctx.code, 0, fd);
-                    // Placeholder for 4-insn movz/movk x1, rodata_vaddr
+                    // PC-relative ADR x1, #delta (ASLR/MH_PIE safe!)
                     let adr_pos = ctx.code.len();
-                    for _ in 0..4 {
-                        emit_insn(&mut ctx.code, 0xD503_201F); // nop
-                    }
+                    emit_insn(&mut ctx.code, 0x1000_0001);
                     ctx.adr_fixups.push((adr_pos, str_off));
                     emit_mov_imm64(&mut ctx.code, 2, s.len() as u64);
                     emit_mov_imm64(&mut ctx.code, 16, 4); // SYS_write on Darwin ARM64
@@ -467,13 +465,13 @@ pub fn emit_macho_arm64(module: &Module) -> Result<Vec<u8>, String> {
     }
 
     let code_bytes = code.len() * 4;
-    let rodata_vaddr = VM_BASE + (CODE_OFF as u64) + (code_bytes as u64);
     for (pos, off) in adr_fixups {
-        let addr = rodata_vaddr + (off as u64);
-        code[pos] = 0xD280_0001 | (((addr & 0xFFFF) as u32) << 5);
-        code[pos + 1] = 0xF2A0_0001 | ((((addr >> 16) & 0xFFFF) as u32) << 5);
-        code[pos + 2] = 0xF2C0_0001 | ((((addr >> 32) & 0xFFFF) as u32) << 5);
-        code[pos + 3] = 0xF2E0_0001 | ((((addr >> 48) & 0xFFFF) as u32) << 5);
+        let target_byte = (code_bytes + off) as isize;
+        let insn_byte = (pos * 4) as isize;
+        let delta = (target_byte - insn_byte) as i32;
+        let immlo = (delta as u32) & 0x3;
+        let immhi = ((delta as u32) >> 2) & 0x7_FFFF;
+        code[pos] = 0x1000_0001 | (immlo << 29) | (immhi << 5);
     }
 
     let payload_size = code_bytes + rodata.len();
@@ -485,8 +483,8 @@ pub fn emit_macho_arm64(module: &Module) -> Result<Vec<u8>, String> {
     push_u32(&mut out, 0x0100_000C);
     push_u32(&mut out, 0);
     push_u32(&mut out, 2); // MH_EXECUTE
-    push_u32(&mut out, 3); // ncmds
-    push_u32(&mut out, 72 + 152 + 24);
+    push_u32(&mut out, 4); // ncmds: __PAGEZERO, __TEXT, LC_LOAD_DYLINKER, LC_MAIN
+    push_u32(&mut out, 72 + 152 + 32 + 24);
     push_u32(&mut out, 0x0020_0085);
     push_u32(&mut out, 0);
 
@@ -510,7 +508,7 @@ pub fn emit_macho_arm64(module: &Module) -> Result<Vec<u8>, String> {
     push_u64(&mut out, VM_BASE);
     push_u64(&mut out, vmsize);
     push_u64(&mut out, 0);
-    push_u64(&mut out, (CODE_OFF + payload_size) as u64);
+    push_u64(&mut out, vmsize);
     push_u32(&mut out, 5);
     push_u32(&mut out, 5);
     push_u32(&mut out, 1);
@@ -529,6 +527,16 @@ pub fn emit_macho_arm64(module: &Module) -> Result<Vec<u8>, String> {
     push_u32(&mut out, 0);
     push_u32(&mut out, 0);
 
+    // LC_LOAD_DYLINKER (32 bytes): "/usr/lib/dyld\0"
+    push_u32(&mut out, 0x0E); // LC_LOAD_DYLINKER
+    push_u32(&mut out, 32);
+    push_u32(&mut out, 12);   // name offset
+    let dyld = b"/usr/lib/dyld\0";
+    out.extend_from_slice(dyld);
+    for _ in 0..(20 - dyld.len()) {
+        out.push(0);
+    }
+
     // LC_MAIN (24 bytes)
     push_u32(&mut out, 0x8000_0028);
     push_u32(&mut out, 24);
@@ -542,5 +550,8 @@ pub fn emit_macho_arm64(module: &Module) -> Result<Vec<u8>, String> {
         push_u32(&mut out, insn);
     }
     out.extend_from_slice(&rodata);
+    while (out.len() as u64) < vmsize {
+        out.push(0);
+    }
     Ok(out)
 }
