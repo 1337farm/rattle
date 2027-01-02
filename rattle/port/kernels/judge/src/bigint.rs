@@ -3,6 +3,10 @@
 
 use core::cmp::Ordering;
 
+pub const MAX_BIGUINT_LIMBS: usize = 1024;
+pub const MAX_DEC_DIGITS: usize = 10_000;
+pub const MAX_POW_EXP: u32 = 4096;
+
 /// Little-endian base-`2^32` unsigned integer with canonical trimmed limbs
 /// (zero is represented as an empty `Vec`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -53,7 +57,7 @@ impl BigUint {
     }
 
     pub fn from_dec_str(s: &str) -> Option<Self> {
-        if s.is_empty() {
+        if s.is_empty() || s.len() > MAX_DEC_DIGITS {
             return None;
         }
         let mut acc = Self::ZERO;
@@ -284,6 +288,30 @@ impl BigUint {
         }
         acc
     }
+
+    pub fn checked_pow_u32(&self, mut exp: u32) -> Option<Self> {
+        if exp > MAX_POW_EXP {
+            return None;
+        }
+        let mut base = self.clone();
+        let mut acc = Self::from_u64(1);
+        while exp > 0 {
+            if exp & 1 == 1 {
+                if acc.limbs.len().saturating_add(base.limbs.len()) > MAX_BIGUINT_LIMBS {
+                    return None;
+                }
+                acc = acc.mul(&base);
+            }
+            exp >>= 1;
+            if exp > 0 {
+                if base.limbs.len().saturating_mul(2) > MAX_BIGUINT_LIMBS {
+                    return None;
+                }
+                base = base.mul(&base);
+            }
+        }
+        Some(acc)
+    }
 }
 
 #[cfg(test)]
@@ -316,5 +344,9 @@ mod tests {
         assert_eq!(BigUint::ZERO.to_dec_str(), "0");
         assert_eq!(BigUint::from_dec_str(""), None);
         assert_eq!(BigUint::from_dec_str("12a"), None);
+        let too_long = "9".repeat(MAX_DEC_DIGITS + 1);
+        assert_eq!(BigUint::from_dec_str(&too_long), None);
+        assert_eq!(BigUint::from_u64(2).checked_pow_u32(MAX_POW_EXP + 1), None);
+        assert!(BigUint::from_u64(2).checked_pow_u32(128).is_some());
     }
 }

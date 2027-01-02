@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use crate::w6_i12::{EvalEngine, Val};
-use crate::w6_i15::{TermArena, WordsHasher};
+use crate::w6_i15::TermArena;
 use crate::w6_i20::{JudgeStop, Meter};
 
 /// Typed entry preventing `cheaply()` work estimates from ever aliasing `has_one_element()`!
@@ -146,6 +146,9 @@ impl ConversionEngine {
             (Val::NeutralProj(b1, l1), Val::NeutralProj(b2, l2)) => {
                 l1 == l2 && self.equal(arena, eval, face_tag, depth, None, b1, b2, meter)?
             }
+            (Val::NeutralOutS(x), Val::NeutralOutS(y)) => {
+                self.equal(arena, eval, face_tag, depth, None, x, y, meter)?
+            }
             (Val::Pi(d1, e1, c1), Val::Pi(d2, e2, c2)) => {
                 if !self.equal(arena, eval, face_tag, depth, None, d1, d2, meter)? {
                     false
@@ -160,8 +163,30 @@ impl ConversionEngine {
                     self.equal(arena, eval, face_tag, depth + 1, None, &v1, &v2, meter)?
                 }
             }
-            // η-equivalence for functions (Lam vs Lam, or Lam vs Neutral at Pi type)
-            (Val::Lam(_, _), _) | (_, Val::Lam(_, _)) => {
+            // η-equivalence: Lam vs Lam always compares bodies; Lam vs non-Lam ONLY fires at a Pi type!
+            (Val::Lam(_, _), Val::Lam(_, _)) => {
+                let fresh = Val::NeutralVar(depth);
+                let va = eval.apply(arena, a.clone(), fresh.clone(), meter)?;
+                let vb = eval.apply(arena, b.clone(), fresh, meter)?;
+                let cod_ty = if let Some(Val::Pi(_, penv, cod)) = ty {
+                    let mut nenv = penv.clone();
+                    nenv.push(Val::NeutralVar(depth));
+                    Some(eval.eval(arena, &nenv, *cod, meter)?)
+                } else {
+                    None
+                };
+                self.equal(
+                    arena,
+                    eval,
+                    face_tag,
+                    depth + 1,
+                    cod_ty.as_ref(),
+                    &va,
+                    &vb,
+                    meter,
+                )?
+            }
+            (Val::Lam(_, _), _) | (_, Val::Lam(_, _)) if matches!(ty, Some(Val::Pi(..))) => {
                 let fresh = Val::NeutralVar(depth);
                 let va = eval.apply(arena, a.clone(), fresh.clone(), meter)?;
                 let vb = eval.apply(arena, b.clone(), fresh, meter)?;
@@ -210,9 +235,6 @@ impl ConversionEngine {
         if !self.plain_way {
             self.pairs.insert(face_tag, depth, a.clone(), b.clone(), eq);
         }
-        let mut wh = WordsHasher::new(face_tag);
-        wh.mix(depth as u64);
-        let _ = wh.finish();
         Ok(eq)
     }
 }

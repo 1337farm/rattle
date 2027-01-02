@@ -1,6 +1,6 @@
 //! W6-I15: Deterministic `WordsHasher` (`0x9E37_79B9_7F4A_7C15` + `spread`) & hash-consed `TermArena`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::w6_i18::LevelId;
 use crate::w6_i20::{JudgeStop, Limit};
@@ -59,6 +59,7 @@ pub enum TermNode {
     Sub(Tm, bool, Tm),
     InS(Tm),
     OutS(Tm),
+    Ann(Tm, Tm),
 }
 
 #[derive(Debug)]
@@ -110,32 +111,57 @@ impl TermArena {
         self.seed
     }
 
-    /// Computes whether De Bruijn variable `target_idx` occurs free in `tm` (safe for >= 65 binders!).
+    /// Computes whether De Bruijn variable `target_idx` occurs free in `tm`
+    /// (DAG-memoized, safe for >= 65 binders without exponential blowup).
     pub fn mentions_var(&self, tm: Tm, target_idx: u32) -> bool {
-        match self.get(tm) {
-            TermNode::Var(ix) => *ix == target_idx,
-            TermNode::Type(_) | TermNode::NatLit(_) | TermNode::NatTy | TermNode::EmptyTy => false,
-            TermNode::Pi(dom, cod) => {
-                self.mentions_var(*dom, target_idx)
-                    || self.mentions_var(*cod, target_idx.saturating_add(1))
+        let mut visited: HashSet<(Tm, u32)> = HashSet::new();
+        let mut stack = vec![(tm, target_idx)];
+        while let Some((cur, idx)) = stack.pop() {
+            if !visited.insert((cur, idx)) {
+                continue;
             }
-            TermNode::Lam(body) => self.mentions_var(*body, target_idx.saturating_add(1)),
-            TermNode::App(f, a) => {
-                self.mentions_var(*f, target_idx) || self.mentions_var(*a, target_idx)
-            }
-            TermNode::Let(def, body) => {
-                self.mentions_var(*def, target_idx)
-                    || self.mentions_var(*body, target_idx.saturating_add(1))
-            }
-            TermNode::RecTy(fields) | TermNode::RecVal(fields) => {
-                fields.iter().any(|(_, t)| self.mentions_var(*t, target_idx))
-            }
-            TermNode::Proj(base, _) | TermNode::InS(base) | TermNode::OutS(base) => {
-                self.mentions_var(*base, target_idx)
-            }
-            TermNode::Sub(ty, _, val) => {
-                self.mentions_var(*ty, target_idx) || self.mentions_var(*val, target_idx)
+            match self.get(cur) {
+                TermNode::Var(ix) => {
+                    if *ix == idx {
+                        return true;
+                    }
+                }
+                TermNode::Type(_) | TermNode::NatLit(_) | TermNode::NatTy | TermNode::EmptyTy => {}
+                TermNode::Pi(dom, cod) => {
+                    stack.push((*dom, idx));
+                    if let Some(next) = idx.checked_add(1) {
+                        stack.push((*cod, next));
+                    }
+                }
+                TermNode::Lam(body) => {
+                    if let Some(next) = idx.checked_add(1) {
+                        stack.push((*body, next));
+                    }
+                }
+                TermNode::App(f, a) | TermNode::Ann(f, a) => {
+                    stack.push((*f, idx));
+                    stack.push((*a, idx));
+                }
+                TermNode::Let(def, body) => {
+                    stack.push((*def, idx));
+                    if let Some(next) = idx.checked_add(1) {
+                        stack.push((*body, next));
+                    }
+                }
+                TermNode::RecTy(fields) | TermNode::RecVal(fields) => {
+                    for (_, t) in fields {
+                        stack.push((*t, idx));
+                    }
+                }
+                TermNode::Proj(base, _) | TermNode::InS(base) | TermNode::OutS(base) => {
+                    stack.push((*base, idx));
+                }
+                TermNode::Sub(ty, _, val) => {
+                    stack.push((*ty, idx));
+                    stack.push((*val, idx));
+                }
             }
         }
+        false
     }
 }

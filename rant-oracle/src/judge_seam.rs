@@ -1,4 +1,4 @@
-//! Wires `rattle-judge-kernel`'s deterministic `RJT1` binary verifier into
+//! Wires `rattle-judge-kernel`'s deterministic `RJT2` binary verifier into
 //! `rant-oracle`'s `VerifierFn = fn(&[u8]) -> bool` seam.
 
 use crate::w2_i01::OracleServer;
@@ -21,7 +21,7 @@ mod tests {
     use crate::w2_i04::Verdict;
     use crate::w2_i16::MockClock;
     use crate::w2_i17::build_verify_request;
-    use rattle_judge_kernel::WIRE_MAGIC;
+    use rattle_judge_kernel::{encode_rjt2, TermNode, Tm};
     use std::time::{Duration, Instant};
 
     fn test_config() -> OracleConfig {
@@ -40,56 +40,62 @@ mod tests {
         format!("{:02x}", b).repeat(32)
     }
 
-    fn encode_nat_eq(a: u64, b: u64) -> Vec<u8> {
-        let mut out = Vec::new();
-        out.extend_from_slice(WIRE_MAGIC);
-        out.push(0);
-        out.extend_from_slice(&1_000u64.to_le_bytes());
-        out.extend_from_slice(&2u32.to_le_bytes());
-        out.push(2);
-        out.extend_from_slice(&a.to_le_bytes());
-        out.push(2);
-        out.extend_from_slice(&b.to_le_bytes());
-        out.extend_from_slice(&0u32.to_le_bytes());
-        out.extend_from_slice(&1u32.to_le_bytes());
-        out
+    fn rjt2_nat_eq(a: u64, b: u64) -> Vec<u8> {
+        encode_rjt2(
+            1_000,
+            &[TermNode::NatTy, TermNode::NatLit(a), TermNode::NatLit(b)],
+            0,
+            1,
+            2,
+        )
+        .expect("encode nat_eq")
     }
 
-    fn encode_beta_redex(val: u64) -> Vec<u8> {
-        let mut out = Vec::new();
-        out.extend_from_slice(WIRE_MAGIC);
-        out.push(0);
-        out.extend_from_slice(&10_000u64.to_le_bytes());
-        out.extend_from_slice(&4u32.to_le_bytes());
-        out.push(1);
-        out.extend_from_slice(&0u32.to_le_bytes()); // 0: Var(0)
-        out.push(6);
-        out.extend_from_slice(&0u32.to_le_bytes()); // 1: Lam(0)
-        out.push(2);
-        out.extend_from_slice(&val.to_le_bytes()); // 2: NatLit(val)
-        out.push(7);
-        out.extend_from_slice(&1u32.to_le_bytes());
-        out.extend_from_slice(&2u32.to_le_bytes()); // 3: App(1, 2)
-        out.extend_from_slice(&3u32.to_le_bytes()); // lhs
-        out.extend_from_slice(&2u32.to_le_bytes()); // rhs
-        out
+    fn rjt2_beta_redex(val: u64) -> Vec<u8> {
+        let nodes = [
+            TermNode::NatTy,             // 0: Nat
+            TermNode::Pi(Tm(0), Tm(0)),  // 1: Nat -> Nat
+            TermNode::Var(0),            // 2: x
+            TermNode::Lam(Tm(2)),        // 3: λx. x
+            TermNode::Ann(Tm(3), Tm(1)), // 4: (λx. x) : Nat -> Nat
+            TermNode::NatLit(val),       // 5: val
+            TermNode::App(Tm(4), Tm(5)), // 6: ((λx. x) : Nat -> Nat) val
+        ];
+        encode_rjt2(10_000, &nodes, 0, 6, 5).expect("encode beta_redex")
     }
 
-    fn encode_unbound_var() -> Vec<u8> {
-        let mut out = Vec::new();
-        out.extend_from_slice(WIRE_MAGIC);
-        out.push(0);
-        out.extend_from_slice(&1_000u64.to_le_bytes());
-        out.extend_from_slice(&1u32.to_le_bytes());
-        out.push(1);
-        out.extend_from_slice(&0u32.to_le_bytes()); // Var(0)
-        out.extend_from_slice(&0u32.to_le_bytes());
-        out.extend_from_slice(&0u32.to_le_bytes());
-        out
+    fn rjt2_unbound_var() -> Vec<u8> {
+        encode_rjt2(1_000, &[TermNode::NatTy, TermNode::Var(0)], 0, 1, 1).expect("encode unbound")
+    }
+
+    fn rjt2_ill_typed_app() -> Vec<u8> {
+        encode_rjt2(
+            10_000,
+            &[
+                TermNode::NatTy,
+                TermNode::NatLit(1),
+                TermNode::NatLit(2),
+                TermNode::App(Tm(1), Tm(2)),
+            ],
+            0,
+            3,
+            3,
+        )
+        .expect("encode ill_typed_app")
+    }
+
+    fn rjt2_dag_blowup_41() -> Vec<u8> {
+        let mut nodes = Vec::with_capacity(42);
+        nodes.push(TermNode::NatTy);
+        nodes.push(TermNode::NatLit(0));
+        for i in 1..=40u32 {
+            nodes.push(TermNode::App(Tm(i), Tm(i)));
+        }
+        encode_rjt2(1, &nodes, 0, 41, 41).expect("encode dag")
     }
 
     #[test]
-    fn oracle_server_admits_valid_and_rejects_invalid_rjt1() {
+    fn oracle_server_admits_valid_and_rejects_invalid_rjt2() {
         let mut server = match open_default_oracle_server(test_config()) {
             Ok(s) => s,
             Err(e) => panic!("server init failed: {:?}", e),
@@ -97,11 +103,13 @@ mod tests {
         let clock = MockClock::new(Instant::now());
 
         let cases: &[(u8, Vec<u8>, Verdict)] = &[
-            (1, encode_nat_eq(42, 42), Verdict::Admitted),
-            (2, encode_beta_redex(99), Verdict::Admitted),
-            (3, encode_nat_eq(1, 2), Verdict::Rejected),
-            (4, encode_unbound_var(), Verdict::Rejected),
-            (5, b"BAD!".to_vec(), Verdict::Rejected),
+            (1, rjt2_nat_eq(42, 42), Verdict::Admitted),
+            (2, rjt2_beta_redex(99), Verdict::Admitted),
+            (3, rjt2_nat_eq(1, 2), Verdict::Rejected),
+            (4, rjt2_unbound_var(), Verdict::Rejected),
+            (5, rjt2_ill_typed_app(), Verdict::Rejected),
+            (6, rjt2_dag_blowup_41(), Verdict::Rejected),
+            (7, b"BAD!".to_vec(), Verdict::Rejected),
         ];
 
         for (i, payload, expected) in cases {

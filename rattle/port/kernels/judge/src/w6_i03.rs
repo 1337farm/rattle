@@ -143,6 +143,16 @@ impl TypeChecker {
                     _ => Err(JudgeStop::Refusal(No::TypeMismatch)),
                 }
             }
+            TermNode::Ann(inner, ty) => {
+                let ty_sort = self.infer(arena, levels, cx, *ty, meter)?;
+                match ty_sort {
+                    Val::Type(_) => {}
+                    _ => return Err(JudgeStop::Refusal(No::TypeMismatch)),
+                }
+                let ty_val = self.eval.eval(arena, &cx.env, *ty, meter)?;
+                self.check(arena, levels, cx, *inner, &ty_val, meter)?;
+                Ok(ty_val)
+            }
             TermNode::RecTy(fields) => {
                 let mut seen = HashSet::new();
                 let mut max_l = levels.nat(0)?;

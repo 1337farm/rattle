@@ -24,8 +24,8 @@ pub mod w6_i19;
 pub mod w6_i20;
 pub mod wire;
 
-pub use bigint::BigUint;
-pub use w6_i01::{audit_term_scope, AuditReport};
+pub use bigint::{BigUint, MAX_BIGUINT_LIMBS, MAX_DEC_DIGITS, MAX_POW_EXP};
+pub use w6_i01::{audit_term_scope, audit_term_scope_metered, AuditReport};
 pub use w6_i03::{Context, TypeChecker};
 pub use w6_i08::{ConversionEngine, PairsCache, UnitsEntry};
 pub use w6_i11::{Door, JudgeReceipt, Kernel};
@@ -33,4 +33,4 @@ pub use w6_i12::{EvalEngine, Val};
 pub use w6_i15::{TermArena, TermNode, Tm, WordsHasher};
 pub use w6_i18::{Level, LevelArena, LevelId, MAX_WRITTEN};
 pub use w6_i20::{JudgeStop, Limit, Meter, No};
-pub use wire::{verify_wire_bytes, WIRE_MAGIC};
+pub use wire::{encode_rjt2, verify_wire_bytes, verify_wire_bytes_detailed, WireError, WIRE_MAGIC};

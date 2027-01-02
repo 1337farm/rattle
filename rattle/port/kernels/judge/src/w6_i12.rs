@@ -11,6 +11,7 @@ pub enum Val {
     NeutralVar(u32),
     NeutralApp(Box<Val>, Box<Val>),
     NeutralProj(Box<Val>, String),
+    NeutralOutS(Box<Val>),
     Type(LevelId),
     NatLit(u64),
     NatTy,
@@ -97,6 +98,7 @@ impl EvalEngine {
                 next_env.push(dv);
                 self.eval(arena, &next_env, *body, meter)?
             }
+            TermNode::Ann(inner, _) => self.eval(arena, env, *inner, meter)?,
             TermNode::RecTy(fields) => {
                 let mut out = Vec::with_capacity(fields.len());
                 for (k, t) in fields {
@@ -132,7 +134,7 @@ impl EvalEngine {
             TermNode::InS(v) => Val::InS(Box::new(self.eval(arena, env, *v, meter)?)),
             TermNode::OutS(v) => match self.eval(arena, env, *v, meter)? {
                 Val::InS(inner) => *inner,
-                other => other,
+                other => Val::NeutralOutS(Box::new(other)),
             },
         };
         if env.is_empty() && !self.plain_way {

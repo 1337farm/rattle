@@ -1,13 +1,14 @@
-//! Deterministic binary wire codec for `rattle-judge-kernel` so `rant-oracle`
-//! can invoke real kernel equality checking through `VerifierFn = fn(&[u8]) -> bool`.
+//! Deterministic binary wire codec (`RJT2`) for `rattle-judge-kernel` so
+//! `rant-oracle` and `rant-judge` invoke full typed kernel equality checking
+//! through `VerifierFn = fn(&[u8]) -> bool`.
 //!
-//! Wire format (`RJT1`, little-endian):
-//! - `[0..4]`  magic: `b"RJT1"`
-//! - `[4]`     flags: `u8` (must be `0`)
-//! - `[5..13]` step_budget: `u64` (capped at `MAX_WIRE_STEPS`)
-//! - `[13..17]` node_count: `u32` (capped at `MAX_WIRE_NODES`)
-//! - `node_count` encoded `TermNode` entries:
-//!   - `0` => `Type(level: u32)`
+//! Wire format (`RJT2`, little-endian):
+//! - `[0..4]`   magic: `b"RJT2"` (legacy `RJT1` rejected fail-closed)
+//! - `[4]`      flags: `u8` (must be `0`)
+//! - `[5..13]`  step_budget: `u64` (`1..=MAX_WIRE_STEPS`)
+//! - `[13..17]` node_count: `u32` (`1..=MAX_WIRE_NODES`)
+//! - `node_count` encoded `TermNode` entries (DAG references must be `< i`):
+//!   - `0` => `Type(level: u32)` (must satisfy `level <= MAX_WRITTEN`, materialized in `LevelArena`)
 //!   - `1` => `Var(ix: u32)`
 //!   - `2` => `NatLit(val: u64)`
 //!   - `3` => `NatTy`
@@ -16,17 +17,34 @@
 //!   - `6` => `Lam(body: u32)`
 //!   - `7` => `App(f: u32, a: u32)`
 //!   - `8` => `Let(def: u32, body: u32)`
-//! - `lhs: u32`, `rhs: u32` (must be `< node_count`)
+//!   - `9` => `Ann(tm: u32, ty: u32)`
+//! - `ty: u32`, `lhs: u32`, `rhs: u32` (all `< node_count`)
 
 use crate::w6_i03::Context;
-use crate::w6_i11::Kernel;
+use crate::w6_i11::{JudgeReceipt, Kernel};
 use crate::w6_i15::{TermArena, TermNode, Tm};
-use crate::w6_i18::{LevelArena, LevelId};
-use crate::w6_i20::Meter;
+use crate::w6_i18::{LevelArena, MAX_WRITTEN};
+use crate::w6_i20::{JudgeStop, Meter};
 
-pub const WIRE_MAGIC: &[u8; 4] = b"RJT1";
+pub const WIRE_MAGIC: &[u8; 4] = b"RJT2";
 pub const MAX_WIRE_NODES: usize = 4096;
 pub const MAX_WIRE_STEPS: u64 = 1_000_000;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WireError {
+    BadMagic,
+    UnsupportedFlags(u8),
+    InvalidBudget(u64),
+    InvalidNodeCount(u32),
+    Truncated,
+    InvalidTag(u8),
+    UnsupportedNode,
+    InvalidChildRef { node: usize, child: u32 },
+    InvalidRootRef(u32),
+    TrailingBytes(usize),
+    LevelOutOfRange(u32),
+    Kernel(JudgeStop),
+}
 
 struct Cursor<'a> {
     data: &'a [u8],
@@ -34,202 +52,386 @@ struct Cursor<'a> {
 }
 
 impl<'a> Cursor<'a> {
-    fn read_u8(&mut self) -> Option<u8> {
-        let b = *self.data.get(self.pos)?;
+    fn read_u8(&mut self) -> Result<u8, WireError> {
+        let b = *self.data.get(self.pos).ok_or(WireError::Truncated)?;
         self.pos += 1;
-        Some(b)
+        Ok(b)
     }
 
-    fn read_u32(&mut self) -> Option<u32> {
-        let end = self.pos.checked_add(4)?;
-        let s = self.data.get(self.pos..end)?;
+    fn read_u32(&mut self) -> Result<u32, WireError> {
+        let end = self.pos.checked_add(4).ok_or(WireError::Truncated)?;
+        let s = self.data.get(self.pos..end).ok_or(WireError::Truncated)?;
         self.pos = end;
-        Some(u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+        Ok(u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
     }
 
-    fn read_u64(&mut self) -> Option<u64> {
-        let end = self.pos.checked_add(8)?;
-        let s = self.data.get(self.pos..end)?;
+    fn read_u64(&mut self) -> Result<u64, WireError> {
+        let end = self.pos.checked_add(8).ok_or(WireError::Truncated)?;
+        let s = self.data.get(self.pos..end).ok_or(WireError::Truncated)?;
         self.pos = end;
-        Some(u64::from_le_bytes([
+        Ok(u64::from_le_bytes([
             s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7],
         ]))
     }
 }
 
-/// Fail-closed verifier callback matching `rant_oracle::w2_i01::VerifierFn`.
-pub fn verify_wire_bytes(bytes: &[u8]) -> bool {
-    if bytes.len() < 17 || &bytes[0..4] != WIRE_MAGIC {
-        return false;
+/// Encodes a typed equality judgment (`lhs == rhs : ty`) into canonical `RJT2` bytes.
+/// Node child `Tm(idx)` indices must refer to earlier nodes (`idx < i`), and
+/// `TermNode::Type(LevelId(v))` stores the literal universe level `v <= MAX_WRITTEN`.
+pub fn encode_rjt2(
+    step_budget: u64,
+    nodes: &[TermNode],
+    ty: u32,
+    lhs: u32,
+    rhs: u32,
+) -> Result<Vec<u8>, WireError> {
+    if step_budget == 0 || step_budget > MAX_WIRE_STEPS {
+        return Err(WireError::InvalidBudget(step_budget));
+    }
+    if nodes.is_empty() || nodes.len() > MAX_WIRE_NODES {
+        return Err(WireError::InvalidNodeCount(nodes.len() as u32));
+    }
+    let count = nodes.len() as u32;
+    for &root in &[ty, lhs, rhs] {
+        if root >= count {
+            return Err(WireError::InvalidRootRef(root));
+        }
+    }
+
+    let mut out = Vec::with_capacity(29 + nodes.len() * 9);
+    out.extend_from_slice(WIRE_MAGIC);
+    out.push(0);
+    out.extend_from_slice(&step_budget.to_le_bytes());
+    out.extend_from_slice(&count.to_le_bytes());
+
+    let check_ref = |node: usize, child: Tm| -> Result<u32, WireError> {
+        if (child.0 as usize) >= node {
+            Err(WireError::InvalidChildRef {
+                node,
+                child: child.0,
+            })
+        } else {
+            Ok(child.0)
+        }
+    };
+
+    for (i, node) in nodes.iter().enumerate() {
+        match node {
+            TermNode::Type(lvl) => {
+                if u64::from(lvl.0) > MAX_WRITTEN {
+                    return Err(WireError::LevelOutOfRange(lvl.0));
+                }
+                out.push(0);
+                out.extend_from_slice(&lvl.0.to_le_bytes());
+            }
+            TermNode::Var(ix) => {
+                out.push(1);
+                out.extend_from_slice(&ix.to_le_bytes());
+            }
+            TermNode::NatLit(v) => {
+                out.push(2);
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+            TermNode::NatTy => out.push(3),
+            TermNode::EmptyTy => out.push(4),
+            TermNode::Pi(d, c) => {
+                let d_idx = check_ref(i, *d)?;
+                let c_idx = check_ref(i, *c)?;
+                out.push(5);
+                out.extend_from_slice(&d_idx.to_le_bytes());
+                out.extend_from_slice(&c_idx.to_le_bytes());
+            }
+            TermNode::Lam(b) => {
+                let b_idx = check_ref(i, *b)?;
+                out.push(6);
+                out.extend_from_slice(&b_idx.to_le_bytes());
+            }
+            TermNode::App(f, a) => {
+                let f_idx = check_ref(i, *f)?;
+                let a_idx = check_ref(i, *a)?;
+                out.push(7);
+                out.extend_from_slice(&f_idx.to_le_bytes());
+                out.extend_from_slice(&a_idx.to_le_bytes());
+            }
+            TermNode::Let(d, b) => {
+                let d_idx = check_ref(i, *d)?;
+                let b_idx = check_ref(i, *b)?;
+                out.push(8);
+                out.extend_from_slice(&d_idx.to_le_bytes());
+                out.extend_from_slice(&b_idx.to_le_bytes());
+            }
+            TermNode::Ann(tm, ann_ty) => {
+                let tm_idx = check_ref(i, *tm)?;
+                let ty_idx = check_ref(i, *ann_ty)?;
+                out.push(9);
+                out.extend_from_slice(&tm_idx.to_le_bytes());
+                out.extend_from_slice(&ty_idx.to_le_bytes());
+            }
+            _ => return Err(WireError::UnsupportedNode),
+        }
+    }
+
+    out.extend_from_slice(&ty.to_le_bytes());
+    out.extend_from_slice(&lhs.to_le_bytes());
+    out.extend_from_slice(&rhs.to_le_bytes());
+    Ok(out)
+}
+
+/// Decodes and verifies an `RJT2` typed equality payload, returning the full `JudgeReceipt`
+/// or a structured `WireError`.
+pub fn verify_wire_bytes_detailed(bytes: &[u8]) -> Result<JudgeReceipt, WireError> {
+    if bytes.len() < 4 || &bytes[0..4] != WIRE_MAGIC {
+        return Err(WireError::BadMagic);
     }
     let mut cur = Cursor {
         data: bytes,
         pos: 4,
     };
-    let flags = match cur.read_u8() {
-        Some(0) => 0u8,
-        _ => return false,
-    };
-    let _ = flags;
-    let step_budget = match cur.read_u64() {
-        Some(s) if s > 0 && s <= MAX_WIRE_STEPS => s,
-        _ => return false,
-    };
-    let node_count = match cur.read_u32() {
-        Some(n) if n > 0 && (n as usize) <= MAX_WIRE_NODES => n as usize,
-        _ => return false,
-    };
+    let flags = cur.read_u8()?;
+    if flags != 0 {
+        return Err(WireError::UnsupportedFlags(flags));
+    }
+    let step_budget = cur.read_u64()?;
+    if step_budget == 0 || step_budget > MAX_WIRE_STEPS {
+        return Err(WireError::InvalidBudget(step_budget));
+    }
+    let node_count_u32 = cur.read_u32()?;
+    let node_count = node_count_u32 as usize;
+    if node_count == 0 || node_count > MAX_WIRE_NODES {
+        return Err(WireError::InvalidNodeCount(node_count_u32));
+    }
 
     let mut arena = TermArena::new(0);
+    let mut levels = LevelArena::new();
     let mut tms: Vec<Tm> = Vec::with_capacity(node_count);
 
     for i in 0..node_count {
-        let tag = match cur.read_u8() {
-            Some(t) => t,
-            None => return false,
+        let tag = cur.read_u8()?;
+        let read_child = |c: &mut Cursor<'_>| -> Result<Tm, WireError> {
+            let v = c.read_u32()?;
+            if (v as usize) < i {
+                Ok(tms[v as usize])
+            } else {
+                Err(WireError::InvalidChildRef { node: i, child: v })
+            }
         };
         let node = match tag {
-            0 => TermNode::Type(match cur.read_u32() {
-                Some(v) => LevelId(v),
-                None => return false,
-            }),
-            1 => TermNode::Var(match cur.read_u32() {
-                Some(v) => v,
-                None => return false,
-            }),
-            2 => TermNode::NatLit(match cur.read_u64() {
-                Some(v) => v,
-                None => return false,
-            }),
+            0 => {
+                let v = cur.read_u32()?;
+                if u64::from(v) > MAX_WRITTEN {
+                    return Err(WireError::LevelOutOfRange(v));
+                }
+                let remapped = levels.nat(u64::from(v)).map_err(WireError::Kernel)?;
+                TermNode::Type(remapped)
+            }
+            1 => TermNode::Var(cur.read_u32()?),
+            2 => TermNode::NatLit(cur.read_u64()?),
             3 => TermNode::NatTy,
             4 => TermNode::EmptyTy,
             5 => {
-                let d = match cur.read_u32() {
-                    Some(v) if (v as usize) < i => tms[v as usize],
-                    _ => return false,
-                };
-                let c = match cur.read_u32() {
-                    Some(v) if (v as usize) < i => tms[v as usize],
-                    _ => return false,
-                };
+                let d = read_child(&mut cur)?;
+                let c = read_child(&mut cur)?;
                 TermNode::Pi(d, c)
             }
-            6 => {
-                let b = match cur.read_u32() {
-                    Some(v) if (v as usize) < i => tms[v as usize],
-                    _ => return false,
-                };
-                TermNode::Lam(b)
-            }
+            6 => TermNode::Lam(read_child(&mut cur)?),
             7 => {
-                let f = match cur.read_u32() {
-                    Some(v) if (v as usize) < i => tms[v as usize],
-                    _ => return false,
-                };
-                let a = match cur.read_u32() {
-                    Some(v) if (v as usize) < i => tms[v as usize],
-                    _ => return false,
-                };
+                let f = read_child(&mut cur)?;
+                let a = read_child(&mut cur)?;
                 TermNode::App(f, a)
             }
             8 => {
-                let d = match cur.read_u32() {
-                    Some(v) if (v as usize) < i => tms[v as usize],
-                    _ => return false,
-                };
-                let b = match cur.read_u32() {
-                    Some(v) if (v as usize) < i => tms[v as usize],
-                    _ => return false,
-                };
+                let d = read_child(&mut cur)?;
+                let b = read_child(&mut cur)?;
                 TermNode::Let(d, b)
             }
-            _ => return false,
+            9 => {
+                let tm = read_child(&mut cur)?;
+                let ann_ty = read_child(&mut cur)?;
+                TermNode::Ann(tm, ann_ty)
+            }
+            other => return Err(WireError::InvalidTag(other)),
         };
-        let tm = match arena.intern(node) {
-            Ok(t) => t,
-            Err(_) => return false,
-        };
+        let tm = arena.intern(node).map_err(WireError::Kernel)?;
         tms.push(tm);
     }
 
-    let lhs = match cur.read_u32() {
-        Some(v) if (v as usize) < node_count => tms[v as usize],
-        _ => return false,
+    let read_root = |c: &mut Cursor<'_>| -> Result<Tm, WireError> {
+        let v = c.read_u32()?;
+        if (v as usize) < node_count {
+            Ok(tms[v as usize])
+        } else {
+            Err(WireError::InvalidRootRef(v))
+        }
     };
-    let rhs = match cur.read_u32() {
-        Some(v) if (v as usize) < node_count => tms[v as usize],
-        _ => return false,
-    };
+    let ty = read_root(&mut cur)?;
+    let lhs = read_root(&mut cur)?;
+    let rhs = read_root(&mut cur)?;
     if cur.pos != bytes.len() {
-        return false;
+        return Err(WireError::TrailingBytes(bytes.len() - cur.pos));
     }
 
     let kernel = Kernel::open(0, true);
     let mut door = kernel.connect();
-    let mut levels = LevelArena::new();
-    let cx = Context::new();
+    let mut cx = Context::new();
     let mut meter = Meter::new(step_budget, 256);
-    match door.judge_equal(&arena, &mut levels, &cx, None, lhs, rhs, &mut meter) {
-        Ok(receipt) => receipt.accepted && receipt.audit_leaks_detected == 0,
-        Err(_) => false,
-    }
+    door.judge_typed_equal(&arena, &mut levels, &mut cx, ty, lhs, rhs, &mut meter)
+        .map_err(WireError::Kernel)
+}
+
+/// Fail-closed verifier callback matching `rant_oracle::w2_i01::VerifierFn`.
+pub fn verify_wire_bytes(bytes: &[u8]) -> bool {
+    verify_wire_bytes_detailed(bytes)
+        .is_ok_and(|receipt| receipt.accepted && receipt.audit_leaks_detected == 0)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn encode_nat_eq(a: u64, b: u64) -> Vec<u8> {
-        let mut out = Vec::new();
-        out.extend_from_slice(WIRE_MAGIC);
-        out.push(0); // flags
-        out.extend_from_slice(&1000u64.to_le_bytes());
-        out.extend_from_slice(&2u32.to_le_bytes());
-        out.push(2); // NatLit(a)
-        out.extend_from_slice(&a.to_le_bytes());
-        out.push(2); // NatLit(b)
-        out.extend_from_slice(&b.to_le_bytes());
-        out.extend_from_slice(&0u32.to_le_bytes()); // lhs
-        out.extend_from_slice(&1u32.to_le_bytes()); // rhs
-        out
-    }
+    use crate::w6_i08::ConversionEngine;
+    use crate::w6_i12::{EvalEngine, Val};
+    use crate::w6_i18::LevelId;
+    use crate::w6_i20::{Limit, No};
 
     #[test]
-    fn wire_verifier_accepts_equal_and_rejects_invalid() {
-        assert!(verify_wire_bytes(&encode_nat_eq(42, 42)));
-        assert!(!verify_wire_bytes(&encode_nat_eq(1, 2)));
-        assert!(!verify_wire_bytes(b"BAD!"));
-        let mut trailing = encode_nat_eq(7, 7);
+    fn rjt2_accepts_valid_and_rejects_malformed_or_legacy() {
+        let eq_bytes = encode_rjt2(
+            1_000,
+            &[TermNode::NatTy, TermNode::NatLit(42), TermNode::NatLit(42)],
+            0,
+            1,
+            2,
+        )
+        .expect("encode eq");
+        assert!(verify_wire_bytes(&eq_bytes));
+
+        let neq_bytes = encode_rjt2(
+            1_000,
+            &[TermNode::NatTy, TermNode::NatLit(1), TermNode::NatLit(2)],
+            0,
+            1,
+            2,
+        )
+        .expect("encode neq");
+        assert!(!verify_wire_bytes(&neq_bytes));
+
+        // Legacy RJT1 magic must fail closed.
+        let mut legacy = eq_bytes.clone();
+        legacy[3] = b'1';
+        assert_eq!(verify_wire_bytes_detailed(&legacy), Err(WireError::BadMagic));
+
+        // Trailing bytes rejected.
+        let mut trailing = eq_bytes;
         trailing.push(0);
-        assert!(!verify_wire_bytes(&trailing));
+        assert_eq!(
+            verify_wire_bytes_detailed(&trailing),
+            Err(WireError::TrailingBytes(1))
+        );
 
-        // Unbound De Bruijn var at depth 0 must fail closed.
-        let mut unbound = Vec::new();
-        unbound.extend_from_slice(WIRE_MAGIC);
-        unbound.push(0);
-        unbound.extend_from_slice(&1000u64.to_le_bytes());
-        unbound.extend_from_slice(&1u32.to_le_bytes());
-        unbound.push(1); // Var(0)
-        unbound.extend_from_slice(&0u32.to_le_bytes());
-        unbound.extend_from_slice(&0u32.to_le_bytes());
-        unbound.extend_from_slice(&0u32.to_le_bytes());
-        assert!(!verify_wire_bytes(&unbound));
+        // Unbound De Bruijn var at depth 0 fails closed.
+        let unbound = encode_rjt2(1_000, &[TermNode::NatTy, TermNode::Var(0)], 0, 1, 1)
+            .expect("encode unbound");
+        assert_eq!(
+            verify_wire_bytes_detailed(&unbound),
+            Err(WireError::Kernel(JudgeStop::Refusal(No::AuditViolation)))
+        );
     }
 
     #[test]
-    fn wire_verifier_reduces_beta_redex() {
-        // (\x. x) 99 == 99
-        let mut out = Vec::new();
-        out.extend_from_slice(WIRE_MAGIC);
-        out.push(0);
-        out.extend_from_slice(&10_000u64.to_le_bytes());
-        out.extend_from_slice(&4u32.to_le_bytes());
-        out.push(1); out.extend_from_slice(&0u32.to_le_bytes()); // 0: Var(0)
-        out.push(6); out.extend_from_slice(&0u32.to_le_bytes()); // 1: Lam(0)
-        out.push(2); out.extend_from_slice(&99u64.to_le_bytes()); // 2: NatLit(99)
-        out.push(7); out.extend_from_slice(&1u32.to_le_bytes()); out.extend_from_slice(&2u32.to_le_bytes()); // 3: App(1,2)
-        out.extend_from_slice(&3u32.to_le_bytes()); // lhs
-        out.extend_from_slice(&2u32.to_le_bytes()); // rhs
-        assert!(verify_wire_bytes(&out));
+    fn rjt2_reduces_typed_beta_redex_via_ann() {
+        // ((λx. x) : Nat -> Nat) 99 == 99 : Nat
+        let nodes = [
+            TermNode::NatTy,                  // 0: Nat
+            TermNode::Pi(Tm(0), Tm(0)),       // 1: Nat -> Nat
+            TermNode::Var(0),                 // 2: x
+            TermNode::Lam(Tm(2)),             // 3: λx. x
+            TermNode::Ann(Tm(3), Tm(1)),      // 4: (λx. x) : Nat -> Nat
+            TermNode::NatLit(99),             // 5: 99
+            TermNode::App(Tm(4), Tm(5)),      // 6: ((λx. x) : Nat -> Nat) 99
+        ];
+        let bytes = encode_rjt2(10_000, &nodes, 0, 6, 5).expect("encode beta");
+        assert!(verify_wire_bytes(&bytes));
+    }
+
+    #[test]
+    fn regression_rejects_ill_typed_app_and_untyped_eta() {
+        // Soundness #1: App(NatLit(1), NatLit(2)) == App(NatLit(1), NatLit(2)) : Nat MUST reject!
+        let nodes = [
+            TermNode::NatTy,
+            TermNode::NatLit(1),
+            TermNode::NatLit(2),
+            TermNode::App(Tm(1), Tm(2)),
+        ];
+        let ill_typed = encode_rjt2(10_000, &nodes, 0, 3, 3).expect("encode ill-typed");
+        assert_eq!(
+            verify_wire_bytes_detailed(&ill_typed),
+            Err(WireError::Kernel(JudgeStop::Refusal(No::TypeMismatch)))
+        );
+
+        // Soundness #2: Untyped η must NOT equate (λx. 1 x) == 1 when ty = None!
+        let mut arena = TermArena::new(0);
+        let one = arena.intern(TermNode::NatLit(1)).expect("one");
+        let x = arena.intern(TermNode::Var(0)).expect("x");
+        let app = arena.intern(TermNode::App(one, x)).expect("app");
+        let lam = arena.intern(TermNode::Lam(app)).expect("lam");
+        let mut eval = EvalEngine::new(true);
+        let mut conv = ConversionEngine::new(true);
+        let mut meter = Meter::new(10_000, 64);
+        let v_lam = eval.eval(&arena, &[], lam, &mut meter).expect("eval lam");
+        let v_one = eval.eval(&arena, &[], one, &mut meter).expect("eval one");
+        assert!(!conv
+            .equal(&arena, &mut eval, 0, 0, None, &v_lam, &v_one, &mut meter)
+            .expect("conv"));
+    }
+
+    #[test]
+    fn regression_41_node_dag_dos_bounded_by_meter() {
+        let mut nodes = Vec::with_capacity(42);
+        nodes.push(TermNode::NatTy); // 0
+        nodes.push(TermNode::NatLit(0)); // 1
+        for i in 1..=40u32 {
+            nodes.push(TermNode::App(Tm(i), Tm(i)));
+        }
+        // Step budget = 1 must immediately hit Limit::Steps instead of visiting 2^41 nodes.
+        let bytes = encode_rjt2(1, &nodes, 0, 41, 41).expect("encode dag");
+        assert_eq!(
+            verify_wire_bytes_detailed(&bytes),
+            Err(WireError::Kernel(JudgeStop::Limit(Limit::Steps)))
+        );
+    }
+
+    #[test]
+    fn regression_type_level_remapping_and_outs_neutrality() {
+        // Type(0) == Type(0) : Type(1) must work without panicking on empty LevelArena.
+        let nodes = [
+            TermNode::Type(LevelId(0)), // 0: Type 0
+            TermNode::Type(LevelId(1)), // 1: Type 1
+        ];
+        let ok_bytes = encode_rjt2(10_000, &nodes, 1, 0, 0).expect("encode type0");
+        assert!(verify_wire_bytes(&ok_bytes));
+
+        // Raw wire payload with Type(MAX_WRITTEN + 1) must fail closed with LevelOutOfRange.
+        let mut bad_lvl = Vec::new();
+        bad_lvl.extend_from_slice(WIRE_MAGIC);
+        bad_lvl.push(0);
+        bad_lvl.extend_from_slice(&1_000u64.to_le_bytes());
+        bad_lvl.extend_from_slice(&1u32.to_le_bytes());
+        bad_lvl.push(0);
+        bad_lvl.extend_from_slice(&((MAX_WRITTEN as u32) + 1).to_le_bytes());
+        bad_lvl.extend_from_slice(&0u32.to_le_bytes());
+        bad_lvl.extend_from_slice(&0u32.to_le_bytes());
+        bad_lvl.extend_from_slice(&0u32.to_le_bytes());
+        assert_eq!(
+            verify_wire_bytes_detailed(&bad_lvl),
+            Err(WireError::LevelOutOfRange((MAX_WRITTEN as u32) + 1))
+        );
+
+        // OutS(NatLit(7)) must stay NeutralOutS, never collapse to NatLit(7).
+        let mut arena = TermArena::new(0);
+        let seven = arena.intern(TermNode::NatLit(7)).expect("7");
+        let outs = arena.intern(TermNode::OutS(seven)).expect("outs");
+        let mut eval = EvalEngine::new(true);
+        let mut meter = Meter::new(1_000, 64);
+        let val = eval.eval(&arena, &[], outs, &mut meter).expect("eval outs");
+        assert_eq!(val, Val::NeutralOutS(Box::new(Val::NatLit(7))));
     }
 }
