@@ -33,4 +33,4 @@ pub use w6_i12::{EvalEngine, Val};
 pub use w6_i15::{TermArena, TermNode, Tm, WordsHasher};
 pub use w6_i18::{Level, LevelArena, LevelId, MAX_WRITTEN};
 pub use w6_i20::{JudgeStop, Limit, Meter, No};
-pub use wire::{encode_rjt2, verify_wire_bytes, verify_wire_bytes_detailed, WireError, WIRE_MAGIC};
+pub use wire::{encode_rjt2, load_rjt2_file, verify_wire_bytes, verify_wire_bytes_detailed, WireError, WIRE_MAGIC};

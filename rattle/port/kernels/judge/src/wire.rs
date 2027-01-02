@@ -284,6 +284,54 @@ pub fn verify_wire_bytes(bytes: &[u8]) -> bool {
         .is_ok_and(|receipt| receipt.accepted && receipt.audit_leaks_detected == 0)
 }
 
+
+/// Reads an `RJT2` payload from disk. If `path` ends with `.hex`, strips ASCII whitespace
+/// and decodes hex pairs (allowing zero-binary plain-text fixtures in git); otherwise reads raw bytes.
+pub fn load_rjt2_file(path: &std::path::Path) -> Result<Vec<u8>, std::io::Error> {
+    let is_hex = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("hex"));
+    if !is_hex {
+        return std::fs::read(path);
+    }
+    let text = std::fs::read_to_string(path)?;
+    let hex: Vec<u8> = text.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    if hex.len() % 2 != 0 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "odd number of hex characters in .hex fixture",
+        ));
+    }
+    let mut out = Vec::with_capacity(hex.len() / 2);
+    for pair in hex.chunks_exact(2) {
+        let hi = match pair[0] {
+            b'0'..=b'9' => pair[0] - b'0',
+            b'a'..=b'f' => pair[0] - b'a' + 10,
+            b'A'..=b'F' => pair[0] - b'A' + 10,
+            _ => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "non-hex byte in .hex fixture",
+                ))
+            }
+        };
+        let lo = match pair[1] {
+            b'0'..=b'9' => pair[1] - b'0',
+            b'a'..=b'f' => pair[1] - b'a' + 10,
+            b'A'..=b'F' => pair[1] - b'A' + 10,
+            _ => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "non-hex byte in .hex fixture",
+                ))
+            }
+        };
+        out.push((hi << 4) | lo);
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -4,6 +4,7 @@ use rattle_build::cli_bare_metal::{
     run_bootstrap_plan_cmd, run_cutoff_report_cmd, run_memory_gate_cmd, run_profile_step_cmd,
     run_verify_fixpoint_cmd,
 };
+use rattle_build::diff_oracle::run_diff_oracle_cmd;
 use rattle_build::error::{Error, Result};
 use rattle_build::formal_verify::{
     run_formal_verification, FormalBackends, FormalHead, FormalRunOptions,
@@ -52,6 +53,7 @@ fn run() -> Result<()> {
         "risk-report" => return run_risk_report_cmd(args),
         "conformance" => return run_conformance_cmd(args),
         "migrate-bazel" => return run_migrate_bazel_cmd(args),
+        "diff-oracle" => return run_diff_oracle_cmd(args),
         _ => {}
     }
 
@@ -519,6 +521,7 @@ fn run_verify_formal_cmd(mut args: impl Iterator<Item = String>) -> Result<()> {
     Ok(())
 }
 
+
 fn is_workspace_manifest(manifest_path: &Path) -> Result<bool> {
     let raw = std::fs::read_to_string(manifest_path)?;
     let doc = parse_toml(&raw)?;
@@ -539,7 +542,7 @@ fn next_val(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<Strin
 
 fn print_usage() {
     println!(
-        "rattle-build <build|prove|test|dev|init-lock|check-lock|gc|migrate-bazel|conformance|debug-trace|risk-report|verify-formal|bootstrap-plan|profile-step|verify-fixpoint|cutoff-report|memory-gate> [options]\n\
+        "rattle-build <build|prove|test|dev|init-lock|check-lock|gc|migrate-bazel|diff-oracle|conformance|debug-trace|risk-report|verify-formal|bootstrap-plan|profile-step|verify-fixpoint|cutoff-report|memory-gate> [options]\n\
          Options:\n\
            --manifest-path <path>    Path to Rattle.toml (default: Rattle.toml)\n\
            --target <triple>         x86_64-linux | wasm32-unknown-unknown | wasm32-wasip1 | wasm64-unknown-unknown\n\
@@ -568,7 +571,8 @@ fn print_usage() {
            --strict                  Fail `verify-formal` if any backend is missing or any head is skipped\n\
            --profile <low-ram|balanced|full-prove>  Bootstrap memory profile for `bootstrap-plan`\n\
            --stage4 <dir> --stage5 <dir>            Stage directories for `verify-fixpoint`\n\
-           --class <budget-class>                   Proof budget class for `memory-gate`"
+           --class <budget-class>                   Proof budget class for `memory-gate`\n\
+           --oracle <bin> --candidate <bin> --corpus <manifest.tsv>  Differential oracle check (`diff-oracle`)"
     );
 }
 

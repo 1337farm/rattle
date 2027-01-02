@@ -1,0 +1,12 @@
+# RJT2 corpus manifest (<accept|reject>\t<name>\t<rel_path>)
+accept	nat_eq	nat_eq.rjt2.hex
+accept	beta_redex	beta_redex.rjt2.hex
+accept	let_chain	let_chain.rjt2.hex
+accept	type_level_0	type_level_0.rjt2.hex
+reject	nat_neq	nat_neq.rjt2.hex
+reject	unbound_var	unbound_var.rjt2.hex
+reject	ill_typed_app	ill_typed_app.rjt2.hex
+reject	dag_blowup_41	dag_blowup_41.rjt2.hex
+reject	level_over_max_written	level_over_max_written.rjt2.hex
+reject	legacy_rjt1_magic	legacy_rjt1_magic.rjt2.hex
+reject	trailing_byte	trailing_byte.rjt2.hex

@@ -2,10 +2,10 @@
 #![deny(missing_debug_implementations)]
 
 use std::env;
-use std::fs;
+use std::path::Path;
 use std::process::ExitCode;
 
-use rattle_judge_kernel::verify_wire_bytes_detailed;
+use rattle_judge_kernel::{load_rjt2_file, verify_wire_bytes_detailed};
 
 fn escape_json_str(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -34,7 +34,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
 
-    let bytes = match fs::read(&path) {
+    let bytes = match load_rjt2_file(Path::new(&path)) {
         Ok(b) => b,
         Err(err) => {
             eprintln!("rant-judge: failed to read '{}': {}", path, err);
