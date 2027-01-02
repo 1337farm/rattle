@@ -589,15 +589,45 @@ fn self_hosting_stage0_to_stage3_fixpoint_and_pure_rant_ecosystem() {
     }
 
 
-    // Wave 93: Full zero-cc Apple Silicon ARM64 Mach-O 64-bit (`emit-macho`) parity!
-    // Compiles ctrl, sys, and the full 4,066-line `rant/compiler/rantc.rt` directly to ARM64 Mach-O
-    // on all platforms; on macOS aarch64, ad-hoc signs with `codesign -s - --force` and executes live!
+    // Waves 93–94: Full zero-cc Apple Silicon ARM64 Mach-O 64-bit (`emit-macho`) self-hosting fixpoint!
+    // Verifies Stage 0 (Rust emit-macho) == Stage 3 (pure-Rant rantc.rt emit-macho) bit-for-bit on
+    // ctrl, sys, and the full 6,203-line `rant/compiler/rantc.rt` on all platforms; on macOS aarch64,
+    // ad-hoc signs with `codesign -s - --force` and verifies Stage 3 == Stage 4 native ARM64 fixpoint!
     let (m0_ctrl, _) = compile_to_macho(&elf_ctrl_src).expect("Stage 0 compile_to_macho ctrl");
     assert_eq!(&m0_ctrl[0..4], &[0xcf, 0xfa, 0xed, 0xfe], "ctrl Mach-O magic");
+    let m3_ctrl_path = work.join("rant_a64_ctrl_s3.macho");
+    let out_m3_ctrl = Command::new(&s3_bin)
+        .arg("emit-macho")
+        .arg(&elf_ctrl_rt)
+        .arg(&m3_ctrl_path)
+        .output()
+        .expect("stage3 emit-macho ctrl");
+    assert!(out_m3_ctrl.status.success(), "{}", String::from_utf8_lossy(&out_m3_ctrl.stderr));
+    assert_eq!(m0_ctrl, fs::read(&m3_ctrl_path).expect("read m3_ctrl"), "Stage 0 != Stage 3 Mach-O on ctrl");
+
     let (m0_sys, _) = compile_to_macho(&elf_sys_src).expect("Stage 0 compile_to_macho sys");
     assert_eq!(&m0_sys[0..4], &[0xcf, 0xfa, 0xed, 0xfe], "sys Mach-O magic");
+    let m3_sys_path = work.join("rant_a64_sys_s3.macho");
+    let out_m3_sys = Command::new(&s3_bin)
+        .arg("emit-macho")
+        .arg(&elf_sys_rt)
+        .arg(&m3_sys_path)
+        .output()
+        .expect("stage3 emit-macho sys");
+    assert!(out_m3_sys.status.success(), "{}", String::from_utf8_lossy(&out_m3_sys.stderr));
+    assert_eq!(m0_sys, fs::read(&m3_sys_path).expect("read m3_sys"), "Stage 0 != Stage 3 Mach-O on sys");
+
     let (m0_rantc, _) = compile_to_macho(&rantc_src).expect("Stage 0 compile_to_macho rantc.rt");
     assert_eq!(&m0_rantc[0..4], &[0xcf, 0xfa, 0xed, 0xfe], "rantc Mach-O magic");
+    let m3_rantc_path = work.join("rantc_a64_s3.macho");
+    let out_m3_rantc = Command::new(&s3_bin)
+        .arg("emit-macho")
+        .arg(&rantc_rt)
+        .arg(&m3_rantc_path)
+        .output()
+        .expect("stage3 emit-macho rantc.rt");
+    assert!(out_m3_rantc.status.success(), "{}", String::from_utf8_lossy(&out_m3_rantc.stderr));
+    assert_eq!(m0_rantc, fs::read(&m3_rantc_path).expect("read m3_rantc"), "Stage 0 != Stage 3 Mach-O on rantc.rt");
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -644,6 +674,20 @@ fn self_hosting_stage0_to_stage3_fixpoint_and_pure_rant_ecosystem() {
         assert!(run_mr.status.success(), "exit={:?} stderr={}", run_mr.status.code(), String::from_utf8_lossy(&run_mr.stderr));
         let a64_elf = fs::read(&a64_elf_out).expect("read a64_elf_out");
         assert_eq!(a64_elf, e0_rantc, "Zero-cc ARM64 rantc emit-elf output must match Stage 0 bit-for-bit");
+
+        let a64_macho_s4 = work.join("rantc_a64_zero_cc_s4.macho");
+        let run_m4 = Command::new(&m_rantc_path)
+            .arg("emit-macho")
+            .arg(&rantc_rt)
+            .arg(&a64_macho_s4)
+            .output()
+            .expect("exec zero-cc ARM64 rantc emit-macho on itself");
+        assert!(run_m4.status.success(), "exit={:?} stderr={}", run_m4.status.code(), String::from_utf8_lossy(&run_m4.stderr));
+        assert_eq!(
+            fs::read(&a64_macho_s4).expect("read a64_macho_s4"),
+            m0_rantc,
+            "Zero-cc ARM64 Mach-O self-hosting fixpoint mismatch (Stage 3 != Stage 4)"
+        );
     }
 
     let _ = fs::remove_dir_all(&work);

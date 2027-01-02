@@ -78,3 +78,11 @@
 - **Verification (Local Linux + Pending Live Apple Silicon `mac-hub`)**:
   - `rantc emit-macho rant/compiler/rantc.rt`: compiles cleanly to `180,240 B` ARM64 Mach-O (`SHA-256: ce5507907d50dc5383234597ed3e4057d14934f10412baf68c91700d11661458`), all 10 load commands and 16KB alignments structurally verified.
   - `CARGO_TARGET_DIR=/tmp/rant-cargo-target RUSTFLAGS="-D warnings" cargo test --manifest-path rantc/Cargo.toml`: **6/6 PASS**; `./scripts/verify_rant_plans.sh`: exit `0`.
+
+### Wave 94 — Pure-Rant Self-Hosted Apple Silicon ARM64 Mach-O Fixpoint (`rantc.rt emit-macho`) (2027-01-02)
+- **Scope**: Mirrored the entire 10-command Mach-O 64-bit container builder, ARM64 instruction encoders, 22-helper Darwin `svc #0x80` syscall + `mmap` runtime, and token-stream ARM64 codegen (`compile_module_to_macho`) directly into `rant/compiler/rantc.rt` (`6,204` lines, `160` functions, `60` consts) with `emit-macho <in.rt> <out.macho>` CLI dispatch and backend-invariant unsigned sign-bit local/ADRP/STP/LDP math (so Rust, C99 `uint64_t`, ELF64, and ARM64 emit identical bits).
+- **Verification**:
+  - **Bit-for-bit Stage 0 == Stage 1 == Stage 3 Mach-O Parity**: `Stage 0 (Rust rantc emit-macho)` == `Stage 3 (pure-Rant C99 rantc.rt emit-macho)` == `Stage 1 (zero-cc ELF64 rantc emit-macho)` **bit-for-bit identical** on `rant_elf_ctrl_test.rt` (`32,784 B`), `rant_elf_sys_test.rt` (`32,784 B`), and the full `6,204`-line `rant/compiler/rantc.rt` (`262,160 B`, SHA-256 `d7388bcfaf4a96a174363e538965ae4c7534584b8d407fd8bfb5b34f7e8dec04`).
+  - **Zero-`cc` ELF64 Fixpoint Preserved**: `Stage 0` == `Stage 1` == `Stage 2` bit-for-bit identical (`245,120 B`, SHA-256 `9f2a3b60d5c235a71d571d973ca5e4fac1f6e5f2ed46d450d7e542ef9045a5ca`).
+  - `CARGO_TARGET_DIR=/tmp/rant-cargo-target RUSTFLAGS="-D warnings" cargo test --manifest-path rantc/Cargo.toml`: **6/6 PASS** (`10.94s`); `./scripts/verify_rant_plans.sh`: exit `0`, `py_added=0`, `bin_added=0`.
+  - Native Apple Silicon Stage 3 == Stage 4 Mach-O fixpoint assertion wired into `rantc/tests/self_hosting_fixpoint.rs` (`#[cfg(all(target_os = "macos", target_arch = "aarch64"))]`) and queued on `mac-hub`.

@@ -4003,6 +4003,2135 @@ fn compile_module_to_elf(src: u64) -> u64 {
     return out;
 }
 
+
+-- === Wave 94: Direct Zero-cc Apple Silicon ARM64 Mach-O Backend ===
+-- Pure Rant translation of lines 1-1134 of rantc/src/codegen_arm64.rs
+-- All functions prefixed with a64_ to avoid collisions with rantc.rt.
+
+const A64_VM_BASE: u64 = 0x100000000;
+const A64_CODE_OFF: u64 = 4096;
+const A64_PAGE_SIZE: u64 = 16384;
+const A64_RET: u64 = 0xD65F03C0;
+
+-- Byte helpers (out is an rt_buf)
+
+fn a64_push_u32(out: u64, v: u64) {
+    rt_buf_push(out, v & 255);
+    rt_buf_push(out, (v >> 8) & 255);
+    rt_buf_push(out, (v >> 16) & 255);
+    rt_buf_push(out, (v >> 24) & 255);
+}
+
+fn a64_push_u64(out: u64, v: u64) {
+    a64_push_u32(out, v);
+    a64_push_u32(out, v >> 32);
+}
+
+fn a64_push_padded16(out: u64, s: u64) {
+    let n: u64 = rt_buf_len(s);
+    let mut i: u64 = 0;
+    while i < 16 {
+        if i < n {
+            rt_buf_push(out, rt_buf_get(s, i));
+        } else {
+            rt_buf_push(out, 0);
+        }
+        i = i + 1;
+    }
+}
+
+-- Instruction emission helper (code is an rt_arr of u64, 32-bit words)
+
+fn a64_emit(code: u64, insn: u64) {
+    rt_arr_push(code, insn & 0xFFFFFFFF);
+}
+
+-- ARM64 instruction encoders
+
+fn a64_movz(rd: u64, imm16: u64, shift: u64) -> u64 {
+    return (0xD2800000 | ((shift / 16) << 21) | ((imm16 & 0xFFFF) << 5) | (rd & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_movn(rd: u64, imm16: u64, shift: u64) -> u64 {
+    return (0x92800000 | ((shift / 16) << 21) | ((imm16 & 0xFFFF) << 5) | (rd & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_mov_reg(rd: u64, rm: u64) -> u64 {
+    return (0xAA0003E0 | ((rm & 0x1F) << 16) | (rd & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_add_reg(rd: u64, rn: u64, rm: u64) -> u64 {
+    return (0x8B000000 | ((rm & 0x1F) << 16) | ((rn & 0x1F) << 5) | (rd & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_sub_reg(rd: u64, rn: u64, rm: u64) -> u64 {
+    return (0xCB000000 | ((rm & 0x1F) << 16) | ((rn & 0x1F) << 5) | (rd & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_add_imm(rd: u64, rn: u64, imm12: u64) -> u64 {
+    return (0x91000000 | ((imm12 & 0xFFF) << 10) | ((rn & 0x1F) << 5) | (rd & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_sub_imm(rd: u64, rn: u64, imm12: u64) -> u64 {
+    return (0xD1000000 | ((imm12 & 0xFFF) << 10) | ((rn & 0x1F) << 5) | (rd & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_cmp_reg(rn: u64, rm: u64) -> u64 {
+    return (0xEB00001F | ((rm & 0x1F) << 16) | ((rn & 0x1F) << 5)) & 0xFFFFFFFF;
+}
+
+fn a64_and_align16k(rd: u64, rn: u64) -> u64 {
+    return (0x9272C400 | ((rn & 0x1F) << 5) | (rd & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_lsl_imm(rd: u64, rn: u64, shift: u64) -> u64 {
+    let immr: u64 = (64 - shift) & 63;
+    let imms: u64 = (63 - shift) & 63;
+    return (0xD3400000 | (immr << 16) | (imms << 10) | ((rn & 0x1F) << 5) | (rd & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_udiv(rd: u64, rn: u64, rm: u64) -> u64 {
+    return (0x9AC00800 | ((rm & 0x1F) << 16) | ((rn & 0x1F) << 5) | (rd & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_msub(rd: u64, rn: u64, rm: u64, ra: u64) -> u64 {
+    return (0x9B008000 | ((rm & 0x1F) << 16) | ((ra & 0x1F) << 10) | ((rn & 0x1F) << 5) | (rd & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_ldr_u64(rt: u64, rn: u64, off: u64) -> u64 {
+    return (0xF9400000 | ((off / 8) << 10) | ((rn & 0x1F) << 5) | (rt & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_str_u64(rt: u64, rn: u64, off: u64) -> u64 {
+    return (0xF9000000 | ((off / 8) << 10) | ((rn & 0x1F) << 5) | (rt & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_ldrb_u(rt: u64, rn: u64, off: u64) -> u64 {
+    return (0x39400000 | (off << 10) | ((rn & 0x1F) << 5) | (rt & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_strb_u(rt: u64, rn: u64, off: u64) -> u64 {
+    return (0x39000000 | (off << 10) | ((rn & 0x1F) << 5) | (rt & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_ldrb_r(rt: u64, rn: u64, rm: u64) -> u64 {
+    return (0x38606800 | ((rm & 0x1F) << 16) | ((rn & 0x1F) << 5) | (rt & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_strb_r(rt: u64, rn: u64, rm: u64) -> u64 {
+    return (0x38206800 | ((rm & 0x1F) << 16) | ((rn & 0x1F) << 5) | (rt & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_ldr_r64_s3(rt: u64, rn: u64, rm: u64) -> u64 {
+    return (0xF8607800 | ((rm & 0x1F) << 16) | ((rn & 0x1F) << 5) | (rt & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_str_r64_s3(rt: u64, rn: u64, rm: u64) -> u64 {
+    return (0xF8207800 | ((rm & 0x1F) << 16) | ((rn & 0x1F) << 5) | (rt & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_stp_pre(rt: u64, rt2: u64, rn: u64, off_i64: i64) -> u64 {
+    let imm7: u64 = ((off_i64 as u64) >> 3) & 0x7F;
+    return (0xA9800000 | (imm7 << 15) | ((rt2 & 0x1F) << 10) | ((rn & 0x1F) << 5) | (rt & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_ldp_post(rt: u64, rt2: u64, rn: u64, off_i64: i64) -> u64 {
+    let imm7: u64 = ((off_i64 as u64) >> 3) & 0x7F;
+    return (0xA8C00000 | (imm7 << 15) | ((rt2 & 0x1F) << 10) | ((rn & 0x1F) << 5) | (rt & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_csel(rd: u64, rn: u64, rm: u64, cond: u64) -> u64 {
+    return (0x9A800000 | ((rm & 0x1F) << 16) | ((cond & 0xF) << 12) | ((rn & 0x1F) << 5) | (rd & 0x1F)) & 0xFFFFFFFF;
+}
+
+fn a64_svc(imm16: u64) -> u64 {
+    return (0xD4000001 | ((imm16 & 0xFFFF) << 5)) & 0xFFFFFFFF;
+}
+
+-- Stack / immediate / local helpers
+
+fn a64_emit_mov_imm64(code: u64, rd: u64, imm: u64) {
+    let r: u64 = rd & 0x1F;
+    a64_emit(code, 0xD2800000 | ((imm & 0xFFFF) << 5) | r);
+    let h1: u64 = (imm >> 16) & 0xFFFF;
+    if h1 != 0 {
+        a64_emit(code, 0xF2A00000 | (h1 << 5) | r);
+    }
+    let h2: u64 = (imm >> 32) & 0xFFFF;
+    if h2 != 0 {
+        a64_emit(code, 0xF2C00000 | (h2 << 5) | r);
+    }
+    let h3: u64 = (imm >> 48) & 0xFFFF;
+    if h3 != 0 {
+        a64_emit(code, 0xF2E00000 | (h3 << 5) | r);
+    }
+}
+
+fn a64_emit_push_x0(code: u64) {
+    a64_emit(code, 0xF81F0FE0); -- str x0, [sp, #-16]!
+}
+
+fn a64_emit_pop_reg(code: u64, rt: u64) {
+    a64_emit(code, 0xF84107E0 | (rt & 0x1F)); -- ldr rt, [sp], #16
+}
+
+fn a64_emit_sub_sp(code: u64, bytes: u64) {
+    if bytes == 0 {
+        return;
+    }
+    if bytes <= 0xFFF {
+        a64_emit(code, 0xD10003FF | (bytes << 10));
+    } else {
+        a64_emit_mov_imm64(code, 9, bytes);
+        a64_emit(code, 0xCB2963FF); -- sub sp, sp, x9, uxtx #0
+    }
+}
+
+fn a64_emit_add_sp(code: u64, bytes: u64) {
+    if bytes == 0 {
+        return;
+    }
+    if bytes <= 0xFFF {
+        a64_emit(code, 0x910003FF | (bytes << 10));
+    } else {
+        a64_emit_mov_imm64(code, 9, bytes);
+        a64_emit(code, 0x8B2963FF); -- add sp, sp, x9, uxtx #0
+    }
+}
+
+fn a64_emit_store_local(code: u64, disp_i64: i64) {
+    let disp_u: u64 = disp_i64 as u64;
+    if (disp_u >> 63) == 0 {
+        a64_emit_mov_imm64(code, 9, disp_u);
+        a64_emit(code, 0xF8296BA0); -- str x0, [x29, x9]
+    } else {
+        let mag: u64 = 0 - disp_u;
+        if mag <= 0xFFF {
+            a64_emit(code, 0xD10003A9 | (mag << 10));
+        } else {
+            a64_emit_mov_imm64(code, 9, mag);
+            a64_emit(code, 0xCB0903A9); -- sub x9, x29, x9
+        }
+        a64_emit(code, 0xF9000120); -- str x0, [x9]
+    }
+}
+
+fn a64_emit_load_local(code: u64, disp_i64: i64) {
+    let disp_u: u64 = disp_i64 as u64;
+    if (disp_u >> 63) == 0 {
+        a64_emit_mov_imm64(code, 9, disp_u);
+        a64_emit(code, 0xF8696BA0); -- ldr x0, [x29, x9]
+    } else {
+        let mag: u64 = 0 - disp_u;
+        if mag <= 0xFFF {
+            a64_emit(code, 0xD10003A9 | (mag << 10));
+        } else {
+            a64_emit_mov_imm64(code, 9, mag);
+            a64_emit(code, 0xCB0903A9); -- sub x9, x29, x9
+        }
+        a64_emit(code, 0xF9400120); -- ldr x0, [x9]
+    }
+}
+
+-- Branch and ADRP+ADD patchers
+
+fn a64_patch_b(code: u64, idx: u64, target: u64, is_link: u64) {
+    let diff: i64 = (target as i64) - (idx as i64);
+    let imm26: u64 = (diff as u64) & 0x03FFFFFF;
+    let mut base: u64 = 0x14000000;
+    if is_link != 0 {
+        base = 0x94000000;
+    }
+    rt_arr_set(code, idx, (base | imm26) & 0xFFFFFFFF);
+}
+
+fn a64_patch_cbz_reg(code: u64, idx: u64, rt: u64, target: u64, nz: u64) {
+    let diff: i64 = (target as i64) - (idx as i64);
+    let imm19: u64 = (diff as u64) & 0x0007FFFF;
+    let mut base: u64 = 0xB4000000;
+    if nz != 0 {
+        base = 0xB5000000;
+    }
+    rt_arr_set(code, idx, (base | (imm19 << 5) | (rt & 0x1F)) & 0xFFFFFFFF);
+}
+
+fn a64_patch_bcond(code: u64, idx: u64, cond: u64, target: u64) {
+    let diff: i64 = (target as i64) - (idx as i64);
+    let imm19: u64 = (diff as u64) & 0x0007FFFF;
+    rt_arr_set(code, idx, (0x54000000 | (imm19 << 5) | (cond & 0xF)) & 0xFFFFFFFF);
+}
+
+fn a64_patch_adrp_add(code: u64, pos: u64, rd: u64, pc_va: u64, target_va: u64) {
+    let pc_page: u64 = pc_va & 0xFFFFFFFFFFFFF000;
+    let target_page: u64 = target_va & 0xFFFFFFFFFFFFF000;
+    let pd_u: u64 = ((target_page - pc_page) >> 12) & 0xFFFFFFFF;
+    let immlo: u64 = pd_u & 0x3;
+    let immhi: u64 = (pd_u >> 2) & 0x7FFFF;
+    let off12: u64 = target_va & 0xFFF;
+    let r: u64 = rd & 0x1F;
+    rt_arr_set(code, pos, (0x90000000 | (immlo << 29) | (immhi << 5) | r) & 0xFFFFFFFF);
+    rt_arr_set(code, pos + 1, (0x91000000 | (off12 << 10) | (r << 5) | r) & 0xFFFFFFFF);
+}
+
+-- Emit all 22 Darwin ARM64 runtime helpers into code.
+-- Records __DATA ADRP+ADD fixups into parallel rt_arrs (df_pos, df_rd, df_off).
+-- Returns offs (rt_arr of length 22):
+--   0: rt_alloc, 1: rt_str_lit, 2: rt_argc, 3: rt_argv, 4: rt_exit,
+--   5: rt_print_buf, 6: rt_eprint_buf, 7: rt_buf_new, 8: rt_buf_len,
+--   9: rt_buf_get, 10: rt_buf_push, 11: rt_buf_append, 12: rt_buf_eq,
+--   13: rt_buf_push_u64, 14: rt_buf_slice, 15: rt_arr_new, 16: rt_arr_len,
+--   17: rt_arr_push, 18: rt_arr_get, 19: rt_arr_set, 20: rt_read_file,
+--   21: rt_write_file
+
+fn a64_emit_rt_helpers(code: u64, df_pos: u64, df_rd: u64, df_off: u64) -> u64 {
+    let offs: u64 = rt_arr_new();
+    let mut oi: u64 = 0;
+    while oi < 22 {
+        rt_arr_push(offs, 0);
+        oi = oi + 1;
+    }
+
+    -- 0: Internal rt_alloc(x0 = size) -> x0
+    let off_alloc: u64 = rt_arr_len(code);
+    rt_arr_set(offs, 0, off_alloc);
+    let p_alloc_data: u64 = rt_arr_len(code);
+    a64_emit(code, 0x9000000A); -- adrp x10, __DATA+16
+    a64_emit(code, 0x9100014A); -- add  x10, x10, #16
+    rt_arr_push(df_pos, p_alloc_data);
+    rt_arr_push(df_rd, 10);
+    rt_arr_push(df_off, 16);
+    a64_emit(code, a64_ldr_u64(9, 10, 0)); -- x9 = cur
+    a64_emit(code, a64_ldr_u64(11, 10, 8)); -- x11 = end
+    let cbz_end: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB400000B); -- cbz x11, .do_mmap
+    a64_emit(code, a64_add_reg(12, 9, 0)); -- new_cur = cur + size
+    a64_emit(code, a64_cmp_reg(12, 11));
+    let b_ok: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000009); -- b.ls .ok
+    let do_mmap: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbz_end, 11, do_mmap, 0);
+    a64_emit(code, a64_stp_pre(0, 10, 31, -16));
+    a64_emit(code, a64_movz(13, 0x3FFF, 0));
+    a64_emit(code, a64_add_reg(1, 0, 13));
+    a64_emit(code, a64_and_align16k(1, 1));
+    a64_emit(code, a64_movz(14, 0x0040, 16)); -- 4 MiB
+    a64_emit(code, a64_cmp_reg(1, 14));
+    a64_emit(code, a64_csel(1, 14, 1, 3)); -- lo
+    a64_emit(code, a64_stp_pre(1, 31, 31, -16));
+    a64_emit(code, a64_movz(0, 0, 0));
+    a64_emit(code, a64_movz(2, 3, 0)); -- PROT_RW
+    a64_emit(code, a64_movz(3, 0x1002, 0)); -- MAP_PRIVATE | MAP_ANON (Darwin)
+    a64_emit(code, a64_movn(4, 0, 0)); -- -1
+    a64_emit(code, a64_movz(5, 0, 0));
+    a64_emit(code, a64_movz(16, 197, 0)); -- SYS_mmap
+    a64_emit(code, a64_svc(0x80));
+    a64_emit(code, a64_ldp_post(1, 9, 31, 16));
+    a64_emit(code, a64_mov_reg(9, 0));
+    a64_emit(code, a64_ldp_post(0, 10, 31, 16));
+    a64_emit(code, a64_add_reg(11, 9, 1));
+    a64_emit(code, a64_str_u64(11, 10, 8));
+    a64_emit(code, a64_add_reg(12, 9, 0));
+    let alloc_ok: u64 = rt_arr_len(code);
+    a64_patch_bcond(code, b_ok, 9, alloc_ok);
+    a64_emit(code, a64_str_u64(12, 10, 0));
+    a64_emit(code, a64_mov_reg(0, 9));
+    a64_emit(code, A64_RET);
+
+    -- 1: rt_str_lit(x0 = ptr, x1 = len) -> x0 (ASLR-safe RtBuf handle)
+    rt_arr_set(offs, 1, rt_arr_len(code));
+    a64_emit(code, a64_stp_pre(29, 30, 31, -16));
+    a64_emit(code, a64_stp_pre(0, 1, 31, -16));
+    a64_emit(code, a64_movz(0, 32, 0));
+    let bl_sl: u64 = rt_arr_len(code);
+    a64_emit(code, 0x94000000);
+    a64_patch_b(code, bl_sl, off_alloc, 1);
+    a64_emit(code, a64_ldp_post(9, 10, 31, 16));
+    a64_emit(code, a64_str_u64(9, 0, 0));
+    a64_emit(code, a64_str_u64(10, 0, 8));
+    a64_emit(code, a64_str_u64(10, 0, 16));
+    a64_emit(code, a64_ldp_post(29, 30, 31, 16));
+    a64_emit(code, A64_RET);
+
+    -- 2: rt_argc() -> x0
+    rt_arr_set(offs, 2, rt_arr_len(code));
+    let p_argc: u64 = rt_arr_len(code);
+    a64_emit(code, 0x90000009);
+    a64_emit(code, 0x91000129);
+    rt_arr_push(df_pos, p_argc);
+    rt_arr_push(df_rd, 9);
+    rt_arr_push(df_off, 0);
+    a64_emit(code, a64_ldr_u64(0, 9, 0));
+    a64_emit(code, A64_RET);
+
+    -- 7: rt_buf_new() -> x0
+    let off_buf_new: u64 = rt_arr_len(code);
+    rt_arr_set(offs, 7, off_buf_new);
+    a64_emit(code, a64_stp_pre(29, 30, 31, -16));
+    a64_emit(code, a64_movz(0, 288, 0));
+    let bl_bn: u64 = rt_arr_len(code);
+    a64_emit(code, 0x94000000);
+    a64_patch_b(code, bl_bn, off_alloc, 1);
+    a64_emit(code, a64_add_imm(9, 0, 32));
+    a64_emit(code, a64_str_u64(9, 0, 0));
+    a64_emit(code, a64_str_u64(31, 0, 8));
+    a64_emit(code, a64_movz(9, 256, 0));
+    a64_emit(code, a64_str_u64(9, 0, 16));
+    a64_emit(code, a64_ldp_post(29, 30, 31, 16));
+    a64_emit(code, A64_RET);
+
+    -- 8: rt_buf_len(h) -> x0
+    rt_arr_set(offs, 8, rt_arr_len(code));
+    a64_emit(code, a64_ldr_u64(0, 31, 0));
+    let cbz_bl: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000000);
+    a64_emit(code, a64_ldr_u64(0, 0, 8));
+    let bl_done: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbz_bl, 0, bl_done, 0);
+    a64_emit(code, A64_RET);
+
+    -- 9: rt_buf_get(h, idx) -> x0
+    rt_arr_set(offs, 9, rt_arr_len(code));
+    a64_emit(code, a64_ldr_u64(9, 31, 16));
+    let cbz_bg: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000009);
+    a64_emit(code, a64_ldr_u64(10, 31, 0));
+    a64_emit(code, a64_ldr_u64(11, 9, 8));
+    a64_emit(code, a64_cmp_reg(10, 11));
+    let bhs_bg: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000002);
+    a64_emit(code, a64_ldr_u64(9, 9, 0));
+    a64_emit(code, a64_ldrb_r(0, 9, 10));
+    a64_emit(code, A64_RET);
+    let bg_zero: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbz_bg, 9, bg_zero, 0);
+    a64_patch_bcond(code, bhs_bg, 2, bg_zero);
+    a64_emit(code, a64_movz(0, 0, 0));
+    a64_emit(code, A64_RET);
+
+    -- 10: rt_buf_push(h, b) -> 0
+    let off_buf_push: u64 = rt_arr_len(code);
+    rt_arr_set(offs, 10, off_buf_push);
+    a64_emit(code, a64_stp_pre(29, 30, 31, -16));
+    a64_emit(code, a64_ldr_u64(9, 31, 32));
+    let cbz_bp: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000009);
+    a64_emit(code, a64_ldr_u64(10, 9, 8));
+    a64_emit(code, a64_ldr_u64(11, 9, 16));
+    a64_emit(code, a64_cmp_reg(10, 11));
+    let blo_bp: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000003);
+    let cbnz_bp_cap: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB500000B);
+    a64_emit(code, a64_movz(11, 128, 0));
+    let bp_dbl: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbnz_bp_cap, 11, bp_dbl, 1);
+    a64_emit(code, a64_add_reg(11, 11, 11));
+    a64_emit(code, a64_stp_pre(9, 10, 31, -16));
+    a64_emit(code, a64_stp_pre(11, 31, 31, -16));
+    a64_emit(code, a64_mov_reg(0, 11));
+    let bl_bp_alloc: u64 = rt_arr_len(code);
+    a64_emit(code, 0x94000000);
+    a64_patch_b(code, bl_bp_alloc, off_alloc, 1);
+    a64_emit(code, a64_ldp_post(11, 12, 31, 16));
+    a64_emit(code, a64_ldp_post(9, 10, 31, 16));
+    a64_emit(code, a64_ldr_u64(12, 9, 0));
+    a64_emit(code, a64_str_u64(0, 9, 0));
+    a64_emit(code, a64_str_u64(11, 9, 16));
+    let cbz_bp_empty: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB400000A);
+    a64_emit(code, a64_movz(13, 0, 0));
+    let bp_copy: u64 = rt_arr_len(code);
+    a64_emit(code, a64_ldrb_r(14, 12, 13));
+    a64_emit(code, a64_strb_r(14, 0, 13));
+    a64_emit(code, a64_add_imm(13, 13, 1));
+    a64_emit(code, a64_cmp_reg(13, 10));
+    let blo_bp_copy: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000003);
+    a64_patch_bcond(code, blo_bp_copy, 3, bp_copy);
+    let bp_has_cap: u64 = rt_arr_len(code);
+    a64_patch_bcond(code, blo_bp, 3, bp_has_cap);
+    a64_patch_cbz_reg(code, cbz_bp_empty, 10, bp_has_cap, 0);
+    a64_emit(code, a64_ldr_u64(12, 9, 0));
+    a64_emit(code, a64_ldrb_u(13, 31, 16));
+    a64_emit(code, a64_strb_r(13, 12, 10));
+    a64_emit(code, a64_add_imm(10, 10, 1));
+    a64_emit(code, a64_str_u64(10, 9, 8));
+    let bp_done: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbz_bp, 9, bp_done, 0);
+    a64_emit(code, a64_movz(0, 0, 0));
+    a64_emit(code, a64_ldp_post(29, 30, 31, 16));
+    a64_emit(code, A64_RET);
+
+    -- 3: rt_argv(i) -> RtBuf
+    rt_arr_set(offs, 3, rt_arr_len(code));
+    a64_emit(code, a64_stp_pre(29, 30, 31, -16));
+    a64_emit(code, a64_stp_pre(19, 20, 31, -16));
+    a64_emit(code, a64_ldr_u64(9, 31, 32));
+    let p_argv: u64 = rt_arr_len(code);
+    a64_emit(code, 0x9000000A);
+    a64_emit(code, 0x9100014A);
+    rt_arr_push(df_pos, p_argv);
+    rt_arr_push(df_rd, 10);
+    rt_arr_push(df_off, 8);
+    a64_emit(code, a64_ldr_u64(10, 10, 0));
+    a64_emit(code, a64_ldr_r64_s3(19, 10, 9));
+    let bl_av_bn: u64 = rt_arr_len(code);
+    a64_emit(code, 0x94000000);
+    a64_patch_b(code, bl_av_bn, off_buf_new, 1);
+    a64_emit(code, a64_mov_reg(20, 0));
+    let av_loop: u64 = rt_arr_len(code);
+    a64_emit(code, a64_ldrb_u(9, 19, 0));
+    let cbz_av: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000009);
+    a64_emit(code, a64_stp_pre(20, 31, 31, -16));
+    a64_emit(code, a64_stp_pre(9, 31, 31, -16));
+    let bl_av_bp: u64 = rt_arr_len(code);
+    a64_emit(code, 0x94000000);
+    a64_patch_b(code, bl_av_bp, off_buf_push, 1);
+    a64_emit(code, a64_add_imm(31, 31, 32));
+    a64_emit(code, a64_add_imm(19, 19, 1));
+    let b_av: u64 = rt_arr_len(code);
+    a64_emit(code, 0x14000000);
+    a64_patch_b(code, b_av, av_loop, 0);
+    let av_done: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbz_av, 9, av_done, 0);
+    a64_emit(code, a64_mov_reg(0, 20));
+    a64_emit(code, a64_ldp_post(19, 20, 31, 16));
+    a64_emit(code, a64_ldp_post(29, 30, 31, 16));
+    a64_emit(code, A64_RET);
+
+    -- 4: rt_exit(code)
+    rt_arr_set(offs, 4, rt_arr_len(code));
+    a64_emit(code, a64_ldr_u64(0, 31, 0));
+    a64_emit(code, a64_movz(16, 1, 0));
+    a64_emit(code, a64_svc(0x80));
+
+    -- 5: rt_print_buf(h) -> 0
+    rt_arr_set(offs, 5, rt_arr_len(code));
+    a64_emit(code, a64_ldr_u64(9, 31, 0));
+    let cbz_pb: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000009);
+    a64_emit(code, a64_ldr_u64(1, 9, 0));
+    a64_emit(code, a64_ldr_u64(2, 9, 8));
+    a64_emit(code, a64_movz(0, 1, 0));
+    a64_emit(code, a64_movz(16, 4, 0));
+    a64_emit(code, a64_svc(0x80));
+    let pb_done: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbz_pb, 9, pb_done, 0);
+    a64_emit(code, a64_movz(0, 0, 0));
+    a64_emit(code, A64_RET);
+
+    -- 6: rt_eprint_buf(h) -> 0
+    rt_arr_set(offs, 6, rt_arr_len(code));
+    a64_emit(code, a64_ldr_u64(9, 31, 0));
+    let cbz_epb: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000009);
+    a64_emit(code, a64_ldr_u64(1, 9, 0));
+    a64_emit(code, a64_ldr_u64(2, 9, 8));
+    a64_emit(code, a64_movz(0, 2, 0));
+    a64_emit(code, a64_movz(16, 4, 0));
+    a64_emit(code, a64_svc(0x80));
+    let epb_done: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbz_epb, 9, epb_done, 0);
+    a64_emit(code, a64_movz(0, 0, 0));
+    a64_emit(code, A64_RET);
+
+    -- 11: rt_buf_append(dst, src) -> 0
+    rt_arr_set(offs, 11, rt_arr_len(code));
+    a64_emit(code, a64_stp_pre(29, 30, 31, -16));
+    a64_emit(code, a64_ldr_u64(9, 31, 32));
+    let cbz_ba1: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000009);
+    a64_emit(code, a64_ldr_u64(10, 31, 16));
+    let cbz_ba2: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB400000A);
+    a64_emit(code, a64_ldr_u64(11, 10, 8));
+    let cbz_ba3: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB400000B);
+    a64_emit(code, a64_ldr_u64(12, 9, 8));
+    a64_emit(code, a64_ldr_u64(13, 9, 16));
+    a64_emit(code, a64_add_reg(14, 12, 11));
+    a64_emit(code, a64_cmp_reg(14, 13));
+    let bls_ba: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000009);
+    let cbnz_ba_cap: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB500000D);
+    a64_emit(code, a64_movz(13, 256, 0));
+    let ba_grow: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbnz_ba_cap, 13, ba_grow, 1);
+    a64_emit(code, a64_cmp_reg(13, 14));
+    let bhs_ba_alloc: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000002);
+    a64_emit(code, a64_add_reg(13, 13, 13));
+    let b_ba_grow: u64 = rt_arr_len(code);
+    a64_emit(code, 0x14000000);
+    a64_patch_b(code, b_ba_grow, ba_grow, 0);
+    let ba_alloc: u64 = rt_arr_len(code);
+    a64_patch_bcond(code, bhs_ba_alloc, 2, ba_alloc);
+    a64_emit(code, a64_stp_pre(9, 10, 31, -16));
+    a64_emit(code, a64_stp_pre(11, 12, 31, -16));
+    a64_emit(code, a64_stp_pre(13, 31, 31, -16));
+    a64_emit(code, a64_mov_reg(0, 13));
+    let bl_ba_alloc: u64 = rt_arr_len(code);
+    a64_emit(code, 0x94000000);
+    a64_patch_b(code, bl_ba_alloc, off_alloc, 1);
+    a64_emit(code, a64_ldp_post(13, 15, 31, 16));
+    a64_emit(code, a64_ldp_post(11, 12, 31, 16));
+    a64_emit(code, a64_ldp_post(9, 10, 31, 16));
+    a64_emit(code, a64_ldr_u64(14, 9, 0));
+    a64_emit(code, a64_str_u64(0, 9, 0));
+    a64_emit(code, a64_str_u64(13, 9, 16));
+    let cbz_ba_old: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB400000C);
+    a64_emit(code, a64_movz(15, 0, 0));
+    let ba_copy_old: u64 = rt_arr_len(code);
+    a64_emit(code, a64_ldrb_r(16, 14, 15));
+    a64_emit(code, a64_strb_r(16, 0, 15));
+    a64_emit(code, a64_add_imm(15, 15, 1));
+    a64_emit(code, a64_cmp_reg(15, 12));
+    let blo_ba_old: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000003);
+    a64_patch_bcond(code, blo_ba_old, 3, ba_copy_old);
+    let ba_copy_src: u64 = rt_arr_len(code);
+    a64_patch_bcond(code, bls_ba, 9, ba_copy_src);
+    a64_patch_cbz_reg(code, cbz_ba_old, 12, ba_copy_src, 0);
+    a64_emit(code, a64_ldr_u64(13, 9, 0));
+    a64_emit(code, a64_add_reg(13, 13, 12));
+    a64_emit(code, a64_ldr_u64(14, 10, 0));
+    a64_emit(code, a64_movz(15, 0, 0));
+    let ba_copy_loop: u64 = rt_arr_len(code);
+    a64_emit(code, a64_ldrb_r(16, 14, 15));
+    a64_emit(code, a64_strb_r(16, 13, 15));
+    a64_emit(code, a64_add_imm(15, 15, 1));
+    a64_emit(code, a64_cmp_reg(15, 11));
+    let blo_ba_src: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000003);
+    a64_patch_bcond(code, blo_ba_src, 3, ba_copy_loop);
+    a64_emit(code, a64_add_reg(12, 12, 11));
+    a64_emit(code, a64_str_u64(12, 9, 8));
+    let ba_done: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbz_ba1, 9, ba_done, 0);
+    a64_patch_cbz_reg(code, cbz_ba2, 10, ba_done, 0);
+    a64_patch_cbz_reg(code, cbz_ba3, 11, ba_done, 0);
+    a64_emit(code, a64_movz(0, 0, 0));
+    a64_emit(code, a64_ldp_post(29, 30, 31, 16));
+    a64_emit(code, A64_RET);
+
+    -- 12: rt_buf_eq(a, b) -> 1 or 0
+    rt_arr_set(offs, 12, rt_arr_len(code));
+    a64_emit(code, a64_ldr_u64(9, 31, 16));
+    a64_emit(code, a64_ldr_u64(10, 31, 0));
+    a64_emit(code, a64_cmp_reg(9, 10));
+    let beq_true1: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000000);
+    let cbz_eq1: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000009);
+    let cbz_eq2: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB400000A);
+    a64_emit(code, a64_ldr_u64(11, 9, 8));
+    a64_emit(code, a64_ldr_u64(12, 10, 8));
+    a64_emit(code, a64_cmp_reg(11, 12));
+    let bne_eq1: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000001);
+    let cbz_eq3: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB400000B);
+    a64_emit(code, a64_ldr_u64(9, 9, 0));
+    a64_emit(code, a64_ldr_u64(10, 10, 0));
+    a64_emit(code, a64_movz(12, 0, 0));
+    let eq_loop: u64 = rt_arr_len(code);
+    a64_emit(code, a64_ldrb_r(13, 9, 12));
+    a64_emit(code, a64_ldrb_r(14, 10, 12));
+    a64_emit(code, a64_cmp_reg(13, 14));
+    let bne_eq2: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000001);
+    a64_emit(code, a64_add_imm(12, 12, 1));
+    a64_emit(code, a64_cmp_reg(12, 11));
+    let blo_eq: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000003);
+    a64_patch_bcond(code, blo_eq, 3, eq_loop);
+    let eq_true: u64 = rt_arr_len(code);
+    a64_patch_bcond(code, beq_true1, 0, eq_true);
+    a64_patch_cbz_reg(code, cbz_eq3, 11, eq_true, 0);
+    a64_emit(code, a64_movz(0, 1, 0));
+    a64_emit(code, A64_RET);
+    let eq_false: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbz_eq1, 9, eq_false, 0);
+    a64_patch_cbz_reg(code, cbz_eq2, 10, eq_false, 0);
+    a64_patch_bcond(code, bne_eq1, 1, eq_false);
+    a64_patch_bcond(code, bne_eq2, 1, eq_false);
+    a64_emit(code, a64_movz(0, 0, 0));
+    a64_emit(code, A64_RET);
+
+    -- 13: rt_buf_push_u64(h, val) -> 0
+    rt_arr_set(offs, 13, rt_arr_len(code));
+    a64_emit(code, a64_stp_pre(29, 30, 31, -16));
+    a64_emit(code, a64_stp_pre(19, 20, 31, -16));
+    a64_emit(code, a64_stp_pre(21, 31, 31, -16));
+    a64_emit(code, a64_sub_imm(31, 31, 32));
+    a64_emit(code, a64_ldr_u64(19, 31, 96));
+    let cbz_pu: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000013);
+    a64_emit(code, a64_ldr_u64(9, 31, 80));
+    a64_emit(code, a64_add_imm(20, 31, 32));
+    a64_emit(code, a64_mov_reg(21, 20));
+    a64_emit(code, a64_movz(10, 10, 0));
+    let pu_div: u64 = rt_arr_len(code);
+    a64_emit(code, a64_udiv(11, 9, 10));
+    a64_emit(code, a64_msub(12, 11, 10, 9));
+    a64_emit(code, a64_add_imm(12, 12, 48));
+    a64_emit(code, a64_sub_imm(20, 20, 1));
+    a64_emit(code, a64_strb_u(12, 20, 0));
+    a64_emit(code, a64_mov_reg(9, 11));
+    let cbnz_pu: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB5000009);
+    a64_patch_cbz_reg(code, cbnz_pu, 9, pu_div, 1);
+    let pu_push: u64 = rt_arr_len(code);
+    a64_emit(code, a64_cmp_reg(20, 21));
+    let bhs_pu: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000002);
+    a64_emit(code, a64_ldrb_u(9, 20, 0));
+    a64_emit(code, a64_stp_pre(19, 31, 31, -16));
+    a64_emit(code, a64_stp_pre(9, 31, 31, -16));
+    let bl_pu_bp: u64 = rt_arr_len(code);
+    a64_emit(code, 0x94000000);
+    a64_patch_b(code, bl_pu_bp, off_buf_push, 1);
+    a64_emit(code, a64_add_imm(31, 31, 32));
+    a64_emit(code, a64_add_imm(20, 20, 1));
+    let b_pu: u64 = rt_arr_len(code);
+    a64_emit(code, 0x14000000);
+    a64_patch_b(code, b_pu, pu_push, 0);
+    let pu_done: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbz_pu, 19, pu_done, 0);
+    a64_patch_bcond(code, bhs_pu, 2, pu_done);
+    a64_emit(code, a64_add_imm(31, 31, 32));
+    a64_emit(code, a64_ldp_post(21, 9, 31, 16));
+    a64_emit(code, a64_ldp_post(19, 20, 31, 16));
+    a64_emit(code, a64_ldp_post(29, 30, 31, 16));
+    a64_emit(code, a64_movz(0, 0, 0));
+    a64_emit(code, A64_RET);
+
+    -- 14: rt_buf_slice(h, start, len) -> RtBuf or 0
+    rt_arr_set(offs, 14, rt_arr_len(code));
+    a64_emit(code, a64_stp_pre(29, 30, 31, -16));
+    a64_emit(code, a64_stp_pre(19, 20, 31, -16));
+    a64_emit(code, a64_stp_pre(21, 22, 31, -16));
+    a64_emit(code, a64_ldr_u64(19, 31, 80));
+    let cbz_sl_z: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000013);
+    a64_emit(code, a64_ldr_u64(20, 31, 64));
+    a64_emit(code, a64_ldr_u64(21, 31, 48));
+    let bl_sl_bn: u64 = rt_arr_len(code);
+    a64_emit(code, 0x94000000);
+    a64_patch_b(code, bl_sl_bn, off_buf_new, 1);
+    a64_emit(code, a64_mov_reg(22, 0));
+    a64_emit(code, a64_ldr_u64(9, 19, 8));
+    a64_emit(code, a64_cmp_reg(20, 9));
+    let bhs_sl: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000002);
+    a64_emit(code, a64_sub_reg(9, 9, 20));
+    a64_emit(code, a64_cmp_reg(21, 9));
+    a64_emit(code, a64_csel(21, 9, 21, 8));
+    let cbz_sl_len: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000015);
+    a64_emit(code, a64_ldr_u64(19, 19, 0));
+    a64_emit(code, a64_add_reg(19, 19, 20));
+    let sl_loop: u64 = rt_arr_len(code);
+    a64_emit(code, a64_ldrb_u(9, 19, 0));
+    a64_emit(code, a64_stp_pre(22, 31, 31, -16));
+    a64_emit(code, a64_stp_pre(9, 31, 31, -16));
+    let bl_sl_bp: u64 = rt_arr_len(code);
+    a64_emit(code, 0x94000000);
+    a64_patch_b(code, bl_sl_bp, off_buf_push, 1);
+    a64_emit(code, a64_add_imm(31, 31, 32));
+    a64_emit(code, a64_add_imm(19, 19, 1));
+    a64_emit(code, a64_sub_imm(21, 21, 1));
+    let cbnz_sl: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB5000015);
+    a64_patch_cbz_reg(code, cbnz_sl, 21, sl_loop, 1);
+    let sl_ret: u64 = rt_arr_len(code);
+    a64_patch_bcond(code, bhs_sl, 2, sl_ret);
+    a64_patch_cbz_reg(code, cbz_sl_len, 21, sl_ret, 0);
+    a64_emit(code, a64_mov_reg(0, 22));
+    a64_emit(code, a64_ldp_post(21, 22, 31, 16));
+    a64_emit(code, a64_ldp_post(19, 20, 31, 16));
+    a64_emit(code, a64_ldp_post(29, 30, 31, 16));
+    a64_emit(code, A64_RET);
+    let sl_zero: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbz_sl_z, 19, sl_zero, 0);
+    a64_emit(code, a64_movz(0, 0, 0));
+    a64_emit(code, a64_ldp_post(21, 22, 31, 16));
+    a64_emit(code, a64_ldp_post(19, 20, 31, 16));
+    a64_emit(code, a64_ldp_post(29, 30, 31, 16));
+    a64_emit(code, A64_RET);
+
+    -- 15: rt_arr_new() -> x0
+    rt_arr_set(offs, 15, rt_arr_len(code));
+    a64_emit(code, a64_stp_pre(29, 30, 31, -16));
+    a64_emit(code, a64_movz(0, 544, 0));
+    let bl_an: u64 = rt_arr_len(code);
+    a64_emit(code, 0x94000000);
+    a64_patch_b(code, bl_an, off_alloc, 1);
+    a64_emit(code, a64_add_imm(9, 0, 32));
+    a64_emit(code, a64_str_u64(9, 0, 0));
+    a64_emit(code, a64_str_u64(31, 0, 8));
+    a64_emit(code, a64_movz(9, 64, 0));
+    a64_emit(code, a64_str_u64(9, 0, 16));
+    a64_emit(code, a64_ldp_post(29, 30, 31, 16));
+    a64_emit(code, A64_RET);
+
+    -- 16: rt_arr_len(h) -> x0
+    rt_arr_set(offs, 16, rt_arr_len(code));
+    a64_emit(code, a64_ldr_u64(0, 31, 0));
+    let cbz_al: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000000);
+    a64_emit(code, a64_ldr_u64(0, 0, 8));
+    let al_done: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbz_al, 0, al_done, 0);
+    a64_emit(code, A64_RET);
+
+    -- 17: rt_arr_push(h, v) -> 0
+    rt_arr_set(offs, 17, rt_arr_len(code));
+    a64_emit(code, a64_stp_pre(29, 30, 31, -16));
+    a64_emit(code, a64_ldr_u64(9, 31, 32));
+    let cbz_ap: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000009);
+    a64_emit(code, a64_ldr_u64(10, 9, 8));
+    a64_emit(code, a64_ldr_u64(11, 9, 16));
+    a64_emit(code, a64_cmp_reg(10, 11));
+    let blo_ap: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000003);
+    let cbnz_ap_cap: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB500000B);
+    a64_emit(code, a64_movz(11, 32, 0));
+    let ap_dbl: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbnz_ap_cap, 11, ap_dbl, 1);
+    a64_emit(code, a64_add_reg(11, 11, 11));
+    a64_emit(code, a64_stp_pre(9, 10, 31, -16));
+    a64_emit(code, a64_stp_pre(11, 31, 31, -16));
+    a64_emit(code, a64_lsl_imm(0, 11, 3));
+    let bl_ap_alloc: u64 = rt_arr_len(code);
+    a64_emit(code, 0x94000000);
+    a64_patch_b(code, bl_ap_alloc, off_alloc, 1);
+    a64_emit(code, a64_ldp_post(11, 12, 31, 16));
+    a64_emit(code, a64_ldp_post(9, 10, 31, 16));
+    a64_emit(code, a64_ldr_u64(12, 9, 0));
+    a64_emit(code, a64_str_u64(0, 9, 0));
+    a64_emit(code, a64_str_u64(11, 9, 16));
+    let cbz_ap_empty: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB400000A);
+    a64_emit(code, a64_movz(13, 0, 0));
+    let ap_copy: u64 = rt_arr_len(code);
+    a64_emit(code, a64_ldr_r64_s3(14, 12, 13));
+    a64_emit(code, a64_str_r64_s3(14, 0, 13));
+    a64_emit(code, a64_add_imm(13, 13, 1));
+    a64_emit(code, a64_cmp_reg(13, 10));
+    let blo_ap_copy: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000003);
+    a64_patch_bcond(code, blo_ap_copy, 3, ap_copy);
+    let ap_has_cap: u64 = rt_arr_len(code);
+    a64_patch_bcond(code, blo_ap, 3, ap_has_cap);
+    a64_patch_cbz_reg(code, cbz_ap_empty, 10, ap_has_cap, 0);
+    a64_emit(code, a64_ldr_u64(12, 9, 0));
+    a64_emit(code, a64_ldr_u64(13, 31, 16));
+    a64_emit(code, a64_str_r64_s3(13, 12, 10));
+    a64_emit(code, a64_add_imm(10, 10, 1));
+    a64_emit(code, a64_str_u64(10, 9, 8));
+    let ap_done: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbz_ap, 9, ap_done, 0);
+    a64_emit(code, a64_movz(0, 0, 0));
+    a64_emit(code, a64_ldp_post(29, 30, 31, 16));
+    a64_emit(code, A64_RET);
+
+    -- 18: rt_arr_get(h, idx) -> x0
+    rt_arr_set(offs, 18, rt_arr_len(code));
+    a64_emit(code, a64_ldr_u64(9, 31, 16));
+    let cbz_ag: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000009);
+    a64_emit(code, a64_ldr_u64(10, 31, 0));
+    a64_emit(code, a64_ldr_u64(11, 9, 8));
+    a64_emit(code, a64_cmp_reg(10, 11));
+    let bhs_ag: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000002);
+    a64_emit(code, a64_ldr_u64(9, 9, 0));
+    a64_emit(code, a64_ldr_r64_s3(0, 9, 10));
+    a64_emit(code, A64_RET);
+    let ag_zero: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbz_ag, 9, ag_zero, 0);
+    a64_patch_bcond(code, bhs_ag, 2, ag_zero);
+    a64_emit(code, a64_movz(0, 0, 0));
+    a64_emit(code, A64_RET);
+
+    -- 19: rt_arr_set(h, idx, v) -> 0
+    rt_arr_set(offs, 19, rt_arr_len(code));
+    a64_emit(code, a64_ldr_u64(9, 31, 32));
+    let cbz_as: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000009);
+    a64_emit(code, a64_ldr_u64(10, 31, 16));
+    a64_emit(code, a64_ldr_u64(11, 9, 8));
+    a64_emit(code, a64_cmp_reg(10, 11));
+    let bhs_as: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000002);
+    a64_emit(code, a64_ldr_u64(9, 9, 0));
+    a64_emit(code, a64_ldr_u64(12, 31, 0));
+    a64_emit(code, a64_str_r64_s3(12, 9, 10));
+    let as_done: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbz_as, 9, as_done, 0);
+    a64_patch_bcond(code, bhs_as, 2, as_done);
+    a64_emit(code, a64_movz(0, 0, 0));
+    a64_emit(code, A64_RET);
+
+    -- 20: rt_read_file(path_buf) -> RtBuf or 0
+    rt_arr_set(offs, 20, rt_arr_len(code));
+    a64_emit(code, a64_stp_pre(29, 30, 31, -16));
+    a64_emit(code, a64_stp_pre(19, 20, 31, -16));
+    a64_emit(code, a64_stp_pre(21, 22, 31, -16));
+    a64_emit(code, 0xD14007FF); -- sub sp, sp, #4096
+    a64_emit(code, 0x914007E9); -- add x9, sp, #4096
+    a64_emit(code, a64_ldr_u64(9, 9, 48));
+    let cbz_rf: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000009);
+    a64_emit(code, a64_ldr_u64(10, 9, 0));
+    a64_emit(code, a64_ldr_u64(11, 9, 8));
+    a64_emit(code, a64_movz(12, 1023, 0));
+    a64_emit(code, a64_cmp_reg(11, 12));
+    a64_emit(code, a64_csel(11, 12, 11, 8));
+    a64_emit(code, a64_add_imm(15, 31, 0)); -- x15 = sp
+    a64_emit(code, a64_movz(13, 0, 0));
+    let rf_path: u64 = rt_arr_len(code);
+    a64_emit(code, a64_cmp_reg(13, 11));
+    let bhs_rf_nul: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000002);
+    a64_emit(code, a64_ldrb_r(14, 10, 13));
+    a64_emit(code, a64_strb_r(14, 15, 13));
+    a64_emit(code, a64_add_imm(13, 13, 1));
+    let b_rf_path: u64 = rt_arr_len(code);
+    a64_emit(code, 0x14000000);
+    a64_patch_b(code, b_rf_path, rf_path, 0);
+    let rf_nul: u64 = rt_arr_len(code);
+    a64_patch_bcond(code, bhs_rf_nul, 2, rf_nul);
+    a64_emit(code, a64_strb_r(31, 15, 11));
+    a64_emit(code, a64_add_imm(0, 31, 0));
+    a64_emit(code, a64_movz(1, 0, 0)); -- O_RDONLY
+    a64_emit(code, a64_movz(2, 0, 0));
+    a64_emit(code, a64_movz(16, 5, 0)); -- SYS_open
+    a64_emit(code, a64_svc(0x80));
+    let bcs_rf_open: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000002); -- b.cs fail (Darwin carry flag)
+    a64_emit(code, a64_mov_reg(19, 0));
+    let bl_rf_bn: u64 = rt_arr_len(code);
+    a64_emit(code, 0x94000000);
+    a64_patch_b(code, bl_rf_bn, off_buf_new, 1);
+    a64_emit(code, a64_mov_reg(20, 0));
+    let rf_read: u64 = rt_arr_len(code);
+    a64_emit(code, a64_mov_reg(0, 19));
+    a64_emit(code, a64_add_imm(1, 31, 1024));
+    a64_emit(code, a64_movz(2, 3072, 0));
+    a64_emit(code, a64_movz(16, 3, 0)); -- SYS_read
+    a64_emit(code, a64_svc(0x80));
+    let bcs_rf_rd: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000002);
+    let cbz_rf_eof: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000000);
+    a64_emit(code, a64_mov_reg(21, 0));
+    a64_emit(code, a64_movz(22, 0, 0));
+    let rf_copy: u64 = rt_arr_len(code);
+    a64_emit(code, a64_cmp_reg(22, 21));
+    let bhs_rf_next: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000002);
+    a64_patch_bcond(code, bhs_rf_next, 2, rf_read);
+    a64_emit(code, a64_add_imm(9, 31, 1024));
+    a64_emit(code, a64_ldrb_r(10, 9, 22));
+    a64_emit(code, a64_stp_pre(20, 31, 31, -16));
+    a64_emit(code, a64_stp_pre(10, 31, 31, -16));
+    let bl_rf_bp: u64 = rt_arr_len(code);
+    a64_emit(code, 0x94000000);
+    a64_patch_b(code, bl_rf_bp, off_buf_push, 1);
+    a64_emit(code, a64_add_imm(31, 31, 32));
+    a64_emit(code, a64_add_imm(22, 22, 1));
+    let b_rf_copy: u64 = rt_arr_len(code);
+    a64_emit(code, 0x14000000);
+    a64_patch_b(code, b_rf_copy, rf_copy, 0);
+    let rf_close: u64 = rt_arr_len(code);
+    a64_patch_bcond(code, bcs_rf_rd, 2, rf_close);
+    a64_patch_cbz_reg(code, cbz_rf_eof, 0, rf_close, 0);
+    a64_emit(code, a64_mov_reg(0, 19));
+    a64_emit(code, a64_movz(16, 6, 0)); -- SYS_close
+    a64_emit(code, a64_svc(0x80));
+    a64_emit(code, a64_mov_reg(0, 20));
+    a64_emit(code, 0x914007FF); -- add sp, sp, #4096
+    a64_emit(code, a64_ldp_post(21, 22, 31, 16));
+    a64_emit(code, a64_ldp_post(19, 20, 31, 16));
+    a64_emit(code, a64_ldp_post(29, 30, 31, 16));
+    a64_emit(code, A64_RET);
+    let rf_fail: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbz_rf, 9, rf_fail, 0);
+    a64_patch_bcond(code, bcs_rf_open, 2, rf_fail);
+    a64_emit(code, a64_movz(0, 0, 0));
+    a64_emit(code, 0x914007FF);
+    a64_emit(code, a64_ldp_post(21, 22, 31, 16));
+    a64_emit(code, a64_ldp_post(19, 20, 31, 16));
+    a64_emit(code, a64_ldp_post(29, 30, 31, 16));
+    a64_emit(code, A64_RET);
+
+    -- 21: rt_write_file(path_buf, data_buf) -> 1 or 0
+    rt_arr_set(offs, 21, rt_arr_len(code));
+    a64_emit(code, a64_stp_pre(29, 30, 31, -16));
+    a64_emit(code, a64_stp_pre(19, 20, 31, -16));
+    a64_emit(code, a64_sub_imm(31, 31, 1024));
+    a64_emit(code, a64_ldr_u64(9, 31, 1072));
+    let cbz_wf: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000009);
+    a64_emit(code, a64_ldr_u64(10, 9, 0));
+    a64_emit(code, a64_ldr_u64(11, 9, 8));
+    a64_emit(code, a64_movz(12, 1023, 0));
+    a64_emit(code, a64_cmp_reg(11, 12));
+    a64_emit(code, a64_csel(11, 12, 11, 8));
+    a64_emit(code, a64_add_imm(15, 31, 0));
+    a64_emit(code, a64_movz(13, 0, 0));
+    let wf_path: u64 = rt_arr_len(code);
+    a64_emit(code, a64_cmp_reg(13, 11));
+    let bhs_wf_nul: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000002);
+    a64_emit(code, a64_ldrb_r(14, 10, 13));
+    a64_emit(code, a64_strb_r(14, 15, 13));
+    a64_emit(code, a64_add_imm(13, 13, 1));
+    let b_wf_path: u64 = rt_arr_len(code);
+    a64_emit(code, 0x14000000);
+    a64_patch_b(code, b_wf_path, wf_path, 0);
+    let wf_nul: u64 = rt_arr_len(code);
+    a64_patch_bcond(code, bhs_wf_nul, 2, wf_nul);
+    a64_emit(code, a64_strb_r(31, 15, 11));
+    a64_emit(code, a64_add_imm(0, 31, 0));
+    a64_emit(code, a64_movz(1, 0x0601, 0)); -- Darwin O_WRONLY|O_CREAT|O_TRUNC
+    a64_emit(code, a64_movz(2, 0x01A4, 0)); -- 0644
+    a64_emit(code, a64_movz(16, 5, 0)); -- SYS_open
+    a64_emit(code, a64_svc(0x80));
+    let bcs_wf_open: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000002);
+    a64_emit(code, a64_mov_reg(19, 0));
+    a64_emit(code, a64_ldr_u64(9, 31, 1056));
+    let cbz_wf_data: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000009);
+    a64_emit(code, a64_ldr_u64(1, 9, 0));
+    a64_emit(code, a64_ldr_u64(2, 9, 8));
+    a64_emit(code, a64_mov_reg(0, 19));
+    a64_emit(code, a64_movz(16, 4, 0)); -- SYS_write
+    a64_emit(code, a64_svc(0x80));
+    let wf_close: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbz_wf_data, 9, wf_close, 0);
+    a64_emit(code, a64_mov_reg(0, 19));
+    a64_emit(code, a64_movz(16, 6, 0)); -- SYS_close
+    a64_emit(code, a64_svc(0x80));
+    a64_emit(code, a64_movz(0, 1, 0));
+    a64_emit(code, a64_add_imm(31, 31, 1024));
+    a64_emit(code, a64_ldp_post(19, 20, 31, 16));
+    a64_emit(code, a64_ldp_post(29, 30, 31, 16));
+    a64_emit(code, A64_RET);
+    let wf_fail: u64 = rt_arr_len(code);
+    a64_patch_cbz_reg(code, cbz_wf, 9, wf_fail, 0);
+    a64_patch_bcond(code, bcs_wf_open, 2, wf_fail);
+    a64_emit(code, a64_movz(0, 0, 0));
+    a64_emit(code, a64_add_imm(31, 31, 1024));
+    a64_emit(code, a64_ldp_post(19, 20, 31, 16));
+    a64_emit(code, a64_ldp_post(29, 30, 31, 16));
+    a64_emit(code, A64_RET);
+
+    return offs;
+}
+
+-- =============================================================================
+-- ARM64 Mach-O 64-bit backend (Part B): token-stream emitters & container
+-- Translated from rantc/src/codegen_arm64.rs lines 1135-1765
+-- Entry point: compile_module_to_macho(src: u64) -> u64
+--
+-- Reuses from rantc.rt:
+--   lex_all, p_kind, p_kind_at, p_val, p_adv, p_expect, fail,
+--   w_find_name, w_collect_locals, x_collect_signed_locals, TK_* constants.
+-- Expects from Part A:
+--   a64_push_u32, a64_push_u64, a64_push_padded16, a64_emit,
+--   a64_movz, a64_movn, a64_mov_reg, a64_add_reg, a64_sub_reg,
+--   a64_add_imm, a64_sub_imm, a64_cmp_reg, a64_and_align16k,
+--   a64_lsl_imm, a64_udiv, a64_msub, a64_ldr_u64, a64_str_u64,
+--   a64_ldrb_u, a64_strb_u, a64_ldrb_r, a64_strb_r,
+--   a64_ldr_r64_s3, a64_str_r64_s3, a64_stp_pre, a64_ldp_post,
+--   a64_csel, a64_svc, a64_emit_mov_imm64, a64_emit_push_x0,
+--   a64_emit_pop_reg, a64_emit_sub_sp, a64_emit_add_sp,
+--   a64_emit_store_local, a64_emit_load_local,
+--   a64_patch_b, a64_patch_cbz_reg, a64_patch_bcond, a64_patch_adrp_add,
+--   a64_emit_rt_helpers(code, df_pos, df_rd, df_off) -> offs (22 entries)
+--
+-- Part A rt_helpers `offs` index table (22 entries):
+--   0: rt_alloc        1: rt_str_lit      2: rt_argc         3: rt_argv
+--   4: rt_exit         5: rt_print_buf    6: rt_eprint_buf   7: rt_buf_new
+--   8: rt_buf_len      9: rt_buf_get     10: rt_buf_push    11: rt_buf_append
+--  12: rt_buf_eq      13: rt_buf_push_u64 14: rt_buf_slice  15: rt_arr_new
+--  16: rt_arr_len     17: rt_arr_push    18: rt_arr_get     19: rt_arr_set
+--  20: rt_read_file   21: rt_write_file
+--
+-- actx layout (rt_arr of 16 slots):
+--   0: code            1: rodata          2: bl_pos          3: bl_fn
+--   4: rt_bl_pos       5: rt_bl_id        6: rf_pos          7: rf_rd
+--   8: rf_off          9: n_params       10: locals         11: signed_locals
+--  12: c_names        13: c_vals         14: fn_names       15: expr_signed
+-- =============================================================================
+
+fn a64_local_disp(actx: u64, idx: u64) -> i64 {
+    let n_params: u64 = rt_arr_get(actx, 9);
+    if idx < n_params {
+        return (16 + 16 * (n_params - 1 - idx)) as i64;
+    }
+    let slot: u64 = idx - n_params;
+    return 0 - (((slot + 1) * 16) as i64);
+}
+
+fn a64_emit_epilogue(code: u64) {
+    a64_emit(code, 0x910003BF); -- mov sp, x29
+    a64_emit(code, 0xA8C17BFD); -- ldp x29, x30, [sp], #16
+    a64_emit(code, 0xD65F03C0); -- ret
+}
+
+fn a64_emit_setcc(code: u64, cond: u64) {
+    a64_emit(code, 0xEB01001F); -- cmp x0, x1
+    a64_emit(code, 0x9A9F07E0 | ((cond ^ 1) << 12)); -- cset x0, cond
+}
+
+fn a64_rodata_append_buf(rodata: u64, s: u64) {
+    let n: u64 = rt_buf_len(s);
+    let mut i: u64 = 0;
+    while i < n {
+        rt_arr_push(rodata, rt_buf_get(s, i));
+        i = i + 1;
+    }
+}
+
+fn a64_push_cstr_padded(out: u64, s: u64, total_len: u64) {
+    let n: u64 = rt_buf_len(s);
+    let mut i: u64 = 0;
+    while i < n && i < total_len {
+        rt_buf_push(out, rt_buf_get(s, i));
+        i = i + 1;
+    }
+    while i < total_len {
+        rt_buf_push(out, 0);
+        i = i + 1;
+    }
+}
+
+-- Map runtime builtin name to Part A `offs` index (22 entries), or 99 if not a builtin.
+fn a64_rt_id(name: u64) -> u64 {
+    if rt_buf_eq(name, "rt_argc") == 1 { return 2; }
+    if rt_buf_eq(name, "rt_argv") == 1 { return 3; }
+    if rt_buf_eq(name, "rt_exit") == 1 { return 4; }
+    if rt_buf_eq(name, "rt_print_buf") == 1 || rt_buf_eq(name, "rt_print") == 1 { return 5; }
+    if rt_buf_eq(name, "rt_eprint_buf") == 1 || rt_buf_eq(name, "rt_eprint") == 1 { return 6; }
+    if rt_buf_eq(name, "rt_buf_new") == 1 { return 7; }
+    if rt_buf_eq(name, "rt_buf_len") == 1 { return 8; }
+    if rt_buf_eq(name, "rt_buf_get") == 1 { return 9; }
+    if rt_buf_eq(name, "rt_buf_push") == 1 { return 10; }
+    if rt_buf_eq(name, "rt_buf_append") == 1 { return 11; }
+    if rt_buf_eq(name, "rt_buf_eq") == 1 { return 12; }
+    if rt_buf_eq(name, "rt_buf_push_u64") == 1 { return 13; }
+    if rt_buf_eq(name, "rt_buf_slice") == 1 { return 14; }
+    if rt_buf_eq(name, "rt_arr_new") == 1 { return 15; }
+    if rt_buf_eq(name, "rt_arr_len") == 1 { return 16; }
+    if rt_buf_eq(name, "rt_arr_push") == 1 { return 17; }
+    if rt_buf_eq(name, "rt_arr_get") == 1 { return 18; }
+    if rt_buf_eq(name, "rt_arr_set") == 1 { return 19; }
+    if rt_buf_eq(name, "rt_read_file") == 1 { return 20; }
+    if rt_buf_eq(name, "rt_write_file") == 1 { return 21; }
+    return 99;
+}
+
+fn a64_emit_primary(kinds: u64, vals: u64, st: u64, actx: u64) {
+    let code: u64 = rt_arr_get(actx, 0);
+    let rodata: u64 = rt_arr_get(actx, 1);
+    let bl_pos: u64 = rt_arr_get(actx, 2);
+    let bl_fn: u64 = rt_arr_get(actx, 3);
+    let rt_bl_pos: u64 = rt_arr_get(actx, 4);
+    let rt_bl_id: u64 = rt_arr_get(actx, 5);
+    let rf_pos: u64 = rt_arr_get(actx, 6);
+    let rf_rd: u64 = rt_arr_get(actx, 7);
+    let rf_off: u64 = rt_arr_get(actx, 8);
+    let locals: u64 = rt_arr_get(actx, 10);
+    let signed_locals: u64 = rt_arr_get(actx, 11);
+    let c_names: u64 = rt_arr_get(actx, 12);
+    let c_vals: u64 = rt_arr_get(actx, 13);
+    let fn_names: u64 = rt_arr_get(actx, 14);
+
+    let k: u64 = p_kind(kinds, st);
+    if k == TK_INT {
+        let v: u64 = p_val(vals, st);
+        p_adv(st);
+        a64_emit_mov_imm64(code, 0, v);
+        rt_arr_set(actx, 15, 0);
+        return;
+    }
+    if k == TK_TRUE {
+        p_adv(st);
+        a64_emit_mov_imm64(code, 0, 1);
+        rt_arr_set(actx, 15, 0);
+        return;
+    }
+    if k == TK_FALSE {
+        p_adv(st);
+        a64_emit_mov_imm64(code, 0, 0);
+        rt_arr_set(actx, 15, 0);
+        return;
+    }
+    if k == TK_STR {
+        let s: u64 = p_val(vals, st);
+        p_adv(st);
+        let str_off: u64 = rt_arr_len(rodata);
+        a64_rodata_append_buf(rodata, s);
+        let pos: u64 = rt_arr_len(code);
+        a64_emit(code, 0x90000000); -- adrp x0, str
+        a64_emit(code, 0x91000000); -- add  x0, x0, #off12
+        rt_arr_push(rf_pos, pos);
+        rt_arr_push(rf_rd, 0);
+        rt_arr_push(rf_off, str_off);
+        a64_emit_mov_imm64(code, 1, rt_buf_len(s));
+        let bl_idx: u64 = rt_arr_len(code);
+        a64_emit(code, 0x94000000); -- bl rt_str_lit (Part A offs[1])
+        rt_arr_push(rt_bl_pos, bl_idx);
+        rt_arr_push(rt_bl_id, 1);
+        rt_arr_set(actx, 15, 0);
+        return;
+    }
+    if k == TK_LPAREN {
+        p_adv(st);
+        a64_emit_expr(kinds, vals, st, actx);
+        p_expect(kinds, st, TK_RPAREN);
+        return;
+    }
+    if k == TK_IDENT {
+        let name: u64 = p_val(vals, st);
+        p_adv(st);
+        if p_kind(kinds, st) == TK_LPAREN {
+            p_adv(st);
+            -- Fast path: direct Darwin SYS_write for rt_print("literal") / rt_eprint("literal")
+            let is_print: u64 = rt_buf_eq(name, "rt_print");
+            let is_eprint: u64 = rt_buf_eq(name, "rt_eprint");
+            if (is_print == 1 || is_eprint == 1) && p_kind(kinds, st) == TK_STR && p_kind_at(kinds, st, 1) == TK_RPAREN {
+                let s: u64 = p_val(vals, st);
+                p_adv(st);
+                p_expect(kinds, st, TK_RPAREN);
+                let mut fd: u64 = 1;
+                if is_eprint == 1 {
+                    fd = 2;
+                }
+                let str_off: u64 = rt_arr_len(rodata);
+                a64_rodata_append_buf(rodata, s);
+                a64_emit_mov_imm64(code, 0, fd);
+                let pos: u64 = rt_arr_len(code);
+                a64_emit(code, 0x90000001); -- adrp x1, str
+                a64_emit(code, 0x91000021); -- add  x1, x1, #off12
+                rt_arr_push(rf_pos, pos);
+                rt_arr_push(rf_rd, 1);
+                rt_arr_push(rf_off, str_off);
+                a64_emit_mov_imm64(code, 2, rt_buf_len(s));
+                a64_emit_mov_imm64(code, 16, 4); -- SYS_write
+                a64_emit(code, a64_svc(0x80));
+                a64_emit_mov_imm64(code, 0, 0);
+                rt_arr_set(actx, 15, 0);
+                return;
+            }
+            let mut nargs: u64 = 0;
+            if p_kind(kinds, st) != TK_RPAREN {
+                a64_emit_expr(kinds, vals, st, actx);
+                a64_emit_push_x0(code);
+                nargs = nargs + 1;
+                while p_kind(kinds, st) == TK_COMMA {
+                    p_adv(st);
+                    a64_emit_expr(kinds, vals, st, actx);
+                    a64_emit_push_x0(code);
+                    nargs = nargs + 1;
+                }
+            }
+            p_expect(kinds, st, TK_RPAREN);
+            let rid: u64 = a64_rt_id(name);
+            if rid != 99 {
+                let bl_idx: u64 = rt_arr_len(code);
+                a64_emit(code, 0x94000000);
+                rt_arr_push(rt_bl_pos, bl_idx);
+                rt_arr_push(rt_bl_id, rid);
+            } else {
+                let fidx: u64 = w_find_name(fn_names, name);
+                if fidx == 999999 {
+                    fail("arm64 macho backend: unknown function");
+                }
+                let bl_idx: u64 = rt_arr_len(code);
+                a64_emit(code, 0x94000000);
+                rt_arr_push(bl_pos, bl_idx);
+                rt_arr_push(bl_fn, fidx);
+            }
+            if nargs > 0 {
+                a64_emit_add_sp(code, nargs * 16);
+            }
+            rt_arr_set(actx, 15, 0);
+            return;
+        }
+        let lidx: u64 = w_find_name(locals, name);
+        if lidx != 999999 {
+            let disp: i64 = a64_local_disp(actx, lidx);
+            a64_emit_load_local(code, disp);
+            if w_find_name(signed_locals, name) != 999999 {
+                rt_arr_set(actx, 15, 1);
+            } else {
+                rt_arr_set(actx, 15, 0);
+            }
+            return;
+        }
+        let cidx: u64 = w_find_name(c_names, name);
+        if cidx != 999999 {
+            a64_emit_mov_imm64(code, 0, rt_arr_get(c_vals, cidx));
+            rt_arr_set(actx, 15, 0);
+            return;
+        }
+        fail("arm64 macho backend: unknown local");
+    }
+    fail("arm64 macho backend: unsupported expression");
+}
+
+fn a64_emit_unary(kinds: u64, vals: u64, st: u64, actx: u64) {
+    let code: u64 = rt_arr_get(actx, 0);
+    let k: u64 = p_kind(kinds, st);
+    if k == TK_BANG {
+        p_adv(st);
+        a64_emit_unary(kinds, vals, st, actx);
+        a64_emit(code, 0xF100001F); -- cmp x0, #0
+        a64_emit(code, 0x9A9F17E0); -- cset x0, eq
+        return;
+    }
+    if k == TK_MINUS {
+        p_adv(st);
+        a64_emit_unary(kinds, vals, st, actx);
+        a64_emit(code, 0xCB0003E0); -- neg x0, x0
+        rt_arr_set(actx, 15, 1);
+        return;
+    }
+    if k == TK_TILDE {
+        p_adv(st);
+        a64_emit_unary(kinds, vals, st, actx);
+        a64_emit(code, 0xAA2003E0); -- mvn x0, x0
+        return;
+    }
+    a64_emit_primary(kinds, vals, st, actx);
+    while p_kind(kinds, st) == TK_AS {
+        p_adv(st);
+        let ty: u64 = p_val(vals, st);
+        p_adv(st);
+        if rt_buf_eq(ty, "i64") == 1 {
+            rt_arr_set(actx, 15, 1);
+        } else {
+            rt_arr_set(actx, 15, 0);
+        }
+    }
+}
+
+fn a64_emit_mul(kinds: u64, vals: u64, st: u64, actx: u64) {
+    let code: u64 = rt_arr_get(actx, 0);
+    a64_emit_unary(kinds, vals, st, actx);
+    while p_kind(kinds, st) == TK_STAR || p_kind(kinds, st) == TK_SLASH || p_kind(kinds, st) == TK_PERCENT {
+        let lhs_s: u64 = rt_arr_get(actx, 15);
+        let op: u64 = p_kind(kinds, st);
+        p_adv(st);
+        a64_emit_push_x0(code);
+        a64_emit_unary(kinds, vals, st, actx);
+        let rhs_s: u64 = rt_arr_get(actx, 15);
+        let mut sgn: u64 = 0;
+        if lhs_s == 1 || rhs_s == 1 {
+            sgn = 1;
+        }
+        a64_emit(code, 0xAA0003E1); -- mov x1, x0
+        a64_emit_pop_reg(code, 0);
+        if op == TK_STAR {
+            a64_emit(code, 0x9B017C00); -- mul x0, x0, x1
+        } else if op == TK_SLASH {
+            if sgn == 1 {
+                a64_emit(code, 0x9AC10C00); -- sdiv x0, x0, x1
+            } else {
+                a64_emit(code, 0x9AC10800); -- udiv x0, x0, x1
+            }
+        } else {
+            if sgn == 1 {
+                a64_emit(code, 0x9AC10C02); -- sdiv x2, x0, x1
+            } else {
+                a64_emit(code, 0x9AC10802); -- udiv x2, x0, x1
+            }
+            a64_emit(code, 0x9B018040); -- msub x0, x2, x1, x0
+        }
+        rt_arr_set(actx, 15, lhs_s);
+    }
+}
+
+fn a64_emit_add(kinds: u64, vals: u64, st: u64, actx: u64) {
+    let code: u64 = rt_arr_get(actx, 0);
+    a64_emit_mul(kinds, vals, st, actx);
+    while p_kind(kinds, st) == TK_PLUS || p_kind(kinds, st) == TK_MINUS {
+        let lhs_s: u64 = rt_arr_get(actx, 15);
+        let op: u64 = p_kind(kinds, st);
+        p_adv(st);
+        a64_emit_push_x0(code);
+        a64_emit_mul(kinds, vals, st, actx);
+        a64_emit(code, 0xAA0003E1); -- mov x1, x0
+        a64_emit_pop_reg(code, 0);
+        if op == TK_PLUS {
+            a64_emit(code, 0x8B010000); -- add x0, x0, x1
+        } else {
+            a64_emit(code, 0xCB010000); -- sub x0, x0, x1
+        }
+        rt_arr_set(actx, 15, lhs_s);
+    }
+}
+
+fn a64_emit_shift(kinds: u64, vals: u64, st: u64, actx: u64) {
+    let code: u64 = rt_arr_get(actx, 0);
+    a64_emit_add(kinds, vals, st, actx);
+    while p_kind(kinds, st) == TK_SHL || p_kind(kinds, st) == TK_SHR {
+        let lhs_s: u64 = rt_arr_get(actx, 15);
+        let op: u64 = p_kind(kinds, st);
+        p_adv(st);
+        a64_emit_push_x0(code);
+        a64_emit_add(kinds, vals, st, actx);
+        a64_emit(code, 0xAA0003E1); -- mov x1, x0
+        a64_emit_pop_reg(code, 0);
+        if op == TK_SHL {
+            a64_emit(code, 0x9AC12000); -- lslv x0, x0, x1
+        } else if lhs_s == 1 {
+            a64_emit(code, 0x9AC12800); -- asrv x0, x0, x1
+        } else {
+            a64_emit(code, 0x9AC12400); -- lsrv x0, x0, x1
+        }
+        rt_arr_set(actx, 15, lhs_s);
+    }
+}
+
+fn a64_emit_bitand(kinds: u64, vals: u64, st: u64, actx: u64) {
+    let code: u64 = rt_arr_get(actx, 0);
+    a64_emit_shift(kinds, vals, st, actx);
+    while p_kind(kinds, st) == TK_AMP {
+        let lhs_s: u64 = rt_arr_get(actx, 15);
+        p_adv(st);
+        a64_emit_push_x0(code);
+        a64_emit_shift(kinds, vals, st, actx);
+        a64_emit(code, 0xAA0003E1); -- mov x1, x0
+        a64_emit_pop_reg(code, 0);
+        a64_emit(code, 0x8A010000); -- and x0, x0, x1
+        rt_arr_set(actx, 15, lhs_s);
+    }
+}
+
+fn a64_emit_bitxor(kinds: u64, vals: u64, st: u64, actx: u64) {
+    let code: u64 = rt_arr_get(actx, 0);
+    a64_emit_bitand(kinds, vals, st, actx);
+    while p_kind(kinds, st) == TK_CARET {
+        let lhs_s: u64 = rt_arr_get(actx, 15);
+        p_adv(st);
+        a64_emit_push_x0(code);
+        a64_emit_bitand(kinds, vals, st, actx);
+        a64_emit(code, 0xAA0003E1); -- mov x1, x0
+        a64_emit_pop_reg(code, 0);
+        a64_emit(code, 0xCA010000); -- eor x0, x0, x1
+        rt_arr_set(actx, 15, lhs_s);
+    }
+}
+
+fn a64_emit_bitor(kinds: u64, vals: u64, st: u64, actx: u64) {
+    let code: u64 = rt_arr_get(actx, 0);
+    a64_emit_bitxor(kinds, vals, st, actx);
+    while p_kind(kinds, st) == TK_PIPE {
+        let lhs_s: u64 = rt_arr_get(actx, 15);
+        p_adv(st);
+        a64_emit_push_x0(code);
+        a64_emit_bitxor(kinds, vals, st, actx);
+        a64_emit(code, 0xAA0003E1); -- mov x1, x0
+        a64_emit_pop_reg(code, 0);
+        a64_emit(code, 0xAA010000); -- orr x0, x0, x1
+        rt_arr_set(actx, 15, lhs_s);
+    }
+}
+
+fn a64_emit_cmp(kinds: u64, vals: u64, st: u64, actx: u64) {
+    let code: u64 = rt_arr_get(actx, 0);
+    a64_emit_bitor(kinds, vals, st, actx);
+    while p_kind(kinds, st) == TK_EQEQ || p_kind(kinds, st) == TK_NOTEQ || p_kind(kinds, st) == TK_LT || p_kind(kinds, st) == TK_GT || p_kind(kinds, st) == TK_LE || p_kind(kinds, st) == TK_GE {
+        let lhs_s: u64 = rt_arr_get(actx, 15);
+        let op: u64 = p_kind(kinds, st);
+        p_adv(st);
+        a64_emit_push_x0(code);
+        a64_emit_bitor(kinds, vals, st, actx);
+        let rhs_s: u64 = rt_arr_get(actx, 15);
+        let mut sgn: u64 = 0;
+        if lhs_s == 1 || rhs_s == 1 {
+            sgn = 1;
+        }
+        a64_emit(code, 0xAA0003E1); -- mov x1, x0
+        a64_emit_pop_reg(code, 0);
+        if op == TK_EQEQ {
+            a64_emit_setcc(code, 0);
+        } else if op == TK_NOTEQ {
+            a64_emit_setcc(code, 1);
+        } else if op == TK_LT {
+            if sgn == 1 { a64_emit_setcc(code, 11); } else { a64_emit_setcc(code, 3); }
+        } else if op == TK_GE {
+            if sgn == 1 { a64_emit_setcc(code, 10); } else { a64_emit_setcc(code, 2); }
+        } else if op == TK_GT {
+            if sgn == 1 { a64_emit_setcc(code, 12); } else { a64_emit_setcc(code, 8); }
+        } else {
+            if sgn == 1 { a64_emit_setcc(code, 13); } else { a64_emit_setcc(code, 9); }
+        }
+        rt_arr_set(actx, 15, lhs_s);
+    }
+}
+
+fn a64_emit_and(kinds: u64, vals: u64, st: u64, actx: u64) {
+    let code: u64 = rt_arr_get(actx, 0);
+    a64_emit_cmp(kinds, vals, st, actx);
+    while p_kind(kinds, st) == TK_AMPAMP {
+        let lhs_s: u64 = rt_arr_get(actx, 15);
+        p_adv(st);
+        let cbz_false: u64 = rt_arr_len(code);
+        a64_emit(code, 0xB4000000); -- cbz x0, .end
+        a64_emit_cmp(kinds, vals, st, actx);
+        a64_emit(code, 0xF100001F); -- cmp x0, #0
+        a64_emit(code, 0x9A9F07E0); -- cset x0, ne
+        let end_idx: u64 = rt_arr_len(code);
+        a64_patch_cbz_reg(code, cbz_false, 0, end_idx, 0);
+        rt_arr_set(actx, 15, lhs_s);
+    }
+}
+
+fn a64_emit_expr(kinds: u64, vals: u64, st: u64, actx: u64) {
+    let code: u64 = rt_arr_get(actx, 0);
+    a64_emit_and(kinds, vals, st, actx);
+    while p_kind(kinds, st) == TK_PIPEPIPE {
+        let lhs_s: u64 = rt_arr_get(actx, 15);
+        p_adv(st);
+        let cbnz_true: u64 = rt_arr_len(code);
+        a64_emit(code, 0xB5000000); -- cbnz x0, .true
+        a64_emit_and(kinds, vals, st, actx);
+        let true_lbl: u64 = rt_arr_len(code);
+        a64_patch_cbz_reg(code, cbnz_true, 0, true_lbl, 1);
+        a64_emit(code, 0xF100001F); -- cmp x0, #0
+        a64_emit(code, 0x9A9F07E0); -- cset x0, ne
+        rt_arr_set(actx, 15, lhs_s);
+    }
+}
+
+fn a64_emit_if(kinds: u64, vals: u64, st: u64, actx: u64, in_loop: u64, loop_start: u64, break_patches: u64) {
+    let code: u64 = rt_arr_get(actx, 0);
+    p_expect(kinds, st, TK_IF);
+    a64_emit_expr(kinds, vals, st, actx);
+    let cbz_idx: u64 = rt_arr_len(code);
+    a64_emit(code, 0xB4000000);
+    p_expect(kinds, st, TK_LBRACE);
+    a64_emit_block(kinds, vals, st, actx, in_loop, loop_start, break_patches, 0);
+    if p_kind(kinds, st) == TK_ELSE {
+        p_adv(st);
+        let b_end_idx: u64 = rt_arr_len(code);
+        a64_emit(code, 0x14000000);
+        let else_start: u64 = rt_arr_len(code);
+        a64_patch_cbz_reg(code, cbz_idx, 0, else_start, 0);
+        if p_kind(kinds, st) == TK_IF {
+            a64_emit_if(kinds, vals, st, actx, in_loop, loop_start, break_patches);
+        } else {
+            p_expect(kinds, st, TK_LBRACE);
+            a64_emit_block(kinds, vals, st, actx, in_loop, loop_start, break_patches, 0);
+        }
+        let end_idx: u64 = rt_arr_len(code);
+        a64_patch_b(code, b_end_idx, end_idx, 0);
+    } else {
+        let end_idx: u64 = rt_arr_len(code);
+        a64_patch_cbz_reg(code, cbz_idx, 0, end_idx, 0);
+    }
+}
+
+fn a64_emit_block(kinds: u64, vals: u64, st: u64, actx: u64, in_loop: u64, loop_start: u64, break_patches: u64, allow_tail: u64) -> u64 {
+    let code: u64 = rt_arr_get(actx, 0);
+    let locals: u64 = rt_arr_get(actx, 10);
+    let mut had_tail: u64 = 0;
+    while p_kind(kinds, st) != TK_RBRACE && p_kind(kinds, st) != TK_EOF {
+        let k: u64 = p_kind(kinds, st);
+        if k == TK_LET {
+            p_adv(st);
+            if p_kind(kinds, st) == TK_MUT {
+                p_adv(st);
+            }
+            let nm: u64 = p_val(vals, st);
+            p_expect(kinds, st, TK_IDENT);
+            if p_kind(kinds, st) == TK_COLON {
+                p_adv(st);
+                p_adv(st);
+            }
+            p_expect(kinds, st, TK_EQ);
+            a64_emit_expr(kinds, vals, st, actx);
+            p_expect(kinds, st, TK_SEMI);
+            let lidx: u64 = w_find_name(locals, nm);
+            if lidx == 999999 {
+                fail("arm64 macho backend: unknown local");
+            }
+            let disp: i64 = a64_local_disp(actx, lidx);
+            a64_emit_store_local(code, disp);
+            continue;
+        }
+        if k == TK_IF {
+            a64_emit_if(kinds, vals, st, actx, in_loop, loop_start, break_patches);
+            continue;
+        }
+        if k == TK_WHILE {
+            p_adv(st);
+            let start_idx: u64 = rt_arr_len(code);
+            a64_emit_expr(kinds, vals, st, actx);
+            let cbz_idx: u64 = rt_arr_len(code);
+            a64_emit(code, 0xB4000000);
+            let inner_breaks: u64 = rt_arr_new();
+            rt_arr_push(inner_breaks, cbz_idx);
+            p_expect(kinds, st, TK_LBRACE);
+            a64_emit_block(kinds, vals, st, actx, 1, start_idx, inner_breaks, 0);
+            let back_idx: u64 = rt_arr_len(code);
+            a64_emit(code, 0x14000000);
+            a64_patch_b(code, back_idx, start_idx, 0);
+            let end_idx: u64 = rt_arr_len(code);
+            let nb: u64 = rt_arr_len(inner_breaks);
+            let mut bi: u64 = 0;
+            while bi < nb {
+                let bp: u64 = rt_arr_get(inner_breaks, bi);
+                if bp == cbz_idx {
+                    a64_patch_cbz_reg(code, bp, 0, end_idx, 0);
+                } else {
+                    a64_patch_b(code, bp, end_idx, 0);
+                }
+                bi = bi + 1;
+            }
+            continue;
+        }
+        if k == TK_BREAK {
+            p_adv(st);
+            p_expect(kinds, st, TK_SEMI);
+            if in_loop == 0 {
+                fail("arm64 macho backend: break outside loop");
+            }
+            let bp: u64 = rt_arr_len(code);
+            a64_emit(code, 0x14000000);
+            rt_arr_push(break_patches, bp);
+            continue;
+        }
+        if k == TK_CONTINUE {
+            p_adv(st);
+            p_expect(kinds, st, TK_SEMI);
+            if in_loop == 0 {
+                fail("arm64 macho backend: continue outside loop");
+            }
+            let cp: u64 = rt_arr_len(code);
+            a64_emit(code, 0x14000000);
+            a64_patch_b(code, cp, loop_start, 0);
+            continue;
+        }
+        if k == TK_RETURN {
+            p_adv(st);
+            if p_kind(kinds, st) != TK_SEMI {
+                a64_emit_expr(kinds, vals, st, actx);
+            } else {
+                a64_emit_mov_imm64(code, 0, 0);
+            }
+            p_expect(kinds, st, TK_SEMI);
+            a64_emit_epilogue(code);
+            continue;
+        }
+        if k == TK_IDENT && p_kind_at(kinds, st, 1) == TK_EQ {
+            let nm: u64 = p_val(vals, st);
+            p_adv(st);
+            p_adv(st);
+            a64_emit_expr(kinds, vals, st, actx);
+            p_expect(kinds, st, TK_SEMI);
+            let lidx: u64 = w_find_name(locals, nm);
+            if lidx == 999999 {
+                fail("arm64 macho backend: unknown local");
+            }
+            let disp: i64 = a64_local_disp(actx, lidx);
+            a64_emit_store_local(code, disp);
+            continue;
+        }
+        a64_emit_expr(kinds, vals, st, actx);
+        if p_kind(kinds, st) == TK_SEMI {
+            p_adv(st);
+        } else if allow_tail == 1 && p_kind(kinds, st) == TK_RBRACE {
+            had_tail = 1;
+            break;
+        } else {
+            fail("arm64 macho backend: expected semicolon after expression");
+        }
+    }
+    p_expect(kinds, st, TK_RBRACE);
+    return had_tail;
+}
+
+fn a64_tokens_need_rt(kinds: u64, vals: u64) -> u64 {
+    let ntoks: u64 = rt_arr_len(kinds);
+    let mut ti: u64 = 0;
+    while ti < ntoks {
+        let tk: u64 = rt_arr_get(kinds, ti);
+        if tk == TK_IDENT && ti + 1 < ntoks && rt_arr_get(kinds, ti + 1) == TK_LPAREN {
+            let nm: u64 = rt_arr_get(vals, ti);
+            if rt_buf_eq(nm, "rt_print") == 1 || rt_buf_eq(nm, "rt_eprint") == 1 {
+                if ti + 3 < ntoks && rt_arr_get(kinds, ti + 2) == TK_STR && rt_arr_get(kinds, ti + 3) == TK_RPAREN {
+                    ti = ti + 4;
+                    continue;
+                }
+                return 1;
+            } else if a64_rt_id(nm) != 99 {
+                return 1;
+            }
+        } else if tk == TK_STR {
+            -- Any standalone StrLit outside rt_print("lit")/rt_eprint("lit") calls rt_str_lit
+            return 1;
+        }
+        ti = ti + 1;
+    }
+    return 0;
+}
+
+fn compile_module_to_macho(src: u64) -> u64 {
+    let vm_base: u64 = 0x100000000;
+    let code_off: u64 = 4096;
+    let page_size: u64 = 16384;
+
+    let kinds: u64 = rt_arr_new();
+    let vals: u64 = rt_arr_new();
+    lex_all(src, kinds, vals);
+
+    let st: u64 = rt_arr_new();
+    rt_arr_push(st, 0);
+
+    let c_names: u64 = rt_arr_new();
+    let c_vals: u64 = rt_arr_new();
+    let fn_names: u64 = rt_arr_new();
+    let fn_params: u64 = rt_arr_new();
+    let fn_param_signed: u64 = rt_arr_new();
+    let fn_body_pos: u64 = rt_arr_new();
+
+    -- Pass 1: collect all consts and function signatures & body token offsets
+    while p_kind(kinds, st) != TK_EOF {
+        if p_kind(kinds, st) == TK_PUB {
+            p_adv(st);
+        }
+        if p_kind(kinds, st) == TK_CONST {
+            p_adv(st);
+            let cname: u64 = p_val(vals, st);
+            p_expect(kinds, st, TK_IDENT);
+            p_expect(kinds, st, TK_COLON);
+            p_adv(st);
+            p_expect(kinds, st, TK_EQ);
+            let mut cv: u64 = 0;
+            if p_kind(kinds, st) == TK_INT {
+                cv = p_val(vals, st);
+                p_adv(st);
+            } else if p_kind(kinds, st) == TK_TRUE {
+                cv = 1;
+                p_adv(st);
+            } else if p_kind(kinds, st) == TK_FALSE {
+                cv = 0;
+                p_adv(st);
+            }
+            p_expect(kinds, st, TK_SEMI);
+            rt_arr_push(c_names, cname);
+            rt_arr_push(c_vals, cv);
+        } else if p_kind(kinds, st) == TK_FN {
+            p_adv(st);
+            let name: u64 = p_val(vals, st);
+            p_expect(kinds, st, TK_IDENT);
+            p_expect(kinds, st, TK_LPAREN);
+            let params: u64 = rt_arr_new();
+            let psigned: u64 = rt_arr_new();
+            while p_kind(kinds, st) != TK_RPAREN && p_kind(kinds, st) != TK_EOF {
+                if p_kind(kinds, st) == TK_MUT {
+                    p_adv(st);
+                }
+                let pname: u64 = p_val(vals, st);
+                p_expect(kinds, st, TK_IDENT);
+                rt_arr_push(params, pname);
+                p_expect(kinds, st, TK_COLON);
+                if p_kind(kinds, st) == TK_LPAREN {
+                    p_adv(st);
+                    p_expect(kinds, st, TK_RPAREN);
+                } else {
+                    let pty: u64 = p_val(vals, st);
+                    if rt_buf_eq(pty, "i64") == 1 {
+                        rt_arr_push(psigned, pname);
+                    }
+                    p_adv(st);
+                }
+                if p_kind(kinds, st) == TK_COMMA {
+                    p_adv(st);
+                }
+            }
+            p_expect(kinds, st, TK_RPAREN);
+            if p_kind(kinds, st) == TK_ARROW {
+                p_adv(st);
+                if p_kind(kinds, st) == TK_LPAREN {
+                    p_adv(st);
+                    p_expect(kinds, st, TK_RPAREN);
+                } else {
+                    p_adv(st);
+                }
+            }
+            p_expect(kinds, st, TK_LBRACE);
+            let body_pos: u64 = rt_arr_get(st, 0);
+            let mut depth: u64 = 1;
+            while depth > 0 && p_kind(kinds, st) != TK_EOF {
+                let tk: u64 = p_kind(kinds, st);
+                if tk == TK_LBRACE {
+                    depth = depth + 1;
+                } else if tk == TK_RBRACE {
+                    depth = depth - 1;
+                }
+                p_adv(st);
+            }
+            rt_arr_push(fn_names, name);
+            rt_arr_push(fn_params, params);
+            rt_arr_push(fn_param_signed, psigned);
+            rt_arr_push(fn_body_pos, body_pos);
+        } else {
+            p_adv(st);
+        }
+    }
+
+    let main_idx: u64 = w_find_name(fn_names, "main");
+    if main_idx == 999999 {
+        fail("arm64 macho backend: module has no main function");
+    }
+
+    let needs_rt: u64 = a64_tokens_need_rt(kinds, vals);
+
+    let code: u64 = rt_arr_new();
+    let rodata: u64 = rt_arr_new();
+    let bl_pos: u64 = rt_arr_new();
+    let bl_fn: u64 = rt_arr_new();
+    let rt_bl_pos: u64 = rt_arr_new();
+    let rt_bl_id: u64 = rt_arr_new();
+    let rf_pos: u64 = rt_arr_new();
+    let rf_rd: u64 = rt_arr_new();
+    let rf_off: u64 = rt_arr_new();
+    let df_pos: u64 = rt_arr_new();
+    let df_rd: u64 = rt_arr_new();
+    let df_off: u64 = rt_arr_new();
+
+    -- _start: save x0 (argc), x1 (argv) into __DATA+0..+16, bl main, SYS_exit
+    let start_adrp: u64 = rt_arr_len(code);
+    a64_emit(code, 0x90000009); -- adrp x9, __DATA
+    a64_emit(code, 0x91000129); -- add  x9, x9, #0
+    rt_arr_push(df_pos, start_adrp);
+    rt_arr_push(df_rd, 9);
+    rt_arr_push(df_off, 0);
+    a64_emit(code, 0xA9000520); -- stp x0, x1, [x9, #0]
+    let start_bl: u64 = rt_arr_len(code);
+    a64_emit(code, 0x94000000);
+    rt_arr_push(bl_pos, start_bl);
+    rt_arr_push(bl_fn, main_idx);
+    a64_emit_mov_imm64(code, 16, 1); -- SYS_exit
+    a64_emit(code, a64_svc(0x80));
+
+    let mut rt_offs: u64 = 0;
+    if needs_rt == 1 {
+        rt_offs = a64_emit_rt_helpers(code, df_pos, df_rd, df_off);
+    }
+
+    let actx: u64 = rt_arr_new();
+    rt_arr_push(actx, code);
+    rt_arr_push(actx, rodata);
+    rt_arr_push(actx, bl_pos);
+    rt_arr_push(actx, bl_fn);
+    rt_arr_push(actx, rt_bl_pos);
+    rt_arr_push(actx, rt_bl_id);
+    rt_arr_push(actx, rf_pos);
+    rt_arr_push(actx, rf_rd);
+    rt_arr_push(actx, rf_off);
+    rt_arr_push(actx, 0);
+    rt_arr_push(actx, 0);
+    rt_arr_push(actx, 0);
+    rt_arr_push(actx, c_names);
+    rt_arr_push(actx, c_vals);
+    rt_arr_push(actx, fn_names);
+    rt_arr_push(actx, 0);
+
+    let n_fns: u64 = rt_arr_len(fn_names);
+    let fn_offsets: u64 = rt_arr_new();
+    let mut i: u64 = 0;
+    while i < n_fns {
+        rt_arr_push(fn_offsets, rt_arr_len(code));
+        let params: u64 = rt_arr_get(fn_params, i);
+        let n_params: u64 = rt_arr_len(params);
+        let locals: u64 = rt_arr_new();
+        let mut j: u64 = 0;
+        while j < n_params {
+            rt_arr_push(locals, rt_arr_get(params, j));
+            j = j + 1;
+        }
+        let signed_locals: u64 = rt_arr_new();
+        let ps: u64 = rt_arr_get(fn_param_signed, i);
+        let n_ps: u64 = rt_arr_len(ps);
+        j = 0;
+        while j < n_ps {
+            rt_arr_push(signed_locals, rt_arr_get(ps, j));
+            j = j + 1;
+        }
+        let bpos: u64 = rt_arr_get(fn_body_pos, i);
+        w_collect_locals(kinds, vals, bpos, locals);
+        x_collect_signed_locals(kinds, vals, bpos, signed_locals);
+        let extra_locals: u64 = rt_arr_len(locals) - n_params;
+
+        -- Prologue: stp x29, x30, [sp, #-16]!; mov x29, sp
+        a64_emit(code, 0xA9BF7BFD);
+        a64_emit(code, 0x910003FD);
+        if extra_locals > 0 {
+            a64_emit_sub_sp(code, extra_locals * 16);
+        }
+
+        rt_arr_set(actx, 9, n_params);
+        rt_arr_set(actx, 10, locals);
+        rt_arr_set(actx, 11, signed_locals);
+        rt_arr_set(actx, 15, 0);
+        rt_arr_set(st, 0, bpos);
+        let had_tail: u64 = a64_emit_block(kinds, vals, st, actx, 0, 0, 0, 1);
+        if had_tail == 0 {
+            a64_emit_mov_imm64(code, 0, 0);
+        }
+        a64_emit_epilogue(code);
+        i = i + 1;
+    }
+
+    -- Patch direct function calls (bl)
+    let n_bl: u64 = rt_arr_len(bl_pos);
+    i = 0;
+    while i < n_bl {
+        let pos: u64 = rt_arr_get(bl_pos, i);
+        let fidx: u64 = rt_arr_get(bl_fn, i);
+        let target: u64 = rt_arr_get(fn_offsets, fidx);
+        a64_patch_b(code, pos, target, 1);
+        i = i + 1;
+    }
+
+    -- Patch runtime helper calls (bl)
+    if needs_rt == 1 {
+        let n_rt: u64 = rt_arr_len(rt_bl_pos);
+        i = 0;
+        while i < n_rt {
+            let pos: u64 = rt_arr_get(rt_bl_pos, i);
+            let rid: u64 = rt_arr_get(rt_bl_id, i);
+            let target: u64 = rt_arr_get(rt_offs, rid);
+            a64_patch_b(code, pos, target, 1);
+            i = i + 1;
+        }
+    }
+
+    -- Compute Mach-O 64-bit layout (16KB page alignment)
+    let n_insns: u64 = rt_arr_len(code);
+    let code_bytes: u64 = n_insns * 4;
+    let rodata_len: u64 = rt_arr_len(rodata);
+    let payload_size: u64 = code_bytes + rodata_len;
+    let text_vmsize: u64 = ((code_off + payload_size) + 0x3FFF) & 0xFFFFFFFFFFFFC000;
+    let data_vmaddr: u64 = vm_base + text_vmsize;
+    let data_fileoff: u64 = text_vmsize;
+    let data_filesize: u64 = page_size;
+    let data_vmsize: u64 = page_size;
+    let linkedit_vmaddr: u64 = data_vmaddr + data_vmsize;
+    let linkedit_fileoff: u64 = data_fileoff + data_filesize;
+    let linkedit_filesize: u64 = 16;
+    let linkedit_vmsize: u64 = page_size;
+
+    let code_base_va: u64 = vm_base + code_off;
+    let rodata_base_va: u64 = code_base_va + code_bytes;
+
+    -- Patch ADRP+ADD fixups for rodata
+    let n_rf: u64 = rt_arr_len(rf_pos);
+    i = 0;
+    while i < n_rf {
+        let pos: u64 = rt_arr_get(rf_pos, i);
+        let rd: u64 = rt_arr_get(rf_rd, i);
+        let off: u64 = rt_arr_get(rf_off, i);
+        let pc_va: u64 = code_base_va + pos * 4;
+        let target_va: u64 = rodata_base_va + off;
+        a64_patch_adrp_add(code, pos, rd, pc_va, target_va);
+        i = i + 1;
+    }
+
+    -- Patch ADRP+ADD fixups for __DATA
+    let n_df: u64 = rt_arr_len(df_pos);
+    i = 0;
+    while i < n_df {
+        let pos: u64 = rt_arr_get(df_pos, i);
+        let rd: u64 = rt_arr_get(df_rd, i);
+        let off: u64 = rt_arr_get(df_off, i);
+        let pc_va: u64 = code_base_va + pos * 4;
+        let target_va: u64 = data_vmaddr + off;
+        a64_patch_adrp_add(code, pos, rd, pc_va, target_va);
+        i = i + 1;
+    }
+
+    let total_file_size: u64 = linkedit_fileoff + linkedit_filesize;
+    let out: u64 = rt_buf_new();
+
+    -- mach_header_64 (32 bytes)
+    -- ncmds = 10, sizeofcmds = 72 + 152 + 152 + 72 + 24 + 80 + 32 + 24 + 56 + 24 = 688
+    a64_push_u32(out, 0xFEEDFACF);
+    a64_push_u32(out, 0x0100000C); -- CPU_TYPE_ARM64
+    a64_push_u32(out, 0);
+    a64_push_u32(out, 2); -- MH_EXECUTE
+    a64_push_u32(out, 10); -- ncmds
+    a64_push_u32(out, 688); -- sizeofcmds
+    a64_push_u32(out, 0x00200085); -- MH_NOUNDEFS | MH_DYLDLINK | MH_TWOLEVEL | MH_PIE
+    a64_push_u32(out, 0);
+
+    -- 1. __PAGEZERO (72 bytes)
+    a64_push_u32(out, 0x19);
+    a64_push_u32(out, 72);
+    a64_push_padded16(out, "__PAGEZERO");
+    a64_push_u64(out, 0);
+    a64_push_u64(out, vm_base);
+    a64_push_u64(out, 0);
+    a64_push_u64(out, 0);
+    a64_push_u32(out, 0);
+    a64_push_u32(out, 0);
+    a64_push_u32(out, 0);
+    a64_push_u32(out, 0);
+
+    -- 2. __TEXT + __text (152 bytes)
+    a64_push_u32(out, 0x19);
+    a64_push_u32(out, 152);
+    a64_push_padded16(out, "__TEXT");
+    a64_push_u64(out, vm_base);
+    a64_push_u64(out, text_vmsize);
+    a64_push_u64(out, 0);
+    a64_push_u64(out, text_vmsize);
+    a64_push_u32(out, 5);
+    a64_push_u32(out, 5);
+    a64_push_u32(out, 1);
+    a64_push_u32(out, 0);
+
+    a64_push_padded16(out, "__text");
+    a64_push_padded16(out, "__TEXT");
+    a64_push_u64(out, code_base_va);
+    a64_push_u64(out, code_bytes);
+    a64_push_u32(out, code_off);
+    a64_push_u32(out, 2);
+    a64_push_u32(out, 0);
+    a64_push_u32(out, 0);
+    a64_push_u32(out, 0x80000400);
+    a64_push_u32(out, 0);
+    a64_push_u32(out, 0);
+    a64_push_u32(out, 0);
+
+    -- 3. __DATA + __data (152 bytes)
+    a64_push_u32(out, 0x19);
+    a64_push_u32(out, 152);
+    a64_push_padded16(out, "__DATA");
+    a64_push_u64(out, data_vmaddr);
+    a64_push_u64(out, data_vmsize);
+    a64_push_u64(out, data_fileoff);
+    a64_push_u64(out, data_filesize);
+    a64_push_u32(out, 3);
+    a64_push_u32(out, 3);
+    a64_push_u32(out, 1);
+    a64_push_u32(out, 0);
+
+    a64_push_padded16(out, "__data");
+    a64_push_padded16(out, "__DATA");
+    a64_push_u64(out, data_vmaddr);
+    a64_push_u64(out, 32);
+    a64_push_u32(out, data_fileoff);
+    a64_push_u32(out, 3);
+    a64_push_u32(out, 0);
+    a64_push_u32(out, 0);
+    a64_push_u32(out, 0);
+    a64_push_u32(out, 0);
+    a64_push_u32(out, 0);
+    a64_push_u32(out, 0);
+
+    -- 4. __LINKEDIT (72 bytes)
+    a64_push_u32(out, 0x19);
+    a64_push_u32(out, 72);
+    a64_push_padded16(out, "__LINKEDIT");
+    a64_push_u64(out, linkedit_vmaddr);
+    a64_push_u64(out, linkedit_vmsize);
+    a64_push_u64(out, linkedit_fileoff);
+    a64_push_u64(out, linkedit_filesize);
+    a64_push_u32(out, 1);
+    a64_push_u32(out, 1);
+    a64_push_u32(out, 0);
+    a64_push_u32(out, 0);
+
+    -- 5. LC_SYMTAB (24 bytes)
+    a64_push_u32(out, 0x02);
+    a64_push_u32(out, 24);
+    a64_push_u32(out, linkedit_fileoff); -- symoff
+    a64_push_u32(out, 0); -- nsyms
+    a64_push_u32(out, linkedit_fileoff); -- stroff
+    a64_push_u32(out, 4); -- strsize
+
+    -- 6. LC_DYSYMTAB (80 bytes)
+    a64_push_u32(out, 0x0B);
+    a64_push_u32(out, 80);
+    let mut z: u64 = 0;
+    while z < 18 {
+        a64_push_u32(out, 0);
+        z = z + 1;
+    }
+
+    -- 7. LC_LOAD_DYLINKER (32 bytes)
+    a64_push_u32(out, 0x0E);
+    a64_push_u32(out, 32);
+    a64_push_u32(out, 12);
+    a64_push_cstr_padded(out, "/usr/lib/dyld", 20);
+
+    -- 8. LC_BUILD_VERSION (24 bytes)
+    a64_push_u32(out, 0x32);
+    a64_push_u32(out, 24);
+    a64_push_u32(out, 1); -- PLATFORM_MACOS
+    a64_push_u32(out, 0x000D0000); -- macOS 13.0
+    a64_push_u32(out, 0x000D0000); -- SDK 13.0
+    a64_push_u32(out, 0); -- ntools
+
+    -- 9. LC_LOAD_DYLIB (56 bytes): "/usr/lib/libSystem.B.dylib\0"
+    a64_push_u32(out, 0x0C);
+    a64_push_u32(out, 56);
+    a64_push_u32(out, 24); -- name offset
+    a64_push_u32(out, 2); -- timestamp
+    a64_push_u32(out, 0x05270000); -- current_version
+    a64_push_u32(out, 0x00010000); -- compatibility_version
+    a64_push_cstr_padded(out, "/usr/lib/libSystem.B.dylib", 32);
+
+    -- 10. LC_MAIN (24 bytes)
+    a64_push_u32(out, 0x80000028);
+    a64_push_u32(out, 24);
+    a64_push_u64(out, code_off);
+    a64_push_u64(out, 0);
+
+    -- Pad header region to CODE_OFF (4096) so codesign has room for LC_CODE_SIGNATURE
+    while rt_buf_len(out) < code_off {
+        rt_buf_push(out, 0);
+    }
+    i = 0;
+    while i < n_insns {
+        a64_push_u32(out, rt_arr_get(code, i));
+        i = i + 1;
+    }
+    i = 0;
+    while i < rodata_len {
+        rt_buf_push(out, rt_arr_get(rodata, i));
+        i = i + 1;
+    }
+    while rt_buf_len(out) < text_vmsize {
+        rt_buf_push(out, 0);
+    }
+    -- __DATA (16KB zero-initialized globals page) + __LINKEDIT (16B minimal string table)
+    while rt_buf_len(out) < total_file_size {
+        rt_buf_push(out, 0);
+    }
+
+    return out;
+}
+
+
 pub fn main() -> u64 {
     let argc: u64 = rt_argc();
     if argc < 3 {
@@ -4040,6 +6169,15 @@ pub fn main() -> u64 {
         let elf_out: u64 = compile_module_to_elf(src);
         if rt_write_file(out_path, elf_out) == 0 {
             fail("could not write output .elf file");
+        }
+        return 0;
+    }
+
+    if rt_buf_eq(cmd, "emit-macho") == 1 && argc >= 4 {
+        let out_path: u64 = rt_argv(3);
+        let macho_out: u64 = compile_module_to_macho(src);
+        if rt_write_file(out_path, macho_out) == 0 {
+            fail("could not write output .macho file");
         }
         return 0;
     }
