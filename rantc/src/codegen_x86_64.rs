@@ -253,7 +253,9 @@ fn emit_rt_helpers(
     push_u64_le(code, 0);
     code.extend_from_slice(&[0x49, 0x8B, 0x02]); // mov rax, [r10]
     code.extend_from_slice(&[0x4D, 0x8B, 0x5A, 0x08]); // mov r11, [r10 + 8]
-    code.extend_from_slice(&[0x48, 0x8D, 0x14, 0x38]); // lea rdx, [rax + rdi]
+    code.extend_from_slice(&[0x48, 0x89, 0xC2]); // mov rdx, rax
+    code.extend_from_slice(&[0x48, 0x01, 0xFA]); // add rdx, rdi
+    code.extend_from_slice(&[0x72, 0x05]); // jc .do_mmap (skip cmp+jae on wrap)
     code.extend_from_slice(&[0x49, 0x39, 0xD3]); // cmp r11, rdx
     code.push(0x73); // jae .ok (skip mmap)
     let j_ok = code.len();
@@ -273,6 +275,12 @@ fn emit_rt_helpers(
     code.extend_from_slice(&[0x41, 0xBA, 0x22, 0x00, 0x00, 0x00]); // mov r10d, 0x22
     code.extend_from_slice(&[0x49, 0xC7, 0xC0, 0xFF, 0xFF, 0xFF, 0xFF]); // mov r8, -1
     code.extend_from_slice(&[0x45, 0x31, 0xC9]); // xor r9d, r9d
+    code.extend_from_slice(&[0x0F, 0x05]); // syscall
+    // Fail-closed OOM check: if rax >= -4095 (errno), sys_exit(137)
+    code.extend_from_slice(&[0x48, 0x3D, 0x01, 0xF0, 0xFF, 0xFF]); // cmp rax, -4095
+    code.extend_from_slice(&[0x72, 0x0C]); // jb +12 (.mmap_ok)
+    code.extend_from_slice(&[0xB8, 0x3C, 0x00, 0x00, 0x00]); // mov eax, 60 (sys_exit)
+    code.extend_from_slice(&[0xBF, 0x89, 0x00, 0x00, 0x00]); // mov edi, 137
     code.extend_from_slice(&[0x0F, 0x05]); // syscall
     code.extend_from_slice(&[0x41, 0x5A, 0x5F]); // pop r10; pop rdi
     code.extend_from_slice(&[0x49, 0x89, 0x02]); // mov [r10], rax
@@ -439,13 +447,18 @@ fn emit_rt_helpers(
     code.extend_from_slice(&[0x55, 0x48, 0x89, 0xE5]); // push rbp; mov rbp, rsp
     code.extend_from_slice(&[0x48, 0x81, 0xEC, 0x10, 0x10, 0x00, 0x00]); // sub rsp, 4112 (0x1010)
     code.extend_from_slice(&[0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57]); // push r12..r15 (rsp = rbp - 0x1030)
-    // Copy path_buf to [rbp - 1024] + NUL
+    // Copy path_buf to [rbp - 1024] + NUL (reject NULL or len > 1023)
     code.extend_from_slice(&[0x48, 0x8B, 0x45, 0x10]); // mov rax, [rbp + 16] (path_buf)
+    code.extend_from_slice(&[0x48, 0x85, 0xC0]); // test rax, rax
+    code.push(0x74); // jz .rf_fail
+    let j_rf_null = code.len();
+    code.push(0);
     code.extend_from_slice(&[0x48, 0x8B, 0x30]); // mov rsi, [rax] (ptr)
     code.extend_from_slice(&[0x48, 0x8B, 0x48, 0x08]); // mov rcx, [rax + 8] (len)
     code.extend_from_slice(&[0x48, 0x81, 0xF9, 0xFF, 0x03, 0x00, 0x00]); // cmp rcx, 1023
-    code.extend_from_slice(&[0x76, 0x05]); // jbe +5
-    code.extend_from_slice(&[0xB9, 0xFF, 0x03, 0x00, 0x00]); // mov ecx, 1023
+    code.push(0x77); // ja .rf_fail
+    let j_rf_long = code.len();
+    code.push(0);
     code.extend_from_slice(&[0x48, 0x8D, 0xBD, 0x00, 0xFC, 0xFF, 0xFF]); // lea rdi, [rbp - 1024]
     code.extend_from_slice(&[0xF3, 0xA4]); // rep movsb
     code.extend_from_slice(&[0xC6, 0x07, 0x00]); // mov byte [rdi], 0
@@ -458,7 +471,10 @@ fn emit_rt_helpers(
     code.push(0x79); // jns .opened
     let j_rd_opened = code.len();
     code.push(0);
-    // Open failed: return 0 with callee-saved restore
+    let rf_fail_pos = code.len();
+    patch_jcc8(code, j_rf_null, rf_fail_pos);
+    patch_jcc8(code, j_rf_long, rf_fail_pos);
+    // Open/path failed: return 0 with callee-saved restore
     code.extend_from_slice(&[
         0x48, 0x31, 0xC0,                         // xor rax, rax
         0x48, 0x8D, 0xA5, 0xD0, 0xEF, 0xFF, 0xFF, // lea rsp, [rbp - 0x1030]
@@ -523,13 +539,23 @@ fn emit_rt_helpers(
     code.extend_from_slice(&[0x55, 0x48, 0x89, 0xE5]);
     code.extend_from_slice(&[0x48, 0x81, 0xEC, 0x00, 0x04, 0x00, 0x00]); // sub rsp, 1024 (0x400)
     code.extend_from_slice(&[0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57]); // push r12..r15 (rsp = rbp - 0x420)
-    // path_buf at [rbp + 24], data_buf at [rbp + 16]
+    // path_buf at [rbp + 24], data_buf at [rbp + 16] (reject NULL or len > 1023 before open)
+    code.extend_from_slice(&[0x48, 0x8B, 0x45, 0x10]); // data_buf
+    code.extend_from_slice(&[0x48, 0x85, 0xC0]); // test rax, rax
+    code.push(0x74); // jz .wf_fail
+    let j_wf_dnull = code.len();
+    code.push(0);
     code.extend_from_slice(&[0x48, 0x8B, 0x45, 0x18]); // path_buf
+    code.extend_from_slice(&[0x48, 0x85, 0xC0]); // test rax, rax
+    code.push(0x74); // jz .wf_fail
+    let j_wf_pnull = code.len();
+    code.push(0);
     code.extend_from_slice(&[0x48, 0x8B, 0x30]); // ptr
     code.extend_from_slice(&[0x48, 0x8B, 0x48, 0x08]); // len
     code.extend_from_slice(&[0x48, 0x81, 0xF9, 0xFF, 0x03, 0x00, 0x00]); // cmp rcx, 1023
-    code.extend_from_slice(&[0x76, 0x05]); // jbe +5
-    code.extend_from_slice(&[0xB9, 0xFF, 0x03, 0x00, 0x00]); // mov ecx, 1023
+    code.push(0x77); // ja .wf_fail
+    let j_wf_long = code.len();
+    code.push(0);
     code.extend_from_slice(&[0x48, 0x8D, 0xBD, 0x00, 0xFC, 0xFF, 0xFF]); // [rbp-1024]
     code.extend_from_slice(&[0xF3, 0xA4]);
     code.extend_from_slice(&[0xC6, 0x07, 0x00]);
@@ -543,6 +569,10 @@ fn emit_rt_helpers(
     code.push(0x79); // jns .w_open
     let j_wr_open = code.len();
     code.push(0);
+    let wf_fail_pos = code.len();
+    patch_jcc8(code, j_wf_dnull, wf_fail_pos);
+    patch_jcc8(code, j_wf_pnull, wf_fail_pos);
+    patch_jcc8(code, j_wf_long, wf_fail_pos);
     code.extend_from_slice(&[
         0x48, 0x31, 0xC0,                         // xor rax, rax
         0x48, 0x8D, 0xA5, 0xE0, 0xFB, 0xFF, 0xFF, // lea rsp, [rbp - 0x420]
@@ -1342,6 +1372,13 @@ fn emit_expr(expr: &Expr, ctx: &mut X64Ctx<'_>) -> Result<(), String> {
             Ok(())
         }
         Expr::Call { callee: name, args } => {
+            if name == "rt_buf_free" {
+                for a in args {
+                    emit_expr(a, ctx)?;
+                }
+                ctx.code.extend_from_slice(&[0x48, 0x31, 0xC0]); // xor rax, rax
+                return Ok(());
+            }
             if (name == "rt_print" || name == "rt_eprint") && args.len() == 1 {
                 if let Expr::StrLit(s) = &args[0] {
                     let fd: u32 = if name == "rt_print" { 1 } else { 2 };

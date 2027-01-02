@@ -2598,6 +2598,19 @@ fn x_emit_primary(kinds: u64, vals: u64, st: u64, xctx: u64) {
         p_adv(st);
         if p_kind(kinds, st) == TK_LPAREN {
             p_adv(st);
+            if rt_buf_eq(name, "rt_buf_free") == 1 {
+                if p_kind(kinds, st) != TK_RPAREN {
+                    x_emit_expr(kinds, vals, st, xctx);
+                    while p_kind(kinds, st) == TK_COMMA {
+                        p_adv(st);
+                        x_emit_expr(kinds, vals, st, xctx);
+                    }
+                }
+                p_expect(kinds, st, TK_RPAREN);
+                x_push3(code, 0x48, 0x31, 0xC0);
+                rt_arr_set(xctx, 16, 0);
+                return;
+            }
             -- Builtin direct Linux sys_write for rt_print("...") / rt_eprint("...")
             let is_print: u64 = rt_buf_eq(name, "rt_print");
             let is_eprint: u64 = rt_buf_eq(name, "rt_eprint");
@@ -3115,7 +3128,9 @@ fn x_emit_rt_helpers(code: u64, data_pos: u64, data_off: u64) -> u64 {
     x_push_u64(code, 0);
     x_push3(code, 0x49, 0x8B, 0x02);
     x_push4(code, 0x4D, 0x8B, 0x5A, 0x08);
-    x_push4(code, 0x48, 0x8D, 0x14, 0x38);
+    x_push3(code, 0x48, 0x89, 0xC2);
+    x_push3(code, 0x48, 0x01, 0xFA);
+    x_push2(code, 0x72, 0x05);
     x_push3(code, 0x49, 0x39, 0xD3);
     x_push(code, 0x73);
     let j_ok: u64 = rt_arr_len(code);
@@ -3132,6 +3147,11 @@ fn x_emit_rt_helpers(code: u64, data_pos: u64, data_off: u64) -> u64 {
     x_push2(code, 0x41, 0xBA); x_push_u32(code, 0x22);
     x_push3(code, 0x49, 0xC7, 0xC0); x_push_u32(code, 0xFFFFFFFF);
     x_push3(code, 0x45, 0x31, 0xC9);
+    x_push2(code, 0x0F, 0x05);
+    x_push2(code, 0x48, 0x3D); x_push_u32(code, 0xFFFFF001);
+    x_push2(code, 0x72, 0x0C);
+    x_push(code, 0xB8); x_push_u32(code, 60);
+    x_push(code, 0xBF); x_push_u32(code, 137);
     x_push2(code, 0x0F, 0x05);
     x_push3(code, 0x41, 0x5A, 0x5F);
     x_push3(code, 0x49, 0x89, 0x02);
@@ -3288,11 +3308,16 @@ fn x_emit_rt_helpers(code: u64, data_pos: u64, data_off: u64) -> u64 {
     x_push4(code, 0x41, 0x54, 0x41, 0x55);
     x_push4(code, 0x41, 0x56, 0x41, 0x57);
     x_push4(code, 0x48, 0x8B, 0x45, 0x10);
+    x_push3(code, 0x48, 0x85, 0xC0);
+    x_push(code, 0x74);
+    let j_rf_null: u64 = rt_arr_len(code);
+    x_push(code, 0);
     x_push3(code, 0x48, 0x8B, 0x30);
     x_push4(code, 0x48, 0x8B, 0x48, 0x08);
     x_push3(code, 0x48, 0x81, 0xF9); x_push_u32(code, 1023);
-    x_push2(code, 0x76, 0x05);
-    x_push(code, 0xB9); x_push_u32(code, 1023);
+    x_push(code, 0x77);
+    let j_rf_long: u64 = rt_arr_len(code);
+    x_push(code, 0);
     x_push3(code, 0x48, 0x8D, 0xBD); x_push_u32(code, 0xFFFFFC00);
     x_push2(code, 0xF3, 0xA4);
     x_push3(code, 0xC6, 0x07, 0x00);
@@ -3304,6 +3329,9 @@ fn x_emit_rt_helpers(code: u64, data_pos: u64, data_off: u64) -> u64 {
     x_push(code, 0x79);
     let j_rd_opened: u64 = rt_arr_len(code);
     x_push(code, 0);
+    let rf_fail_pos: u64 = rt_arr_len(code);
+    x_patch_jcc8(code, j_rf_null, rf_fail_pos);
+    x_patch_jcc8(code, j_rf_long, rf_fail_pos);
     x_push3(code, 0x48, 0x31, 0xC0);
     x_push3(code, 0x48, 0x8D, 0xA5); x_push_u32(code, 0xFFFFEFD0);
     x_push4(code, 0x41, 0x5F, 0x41, 0x5E);
@@ -3363,12 +3391,22 @@ fn x_emit_rt_helpers(code: u64, data_pos: u64, data_off: u64) -> u64 {
     x_push3(code, 0x48, 0x81, 0xEC); x_push_u32(code, 0x400);
     x_push4(code, 0x41, 0x54, 0x41, 0x55);
     x_push4(code, 0x41, 0x56, 0x41, 0x57);
+    x_push4(code, 0x48, 0x8B, 0x45, 0x10);
+    x_push3(code, 0x48, 0x85, 0xC0);
+    x_push(code, 0x74);
+    let j_wf_dnull: u64 = rt_arr_len(code);
+    x_push(code, 0);
     x_push4(code, 0x48, 0x8B, 0x45, 0x18);
+    x_push3(code, 0x48, 0x85, 0xC0);
+    x_push(code, 0x74);
+    let j_wf_pnull: u64 = rt_arr_len(code);
+    x_push(code, 0);
     x_push3(code, 0x48, 0x8B, 0x30);
     x_push4(code, 0x48, 0x8B, 0x48, 0x08);
     x_push3(code, 0x48, 0x81, 0xF9); x_push_u32(code, 1023);
-    x_push2(code, 0x76, 0x05);
-    x_push(code, 0xB9); x_push_u32(code, 1023);
+    x_push(code, 0x77);
+    let j_wf_long: u64 = rt_arr_len(code);
+    x_push(code, 0);
     x_push3(code, 0x48, 0x8D, 0xBD); x_push_u32(code, 0xFFFFFC00);
     x_push2(code, 0xF3, 0xA4);
     x_push3(code, 0xC6, 0x07, 0x00);
@@ -3381,6 +3419,10 @@ fn x_emit_rt_helpers(code: u64, data_pos: u64, data_off: u64) -> u64 {
     x_push(code, 0x79);
     let j_wr_open: u64 = rt_arr_len(code);
     x_push(code, 0);
+    let wf_fail_pos: u64 = rt_arr_len(code);
+    x_patch_jcc8(code, j_wf_dnull, wf_fail_pos);
+    x_patch_jcc8(code, j_wf_pnull, wf_fail_pos);
+    x_patch_jcc8(code, j_wf_long, wf_fail_pos);
     x_push3(code, 0x48, 0x31, 0xC0);
     x_push3(code, 0x48, 0x8D, 0xA5); x_push_u32(code, 0xFFFFFBE0);
     x_push4(code, 0x41, 0x5F, 0x41, 0x5E);
@@ -4304,7 +4346,8 @@ fn a64_emit_rt_helpers(code: u64, df_pos: u64, df_rd: u64, df_off: u64) -> u64 {
     a64_emit(code, a64_ldr_u64(11, 10, 8)); -- x11 = end
     let cbz_end: u64 = rt_arr_len(code);
     a64_emit(code, 0xB400000B); -- cbz x11, .do_mmap
-    a64_emit(code, a64_add_reg(12, 9, 0)); -- new_cur = cur + size
+    a64_emit(code, 0xAB00012C); -- adds x12, x9, x0
+    a64_emit(code, 0x54000062); -- b.cs +3 (.do_mmap)
     a64_emit(code, a64_cmp_reg(12, 11));
     let b_ok: u64 = rt_arr_len(code);
     a64_emit(code, 0x54000009); -- b.ls .ok
@@ -4324,6 +4367,10 @@ fn a64_emit_rt_helpers(code: u64, df_pos: u64, df_rd: u64, df_off: u64) -> u64 {
     a64_emit(code, a64_movn(4, 0, 0)); -- -1
     a64_emit(code, a64_movz(5, 0, 0));
     a64_emit(code, a64_movz(16, 197, 0)); -- SYS_mmap
+    a64_emit(code, a64_svc(0x80));
+    a64_emit(code, 0x54000083); -- b.cc +4 (Darwin success)
+    a64_emit(code, a64_movz(0, 137, 0));
+    a64_emit(code, a64_movz(16, 1, 0)); -- SYS_exit(137)
     a64_emit(code, a64_svc(0x80));
     a64_emit(code, a64_ldp_post(1, 9, 31, 16));
     a64_emit(code, a64_mov_reg(9, 0));
@@ -4894,7 +4941,8 @@ fn a64_emit_rt_helpers(code: u64, df_pos: u64, df_rd: u64, df_off: u64) -> u64 {
     a64_emit(code, a64_ldr_u64(11, 9, 8));
     a64_emit(code, a64_movz(12, 1023, 0));
     a64_emit(code, a64_cmp_reg(11, 12));
-    a64_emit(code, a64_csel(11, 12, 11, 8));
+    let bhi_rf_long: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000008);
     a64_emit(code, a64_add_imm(15, 31, 0)); -- x15 = sp
     a64_emit(code, a64_movz(13, 0, 0));
     let rf_path: u64 = rt_arr_len(code);
@@ -4965,6 +5013,7 @@ fn a64_emit_rt_helpers(code: u64, df_pos: u64, df_rd: u64, df_off: u64) -> u64 {
     a64_emit(code, A64_RET);
     let rf_fail: u64 = rt_arr_len(code);
     a64_patch_cbz_reg(code, cbz_rf, 9, rf_fail, 0);
+    a64_patch_bcond(code, bhi_rf_long, 8, rf_fail);
     a64_patch_bcond(code, bcs_rf_open, 2, rf_fail);
     a64_emit(code, a64_movz(0, 0, 0));
     a64_emit(code, 0x914007FF);
@@ -4985,7 +5034,8 @@ fn a64_emit_rt_helpers(code: u64, df_pos: u64, df_rd: u64, df_off: u64) -> u64 {
     a64_emit(code, a64_ldr_u64(11, 9, 8));
     a64_emit(code, a64_movz(12, 1023, 0));
     a64_emit(code, a64_cmp_reg(11, 12));
-    a64_emit(code, a64_csel(11, 12, 11, 8));
+    let bhi_wf_long: u64 = rt_arr_len(code);
+    a64_emit(code, 0x54000008);
     a64_emit(code, a64_add_imm(15, 31, 0));
     a64_emit(code, a64_movz(13, 0, 0));
     let wf_path: u64 = rt_arr_len(code);
@@ -5029,6 +5079,7 @@ fn a64_emit_rt_helpers(code: u64, df_pos: u64, df_rd: u64, df_off: u64) -> u64 {
     a64_emit(code, A64_RET);
     let wf_fail: u64 = rt_arr_len(code);
     a64_patch_cbz_reg(code, cbz_wf, 9, wf_fail, 0);
+    a64_patch_bcond(code, bhi_wf_long, 8, wf_fail);
     a64_patch_bcond(code, bcs_wf_open, 2, wf_fail);
     a64_emit(code, a64_movz(0, 0, 0));
     a64_emit(code, a64_add_imm(31, 31, 1024));
@@ -5208,6 +5259,19 @@ fn a64_emit_primary(kinds: u64, vals: u64, st: u64, actx: u64) {
         p_adv(st);
         if p_kind(kinds, st) == TK_LPAREN {
             p_adv(st);
+            if rt_buf_eq(name, "rt_buf_free") == 1 {
+                if p_kind(kinds, st) != TK_RPAREN {
+                    a64_emit_expr(kinds, vals, st, actx);
+                    while p_kind(kinds, st) == TK_COMMA {
+                        p_adv(st);
+                        a64_emit_expr(kinds, vals, st, actx);
+                    }
+                }
+                p_expect(kinds, st, TK_RPAREN);
+                a64_emit_mov_imm64(code, 0, 0);
+                rt_arr_set(actx, 15, 0);
+                return;
+            }
             -- Fast path: direct Darwin SYS_write for rt_print("literal") / rt_eprint("literal")
             let is_print: u64 = rt_buf_eq(name, "rt_print");
             let is_eprint: u64 = rt_buf_eq(name, "rt_eprint");
@@ -6135,7 +6199,7 @@ fn compile_module_to_macho(src: u64) -> u64 {
 pub fn main() -> u64 {
     let argc: u64 = rt_argc();
     if argc < 3 {
-        rt_eprint("usage: rantc emit-c <in.rt> <out.c> | emit-wasm <in.rt> <out.wasm> | check <in.rt>\n");
+        rt_eprint("usage: rantc emit-c <in.rt> <out.c> | emit-wasm <in.rt> <out.wasm> | emit-elf <in.rt> <out.elf> | emit-macho <in.rt> <out.macho> | check <in.rt>\n");
         return 2;
     }
     let cmd: u64 = rt_argv(1);

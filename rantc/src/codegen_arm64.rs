@@ -403,7 +403,8 @@ fn emit_rt_helpers_a64(
     emit_insn(code, ldr_u64(11, 10, 8)); // x11 = end
     let cbz_end = code.len();
     emit_insn(code, 0xB400_000B); // cbz x11, .do_mmap
-    emit_insn(code, add_reg(12, 9, 0)); // new_cur = cur + size
+    emit_insn(code, 0xAB00_012C); // adds x12, x9, x0 (sets C on u64 wrap)
+    emit_insn(code, 0x5400_0062); // b.cs +3 (.do_mmap, skip cmp+b.ls)
     emit_insn(code, cmp_reg(12, 11));
     let b_ok = code.len();
     emit_insn(code, 0x5400_0009); // b.ls .ok
@@ -423,6 +424,10 @@ fn emit_rt_helpers_a64(
     emit_insn(code, movn(4, 0, 0)); // -1
     emit_insn(code, movz(5, 0, 0));
     emit_insn(code, movz(16, 197, 0)); // SYS_mmap
+    emit_insn(code, svc(0x80));
+    emit_insn(code, 0x5400_0083); // b.cc +4 (Darwin success -> skip OOM exit)
+    emit_insn(code, movz(0, 137, 0));
+    emit_insn(code, movz(16, 1, 0)); // SYS_exit(137)
     emit_insn(code, svc(0x80));
     emit_insn(code, ldp_post(1, 9, 31, 16));
     emit_insn(code, mov_reg(9, 0));
@@ -987,7 +992,8 @@ fn emit_rt_helpers_a64(
     emit_insn(code, ldr_u64(11, 9, 8));
     emit_insn(code, movz(12, 1023, 0));
     emit_insn(code, cmp_reg(11, 12));
-    emit_insn(code, csel(11, 12, 11, 8));
+    let bhi_rf_long = code.len();
+    emit_insn(code, 0x5400_0008); // b.hi rf_fail
     emit_insn(code, add_imm(15, 31, 0)); // x15 = sp
     emit_insn(code, movz(13, 0, 0));
     let rf_path = code.len();
@@ -1058,6 +1064,7 @@ fn emit_rt_helpers_a64(
     emit_insn(code, RET);
     let rf_fail = code.len();
     patch_cbz_reg(code, cbz_rf, 9, rf_fail, false);
+    patch_bcond(code, bhi_rf_long, 8, rf_fail);
     patch_bcond(code, bcs_rf_open, 2, rf_fail);
     emit_insn(code, movz(0, 0, 0));
     emit_insn(code, 0x9140_07FF);
@@ -1078,7 +1085,8 @@ fn emit_rt_helpers_a64(
     emit_insn(code, ldr_u64(11, 9, 8));
     emit_insn(code, movz(12, 1023, 0));
     emit_insn(code, cmp_reg(11, 12));
-    emit_insn(code, csel(11, 12, 11, 8));
+    let bhi_wf_long = code.len();
+    emit_insn(code, 0x5400_0008); // b.hi wf_fail
     emit_insn(code, add_imm(15, 31, 0));
     emit_insn(code, movz(13, 0, 0));
     let wf_path = code.len();
@@ -1122,6 +1130,7 @@ fn emit_rt_helpers_a64(
     emit_insn(code, RET);
     let wf_fail = code.len();
     patch_cbz_reg(code, cbz_wf, 9, wf_fail, false);
+    patch_bcond(code, bhi_wf_long, 8, wf_fail);
     patch_bcond(code, bcs_wf_open, 2, wf_fail);
     emit_insn(code, movz(0, 0, 0));
     emit_insn(code, add_imm(31, 31, 1024));
@@ -1403,6 +1412,13 @@ fn emit_expr(expr: &Expr, ctx: &mut A64Ctx<'_>) -> Result<(), String> {
             Ok(())
         }
         Expr::Call { callee: name, args } => {
+            if name == "rt_buf_free" {
+                for a in args {
+                    emit_expr(a, ctx)?;
+                }
+                emit_mov_imm64(&mut ctx.code, 0, 0);
+                return Ok(());
+            }
             if (name == "rt_print" || name == "rt_eprint") && args.len() == 1 {
                 if let Expr::StrLit(s) = &args[0] {
                     let fd: u64 = if name == "rt_print" { 1 } else { 2 };

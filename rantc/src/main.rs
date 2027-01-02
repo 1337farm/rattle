@@ -33,7 +33,7 @@ fn usage() {
 }
 
 fn run_check(path: &Path) -> Result<(), String> {
-    let src = fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    let src = rantc::load_source_with_uses(path).map_err(|e| format!("read {}: {e}", path.display()))?;
     let art = compile_to_c(&src)?;
     println!(
         "OK {} (fns={}, consts={}, rjt2_bytes={}, digest={:016x})",

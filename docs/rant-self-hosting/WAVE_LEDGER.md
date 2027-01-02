@@ -86,3 +86,19 @@
   - **Zero-`cc` ELF64 Fixpoint Preserved**: `Stage 0` == `Stage 1` == `Stage 2` bit-for-bit identical (`245,120 B`, SHA-256 `9f2a3b60d5c235a71d571d973ca5e4fac1f6e5f2ed46d450d7e542ef9045a5ca`).
   - `CARGO_TARGET_DIR=/tmp/rant-cargo-target RUSTFLAGS="-D warnings" cargo test --manifest-path rantc/Cargo.toml`: **6/6 PASS** (`10.94s`); `./scripts/verify_rant_plans.sh`: exit `0`, `py_added=0`, `bin_added=0`.
   - Native Apple Silicon Stage 3 == Stage 4 Mach-O fixpoint assertion wired into `rantc/tests/self_hosting_fixpoint.rs` (`#[cfg(all(target_os = "macos", target_arch = "aarch64"))]`) and queued on `mac-hub`.
+
+### Wave 95 — `tools/rattle-build` Zero-`cc` Native `rantc` Driver & Fixpoint Backend (`d4dc8b6c0`) (2027-01-02)
+- **Scope**: Added `#![forbid(unsafe_code)]` `tools/rattle-build/src/rantc_backend.rs` (`RantcEmitMode::{Elf, Macho}`, `ResolvedRantc`, pure-`std` `verify_macho64_arm64`, `verify_native_output`, `run_rantc_emit`, `run_rantc_fixpoint`) and wired `rantc-build` + `rantc-fixpoint` CLI subcommands via `cli_bare_metal::try_run_bare_metal_cmd` (keeping `main.rs` below the HIGH risk ceiling).
+- **Verification**: `tools/rattle-build`: **133/133 PASS** (`-D warnings`, `wave25` 4/4 zero HIGH/CRITICAL files, `wave26_rantc_backend` 4/4 including live zero-`cc` ELF64 `rantc` Stage A == Stage B fixpoint).
+
+### Wave 96 — Adversarial P0/P1 Native Backend Hardening, `rt_buf_free`, `use` in `rantc check`, & Vetoed FNV-1a ABBA Study (2027-01-02)
+- **Vetoed Experiment (Zero-Churn Rule)**: Tested open-addressed FNV-1a symbol maps for `fn_names`/`c_names` + `"rt_"` fast-reject in `rant/compiler/rantc.rt` via 10-pair interleaved ABBA (`batch=5`, `200` compiles): Baseline `A = 133.22 ms` Mid-6 (`26.64 ms/compile`, `12.67 MB`, `245,120 B`) vs Candidate `B = 132.62 ms` Mid-6 (`26.52 ms/compile`, `12.67 MB`, `247,359 B`), `Pair Wins = 5/10` (`-0.40%`, below `>= 7/10` gate). Reverted cleanly; stage timing revealed `lex_all` + `parse` accounts for `18.90 ms` (`74%` of `25.41 ms` total `emit-elf` time).
+- **Accepted Hardening & Ecosystem Fixes (Bit-Identical Across Rust `rantc` + `rant/compiler/rantc.rt`)**:
+  - **P0 #1**: Added NULL pointer checks on `path_buf` and `data_buf` in x86_64 `rt_read_file` and `rt_write_file` (checked BEFORE `sys_open` so no phantom file is created on NULL `data_buf`).
+  - **P0 #2**: Added `cur + size` unsigned carry-wrap guard + fail-closed `SYS_mmap` failure exit (`exit(137)`) in `rt_alloc` on both x86_64 (`cmp rax, -4095; jb`) and ARM64 (`adds` + `b.cs`, Darwin `b.cc`).
+  - **P1 #7**: Rejected paths `> 1023 B` (return `0`) instead of silent truncation in `rt_read_file` and `rt_write_file` on both x86_64 and ARM64.
+  - **Ecosystem Unblocks**: Added `rt_buf_free(h)` inline no-op builtin in both `emit-elf` and `emit-macho` (unblocking `rant/tooling/rant_rattle_audit.rt` -> **21/29** native ELF64 + Mach-O), wired `load_source_with_uses` into `rantc check` (**29/29** `.rt` files pass `rantc check`), and updated `rantc.rt` CLI usage string.
+- **Verification**:
+  - `rantc`: **6/6 PASS** (`10.86s`, `-D warnings`); `Stage 0 == Stage 1 == Stage 3` bit-identical ELF64 (`247,492 B`, SHA-256 `94481577c0b971a011cc995480ffdee7a45ac9b27c81f3281aa335189b6cb747`) and Mach-O (`262,160 B`, SHA-256 `7f205d1593c7d937e50943db571f8adeb308e80e4eb540722b3eefbaf550d3b2`).
+  - `rantc check`: **29/29 PASS**; `rant_rattle_audit.rt` ELF64 & Mach-O `Stage 0 == Stage 1` bit-identical; live `PASS NULL_SAFETY 3/3` (zero `SIGSEGV`, zero phantom file).
+  - `./scripts/verify_rant_plans.sh`: exit `0`, `py_added=0`, `bin_added=0`.
