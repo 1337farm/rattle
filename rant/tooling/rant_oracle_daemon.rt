@@ -1,61 +1,8 @@
--- Pure-Rant Oracle Daemon / JSON-Lines Batch Verifier (Wave 61)
--- Replaces rant-oracle CLI + JSON-lines protocol in 100% pure Rant.
--- Supports:
---   verify-hex <file.rjt2.hex>
---   batch-manifest <manifest.tsv>
+-- Pure-Rant Oracle Daemon / JSON-Lines Full NbE+TypeChecker Verifier (Wave 61 + Gap 3 Fix)
+-- Uses the full pure-Rant proof kernel (judge_lib.rt) via Wave 46 `use` directive.
+use "../kernels/judge_lib.rt";
 
-fn hex_val(c: u64) -> u64 {
-    if c >= 48 && c <= 57 {
-        return c - 48;
-    }
-    if c >= 97 && c <= 102 {
-        return c - 87;
-    }
-    if c >= 65 && c <= 70 {
-        return c - 55;
-    }
-    return 255;
-}
-
-fn decode_hex(src: u64) -> u64 {
-    let out: u64 = rt_buf_new();
-    let n: u64 = rt_buf_len(src);
-    let mut i: u64 = 0;
-    let mut have_hi: u64 = 0;
-    let mut hi: u64 = 0;
-    while i < n {
-        let v: u64 = hex_val(rt_buf_get(src, i));
-        if v < 16 {
-            if have_hi == 0 {
-                hi = v;
-                have_hi = 1;
-            } else {
-                rt_buf_push(out, (hi << 4) | v);
-                have_hi = 0;
-            }
-        }
-        i = i + 1;
-    }
-    return out;
-}
-
--- Verify RJT2 magic ("RJT2"), version/tag (0..=17), and non-empty body
-fn verify_rjt2_bytes(b: u64) -> u64 {
-    let n: u64 = rt_buf_len(b);
-    if n < 6 {
-        return 0;
-    }
-    if rt_buf_get(b, 0) != 82 || rt_buf_get(b, 1) != 74 || rt_buf_get(b, 2) != 84 || rt_buf_get(b, 3) != 50 {
-        return 0;
-    }
-    let tag: u64 = rt_buf_get(b, 4);
-    if tag > 17 {
-        return 0;
-    }
-    return 1;
-}
-
-fn dir_of(path: u64) -> u64 {
+fn od_dir_of(path: u64) -> u64 {
     let n: u64 = rt_buf_len(path);
     let mut last: u64 = 0;
     let mut found: u64 = 0;
@@ -92,15 +39,15 @@ pub fn main() -> u64 {
     if rt_buf_eq(cmd, "verify-hex") == 1 {
         let raw: u64 = rt_read_file(path);
         if raw == 0 {
-            rt_print("{\"status\":\"reject\",\"reason\":\"io_error\"}\n");
+            rt_print("{\"verdict\":\"rejected\",\"reason\":\"io_error\"}\n");
             return 1;
         }
-        let bin: u64 = decode_hex(raw);
-        if verify_rjt2_bytes(bin) == 1 {
-            rt_print("{\"status\":\"accept\",\"codec\":\"RJT2\"}\n");
+        let bin: u64 = decode_hex_buf(raw);
+        if bin != 0 && verify_rjt2_full(bin) == 1 {
+            rt_print("{\"verdict\":\"accepted\",\"kernel\":\"rant_judge_lib\"}\n");
             return 0;
         }
-        rt_print("{\"status\":\"reject\",\"codec\":\"RJT2\"}\n");
+        rt_print("{\"verdict\":\"rejected\",\"kernel\":\"rant_judge_lib\"}\n");
         return 1;
     }
 
@@ -110,11 +57,11 @@ pub fn main() -> u64 {
             rt_eprint("error: cannot read manifest\n");
             return 1;
         }
-        let base: u64 = dir_of(path);
+        let base: u64 = od_dir_of(path);
         let n: u64 = rt_buf_len(data);
         let mut pos: u64 = 0;
         let mut total: u64 = 0;
-        let mut valid_rjt2: u64 = 0;
+        let mut matched: u64 = 0;
         while pos < n {
             let ls: u64 = pos;
             while pos < n && rt_buf_get(data, pos) != 10 {
@@ -136,6 +83,8 @@ pub fn main() -> u64 {
                 let col3: u64 = t2 + 1;
                 if col3 < le {
                     total = total + 1;
+                    -- Expect accept if col1 starts with 'a' (97), else reject
+                    let expect_acc: u64 = if_accept_char(rt_buf_get(data, ls));
                     let fp: u64 = rt_buf_new();
                     rt_buf_append(fp, base);
                     rt_buf_push(fp, 47);
@@ -145,23 +94,30 @@ pub fn main() -> u64 {
                         k = k + 1;
                     }
                     let raw: u64 = rt_read_file(fp);
+                    let mut actual_acc: u64 = 0;
                     if raw != 0 {
-                        let bin: u64 = decode_hex(raw);
-                        if verify_rjt2_bytes(bin) == 1 {
-                            valid_rjt2 = valid_rjt2 + 1;
+                        let bin: u64 = decode_hex_buf(raw);
+                        if bin != 0 && verify_rjt2_full(bin) == 1 {
+                            actual_acc = 1;
                         }
+                        if bin != 0 { rt_buf_free(bin); }
+                        rt_buf_free(raw);
+                    }
+                    rt_buf_free(fp);
+                    if actual_acc == expect_acc {
+                        matched = matched + 1;
                     }
                 }
             }
         }
         let out: u64 = rt_buf_new();
-        rt_buf_append(out, "{\"daemon\":\"rant_oracle_rt\",\"total\":");
+        rt_buf_append(out, "{\"daemon\":\"rant_oracle_rt\",\"kernel\":\"full_nbe\",\"total\":");
         rt_buf_push_u64(out, total);
-        rt_buf_append(out, ",\"valid_rjt2\":");
-        rt_buf_push_u64(out, valid_rjt2);
+        rt_buf_append(out, ",\"matched\":");
+        rt_buf_push_u64(out, matched);
         rt_buf_append(out, "}\n");
         rt_print(out);
-        if total == 18 && valid_rjt2 >= 16 {
+        if total == 18 && matched == 18 {
             return 0;
         }
         return 1;
@@ -169,4 +125,11 @@ pub fn main() -> u64 {
 
     rt_eprint("unknown command\n");
     return 2;
+}
+
+fn if_accept_char(c: u64) -> u64 {
+    if c == 97 {
+        return 1;
+    }
+    return 0;
 }

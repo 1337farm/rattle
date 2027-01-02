@@ -337,6 +337,19 @@ impl<'a> Parser<'a> {
 
                     let span = self.peek().span.clone();
                     let expr = self.parse_expr()?;
+                    if matches!(self.peek_kind(), TokenKind::Eq) {
+                        if let Expr::Index { base, index } = expr {
+                            self.advance();
+                            let value = self.parse_expr()?;
+                            self.expect(&TokenKind::Semi)?;
+                            stmts.push(Stmt::IndexAssign {
+                                base: *base,
+                                index: *index,
+                                value,
+                            });
+                            continue;
+                        }
+                    }
                     if matches!(self.peek_kind(), TokenKind::Semi) {
                         self.advance();
                         stmts.push(Stmt::Expr { expr, span });
@@ -573,6 +586,14 @@ impl<'a> Parser<'a> {
                 expr = Expr::FieldAccess {
                     base: Box::new(expr),
                     field,
+                };
+            } else if matches!(self.peek_kind(), TokenKind::LBracket) {
+                self.advance();
+                let index = self.parse_expr()?;
+                self.expect(&TokenKind::RBracket)?;
+                expr = Expr::Index {
+                    base: Box::new(expr),
+                    index: Box::new(index),
                 };
             } else if matches!(self.peek_kind(), TokenKind::As) {
                 self.advance();

@@ -228,7 +228,8 @@ fn emit_wasm_expr(
         Expr::StrLit(_)
         | Expr::StructLit { .. }
         | Expr::EnumLit { .. }
-        | Expr::FieldAccess { .. } => {
+        | Expr::FieldAccess { .. }
+        | Expr::Index { .. } => {
             Err("wasm backend: aggregate/string expressions require native target".to_string())
         }
     }

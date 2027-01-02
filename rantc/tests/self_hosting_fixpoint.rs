@@ -148,7 +148,7 @@ fn self_hosting_stage0_to_stage3_fixpoint_and_pure_rant_ecosystem() {
     compile_c_file_to_binary(&s3_types_c, &types_bin).expect("cc types");
     let run_t = Command::new(&types_bin).output().expect("run types");
     assert!(run_t.status.success());
-    assert!(String::from_utf8_lossy(&run_t.stdout).starts_with("PASS RANT_TYPES_TEST 4/4"));
+    assert!(String::from_utf8_lossy(&run_t.stdout).starts_with("PASS RANT_TYPES_TEST 5/5"));
 
     // 2. rant_judge.rt (full pure-Rant NbE + TypeChecker + BigUint kernel: 18/18 corpus parity!)
     let judge_bin = stage3_compile_and_build(
@@ -462,7 +462,7 @@ fn self_hosting_stage0_to_stage3_fixpoint_and_pure_rant_ecosystem() {
         .output()
         .expect("run rant_oracle_daemon_rt");
     assert!(run_od.status.success(), "{}", String::from_utf8_lossy(&run_od.stderr));
-    assert!(String::from_utf8_lossy(&run_od.stdout).contains("\"total\":18"));
+    assert!(String::from_utf8_lossy(&run_od.stdout).contains("\"matched\":18"));
 
     // 24. rant/tooling/rant_rattle_audit.rt (Waves 75-80: full rattle/compiler + rattle/library corpus audit)
     let ra_bin = stage3_compile_and_build(&s3_bin, &root.join("rant/tooling/rant_rattle_audit.rt"), &work, "rant_rattle_audit_rt");

@@ -30,7 +30,7 @@
 | 16 | Pure-Rant WASM32 + Direct Native Backends (`rantc.rt emit-wasm`, `rant_wasm.rt`, `backend_x86_64.rt`, `backend_arm64.rt`) | Yes | Yes (`25/25` bit-identical WASM32, live `194 B` zero-`cc` ELF64, `524 B` ARM64 Mach-O) | Yes (exact match + live ELF64 exec) | **Yes (`rantc.rt`, `rant_wasm.rt`, `backend_x86_64.rt`, `backend_arm64.rt`)** | **Yes (`stage3_rantc`, `rant_wasm_rt`, `backend_x86_64_rt`, `backend_arm64_rt`)** | **Done** | `[██████████] 100%` |
 | 17 | Bare-bones runtime perf (`COW rt_str_lit` + 2 MiB bump slab + bulk `memcpy` + BOL fast `use` + fast u64 fmt) | Yes | Yes (`10/10` ABBA wins; Pareto veto enforced on `static inline`) | Yes (`2.01x` faster, `-14.7%` RSS) | **Yes (in `rantc.rt`)** | **Yes (`76 KB` vs `975 KB` Rust — `12.8x` smaller)** | **Done** | `[██████████] 100%` |
 | 18 | Live `antt-linux-x86_64` verification + `rant_judge_rt` parity + 10,000-case `rant_fuzz_rt` | Yes | Yes (`antt/lib`: **85/85 modules, 2,178/2,178 decls, 0 rejected, 1.67s** + **10,000/10,000** fuzz) | Yes (`18/18` `rant_judge_rt` + live `emit-proof` ACCEPT) | **Yes (`rant_judge.rt`, `antt_load.rt`, `rant_fuzz.rt`)** | **Yes (`rant_judge_rt`, `rant_fuzz_rt`, `antt-linux-x86_64`)** | **Done** | `[██████████] 100%` |
-| 19 | `verifier-rust` + Pure-Rant `rant_wasm_verifier.rt` + full `rattle/compiler/*` & `rattle/library/*` (`6,120` `.rt` files) | Yes | Yes (`rant_rattle_audit_rt`: **6,120/6,120 files, 41.32 MB, 74,987 fns, 22,821 ghost, 26,443 requires, 44,999 ensures, 0 errs in 1.17s**) | Yes (`rant_wasm_verifier_rt` accept+reject + `132/132` self-contained Rust) | **Yes (`rant_wasm_verifier.rt` + `rant_rattle_audit.rt`)** | **Yes (`rant_wasm_verifier_rt` + `rant_rattle_audit_rt`)** | **Done** | `[██████████] 100%` |
+| 19 | `verifier-rust` + Pure-Rant `rant_wasm_verifier.rt` + full `rattle/compiler/*` & `rattle/library/*` (`6,120` `.rt` files) | Yes | Yes (`rant_rattle_audit_rt`: **6,120/6,120 files, 41.32 MB, 74,987 fns, 22,821 ghost, 26,443 requires, 44,999 ensures, 0 errs in 161.8 ms @ 4.62 MB RSS**) | Yes (`rant_wasm_verifier_rt` accept+reject + `132/132` self-contained Rust) | **Yes (`rant_wasm_verifier.rt` + `rant_rattle_audit.rt`)** | **Yes (`rant_wasm_verifier_rt` + `rant_rattle_audit_rt`)** | **Done** | `[██████████] 100%` |
 
 ---
 
@@ -41,7 +41,7 @@
 | `Stage3_A` (Wave 34 byte-loop runtime, 30×) | | 209.42 ms | 6.00 MB | 46,664 B 🔸 | 208.74 ms | — | 1.0000x |
 | `Stage3_C` (Wave 42 COW + 2 MiB slab + `memcpy`, 30×) | 🏆 | 104.21 ms 🔸 | 5.12 MB 🔸 | 46,768 B | 104.14 ms 🔸 | **10/10** | **0.4975x (2.01x faster, -14.7% RSS)** |
 | `Stage3_B_inline` (Wave 81 `static inline` + 32K BSS) | *(vetoed)* | 122.29 ms | 5.12 MB | 88,336 B | 122.47 ms | 0/10 | **Pareto-vetoed & reverted** (`+49%` bin size, `1.0354x` slower) |
-| `Stage3_Full` (Wave 85 full `emit-c`/`emit-wasm`/`emit-proof`/`use`, 10×) | | 55.87 ms | 5.50 MB | 76,304 B 🔸 | 55.32 ms | 2/10 vs Rust | **12.8× smaller binary** vs `Stage0_Rust` (`974,656 B`, `45.28 ms`) |
+| `Stage3_Full` (Wave 86 `lit-cache` + `rt_buf_free` + `arr[i]`, 10×) | | 53.48 ms | 5.25 MB | 72,360 B 🔸 | 53.59 ms | 1/10 vs Rust | **13.6× smaller binary** vs `Stage0_Rust` (`981,360 B`, `46.42 ms`) |
 
 ---
 

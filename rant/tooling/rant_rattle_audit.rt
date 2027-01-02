@@ -35,7 +35,7 @@ fn match_kw(buf: u64, pos: u64, len: u64, kw: u64) -> u64 {
 -- Audit one .rt file, accumulating metrics into stats[0..5]:
 --   stats[0] = files, stats[1] = bytes, stats[2] = fn_decls,
 --   stats[3] = ghost_blocks, stats[4] = requires_clauses, stats[5] = ensures_clauses
-fn audit_one_file(path: u64, stats: u64) -> u64 {
+fn audit_one_file(path: u64, stats: u64, kw_fn: u64, kw_ghost: u64, kw_req: u64, kw_ens: u64) -> u64 {
     let src: u64 = rt_read_file(path);
     if src == 0 {
         return 0;
@@ -68,6 +68,10 @@ fn audit_one_file(path: u64, stats: u64) -> u64 {
                     i = i + 1;
                 }
             }
+            if depth > 0 {
+                rt_buf_free(src);
+                return 0;
+            }
         } else if c == 34 {
             -- String literal
             i = i + 1;
@@ -87,19 +91,20 @@ fn audit_one_file(path: u64, stats: u64) -> u64 {
                 i = i + 1;
             }
             let wlen: u64 = i - start;
-            if match_kw(src, start, wlen, "fn") == 1 {
+            if match_kw(src, start, wlen, kw_fn) == 1 {
                 rt_arr_set(stats, 2, rt_arr_get(stats, 2) + 1);
-            } else if match_kw(src, start, wlen, "ghost") == 1 {
+            } else if match_kw(src, start, wlen, kw_ghost) == 1 {
                 rt_arr_set(stats, 3, rt_arr_get(stats, 3) + 1);
-            } else if match_kw(src, start, wlen, "requires") == 1 {
+            } else if match_kw(src, start, wlen, kw_req) == 1 {
                 rt_arr_set(stats, 4, rt_arr_get(stats, 4) + 1);
-            } else if match_kw(src, start, wlen, "ensures") == 1 {
+            } else if match_kw(src, start, wlen, kw_ens) == 1 {
                 rt_arr_set(stats, 5, rt_arr_get(stats, 5) + 1);
             }
         } else {
             i = i + 1;
         }
     }
+    rt_buf_free(src);
     return 1;
 }
 
@@ -124,6 +129,10 @@ pub fn main() -> u64 {
     let n: u64 = rt_buf_len(list_buf);
     let mut pos: u64 = 0;
     let mut errs: u64 = 0;
+    let kw_fn: u64 = "fn";
+    let kw_ghost: u64 = "ghost";
+    let kw_req: u64 = "requires";
+    let kw_ens: u64 = "ensures";
     while pos < n {
         let ls: u64 = pos;
         while pos < n && rt_buf_get(list_buf, pos) != 10 {
@@ -141,10 +150,11 @@ pub fn main() -> u64 {
                 j = j + 1;
             }
             if rt_buf_len(fp) > 0 {
-                if audit_one_file(fp, stats) == 0 {
+                if audit_one_file(fp, stats, kw_fn, kw_ghost, kw_req, kw_ens) == 0 {
                     errs = errs + 1;
                 }
             }
+            rt_buf_free(fp);
         }
     }
 

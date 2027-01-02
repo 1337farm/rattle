@@ -63,6 +63,8 @@ const TK_CARET: u64 = 58;
 const TK_BANG: u64 = 59;
 const TK_TILDE: u64 = 60;
 const TK_FATARROW: u64 = 61;
+const TK_LBRACKET: u64 = 62;
+const TK_RBRACKET: u64 = 63;
 
 fn fail(msg: u64) {
     rt_eprint("rantc.rt error: ");
@@ -288,6 +290,8 @@ fn lex_all(src: u64, kinds: u64, vals: u64) {
         if c == ':' { rt_arr_push(kinds, TK_COLON); rt_arr_push(vals, 0); i = i + 1; continue; }
         if c == ';' { rt_arr_push(kinds, TK_SEMI); rt_arr_push(vals, 0); i = i + 1; continue; }
         if c == '.' { rt_arr_push(kinds, TK_DOT); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == '[' { rt_arr_push(kinds, TK_LBRACKET); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == ']' { rt_arr_push(kinds, TK_RBRACKET); rt_arr_push(vals, 0); i = i + 1; continue; }
         if c == '=' { rt_arr_push(kinds, TK_EQ); rt_arr_push(vals, 0); i = i + 1; continue; }
         if c == '<' { rt_arr_push(kinds, TK_LT); rt_arr_push(vals, 0); i = i + 1; continue; }
         if c == '>' { rt_arr_push(kinds, TK_GT); rt_arr_push(vals, 0); i = i + 1; continue; }
@@ -570,6 +574,17 @@ fn parse_postfix_to_buf(kinds: u64, vals: u64, st: u64) -> u64 {
             rt_buf_append(next, field);
             rt_buf_push(next, ')');
             expr = next;
+        } else if k == TK_LBRACKET {
+            p_adv(st);
+            let idx_ex: u64 = parse_expr_prec(kinds, vals, st, 1);
+            p_expect(kinds, st, TK_RBRACKET);
+            let next: u64 = rt_buf_new();
+            rt_buf_append(next, "rt_arr_get_checked(");
+            rt_buf_append(next, expr);
+            rt_buf_append(next, ", ");
+            rt_buf_append(next, idx_ex);
+            rt_buf_push(next, ')');
+            expr = next;
         } else if k == TK_AS {
             p_adv(st);
             let ty_name: u64 = p_val(vals, st);
@@ -819,6 +834,61 @@ fn parse_stmt_list(kinds: u64, vals: u64, st: u64, out: u64, level: u64, allow_t
                 rt_buf_append(out, ";\n");
             }
             continue;
+        }
+
+        -- Index assignment: `ident(.field)*[expr] = expr;`
+        if p_kind(kinds, st) == TK_IDENT {
+            let mut off: u64 = 1;
+            while p_kind_at(kinds, st, off) == TK_DOT && p_kind_at(kinds, st, off + 1) == TK_IDENT {
+                off = off + 2;
+            }
+            if p_kind_at(kinds, st, off) == TK_LBRACKET {
+                let mut depth: u64 = 1;
+                let mut j: u64 = off + 1;
+                while depth > 0 && p_kind_at(kinds, st, j) != TK_EOF {
+                    let tk: u64 = p_kind_at(kinds, st, j);
+                    if tk == TK_LBRACKET {
+                        depth = depth + 1;
+                    } else if tk == TK_RBRACKET {
+                        depth = depth - 1;
+                    }
+                    j = j + 1;
+                }
+                if depth == 0 && p_kind_at(kinds, st, j) == TK_EQ {
+                    let vname: u64 = p_val(vals, st);
+                    p_adv(st);
+                    let mut base_buf: u64 = rt_buf_new();
+                    rt_buf_append(base_buf, "rant_v_");
+                    rt_buf_append(base_buf, vname);
+                    while p_kind(kinds, st) == TK_DOT {
+                        p_adv(st);
+                        let fname: u64 = p_val(vals, st);
+                        p_expect(kinds, st, TK_IDENT);
+                        let nb: u64 = rt_buf_new();
+                        rt_buf_push(nb, '(');
+                        rt_buf_append(nb, base_buf);
+                        rt_buf_push(nb, '.');
+                        rt_buf_append(nb, fname);
+                        rt_buf_push(nb, ')');
+                        base_buf = nb;
+                    }
+                    p_expect(kinds, st, TK_LBRACKET);
+                    let idx_ex: u64 = parse_expr_prec(kinds, vals, st, 1);
+                    p_expect(kinds, st, TK_RBRACKET);
+                    p_expect(kinds, st, TK_EQ);
+                    let rhs: u64 = parse_expr_prec(kinds, vals, st, 1);
+                    p_expect(kinds, st, TK_SEMI);
+                    emit_indent(out, level);
+                    rt_buf_append(out, "rt_arr_set_checked(");
+                    rt_buf_append(out, base_buf);
+                    rt_buf_append(out, ", ");
+                    rt_buf_append(out, idx_ex);
+                    rt_buf_append(out, ", ");
+                    rt_buf_append(out, rhs);
+                    rt_buf_append(out, ");\n");
+                    continue;
+                }
+            }
         }
 
         -- Assignment: `ident(.field)* = expr;`
@@ -1159,15 +1229,23 @@ fn emit_runtime(out: u64) {
     rt_buf_append(out, "    db->len += n;\n");
     rt_buf_append(out, "}\n");
     rt_buf_append(out, "\n");
+    rt_buf_append(out, "static const char *rt_lit_k[256];\n");
+    rt_buf_append(out, "static uint64_t rt_lit_v[256];\n");
     rt_buf_append(out, "static uint64_t rt_str_lit(const char *s, uint64_t len) {\n");
+    rt_buf_append(out, "    uint64_t slot = (((uintptr_t)s >> 4) ^ ((uintptr_t)s >> 12)) & 255u;\n");
+    rt_buf_append(out, "    if (rt_lit_k[slot] == s) {\n");
+    rt_buf_append(out, "        uint64_t ch = rt_lit_v[slot];\n");
+    rt_buf_append(out, "        if (ch < rt_bufs_len && rt_bufs[ch].cap == 0 && rt_bufs[ch].data == (uint8_t *)s && rt_bufs[ch].len == len) return ch;\n");
+    rt_buf_append(out, "    }\n");
     rt_buf_append(out, "    uint64_t h = rt_buf_new();\n");
     rt_buf_append(out, "    rt_bufs[h].data = (uint8_t *)s;\n");
     rt_buf_append(out, "    rt_bufs[h].len = len;\n");
     rt_buf_append(out, "    rt_bufs[h].cap = 0;\n");
     rt_buf_append(out, "    rt_bufs[h].in_slab = 0;\n");
+    rt_buf_append(out, "    rt_lit_k[slot] = s;\n");
+    rt_buf_append(out, "    rt_lit_v[slot] = h;\n");
     rt_buf_append(out, "    return h;\n");
-    rt_buf_append(out, "}\n");
-    rt_buf_append(out, "\n");
+    rt_buf_append(out, "}\n\n");
     rt_buf_append(out, "static uint64_t rt_argc(void) { return (uint64_t)rt_g_argc; }\n");
     rt_buf_append(out, "\n");
     rt_buf_append(out, "static uint64_t rt_argv(uint64_t idx) {\n");
@@ -1269,6 +1347,22 @@ fn emit_runtime(out: u64) {
     rt_buf_append(out, "\n");
     rt_buf_append(out, "static void rt_arr_set(uint64_t h, uint64_t idx, uint64_t v) {\n");
     rt_buf_append(out, "    if (h == 0 || h >= rt_arrs_len || idx >= rt_arrs[h].len) return;\n");
+    rt_buf_append(out, "    rt_arrs[h].data[idx] = v;\n");
+    rt_buf_append(out, "}\n");
+    rt_buf_append(out, "\n");
+    rt_buf_append(out, "static void rt_buf_free(uint64_t h) {\n");
+    rt_buf_append(out, "    if (h == 0 || h >= rt_bufs_len) return;\n");
+    rt_buf_append(out, "    RtBuf *b = &rt_bufs[h];\n");
+    rt_buf_append(out, "    if (b->data && !b->in_slab && b->cap > 0) free(b->data);\n");
+    rt_buf_append(out, "    b->data = NULL; b->len = 0; b->cap = 0; b->in_slab = 0;\n");
+    rt_buf_append(out, "    if (h + 1 == rt_bufs_len) rt_bufs_len--;\n");
+    rt_buf_append(out, "}\n\n");
+    rt_buf_append(out, "static uint64_t rt_arr_get_checked(uint64_t h, uint64_t idx) {\n");
+    rt_buf_append(out, "    if (h == 0 || h >= rt_arrs_len || idx >= rt_arrs[h].len) { fprintf(stderr, \"rant: index out of bounds\\n\"); exit(1); }\n");
+    rt_buf_append(out, "    return rt_arrs[h].data[idx];\n");
+    rt_buf_append(out, "}\n\n");
+    rt_buf_append(out, "static void rt_arr_set_checked(uint64_t h, uint64_t idx, uint64_t v) {\n");
+    rt_buf_append(out, "    if (h == 0 || h >= rt_arrs_len || idx >= rt_arrs[h].len) { fprintf(stderr, \"rant: index out of bounds\\n\"); exit(1); }\n");
     rt_buf_append(out, "    rt_arrs[h].data[idx] = v;\n");
     rt_buf_append(out, "}\n");
     rt_buf_append(out, "\n");

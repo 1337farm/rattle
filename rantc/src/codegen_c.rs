@@ -136,12 +136,21 @@ static void rt_buf_push_u64(uint64_t h, uint64_t val) {
     db->len += n;
 }
 
+static const char *rt_lit_k[256];
+static uint64_t rt_lit_v[256];
 static uint64_t rt_str_lit(const char *s, uint64_t len) {
+    uint64_t slot = (((uintptr_t)s >> 4) ^ ((uintptr_t)s >> 12)) & 255u;
+    if (rt_lit_k[slot] == s) {
+        uint64_t ch = rt_lit_v[slot];
+        if (ch < rt_bufs_len && rt_bufs[ch].cap == 0 && rt_bufs[ch].data == (uint8_t *)s && rt_bufs[ch].len == len) return ch;
+    }
     uint64_t h = rt_buf_new();
     rt_bufs[h].data = (uint8_t *)s;
     rt_bufs[h].len = len;
     rt_bufs[h].cap = 0;
     rt_bufs[h].in_slab = 0;
+    rt_lit_k[slot] = s;
+    rt_lit_v[slot] = h;
     return h;
 }
 
@@ -246,6 +255,24 @@ static uint64_t rt_arr_get(uint64_t h, uint64_t idx) {
 
 static void rt_arr_set(uint64_t h, uint64_t idx, uint64_t v) {
     if (h == 0 || h >= rt_arrs_len || idx >= rt_arrs[h].len) return;
+    rt_arrs[h].data[idx] = v;
+}
+
+static void rt_buf_free(uint64_t h) {
+    if (h == 0 || h >= rt_bufs_len) return;
+    RtBuf *b = &rt_bufs[h];
+    if (b->data && !b->in_slab && b->cap > 0) free(b->data);
+    b->data = NULL; b->len = 0; b->cap = 0; b->in_slab = 0;
+    if (h + 1 == rt_bufs_len) rt_bufs_len--;
+}
+
+static uint64_t rt_arr_get_checked(uint64_t h, uint64_t idx) {
+    if (h == 0 || h >= rt_arrs_len || idx >= rt_arrs[h].len) { fprintf(stderr, "rant: index out of bounds\n"); exit(1); }
+    return rt_arrs[h].data[idx];
+}
+
+static void rt_arr_set_checked(uint64_t h, uint64_t idx, uint64_t v) {
+    if (h == 0 || h >= rt_arrs_len || idx >= rt_arrs[h].len) { fprintf(stderr, "rant: index out of bounds\n"); exit(1); }
     rt_arrs[h].data[idx] = v;
 }
 "#;
@@ -389,6 +416,16 @@ fn emit_stmt(stmt: &Stmt, level: usize, out: &mut String) {
             let _ = write!(out, "{} rant_v_{} = ", ty.c_type(), name);
             emit_expr(init, out);
             out.push_str(";\n");
+        }
+        Stmt::IndexAssign { base, index, value } => {
+            indent(level, out);
+            out.push_str("rt_arr_set_checked(");
+            emit_expr(base, out);
+            out.push_str(", ");
+            emit_expr(index, out);
+            out.push_str(", ");
+            emit_expr(value, out);
+            out.push_str(");\n");
         }
         Stmt::Assign {
             name,
@@ -592,6 +629,13 @@ fn emit_expr(expr: &Expr, out: &mut String) {
                 emit_expr(a, out);
             }
             out.push_str(" })");
+        }
+        Expr::Index { base, index } => {
+            out.push_str("rt_arr_get_checked(");
+            emit_expr(base, out);
+            out.push_str(", ");
+            emit_expr(index, out);
+            out.push(')');
         }
         Expr::FieldAccess { base, field } => {
             out.push('(');

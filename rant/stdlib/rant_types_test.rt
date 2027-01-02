@@ -77,6 +77,16 @@ pub fn main() -> u64 {
         return 4;
     }
 
-    rt_print("PASS RANT_TYPES_TEST 4/4 (struct, enum_match, int_match, i64_u8_casts)\n");
+    -- Test 5 (Wave 47): Bounds-checked arr[i] indexing and arr[i] = v; mutation
+    let arr: u64 = rt_arr_new();
+    rt_arr_push(arr, 10);
+    rt_arr_push(arr, 20);
+    rt_arr_push(arr, 30);
+    arr[1] = 77;
+    if arr[0] != 10 || arr[1] != 77 || arr[2] != 30 {
+        return 5;
+    }
+
+    rt_print("PASS RANT_TYPES_TEST 5/5 (struct, enum_match, int_match, i64_u8_casts, bounds_checked_index)\n");
     return 0;
 }

@@ -128,6 +128,11 @@ pub enum Stmt {
         init: Expr,
         span: Span,
     },
+    IndexAssign {
+        base: Expr,
+        index: Expr,
+        value: Expr,
+    },
     Assign {
         name: String,
         fields: Vec<String>,
@@ -214,6 +219,10 @@ pub enum Expr {
     FieldAccess {
         base: Box<Expr>,
         field: String,
+    },
+    Index {
+        base: Box<Expr>,
+        index: Box<Expr>,
     },
     Cast {
         expr: Box<Expr>,

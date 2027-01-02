@@ -27,6 +27,7 @@ fn builtin_sigs() -> HashMap<&'static str, FnSig> {
     m.insert("rt_argc", FnSig { params: vec![], ret: Type::U64 });
     m.insert("rt_argv", FnSig { params: vec![Type::U64], ret: Type::U64 });
     m.insert("rt_buf_new", FnSig { params: vec![], ret: Type::U64 });
+    m.insert("rt_buf_free", FnSig { params: vec![Type::U64], ret: Type::Void });
     m.insert("rt_buf_len", FnSig { params: vec![Type::U64], ret: Type::U64 });
     m.insert("rt_buf_get", FnSig { params: vec![Type::U64, Type::U64], ret: Type::U64 });
     m.insert("rt_buf_push", FnSig { params: vec![Type::U64, Type::U64], ret: Type::Void });
@@ -44,6 +45,8 @@ fn builtin_sigs() -> HashMap<&'static str, FnSig> {
     m.insert("rt_arr_push", FnSig { params: vec![Type::U64, Type::U64], ret: Type::Void });
     m.insert("rt_arr_get", FnSig { params: vec![Type::U64, Type::U64], ret: Type::U64 });
     m.insert("rt_arr_set", FnSig { params: vec![Type::U64, Type::U64, Type::U64], ret: Type::Void });
+    m.insert("rt_arr_get_checked", FnSig { params: vec![Type::U64, Type::U64], ret: Type::U64 });
+    m.insert("rt_arr_set_checked", FnSig { params: vec![Type::U64, Type::U64, Type::U64], ret: Type::Void });
     m
 }
 
@@ -171,6 +174,12 @@ fn check_stmt(
                 ));
             }
             env.insert(name.clone(), (ty.clone(), *mutable));
+            Ok(())
+        }
+        Stmt::IndexAssign { base, index, value } => {
+            check_expr(base, sigs, consts, tenv, env)?;
+            check_expr(index, sigs, consts, tenv, env)?;
+            check_expr(value, sigs, consts, tenv, env)?;
             Ok(())
         }
         Stmt::Assign {
@@ -348,6 +357,11 @@ fn check_expr(
                 let _ = check_expr(a, sigs, consts, tenv, env)?;
             }
             Ok(Type::Named(enum_name.clone()))
+        }
+        Expr::Index { base, index } => {
+            check_expr(base, sigs, consts, tenv, env)?;
+            check_expr(index, sigs, consts, tenv, env)?;
+            Ok(Type::U64)
         }
         Expr::FieldAccess { base, field } => {
             let bty = check_expr(base, sigs, consts, tenv, env)?;
