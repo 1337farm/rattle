@@ -1,0 +1,892 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Self-Hosted Rant Compiler (`rantc.rt`)
+-- Written 100% in pure Rant (`.rt`).
+-- Compiles `.rt` source files (including itself!) into canonical C99 + native binaries.
+
+module Rant.Compiler.SelfHosted
+
+const TK_EOF: u64 = 0;
+const TK_IDENT: u64 = 1;
+const TK_INT: u64 = 2;
+const TK_STR: u64 = 3;
+
+const TK_MODULE: u64 = 10;
+const TK_PUB: u64 = 11;
+const TK_FN: u64 = 12;
+const TK_CONST: u64 = 13;
+const TK_LET: u64 = 14;
+const TK_MUT: u64 = 15;
+const TK_IF: u64 = 16;
+const TK_ELSE: u64 = 17;
+const TK_WHILE: u64 = 18;
+const TK_BREAK: u64 = 19;
+const TK_CONTINUE: u64 = 20;
+const TK_RETURN: u64 = 21;
+const TK_TRUE: u64 = 22;
+const TK_FALSE: u64 = 23;
+
+const TK_LPAREN: u64 = 30;
+const TK_RPAREN: u64 = 31;
+const TK_LBRACE: u64 = 32;
+const TK_RBRACE: u64 = 33;
+const TK_COMMA: u64 = 34;
+const TK_COLON: u64 = 35;
+const TK_SEMI: u64 = 36;
+const TK_DOT: u64 = 37;
+const TK_ARROW: u64 = 38;
+
+const TK_EQ: u64 = 40;
+const TK_EQEQ: u64 = 41;
+const TK_NOTEQ: u64 = 42;
+const TK_LT: u64 = 43;
+const TK_LE: u64 = 44;
+const TK_GT: u64 = 45;
+const TK_GE: u64 = 46;
+const TK_SHL: u64 = 47;
+const TK_SHR: u64 = 48;
+const TK_PLUS: u64 = 49;
+const TK_MINUS: u64 = 50;
+const TK_STAR: u64 = 51;
+const TK_SLASH: u64 = 52;
+const TK_PERCENT: u64 = 53;
+const TK_AMP: u64 = 54;
+const TK_AMPAMP: u64 = 55;
+const TK_PIPE: u64 = 56;
+const TK_PIPEPIPE: u64 = 57;
+const TK_CARET: u64 = 58;
+const TK_BANG: u64 = 59;
+const TK_TILDE: u64 = 60;
+
+fn fail(msg: u64) {
+    rt_eprint("rantc.rt error: ");
+    rt_eprint(msg);
+    rt_eprint("\n");
+    rt_exit(1);
+}
+
+fn is_digit(c: u64) -> u64 {
+    if c >= '0' && c <= '9' {
+        return 1;
+    }
+    return 0;
+}
+
+fn is_alpha(c: u64) -> u64 {
+    if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' {
+        return 1;
+    }
+    return 0;
+}
+
+fn is_alnum(c: u64) -> u64 {
+    if is_alpha(c) == 1 || is_digit(c) == 1 {
+        return 1;
+    }
+    return 0;
+}
+
+fn is_all_upper_ident(buf: u64) -> u64 {
+    let n: u64 = rt_buf_len(buf);
+    if n == 0 {
+        return 0;
+    }
+    let mut i: u64 = 0;
+    while i < n {
+        let c: u64 = rt_buf_get(buf, i);
+        let ok: u64 = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+        if !ok {
+            return 0;
+        }
+        i = i + 1;
+    }
+    return 1;
+}
+
+fn hex_val(c: u64) -> u64 {
+    if c >= '0' && c <= '9' { return c - '0'; }
+    if c >= 'a' && c <= 'f' { return c - 'a' + 10; }
+    if c >= 'A' && c <= 'F' { return c - 'A' + 10; }
+    return 99;
+}
+
+fn keyword_kind(buf: u64) -> u64 {
+    if rt_buf_eq(buf, "module") == 1 { return TK_MODULE; }
+    if rt_buf_eq(buf, "pub") == 1 { return TK_PUB; }
+    if rt_buf_eq(buf, "fn") == 1 { return TK_FN; }
+    if rt_buf_eq(buf, "const") == 1 { return TK_CONST; }
+    if rt_buf_eq(buf, "let") == 1 { return TK_LET; }
+    if rt_buf_eq(buf, "mut") == 1 { return TK_MUT; }
+    if rt_buf_eq(buf, "if") == 1 { return TK_IF; }
+    if rt_buf_eq(buf, "else") == 1 { return TK_ELSE; }
+    if rt_buf_eq(buf, "while") == 1 { return TK_WHILE; }
+    if rt_buf_eq(buf, "break") == 1 { return TK_BREAK; }
+    if rt_buf_eq(buf, "continue") == 1 { return TK_CONTINUE; }
+    if rt_buf_eq(buf, "return") == 1 { return TK_RETURN; }
+    if rt_buf_eq(buf, "true") == 1 { return TK_TRUE; }
+    if rt_buf_eq(buf, "false") == 1 { return TK_FALSE; }
+    return TK_IDENT;
+}
+
+fn lex_all(src: u64, kinds: u64, vals: u64) {
+    let n: u64 = rt_buf_len(src);
+    let mut i: u64 = 0;
+
+    while i < n {
+        let c: u64 = rt_buf_get(src, i);
+
+        -- Whitespace
+        if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+            i = i + 1;
+            continue;
+        }
+
+        -- Line comments: `--` or `//`
+        if (c == '-' && i + 1 < n && rt_buf_get(src, i + 1) == '-') ||
+           (c == '/' && i + 1 < n && rt_buf_get(src, i + 1) == '/') {
+            while i < n && rt_buf_get(src, i) != '\n' {
+                i = i + 1;
+            }
+            continue;
+        }
+
+        -- String literal
+        if c == '"' {
+            i = i + 1;
+            let s: u64 = rt_buf_new();
+            let mut closed: u64 = 0;
+            while i < n {
+                let ch: u64 = rt_buf_get(src, i);
+                if ch == '"' {
+                    i = i + 1;
+                    closed = 1;
+                    break;
+                }
+                if ch == '\\' {
+                    i = i + 1;
+                    if i >= n { fail("unterminated string escape"); }
+                    let e: u64 = rt_buf_get(src, i);
+                    if e == 'n' { rt_buf_push(s, '\n'); }
+                    else if e == 'r' { rt_buf_push(s, '\r'); }
+                    else if e == 't' { rt_buf_push(s, '\t'); }
+                    else if e == '0' { rt_buf_push(s, 0); }
+                    else if e == '\\' { rt_buf_push(s, '\\'); }
+                    else if e == '"' { rt_buf_push(s, '"'); }
+                    else if e == '\'' { rt_buf_push(s, '\''); }
+                    else { fail("unknown string escape"); }
+                    i = i + 1;
+                } else {
+                    rt_buf_push(s, ch);
+                    i = i + 1;
+                }
+            }
+            if closed == 0 { fail("unterminated string literal"); }
+            rt_arr_push(kinds, TK_STR);
+            rt_arr_push(vals, s);
+            continue;
+        }
+
+        -- Char literal -> TK_INT
+        if c == '\'' {
+            i = i + 1;
+            if i >= n { fail("unterminated char literal"); }
+            let mut v: u64 = rt_buf_get(src, i);
+            if v == '\\' {
+                i = i + 1;
+                if i >= n { fail("unterminated char escape"); }
+                let e: u64 = rt_buf_get(src, i);
+                if e == 'n' { v = '\n'; }
+                else if e == 'r' { v = '\r'; }
+                else if e == 't' { v = '\t'; }
+                else if e == '0' { v = 0; }
+                else if e == '\\' { v = '\\'; }
+                else if e == '\'' { v = '\''; }
+                else if e == '"' { v = '"'; }
+                else { fail("unknown char escape"); }
+            }
+            i = i + 1;
+            if i >= n || rt_buf_get(src, i) != '\'' {
+                fail("expected closing quote in char literal");
+            }
+            i = i + 1;
+            rt_arr_push(kinds, TK_INT);
+            rt_arr_push(vals, v);
+            continue;
+        }
+
+        -- Integer literal (decimal or 0x hex)
+        if is_digit(c) == 1 {
+            let mut v: u64 = 0;
+            if c == '0' && i + 1 < n && (rt_buf_get(src, i + 1) == 'x' || rt_buf_get(src, i + 1) == 'X') {
+                i = i + 2;
+                while i < n {
+                    let ch: u64 = rt_buf_get(src, i);
+                    if ch == '_' { i = i + 1; continue; }
+                    let hv: u64 = hex_val(ch);
+                    if hv == 99 { break; }
+                    v = v * 16 + hv;
+                    i = i + 1;
+                }
+            } else {
+                while i < n {
+                    let ch: u64 = rt_buf_get(src, i);
+                    if ch == '_' { i = i + 1; continue; }
+                    if is_digit(ch) == 0 { break; }
+                    v = v * 10 + (ch - '0');
+                    i = i + 1;
+                }
+            }
+            rt_arr_push(kinds, TK_INT);
+            rt_arr_push(vals, v);
+            continue;
+        }
+
+        -- Identifier or keyword
+        if is_alpha(c) == 1 {
+            let start: u64 = i;
+            while i < n && is_alnum(rt_buf_get(src, i)) == 1 {
+                i = i + 1;
+            }
+            let word: u64 = rt_buf_slice(src, start, i - start);
+            let k: u64 = keyword_kind(word);
+            rt_arr_push(kinds, k);
+            rt_arr_push(vals, word);
+            continue;
+        }
+
+        -- Two-char operators
+        let mut c2: u64 = 0;
+        if i + 1 < n { c2 = rt_buf_get(src, i + 1); }
+        if c == '-' && c2 == '>' { rt_arr_push(kinds, TK_ARROW); rt_arr_push(vals, 0); i = i + 2; continue; }
+        if c == '=' && c2 == '=' { rt_arr_push(kinds, TK_EQEQ); rt_arr_push(vals, 0); i = i + 2; continue; }
+        if c == '!' && c2 == '=' { rt_arr_push(kinds, TK_NOTEQ); rt_arr_push(vals, 0); i = i + 2; continue; }
+        if c == '<' && c2 == '=' { rt_arr_push(kinds, TK_LE); rt_arr_push(vals, 0); i = i + 2; continue; }
+        if c == '>' && c2 == '=' { rt_arr_push(kinds, TK_GE); rt_arr_push(vals, 0); i = i + 2; continue; }
+        if c == '<' && c2 == '<' { rt_arr_push(kinds, TK_SHL); rt_arr_push(vals, 0); i = i + 2; continue; }
+        if c == '>' && c2 == '>' { rt_arr_push(kinds, TK_SHR); rt_arr_push(vals, 0); i = i + 2; continue; }
+        if c == '&' && c2 == '&' { rt_arr_push(kinds, TK_AMPAMP); rt_arr_push(vals, 0); i = i + 2; continue; }
+        if c == '|' && c2 == '|' { rt_arr_push(kinds, TK_PIPEPIPE); rt_arr_push(vals, 0); i = i + 2; continue; }
+
+        -- Single-char tokens
+        if c == '(' { rt_arr_push(kinds, TK_LPAREN); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == ')' { rt_arr_push(kinds, TK_RPAREN); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == '{' { rt_arr_push(kinds, TK_LBRACE); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == '}' { rt_arr_push(kinds, TK_RBRACE); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == ',' { rt_arr_push(kinds, TK_COMMA); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == ':' { rt_arr_push(kinds, TK_COLON); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == ';' { rt_arr_push(kinds, TK_SEMI); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == '.' { rt_arr_push(kinds, TK_DOT); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == '=' { rt_arr_push(kinds, TK_EQ); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == '<' { rt_arr_push(kinds, TK_LT); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == '>' { rt_arr_push(kinds, TK_GT); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == '+' { rt_arr_push(kinds, TK_PLUS); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == '-' { rt_arr_push(kinds, TK_MINUS); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == '*' { rt_arr_push(kinds, TK_STAR); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == '/' { rt_arr_push(kinds, TK_SLASH); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == '%' { rt_arr_push(kinds, TK_PERCENT); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == '&' { rt_arr_push(kinds, TK_AMP); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == '|' { rt_arr_push(kinds, TK_PIPE); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == '^' { rt_arr_push(kinds, TK_CARET); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == '!' { rt_arr_push(kinds, TK_BANG); rt_arr_push(vals, 0); i = i + 1; continue; }
+        if c == '~' { rt_arr_push(kinds, TK_TILDE); rt_arr_push(vals, 0); i = i + 1; continue; }
+
+        fail("unexpected character in source");
+    }
+
+    rt_arr_push(kinds, TK_EOF);
+    rt_arr_push(vals, 0);
+}
+
+fn c_type_str(ty_buf: u64) -> u64 {
+    if rt_buf_eq(ty_buf, "u64") == 1 { return "uint64_t"; }
+    if rt_buf_eq(ty_buf, "i64") == 1 { return "int64_t"; }
+    if rt_buf_eq(ty_buf, "u8") == 1 { return "uint8_t"; }
+    if rt_buf_eq(ty_buf, "bool") == 1 { return "uint64_t"; }
+    if rt_buf_eq(ty_buf, "void") == 1 { return "void"; }
+    fail("unknown type name");
+    return "uint64_t";
+}
+
+fn emit_indent(out: u64, level: u64) {
+    let mut i: u64 = 0;
+    while i < level {
+        rt_buf_append(out, "    ");
+        i = i + 1;
+    }
+}
+
+fn is_rt_builtin(name: u64) -> u64 {
+    if rt_buf_len(name) >= 3 &&
+       rt_buf_get(name, 0) == 'r' &&
+       rt_buf_get(name, 1) == 't' &&
+       rt_buf_get(name, 2) == '_' {
+        return 1;
+    }
+    return 0;
+}
+
+fn emit_c_str_lit(out: u64, s: u64) {
+    rt_buf_append(out, "rt_str_lit(\"");
+    let n: u64 = rt_buf_len(s);
+    let mut i: u64 = 0;
+    while i < n {
+        let b: u64 = rt_buf_get(s, i);
+        if b == '\\' { rt_buf_append(out, "\\\\"); }
+        else if b == '"' { rt_buf_append(out, "\\\""); }
+        else if b == '\n' { rt_buf_append(out, "\\n"); }
+        else if b == '\r' { rt_buf_append(out, "\\r"); }
+        else if b == '\t' { rt_buf_append(out, "\\t"); }
+        else if b >= 32 && b <= 126 { rt_buf_push(out, b); }
+        else {
+            rt_buf_push(out, '\\');
+            rt_buf_push(out, '0' + ((b >> 6) & 7));
+            rt_buf_push(out, '0' + ((b >> 3) & 7));
+            rt_buf_push(out, '0' + (b & 7));
+        }
+        i = i + 1;
+    }
+    rt_buf_append(out, "\", ");
+    rt_buf_push_u64(out, n);
+    rt_buf_append(out, "ULL)");
+}
+
+-- Parser cursor state packed in `st` array: st[0] = pos
+fn p_pos(st: u64) -> u64 { return rt_arr_get(st, 0); }
+fn p_set(st: u64, v: u64) { rt_arr_set(st, 0, v); }
+fn p_kind(kinds: u64, st: u64) -> u64 { return rt_arr_get(kinds, p_pos(st)); }
+fn p_val(vals: u64, st: u64) -> u64 { return rt_arr_get(vals, p_pos(st)); }
+fn p_adv(st: u64) { p_set(st, p_pos(st) + 1); }
+
+fn p_expect(kinds: u64, st: u64, expected: u64) {
+    if p_kind(kinds, st) != expected {
+        fail("unexpected token");
+    }
+    p_adv(st);
+}
+
+fn bin_prec(k: u64) -> u64 {
+    if k == TK_PIPEPIPE { return 1; }
+    if k == TK_AMPAMP { return 2; }
+    if k == TK_PIPE { return 3; }
+    if k == TK_CARET { return 4; }
+    if k == TK_AMP { return 5; }
+    if k == TK_EQEQ || k == TK_NOTEQ { return 6; }
+    if k == TK_LT || k == TK_LE || k == TK_GT || k == TK_GE { return 7; }
+    if k == TK_SHL || k == TK_SHR { return 8; }
+    if k == TK_PLUS || k == TK_MINUS { return 9; }
+    if k == TK_STAR || k == TK_SLASH || k == TK_PERCENT { return 10; }
+    return 0;
+}
+
+fn bin_sym(k: u64) -> u64 {
+    if k == TK_PIPEPIPE { return " || "; }
+    if k == TK_AMPAMP { return " && "; }
+    if k == TK_PIPE { return " | "; }
+    if k == TK_CARET { return " ^ "; }
+    if k == TK_AMP { return " & "; }
+    if k == TK_EQEQ { return " == "; }
+    if k == TK_NOTEQ { return " != "; }
+    if k == TK_LT { return " < "; }
+    if k == TK_LE { return " <= "; }
+    if k == TK_GT { return " > "; }
+    if k == TK_GE { return " >= "; }
+    if k == TK_SHL { return " << "; }
+    if k == TK_SHR { return " >> "; }
+    if k == TK_PLUS { return " + "; }
+    if k == TK_MINUS { return " - "; }
+    if k == TK_STAR { return " * "; }
+    if k == TK_SLASH { return " / "; }
+    if k == TK_PERCENT { return " % "; }
+    fail("bad binary operator");
+    return "";
+}
+
+fn parse_primary_to_buf(kinds: u64, vals: u64, st: u64) -> u64 {
+    let out: u64 = rt_buf_new();
+    let k: u64 = p_kind(kinds, st);
+    let v: u64 = p_val(vals, st);
+
+    if k == TK_INT {
+        p_adv(st);
+        rt_buf_push_u64(out, v);
+        rt_buf_append(out, "ULL");
+        return out;
+    }
+    if k == TK_TRUE {
+        p_adv(st);
+        rt_buf_append(out, "1ULL");
+        return out;
+    }
+    if k == TK_FALSE {
+        p_adv(st);
+        rt_buf_append(out, "0ULL");
+        return out;
+    }
+    if k == TK_STR {
+        p_adv(st);
+        emit_c_str_lit(out, v);
+        return out;
+    }
+    if k == TK_LPAREN {
+        p_adv(st);
+        let inner: u64 = parse_expr_prec(kinds, vals, st, 1);
+        p_expect(kinds, st, TK_RPAREN);
+        rt_buf_append(out, inner);
+        return out;
+    }
+    if k == TK_IDENT {
+        p_adv(st);
+        if p_kind(kinds, st) == TK_LPAREN {
+            p_adv(st);
+            if is_rt_builtin(v) == 1 {
+                rt_buf_append(out, v);
+            } else {
+                rt_buf_append(out, "rant_fn_");
+                rt_buf_append(out, v);
+            }
+            rt_buf_push(out, '(');
+            let mut first: u64 = 1;
+            while p_kind(kinds, st) != TK_RPAREN && p_kind(kinds, st) != TK_EOF {
+                if first == 0 { rt_buf_append(out, ", "); }
+                let arg: u64 = parse_expr_prec(kinds, vals, st, 1);
+                rt_buf_append(out, arg);
+                first = 0;
+                if p_kind(kinds, st) == TK_COMMA { p_adv(st); }
+                else { break; }
+            }
+            p_expect(kinds, st, TK_RPAREN);
+            rt_buf_push(out, ')');
+            return out;
+        }
+        if is_all_upper_ident(v) == 1 {
+            rt_buf_append(out, "rant_c_");
+            rt_buf_append(out, v);
+        } else {
+            rt_buf_append(out, "rant_v_");
+            rt_buf_append(out, v);
+        }
+        return out;
+    }
+
+    fail("unexpected token in primary expression");
+    return out;
+}
+
+fn parse_unary_to_buf(kinds: u64, vals: u64, st: u64) -> u64 {
+    let k: u64 = p_kind(kinds, st);
+    if k == TK_BANG || k == TK_MINUS || k == TK_TILDE {
+        p_adv(st);
+        let inner: u64 = parse_unary_to_buf(kinds, vals, st);
+        let out: u64 = rt_buf_new();
+        rt_buf_push(out, '(');
+        if k == TK_BANG { rt_buf_push(out, '!'); }
+        else if k == TK_MINUS { rt_buf_push(out, '-'); }
+        else { rt_buf_push(out, '~'); }
+        rt_buf_append(out, inner);
+        rt_buf_push(out, ')');
+        return out;
+    }
+    return parse_primary_to_buf(kinds, vals, st);
+}
+
+fn parse_expr_prec(kinds: u64, vals: u64, st: u64, min_prec: u64) -> u64 {
+    let mut lhs: u64 = parse_unary_to_buf(kinds, vals, st);
+    while 1 == 1 {
+        let op: u64 = p_kind(kinds, st);
+        let prec: u64 = bin_prec(op);
+        if prec == 0 || prec < min_prec {
+            break;
+        }
+        p_adv(st);
+        let rhs: u64 = parse_expr_prec(kinds, vals, st, prec + 1);
+        let next: u64 = rt_buf_new();
+        rt_buf_push(next, '(');
+        rt_buf_append(next, lhs);
+        rt_buf_append(next, bin_sym(op));
+        rt_buf_append(next, rhs);
+        rt_buf_push(next, ')');
+        lhs = next;
+    }
+    return lhs;
+}
+
+fn parse_stmt_list(kinds: u64, vals: u64, st: u64, out: u64, level: u64, allow_tail: u64) {
+    p_expect(kinds, st, TK_LBRACE);
+    while p_kind(kinds, st) != TK_RBRACE && p_kind(kinds, st) != TK_EOF {
+        let k: u64 = p_kind(kinds, st);
+
+        if k == TK_LET {
+            p_adv(st);
+            if p_kind(kinds, st) == TK_MUT { p_adv(st); }
+            let name: u64 = p_val(vals, st);
+            p_expect(kinds, st, TK_IDENT);
+            let mut ty_c: u64 = "uint64_t";
+            if p_kind(kinds, st) == TK_COLON {
+                p_adv(st);
+                let tn: u64 = p_val(vals, st);
+                p_expect(kinds, st, TK_IDENT);
+                ty_c = c_type_str(tn);
+            }
+            p_expect(kinds, st, TK_EQ);
+            let init_c: u64 = parse_expr_prec(kinds, vals, st, 1);
+            p_expect(kinds, st, TK_SEMI);
+            emit_indent(out, level);
+            rt_buf_append(out, ty_c);
+            rt_buf_append(out, " rant_v_");
+            rt_buf_append(out, name);
+            rt_buf_append(out, " = ");
+            rt_buf_append(out, init_c);
+            rt_buf_append(out, ";\n");
+            continue;
+        }
+
+        if k == TK_IF {
+            parse_if_stmt(kinds, vals, st, out, level);
+            continue;
+        }
+
+        if k == TK_WHILE {
+            p_adv(st);
+            let cond_c: u64 = parse_expr_prec(kinds, vals, st, 1);
+            emit_indent(out, level);
+            rt_buf_append(out, "while (");
+            rt_buf_append(out, cond_c);
+            rt_buf_append(out, ") {\n");
+            parse_stmt_list(kinds, vals, st, out, level + 1, 0);
+            emit_indent(out, level);
+            rt_buf_append(out, "}\n");
+            continue;
+        }
+
+        if k == TK_BREAK {
+            p_adv(st);
+            p_expect(kinds, st, TK_SEMI);
+            emit_indent(out, level);
+            rt_buf_append(out, "break;\n");
+            continue;
+        }
+
+        if k == TK_CONTINUE {
+            p_adv(st);
+            p_expect(kinds, st, TK_SEMI);
+            emit_indent(out, level);
+            rt_buf_append(out, "continue;\n");
+            continue;
+        }
+
+        if k == TK_RETURN {
+            p_adv(st);
+            emit_indent(out, level);
+            if p_kind(kinds, st) == TK_SEMI {
+                p_adv(st);
+                rt_buf_append(out, "return;\n");
+            } else {
+                let rv: u64 = parse_expr_prec(kinds, vals, st, 1);
+                p_expect(kinds, st, TK_SEMI);
+                rt_buf_append(out, "return ");
+                rt_buf_append(out, rv);
+                rt_buf_append(out, ";\n");
+            }
+            continue;
+        }
+
+        -- Assignment: `ident = expr;`
+        if k == TK_IDENT && rt_arr_get(kinds, p_pos(st) + 1) == TK_EQ {
+            let vname: u64 = p_val(vals, st);
+            p_adv(st);
+            p_adv(st);
+            let rhs: u64 = parse_expr_prec(kinds, vals, st, 1);
+            p_expect(kinds, st, TK_SEMI);
+            emit_indent(out, level);
+            rt_buf_append(out, "rant_v_");
+            rt_buf_append(out, vname);
+            rt_buf_append(out, " = ");
+            rt_buf_append(out, rhs);
+            rt_buf_append(out, ";\n");
+            continue;
+        }
+
+        -- Expression statement or trailing expression
+        let ex: u64 = parse_expr_prec(kinds, vals, st, 1);
+        if p_kind(kinds, st) == TK_SEMI {
+            p_adv(st);
+            emit_indent(out, level);
+            rt_buf_append(out, ex);
+            rt_buf_append(out, ";\n");
+        } else if allow_tail == 1 && p_kind(kinds, st) == TK_RBRACE {
+            emit_indent(out, level);
+            rt_buf_append(out, "return ");
+            rt_buf_append(out, ex);
+            rt_buf_append(out, ";\n");
+            break;
+        } else {
+            fail("expected semicolon after expression");
+        }
+    }
+    p_expect(kinds, st, TK_RBRACE);
+}
+
+fn parse_if_stmt(kinds: u64, vals: u64, st: u64, out: u64, level: u64) {
+    p_expect(kinds, st, TK_IF);
+    let cond_c: u64 = parse_expr_prec(kinds, vals, st, 1);
+    emit_indent(out, level);
+    rt_buf_append(out, "if (");
+    rt_buf_append(out, cond_c);
+    rt_buf_append(out, ") {\n");
+    parse_stmt_list(kinds, vals, st, out, level + 1, 0);
+    emit_indent(out, level);
+    if p_kind(kinds, st) == TK_ELSE {
+        p_adv(st);
+        rt_buf_append(out, "} else {\n");
+        if p_kind(kinds, st) == TK_IF {
+            parse_if_stmt(kinds, vals, st, out, level + 1);
+        } else {
+            parse_stmt_list(kinds, vals, st, out, level + 1, 0);
+        }
+        emit_indent(out, level);
+        rt_buf_append(out, "}\n");
+    } else {
+        rt_buf_append(out, "}\n");
+    }
+}
+
+fn emit_fn_sig(kinds: u64, vals: u64, st: u64, out: u64, meta: u64) {
+    p_expect(kinds, st, TK_FN);
+    let fname: u64 = p_val(vals, st);
+    p_expect(kinds, st, TK_IDENT);
+    p_expect(kinds, st, TK_LPAREN);
+
+    let params_buf: u64 = rt_buf_new();
+    let mut pcount: u64 = 0;
+    while p_kind(kinds, st) != TK_RPAREN && p_kind(kinds, st) != TK_EOF {
+        if pcount > 0 { rt_buf_append(params_buf, ", "); }
+        let pname: u64 = p_val(vals, st);
+        p_expect(kinds, st, TK_IDENT);
+        p_expect(kinds, st, TK_COLON);
+        let pty: u64 = p_val(vals, st);
+        p_expect(kinds, st, TK_IDENT);
+        rt_buf_append(params_buf, c_type_str(pty));
+        rt_buf_append(params_buf, " rant_v_");
+        rt_buf_append(params_buf, pname);
+        pcount = pcount + 1;
+        if p_kind(kinds, st) == TK_COMMA { p_adv(st); }
+        else { break; }
+    }
+    p_expect(kinds, st, TK_RPAREN);
+
+    let mut ret_c: u64 = "void";
+    let mut ret_is_void: u64 = 1;
+    if p_kind(kinds, st) == TK_ARROW {
+        p_adv(st);
+        let rty: u64 = p_val(vals, st);
+        p_expect(kinds, st, TK_IDENT);
+        ret_c = c_type_str(rty);
+        if rt_buf_eq(ret_c, "void") == 0 { ret_is_void = 0; }
+    }
+
+    if rt_buf_eq(fname, "main") == 1 {
+        rt_arr_set(meta, 0, 1);
+        rt_arr_set(meta, 1, ret_is_void);
+    }
+
+    rt_buf_append(out, "static ");
+    rt_buf_append(out, ret_c);
+    rt_buf_append(out, " rant_fn_");
+    rt_buf_append(out, fname);
+    rt_buf_push(out, '(');
+    if pcount == 0 {
+        rt_buf_append(out, "void");
+    } else {
+        rt_buf_append(out, params_buf);
+    }
+    rt_buf_push(out, ')');
+}
+
+fn skip_balanced_braces(kinds: u64, st: u64) {
+    p_expect(kinds, st, TK_LBRACE);
+    let mut depth: u64 = 1;
+    while depth > 0 && p_kind(kinds, st) != TK_EOF {
+        let k: u64 = p_kind(kinds, st);
+        if k == TK_LBRACE { depth = depth + 1; }
+        else if k == TK_RBRACE { depth = depth - 1; }
+        p_adv(st);
+    }
+}
+
+fn emit_runtime(out: u64) {
+    rt_buf_append(out, "/* Generated by rantc (self-hosting Rant compiler) */\n");
+    rt_buf_append(out, "#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n");
+    rt_buf_append(out, "typedef struct { uint8_t *data; uint64_t len; uint64_t cap; } RtBuf;\n");
+    rt_buf_append(out, "typedef struct { uint64_t *data; uint64_t len; uint64_t cap; } RtArr;\n\n");
+    rt_buf_append(out, "static int rt_g_argc = 0;\nstatic char **rt_g_argv = NULL;\n");
+    rt_buf_append(out, "static RtBuf *rt_bufs = NULL;\nstatic uint64_t rt_bufs_len = 0;\nstatic uint64_t rt_bufs_cap = 0;\n");
+    rt_buf_append(out, "static RtArr *rt_arrs = NULL;\nstatic uint64_t rt_arrs_len = 0;\nstatic uint64_t rt_arrs_cap = 0;\n\n");
+    rt_buf_append(out, "static uint64_t rt_buf_new(void) {\n");
+    rt_buf_append(out, "    if (rt_bufs_len + 1 >= rt_bufs_cap) {\n");
+    rt_buf_append(out, "        uint64_t ncap = rt_bufs_cap ? rt_bufs_cap * 2 : 256;\n");
+    rt_buf_append(out, "        rt_bufs = (RtBuf *)realloc(rt_bufs, (size_t)ncap * sizeof(RtBuf));\n");
+    rt_buf_append(out, "        if (!rt_bufs) exit(101);\n        rt_bufs_cap = ncap;\n    }\n");
+    rt_buf_append(out, "    if (rt_bufs_len == 0) {\n        rt_bufs[0].data = NULL; rt_bufs[0].len = 0; rt_bufs[0].cap = 0;\n        rt_bufs_len = 1;\n    }\n");
+    rt_buf_append(out, "    uint64_t h = rt_bufs_len++;\n    rt_bufs[h].data = NULL; rt_bufs[h].len = 0; rt_bufs[h].cap = 0;\n    return h;\n}\n\n");
+    rt_buf_append(out, "static uint64_t rt_buf_len(uint64_t h) {\n    if (h == 0 || h >= rt_bufs_len) return 0;\n    return rt_bufs[h].len;\n}\n\n");
+    rt_buf_append(out, "static uint64_t rt_buf_get(uint64_t h, uint64_t idx) {\n    if (h == 0 || h >= rt_bufs_len || idx >= rt_bufs[h].len) return 0;\n    return (uint64_t)rt_bufs[h].data[idx];\n}\n\n");
+    rt_buf_append(out, "static void rt_buf_push(uint64_t h, uint64_t b) {\n    if (h == 0 || h >= rt_bufs_len) return;\n    RtBuf *buf = &rt_bufs[h];\n");
+    rt_buf_append(out, "    if (buf->len + 1 >= buf->cap) {\n        uint64_t ncap = buf->cap ? buf->cap * 2 : 64;\n        buf->data = (uint8_t *)realloc(buf->data, (size_t)ncap);\n        if (!buf->data) exit(101);\n        buf->cap = ncap;\n    }\n");
+    rt_buf_append(out, "    buf->data[buf->len++] = (uint8_t)(b & 0xFFu);\n}\n\n");
+    rt_buf_append(out, "static void rt_buf_append(uint64_t dst, uint64_t src) {\n    if (dst == 0 || dst >= rt_bufs_len || src == 0 || src >= rt_bufs_len) return;\n    uint64_t n = rt_bufs[src].len;\n    for (uint64_t i = 0; i < n; i++) {\n        rt_buf_push(dst, rt_bufs[src].data[i]);\n    }\n}\n\n");
+    rt_buf_append(out, "static uint64_t rt_buf_slice(uint64_t h, uint64_t start, uint64_t len) {\n    uint64_t out = rt_buf_new();\n    if (h == 0 || h >= rt_bufs_len) return out;\n    uint64_t blen = rt_bufs[h].len;\n    for (uint64_t i = 0; i < len && start + i < blen; i++) {\n        rt_buf_push(out, rt_bufs[h].data[start + i]);\n    }\n    return out;\n}\n\n");
+    rt_buf_append(out, "static uint64_t rt_buf_eq(uint64_t a, uint64_t b) {\n    if (a == 0 || a >= rt_bufs_len || b == 0 || b >= rt_bufs_len) return 0;\n    if (rt_bufs[a].len != rt_bufs[b].len) return 0;\n    if (rt_bufs[a].len == 0) return 1;\n    return memcmp(rt_bufs[a].data, rt_bufs[b].data, (size_t)rt_bufs[a].len) == 0 ? 1 : 0;\n}\n\n");
+    rt_buf_append(out, "static void rt_buf_push_u64(uint64_t h, uint64_t val) {\n    char tmp[32];\n    int n = snprintf(tmp, sizeof(tmp), \"%llu\", (unsigned long long)val);\n    for (int i = 0; i < n; i++) rt_buf_push(h, (uint8_t)tmp[i]);\n}\n\n");
+    rt_buf_append(out, "static uint64_t rt_str_lit(const char *s, uint64_t len) {\n    uint64_t h = rt_buf_new();\n    for (uint64_t i = 0; i < len; i++) rt_buf_push(h, (uint8_t)s[i]);\n    return h;\n}\n\n");
+    rt_buf_append(out, "static uint64_t rt_argc(void) { return (uint64_t)rt_g_argc; }\n\n");
+    rt_buf_append(out, "static uint64_t rt_argv(uint64_t idx) {\n    if (idx >= (uint64_t)rt_g_argc) return rt_buf_new();\n    const char *s = rt_g_argv[idx];\n    return rt_str_lit(s, (uint64_t)strlen(s));\n}\n\n");
+    rt_buf_append(out, "static uint64_t rt_read_file(uint64_t path_h) {\n    if (path_h == 0 || path_h >= rt_bufs_len) return 0;\n    uint64_t plen = rt_bufs[path_h].len;\n    char *path = (char *)malloc((size_t)plen + 1);\n    if (!path) exit(101);\n    if (plen > 0) memcpy(path, rt_bufs[path_h].data, (size_t)plen);\n    path[plen] = '\\0';\n    FILE *fp = fopen(path, \"rb\");\n    free(path);\n    if (!fp) return 0;\n    uint64_t out = rt_buf_new();\n    uint8_t chunk[4096];\n    size_t n;\n    while ((n = fread(chunk, 1, sizeof(chunk), fp)) > 0) {\n        for (size_t i = 0; i < n; i++) rt_buf_push(out, chunk[i]);\n    }\n    fclose(fp);\n    return out;\n}\n\n");
+    rt_buf_append(out, "static uint64_t rt_write_file(uint64_t path_h, uint64_t data_h) {\n    if (path_h == 0 || path_h >= rt_bufs_len || data_h == 0 || data_h >= rt_bufs_len) return 0;\n    uint64_t plen = rt_bufs[path_h].len;\n    char *path = (char *)malloc((size_t)plen + 1);\n    if (!path) exit(101);\n    if (plen > 0) memcpy(path, rt_bufs[path_h].data, (size_t)plen);\n    path[plen] = '\\0';\n    FILE *fp = fopen(path, \"wb\");\n    free(path);\n    if (!fp) return 0;\n    if (rt_bufs[data_h].len > 0) {\n        size_t w = fwrite(rt_bufs[data_h].data, 1, (size_t)rt_bufs[data_h].len, fp);\n        if (w != (size_t)rt_bufs[data_h].len) { fclose(fp); return 0; }\n    }\n    fclose(fp);\n    return 1;\n}\n\n");
+    rt_buf_append(out, "static void rt_print(uint64_t h) {\n    if (h == 0 || h >= rt_bufs_len) return;\n    if (rt_bufs[h].len > 0) fwrite(rt_bufs[h].data, 1, (size_t)rt_bufs[h].len, stdout);\n}\n\n");
+    rt_buf_append(out, "static void rt_eprint(uint64_t h) {\n    if (h == 0 || h >= rt_bufs_len) return;\n    if (rt_bufs[h].len > 0) fwrite(rt_bufs[h].data, 1, (size_t)rt_bufs[h].len, stderr);\n}\n\n");
+    rt_buf_append(out, "static void rt_exit(uint64_t code) { exit((int)code); }\n\n");
+    rt_buf_append(out, "static uint64_t rt_arr_new(void) {\n    if (rt_arrs_len + 1 >= rt_arrs_cap) {\n        uint64_t ncap = rt_arrs_cap ? rt_arrs_cap * 2 : 128;\n        rt_arrs = (RtArr *)realloc(rt_arrs, (size_t)ncap * sizeof(RtArr));\n        if (!rt_arrs) exit(101);\n        rt_arrs_cap = ncap;\n    }\n    if (rt_arrs_len == 0) {\n        rt_arrs[0].data = NULL; rt_arrs[0].len = 0; rt_arrs[0].cap = 0;\n        rt_arrs_len = 1;\n    }\n    uint64_t h = rt_arrs_len++;\n    rt_arrs[h].data = NULL; rt_arrs[h].len = 0; rt_arrs[h].cap = 0;\n    return h;\n}\n\n");
+    rt_buf_append(out, "static uint64_t rt_arr_len(uint64_t h) {\n    if (h == 0 || h >= rt_arrs_len) return 0;\n    return rt_arrs[h].len;\n}\n\n");
+    rt_buf_append(out, "static void rt_arr_push(uint64_t h, uint64_t v) {\n    if (h == 0 || h >= rt_arrs_len) return;\n    RtArr *a = &rt_arrs[h];\n    if (a->len + 1 >= a->cap) {\n        uint64_t ncap = a->cap ? a->cap * 2 : 64;\n        a->data = (uint64_t *)realloc(a->data, (size_t)ncap * sizeof(uint64_t));\n        if (!a->data) exit(101);\n        a->cap = ncap;\n    }\n    a->data[a->len++] = v;\n}\n\n");
+    rt_buf_append(out, "static uint64_t rt_arr_get(uint64_t h, uint64_t idx) {\n    if (h == 0 || h >= rt_arrs_len || idx >= rt_arrs[h].len) return 0;\n    return rt_arrs[h].data[idx];\n}\n\n");
+    rt_buf_append(out, "static void rt_arr_set(uint64_t h, uint64_t idx, uint64_t v) {\n    if (h == 0 || h >= rt_arrs_len || idx >= rt_arrs[h].len) return;\n    rt_arrs[h].data[idx] = v;\n}\n\n");
+}
+
+fn skip_module_header(kinds: u64, st: u64) {
+    if p_kind(kinds, st) == TK_MODULE {
+        p_adv(st);
+        p_expect(kinds, st, TK_IDENT);
+        while p_kind(kinds, st) == TK_DOT {
+            p_adv(st);
+            p_expect(kinds, st, TK_IDENT);
+        }
+        if p_kind(kinds, st) == TK_SEMI { p_adv(st); }
+    }
+}
+
+fn compile_module_to_c(src: u64) -> u64 {
+    let kinds: u64 = rt_arr_new();
+    let vals: u64 = rt_arr_new();
+    lex_all(src, kinds, vals);
+
+    let out: u64 = rt_buf_new();
+    emit_runtime(out);
+
+    let st: u64 = rt_arr_new();
+    rt_arr_push(st, 0);
+    let meta: u64 = rt_arr_new();
+    rt_arr_push(meta, 0); -- meta[0]: has_main
+    rt_arr_push(meta, 1); -- meta[1]: main_is_void
+
+    -- Pass 1: const declarations & function forward declarations
+    let consts_buf: u64 = rt_buf_new();
+    let fwd_buf: u64 = rt_buf_new();
+    skip_module_header(kinds, st);
+    let body_start: u64 = p_pos(st);
+
+    while p_kind(kinds, st) != TK_EOF {
+        if p_kind(kinds, st) == TK_PUB { p_adv(st); }
+        let k: u64 = p_kind(kinds, st);
+        if k == TK_CONST {
+            p_adv(st);
+            let cname: u64 = p_val(vals, st);
+            p_expect(kinds, st, TK_IDENT);
+            p_expect(kinds, st, TK_COLON);
+            let cty: u64 = p_val(vals, st);
+            p_expect(kinds, st, TK_IDENT);
+            p_expect(kinds, st, TK_EQ);
+            let cval: u64 = parse_expr_prec(kinds, vals, st, 1);
+            p_expect(kinds, st, TK_SEMI);
+            rt_buf_append(consts_buf, "static const ");
+            rt_buf_append(consts_buf, c_type_str(cty));
+            rt_buf_append(consts_buf, " rant_c_");
+            rt_buf_append(consts_buf, cname);
+            rt_buf_append(consts_buf, " = ");
+            rt_buf_append(consts_buf, cval);
+            rt_buf_append(consts_buf, ";\n");
+        } else if k == TK_FN {
+            emit_fn_sig(kinds, vals, st, fwd_buf, meta);
+            rt_buf_append(fwd_buf, ";\n");
+            skip_balanced_braces(kinds, st);
+        } else {
+            fail("expected const or fn at top level");
+        }
+    }
+
+    if rt_buf_len(consts_buf) > 0 {
+        rt_buf_append(out, consts_buf);
+        rt_buf_push(out, '\n');
+    }
+    rt_buf_append(out, fwd_buf);
+    rt_buf_push(out, '\n');
+
+    -- Pass 2: function definitions
+    p_set(st, body_start);
+    while p_kind(kinds, st) != TK_EOF {
+        if p_kind(kinds, st) == TK_PUB { p_adv(st); }
+        let k: u64 = p_kind(kinds, st);
+        if k == TK_CONST {
+            while p_kind(kinds, st) != TK_SEMI && p_kind(kinds, st) != TK_EOF {
+                p_adv(st);
+            }
+            p_expect(kinds, st, TK_SEMI);
+        } else if k == TK_FN {
+            emit_fn_sig(kinds, vals, st, out, meta);
+            rt_buf_append(out, " {\n");
+            parse_stmt_list(kinds, vals, st, out, 1, 1);
+            rt_buf_append(out, "}\n\n");
+        } else {
+            fail("expected const or fn in pass 2");
+        }
+    }
+
+    -- Entry point
+    rt_buf_append(out, "int main(int argc, char **argv) {\n");
+    rt_buf_append(out, "    rt_g_argc = argc;\n");
+    rt_buf_append(out, "    rt_g_argv = argv;\n");
+    if rt_arr_get(meta, 0) == 1 {
+        if rt_arr_get(meta, 1) == 1 {
+            rt_buf_append(out, "    rant_fn_main();\n");
+            rt_buf_append(out, "    return 0;\n");
+        } else {
+            rt_buf_append(out, "    return (int)rant_fn_main();\n");
+        }
+    } else {
+        rt_buf_append(out, "    return 0;\n");
+    }
+    rt_buf_append(out, "}\n");
+    return out;
+}
+
+pub fn main() -> u64 {
+    let argc: u64 = rt_argc();
+    if argc < 3 {
+        rt_eprint("usage: rantc emit-c <in.rt> <out.c> | check <in.rt>\n");
+        return 2;
+    }
+    let cmd: u64 = rt_argv(1);
+    let in_path: u64 = rt_argv(2);
+    let src: u64 = rt_read_file(in_path);
+    if src == 0 {
+        fail("could not read input .rt file");
+    }
+
+    let c_out: u64 = compile_module_to_c(src);
+
+    if rt_buf_eq(cmd, "check") == 1 {
+        rt_print("OK ");
+        rt_print(in_path);
+        rt_print("\n");
+        return 0;
+    }
+
+    if rt_buf_eq(cmd, "emit-c") == 1 && argc >= 4 {
+        let out_path: u64 = rt_argv(3);
+        if rt_write_file(out_path, c_out) == 0 {
+            fail("could not write output .c file");
+        }
+        return 0;
+    }
+
+    rt_eprint("unknown command\n");
+    return 2;
+}
